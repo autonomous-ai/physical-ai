@@ -32,6 +32,19 @@ below; a manifest's own label is checked against it.
         format (compressed): volume (-30 to 0 dB from -12 dBFS), the lamp's channel
         (microphone.py's lost onset and loudspeaker, a room, and a measured channel.npz when
         given) and noise or talk around.
+    python heylamp.py lamp-set NEW --from SET --manifest LAMP_MANIFEST.tsv [--lead 0.3] [--keep-weak]
+        A set of SET's clips and the lamp's own recordings of some of its training clips (Backend's
+        clips played from a speaker through lamp-dbda's room into mic2, 28 Nov; cut 0.3 s before
+        each clip to 0.5 s after it, LAMP_MANIFEST.tsv one line a cut, `use` train): each lamp copy
+        keeps its original's label, kind, voice and split (a validation voice's copy validates),
+        and its word's end is the original's as `inputs` places it (aligned, or the sounding end)
+        moved on by the cut's lead. A cut flagged weak is left out unless --keep-weak. SET's
+        clips.json, align.json and inputs are copied in: NEW trains on SET's inputs as they are,
+        and the lamp copies' beside them.
+    python heylamp.py inputs NEW lamp-words|lamp-check [--part I/K]
+        The lamp copies' inputs (words-lamp-P.npz and check-3-lamp-P.npz, which train.py reads with
+        SET's): placed, levelled and mixed as `words` and `check`, but not through `person_chain`,
+        as their room, loudspeaker and microphone are the real ones.
     python heylamp.py evaluate NAME MODEL... [--names A,B,...] [--part I/K] [--every N] [--only ...]
         Every model on the same held-out sound, as `lamp-name` runs it: the product's rule
         (`--least 0.9 --step-ms 10 --wake 0.03`) and the plain 80 ms rule, at each bar; the
@@ -821,14 +834,17 @@ def place_at(clip: np.ndarray, anchor: float | None, rng, unfinished: bool = Fal
     return int(round((end_at - anchor) * RATE)), end_at
 
 
-def make_example(clip, anchor, is_call, follow, talk, noise, channel, rng, partial: float = 0.0):
+def make_example(clip, anchor, is_call, follow, talk, noise, channel, rng, partial: float = 0.0, chain: bool = True):
+    """One example. `chain` False: a recording through the lamp's own room and microphone (the
+    lamp copies of `lamp-set`), not put through person_chain's made room, speaker and onset loss."""
     unfinished = not is_call and partial > 0 and rng.random() < partial
     at, end_at = place_at(clip, anchor, rng, unfinished=unfinished)
     person = place(clip, at, LENGTH)
     if follow is not None:
         start = at + len(clip) + int(rng.uniform(0.05, 0.35) * RATE)
         person = person + place(scaled(follow, active_level(follow), active_level(clip)), start, LENGTH)
-    person = person_chain(person, rng, channel)
+    if chain:
+        person = person_chain(person, rng, channel)
     level = REF_DB + rng.uniform(*VOLUME_DB)
     person = scaled(person, active_level(person), level)
     other, relative = around(rng, level, talk, noise, LENGTH)
@@ -840,6 +856,85 @@ def make_example(clip, anchor, is_call, follow, talk, noise, channel, rng, parti
     return sound, y, relative
 
 
+def placed_anchor(m: dict, found: dict | None, store, i: int, split: str) -> tuple[float | None, str]:
+    """Where `inputs` places a clip by (seconds into it), and how that was known: its aligned word's
+    end; else a lone call's, a bare "Lamp"'s or a look-alike's sounding end, and half the short talk
+    lines' (where a line ends says nothing); else None (a call left out, a not-call anywhere)."""
+    anchor, how = anchor_of(m, found)
+    if m["label"] == "call":
+        if anchor is None and m["kind"] == "alone":
+            anchor, how = sounding_end(store.audio(i)), "sound end"
+    elif split == "train":
+        if anchor is None and m["kind"] in ("bare", "lookalike"):
+            anchor, how = sounding_end(store.audio(i)), "sound end"
+        # Half the short talk lines end where a name would: where a line ends says nothing.
+        short = m.get("seconds", 9.0) < 3.0
+        if anchor is None and m["kind"] == "talk" and short and hash_share(m["file"] + "a") < 0.5:
+            anchor, how = sounding_end(store.audio(i)), "sound end"
+    return anchor, how
+
+
+def lamp_stores(name: str) -> dict:
+    """The lamp copies of a `lamp-set` set, by split (train, check)."""
+    return {split: Store(f"{name}-lamp-{split}", CLIPS) for split in ("train", "check") if exists(f"{name}-lamp-{split}", CLIPS)}
+
+
+def lamp_set(a) -> None:
+    """A new set: SET's clips, alignment and inputs, and the lamp's own recordings of some of SET's
+    training clips, labelled and placed as their originals (heylamp.py's docstring)."""
+    src, new = set_dir(a.source), set_dir(a.set)
+    if new.exists() and any(new.iterdir()):
+        raise SystemExit(f"{new}: already there; give a new name (nothing is overwritten)")
+    manifest = Path(a.manifest).resolve()
+    rows = list(csv.DictReader(open(manifest, encoding="utf-8"), delimiter="\t"))
+    stores = stores_of(a.source)
+    found = alignment(a.source)
+    where = {m["file"]: (split, i) for split, store in stores.items() for i, m in enumerate(store.meta)}
+    sets = defaultdict(lambda: ([], []))
+    why = Counter()
+    for r in rows:
+        if r.get("use") != "train" or not r.get("lamp_file"):
+            continue
+        if r.get("weak") == "1" and not a.keep_weak:
+            why["weak cut, left out"] += 1
+            continue
+        split, i = where[r["original"]]
+        if split not in ("train", "check"):
+            raise SystemExit(f"{r['original']}: in {a.source}'s {split} split; only train and check clips are trained on")
+        m = stores[split].meta[i]
+        if r["label"] != m["manifest_label"]:
+            raise SystemExit(f"{r['lamp_file']}: label {r['label']}, its original's {m['manifest_label']}")
+        anchor, how = placed_anchor(m, found.get(f"{split}/{i}"), stores[split], i, split)
+        x = decode((manifest.parent / r["lamp_file"]).read_bytes())
+        meta = dict(m)
+        for k in ("offset", "size"):
+            meta.pop(k, None)
+        meta.update(file=r["lamp_file"], original=m["file"], channel="lamp-dbda", lamp_level=r["level"],
+                    lamp_block=r["block"], lamp_weak=r.get("weak", ""), seconds=round(len(x) / RATE, 3),
+                    level_db=round(active_level(x.astype(np.float32)), 1), lead=a.lead,
+                    anchor_end=None if anchor is None else round(anchor + a.lead, 3),
+                    anchor_from=f"{how} + lead" if anchor is not None else how)
+        clips, metas = sets[split]
+        clips.append(x)
+        metas.append(meta)
+        why[f"{split} {m['label']}, {meta['anchor_from'] if anchor is not None else 'no end: ' + how}"] += 1
+    new.mkdir(parents=True, exist_ok=True)
+    for split, (clips, metas) in sorted(sets.items()):
+        save(f"{a.set}-lamp-{split}", clips, metas, root=CLIPS)
+    for f in ("clips.json", "align.json", "unpack.json"):
+        if (src / f).exists():
+            shutil.copy2(src / f, new / f)
+    # SET's inputs as they are (copied, never linked: a later inputs run on SET rewrites its files).
+    room_for(sum(p.stat().st_size for p in (src / "inputs").glob("*.npz")) / 2**20, "lamp-set")
+    (new / "inputs").mkdir()
+    for p in sorted((src / "inputs").glob("*.npz")):
+        shutil.copy2(p, new / "inputs" / p.name)
+    summary = {"from": a.source, "manifest": str(manifest), "manifest_sha256": sha256_file(manifest), "lead": a.lead,
+               "counts": dict(sorted(why.items())), "inputs copied": sorted(p.name for p in (new / "inputs").glob("*.npz"))}
+    (new / "lamp.json").write_text(json.dumps(summary, indent=1))
+    print(json.dumps(summary, indent=1))
+
+
 def inputs(a) -> None:
     part, parts = part_of(a.part)
     folder = set_dir(a.set) / "inputs"
@@ -847,11 +942,13 @@ def inputs(a) -> None:
     front = FrontEnd(shared.STOP_CACHE / "oww", threads=THREADS)
     channel = Channel(Path(a.channel)) if a.channel else None
     stores = stores_of(a.set)
+    lamp = a.what.startswith("lamp-")
     # What this part will write: 3 KB an input before compression, about half after.
-    if a.what == "words":
-        n_examples = sum(a.calls if m["label"] == "call" else (a.hard if m["kind"] != "talk" else 1) for m in stores["train"].meta) + 7000
-    elif a.what == "check":
-        n_examples = len(stores["check"].meta)
+    if a.what in ("words", "lamp-words"):
+        train = lamp_stores(a.set)["train"] if lamp else stores["train"]
+        n_examples = sum(a.calls if m["label"] == "call" else (a.hard if m["kind"] != "talk" else 1) for m in train.meta) + (0 if lamp else 7000)
+    elif a.what in ("check", "lamp-check"):
+        n_examples = len((lamp_stores(a.set) if lamp else stores)["check"].meta)
     else:
         n_examples = (60 if a.what == "check-talk" else 630 * a.talk_scale) * 750 / INPUTS
     room_for(n_examples * INPUTS * 3072 * 0.5 / 2**20 / parts, f"inputs {a.what} part {part}")
@@ -862,32 +959,28 @@ def inputs(a) -> None:
     talk = Voices([(dev, lambda m: not held_out_reader(m)), (stores["train"], lambda m: m["label"] == "not-call")])
     after = Voices([(dev, lambda m: not held_out_reader(m)), (stores["train"], lambda m: m["kind"] == "talk")])
     t0 = time.time()
-    if a.what in ("words", "check"):
-        split = "train" if a.what == "words" else "check"
-        store = stores[split]
+    if a.what in ("words", "check", "lamp-words", "lamp-check"):
+        split = "train" if a.what in ("words", "lamp-words") else "check"
+        store = lamp_stores(a.set)[split] if lamp else stores[split]
         jobs = []
         why = Counter()
         for i, m in enumerate(store.meta):
-            anchor, how = anchor_of(m, found.get(f"{split}/{i}"))
+            if lamp:
+                # lamp-set placed each copy by its original (placed_anchor, moved on by the cut's lead).
+                anchor, how = m["anchor_end"], m["anchor_from"]
+            else:
+                anchor, how = placed_anchor(m, found.get(f"{split}/{i}"), store, i, split)
             if m["label"] == "call":
-                if anchor is None and m["kind"] == "alone":
-                    anchor, how = sounding_end(store.audio(i)), "sound end"
                 if anchor is None:
                     why[f"call left out: {how}"] += 1
                     continue
                 jobs += [("call", i, r, anchor) for r in range(a.calls if split == "train" else 1)]
                 why[f"call, {how}"] += 1
             elif split == "train":
-                if anchor is None and m["kind"] in ("bare", "lookalike"):
-                    anchor, how = sounding_end(store.audio(i)), "sound end"
-                # Half the short talk lines end where a name would: where a line ends says nothing.
-                short = m.get("seconds", 9.0) < 3.0
-                if anchor is None and m["kind"] == "talk" and short and hash_share(m["file"] + "a") < 0.5:
-                    anchor, how = sounding_end(store.audio(i)), "sound end"
                 repeat = a.hard if m["kind"] != "talk" else 1
                 jobs += [("not", i, r, anchor) for r in range(repeat)]
                 why[f"not-call {m['kind']}, {how if anchor is not None else 'anywhere'}"] += 1
-        if split == "train":
+        if split == "train" and not lamp:
             words = Store("sc-words-train", CLIPS)
             for i in range(len(words)):
                 jobs.append(("sc", i, 0, None))
@@ -896,11 +989,12 @@ def inputs(a) -> None:
             print(f"{a.what}: {len(jobs)} examples; " + "; ".join(f"{k} {v}" for k, v in sorted(why.items())), flush=True)
         names = ["call", "not", "sc"]
         xs, ys, srcs, levels, ways = [], [], [], [], []
-        sc = Store("sc-words-train", CLIPS) if split == "train" else None
+        sc = Store("sc-words-train", CLIPS) if split == "train" and not lamp else None
+        seeds = {"words": 13, "check": 11, "lamp-words": 19, "lamp-check": 23}
         for n, (what, i, r, anchor) in enumerate(jobs):
             if n % parts != part:
                 continue
-            rng = np.random.default_rng([n, r, 11 if a.what == "check" else 13])
+            rng = np.random.default_rng([n, r, seeds[a.what]])
             if what == "sc":
                 clip = sc.audio(i)
                 anchor = sounding_end(clip)
@@ -911,7 +1005,8 @@ def inputs(a) -> None:
             follow = None
             if kind in ("alone", "bare", "lookalike", "word") and rng.random() < 0.5:
                 follow = after.stretch(rng, int(rng.uniform(0.6, 1.5) * RATE))
-            sound, y, relative = make_example(clip, anchor, what == "call", follow, talk, noise, channel, rng, a.partial if what == "not" else 0.0)
+            sound, y, relative = make_example(clip, anchor, what == "call", follow, talk, noise, channel, rng,
+                                              a.partial if what == "not" else 0.0, chain=not lamp)
             x = stacks(front.of(sound))
             assert len(x) == INPUTS, len(x)
             keep = y >= 0
@@ -924,7 +1019,10 @@ def inputs(a) -> None:
             if n % 4000 < parts:
                 print(f"{a.what} part {part}: {n}/{len(jobs)} ({time.time() - t0:.0f} s)", flush=True)
         y = np.concatenate(ys)
-        np.savez_compressed(folder / f"{a.what}-{part}.npz", x=np.concatenate(xs), y=y, source=np.concatenate(srcs),
+        # The lamp copies' files sit beside SET's, named so that train.py's globs (words-*.npz,
+        # check-[0-9]*.npz) read them with SET's.
+        out_name = {"lamp-words": f"words-lamp-{part}", "lamp-check": f"check-3-lamp-{part}"}.get(a.what, f"{a.what}-{part}")
+        np.savez_compressed(folder / f"{out_name}.npz", x=np.concatenate(xs), y=y, source=np.concatenate(srcs),
                  level=np.concatenate(levels), suppressed=np.zeros(len(y), np.int8), names=np.array(names),
                  way=np.concatenate(ways))
         print(f"{a.what} part {part}: {len(y)} inputs, {int((y == 1).sum())} calls, {time.time() - t0:.0f} s")
@@ -1665,9 +1763,15 @@ def main() -> None:
     s.add_argument("--merge", action="store_true")
     s.add_argument("--truth")
     s.add_argument("--notcall-share", type=float, default=1.0, help="share of the not-calls with a word to place that are aligned")
+    s = sub.add_parser("lamp-set")
+    s.add_argument("set", help="the new set's name")
+    s.add_argument("--from", dest="source", required=True, help="the set whose clips the lamp recorded")
+    s.add_argument("--manifest", required=True, help="lampcut.py's lamp-manifest.tsv; its lamp_file paths are relative to it")
+    s.add_argument("--lead", type=float, default=0.3, help="seconds of the cut before each clip's first sample")
+    s.add_argument("--keep-weak", action="store_true", help="train on cuts flagged weak too")
     s = sub.add_parser("inputs")
     s.add_argument("set")
-    s.add_argument("what", choices=["words", "talk", "check", "check-talk"])
+    s.add_argument("what", choices=["words", "talk", "check", "check-talk", "lamp-words", "lamp-check"])
     s.add_argument("--part", default="0/1")
     s.add_argument("--channel")
     s.add_argument("--calls", type=int, default=2, help="examples made of each training call")
@@ -1707,7 +1811,8 @@ def main() -> None:
     a = p.parse_args()
     {
         "check-env": check_env, "fetch-sc": fetch_sc, "public": public, "unpack": unpack, "align": align,
-        "inputs": inputs, "evaluate": evaluate, "report": report, "synth": synth, "synth-pack": synth_pack,
+        "lamp-set": lamp_set, "inputs": inputs, "evaluate": evaluate, "report": report, "synth": synth,
+        "synth-pack": synth_pack,
     }[a.command](a)
 
 
