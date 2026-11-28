@@ -43,6 +43,9 @@ below; a manifest's own label is checked against it.
         moved on by the cut's lead. A cut flagged weak is left out unless --keep-weak. SET's
         clips.json, align.json and inputs are copied in: NEW trains on SET's inputs as they are,
         and the lamp copies' beside them.
+    python heylamp.py inputs NAME words --no-sc
+        A set's words without Speech Commands' (a set of extra voices, such as Piper's LibriTTS voices
+        from `synth`, whose inputs go beside another set's, which has them).
     python heylamp.py inputs NEW lamp-words|lamp-check [--part I/K]
         The lamp copies' inputs (words-lamp-P.npz and check-3-lamp-P.npz, which train.py reads with
         SET's): placed, levelled and mixed as `words` and `check`, but not through `person_chain`,
@@ -948,7 +951,7 @@ def inputs(a) -> None:
     # What this part will write: 3 KB an input before compression, about half after.
     if a.what in ("words", "lamp-words"):
         train = lamp_stores(a.set)["train"] if lamp else stores["train"]
-        n_examples = sum(a.calls if m["label"] == "call" else (a.hard if m["kind"] != "talk" else 1) for m in train.meta) + (0 if lamp else 7000)
+        n_examples = sum(a.calls if m["label"] == "call" else (a.hard if m["kind"] != "talk" else 1) for m in train.meta) + (0 if lamp or a.no_sc else 7000)
     elif a.what in ("check", "lamp-check"):
         n_examples = len((lamp_stores(a.set) if lamp else stores)["check"].meta)
     else:
@@ -982,7 +985,7 @@ def inputs(a) -> None:
                 repeat = a.hard if m["kind"] != "talk" else 1
                 jobs += [("not", i, r, anchor) for r in range(repeat)]
                 why[f"not-call {m['kind']}, {how if anchor is not None else 'anywhere'}"] += 1
-        if split == "train" and not lamp:
+        if split == "train" and not lamp and not a.no_sc:
             words = Store("sc-words-train", CLIPS)
             for i in range(len(words)):
                 jobs.append(("sc", i, 0, None))
@@ -991,7 +994,7 @@ def inputs(a) -> None:
             print(f"{a.what}: {len(jobs)} examples; " + "; ".join(f"{k} {v}" for k, v in sorted(why.items())), flush=True)
         names = ["call", "not", "sc"]
         xs, ys, srcs, levels, ways = [], [], [], [], []
-        sc = Store("sc-words-train", CLIPS) if split == "train" and not lamp else None
+        sc = Store("sc-words-train", CLIPS) if split == "train" and not lamp and not a.no_sc else None
         seeds = {"words": 13, "check": 11, "lamp-words": 19, "lamp-check": 23}
         for n, (what, i, r, anchor) in enumerate(jobs):
             if n % parts != part:
@@ -1782,6 +1785,8 @@ def main() -> None:
     s.add_argument("--talk-scale", type=float, default=1.0, help="10.5 h of long talk times this")
     s.add_argument("--partial", type=float, default=0.0,
                    help="share of the placed not-calls whose first inputs hear their word unfinished (place_at)")
+    s.add_argument("--no-sc", action="store_true",
+                   help="words without Speech Commands' words: a set made to train beside another's inputs, which have them")
     s = sub.add_parser("evaluate")
     s.add_argument("set")
     s.add_argument("models", nargs="+")
