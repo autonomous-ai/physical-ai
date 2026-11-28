@@ -50,6 +50,12 @@ below; a manifest's own label is checked against it.
         The lamp copies' inputs (words-lamp-P.npz and check-3-lamp-P.npz, which train.py reads with
         SET's): placed, levelled and mixed as `words` and `check`, but not through `person_chain`,
         as their room, loudspeaker and microphone are the real ones.
+    python heylamp.py inputs NAME recorded-talk --stream TALK.wav [--stream ...] --tag TAG [--floor]
+        Long recordings of talk with no call in them, every input 0, into talk-TAG.npz (train.py's
+        talk-*.npz reads it with the set's long talk): a block of real people talking as lamp-dbda's
+        mic2 recorded it, taken as it is (its room, loudspeaker, microphone, level and floor are the
+        real ones), or the block itself with `--floor` (the fixed -70 dBFS floor of the clean tests).
+        Each stream in minutes, as `talk`'s.
     python heylamp.py evaluate NAME MODEL... [--names A,B,...] [--part I/K] [--every N] [--only ...]
         Every model on the same held-out sound, as `lamp-name` runs it: the product's rule
         (`--least 0.9 --step-ms 10 --wake 0.03`) and the plain 80 ms rule, at each bar; the
@@ -940,11 +946,46 @@ def lamp_set(a) -> None:
     print(json.dumps(summary, indent=1))
 
 
+def recorded_talk(a, folder: Path, front) -> None:
+    """`inputs NAME recorded-talk`: long recordings of talk, every input 0 (the docstring)."""
+    if not a.stream or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", a.tag or ""):
+        raise SystemExit("recorded-talk: give --stream at least once and a --tag of letters, digits, dots and dashes")
+    out = folder / f"talk-{a.tag}.npz"
+    if out.exists():
+        raise SystemExit(f"{out}: already there (nothing is overwritten)")
+    minute = 60 * RATE
+    room_for(sum(Path(s).stat().st_size for s in a.stream) / 2**20 * 2, f"inputs recorded-talk {a.tag}")
+    t0 = time.time()
+    xs, done = [], []
+    for path in a.stream:
+        x = decode(Path(path).read_bytes()).astype(np.float32)
+        n0 = sum(len(v) for v in xs)
+        for at in range(0, len(x), minute):
+            piece = x[at : at + minute]
+            if len(piece) < WINDOW:
+                break
+            if a.floor:
+                piece = mixture(piece, None)
+            xs.append(stacks(front.of(piece)).astype(np.float16))
+        k = sum(len(v) for v in xs) - n0
+        done.append({"stream": str(Path(path).resolve()), "sha256": sha256_file(Path(path)), "seconds": round(len(x) / RATE, 1),
+                     "level_db": round(active_level(x), 1), "inputs": k})
+        print(f"recorded-talk {a.tag}: {Path(path).name}, {len(x) / RATE / 60:.1f} min at {done[-1]['level_db']} dBFS, {k} inputs "
+              f"({time.time() - t0:.0f} s)", flush=True)
+    x = np.concatenate(xs)
+    np.savez_compressed(out, x=x, y=np.zeros(len(x), np.int8), source=np.full(len(x), -1, np.int16), names=np.array([]))
+    (folder / f"talk-{a.tag}.json").write_text(json.dumps({"floor": a.floor, "streams": done}, indent=1))
+    print(f"recorded-talk {a.tag}: {len(x)} inputs ({len(x) * 0.08 / 3600:.2f} h) in {out.name}, {time.time() - t0:.0f} s")
+
+
 def inputs(a) -> None:
     part, parts = part_of(a.part)
     folder = set_dir(a.set) / "inputs"
     folder.mkdir(parents=True, exist_ok=True)
     front = FrontEnd(shared.STOP_CACHE / "oww", threads=THREADS)
+    if a.what == "recorded-talk":
+        recorded_talk(a, folder, front)
+        return
     channel = Channel(Path(a.channel)) if a.channel else None
     stores = stores_of(a.set)
     lamp = a.what.startswith("lamp-")
@@ -1777,7 +1818,10 @@ def main() -> None:
     s.add_argument("--keep-weak", action="store_true", help="train on cuts flagged weak too")
     s = sub.add_parser("inputs")
     s.add_argument("set")
-    s.add_argument("what", choices=["words", "talk", "check", "check-talk", "lamp-words", "lamp-check"])
+    s.add_argument("what", choices=["words", "talk", "check", "check-talk", "lamp-words", "lamp-check", "recorded-talk"])
+    s.add_argument("--stream", action="append", default=[], help="recorded-talk: a wav of talk with no call in it (again for more)")
+    s.add_argument("--tag", default="", help="recorded-talk: the inputs file is talk-TAG.npz")
+    s.add_argument("--floor", action="store_true", help="recorded-talk: add the clean tests' fixed -70 dBFS floor (a clean block)")
     s.add_argument("--part", default="0/1")
     s.add_argument("--channel")
     s.add_argument("--calls", type=int, default=2, help="examples made of each training call")
