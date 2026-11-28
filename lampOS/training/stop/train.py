@@ -36,6 +36,8 @@ import argparse
 import glob
 import json
 import os
+import signal
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -228,9 +230,16 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--inputs", default=str(INPUTS), help="the folder of inputs (training/name passes its own)")
     p.add_argument("--leave-out-way", type=int, default=0, help="training/name: leave out the calls of this way (3, a bare Lamp)")
+    p.add_argument("--checkpoint-every", type=int, default=2000,
+                   help="steps between checkpoints (runs/<out>.checkpoint.pt, each over the last; 0: none)")
+    p.add_argument("--resume", default="", help="a checkpoint to go on from: its step, weights, optimiser, schedule and random states")
     args = p.parse_args()
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
+    # SIGTERM stops the run at the next step's start with a checkpoint (exit 3), so it can go on (--resume) to the
+    # same model it would have made.
+    stop = {"asked": False}
+    signal.signal(signal.SIGTERM, lambda *_: stop.update(asked=True))
 
     folder = Path(args.inputs)
     words = load("words-*.npz", folder)
@@ -273,7 +282,32 @@ def main() -> None:
     noise_scale = torch.from_numpy(scale.astype(np.float32)) * 0.05
     q = args.batch // 4
     hard_talk = hard_near = None
-    for step in range(args.steps):
+    runs = Path(args.inputs).parent / "runs"
+    checkpoint = runs / f"{Path(args.out).stem}.checkpoint.pt"
+
+    def save_checkpoint(step: int) -> None:
+        runs.mkdir(parents=True, exist_ok=True)
+        part = checkpoint.with_name(checkpoint.name + ".part")
+        torch.save({"step": step, "model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),
+                    "numpy_rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state(),
+                    "hard_talk": hard_talk, "hard_near": hard_near, "args": vars(args)}, part)
+        part.replace(checkpoint)
+
+    start = 0
+    if args.resume:
+        c = torch.load(args.resume, map_location="cpu", weights_only=False)
+        model.load_state_dict(c["model"])
+        opt.load_state_dict(c["opt"])
+        sched.load_state_dict(c["sched"])
+        rng.bit_generator.state = c["numpy_rng"]
+        torch.set_rng_state(c["torch_rng"])
+        hard_talk, hard_near, start = c["hard_talk"], c["hard_near"], c["step"]
+        print(f"resumed at step {start} from {args.resume}", flush=True)
+    for step in range(start, args.steps):
+        if stop["asked"]:
+            save_checkpoint(step)
+            print(f"stopped at step {step} (SIGTERM): checkpoint {checkpoint}", flush=True)
+            sys.exit(3)
         if args.hard and step == args.steps // 2:
             ts = scores_of(model, tx)
             ns = scores_of(model, wx[near])
@@ -302,10 +336,11 @@ def main() -> None:
             v = validate(model, check, cx, ctx)
             line = "  ".join(f"{k}: " + "/".join(f"{x:.2f}" for x in r.values()) for k, r in v.items() if k in (0.5, 0.9, 0.98))
             print(f"step {step + 1} loss {loss.item():.4f} | thr: FA-per-h/" + "/".join(list(v[0.5])[1:]) + f" {line}", flush=True)
+        if args.checkpoint_every and (step + 1) % args.checkpoint_every == 0 and step + 1 < args.steps:
+            save_checkpoint(step + 1)
     model.eval()
     out = Path(args.out)
     export(model, out)
-    runs = Path(args.inputs).parent / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     torch.save({"state": model.state_dict(), "hidden": args.hidden, "shape": args.shape, "args": vars(args)}, runs / f"{out.stem}.pt")
     (runs / f"{out.stem}.validation.json").write_text(json.dumps({str(k): v for k, v in validate(model, check, cx, ctx).items()}, indent=1))
