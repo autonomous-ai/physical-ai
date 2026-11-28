@@ -32,10 +32,12 @@ below; a manifest's own label is checked against it.
         format (compressed): volume (-30 to 0 dB from -12 dBFS), the lamp's channel
         (microphone.py's lost onset and loudspeaker, a room, and a measured channel.npz when
         given) and noise or talk around.
-    python heylamp.py lamp-set NEW --from SET --manifest LAMP_MANIFEST.tsv [--lead 0.3] [--keep-weak]
+    python heylamp.py lamp-set NEW --from SET --manifest LAMP_MANIFEST.tsv [--manifest MORE.tsv ...]
+                     [--lead 0.3] [--keep-weak]
         A set of SET's clips and the lamp's own recordings of some of its training clips (Backend's
-        clips played from a speaker through lamp-dbda's room into mic2, 28 Nov; cut 0.3 s before
-        each clip to 0.5 s after it, LAMP_MANIFEST.tsv one line a cut, `use` train): each lamp copy
+        clips played from a speaker through lamp-dbda's room into mic2, 28-29 Nov, in sessions; cut
+        0.3 s before each clip to 0.5 s after it, each LAMP_MANIFEST.tsv one line a cut of one
+        session, its `use` train lines taken): each lamp copy
         keeps its original's label, kind, voice and split (a validation voice's copy validates),
         and its word's end is the original's as `inputs` places it (aligned, or the sounding end)
         moved on by the cut's lead. A cut flagged weak is left out unless --keep-weak. SET's
@@ -885,14 +887,14 @@ def lamp_set(a) -> None:
     src, new = set_dir(a.source), set_dir(a.set)
     if new.exists() and any(new.iterdir()):
         raise SystemExit(f"{new}: already there; give a new name (nothing is overwritten)")
-    manifest = Path(a.manifest).resolve()
-    rows = list(csv.DictReader(open(manifest, encoding="utf-8"), delimiter="\t"))
+    manifests = [Path(m).resolve() for m in a.manifest]
+    rows = [(m, r) for m in manifests for r in csv.DictReader(open(m, encoding="utf-8"), delimiter="\t")]
     stores = stores_of(a.source)
     found = alignment(a.source)
     where = {m["file"]: (split, i) for split, store in stores.items() for i, m in enumerate(store.meta)}
     sets = defaultdict(lambda: ([], []))
     why = Counter()
-    for r in rows:
+    for manifest, r in rows:
         if r.get("use") != "train" or not r.get("lamp_file"):
             continue
         if r.get("weak") == "1" and not a.keep_weak:
@@ -909,7 +911,7 @@ def lamp_set(a) -> None:
         meta = dict(m)
         for k in ("offset", "size"):
             meta.pop(k, None)
-        meta.update(file=r["lamp_file"], original=m["file"], channel="lamp-dbda", lamp_level=r["level"],
+        meta.update(file=f"{manifest.parent.name}/{r['lamp_file']}", original=m["file"], channel="lamp-dbda", lamp_level=r["level"],
                     lamp_block=r["block"], lamp_weak=r.get("weak", ""), seconds=round(len(x) / RATE, 3),
                     level_db=round(active_level(x.astype(np.float32)), 1), lead=a.lead,
                     anchor_end=None if anchor is None else round(anchor + a.lead, 3),
@@ -929,7 +931,7 @@ def lamp_set(a) -> None:
     (new / "inputs").mkdir()
     for p in sorted((src / "inputs").glob("*.npz")):
         shutil.copy2(p, new / "inputs" / p.name)
-    summary = {"from": a.source, "manifest": str(manifest), "manifest_sha256": sha256_file(manifest), "lead": a.lead,
+    summary = {"from": a.source, "manifests": {str(m): sha256_file(m) for m in manifests}, "lead": a.lead,
                "counts": dict(sorted(why.items())), "inputs copied": sorted(p.name for p in (new / "inputs").glob("*.npz"))}
     (new / "lamp.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps(summary, indent=1))
@@ -1766,7 +1768,8 @@ def main() -> None:
     s = sub.add_parser("lamp-set")
     s.add_argument("set", help="the new set's name")
     s.add_argument("--from", dest="source", required=True, help="the set whose clips the lamp recorded")
-    s.add_argument("--manifest", required=True, help="lampcut.py's lamp-manifest.tsv; its lamp_file paths are relative to it")
+    s.add_argument("--manifest", required=True, action="append",
+                   help="lampcut.py's lamp-manifest.tsv of a session (again for each session); its lamp_file paths are relative to it")
     s.add_argument("--lead", type=float, default=0.3, help="seconds of the cut before each clip's first sample")
     s.add_argument("--keep-weak", action="store_true", help="train on cuts flagged weak too")
     s = sub.add_parser("inputs")
