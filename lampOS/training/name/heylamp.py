@@ -34,6 +34,11 @@ below; a manifest's own label is checked against it.
         given) and noise or talk around. Each input of words, check and the lamp copies' carries its
         clip's opening (`opening`: "Hey Lamp", "OK Lamp", ...; "" for Speech Commands' words), which
         train.py's --hold-share reads.
+    python heylamp.py inputs NAME words|talk|check|check-talk|lamp-words|lamp-check|recorded-talk
+                     --augment RIRS.npz [--augment-noise STORE] [--augment-share 0.75]
+        Every example, call or not, through another lamp's channel at random (lampchannel.py: a room
+        from the bank and the talker's distance, a microphone's response, noise and a floor, an AGC),
+        the share given; the long talk and recorded talk too, so that no channel is a cue (heylamp-7).
     python heylamp.py lamp-set NEW --from SET --manifest LAMP_MANIFEST.tsv [--manifest MORE.tsv ...]
                      [--lead 0.3] [--keep-weak]
         A set of SET's clips and the lamp's own recordings of some of its training clips (Backend's
@@ -105,6 +110,7 @@ import shared  # noqa: F401  (puts training/stop on the path, after this folder)
 from features import STEP, WINDOW, FrontEnd, stacks
 from hearing import hearings
 from make_data import ALONE, INPUTS, LENGTH, SEEN_UNTIL, Voices, labels, scaled
+from lampchannel import LampChannel
 from microphone import clip_onsets, loudspeaker, onsets
 from mix import FULL, RATE, active_level, gain_for, mixture, place, room
 from store import Store, exists, save
@@ -855,9 +861,12 @@ def place_at(clip: np.ndarray, anchor: float | None, rng, unfinished: bool = Fal
     return int(round((end_at - anchor) * RATE)), end_at
 
 
-def make_example(clip, anchor, is_call, follow, talk, noise, channel, rng, partial: float = 0.0, chain: bool = True):
+def make_example(clip, anchor, is_call, follow, talk, noise, channel, rng, partial: float = 0.0, chain: bool = True,
+                 stage: LampChannel | None = None):
     """One example. `chain` False: a recording through the lamp's own room and microphone (the
-    lamp copies of `lamp-set`), not put through person_chain's made room, speaker and onset loss."""
+    lamp copies of `lamp-set`), not put through person_chain's made room, speaker and onset loss.
+    `stage` (--augment): another lamp's room and distance on the person, its microphone, noise and AGC
+    on the whole sound (lampchannel.py); the level then follows the distance, -54 to -8 dBFS."""
     unfinished = not is_call and partial > 0 and rng.random() < partial
     at, end_at = place_at(clip, anchor, rng, unfinished=unfinished)
     person = place(clip, at, LENGTH)
@@ -866,10 +875,18 @@ def make_example(clip, anchor, is_call, follow, talk, noise, channel, rng, parti
         person = person + place(scaled(follow, active_level(follow), active_level(clip)), start, LENGTH)
     if chain:
         person = person_chain(person, rng, channel)
+    roomed = staged = False
+    offset = 0.0
+    if stage is not None:
+        person, offset, roomed, staged = stage.person(person, rng, lamp=not chain)
     level = REF_DB + rng.uniform(*VOLUME_DB)
+    if staged:
+        level = float(np.clip(level + offset, -54.0, -8.0))
     person = scaled(person, active_level(person), level)
     other, relative = around(rng, level, talk, noise, LENGTH)
-    sound = mixture(person, other, rng)
+    sound = mixture(person, other, rng, person_room=not roomed)
+    if stage is not None:
+        sound = stage.mic(sound, rng, lamp=not chain, staged=staged)
     if is_call and end_at is not None:
         y = labels([(end_at - 0.3, end_at)])
     else:
@@ -956,8 +973,9 @@ def lamp_set(a) -> None:
     print(json.dumps(summary, indent=1))
 
 
-def recorded_talk(a, folder: Path, front) -> None:
-    """`inputs NAME recorded-talk`: long recordings of talk, every input 0 (the docstring)."""
+def recorded_talk(a, folder: Path, front, stage: LampChannel | None = None) -> None:
+    """`inputs NAME recorded-talk`: long recordings of talk, every input 0 (the docstring). With --augment, each
+    minute through the channel stage: a clean block (--floor) as a person's voice, a lamp's recording as a lamp copy."""
     if not a.stream or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", a.tag or ""):
         raise SystemExit("recorded-talk: give --stream at least once and a --tag of letters, digits, dots and dashes")
     out = folder / f"talk-{a.tag}.npz"
@@ -974,7 +992,13 @@ def recorded_talk(a, folder: Path, front) -> None:
             piece = x[at : at + minute]
             if len(piece) < WINDOW:
                 break
-            if a.floor:
+            if stage is not None:
+                prng = np.random.default_rng([len(xs), len(done), 29])
+                piece, _, _, staged = stage.person(piece, prng, lamp=not a.floor)
+                if a.floor:
+                    piece = mixture(piece, None)
+                piece = stage.mic(piece, prng, lamp=not a.floor, staged=staged)
+            elif a.floor:
                 piece = mixture(piece, None)
             xs.append(stacks(front.of(piece)).astype(np.float16))
         k = sum(len(v) for v in xs) - n0
@@ -988,13 +1012,21 @@ def recorded_talk(a, folder: Path, front) -> None:
     print(f"recorded-talk {a.tag}: {len(x)} inputs ({len(x) * 0.08 / 3600:.2f} h) in {out.name}, {time.time() - t0:.0f} s")
 
 
+def stage_of(a) -> LampChannel | None:
+    """--augment RIRS.npz: the channel stage (lampchannel.py), with --augment-noise's store when given."""
+    if not a.augment:
+        return None
+    return LampChannel(a.augment, Store(a.augment_noise, CLIPS) if a.augment_noise else None, a.augment_share)
+
+
 def inputs(a) -> None:
     part, parts = part_of(a.part)
     folder = set_dir(a.set) / "inputs"
     folder.mkdir(parents=True, exist_ok=True)
     front = FrontEnd(shared.STOP_CACHE / "oww", threads=THREADS)
+    stage = stage_of(a)
     if a.what == "recorded-talk":
-        recorded_talk(a, folder, front)
+        recorded_talk(a, folder, front, stage)
         return
     channel = Channel(Path(a.channel)) if a.channel else None
     stores = stores_of(a.set)
@@ -1085,7 +1117,7 @@ def inputs(a) -> None:
             if kind in ("alone", "bare", "lookalike", "word") and rng.random() < 0.5:
                 follow = after.stretch(rng, int(rng.uniform(0.6, 1.5) * RATE))
             sound, y, relative = make_example(clip, anchor, what == "call", follow, talk, noise, channel, rng,
-                                              a.partial if what == "not" else 0.0, chain=not lamp)
+                                              a.partial if what == "not" else 0.0, chain=not lamp, stage=stage)
             x = stacks(front.of(sound))
             assert len(x) == INPUTS, len(x)
             keep = y >= 0
@@ -1126,18 +1158,29 @@ def inputs(a) -> None:
             sound = noise.stretch(rng, minute)
             sound = scaled(sound, active_level(sound), REF_DB + rng.uniform(-45, -5))
             sound = mixture(None, sound, rng)
+            if stage is not None:
+                sound = stage.mic(sound, rng, lamp=False, staged=rng.random() < stage.share)
         else:
             s = voices[what].stretch(rng, minute)
             if what == "tts":
                 s = person_chain(s, rng, channel)
-            s = scaled(s, active_level(s), REF_DB + rng.uniform(*VOLUME_DB))
+            roomed = staged = False
+            offset = 0.0
+            if stage is not None:
+                s, offset, roomed, staged = stage.person(s, rng, lamp=False)
+            level = REF_DB + rng.uniform(*VOLUME_DB)
+            if staged:
+                level = float(np.clip(level + offset, -54.0, -8.0))
+            s = scaled(s, active_level(s), level)
             if rng.random() < 0.3:
                 s = clip_onsets(s, rng)
             b = None
             if count == 2:
                 b = (tts_not if rng.random() < 0.5 else voices["libri"]).stretch(rng, minute)
                 b = scaled(b, active_level(b), active_level(s) + rng.uniform(-20, 0))
-            sound = mixture(s, b, rng) if b is not None else mixture(None, s, rng)
+            sound = mixture(s, b, rng, person_room=not roomed) if b is not None else mixture(None, s, rng)
+            if stage is not None:
+                sound = stage.mic(sound, rng, lamp=False, staged=staged)
         xs.append(stacks(front.of(sound)).astype(np.float16))
         if n % 60 < parts:
             print(f"{a.what} part {part}: {n}/{len(plan)} ({time.time() - t0:.0f} s)", flush=True)
@@ -1869,6 +1912,9 @@ def main() -> None:
     s.add_argument("--leave-out-provider", default="", help="lamp-words/lamp-check: leave out the copies of these providers' clips (P,...)")
     s.add_argument("--call-openings", default="",
                    help="not-calls that open with these (O,...: \"OK Lamp\") are made calls, and kept out of the talk around and the long talk")
+    s.add_argument("--augment", default="", help="RIRS.npz: every example through another lamp's channel at random (lampchannel.py)")
+    s.add_argument("--augment-noise", default="", help="--augment: a clip store of noise to put under the sound (MUSAN's CC0, PD, CC BY files)")
+    s.add_argument("--augment-share", type=float, default=0.75, help="--augment: the share of examples that go through it")
     s = sub.add_parser("evaluate")
     s.add_argument("set")
     s.add_argument("models", nargs="+")

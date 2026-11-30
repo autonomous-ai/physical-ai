@@ -95,15 +95,17 @@ def mixture(
     rng: np.random.Generator | None = None,
     noise: np.ndarray | None = None,
     done: dict | None = None,
+    person_room: bool = True,
 ) -> np.ndarray:
     """The person and the other voice, each already placed and scaled to the full length, heard
     together: with the training augmentations when `rng` is given, plainly otherwise. What was
-    done at random is noted in `done`, if given."""
+    done at random is noted in `done`, if given. `person_room` False: the person has a room
+    already (training/name's channel stage), so none is added (its draw is still taken)."""
     length = len(person) if person is not None else len(other)
     p = np.zeros(length, np.float32) if person is None else person
     o = np.zeros(length, np.float32) if other is None else other
     if rng is not None:
-        if person is not None and rng.random() < 0.3:
+        if person is not None and rng.random() < 0.3 and person_room:
             p = room(p, rng)
         if rng.random() < 0.4 and other is not None:
             if done is not None:
