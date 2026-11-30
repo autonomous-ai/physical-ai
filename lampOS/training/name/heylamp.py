@@ -46,9 +46,17 @@ below; a manifest's own label is checked against it.
     python heylamp.py inputs NAME words --no-sc
         A set's words without Speech Commands' (a set of extra voices, such as Piper's LibriTTS voices
         from `synth`, whose inputs go beside another set's, which has them).
-    python heylamp.py inputs NEW lamp-words|lamp-check [--part I/K]
+    python heylamp.py inputs NAME words|check|talk|lamp-words|lamp-check --call-openings "OK Lamp"
+        Not-calls that open with those words are made calls (the product owner's question, 29 Nov: should
+        "OK Lamp" wake the lamp too?). A bare one is placed as a lone call, one with an ask where its
+        aligned word ends, and one with no known end is left out. None of them is used as the talk around
+        or the long talk. Every other look-alike stays a not-call.
+    python heylamp.py inputs NEW lamp-words|lamp-check [--part I/K] [--lamp-from SET] [--leave-out-provider P,...]
         The lamp copies' inputs (words-lamp-P.npz and check-3-lamp-P.npz, which train.py reads with
-        SET's): placed, levelled and mixed as `words` and `check`, but not through `person_chain`,
+        SET's). `--lamp-from` takes another set's lamp copies, beside NEW's own talk and voices.
+        `--leave-out-provider` leaves out the copies of those providers' clips: a provider whose terms
+        bar training on its output, as ElevenLabs' do. The copies are placed, levelled and mixed as `words`
+        and `check`, but not through `person_chain`,
         as their room, loudspeaker and microphone are the real ones.
     python heylamp.py inputs NAME recorded-talk --stream TALK.wav [--stream ...] --tag TAG [--floor]
         Long recordings of talk with no call in them, every input 0, into talk-TAG.npz (train.py's
@@ -989,28 +997,51 @@ def inputs(a) -> None:
     channel = Channel(Path(a.channel)) if a.channel else None
     stores = stores_of(a.set)
     lamp = a.what.startswith("lamp-")
+    lamp_from = a.lamp_from or a.set
+    leave_out = {p for p in a.leave_out_provider.split(",") if p}
+    if (a.lamp_from or leave_out) and not lamp:
+        raise SystemExit("--lamp-from and --leave-out-provider are for lamp-words and lamp-check")
     # What this part will write: 3 KB an input before compression, about half after.
     if a.what in ("words", "lamp-words"):
-        train = lamp_stores(a.set)["train"] if lamp else stores["train"]
+        train = lamp_stores(lamp_from)["train"] if lamp else stores["train"]
         n_examples = sum(a.calls if m["label"] == "call" else (a.hard if m["kind"] != "talk" else 1) for m in train.meta) + (0 if lamp or a.no_sc else 7000)
     elif a.what in ("check", "lamp-check"):
-        n_examples = len((lamp_stores(a.set) if lamp else stores)["check"].meta)
+        n_examples = len((lamp_stores(lamp_from) if lamp else stores)["check"].meta)
     else:
         n_examples = (60 if a.what == "check-talk" else 630 * a.talk_scale) * 750 / INPUTS
     room_for(n_examples * INPUTS * 3072 * 0.5 / 2**20 / parts, f"inputs {a.what} part {part}")
     found = alignment(a.set)
     dev = libri("dev")
     noise = Noise(held_out=False)
-    tts_not = Voices([(stores["train"], lambda m: m["label"] == "not-call")])
-    talk = Voices([(dev, lambda m: not held_out_reader(m)), (stores["train"], lambda m: m["label"] == "not-call")])
+    call_openings = {o for o in a.call_openings.split(",") if o}
+
+    def as_labelled(m: dict) -> dict:
+        """With --call-openings, a not-call that opens with one of them is a call. A bare one ("OK Lamp" and
+        no more) is placed as a lone call, and one with an ask is placed where its aligned word ends."""
+        if m["label"] == "not-call" and m.get("opening") in call_openings:
+            return dict(m, label="call", kind={"bare": "alone", "bare-with-ask": "with-ask"}.get(m["kind"], m["kind"]))
+        return m
+
+    # The talk around a person and the long talk are never a call: with --call-openings, never those openings.
+    def plain_not_call(m: dict) -> bool:
+        return m["label"] == "not-call" and m.get("opening") not in call_openings
+
+    tts_not = Voices([(stores["train"], plain_not_call)])
+    talk = Voices([(dev, lambda m: not held_out_reader(m)), (stores["train"], plain_not_call)])
     after = Voices([(dev, lambda m: not held_out_reader(m)), (stores["train"], lambda m: m["kind"] == "talk")])
     t0 = time.time()
     if a.what in ("words", "check", "lamp-words", "lamp-check"):
         split = "train" if a.what in ("words", "lamp-words") else "check"
-        store = lamp_stores(a.set)[split] if lamp else stores[split]
+        store = lamp_stores(lamp_from)[split] if lamp else stores[split]
         jobs = []
         why = Counter()
         for i, m in enumerate(store.meta):
+            if lamp and m.get("provider") in leave_out:
+                why[f"left out: a lamp copy of {m.get('provider')}'s"] += 1
+                continue
+            if m["label"] == "not-call" and m.get("opening") in call_openings:
+                why[f"relabelled a call: {m['opening']} {m['kind']}"] += 1
+            m = as_labelled(m)
             if lamp:
                 # lamp-set placed each copy by its original (placed_anchor, moved on by the cut's lead).
                 anchor, how = m["anchor_end"], m["anchor_from"]
@@ -1831,6 +1862,10 @@ def main() -> None:
                    help="share of the placed not-calls whose first inputs hear their word unfinished (place_at)")
     s.add_argument("--no-sc", action="store_true",
                    help="words without Speech Commands' words: a set made to train beside another's inputs, which have them")
+    s.add_argument("--lamp-from", default="", help="lamp-words/lamp-check: the lamp copies of this set's lamp-set")
+    s.add_argument("--leave-out-provider", default="", help="lamp-words/lamp-check: leave out the copies of these providers' clips (P,...)")
+    s.add_argument("--call-openings", default="",
+                   help="not-calls that open with these (O,...: \"OK Lamp\") are made calls, and kept out of the talk around and the long talk")
     s = sub.add_parser("evaluate")
     s.add_argument("set")
     s.add_argument("models", nargs="+")
