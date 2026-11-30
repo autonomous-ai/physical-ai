@@ -28,6 +28,9 @@ other words, and half inputs of talk alone or of two voices. With `--hard 1`,
 after half the steps the negatives the model then scores highest are drawn
 as often as the rest. `--lowest` leaves out the targets put more than that
 many dB under the other voice; `--heard` those plainly mixed under it.
+With `--hold-share` (training/name), a group of openings keeps the share of
+the target quarter it has without the `--added` openings, which are drawn in
+the other targets' place.
 """
 
 from __future__ import annotations
@@ -58,8 +61,9 @@ MODEL_DIR = HERE.parent.parent / "models" / "stop"
 def load(pattern: str, folder: Path = INPUTS) -> dict:
     parts = [np.load(p) for p in sorted(glob.glob(str(folder / pattern)))]
     out = {}
+    # Only the keys every part has: inputs made before a key was added (training/name's `opening`) lack it.
     for key in parts[0].files:
-        if key != "names":
+        if key != "names" and all(key in p.files for p in parts):
             out[key] = np.concatenate([p[key] for p in parts])
     return out
 
@@ -230,6 +234,10 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--inputs", default=str(INPUTS), help="the folder of inputs (training/name passes its own)")
     p.add_argument("--leave-out-way", type=int, default=0, help="training/name: leave out the calls of this way (3, a bare Lamp)")
+    p.add_argument("--hold-share", default="",
+                   help="training/name: openings, split by |, whose share of each batch's targets is held at their share of "
+                        "the targets without the --added openings (inputs with an `opening` for each input)")
+    p.add_argument("--added", default="", help="training/name: openings, split by |, made targets since (with --hold-share)")
     p.add_argument("--checkpoint-every", type=int, default=2000,
                    help="steps between checkpoints (runs/<out>.checkpoint.pt, each over the last; 0: none)")
     p.add_argument("--resume", default="", help="a checkpoint to go on from: its step, weights, optimiser, schedule and random states")
@@ -262,6 +270,23 @@ def main() -> None:
         wy = np.where(leave, -1, wy)
     pos = np.flatnonzero(kept)
     near = np.flatnonzero(wy == 0)
+    held = None
+    if args.hold_share:
+        # heylamp-6 (30 Nov): "OK Lamp" made a call took 12 % of heylamp-5's targets from every other call. Here the
+        # group ("Hey Lamp" and its openings) keeps its share of heylamp-4's, the calls without the added openings,
+        # and the added ones take their place from the rest ("Hi Lamp", "Hello Lamp").
+        if "opening" not in words:
+            raise SystemExit("--hold-share: these inputs have no `opening` (heylamp.py inputs writes one since 30 Nov)")
+        group = {o for o in args.hold_share.split("|") if o}
+        added = {o for o in args.added.split("|") if o}
+        opening = words["opening"][pos]
+        in_group = np.isin(opening, sorted(group))
+        in_added = np.isin(opening, sorted(added))
+        share = float(in_group.sum() / max(1, (~in_added).sum()))
+        held = (pos[in_group], pos[~in_group], share)
+        print(f"hold-share: {int(in_group.sum())} targets of the group, {int(in_added.sum())} of the added openings, "
+              f"{int((~in_group & ~in_added).sum())} others; the group's share {in_group.mean():.4f} as made, held at {share:.4f}",
+              flush=True)
     wx = torch.from_numpy(words["x"])
     tx = torch.from_numpy(talk["x"])
     cx = torch.from_numpy(check["x"])
@@ -315,7 +340,11 @@ def main() -> None:
             order = np.argsort(ns)[-max(1000, len(ns) // 50) :]
             hard_near = near[order]
             print(f"step {step}: hard negatives from talk score {ts[hard_talk].min():.3f} and up, from words {ns[order].min():.3f} and up", flush=True)
-        bp = wx[rng.choice(pos, q)]
+        if held is None:
+            bp = wx[rng.choice(pos, q)]
+        else:
+            k = int(rng.binomial(q, held[2]))
+            bp = torch.cat([wx[rng.choice(held[0], k)], wx[rng.choice(held[1], q - k)]])
         if hard_near is not None:
             bn = torch.cat([wx[rng.choice(near, q // 2)], wx[rng.choice(hard_near, q - q // 2)]])
             bt = torch.cat([tx[rng.choice(len(tx), q)], tx[rng.choice(hard_talk, q)]])

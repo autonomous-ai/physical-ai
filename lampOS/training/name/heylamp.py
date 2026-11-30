@@ -31,7 +31,9 @@ below; a manifest's own label is checked against it.
         The training inputs, as `lamp-name` gives them to the model, in training/stop/train.py's
         format (compressed): volume (-30 to 0 dB from -12 dBFS), the lamp's channel
         (microphone.py's lost onset and loudspeaker, a room, and a measured channel.npz when
-        given) and noise or talk around.
+        given) and noise or talk around. Each input of words, check and the lamp copies' carries its
+        clip's opening (`opening`: "Hey Lamp", "OK Lamp", ...; "" for Speech Commands' words), which
+        train.py's --hold-share reads.
     python heylamp.py lamp-set NEW --from SET --manifest LAMP_MANIFEST.tsv [--manifest MORE.tsv ...]
                      [--lead 0.3] [--keep-weak]
         A set of SET's clips and the lamp's own recordings of some of its training clips (Backend's
@@ -1065,7 +1067,7 @@ def inputs(a) -> None:
         if part == 0:
             print(f"{a.what}: {len(jobs)} examples; " + "; ".join(f"{k} {v}" for k, v in sorted(why.items())), flush=True)
         names = ["call", "not", "sc"]
-        xs, ys, srcs, levels, ways = [], [], [], [], []
+        xs, ys, srcs, levels, ways, opens = [], [], [], [], [], []
         sc = Store("sc-words-train", CLIPS) if split == "train" and not lamp and not a.no_sc else None
         seeds = {"words": 13, "check": 11, "lamp-words": 19, "lamp-check": 23}
         for n, (what, i, r, anchor) in enumerate(jobs):
@@ -1093,6 +1095,7 @@ def inputs(a) -> None:
             srcs.append(np.full(k, names.index(what), np.int16))
             levels.append(np.full(k, relative, np.float16))
             ways.append(np.full(k, 1 if what == "call" else 0, np.int8))
+            opens.append(np.full(k, "" if what == "sc" else (store.meta[i].get("opening") or "")))
             if n % 4000 < parts:
                 print(f"{a.what} part {part}: {n}/{len(jobs)} ({time.time() - t0:.0f} s)", flush=True)
         y = np.concatenate(ys)
@@ -1101,7 +1104,7 @@ def inputs(a) -> None:
         out_name = {"lamp-words": f"words-lamp-{part}", "lamp-check": f"check-3-lamp-{part}"}.get(a.what, f"{a.what}-{part}")
         np.savez_compressed(folder / f"{out_name}.npz", x=np.concatenate(xs), y=y, source=np.concatenate(srcs),
                  level=np.concatenate(levels), suppressed=np.zeros(len(y), np.int8), names=np.array(names),
-                 way=np.concatenate(ways))
+                 way=np.concatenate(ways), opening=np.concatenate(opens))
         print(f"{a.what} part {part}: {len(y)} inputs, {int((y == 1).sum())} calls, {time.time() - t0:.0f} s")
         return
     # Long stretches, every input 0.
