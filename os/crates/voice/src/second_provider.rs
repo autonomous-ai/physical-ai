@@ -16108,6 +16108,7 @@ impl Prepared {
     /// words.
     fn begin(
         shared: &Shared,
+        request: u64,
         scope: Option<&crate::memory_scope::ScopeLease>,
         words: String,
         notes: &[String],
@@ -16128,7 +16129,7 @@ impl Prepared {
         messages.push(Message::user(words.clone()));
         let wire = shared.measure_stages.then(stage_clocks::Wire::default);
         // Asked ahead only on a person's own words, so a spoken ask's.
-        let (chat, example) = chat_for(shared, scope, messages.clone(), false, true);
+        let (chat, example) = chat_for(shared, request, scope, messages.clone(), false, true);
         let mut chat = stage_clocks::Wire::observing(wire.as_ref(), chat);
         let (kept, events) = mpsc::unbounded_channel();
         let task = tokio::spawn(async move {
@@ -16667,6 +16668,7 @@ fn prepared_on(
                 .collect();
             Some(Prepared::begin(
                 shared,
+                request,
                 scope,
                 words,
                 &notes,
@@ -18402,6 +18404,7 @@ impl Shared {
 /// went.
 fn chat_for(
     shared: &Shared,
+    request: u64,
     scope: Option<&crate::memory_scope::ScopeLease>,
     mut messages: Vec<Message>,
     moment: bool,
@@ -18410,15 +18413,16 @@ fn chat_for(
     futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
     bool,
 ) {
+    let without = withheld_for(shared, request, scope, moment);
     let told = example
-        .then(|| cold_start_example(shared.services.as_ref(), withheld(scope, moment), &messages))
+        .then(|| cold_start_example(shared.services.as_ref(), without, &messages))
         .flatten();
     let sent = told.is_some();
     if let Some(told) = told {
         let at = usize::from(messages.first().is_some_and(|first| first.role == "system"));
         messages.splice(at..at, told);
     }
-    let chat = match withheld(scope, moment) {
+    let chat = match without {
         [] => shared.services.chat(messages),
         without => shared.services.chat_without(messages, without),
     };
@@ -18535,8 +18539,13 @@ impl Services for LettingGo {
 }
 
 /// How [`chat_for`] tells a chat its functions.
-fn told_for(scope: Option<&crate::memory_scope::ScopeLease>, moment: bool) -> ChatTold {
-    match withheld(scope, moment) {
+fn told_for(
+    shared: &Shared,
+    request: u64,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+    moment: bool,
+) -> ChatTold {
+    match withheld_for(shared, request, scope, moment) {
         [] => ChatTold::Every,
         without => ChatTold::Without(without),
     }
@@ -18561,6 +18570,38 @@ fn withheld(
         (true, true, false) => memory_calls_but_remember!(STAY_QUIET),
         (true, false, true) => MEMORY_CALLS,
         (true, false, false) => memory_calls_but_remember!(crate::remember::REMEMBER, STAY_QUIET),
+    }
+}
+
+/// [`withheld`] for `request`, and with `PAI_SIMPLE_CALL` `not_for_me`
+/// too unless `request` is told `DECLINE_NOTE` (a line let out only by the
+/// 20 s window, #10684): the note and the offer come from one verdict,
+/// keyed by the request, so no other turn (an early-words chat before its
+/// line is judged, the lamp's own turn, a "Hey Lamp" line) is offered the
+/// decline. The same table as [`withheld`], with `not_for_me` after each.
+fn withheld_for(
+    shared: &Shared,
+    request: u64,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+    moment: bool,
+) -> &'static [&'static str] {
+    use crate::say::STAY_QUIET;
+    let decline = shared.simple_call
+        && shared.call_note.as_ref().and_then(|note| note(request, ""))
+            != Some(worker::DECLINE_NOTE);
+    if !decline {
+        return withheld(scope, moment);
+    }
+    let carried = scope.is_some_and(|lease| lease.saves_carried().is_some());
+    match (held_by_gap(scope), carried, moment) {
+        (false, _, true) => &[NOT_FOR_ME],
+        (false, _, false) => &[STAY_QUIET, NOT_FOR_ME],
+        (true, true, true) => memory_calls_but_remember!(NOT_FOR_ME),
+        (true, true, false) => memory_calls_but_remember!(STAY_QUIET, NOT_FOR_ME),
+        (true, false, true) => memory_calls_but_remember!(crate::remember::REMEMBER, NOT_FOR_ME),
+        (true, false, false) => {
+            memory_calls_but_remember!(crate::remember::REMEMBER, STAY_QUIET, NOT_FOR_ME)
+        }
     }
 }
 
@@ -22256,7 +22297,7 @@ async fn answer(
             let told = if quoted || words_round {
                 ChatTold::Only(&[])
             } else {
-                told_for(scope.as_ref(), moment)
+                told_for(shared, request, scope.as_ref(), moment)
             };
             if logs_prompt && by_words.is_none() {
                 // Round 1 begun early is asked as it was begun.
@@ -22308,7 +22349,7 @@ async fn answer(
                 let asked = prepared
                     .as_ref()
                     .map_or(&messages, |prepared| &prepared.messages);
-                let without = withheld(scope.as_ref(), moment);
+                let without = withheld_for(shared, request, scope.as_ref(), moment);
                 let services = shared.services.as_ref();
                 let forced = services.forced(asked, without);
                 let line = round_one_line(
@@ -22362,8 +22403,14 @@ async fn answer(
                 }
                 _ => match (round, kept_for.take()) {
                     (1, Some(begun)) => {
-                        let (chat, sent) =
-                            chat_for(shared, scope.as_ref(), messages.clone(), moment, example);
+                        let (chat, sent) = chat_for(
+                            shared,
+                            request,
+                            scope.as_ref(),
+                            messages.clone(),
+                            moment,
+                            example,
+                        );
                         let wire = shared
                             .measure_stages
                             .then(|| {
@@ -22386,7 +22433,14 @@ async fn answer(
                             sent,
                         )
                     }
-                    _ => chat_for(shared, scope.as_ref(), messages.clone(), moment, example),
+                    _ => chat_for(
+                        shared,
+                        request,
+                        scope.as_ref(),
+                        messages.clone(),
+                        moment,
+                        example,
+                    ),
                 },
             };
             if round == 1 {
@@ -24603,7 +24657,7 @@ async fn answer(
                 noted.round(
                     shared.note_tools.then_some(shared.services.as_ref()),
                     &messages,
-                    withheld(scope.as_ref(), moment),
+                    withheld_for(shared, request, scope.as_ref(), moment),
                     &calls,
                     quoted,
                 );
