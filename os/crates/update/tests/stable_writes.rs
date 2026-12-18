@@ -194,11 +194,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // (#11530) drops the PAI_MEMORY_NOTE_ABOUT_MOST line, product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "042e16a832a416d29b84e4cbb2325d9b1d18d99895a853eeb5d0f02ff1ecc7bf",
+            "00c9f665c98caeedbd4bd62613bafab1c420089482b3a0ffa5207fc368d4fe86",
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
-            "dd0f0154a30e4dfe5fedb498f49692466482341ab356aa787fe38f661492247e",
+            "b03988188812be499a15aa9f1a9be0d7f4b876db1b19e5338d04356559aca0f0",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
@@ -460,10 +460,17 @@ const EDITED: &[(&str, &str, &str)] = &[
         "# The eyes' who socket, subscribed to for who is known at the lamp ({\"known_subscribe\":true}: the name and its\n\
          # id alone, pushed on each change) so a watch's own asker ends it by their face (#1685, docs/guard-mode.md)\n\
          # and a hello is asked for its person:\n\
-         # the eyes take it from this unit as lampos alone (#10152, docs/eyes.md \"Who may ask\"). An Environment=\n\
+         # the eyes take it from this unit as pai alone (#10152, docs/eyes.md \"Who may ask\"). An Environment=\n\
          # line, as an older pai-skills ignores it.\n\
          Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
         "",
+    ),
+    // pai-memory's comment compared its socket's trust with the eyes' who.sock,
+    // which is gone: it says so.
+    (
+        "product/pai-memory.service",
+        "The same trust as the eyes' who.sock (anything running as lampos).\n",
+        "The same trust the eyes' who.sock once gave (anything running as lampos; #10152 moved it to the bus).\n",
     ),
 ];
 
