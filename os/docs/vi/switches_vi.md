@@ -671,10 +671,9 @@ hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ nhữ
 chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
 bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
 `PAI_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
-lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
-`PAI_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ
-hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được tính khi
-đếm chỗ trống), và
+lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (ở đúng chỗ theo
+thứ hạng, #10529: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được
+tính khi đếm chỗ trống), và
 một dòng được đánh dấu mà the ranked told lines kể nhờ một gốc từ chung
 cũng vậy, ở phía chứa gốc đó; các
 dòng của một câu hỏi tổng quát (`PAI_MEMORY_OVERALL_SPAN`) đều được kể, không
@@ -956,7 +955,7 @@ hàng ON của art 1208m), nhưng chỉ có tác dụng khi `PAI_MEMORY_HITS_TOL
 nó cho worker của tuyến thứ hai. Khi bật cùng `PAI_MEMORY_HITS_TOLD` hoặc
 `PAI_MEMORY_HITS_JOURNAL`, lần tìm những gì chính người hỏi đã kể
 (`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi 20
-mục trong 8.192 byte thay cho 8 (10 với the stemmed recall) trong 4.096;
+mục trong 8.192 byte thay cho 8 trong 4.096;
 không bao giờ đổi lần `recall` của một câu hỏi tổng quát (giữ 50 chỗ của nó).
 Các chỗ thêm được kể theo tầng (`remember::journal_told_up_to`): riêng các dòng ở
 những chỗ đầu của họ quyết định chỗ của căn phòng, rồi các chỗ kể của chính họ
@@ -971,7 +970,7 @@ câu trả lời hẹp hơn không có ở đó: lời sửa của một dòng m
 hơn đã bỏ ra, hay của một dòng tìm thấy về sau được đẩy lên giữa chúng (tối đa 2 cho
 mỗi dòng, không được đánh dấu, `PULL_PER_LINE`); và lần tìm rộng hơn trả lời kịp trong giới hạn của nó (bị
 cắt thì mất hết các dòng của chính họ, được đếm trong `journal_cut` như mọi lần tìm
-bị cắt). Những chỗ đầu là những chỗ mà 8 chỗ (10 với the stemmed recall)
+bị cắt). Những chỗ đầu là những chỗ mà 8 chỗ
 trong 4.096 byte sẽ giữ (`remember::hits_first_places`). Bộ nhớ đánh dấu đã dùng
 mọi quan sát nó trả về, nên các quan sát ở những chỗ thêm, dù có được kể hay không,
 phai muộn hơn (30 ngày không dùng với một quan sát tự chọn, `UNUSED_DAYS`; 90
