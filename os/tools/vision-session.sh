@@ -8,12 +8,13 @@
 #
 # start points pai-eyes.service at a test build with a drop-in that keeps the
 # unit's own command line and environment and changes four things: --record on
-# is added; --people and --who-socket become the session's own
-# (/var/lib/pai-eyes/eval-people.json, /run/pai-eyes/eval-who.sock), so a
-# participant never enters the lamp's people, and the voice, asking the lamp's own
-# who socket who is known (#10152), is told no participant's name; the eyes' who
-# service on the bus is the session's too (PAI_EYES_WHO_SERVICE=eyes/eval_who),
-# so no part asking eyes/who is told one either; --known-file,
+# is added; --people becomes the session's own
+# (/var/lib/pai-eyes/eval-people.json), so a participant never enters the
+# lamp's people; the eyes' who service on the bus is the session's
+# (PAI_EYES_WHO_SERVICE=eyes/eval_who, and no eyes/known), so no part asking
+# the lamp's eyes who is known, the voice included (#10152), is told a
+# participant's name; --who-socket is still given its own path
+# (/run/pai-eyes/eval-who.sock), which these eyes take and ignore; --known-file,
 # which units from before the known ask still pass, is left out. It restarts the eyes and waits for the
 # journal to say they are recording. stop removes the drop-in and restarts the
 # eyes on the product's build. status says which is running and the newest
