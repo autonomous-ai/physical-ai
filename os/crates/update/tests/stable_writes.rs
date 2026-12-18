@@ -194,7 +194,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // (#11530) drops the PAI_MEMORY_NOTE_ABOUT_MOST line, product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "dbdec0c7fafbcc7565789f06941dab0ed48ec4b529553e8eedb6ba73c6b1334e",
+            "46a54ef2157148cac79768bdad3ae83dc5479a893776cb31bac0f2cd3e8d3743",
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
