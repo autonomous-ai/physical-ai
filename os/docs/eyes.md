@@ -3737,12 +3737,39 @@ Tests (`photo.rs`):
 The asks' parsing is in `who.rs`, `--photo-dir` in `main.rs`, and the reset's
 wipe in `crates/setup/tests/it/reset.rs`. Not run on a lamp.
 
-### How familiar a remembered person is (`--visits on`, #1670)
+### How familiar a remembered person is (#1670)
 
-Off unless `pai-eyes --visits on`, which needs the recogniser (`--recogniser`, `--people`, `--who-socket`). Only
-for someone who asked to be remembered. The first builder's ruling on #1670
-(12:19): keep less than a day-by-day record, and the owner decides whether
-it is on in the product.
+Counted only while the owner's opt-in to seen activity stands, as
+`pai-seen` says on `seen/opt_in` (`pai_msgs::SeenOptIn`, `visits.rs`;
+[seen.md](seen.md#the-opt-in-on-the-bus)), and only with the recogniser
+(`--recogniser`, `--people`, `--who-socket`). Only for someone who asked
+to be remembered. The first builder's ruling on #1670 (12:19): keep less
+than a day-by-day record, and the owner decides whether it is on in the
+product.
+
+- **Following the opt-in, while the eyes run.** Off as they start and until
+  a yes is heard. A thread of its own waits on the topic, subscribed as the
+  eyes start, so `pai-seen`'s next yes finds them within its second; the
+  look loop reads only what that thread heard (one lock, at the top of
+  every turn), never the bus. A no stops the counting at once: from that
+  turn nothing is counted, written or said, and `humans/familiar` says
+  `null` once, so mood and the world drop the level now, not after its
+  5 s. A yes lasts 3 s from its stamp, as the camera's grant does
+  (`permit::given_at`): a `pai-seen` that stopped or failed lets visits go
+  within 3 s, and a yes that waited behind a newer no never undoes it.
+  The numbers already kept stay as they are while off ("forget my face"
+  still removes them), and counts made before the no but not yet written
+  wait for the next write while on; the zone is read at the first write.
+- **Only from `pai-seen`.** The eyes take `seen/opt_in` from
+  `pai-seen.service` as `pai` alone (`SeenOptIn::WRITERS`,
+  `Bus::subscribe_from`; [bus.md](bus.md#writers-checked)): another part
+  run as `pai` cannot turn visits on. Its refusals are counted
+  (`Visits::refused`) and each sender said once.
+- **Until this moved onto the bus** (#10152's topic rule), the product unit
+  loaded `PAI_EYES_VISITS=--visits on` from a file `pai-seen` kept for it
+  whatever the opt-in said, read once at start. `--visits`, which a unit
+  from before passes, is taken once and ignored, with one journal line;
+  given twice it is refused, as any option is.
 
 - **Kept:** one number per remembered person in `people.json`
   (`familiar`), beside one time of scoring for the whole file
@@ -3765,13 +3792,13 @@ it is on in the product.
 - **Levels:** `new` under 2, `regular` from 2 (about once a week, kept
   up), `close` from 8 (about three days a week). These are authored, and
   get tuned from real scores after a week on the office lamps.
-- **Said:** with `PAI_BUS=on`, at each recognition (every 2 s while a face
-  is near) the level of the remembered person at the lamp, or `null` for
-  nobody near, someone not remembered or not recognised, on
-  `humans/familiar` (`pai_msgs::HumanFamiliar`, good for 5 s). No name is
-  in it.
-- **Told:** when someone asks to be remembered, the eyes' answer carries
-  `"visits": true`, and the voice tells the model to say in one short
+- **Said:** with `PAI_BUS=on`, while visits are counted, at each
+  recognition (every 2 s while a face is near) the level of the remembered
+  person at the lamp, or `null` for nobody near, someone not remembered or
+  not recognised, on `humans/familiar` (`pai_msgs::HumanFamiliar`, good
+  for 5 s), declared whenever the recogniser runs. No name is in it.
+- **Told:** when someone asks to be remembered while visits are counted,
+  the eyes' answer carries `"visits": true`, and the voice tells the model to say in one short
   sentence that the lamp will notice how often they come by, so it can
   greet them more warmly (`known_faces.rs`, `VISITS_LINE`); with
   `PAI_FACE_QUESTION_NOT_ASK`, not again on a save already kept or a
@@ -3783,9 +3810,17 @@ third day, before it is written, and `close` after two weeks of days;
 halved in fourteen days and back to `new`; read back from the file; only
 the number and the time of scoring are written, nothing for someone never
 seen; and forgetting takes the number and an unwritten count
-(`who.rs`). The level is said only with the switch, from the eyes, with no
-name (`bus_out.rs`). The voice's line comes only with `visits: true`. Not
-run on a lamp.
+(`who.rs`). The level is said only once declared, from the eyes, with no
+name (`bus_out.rs`). The voice's line comes only with `visits: true`.
+Following the opt-in (`visits.rs`): off before any yes; on within 0.5 s of
+a yes and off within 0.5 s of a no, three rounds while running; off once
+the last yes runs out, 3 s after its stamp; a yes from another unit
+refused and counted; a yes as old as its stamp, never undoing a newer no;
+and the look loop's turns (`Counting`, as `main.rs` runs them): opted in
+and out twice while a loop turns every 5 ms, each change within 0.5 s,
+levels on `humans/familiar` only while counted and one `null` at each
+stop with no level after it. `--visits` taken once and ignored
+(`main.rs`). Not run on a lamp.
 
 ### How the person at the lamp seems (`--seems`, #1671, step 1)
 
@@ -3814,15 +3849,17 @@ the lamp never says how anyone looks (#1671; the first builder's 14:04).
   No name, print or picture is kept or said. With no face near, nothing is
   said, and a reader treats no fresh value as not known.
 - **Only with the lamp's yes, for everyone it sees** (the reviewer-lead's
-  P2 on #2872), kept
-  as the ears keep the yes to room sounds: `seems::due` reads
-  `/var/lib/pai/consent/face-expressions.json` when a read is due, and
-  only a JSON object whose `face_expressions` is exactly `"yes"` counts
-  (`seems::face_expressions_yes`). Missing, unreadable, over 4096 bytes or
-  anything else is no: no face is read, by either reader, nothing goes on
-  `humans/seems`, and the ask comes again 2 s later. Detection and
-  tracking continue. Who writes the file:
-  privacy-switch.md, "Face reads stay off without a yes".
+  P2 on #2872), taken as the ears take the yes to room sounds: on
+  `consent/state` (`pai_msgs::ConsentState`'s `face_expressions`), from
+  `pai-voice.service` run as root alone, held by a thread of its own
+  (`pai_msgs::ConsentFollow`, subscriber `eyes_consent`, started only with
+  a seems reader). `seems::due` asks it when a read is due, one atomic read:
+  none heard, one run out (each message is good for 3 s) or a no, and no
+  face is read, by either reader, nothing goes on `humans/seems`, a
+  Blendshape V2 read done after the no is dropped, and the ask comes again
+  2 s later. The consent folder is never read. Detection and tracking
+  continue. Who writes the yes, and how it reaches the topic:
+  privacy-switch.md, "The yeses come on `consent/state`".
 - **The journal** says only how many reads there were in the last minute,
   how long one took on average and the longest, for the cost on a lamp.
   A read runs in the look loop, so it delays the look it comes with (one in
@@ -3934,8 +3971,9 @@ and is a short absolute path, given once (`main.rs`); `--seems` beside
 it runs both. A read says its reader, a message without `from` reads as
 FER+'s, and a read is a kind, a confidence and its reader only
 (`msgs/seems.rs`, `bus_out.rs`). No yes, no read; a yes, a read; before
-its time the file isn't asked; the yes file is read as the ears' room sounds
-yes is (`a_face_is_read_only_with_the_persons_kept_yes`, `seems.rs`). A
+its time the yes isn't asked; the yes is taken on `consent/state`, as the
+ears' room sounds yes is (`a_face_is_read_only_with_the_yes_on_the_topic`,
+`seems.rs`). A
 reader that takes 300 ms doesn't slow the offers, which stay under 50 ms,
 and of the crops offered while it reads only the newest is read
 (`a_busy_worker_never_holds_up_the_offer_and_reads_only_the_newest`,
