@@ -591,8 +591,8 @@ the one of them that always runs, says every yes there on the bus's
 twice 10 ms later, and every second, each message good for 3 s. It sees
 the helper's changes by an inotify watch on the folder (`consent_out`, read
 again before each second's message too), so the helper asks nothing of the
-voice. The readers (the eyes' seems read, pai-ears' classes, pai-seen and
-pai-skills) take the topic only from `pai-voice.service` run as root, as
+voice. The readers (the eyes' seems read and activity read, pai-ears'
+classes, pai-seen and pai-skills) take the topic only from `pai-voice.service` run as root, as
 the kernel names each datagram's sender, never from its kept file, and
 hold it on a thread of their own (`pai_msgs::ConsentFollow`: a look or the
 classes worker reads one atomic word, never the bus). They fail closed: no

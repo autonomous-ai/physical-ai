@@ -5714,15 +5714,15 @@ Example values (made up from the type, not from a lamp):
 The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::allowed`'s answer, the voice's `PAI_NOTICING_BY_DEFAULT` with it), and, left out when false or unknown, `no` (a kept `"no"`), `by` (who kept it: `app`, `voice`, or `default` for a missing file read as on; at most 32 bytes), `at_unix_s` and `gone` (no file at all). `Consent::kept` gives a reader the `Kept` its file gave, the default's yes only for no file. Said at once on a change (three times, 10 ms apart) and every second. A reader takes it only from `pai-voice.service` run as root, never from the kept file, and fails closed: no message, one past its lifespan (from its monotonic stamp, never past 3 s), or one that does not read as a checked `ConsentState` is no to every yes
 
 - **Published by:** Voice, with `PAI_BUS=on` (`consent_out.rs`), its own writes and root's helper's seen by a watch on the folder; the voice (`pai-voice serve`, `consent_out.rs`), at each change to the consent folder and once a second (onboarding.md, "The yeses on the bus")
-- **Listened to by:** pai-eyes (the seems read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in) and pai-skills (where a face looks, the desk cover), from the voice's service alone
+- **Listened to by:** pai-eyes (the seems read and the activity read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in) and pai-skills (where a face looks and what Mood felt, the desk cover), from the voice's service alone
 
 Fields of `ConsentState` (`crates/msgs/src/consent_state.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `face_expressions` | object, see [`Consent`](#type-consent) | — | The face expressions yes (`consent::FACE_EXPRESSIONS`): the eyes' seems read, and where a face looks for pai-skills. |
+| `face_expressions` | object, see [`Consent`](#type-consent) | — | The face expressions yes (`consent::FACE_EXPRESSIONS`): the eyes' seems read, and where a face looks and what Mood felt for pai-skills. |
 | `room_sounds` | object, see [`Consent`](#type-consent) | — | The room sounds yes (`consent::ROOM_SOUNDS`): pai-ears' sound classes on a lamp with no slide. |
-| `seen_activity` | object, see [`Consent`](#type-consent) | — | The owner's yes to seen activity (`consent::SEEN_ACTIVITY`): pai-seen and the eyes' activity read. |
+| `seen_activity` | object, see [`Consent`](#type-consent) | — | The owner's yes to seen activity (`consent::SEEN_ACTIVITY`): pai-seen, the eyes' activity read and pai-skills' desk cover. |
 
 Example values (made up from the type, not from a lamp):
 

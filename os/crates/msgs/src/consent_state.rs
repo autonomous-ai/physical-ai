@@ -7,8 +7,8 @@
 //! seen by the voice's watch on the folder and said the same way.
 //!
 //! The readers (the eyes' seems read and activity read, pai-ears' room
-//! sounds, pai-seen's opt-in and pai-skills' faces) take it from that
-//! writer alone ([`ConsentState::WRITERS`], as the kernel names each
+//! sounds, pai-seen's opt-in and pai-skills' faces and desk cover) take it
+//! from that writer alone ([`ConsentState::WRITERS`], as the kernel names each
 //! datagram's sender) and never read the folder: it is the voice's and the
 //! helper's own store. Each holds the newest message on a thread of its own
 //! ([`ConsentFollow`]), so no look or audio loop ever waits on the bus, and
@@ -117,13 +117,13 @@ impl Consent {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConsentState {
     /// The face expressions yes ([`consent::FACE_EXPRESSIONS`]): the eyes'
-    /// seems read, and where a face looks for pai-skills.
+    /// seems read, and where a face looks and what Mood felt for pai-skills.
     pub face_expressions: Consent,
     /// The room sounds yes ([`consent::ROOM_SOUNDS`]): pai-ears' sound
     /// classes on a lamp with no slide.
     pub room_sounds: Consent,
     /// The owner's yes to seen activity ([`consent::SEEN_ACTIVITY`]):
-    /// pai-seen and the eyes' activity read.
+    /// pai-seen, the eyes' activity read and pai-skills' desk cover.
     pub seen_activity: Consent,
 }
 

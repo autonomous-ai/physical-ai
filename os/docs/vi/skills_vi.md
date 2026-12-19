@@ -8177,7 +8177,9 @@ và không phải kỹ năng được đẩy, nghe chủ đề này như thể t
 `pai_msgs::ConsentState`, chỉ từ `pai-voice.service` chạy dưới root,
 subscriber `skills_consent`; không có tin, tin đã hết hạn hay một lời không
 đều là tắt), được hỏi lại ở mỗi vòng của vòng lặp chính
-(`Engine::set_desk_noticing`). Ở đây không bao giờ đọc thư mục đồng ý;
+(`Engine::set_desk_noticing`). Vì vậy khi giọng nói im hơn 3 giây (lúc khởi
+động lại), các kỹ năng này thôi nghe cho đến tin kế tiếp của giọng nói, tin
+này bật lại trong vòng một giây sau khi giọng nói chạy. Ở đây không bao giờ đọc thư mục đồng ý;
 danh sách kỹ năng của pai-cloud đọc tệp cho ứng dụng
 (`pai_skills::DESK_NOTICING_YES`) theo cùng quy tắc. pai-seen chỉ phát chủ đề này khi câu bật có
 nêu mệt, việc ở bàn và ăn mừng đã bắt đầu được nói cho lời đồng ý đó

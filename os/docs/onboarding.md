@@ -833,8 +833,9 @@ rule that data between programs goes over topics:
   noticing (`desk_noticing.set`) is `seen_activity`'s file, so pai-skills'
   desk cover follows `seen_activity`; where a face looks, for pai-skills'
   faces, follows `face_expressions`.
-- **Taken by the readers** (the eyes' seems read, pai-ears' classes,
-  pai-seen's opt-in and pai-skills' faces and desk noticing) from
+- **Taken by the readers** (the eyes' seems read and activity read,
+  pai-ears' classes, pai-seen's opt-in and pai-skills' faces, Mood's
+  `felt` and desk noticing) from
   `pai-voice.service` run as root alone, as the kernel names each
   datagram's sender (`ConsentState::WRITERS`), never from the topic's kept
   file, through `pai_msgs::ConsentFollow`: a thread of its own holds the

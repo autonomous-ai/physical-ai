@@ -15,8 +15,9 @@
 //! names and the file's shape, read by `pai-cloud` (for the app), the
 //! helper and the voice. The folder is those writers' own store: the voice
 //! says each yes on `consent/state` ([`crate::ConsentState`]) for the
-//! parts that act on one (the eyes' seems read, pai-ears' classes,
-//! pai-seen's opt-in, pai-skills' faces), which never read it. Each is
+//! parts that act on one (the eyes' seems read and activity read, pai-ears'
+//! classes, pai-seen's opt-in, pai-skills' faces and desk cover), which
+//! never read it. Each is
 //! read by one rule, [`allowed`] (#7767): a kept `"yes"` is on, a kept
 //! `"no"` is off, a missing file is on only with [`NOTICING_BY_DEFAULT`]
 //! (read in one place, [`noticing_by_default`]) once [`OLD_NOS_DONE`] is
