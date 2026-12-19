@@ -171,9 +171,12 @@ fn serve_command(args: &[String]) -> Result<(), String> {
         });
     if flags.contains_key("faces-socket") {
         eprintln!(
-            "[pai-npu] --faces-socket is no longer used: the eyes ask on the bus's {} and {} (#10152)",
+            "[pai-npu] --faces-socket is no longer used: the eyes ask on the bus's npu/* calls ({}, {}, {}, {}, {}; #10152)",
             pai_msgs::NpuLook::NAME,
-            pai_msgs::NpuAsd::NAME
+            pai_msgs::NpuAsd::NAME,
+            pai_msgs::NpuBody::NAME,
+            pai_msgs::NpuExpression::NAME,
+            pai_msgs::NpuActivity::NAME
         );
     }
     let faces_settings = faces::Settings::from_flags(
@@ -263,8 +266,9 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let bus = pai_bus::Bus::new(bus_root.clone()).map_err(|e| e.to_string())?;
     let conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync> =
         Arc::new(move || serve::conditions(&bus_root));
-    // `faces`, for pai-eyes alone, on the bus's npu/look and npu/asd, and
-    // the eyes' body on npu/body, each on its own thread (#8964, #10152).
+    // `faces`, for pai-eyes alone, on the bus's npu/look, npu/asd,
+    // npu/expression and npu/activity, and the eyes' body on npu/body, each
+    // on its own thread (#8964, #10152).
     let faces = match faces_settings {
         None => None,
         // Its models from the Store with no --models-url: `pose` and the

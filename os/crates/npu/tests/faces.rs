@@ -1,9 +1,10 @@
 //! `faces` (#8964) with a stand-in NPU: the call's contract on the bus's
-//! `npu/look` and `npu/asd` (#10152: the ask's line and its frame attached
-//! in, the twelve raw tensors attached out), who may ask, the model's pin,
-//! its own heat budget, one frame at a time, and nothing answered while the
-//! lamp is private. With the switch off and no model by path, nothing of it
-//! runs; from the Store, only the pinned models are fetched and kept.
+//! `npu/look`, `npu/asd`, `npu/expression` and `npu/activity` (#10152: the
+//! ask's line and its frame attached in, the twelve raw tensors attached
+//! out), who may ask, the model's pin, its own heat budget, one frame at a
+//! time, and nothing answered while the lamp is private. With the switch
+//! off and no model by path, nothing of it runs; from the Store, only the
+//! pinned models are fetched and kept.
 use pai_bus::{
     Bus,
     service::{Caller, Calls, Server, Writer},
@@ -1116,13 +1117,79 @@ fn reached(bus: &Bus, name: &str, stem: &str, private: bool) -> bool {
     }
 }
 
-/// Every call this build serves with Light-ASD and the body.
-const EVERY_CALL: [(&str, &str); 4] = [
+/// Every call this build serves with Light-ASD, the body and the
+/// expression and activity reads.
+const EVERY_CALL: [(&str, &str); 6] = [
     (NpuApp::NAME, NpuApp::STEM),
     (NpuLook::NAME, NpuLook::STEM),
     (NpuAsd::NAME, NpuAsd::STEM),
     (NpuBody::NAME, NpuBody::STEM),
+    (NpuExpression::NAME, NpuExpression::STEM),
+    (NpuActivity::NAME, NpuActivity::STEM),
 ];
+
+/// `faces` with every model it serves on a call of its own by path, as
+/// development gives them (`--faces-model`, `--faces-asd-*-model`,
+/// `--faces-expression-model`, `--faces-activity-model`), each pinned, a
+/// stand-in net for each.
+fn every_model(dir: &Path) -> Arc<Faces> {
+    let (path, config) = model(dir);
+    let file = |name: &str| {
+        let at = dir.join(name);
+        let bytes = format!("a stand-in for {name}").into_bytes();
+        std::fs::write(&at, &bytes).unwrap();
+        (at, bytes.len() as u64, sha256(&bytes))
+    };
+    let (visual, visual_bytes, visual_sha256) = file("asd_visual.nb");
+    let (audio, audio_bytes, audio_sha256) = file("asd_audio.nb");
+    let (expression, expression_bytes, expression_sha256) = file("expression.nb");
+    let (activity, activity_bytes, activity_sha256) = file("activity.nb");
+    let config = Config {
+        asd_visual_bytes: visual_bytes,
+        asd_visual_sha256: visual_sha256,
+        asd_audio_bytes: audio_bytes,
+        asd_audio_sha256: audio_sha256,
+        expression_bytes,
+        expression_sha256,
+        activity_bytes,
+        activity_sha256,
+        ..config
+    };
+    let path_of = |at: &Path| at.to_str().unwrap().to_owned();
+    let settings = Settings::from_flags(Some(&path_of(&path)), None, None, Wanted::OFF)
+        .unwrap()
+        .unwrap();
+    let settings = Settings::with_asd_paths(
+        Some(settings),
+        Some(&path_of(&visual)),
+        Some(&path_of(&audio)),
+    )
+    .unwrap();
+    let settings = Settings::with_expression_path(settings, Some(&path_of(&expression))).unwrap();
+    let settings = Settings::with_activity_path(settings, Some(&path_of(&activity)))
+        .unwrap()
+        .unwrap();
+    let square = |side| Input {
+        width: side,
+        height: side,
+        planar: false,
+        half: false,
+        raw: None,
+    };
+    Faces::from_settings(
+        config,
+        &settings,
+        Box::new(ByPath(vec![
+            (path, fake()),
+            (visual, Fake::new(ASD_VISUAL_INPUT, asd_visual_outputs())),
+            (audio, Fake::new(ASD_AUDIO_INPUT, asd_audio_outputs())),
+            (expression, Fake::new(square(224), expression_outputs())),
+            (activity, Fake::new(square(256), activity_outputs())),
+        ])),
+        None,
+    )
+    .unwrap()
+}
 
 /// A released build's two public calls (#10823), as it declares them.
 fn released(bus: &Bus) -> (Server, Server) {
@@ -1146,19 +1213,97 @@ fn released(bus: &Bus) -> (Server, Server) {
     )
 }
 
-/// This build's calls started on `bus` as pai-npu starts them: the looks,
-/// Light-ASD and the body beside `npu/app`.
+/// This build's calls started on `bus` as pai-npu starts them
+/// (`services::start`): the looks, Light-ASD, the body and the expression
+/// and activity reads beside `npu/app`.
 fn started(dir: &Path, bus: &Bus) -> pai_npu::services::Waiting {
-    let rig = with_asd(dir, ASD_VISUAL_INPUT, |config| config);
+    started_with(dir, bus, every_model(dir))
+}
+
+/// [`started`] with `faces` as given.
+fn started_with(dir: &Path, bus: &Bus, faces: Arc<Faces>) -> pai_npu::services::Waiting {
     let pose: faces::Pose = Arc::new(|_, _, _| Ok(json!({"ok": true, "pose": null, "model": "m"})));
     pai_npu::services::start(
         bus.clone(),
         npu_service(dir),
-        Some(rig.faces),
+        Some(faces),
         Some(pose),
         Arc::new(|| OPEN),
     )
     .unwrap()
+}
+
+/// The expression and activity reads' calls as `services::start` declares
+/// them: each reached while its model is served, answering its op there;
+/// neither declared without its model (the eyes' ask finds nobody), while
+/// `npu/look` and the body serve on; and one held by another server waits
+/// for its retry while every other call serves, declared once it goes.
+#[test]
+fn the_expression_and_activity_calls_are_declared_only_with_their_models_and_retried() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let faces = every_model(dir.path());
+    assert!(faces.serves_asd() && faces.serves_expression() && faces.serves_activity());
+    let waiting = started_with(dir.path(), &bus, faces);
+    assert!(waiting.names().is_empty(), "{:?}", waiting.names());
+    for (name, stem) in EVERY_CALL {
+        assert!(reached(&bus, name, stem, true), "{name}");
+    }
+    // Without their models: neither declared, the others served.
+    let bare = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let (path, config) = model(bare.path());
+    let faces = Faces::new(config, path, Box::new(fake()));
+    assert!(!faces.serves_expression() && !faces.serves_activity());
+    let waiting = started_with(bare.path(), &bus, faces);
+    assert!(waiting.names().is_empty(), "{:?}", waiting.names());
+    for (name, stem) in [
+        (NpuApp::NAME, NpuApp::STEM),
+        (NpuLook::NAME, NpuLook::STEM),
+        (NpuBody::NAME, NpuBody::STEM),
+    ] {
+        assert!(reached(&bus, name, stem, true), "{name}");
+    }
+    for (name, stem) in [
+        (NpuAsd::NAME, NpuAsd::STEM),
+        (NpuExpression::NAME, NpuExpression::STEM),
+        (NpuActivity::NAME, NpuActivity::STEM),
+    ] {
+        assert!(
+            !reached(&bus, name, stem, true),
+            "{name} declared without its model"
+        );
+    }
+    // `npu/activity` held by another server: said and kept for its retry,
+    // every other call served meanwhile; declared at the first try after the
+    // holder goes.
+    let dir = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let holder = Server::bind_private(
+        &bus,
+        NpuActivity::NAME,
+        NpuActivity::STEM,
+        "holder",
+        NpuActivity::CALLERS,
+    )
+    .unwrap();
+    let mut waiting = started(dir.path(), &bus);
+    assert_eq!(waiting.names(), vec![NpuActivity::NAME]);
+    for (name, stem) in EVERY_CALL
+        .into_iter()
+        .filter(|(name, _)| *name != NpuActivity::NAME)
+    {
+        assert!(reached(&bus, name, stem, true), "{name}");
+    }
+    waiting.retry();
+    assert_eq!(waiting.names(), vec![NpuActivity::NAME], "still held");
+    drop(holder);
+    waiting.retry();
+    assert!(waiting.names().is_empty(), "{:?}", waiting.names());
+    assert!(reached(&bus, NpuActivity::NAME, NpuActivity::STEM, true));
 }
 
 /// A released build's public `npu/infer` and `npu/faces` (#10823), still
@@ -1261,10 +1406,18 @@ fn only_the_eyes_may_ask_another_unit_is_refused_unrun() {
     assert_eq!(ask(&npu, &faces::ask_line(), &frame()), None);
     assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
     assert_eq!(faces.counts.answered.load(Ordering::SeqCst), 0);
-    // The product's callers: the eyes' unit run as pai, for the look's
-    // ops and Light-ASD's alike.
+    // The product's callers: the eyes' unit run as pai, on every call of
+    // theirs: the look's ops, Light-ASD's, the body's and the expression and
+    // activity reads'.
     assert_eq!(NpuLook::CALLERS, &[Writer::new("pai-eyes.service", "pai")]);
-    assert_eq!(NpuAsd::CALLERS, NpuLook::CALLERS);
+    for callers in [
+        NpuAsd::CALLERS,
+        NpuBody::CALLERS,
+        NpuExpression::CALLERS,
+        NpuActivity::CALLERS,
+    ] {
+        assert_eq!(callers, NpuLook::CALLERS);
+    }
 }
 
 #[test]

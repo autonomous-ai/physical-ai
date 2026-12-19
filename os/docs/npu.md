@@ -68,7 +68,7 @@ cleared `/run` (lamp-9e5f, 17 Dec). So this build never declares
 `npu/infer`, and a released build finds it as it left it; its
 by-reference `pose` is asked on `npu/app` too. The eyes' calls likewise
 take `npu/look`, never `npu/faces` (#10823's other public call), with
-`npu/asd` and `npu/body` beside it.
+`npu/asd`, `npu/body`, `npu/expression` and `npu/activity` beside it.
 
 Each call is declared on its own (`services::start`): one the bus refuses
 (a server another program still holds on it, a call left by another
@@ -857,7 +857,8 @@ failure, a refusal kept at each try said once (eyes.md, "The mood" and
 | the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker; with `on`, a look's `faces` refused `rate` with a wait of 40 ms or less waits it out and asks once more before the CPU's (`docs/eyes.md`, "Waiting out the pace") | nothing, or that wait |
 | Light-ASD's visual encoder holding the NPU (about 0.3 s) | `busy` at once, `retry_ms` 50 | CPU for that look, no breaker | no queue |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
-| an op it does not serve (no `--faces-mesh-model`, `--faces-print-model`, `--faces-gaze-model` or `--faces-asd-visual-model`, or its token not in the switch; for `palm` and `hand`, faces by path without `--faces-palm-model` and `--faces-hand-model`) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule); for `gaze`, the mesh's gaze alone; for `palm` and `hand`, no hands that look (no CPU path) | nothing |
+| an op on `npu/look` it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-gaze-model`, or its token not in the switch; for `palm` and `hand`, faces by path without `--faces-palm-model` and `--faces-hand-model`) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for `gaze`, the mesh's gaze alone; for `palm` and `hand`, no hands that look (no CPU path) | nothing |
+| Light-ASD, the expression read or the activity read not served (no `--faces-asd-visual-model`, `--faces-expression-model` or `--faces-activity-model` by path, or its token not in the switch) | nothing: `npu/asd`, `npu/expression` or `npu/activity` is declared only while its models are served (`services::start`), so the ask finds no server at once (`NotConnected`) | a failed ask, counted toward that read's own breaker (open after 3); for Light-ASD, the speaking read without it (#9796's rule); no expression or activity read | nothing |
 | the gaze's model or the gaze's mesh not loaded yet (it loads on its own thread) | refuses `gaze` or `gaze_mesh` `busy` at once, `retry_ms` 1000, while its load or Store fetch is under way or due, nudging the aside thread to load it; `unavailable` after a load or fetch failed, until it is tried again | no gaze that look (`gaze_mesh`), or the mesh's gaze alone (`gaze`); `busy` never counts toward the gaze's own breakers, and 3 `unavailable` open them, never the look's | until loaded |
 | the activity read: its model not yet fetched, or not the pinned one | refuses `unavailable` at once, with `retry_ms`; fetches it from the Store's `activity/` folder, and tries the load again each 30 s | no activity read; its breaker opens after 3, for 5 minutes each time, said once | nothing a look: it runs off the look |
 | the activity read: a second picture inside its window (5 s at `ok`, 10 s `warm`, 30 s `hot`) | refuses `rate` at once (an ask behind a running one waits on `npu/activity`, and one the eyes stopped waiting for is passed over unrun) | no read this time; no breaker | nothing |

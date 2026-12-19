@@ -2656,6 +2656,61 @@ fn the_expression_answer_is_its_eight_scores() {
     );
 }
 
+/// Each of the eyes' links names its own call: the seems read's
+/// `npu/expression` and the activity read's `npu/activity` beside the
+/// look's, Light-ASD's and the body's.
+#[test]
+fn each_link_asks_on_its_own_call() {
+    let root = PathBuf::from(format!("/tmp/eyes-npu-links-{}", std::process::id()));
+    let bus = Bus::new(&root).unwrap();
+    assert_eq!(Link::faces(&bus).name(), NpuLook::NAME);
+    assert_eq!(Link::asd(&bus).name(), NpuAsd::NAME);
+    assert_eq!(Link::body(&bus).name(), NpuBody::NAME);
+    assert_eq!(Link::expression(&bus).name(), NpuExpression::NAME);
+    assert_eq!(Link::activity(&bus).name(), NpuActivity::NAME);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The seems read's ask through a stand-in pai-npu on `npu/expression`: the
+/// face attached under the expression's ask line, its eight scores read
+/// back; a face of another size never asked; with nobody on the call the
+/// ask fails at once.
+#[test]
+fn an_expression_ask_on_npu_expression_gives_its_eight_scores() {
+    let asks = Arc::new(AtomicUsize::new(0));
+    let counted = asks.clone();
+    let stand_in = StandIn::serving(NpuExpression::NAME, move |asked, face| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(*asked, expression_ask_line());
+        assert_eq!(face.len(), crate::expression::BYTES);
+        let bytes: Vec<u8> = (0..8i16).flat_map(|v| (v * 1024).to_le_bytes()).collect();
+        let line = json!({
+            "ok": true,
+            "bytes": bytes.len(),
+            "tensors": [{"dims": [1, 8], "format": "i16", "quant": {"dfp": 10}}],
+        });
+        Reply::Answer(line, bytes)
+    });
+    assert_eq!(stand_in.link.name(), NpuExpression::NAME);
+    let face = vec![0u8; crate::expression::BYTES];
+    assert_eq!(
+        ask_expression(&stand_in.link, &face, EXPRESSION_WAIT).unwrap(),
+        vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+    );
+    assert!(matches!(
+        ask_expression(&stand_in.link, &face[1..], EXPRESSION_WAIT),
+        Err(Failure::Failed(_))
+    ));
+    assert_eq!(asks.load(Ordering::SeqCst), 1);
+    let nobody = StandIn::nobody(NpuExpression::NAME);
+    let began = Instant::now();
+    assert!(matches!(
+        ask_expression(&nobody.link, &face, Duration::from_secs(5)),
+        Err(Failure::Failed(_))
+    ));
+    assert!(began.elapsed() < Duration::from_secs(1), "nobody: at once");
+}
+
 /// A due look, `past_due` past due, with only the activity read's ask in
 /// flight for `in_flight` and the looks on the NPU.
 fn activity_gate(past_due_ms: u64, in_flight_ms: Option<u64>) -> LookGate {
