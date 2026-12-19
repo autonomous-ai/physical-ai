@@ -1315,7 +1315,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // (#10529). Subscribed to at once, only with a seems reader or the
     // activity read, so the voice's next message (within 1 s) finds it.
     // With no bus, every consent is no: no face and no activity is read.
-    let consent = if seems.is_empty() && !activity_npu {
+    let consent = if !pai_eyes::seems::follows_consent(seems.len(), activity_npu) {
         pai_msgs::ConsentFollow::default()
     } else {
         pai_bus::Bus::from_environment()

@@ -43,6 +43,15 @@ pub const READ_EVERY: Duration = Duration::from_secs(2);
 /// consent folder.
 pub const CONSENT_SUBSCRIBER: &str = "eyes_consent";
 
+/// Whether the eyes follow `consent/state` at all: with a seems reader (the
+/// face expressions yes) or the activity read (the seen-activity yes,
+/// `crate::doing_now::due`), each asking the one follower. With neither,
+/// nothing asks a yes and nothing is subscribed; a follower not started is
+/// `pai_msgs::ConsentFollow::default()`, every yes no.
+pub fn follows_consent(seems_readers: usize, activity: bool) -> bool {
+    seems_readers > 0 || activity
+}
+
 /// Whether a reader reads the near face now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Due {
@@ -306,6 +315,17 @@ mod tests {
         assert_eq!(face_to_read(&[at_the_desk], 240.0, true), None);
         // As without the lift, a far face gets no read on a plain look.
         assert_eq!(face_to_read(&[face(0.12, 9.8)], 240.0, false), None);
+    }
+
+    /// The follower starts with a seems reader, with the activity read, or
+    /// both; with neither, it never does (#10529: the activity read alone
+    /// still needs its yes).
+    #[test]
+    fn the_eyes_follow_consent_with_a_seems_reader_or_the_activity_read() {
+        assert!(!follows_consent(0, false));
+        assert!(follows_consent(1, false));
+        assert!(follows_consent(0, true));
+        assert!(follows_consent(2, true));
     }
 
     /// A Blendshape V2 read done after a no is dropped; with the yes, every
