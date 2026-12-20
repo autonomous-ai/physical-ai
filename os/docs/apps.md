@@ -342,6 +342,13 @@ The Python launcher for both app templates sets `PAI_APP_SOCKET` and `LAMP_APP_S
 is bound read-only at `/run/pai-apps` and `/run/lampos-apps` so older helpers
 with a fixed path still reach the same socket. The cgroup check is unchanged.
 
+When pai-control restarts (every update does), the app's connection drops with no close frame. `app_socket::bind`
+then removes and binds only `apps.sock`. The folder is made once at boot by `tmpfiles.d` and nothing remakes it, so
+the folder bound into a running app's unit shows the new socket. An app under
+`Lamp.keep_connected(setup, app=True)` (the lampos README, "When the lamp restarts") connects again and runs its
+setup again. An app on a bare `connect_app()` fails `closed`, and its unit's `Restart=on-failure` starts it again.
+A close that says why, with a normal close (`this app was removed`), is on purpose and ends `keep_connected`.
+
 (Built in pieces 3b-1, 3b-2a and 3b-2b; the SDK's fake lamp speaks the first two. The socket's side is [control.md](control.md), "An installed app's socket".) One socket,
 `PAI_APP_SOCKET`, default `/run/pai-apps/apps.sock`, mode 0666 in the folder
 `/run/pai-apps` that the product's `tmpfiles.d` line makes (`d /run/pai-apps 0755 pai pai -`: the shared `pai` user's, which is also pai-cloud's and pai-skills' user, so the folder keeps an app out, not another lampOS part, except that the three `pai` units with no `ProtectSystem=strict` (pai-body, pai-eyes, pai-tasks, where the agents' shells run) have it hidden, `InaccessiblePaths=-/run/pai-apps`, and an install test holds every other `pai` unit to that or to `strict`; pai-control's unit names it `ReadWritePaths=-/run/pai-apps` under `ProtectSystem=strict`, and it never makes the folder: its bind fails quietly without it): the guard is the peer's cgroup (`/pai.slice/pai-apps.slice/pai-app@<name>.service`, or `pai-app-net@<name>.service` for an app whose manifest says `net: true`, and the unit must be the manifest's: a plain unit for a `net` app, or the `net` unit for any other, is refused), and the process must still have the uid the kernel named on connect (a pid that came back as another process is no peer),
