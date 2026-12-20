@@ -972,8 +972,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             && bin.join("pai-expression").is_file();
         // On a scene's clock (`--brain`, brain.rs `scene_clock`) the stand-in voice and its hand-over say what the voice says on
         // the scene's time, as the parts that read it (pai-world) take it.
-        let voice_bus = match &scene_clock {
-            Some(clock) => pai_sim::scene::Clock::attach(clock)?.bus(&bus_root)?,
+        let scene = scene_clock
+            .as_deref()
+            .map(pai_sim::scene::Clock::attach)
+            .transpose()?;
+        let voice_bus = match &scene {
+            Some(clock) => clock.bus(&bus_root)?,
             None => bus.clone(),
         };
         threads.extend(stand_in_voice(
@@ -981,12 +985,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             own_expression,
             &say,
             &voice_bus,
+            scene.clone(),
         ));
         // On a scene's clock pai-sim says `controls/state` itself: the real pai-controls keeps the host's (controls.rs).
-        if scene_clock.is_some() {
+        if let Some(clock) = scene {
             let bus = voice_bus.clone();
             threads.push(spawn_named("scene controls", move || {
-                if let Err(error) = pai_sim::controls::on_a_scene(&bus) {
+                if let Err(error) = pai_sim::controls::on_a_scene(&bus, &clock) {
                     eprintln!("pai-sim: controls/state on the scene's clock ended: {error}");
                 }
             }));
@@ -1491,7 +1496,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Err(line) => eprintln!("pai-sim: {line}"),
     }
     // The real pai-gate, as every lamp runs it: it reads the slide on `controls/state` and the sleep on `mood/state` and
-    // says `gate/senses` and `gate/hold`, which nothing obeys yet (kit_parts.rs `gate`).
+    // says `gate/senses` and `gate/hold`, which the choice obeys (kit_parts.rs `gate`).
     match pai_sim::kit_parts::gate(&bin, &bus_root) {
         Ok(part) => {
             let mut args = part.args;
@@ -2090,13 +2095,14 @@ fn stand_in_voice(
     for_expression: bool,
     say: &Path,
     bus: &pai_bus::Bus,
+    scene: Option<pai_sim::scene::Clock>,
 ) -> Option<thread::JoinHandle<()>> {
     if real_voice {
         return None;
     }
     let (say, bus) = (say.to_owned(), bus.clone());
     Some(spawn_named("say socket", move || {
-        if let Err(error) = voice::serve_say(&say, &bus, for_expression) {
+        if let Err(error) = voice::serve_say_in(&say, &bus, for_expression, scene) {
             eprintln!("pai-sim: the say socket ended: {error}");
         }
     }))
@@ -2274,9 +2280,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let bus = pai_bus::Bus::new(dir.join("bus")).unwrap();
         let say = dir.join("say.sock");
-        assert!(stand_in_voice(true, false, &say, &bus).is_none());
+        assert!(stand_in_voice(true, false, &say, &bus, None).is_none());
         assert!(!say.exists() && bus.declaration("voice/privacy").unwrap().is_none());
-        assert!(stand_in_voice(false, false, &say, &bus).is_some());
+        assert!(stand_in_voice(false, false, &say, &bus, None).is_some());
         let started = std::time::Instant::now();
         while !say.exists() {
             assert!(started.elapsed() < Duration::from_secs(5), "no say socket");

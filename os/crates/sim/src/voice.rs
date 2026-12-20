@@ -7,6 +7,7 @@
 //! it begins, as the real voice does, so `lamp.said` reaches a computer
 //! holding `speech`. `voice/state` and the `voice/privacy` lease (not private)
 //! are said all the time (`standing`).
+use crate::scene::{Clock, Slide};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
     Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine,
@@ -99,12 +100,16 @@ fn locked<T>(shared: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// `for_expression`: pai-sim's own pai-expression is beside it, so the voice also says what that reads
 /// of it (`voice/progress`, `room/state`). Where another pai-expression runs (the container's, which
 /// the real voice feeds), nothing is said: with no voice it keeps still, and a feed moves the head.
-fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>>> {
+fn standing(
+    bus: &Bus,
+    for_expression: bool,
+    scene: Option<Clock>,
+) -> std::io::Result<Arc<Mutex<State>>> {
     let state = Arc::new(Mutex::new(State::new(
         bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")?,
         bus,
     )));
-    let mut lease = Lease::new(bus)?;
+    let mut lease = Lease::new(bus, scene)?;
     // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
     // second): a voice at rest, ready to listen, in a quiet room. With them it grants a skill's rest, as on a lamp.
     let mut expression = if for_expression {
@@ -163,7 +168,7 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
             if lease.on_a_scene() {
                 for _ in 0..10 {
                     thread::sleep(Duration::from_millis(1));
-                    lease.say_if_stepped();
+                    lease.say_if_moved();
                 }
             } else {
                 thread::sleep(Duration::from_millis(10));
@@ -174,19 +179,22 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
 }
 
 /// The `voice/privacy` lease of a lamp with no slide, on the bus's clock: the
-/// host's, or a scene's under its boot id (`scene.rs`).
+/// host's, or a scene's under its boot id (`scene.rs`). In a scene that moves
+/// the slide (`slide closed`), the lease of a lamp with that slide.
 struct Lease {
     publisher: Publisher,
     bus: Bus,
     clock_id: String,
     controller_boot: String,
     sequence: u64,
-    /// When it was last said, on the bus's clock.
-    said_us: u64,
+    /// The scene's clock, beside which it leaves the slide.
+    scene: Option<Clock>,
+    /// When it was last said, on the bus's clock, and of which slide.
+    said: (u64, Slide),
 }
 
 impl Lease {
-    fn new(bus: &Bus) -> std::io::Result<Self> {
+    fn new(bus: &Bus, scene: Option<Clock>) -> std::io::Result<Self> {
         let on_a_scene = bus.this_boot() == Some(crate::scene::BOOT_ID);
         Ok(Self {
             publisher: bus.publisher_declared(
@@ -202,7 +210,8 @@ impl Lease {
             },
             controller_boot: format!("{:032x}", u128::from(std::process::id()) + 1),
             sequence: 0,
-            said_us: 0,
+            scene,
+            said: (0, Slide::NotWired),
         })
     }
 
@@ -218,20 +227,27 @@ impl Lease {
         }
     }
 
-    fn say(&mut self) {
-        self.say_at(self.now_us());
+    /// The time now, and the slide as the scene left it.
+    fn now(&self) -> (u64, Slide) {
+        let slide = self.scene.as_ref().map_or(Slide::NotWired, Clock::slide);
+        (self.now_us(), slide)
     }
 
-    fn say_if_stepped(&mut self) {
-        let at_us = self.now_us();
-        if at_us != self.said_us {
-            self.say_at(at_us);
+    fn say(&mut self) {
+        self.say_of(self.now());
+    }
+
+    fn say_if_moved(&mut self) {
+        let now = self.now();
+        if now != self.said {
+            self.say_of(now);
         }
     }
 
-    fn say_at(&mut self, at_us: u64) {
+    fn say_of(&mut self, now: (u64, Slide)) {
         self.sequence += 1;
-        self.said_us = at_us;
+        self.said = now;
+        let (at_us, slide) = now;
         let lease = MicrophonePrivacy {
             stamp: ClockStamp {
                 clock_id: self.clock_id.clone(),
@@ -243,9 +259,13 @@ impl Lease {
             microphone_generation: 1,
             observed_us: at_us,
             expires_at_us: at_us + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
-            permitted: true,
-            physical_muted: None,
-            no_slide: true,
+            permitted: slide != Slide::Closed,
+            physical_muted: match slide {
+                Slide::NotWired => None,
+                Slide::Open => Some(false),
+                Slide::Closed => Some(true),
+            },
+            no_slide: slide == Slide::NotWired,
         };
         let _ = self.publisher.publish_json(at_us, &lease);
     }
@@ -256,12 +276,23 @@ impl Lease {
 /// declared before the socket exists, so a socket that is there means a
 /// subscriber can already find them. `for_expression`: see [`standing`].
 pub fn serve_say(path: &Path, bus: &Bus, for_expression: bool) -> std::io::Result<()> {
+    serve_say_in(path, bus, for_expression, None)
+}
+
+/// [`serve_say`], in the scene of that clock, which `bus` is on: the lease is
+/// of the slide the scene leaves beside it.
+pub fn serve_say_in(
+    path: &Path,
+    bus: &Bus,
+    for_expression: bool,
+    scene: Option<Clock>,
+) -> std::io::Result<()> {
     let lines = Arc::new(Mutex::new(bus.publisher_declared(
         SaidLine::TOPIC,
         &SaidLine::declaration(),
         "voice",
     )?));
-    let state = standing(bus, for_expression)?;
+    let state = standing(bus, for_expression, scene)?;
     // Phonon speaks the lines when the container asked for it (`PAI_SIM_PHONON_SOCKET`, phonon_say.rs); else as ever.
     let phonon = crate::phonon_say::Phonon::from_environment(bus).map(Arc::new);
     let _ = std::fs::remove_file(path);
@@ -1280,6 +1311,50 @@ mod tests {
         ended.store(true, Ordering::Relaxed);
         player.join().unwrap();
         assert!(steps.len() >= 5, "taken at {} steps only", steps.len());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A scene's `slide closed` and `slide open` are the lease's, at once, as the voice says a real slide.
+    #[test]
+    fn a_scenes_slide_is_the_leases() {
+        let dir = crate::test_root().join(format!("lss-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let clock = crate::scene::make_clock(&dir).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut leases = bus
+            .subscribe_typed(MicrophonePrivacy::TOPIC, "test", MicrophonePrivacy::TYPE)
+            .unwrap();
+        {
+            let (socket, bus, scene) = (dir.join("say.sock"), bus.clone(), clock.clone());
+            thread::spawn(move || serve_say_in(&socket, &bus, false, Some(scene)));
+        }
+        let now = clock.read().unwrap();
+        for (slide, permitted, physical_muted) in [
+            (Slide::NotWired, true, None),
+            (Slide::Closed, false, Some(true)),
+            (Slide::Open, true, Some(false)),
+        ] {
+            clock.leave_slide(slide).unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            loop {
+                assert!(std::time::Instant::now() < deadline, "{slide:?} not said");
+                let Some(message) = leases.recv(Duration::from_secs(1)).unwrap() else {
+                    continue;
+                };
+                let lease = MicrophonePrivacy::from_message(
+                    &message,
+                    crate::scene::BOOT_ID,
+                    now.monotonic_us,
+                    now.wall_ms,
+                )
+                .unwrap();
+                if lease.physical_muted == physical_muted {
+                    assert_eq!(lease.permitted, permitted);
+                    assert_eq!(lease.no_slide, slide == Slide::NotWired);
+                    break;
+                }
+            }
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

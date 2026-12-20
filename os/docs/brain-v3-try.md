@@ -76,7 +76,7 @@ With the relay key, say each line to the page and start it with "Hey Lamp". With
 - **The lamp's own lean, look and line for company:** `pai-mood` raises them on `mood/impulses` once company is at least 0.75 and someone has been settled for 30 s. They reach the lamp only through the choice: `pai-bus tap policy/decisions --root BUS` shows each one let through or not, and why.
 - **The feeling in the head:** with `pai-expression` running, a glad mood lifts and tilts the head a little while it rests or listens. A low one lowers it. While the lamp speaks the head holds it still.
 - **The listening signs:** `pai-expression` reads `hearing/turn` and nods at your pause. The voice doesn't publish `hearing/turn` yet, so nothing shows until it does.
-- **The gate:** `pai-bus latest gate/senses --root BUS`. The virtual lamp has no slide, so it says `shut (unknown)`, and nothing obeys it yet.
+- **The gate:** `pai-bus latest gate/senses --root BUS`. The virtual lamp has no slide, so with `pai-controls` running it says open (`no_slide`). Without it, it says shut (`unknown`), and the choice holds every impulse with words.
 - **Attention:** `pai-bus latest attention/focus --root BUS` says where the lamp would look.
 
 ## What to look for, in short
