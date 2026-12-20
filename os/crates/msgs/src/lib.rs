@@ -85,6 +85,14 @@ pub mod doctor;
 pub use body_sound::*;
 mod lamp_did;
 pub use lamp_did::*;
+// Brain v3's contract (`docs/brain-v3-contract.md`): its topics, the
+// world view's additions and its asks. Nothing publishes them yet.
+mod brain_v3;
+pub use brain_v3::*;
+mod brain_world;
+pub use brain_world::*;
+mod brain_asks;
+pub use brain_asks::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -104,7 +112,12 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// felt (`mood/state`'s `felt`), which a face read starts (glad at a smile,
 /// low beside someone low). A part that carries the bus off the lamp sends
 /// each such message as [`leaving_the_lamp`] makes it.
-pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[(MoodState::TOPIC, MoodState::FELT)];
+/// A field inside another is named by its dotted path: Brain v3's world
+/// view holds the feeling as `self.mood.felt`.
+pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (MoodState::TOPIC, MoodState::FELT),
+    (WorldView::TOPIC, WorldView::FELT),
+];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
 /// [`FIELDS_STAY_ON_THE_LAMP`] names for it taken out, and the payload as it
@@ -128,12 +141,22 @@ pub fn leaving_the_lamp<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<
     };
     let mut had = false;
     for field in fields {
-        had |= object.remove(field).is_some();
+        had |= remove_path(&mut object, field);
     }
     if !had {
         return Cow::Borrowed(payload);
     }
     Cow::Owned(serde_json::to_vec(&object).unwrap_or_else(|_| b"{}".to_vec()))
+}
+/// Take the field at the dotted `path` out of `object`: whether there was one.
+fn remove_path(object: &mut serde_json::Map<String, serde_json::Value>, path: &str) -> bool {
+    match path.split_once('.') {
+        None => object.remove(path).is_some(),
+        Some((head, rest)) => match object.get_mut(head) {
+            Some(serde_json::Value::Object(inner)) => remove_path(inner, rest),
+            _ => false,
+        },
+    }
 }
 mod sound_classes;
 pub use sound_classes::*;
@@ -3186,6 +3209,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(attachments_topics())
         .chain(speaker_state_topics())
         .chain(world_topics())
+        .chain(brain_v3_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
 }
 
