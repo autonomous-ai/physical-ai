@@ -211,9 +211,13 @@ pub struct Doing {
     pub since_us: u64,
 }
 
-/// One of the last acts and how it went (`self.last[]`).
+/// One of the last acts and how it went (`self.last[]`), with its ask's
+/// id and cause: something owed is seen said from the kept state too
+/// (contract 0.1).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Last {
+    pub ask: String,
+    pub cause: Option<String>,
     pub act: String,
     pub outcome: Outcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]

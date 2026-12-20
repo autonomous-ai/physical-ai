@@ -79,7 +79,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 |---|---|---|
 | `open` | `paused` (the person's line to the lamp is pausing; `hearing/turn` said within 0.5 s), `to_me` (a talk with the lamp: `conversation_open` or `talking_to` = `lamp`), `busy` (someone here talking, not to the lamp, or talking with each other), `arrived` (someone came within 10 s), `settled` (someone here and quiet), `away` (presence says nobody). Checked in that order. Left out when presence is not known, nobody is in view and nobody is heard | `room/presence` (held 20 s), `voice/arrival`, `hearing/turn` and the fields above |
 | `self.doing[]` | `{who, what, since_us}`: the voice `listening`, `thinking` or `speaking`, and the gesture the body is playing for an ask | `voice/state`, `body/gesture` |
-| `self.last[]` | The newest 8 outcomes, oldest first: `{act, outcome, why}` | `robot/outcome` |
+| `self.last[]` | The newest 8 outcomes, oldest first: `{ask, cause, act, outcome, why}`. A skill can check that something it owed was said from the stored state as well as from the event (contract 0.1) | `robot/outcome` |
 | `self.posture` | `{stand, share}`, when said within 3 s | `body/posture` |
 | `touch` | `{kind, ms_ago}`: the newest touch for 60 s, only with touch controls on | `controls/touch` |
 | `air` | `{feel, co2_ppm}`, when said within 15 s | `air/state` |
@@ -94,7 +94,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 - The voice: a reply starts at its first `voice/said` piece and ends with its `voice/line`, as `did`, or as `cut` if the line was cut. The ask is `voice-<request>`. `voice/said` alone cannot tell a cut. Any other line ends when `voice/state` leaves `speaking` or when the next line begins. A voice that stops or restarts makes everything it had begun `failed`, with `voice_gone`. A reply whose line never comes within 60 s is dropped with no outcome, because how it went is not known.
 - `actions/done`: every act of pai-actions gives an outcome, but not its reads (`volume_level`, `list_reminders`, `caps_*`). The doors of the body, the voice and the tasks give one only when they refuse (`dropped`) or fail (`failed`): when they accept an ask, their own topic says how it went.
 
-Today's messages carry no cause, so `cause` is `null`. pai-world takes in `robot/outcome` from every other actor and ignores the messages it sent itself. When an actor starts sending its own outcomes, its part of the builder is deleted.
+An ask's id comes from the time of the message that started it (`body-<at_us>`, `voice-line-<at_us>`), so replaying a recording gives the same ids. A line the voice starts within 5 s after a `mind/decision` that said something gets that decision's id as its `cause`; one decision is the cause of one line only. Every other outcome has `cause` = `null`, because today's messages carry no cause. pai-world takes in `robot/outcome` from every other actor and ignores the messages it sent itself. When an actor starts sending its own outcomes, its part of the builder is deleted.
 
 ## Running it
 
