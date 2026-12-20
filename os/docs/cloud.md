@@ -581,10 +581,10 @@ this scoped Eyes erasure as forgetting everywhere.
   `forgotten` only when each was done, else `kept` with a `reason`: memory
   not reached or refused, so the app never says gone when it isn't. Each
   `forget_person` is a call on memory's `memory/forget` bus service, on the
-  same bus as the eyes (the bus program data goal): public, as memory binds
-  it, with identifiers only in the request; memory's twin takes
-  `pai-cloud.service` as `pai` for that op alone, with the forget socket's
-  own checks.
+  same bus as the eyes (the bus program data goal): private, so only memory
+  receives it, and called only on a socket `pai-memory` owns, its replies
+  taken from memory alone; memory's twin takes `pai-cloud.service` as `pai`
+  for that op alone, with the forget socket's own checks.
   "Forget my face" at the lamp stays the face only (eyes.md), but with the Days memory it takes the known person's memory
   too (#2850).
 - **`entirely`** (agreed with the mobile app): `true`, or left out as
