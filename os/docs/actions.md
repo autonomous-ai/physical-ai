@@ -360,6 +360,7 @@ What a hold holds is `GateHold::holds`' to say, by [the contract's table](brain-
 |---|---|---|
 | A person's | a unit that speaks for a person: `pai-voice` (a person's line), `pai-cloud` (the app), `pai-control`, `pai-tasks` (an agent's task the person said yes to), `pai-setup`, or a root shell at the lamp. Or one whose claim says `person`, from `pai-mind` or `pai-controls`, the parts the contract lets say it | never |
 | A skill's run | `pai-skills` | not here: it weighs each run before it begins ([skills.md](skills.md), "Held by the gate"), and a run it let begin may be a reminder's or a warning's, which its asks here don't say |
+| The choice's go | `pai-mind`, when its claim says `skill` | not here: the choice weighed it, and it may be something owed |
 | The lamp's own | every other caller | by `own`, `all`, or its output's own scope |
 
 The hold is read from the bus at each call. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it. The caller's unit is looked up only while something is held, so with nothing held a call costs one read of a kept topic and no more. Reads and the caps' own bookkeeping are no acts, and are never held.

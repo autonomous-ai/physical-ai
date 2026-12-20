@@ -53,7 +53,12 @@ struct State {
 }
 
 impl State {
-    fn new(publisher: Publisher, bus: &Bus) -> Self {
+    /// On a scene's clock it is stamped as that clock's too, as every topic there
+    /// is (the contract, "On a scene's clock"): the checks then see one clock.
+    fn new(mut publisher: Publisher, bus: &Bus) -> Self {
+        if bus.this_boot() == Some(crate::scene::BOOT_ID) {
+            publisher.stamp_monotonic_clock();
+        }
         Self {
             publisher,
             now: Voice::Resting,
@@ -1049,8 +1054,17 @@ mod tests {
                 .unwrap(),
             &bus,
         );
+        let mut states = bus
+            .subscribe_typed(VoiceState::TOPIC, "test", VoiceState::TYPE)
+            .unwrap();
         assert!(state.due(), "never said: said at once");
         state.say(Voice::Speaking);
+        let told = states.recv(Duration::from_secs(3)).unwrap().unwrap();
+        assert_eq!(
+            (told.header.clock.as_deref(), told.header.at_us),
+            (Some(crate::scene::BOOT_ID), 5_000_000),
+            "stamped as the scene's"
+        );
         assert_eq!(
             state.said_us,
             Some(5_000_000),

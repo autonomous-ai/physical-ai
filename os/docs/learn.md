@@ -2,7 +2,7 @@
 
 Every act the lamp does ends with one `robot/outcome`. `pai-learn` watches what
 the person does in the ten seconds after it, and says one note for the act on
-`learn/notes`. `pai-policy` and `pai-mood` read the notes. This is Brain v3's
+`learn/notes`. `pai-choice` and `pai-mood` read the notes. This is Brain v3's
 "that went wrong" (the anterior cingulate row in [brain-v3.md](brain-v3.md)),
 and the [contract](brain-v3-contract.md) fixes the shapes.
 
@@ -40,6 +40,15 @@ The virtual lamp (`pai-sim run`) starts it the same way when `pai-learn` is
 beside `pai-sim`, as it starts `pai-world`, `pai-posture`, `pai-gate` and
 `pai-attention`, so a `pai-bus record-all` of a scene holds its notes beside
 what they came from.
+
+**On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual lamp's
+`DIR/scene-clock` and `pai-sim-scene`), its notes and reports carry the scene's
+time and boot id, and the ten seconds are the scene's. An outcome from a part
+still on the host's clock is dated when it is read, with its own `took_ms`. A
+line or a world event not stamped as the scene's is passed over, and counted as
+`other_clock` in the report: its time can't be set against the scene's. A clock
+file that can't be read ends the start. These are the rig's flags, and the
+product unit passes neither.
 
 ## Replaying a recording
 

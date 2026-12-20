@@ -254,6 +254,11 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   `pai_msgs/MemoryAhead`): `{line, known, state: "recalling" | "ready" |
   "none", entries, took_ms, at_us}`. No words and no id: the recall is a
   person's words, and no topic carries those.
+- **On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual
+  lamp's `DIR/scene-clock` and `pai-sim-scene`): the lines and the world
+  view it reads, its times above and what it says follow the scene. Every
+  service, the store's days and `memory/forgot` stay on the lamp's own
+  clock. A clock file that can't be read ends the start.
 - **Taken** with `memory/recall` and `{"ahead": "<line>"}`, the caller's
   own line: the kept `about_me` answer with `"ahead": "<line>"` added, only
   while the eyes said within the last 1.5 s that it is still the same
