@@ -722,7 +722,8 @@ class LivePass(unittest.TestCase):
         args = types.SimpleNamespace(pai_bus="/x", call=None, voice="K", rate=150)
         with mock.patch.object(bench, "say", lambda text, *a: said.append(text)), mock.patch.object(bench, "wait_done", lambda l: True), \
                 mock.patch.object(bench, "in_nap", lambda: False), mock.patch.object(bench.time, "sleep", lambda s: None):
-            bench.round_(lamp, args, "B", 1, [l for l in self.live if l["id"] == "task"], "/var/lib/pai-bench/t")
+            out = bench.round_(lamp, args, "B", 1, [l for l in self.live if l["id"] == "task"], "/var/lib/pai-bench/t")
+        self.assertEqual(out["call"], "Hey Lamp")
         self.assertEqual(said, ["Hey Lamp, ask Hermes to write a two line poem about the evening.", "Yes, go ahead."])
 
 

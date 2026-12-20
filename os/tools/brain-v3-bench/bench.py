@@ -188,7 +188,7 @@ def round_(lamp, args, arm, number, spec, run_dir, carry=None, carried=None, des
     out = json.loads(lamp.side("analyze", rec, spec_b64, played_b64, *against))
     if design and out.get("design"):
         out["design"].update({k: design[k] for k in ("contract", "commit")})
-    out.update({"arm": arm, "round": number})
+    out.update({"arm": arm, "round": number, "call": args.call or "Hey Lamp"})
     if carry and any(x["id"] == carry["id"] and x.get("reminder_set") for x in out["lines"]):
         out["carry_due_ms"], out["carry_words"] = carry_due_ms, carry["expect"]["reminder_words"]
     return out
@@ -581,7 +581,7 @@ def main(argv):
         p.add_argument("--out", default=os.path.join(os.getcwd(), "bench-out"))
         p.add_argument("--pai-bus", help="pai-bus on the lamp, for record-all (default: the one in --trial, as the B build carries it)")
         p.add_argument("--keep", action="store_true", help="keep the run's recordings on the lamp (root's, 0700) to read again")
-        p.add_argument("--call", help='the words that call this lamp alone, in place of "Hey Lamp" (its name)')
+        p.add_argument("--call", help='the call words to play in place of "Hey Lamp"; the lamp takes only "Hey Lamp" or "Lamp ơi" as a call')
         p.add_argument("--voice", default="Karen")
         p.add_argument("--rate", type=int, default=150)
         if name == "run":
