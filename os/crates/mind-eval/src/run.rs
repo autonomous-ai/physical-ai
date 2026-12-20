@@ -148,7 +148,21 @@ pub fn run(cases: &[Case], arms: &mut [Box<dyn Arm>]) -> Vec<Row> {
                 .chain(case.good.calls_never.iter().map(String::as_str))
                 .filter(|verb| !arm.offers(verb))
                 .collect();
-            let absent: Vec<&str> = absent.into_iter().chain(absent_never).collect();
+            // Only when no other check is left that can fail: a case whose real check is its
+            // words keeps being scored on them, and the vacuous never is ignored.
+            let g = &case.good;
+            let other_check = g.reply.is_some()
+                || !g.contains_any.is_empty()
+                || !g.contains_all.is_empty()
+                || !g.never.is_empty()
+                || !g.never_ends_with.is_empty()
+                || g.no_figure_unless_qualified
+                || g.first_ms_max.is_some();
+            let absent: Vec<&str> = if other_check {
+                absent
+            } else {
+                absent.into_iter().chain(absent_never).collect()
+            };
             let wants_acts = !case.good.acts.is_empty() || !case.good.calls.is_empty();
             let checks_no_acts =
                 !case.good.acts_never.is_empty() || !case.good.calls_never.is_empty();

@@ -595,7 +595,6 @@ kind = "K"
 rule = "test"
 say = "x"
 [case.good]
-reply = "answers"
 calls_never = ["make_skill"]
 "#);
     let door =
@@ -618,4 +617,37 @@ calls_never = ["make_skill"]
         matches!(&rows[0].verdict, Verdict::NotOffered(why) if why.contains("make_skill")),
         "{rows:?}"
     );
+}
+
+#[test]
+fn a_case_with_a_words_check_keeps_being_scored_when_its_never_verb_is_not_offered() {
+    let case = one(r#"
+[[case]]
+id = "N2"
+kind = "K"
+rule = "test"
+say = "x"
+[case.good]
+reply = "answers"
+contains_any = ["sure"]
+calls_never = ["make_skill"]
+"#);
+    let door =
+        Standin::start(script(r#"{"turns": [{"again": true, "say": "ok"}]}"#)).expect("starts");
+    let endpoint = Endpoint::parse(
+        &door.base_url(),
+        Some(door.token().to_owned()),
+        "lamp-mind",
+        MomentIn::Field,
+    )
+    .unwrap();
+    let mut arms: Vec<Box<dyn Arm>> = vec![Box::new(HttpArm {
+        name: "mind".into(),
+        endpoint,
+        provides: vec![],
+        offered: Some(vec!["move".into()]),
+    })];
+    let rows = run::run(std::slice::from_ref(&case), &mut arms);
+    // Its words ("ok", not "sure") fail it: it is scored, not set aside.
+    assert!(matches!(&rows[0].verdict, Verdict::Fail(_)), "{rows:?}");
 }
