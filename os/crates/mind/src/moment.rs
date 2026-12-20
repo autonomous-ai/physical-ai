@@ -344,13 +344,17 @@ impl Mind {
 /// Serves `mind/moment` until `stop` is set: each ask is answered by [`Mind::moment`], on
 /// `runtime`, as soon as it knows what it took. A caller gone before its answer is logged, and the
 /// door goes on. Blocking: run it on a thread of its own.
+///
+/// The door is private, as `skills/run` is: only a private door names its caller off Linux (by its
+/// reply socket, `docs/bus.md` "On a developer's machine"), so a public one refused the choice on a
+/// Mac as `not allowed` every time, and every hello and reminder of the virtual lamp went plain.
 pub fn serve(
     bus: &Bus,
     mind: Arc<Mind>,
     runtime: tokio::runtime::Handle,
     stop: &AtomicBool,
 ) -> io::Result<()> {
-    let server = Server::bind(
+    let server = Server::bind_private(
         bus,
         MindMomentRequest::SERVICE,
         MindMomentRequest::STEM,
@@ -361,7 +365,7 @@ pub fn serve(
 }
 
 /// [`serve`] on a server already bound: the tests' seam, as a test names its caller through the
-/// bus's `bind_for_test` (off Linux no kernel names one).
+/// bus's `bind_private_for_test` (off Linux no kernel names one).
 pub fn serve_on(
     mut server: Server,
     mind: Arc<Mind>,
