@@ -70,6 +70,8 @@ struct Stage {
     voice_takes: Duration,
     /// The goals stopped as taken too late.
     unsaid: Mutex<Vec<String>>,
+    /// The voice takes words past the ask's own deadline (one that broke its rule).
+    voice_late: bool,
 }
 
 impl Stage {
@@ -103,7 +105,7 @@ impl acts::Actors for Stage {
     }
     fn say(&self, call_id: &str, text: &str, within: Duration) -> Result<String, String> {
         // An ask past its own deadline is never started by the voice: nothing said.
-        if self.voice_takes > within {
+        if self.voice_takes > within && !self.voice_late {
             std::thread::sleep(within);
             return Err("no_answer".to_owned());
         }
@@ -871,7 +873,10 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
         [(
             "actions/call",
             format!("{}-a1", decision.id),
-            json!({"op": "call", "name": "volume_down", "args": {"step": "small"}})
+            json!({"op": "call", "name": "volume_down", "args": {"step": "small"},
+                "id": format!("{}-a1", decision.id), "cause": "l-20",
+                "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
+                    "until_us": 1_000_000 + acts::CLAIM_US}})
         )]
     );
     assert_eq!(
@@ -1407,10 +1412,11 @@ async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
     assert_eq!(decision.quiet.as_deref(), Some(quiet::CUT));
 }
 
-/// The decision is said before the first words go, so pai-world gives the reply that follows to
-/// it (`world/src/outcome.rs`), however long the answer.
+/// The decision goes out with the first words, not at the end, however long the answer. It is
+/// handed to the decisions' thread as they go (#11952), so it may land just after them; pai-world
+/// gives a reply its decision within 5 s either way (`world/src/outcome.rs`).
 #[tokio::test]
-async fn the_decision_is_said_before_the_first_words() {
+async fn the_decision_is_said_with_the_first_words() {
     let (mind, _, kept) = lamp(vec![
         Turn::says(&["One. ", "Two. ", "Three."]).every(Duration::from_millis(200)),
     ]);
@@ -1420,6 +1426,11 @@ async fn the_decision_is_said_before_the_first_words() {
         async move { mind.hear(line("l-40", "count"), tx).await }
     });
     assert_eq!(rx.recv().await.unwrap(), "One. ");
+    // Well before the next words, 200 ms on.
+    let started = std::time::Instant::now();
+    while kept.all().is_empty() && started.elapsed() < Duration::from_millis(150) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     let told = kept.all();
     assert_eq!(told.len(), 1, "said with the first words, not at the end");
     assert!(told[0].said && told[0].quiet.is_none());
@@ -1856,13 +1867,38 @@ async fn parts_of_words_stay_whole_and_only_the_words_after_acts_get_a_space() {
     assert_eq!(out.concat(), "Hello, it's me.");
 }
 
-/// Words the voice takes inside the ask's own deadline but past the mind's are stopped, and the
-/// moment takes nothing: the choice runs the skill, and the hello is said once (Scholes' P1 on
-/// #11867).
+/// Words the voice takes inside the choice's deadline are taken, its last 150 ms too: the choice
+/// runs the skill only on this answer, so no second speaker can start (Core Loop's P1 on
+/// #11915). Scholes' P1 on #11867 stopped them, when the choice still went on its own clock.
 #[tokio::test]
-async fn words_the_voice_takes_too_late_are_stopped_and_nothing_is_taken() {
+async fn words_the_voice_takes_by_the_choices_deadline_are_taken() {
     let late = Stage {
         voice_takes: Duration::from_millis(500),
+        ..Stage::default()
+    };
+    let (mind, _, kept, late) = welcome_desk(vec![Turn::says(&["Welcome back. "])], late);
+    let (tx, rx) = std::sync::mpsc::channel();
+    mind.moment(moment_ask(&["welcome-1"], 600), move |taken| {
+        tx.send(taken).unwrap()
+    })
+    .await;
+    assert_eq!(
+        rx.recv().unwrap(),
+        moment::Taken {
+            taken: vec!["welcome-1".into()],
+            said: true
+        }
+    );
+    assert!(late.unsaid.lock().unwrap().is_empty());
+    assert_eq!(kept.all()[0].quiet, None);
+}
+
+/// Words a voice took past the choice's deadline itself are stopped, and nothing is taken.
+#[tokio::test]
+async fn words_the_voice_takes_past_the_choices_deadline_are_stopped_and_nothing_is_taken() {
+    let late = Stage {
+        voice_takes: Duration::from_millis(700),
+        voice_late: true,
         ..Stage::default()
     };
     let (mind, _, kept, late) = welcome_desk(vec![Turn::says(&["Welcome back. "])], late);
@@ -1884,6 +1920,42 @@ async fn words_the_voice_takes_too_late_are_stopped_and_nothing_is_taken() {
         [format!("goal-{}-s1", decision.id)]
     );
     assert_eq!(kept.all()[0].quiet.as_deref(), Some(moment::quiet::LATE));
+}
+
+/// The deadline is the choice's, from its ask's stamp: a moment read late has only what is left
+/// of it, never a window of its own (Core Loop's P1 on #11915).
+#[tokio::test]
+async fn a_moment_read_late_has_only_what_is_left_of_the_choices_deadline() {
+    // 2 s asked, and 1.9 s of it gone before the mind read it: the voice's 200 ms is past it.
+    let stage = Stage {
+        voice_takes: Duration::from_millis(200),
+        ..Stage::default()
+    };
+    let (mind, _, kept, stage) = welcome_desk(vec![Turn::says(&["Welcome back. "])], stage);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let by = std::time::Instant::now() + Duration::from_millis(100);
+    mind.moment_by(moment_ask(&["welcome-1"], 2_000), by, move |taken| {
+        tx.send(taken).unwrap()
+    })
+    .await;
+    assert_eq!(
+        rx.recv().unwrap(),
+        moment::Taken {
+            taken: vec![],
+            said: false
+        }
+    );
+    assert!(stage.said.lock().unwrap().is_empty());
+    assert_eq!(kept.all()[0].quiet.as_deref(), Some(moment::quiet::LATE));
+    // Read past it: nothing begun at all.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let gone = std::time::Instant::now();
+    mind.moment_by(moment_ask(&["welcome-1"], 2_000), gone, move |taken| {
+        tx.send(taken).unwrap()
+    })
+    .await;
+    assert!(rx.recv().unwrap().taken.is_empty());
+    assert!(stage.said.lock().unwrap().is_empty());
 }
 
 /// Every clause the model writes is said: the ones that came in the first words' piece follow
@@ -2130,7 +2202,10 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
     assert_eq!(asked[0].0, "actions/call");
     assert_eq!(
         asked[0].2,
-        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60}})
+        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60},
+            "id": format!("{}-a1", decision.id), "cause": "l-70",
+            "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
+                "until_us": 1_000_000 + acts::CLAIM_US}})
     );
     assert_eq!(decision.acts[0].actor, "actions");
     assert_eq!(decision.acts[0].verb, "set_timer");

@@ -118,6 +118,12 @@ that person set, after their "forget everything about me"; it is an op, not
 a tool, so no model call can name it ([schedule.md](schedule.md), "Whose
 reminders a line hears", #4527's P2).
 
+Any call may also say its `id`, its `cause` and its `claim`, as
+[the contract](brain-v3-contract.md) asks; a schedule call takes them too, and
+refuses any other key (`bad_arguments`). `pai-mind` sends all three with every
+setting: its claim says `person`, so no hold keeps it ("Held by the gate",
+below), and its outcome names the line it came from.
+
 The catalog directs relative requests to `set_timer`, even when the person
 says "remind me": "in two minutes" uses the requested label and `seconds:120`,
 "in ten minutes" uses 600, and "in an hour" uses 3600. `set_reminder` is for
@@ -343,6 +349,22 @@ once it starts, from one read, and after any call or check that read a
 different level: the voice's, the app's or a computer's (`volume_out.rs`).
 Nothing is read for it; it says what the last call read. pai-control makes
 `volume.changed` from it, so a computer hears the person's own changes.
+
+## Held by the gate (Brain v3)
+
+`pai-actions` obeys `gate/hold` ([the contract](brain-v3-contract.md)): an act the gate holds is not started. Its caller is answered `{"ok": false, "code": "held"}`, its receipt says refused (`not_allowed`), and its `robot/outcome` is `dropped`, with `why: "held"` and `by: "pai-gate"`. What a person asked for is never held (`src/gate.rs`).
+
+| Scope | What it holds here |
+|---|---|
+| `all` | Every act of the lamp's |
+| `light` | The light's acts (`light_*`) |
+| `own` | The lamp's own acts while it sleeps: an ask whose claim says `idle`. An owed ask (an alarm, a reminder) is never `own`, so it still rings |
+
+**A person's ask** comes from a unit that speaks for a person: `pai-voice` (a person's line), `pai-cloud` (the app), `pai-control`, `pai-tasks` (an agent's task the person said yes to), `pai-setup`, or a root shell at the lamp. Or its claim says `person`, from `pai-mind` or `pai-controls`, the parts [the contract](brain-v3-contract.md) lets say it. Every other caller's ask is the lamp's.
+
+**A live warning is never held**, by any scope, `all` included: an ask from `pai-skills` (whose Smoky air warns) whose claim says `safety`, checks, and holds now on this boot's clock (`gate::live_warning`). The contract keeps a warning as it is today until its rule is calibrated for the product. Any other `safety` claim is held as any ask is: expired, on another clock, incomplete, or from another caller.
+
+The hold is read from the bus at each call. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it. The caller's unit is looked up only while something is held, so with nothing held a call costs one read of a kept topic and no more. Reads and the caps' own bookkeeping are no acts, and are never held.
 
 ## What was taken from V1, and what was not
 

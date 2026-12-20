@@ -2073,6 +2073,14 @@ const ROBOT_OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
 /// How long the main loop has to answer an ask its server thread passed on.
 const RUN_ANSWER_WITHIN: Duration = Duration::from_secs(1);
 
+/// One `skills/brief` ask (contract 0.7: the mind alone asks, and the reply
+/// is words, so the service is private), passed to the main loop, which
+/// answers from the skills as loaded now.
+struct BriefAsk {
+    body: serde_json::Value,
+    answer: mpsc::Sender<Result<serde_json::Value, String>>,
+}
+
 /// One `skills/run` ask, passed from its server's thread to the main loop,
 /// which wakes for it at once, and the answer to send back.
 struct RunAsk {
@@ -2088,6 +2096,8 @@ struct ImpulseSide {
     topic: Publisher,
     outcomes: Publisher,
     asks: mpsc::Receiver<RunAsk>,
+    /// `skills/brief` asks, answered from the skills as loaded now.
+    briefs: mpsc::Receiver<BriefAsk>,
     /// Runs raised where the engine isn't at hand ([`dispatch`]), made
     /// impulses at the loop's next turn ([`impulse_turn`]).
     pending: Vec<Run>,
@@ -2095,6 +2105,14 @@ struct ImpulseSide {
     /// on `robot/outcome` when the run ends ([`impulse_run_ended`]). A skill
     /// here takes no second ask until its run ends.
     running: HashMap<String, Asked>,
+    /// Who said what (`robot/outcome`): words said for an impulse of these
+    /// skills end it, however they came (the mind's, the voice's own).
+    heard: Subscriber,
+    /// The mind's decisions on a moment (`mind/decision`): the voice's
+    /// outcome of its words names the decision, whose `cause_id` is the
+    /// impulse.
+    minds: Subscriber,
+    decided: HashMap<String, String>,
 }
 
 impl ImpulseSide {
@@ -2140,6 +2158,7 @@ impl ImpulseSide {
                     }
                 }
             })?;
+        let briefs = serve_briefs(bus, waker)?;
         Ok(Self {
             impulses: pai_skills::impulses::Impulses::tagged(&start_tag()),
             topic: bus.publisher_declared(
@@ -2153,8 +2172,12 @@ impl ImpulseSide {
                 "skills",
             )?,
             asks,
+            briefs,
             pending: Vec::new(),
             running: HashMap::new(),
+            heard: bus.subscribe(ROBOT_OUTCOME, "skills_impulses")?,
+            minds: bus.subscribe("mind/decision", "skills_impulses")?,
+            decided: HashMap::new(),
         })
     }
 
@@ -2200,8 +2223,12 @@ impl ImpulseSide {
             return refuse("another_skill");
         }
         let owed = raised.impulse.kind == ImpulseKind::Owed;
-        if body["args"]["plain"] == true && (!owed || !raised.impulse.plain) {
-            return refuse("no_plain_words");
+        if let Some(why) = pai_skills::impulses::plain_refused(
+            raised.impulse.kind,
+            raised.impulse.plain,
+            body["args"]["plain"] == true,
+        ) {
+            return refuse(why);
         }
         // Something owed stays raised until it is said: its run is made
         // again from the one held, its steps where the face is now. A
@@ -2219,6 +2246,7 @@ impl ImpulseSide {
                 return refuse("under_way");
             };
             let Some(calls) = engine.still(&run, clock::now_us()) else {
+                self.impulses.forget_greeting(id);
                 return refuse("no_longer_holds");
             };
             (run, calls)
@@ -2300,20 +2328,13 @@ impl ImpulseSide {
         let Some(asked) = self.running.remove(skill) else {
             return;
         };
-        let parts = || why.split("; ");
-        let spoke = parts().any(|part| part.starts_with("say: spoken"));
-        let has_say = parts().any(|part| part.starts_with("say:"));
-        let (outcome, code) = if spoke {
-            ("did", None)
-        } else {
-            pai_skills::impulses::outcome_of_run(why)
-        };
+        let (outcome, code, what, spoke) = pai_skills::impulses::run_ended(why);
         let at_us = pai_ipc::monotonic_us();
         let told = json!({
             "ask": asked.ask,
             "cause": asked.cause,
             "who": "skills",
-            "what": if has_say { "say" } else { "run" },
+            "what": what,
             "outcome": outcome,
             "why": code,
             "by": null,
@@ -2323,8 +2344,12 @@ impl ImpulseSide {
         if let Err(error) = self.outcomes.publish_json(at_us, &told) {
             eprintln!("pai-skills: robot/outcome not written: {error}");
         }
-        if spoke && let Some(impulse) = &asked.impulse {
-            self.impulses.said(impulse);
+        if let Some(impulse) = &asked.impulse {
+            if spoke {
+                self.impulses.said(impulse, at_us);
+            } else {
+                self.impulses.forget_greeting(impulse);
+            }
         }
     }
 }
@@ -2371,6 +2396,80 @@ fn impulse_run_ended(skill: &str, why: &str) {
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
 /// no unit: there this program's own user is taken too, as pai-mind takes
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
+/// `skills/brief` on its own thread (contract 0.7): private, asked by the
+/// mind alone, each ask passed to the main loop, which wakes for it.
+fn serve_briefs(
+    bus: &Bus,
+    waker: &Arc<std::os::fd::OwnedFd>,
+) -> io::Result<mpsc::Receiver<BriefAsk>> {
+    let mut server = pai_bus::service::Server::bind_private(
+        bus,
+        pai_msgs::SkillsBriefRequest::SERVICE,
+        pai_msgs::SkillsBriefRequest::STEM,
+        "skills",
+        &skills_brief_callers(),
+    )?;
+    let (asks_in, asks) = waking::<BriefAsk>(waker);
+    std::thread::Builder::new()
+        .name("skills-brief".into())
+        .spawn(move || {
+            loop {
+                match server.recv(Duration::from_millis(200)) {
+                    Ok(Some(request)) => {
+                        let (answer, answered) = mpsc::channel();
+                        let ask = BriefAsk {
+                            body: request.body.clone(),
+                            answer,
+                        };
+                        if asks_in.send(ask).is_err() {
+                            return;
+                        }
+                        let answer = answered
+                            .recv_timeout(RUN_ANSWER_WITHIN)
+                            .unwrap_or_else(|_| Err("busy".into()));
+                        if let Err(error) = server.reply(request, answer) {
+                            eprintln!("pai-skills: skills/brief not answered: {error}");
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("pai-skills: skills/brief: {error}");
+                        std::thread::sleep(Duration::from_secs(1));
+                    }
+                }
+            }
+        })?;
+    Ok(asks)
+}
+
+/// The answer to one `skills/brief` ask: `{brief}` from the skill's
+/// manifest as loaded now, `{"brief": null}` for a skill with none (or not loaded), a
+/// refusal for an ask not in the contract's shape. Only the skill's name is
+/// journalled, never its brief.
+fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let ask: pai_msgs::SkillsBriefRequest =
+        serde_json::from_value(body.clone()).map_err(|_| "bad_request".to_owned())?;
+    ask.check().map_err(|_| "bad_request".to_owned())?;
+    let reply = pai_msgs::SkillsBriefReply {
+        brief: engine.brief(&ask.skill).map(str::to_owned),
+    };
+    reply.check().map_err(|_| "bad_brief".to_owned())?;
+    serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
+}
+
+/// Who may ask `skills/brief`: the mind (its unit runs as root, #11810);
+/// off Linux or in the virtual lamp's container, pai-skills' own user too,
+/// as `skills/run` takes it.
+fn skills_brief_callers() -> Vec<pai_bus::Writer> {
+    let mut callers = vec![pai_bus::Writer::new("pai-mind.service", "root")];
+    if cfg!(not(target_os = "linux"))
+        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
+    {
+        callers.push(pai_bus::Writer::same_user());
+    }
+    callers
+}
+
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     let mut callers = vec![
         pai_bus::Writer::new("pai-policy.service", "pai"),
@@ -2415,10 +2514,61 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
         let Some(side) = slot.as_mut() else { return };
         let now = pai_ipc::monotonic_us();
         let schedule = engine.newest("schedule/due").cloned();
+        // A hello is for whom the memory knows at the lamp (a known face's
+        // id, as the eyes last pushed it, never on a topic): once an hour to
+        // each person.
+        let person = runner
+            .watching
+            .borrow()
+            .eyes
+            .now()
+            .person(KNOWN_FRESH, Instant::now());
         for run in std::mem::take(&mut side.pending) {
             let skill = run.skill.clone();
-            if let Some(id) = side.impulses.raise(run, now, schedule.as_ref()) {
-                eprintln!("pai-skills: {skill} raised impulse {id}");
+            match side
+                .impulses
+                .raise_for(run, now, schedule.as_ref(), person.clone())
+            {
+                Some(id) => eprintln!("pai-skills: {skill} raised impulse {id}"),
+                None if skill == pai_skills::impulses::WELCOME_BACK => {
+                    eprintln!("pai-skills: {skill} raised nothing: greeted within the hour")
+                }
+                None => {}
+            }
+        }
+        while let Ok(Some(message)) = side.minds.recv(Duration::ZERO) {
+            if let Ok(decision) = serde_json::from_slice::<serde_json::Value>(&message.payload)
+                && decision["cause"] == "moment"
+                && let (Some(id), Some(impulse)) =
+                    (decision["id"].as_str(), decision["cause_id"].as_str())
+            {
+                if side.decided.len() >= 64 {
+                    side.decided.clear();
+                }
+                side.decided.insert(id.to_owned(), impulse.to_owned());
+            }
+        }
+        while let Ok(Some(message)) = side.heard.recv(Duration::ZERO) {
+            let Ok(told) = serde_json::from_slice::<serde_json::Value>(&message.payload) else {
+                continue;
+            };
+            let spoken = told["who"] == "voice"
+                || told["what"]
+                    .as_str()
+                    .is_some_and(|what| what.starts_with("say"));
+            if told["outcome"] != "did" || !spoken {
+                continue;
+            }
+            if let Some(cause) = told["cause"].as_str() {
+                let impulse = side
+                    .decided
+                    .get(cause)
+                    .map_or(cause, String::as_str)
+                    .to_owned();
+                if side.impulses.get(&impulse).is_some() {
+                    eprintln!("pai-skills: impulse {impulse} said: let go");
+                }
+                side.impulses.said(&impulse, now);
             }
         }
         // A reminder Schedule no longer offers was said (the voice owns its
@@ -2447,6 +2597,13 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
                         .unwrap_or("?"),
                     answer["why"].as_str().unwrap_or("?")
                 );
+            }
+            let _ = ask.answer.send(answer);
+        }
+        while let Ok(ask) = side.briefs.try_recv() {
+            let answer = brief_answer(engine, &ask.body);
+            if let Err(why) = &answer {
+                eprintln!("pai-skills: skills/brief refused: {why}");
             }
             let _ = ask.answer.send(answer);
         }
