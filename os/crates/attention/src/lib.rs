@@ -1,12 +1,14 @@
 //! pai-attention: one focus, who the lamp attends to (Brain v3,
 //! `docs/brain-v3.md`, `docs/attention-focus.md`).
 //!
-//! It reads the eyes' faces (`humans/faces/tracked`), the name heard
-//! (`name/heard`) and whether a conversation is open (`world/state`), and
+//! It reads the eyes' faces (`humans/faces/tracked`), the heard line
+//! (`hearing/line`: called by its name) and whether a conversation is open
+//! (`world/state`), and
 //! says one focus on `attention/focus`, kept: the face the lamp attends to
 //! and why. In order:
 //!
-//! 1. **called**: the one who called the lamp by its name. On `name/heard`,
+//! 1. **called**: the one who called the lamp by its name. On the first
+//!    `hearing/line` of a line called by the name, as it is read,
 //!    the face in view whose mouth is speaking, else the one looking at the
 //!    lamp, else the largest. Kept while a conversation is open, or for
 //!    [`CALLED_US`] after the call, while that face is in view.
@@ -44,6 +46,9 @@ pub const GONE_US: u64 = 1_000_000;
 pub const CALLED_US: u64 = 15_000_000;
 /// A call is matched to the faces seen this close to it.
 pub const CALL_LOOK_US: u64 = 500_000;
+/// How many heard lines' calls are remembered, so a line said again takes
+/// nothing more ([`Attention::line_called`]).
+pub const LINES_CALLED_KEPT: usize = 16;
 /// A face out of view this long is forgotten.
 const FORGET_US: u64 = 10 * GONE_US;
 /// Said again this often when nothing changes.
@@ -122,7 +127,13 @@ struct Seen {
 
 impl Seen {
     fn of(face: &Face, first_us: u64, at_us: u64) -> Self {
-        let clamp = |v: f32| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 };
+        let clamp = |v: f32| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.5
+            }
+        };
         let (xmin, xmax) = (clamp(face.xmin), clamp(face.xmax));
         let (ymin, ymax) = (clamp(face.ymin), clamp(face.ymax));
         Self {
@@ -156,6 +167,8 @@ pub struct Attention {
     seen: BTreeMap<String, Seen>,
     /// Who called, and when.
     called: Option<(String, u64)>,
+    /// The newest heard lines a call was taken from ([`Self::line_called`]).
+    lines_called: std::collections::VecDeque<String>,
     conversation_open: bool,
     held: Option<Held>,
     /// Since when nobody is the focus.
@@ -209,17 +222,36 @@ impl Attention {
         let caller = self
             .seen
             .iter()
-            .filter(|(_, seen)| near(*seen))
+            .filter(|(_, seen)| near(seen))
             .max_by(|(a_id, a), (b_id, b)| {
                 (a.speaking, a.facing)
                     .cmp(&(b.speaking, b.facing))
-                    .then(a.area.total_cmp(&b.area))
+                    .then(same_area(a.area).cmp(&same_area(b.area)))
                     .then(b_id.cmp(a_id))
             })
             .map(|(id, _)| id.clone());
         if let Some(caller) = caller {
             self.called = Some((caller, at_us));
         }
+    }
+
+    /// A heard line called by the lamp's name (`hearing/line`), read at
+    /// `now_us` on this part's own clock: who called is the face seen as it
+    /// is read, as [`Self::name_heard`] takes it. Once per line: the same
+    /// line said again (at the name, and as it ends) takes nothing more, so
+    /// the final say can't pick the caller again seconds later. The line's
+    /// own `start_us` is not used: it is the voice's clock, and faces are
+    /// only kept as last seen, so a name heard over half a second into the
+    /// line would find no face near its start.
+    pub fn line_called(&mut self, line: &str, now_us: u64) {
+        if self.lines_called.iter().any(|called| called == line) {
+            return;
+        }
+        self.lines_called.push_back(line.to_owned());
+        while self.lines_called.len() > LINES_CALLED_KEPT {
+            self.lines_called.pop_front();
+        }
+        self.name_heard(now_us);
     }
 
     /// Whether a conversation is open (`world/state`'s `conversation_open`).
@@ -262,7 +294,7 @@ impl Attention {
             .min_by(|(a_id, a, a_why), (b_id, b, b_why)| {
                 a_why
                     .cmp(b_why)
-                    .then(b.area.total_cmp(&a.area))
+                    .then(same_area(b.area).cmp(&same_area(a.area)))
                     .then(a_id.cmp(b_id))
             })
             .map(|(id, _, why)| (id.clone(), why))
@@ -309,7 +341,8 @@ impl Attention {
         } else {
             self.nobody_since = None;
         }
-        self.seen.retain(|_, seen| now_us.saturating_sub(seen.last_us) < FORGET_US);
+        self.seen
+            .retain(|_, seen| now_us.saturating_sub(seen.last_us) < FORGET_US);
         let caller_gone = self
             .called
             .as_ref()
@@ -359,6 +392,13 @@ impl Attention {
         self.said = Some((focus.track.clone(), focus.why, now_us));
         Some(focus)
     }
+}
+
+/// A face's area as a whole number of ten-thousandths of the picture, so two
+/// faces of one size compare equal whatever the box's float rounding (0.9 -
+/// 0.7 is not 0.3 - 0.1 in `f32`), and the tie goes to the next rule.
+fn same_area(area: f32) -> u32 {
+    (area * 10_000.0).round() as u32
 }
 
 #[cfg(test)]

@@ -420,10 +420,13 @@ The app socket refuses new facts and live context even for apps with the old `re
   remove) first marks the app in `--state-dir`'s `app-facts-forget.json` (0600;
   a mark that can't be written refuses the op, so the helper asks again), then
   pai-control's own thread sends memory's `forget_app_facts` for `app:<name>`
-  on memory's forget socket (`/run/pai-memory/forget.sock`, which takes it
-  and `forget_person` only), at once and every 30 s, until memory answers `ok`;
-  only then is the mark let go (`app_facts_forget.rs`). The voice and the bus
-  are no part of it, and a mark left by a restart is tried at the start. A
+  as a call on memory's `memory/forget` bus service (private, so only
+  memory receives it; it takes `pai-control.service` as `pai` for this op
+  only, and is called only on a socket `pai-memory` owns, with its replies
+  taken from memory alone; before the bus program data goal, memory's
+  forget socket), at once and every 30 s, until memory answers `ok`;
+  only then is the mark let go (`app_facts_forget.rs`). The voice is no part
+  of it; with no bus the mark stays, and a mark left by a restart is tried at the start. A
   memory with no Days store (`unknown_op`) keeps no app facts and counts as
   done. Every fact of the app goes, with what was made from it. The person's own forgets take them as any
   kept thing. Words naming every word of an app's title take that app's

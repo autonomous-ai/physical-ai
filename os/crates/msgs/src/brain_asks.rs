@@ -18,10 +18,21 @@ use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-fn check_ask(id: &str, cause: Option<&str>, claim: &Claim) -> Result<(), Invalid> {
+fn check_ask(
+    id: &str,
+    cause: Option<&str>,
+    claim: &Claim,
+    renews: Option<&str>,
+) -> Result<(), Invalid> {
     check_id("id", id)?;
     if let Some(cause) = cause {
         check_id("cause", cause)?;
+    }
+    if let Some(renewed) = renews {
+        check_id("renews", renewed)?;
+        if renewed == id {
+            return invalid("a renewal has a fresh id of its own".into());
+        }
     }
     claim.check()
 }
@@ -170,8 +181,16 @@ impl MindMomentReply {
         service_declaration(Self::TYPE)
     }
 
-    /// Its own sense: no id twice, and nothing said of nothing taken.
+    /// Its own sense: at most as many as a moment asks, no id twice, and
+    /// nothing said of nothing taken.
     pub fn check(&self) -> Result<(), Invalid> {
+        if self.taken.len() > MindMomentRequest::MOST {
+            return invalid(format!(
+                "taken {}: at most {}",
+                self.taken.len(),
+                MindMomentRequest::MOST
+            ));
+        }
         for (at, id) in self.taken.iter().enumerate() {
             check_id("taken", id)?;
             if self.taken[..at].contains(id) {
@@ -202,6 +221,13 @@ pub struct SkillsRunRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
     pub claim: Claim,
+    /// The ask this renews (contract 0.5): a new call with a fresh id, the
+    /// same source, cause and priority and a later `until_us`, sent before
+    /// the claim lapses. The actor extends the act without starting it
+    /// again; a renewal has no outcome of its own, the act ends with one
+    /// under the first ask's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renews: Option<String>,
     pub skill: String,
     /// The impulse this runs, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -222,7 +248,12 @@ impl SkillsRunRequest {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        check_ask(&self.id, self.cause.as_deref(), &self.claim)?;
+        check_ask(
+            &self.id,
+            self.cause.as_deref(),
+            &self.claim,
+            self.renews.as_deref(),
+        )?;
         check_skill(&self.skill)?;
         if let Some(impulse) = &self.impulse {
             check_id("impulse", impulse)?;
@@ -263,6 +294,13 @@ pub struct BodyMoveRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
     pub claim: Claim,
+    /// The ask this renews (contract 0.5): a new call with a fresh id, the
+    /// same source, cause and priority and a later `until_us`, sent before
+    /// the claim lapses. The actor extends the act without starting it
+    /// again; a renewal has no outcome of its own, the act ends with one
+    /// under the first ask's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renews: Option<String>,
     /// The move, by name (`nod`, `look_left`).
     pub r#move: String,
 }
@@ -279,7 +317,12 @@ impl BodyMoveRequest {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        check_ask(&self.id, self.cause.as_deref(), &self.claim)?;
+        check_ask(
+            &self.id,
+            self.cause.as_deref(),
+            &self.claim,
+            self.renews.as_deref(),
+        )?;
         check_name("move", &self.r#move)
     }
 }

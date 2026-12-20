@@ -1,5 +1,5 @@
-{"scene":"A lean and a look nobody answers: no line, and no lean again for two hours.","start":{"company":0.80,"rest":0.2,"curiosity":0.1}}
-{"at_s":0,"world":{"open":"settled","people":[{"facing":false,"near":true}]}}
+{"scene":"A lean and a look nobody answers: no line, and no lean again for two hours.","start":{"company":0.8,"rest":0.2,"curiosity":0.1}}
+{"at_s":0,"world":{"open":"settled","people":[{"facing":false,"near":true}],"privacy":"open"}}
 {"at_s":30,"expect":{"raised":"company-lean"}}
 {"at_s":35,"did":"company-lean"}
 {"at_s":40,"did_in_world":"company-look"}

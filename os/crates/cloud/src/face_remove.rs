@@ -48,6 +48,9 @@ pub fn eyes_from(var: impl Fn(&str) -> Option<String>) -> Eyes {
     Eyes {
         who: path(pai_bus::ROOT_VARIABLE, WHO_BUS),
         memory: Some(path(faces::MEMORY_ENVIRONMENT, MEMORY_SOCKET)),
+        // Run by hand as root, which `memory/forget` doesn't take: memory's
+        // own socket, as before.
+        memory_on_bus: false,
     }
 }
 
@@ -192,6 +195,7 @@ mod tests {
             Eyes {
                 who: WHO_BUS.into(),
                 memory: Some(MEMORY_SOCKET.into()),
+                memory_on_bus: false,
             }
         );
         let given = eyes_from(|name| match name {
@@ -212,6 +216,7 @@ mod tests {
         let eyes = Eyes {
             who: "/nonexistent/bus".into(),
             memory: None,
+            memory_on_bus: false,
         };
         assert_eq!(command_at(&eyes, &[]), (USAGE.to_owned(), 2));
         assert_eq!(
@@ -230,6 +235,7 @@ mod tests {
         let eyes = Eyes {
             who,
             memory: Some(memory),
+            memory_on_bus: false,
         };
         assert_eq!(
             command_at(&eyes, &arguments(&["Zara"])),
@@ -271,6 +277,7 @@ mod tests {
         let eyes = Eyes {
             who,
             memory: Some(memory),
+            memory_on_bus: false,
         };
         let (line, code) = command_at(&eyes, &arguments(&["lan"]));
         assert_eq!(code, 0, "{line}");
@@ -307,6 +314,7 @@ mod tests {
         let eyes = Eyes {
             who,
             memory: Some(memory),
+            memory_on_bus: false,
         };
         let (line, code) = command_at(&eyes, &arguments(&["Bo"]));
         assert_eq!(code, 0, "{line}");
@@ -329,6 +337,7 @@ mod tests {
         let eyes = Eyes {
             who,
             memory: Some(memory),
+            memory_on_bus: false,
         };
         let (line, code) = command_at(&eyes, &arguments(&["Lan"]));
         assert_eq!(code, 1, "{line}");
@@ -349,6 +358,7 @@ mod tests {
             let eyes = Eyes {
                 who: who.clone(),
                 memory,
+                memory_on_bus: false,
             };
             let (line, code) = command_at(&eyes, &arguments(&["Lan"]));
             assert_eq!(code, 1, "{line}");
@@ -370,6 +380,7 @@ mod tests {
         let eyes = Eyes {
             who: "/nonexistent/bus".into(),
             memory: Some(memory.clone()),
+            memory_on_bus: false,
         };
         assert_eq!(
             command_at(&eyes, &arguments(&["Lan"])),

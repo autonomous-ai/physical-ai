@@ -208,10 +208,27 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
     };
     let (tx, mut rx) = mpsc::channel(16);
     let handler = tokio::spawn(async move { mind.hear(line, tx).await });
-    let Some(first) = rx.recv().await else {
-        // Nothing said: a status, so the voice knows the mind failed this line.
+    // The voice hanging up is a cut (it was talked over, told to stop, or touched), even before a
+    // word is written: dropping `rx` closes the answer, and the mind asks no act after that.
+    let first = tokio::select! {
+        first = rx.recv() => first,
+        () = hung_up(&mut stream) => return,
+    };
+    let Some(first) = first else {
+        let id = format!("mind-{n}");
         let status = match handler.await {
+            // It acted and had nothing to say: a whole answer with no words, not a failure the
+            // voice would say its failure line for.
+            Ok(heard) if heard.ended == crate::ended::WHOLE => {
+                let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\nconnection: close\r\n\r\n";
+                let _ = stream.write_all(head.as_bytes()).await;
+                let _ = stream.write_all(&finish(&id)).await;
+                let _ = stream.write_all(b"data: [DONE]\n\n").await;
+                let _ = stream.shutdown().await;
+                return;
+            }
             Ok(heard) if heard.ended == quiet::NO_WORDS => 400,
+            // Nothing said: a status, so the voice knows the mind failed this line.
             _ => 502,
         };
         let _ = respond(
@@ -229,10 +246,15 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
     {
         return;
     }
-    while let Some(clause) = rx.recv().await {
-        let piece = format!(" {clause}");
+    loop {
+        // Each piece as the model wrote it: the voice cuts its own clauses and first words.
+        let piece = tokio::select! {
+            piece = rx.recv() => piece,
+            () = hung_up(&mut stream) => return,
+        };
+        let Some(piece) = piece else { break };
         if stream.write_all(&event(&id, &piece)).await.is_err() {
-            // The voice stopped reading (a cut-in): the handler stops at its next clause.
+            // The voice stopped reading (a cut-in): the handler stops at its next piece.
             return;
         }
     }
@@ -246,6 +268,18 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
 }
 
 /// One chunk of the answer, in the chat-completions stream's shape.
+/// Waits until the caller hangs up: its side of the connection ends, or fails. Anything more it
+/// sends after its one request is passed over. Cancel-safe (`TcpStream::read`), for a `select!`.
+async fn hung_up(stream: &mut TcpStream) {
+    let mut passed_over = [0u8; 256];
+    loop {
+        match stream.read(&mut passed_over).await {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+    }
+}
+
 pub fn event(id: &str, text: &str) -> Vec<u8> {
     let chunk = json!({
         "id": id,

@@ -97,12 +97,15 @@ impl Grown {
     }
 
     /// An outcome, from the bridge or an actor: one of the last acts. The
-    /// body's own moves at rest, done with no cause, are its life and not
+    /// body's own moves at rest, done or cut without a cause, are its life and not
     /// an act: they would fill the last eight within a minute.
     fn outcome(&mut self, outcome: &RobotOutcome) {
         if outcome.who == crate::contract::Actor::Body
             && outcome.cause.is_none()
-            && outcome.outcome == crate::contract::Went::Did
+            && matches!(
+                outcome.outcome,
+                crate::contract::Went::Did | crate::contract::Went::Cut
+            )
             && outcome
                 .what
                 .strip_prefix("move.")
@@ -221,6 +224,7 @@ impl World {
             return;
         }
         self.grown.touch = Some((at_us, touch.gesture));
+        self.hearing.touch(at_us);
         self.grown.event(WorldEventKind::Touch, at_us, None);
     }
 
@@ -459,9 +463,8 @@ impl World {
                         _ => alone && state.someone_talking,
                     },
                     // What a person is doing stays out of the world view
-                    // (contract 0.3): the eyes' read of it stays on the lamp
-                    // (#10529) and away from skills and the bridge.
-                    doing: None,
+                    // (contract 0.3): `WorldPerson` has no field for it, and
+                    // the eyes' read of it stays on the lamp (#10529).
                     here_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000)
                         .unwrap_or(u32::MAX),
                 }
