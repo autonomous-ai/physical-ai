@@ -1,14 +1,15 @@
 //! Brain v3's first loop on the virtual lamp (`--brain`, `docs/brain-v3-mvp.md`, `docs/brain-v3-try.md`): `pai-mind` beside
 //! the lamp, and the voice's hand-over pointed at it.
 //!
-//! - `pai-mind` takes a heard line and answers it. It serves the voice's existing hand-over: `POST /v1/chat/completions`,
-//!   streamed, on loopback (the voice's `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL`).
+//! - `pai-mind` takes a heard line and answers it. The real voice hands it over on the bus, by `mind/hear` and `mind/words`
+//!   (`PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=bus:mind/hear`); the stand-in voice by the mind's chat door,
+//!   `POST /v1/chat/completions`, streamed, on loopback.
 //! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
 //!   `pai-posture` (#11807), and the choice, which is always on inside `pai-policy` (started by `--full`, or by the
 //!   container's entrypoint).
 //!
 //! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
-//! key, the stand-in voice does the same over the same wire ([`hand_over`]), so `pai-sim hear TEXT DIR` reaches the mind and
+//! key, the stand-in voice does the same over the mind's chat door ([`hand_over`]), so `pai-sim hear TEXT DIR` reaches the mind and
 //! the answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::Bus;
 use pai_msgs::{LineBy, LineSource, SaidLine, Speech};
@@ -25,8 +26,10 @@ use std::{
 pub const FLAG: &str = "--brain";
 /// The voice's chat route that hands a final line to a local agent (pai-voice's `PAI_SECOND_CHAT`).
 pub const CHAT_ENVIRONMENT: &str = "PAI_SECOND_CHAT";
-/// The local agent's address the voice posts to (pai-voice's `PAI_SECOND_AGENT_URL`, loopback `/v1` only).
+/// Where the voice's local agent is (pai-voice's `PAI_SECOND_AGENT_URL`).
 pub const AGENT_URL_ENVIRONMENT: &str = "PAI_SECOND_AGENT_URL";
+/// `pai-mind` on the lamp's own bus, as pai-voice names it (`second_config::MIND_ON_THE_BUS`).
+pub const MIND_ON_THE_BUS: &str = "bus:mind/hear";
 pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
@@ -117,24 +120,24 @@ pub fn on_scene_clock(name: &str, args: &mut Vec<String>, clock: Option<&Path>) 
     }
 }
 
-/// The address the voice is told: `http://127.0.0.1:PORT/v1` (or `[::1]`), the one form pai-voice's agent route accepts.
+/// The mind's chat door: `http://127.0.0.1:PORT/v1` (or `[::1]`).
 pub fn agent_url(address: SocketAddr) -> String {
     format!("http://{address}/v1")
 }
 
 /// The voice's settings for the hand-over to the mind, over its route's own chat: the line goes to `pai-mind`, and speech to
 /// text and text to speech stay the route's.
-pub fn voice_environment(address: SocketAddr) -> Vec<(String, String)> {
+pub fn voice_environment() -> Vec<(String, String)> {
     vec![
         (CHAT_ENVIRONMENT.to_owned(), "agent".to_owned()),
-        (AGENT_URL_ENVIRONMENT.to_owned(), agent_url(address)),
+        (AGENT_URL_ENVIRONMENT.to_owned(), MIND_ON_THE_BUS.to_owned()),
     ]
 }
 
 /// The voice's prepared settings with the hand-over put in place of its chat route (one value each).
-pub fn hand_voice_to_mind(set: &mut Vec<(String, String)>, address: SocketAddr) {
+pub fn hand_voice_to_mind(set: &mut Vec<(String, String)>) {
     set.retain(|(name, _)| name != CHAT_ENVIRONMENT && name != AGENT_URL_ENVIRONMENT);
-    set.extend(voice_environment(address));
+    set.extend(voice_environment());
 }
 
 /// One program to start beside the lamp.
@@ -556,7 +559,7 @@ mod tests {
     }
 
     #[test]
-    fn the_mind_listens_on_loopback_only_and_the_voice_is_told_its_v1_address() {
+    fn the_minds_chat_door_is_on_loopback_only_at_its_v1_address() {
         assert_eq!(mind_address(&args(&[])).unwrap(), None);
         let given = mind_address(&args(&["--mind-listen", "127.0.0.1:9100"]))
             .unwrap()
@@ -740,9 +743,8 @@ mod tests {
             ("PAI_VOICE_ROUTE".to_owned(), "second".to_owned()),
             (CHAT_ENVIRONMENT.to_owned(), "deepseek".to_owned()),
         ];
-        let address: SocketAddr = "127.0.0.1:18454".parse().unwrap();
-        hand_voice_to_mind(&mut set, address);
-        hand_voice_to_mind(&mut set, address);
+        hand_voice_to_mind(&mut set);
+        hand_voice_to_mind(&mut set);
         let chat: Vec<_> = set.iter().filter(|(n, _)| n == CHAT_ENVIRONMENT).collect();
         assert_eq!(chat, [&(CHAT_ENVIRONMENT.to_owned(), "agent".to_owned())]);
         let url: Vec<_> = set
@@ -750,7 +752,11 @@ mod tests {
             .filter(|(n, _)| n == AGENT_URL_ENVIRONMENT)
             .collect();
         assert_eq!(url.len(), 1);
-        assert_eq!(url[0].1, "http://127.0.0.1:18454/v1");
+        assert_eq!(url[0].1, MIND_ON_THE_BUS);
+        // The very word the voice takes for it.
+        let voice = include_str!("../../voice/src/second_config.rs");
+        let taken = format!("pub const MIND_ON_THE_BUS: &str = \"{MIND_ON_THE_BUS}\";");
+        assert!(voice.contains(&taken));
         assert!(
             set.iter()
                 .any(|(n, v)| n == "PAI_VOICE_ROUTE" && v == "second")

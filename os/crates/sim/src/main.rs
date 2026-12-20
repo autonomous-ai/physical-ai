@@ -557,8 +557,8 @@ impl VoicePlan {
                 pai_sim::real_voice::SecondRoute::Relay(relay) => {
                     let mut launch = pai_sim::real_voice::prepare_second_relay(&setup, &relay)?;
                     // `--brain`: the voice hands each final line to pai-mind instead of the relay's chat; speech stays the relay's.
-                    if let Some(mind) = self.mind {
-                        pai_sim::brain::hand_voice_to_mind(&mut launch.set, mind);
+                    if self.mind.is_some() {
+                        pai_sim::brain::hand_voice_to_mind(&mut launch.set);
                     }
                     launch
                 }
@@ -1549,7 +1549,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             extras.push((part.name, child));
         }
         eprintln!(
-            "pai-sim: Brain v3: the voice's hand-over goes to pai-mind at {}; watch it with `pai-bus tap world/state --root {}`",
+            "pai-sim: Brain v3: the voice hands its lines to pai-mind by {}, the stand-in voice at {}; watch it with `pai-bus tap world/state --root {}`",
+            pai_sim::brain::MIND_ON_THE_BUS,
             pai_sim::brain::agent_url(mind),
             bus_root.display()
         );

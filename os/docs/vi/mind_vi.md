@@ -158,6 +158,7 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 
 - `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao) và `world/doing` (chờ #11858; chỉ trên đèn).
 - Địa chỉ đang đặt của giọng nói vẫn là cửa chat. Cửa này bỏ đi khi `bus:mind/hear` đã được chứng minh
-  trên một chiếc đèn, và khi container của đèn ảo có lối vào: ở đó bus chỉ nhận dịch vụ của giọng nói.
+  trên một chiếc đèn, và khi giọng nói thay thế của đèn ảo cũng đã chuyển: giọng nói thật ở đó đã hỏi
+  theo cách này.
 - `mind/thread` (phía bộ nhớ của cuộc trò chuyện) và các quyết định `repair`.
 - Cài đặt cần `pai-actions` nhận bộ óc; việc nhớ cần chủ bộ nhớ cho phép nó ghi.
