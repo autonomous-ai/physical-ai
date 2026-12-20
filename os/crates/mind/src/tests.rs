@@ -18,7 +18,7 @@ impl Senses for Given {
     fn world(&self) -> Option<Value> {
         self.world.clone()
     }
-    fn recall(&self, _words: &str) -> Vec<String> {
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
         std::thread::sleep(self.recall_wait);
         self.recalled.clone()
     }
@@ -36,7 +36,7 @@ impl Senses for Changing {
             worlds.first().cloned()
         }
     }
-    fn recall(&self, _words: &str) -> Vec<String> {
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
         Vec::new()
     }
 }
@@ -394,6 +394,17 @@ fn a_recall_made_ahead_becomes_lines_for_the_model() {
     assert!(bus_door::ahead_lines(&json!({"ok": true, "entries": []})).is_empty());
 }
 
+/// The recall kept ahead is asked by the line's own id, never as the newest line's, so a recall
+/// kept for another line is never this one's; and it stays out of the model's call until memory
+/// hands it over only for a line its person was seen saying.
+#[test]
+fn the_recall_made_ahead_is_asked_by_its_own_line_and_stays_out_of_the_call_for_now() {
+    let ask = bus_door::ahead_ask("voice-s1-4");
+    assert_eq!(ask, json!({"op": "recall", "ahead": "voice-s1-4"}));
+    assert_ne!(ask["ahead"], json!(true));
+    const { assert!(!bus_door::AHEAD_IN_THE_CALL) };
+}
+
 /// The mind asks for what was recalled ahead only while memory says it is
 /// ready for the line.
 #[test]
@@ -706,7 +717,7 @@ fn on_the_bus_the_mind_reads_the_world_view_and_publishes_its_decision() {
     assert_eq!(senses.world(), Some(standing()));
     // No memory on this bus: answered without it, never past its own limit (a loaded runner is slow to open a client).
     let started = std::time::Instant::now();
-    assert!(senses.recall("coffee").is_empty());
+    assert!(senses.recall("l-12", "coffee").is_empty());
     assert!(started.elapsed() < Duration::from_secs(2));
 
     let mut decisions = bus
@@ -1572,7 +1583,7 @@ impl Senses for Desk {
     fn world(&self) -> Option<Value> {
         Some(standing())
     }
-    fn recall(&self, _words: &str) -> Vec<String> {
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
         Vec::new()
     }
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
