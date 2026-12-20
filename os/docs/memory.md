@@ -236,7 +236,9 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   300 ms; their memory id, or the id of their name as the voice keys it).
   A line placed on nobody (someone speaking off camera), a room of more
   than one, no world view or no eyes' answer: nothing is recalled. A line
-  placed only after it opened is recalled then. Until the voice says
+  placed only after it opened is recalled then; a later message of the line
+  that takes its placement back, or moves it to another slot, drops what was
+  kept (and recalls again for the new slot). Until the voice says
   `hearing/line`, nothing is recalled ahead. The name is read and never
   kept or said; the id stays in pai-memory.
 - **Still them:** while a recall is kept, memory asks the eyes again every

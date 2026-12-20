@@ -33,7 +33,7 @@ fn ready(line: &str, at: u64) -> Kept {
 }
 
 #[test]
-fn a_line_opens_once_and_is_placed_once() {
+fn a_line_opens_once_and_follows_its_placement() {
     let mut lines = Lines::default();
     // Placed on nobody as it opens: opened, with no slot.
     assert_eq!(lines.heard(&heard("l1", None)), Some(("l1".into(), None)));
@@ -44,13 +44,31 @@ fn a_line_opens_once_and_is_placed_once() {
         Some(("l1".into(), Some(0)))
     );
     assert_eq!(lines.heard(&heard("l1", Some(0))), None);
-    assert_eq!(lines.heard(&heard("l1", None)), None);
-    // A new line, placed as it opens.
+    // Its final message takes the placement back: no slot now.
+    let mut taken_back = heard("l1", None);
+    taken_back.r#final = true;
+    assert_eq!(lines.heard(&taken_back), Some(("l1".into(), None)));
+    assert_eq!(lines.heard(&taken_back), None);
+    // A new line, placed as it opens, then moved to another slot.
     assert_eq!(
         lines.heard(&heard("l2", Some(1))),
         Some(("l2".into(), Some(1)))
     );
     assert_eq!(lines.heard(&heard("l2", Some(1))), None);
+    assert_eq!(
+        lines.heard(&heard("l2", Some(0))),
+        Some(("l2".into(), Some(0)))
+    );
+}
+
+#[test]
+fn a_placement_taken_back_drops_what_was_kept() {
+    let mut kept = ready("a", 0);
+    assert!(kept.answer(&json!("a"), None, 1).is_ok());
+    // The same line opened again with no one placed on it.
+    assert_eq!(kept.open("a", None, 2), None);
+    assert_eq!(kept.answer(&json!("a"), None, 3), Err("none".to_owned()));
+    assert!(!kept.said(3).known);
 }
 
 #[test]

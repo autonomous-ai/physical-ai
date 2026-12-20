@@ -19,8 +19,10 @@
 //!   (`eyes/who` `{"known": true}`; their memory id, or the id of their name
 //!   as the voice keys it). A line placed on nobody, a room of more than one,
 //!   no world view or no eyes' answer: nothing is recalled. A line that is
-//!   placed only after it opened is recalled then. Their id never leaves
-//!   this process; the topic says only `known`.
+//!   placed only after it opened is recalled then; one whose placement is
+//!   taken back, or moved to another slot, drops what was kept (and is
+//!   recalled again for the new slot). Their id never leaves this process;
+//!   the topic says only `known`.
 //! - **Still them:** while a recall is kept, the eyes are asked again every
 //!   [`CONFIRM_EVERY_US`], on this watcher's thread (never the store's
 //!   loop), with the world view's same check. Anyone else, or nobody, drops
@@ -271,24 +273,22 @@ impl Kept {
 #[derive(Debug, Default)]
 pub struct Lines {
     last: Option<String>,
-    placed: bool,
+    who: Option<PersonSlot>,
 }
 
 impl Lines {
     /// What `hearing/line` changes, if anything: a line id not seen before
-    /// opens it, with the slot it is placed on if any; the newest line,
-    /// placed after it opened, gives its slot then, once.
+    /// opens it, with the slot it is placed on if any; a later message of
+    /// the same line that places it, takes its placement back or moves it to
+    /// another slot gives the slot it has now (or none).
     pub fn heard(&mut self, heard: &HearingLine) -> Option<(String, Option<PersonSlot>)> {
-        if self.last.as_deref() != Some(heard.line.as_str()) {
-            self.last = Some(heard.line.clone());
-            self.placed = heard.who.is_some();
-            return Some((heard.line.clone(), heard.who));
+        let same = self.last.as_deref() == Some(heard.line.as_str());
+        if same && self.who == heard.who {
+            return None;
         }
-        if !self.placed && heard.who.is_some() {
-            self.placed = true;
-            return Some((heard.line.clone(), heard.who));
-        }
-        None
+        self.last = Some(heard.line.clone());
+        self.who = heard.who;
+        Some((heard.line.clone(), heard.who))
     }
 }
 

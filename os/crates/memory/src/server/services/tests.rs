@@ -348,7 +348,9 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
         "none"
     );
 
-    // The world view counts one person in view, and known, at slot 0.
+    // The world view counts one person in view, and known, at slot 0, said
+    // every 100 ms as pai-world says it (a message lasts 3 s, and a busy
+    // runner can pass one over), until the test ends.
     let mut world = bus
         .publisher_declared(
             pai_msgs::WorldState::TOPIC,
@@ -356,12 +358,21 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
             "lamp_world",
         )
         .unwrap();
-    world
-        .publish_json(
-            pai_ipc::monotonic_us(),
-            &json!({"people_in_view":1,"known_in_view":1,"people":[{"known":true}]}),
-        )
-        .unwrap();
+    let world_on = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let world_said = {
+        let world_on = Arc::clone(&world_on);
+        thread::spawn(move || {
+            while world_on.load(std::sync::atomic::Ordering::SeqCst) {
+                world
+                    .publish_json(
+                        pai_ipc::monotonic_us(),
+                        &json!({"people_in_view":1,"known_in_view":1,"people":[{"known":true}]}),
+                    )
+                    .unwrap();
+                thread::sleep(Duration::from_millis(100));
+            }
+        })
+    };
     // The eyes know that person at the lamp, until `at_lamp` changes; every
     // ask is kept to look at.
     let at_lamp = Arc::new(Mutex::new(Some(PERSON.to_owned())));
@@ -517,7 +528,9 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     });
     assert!(recall.call("mind4", &ahead("l-5"), WAIT).is_ok());
     *at_lamp.lock().unwrap() = Some("p-fedcba9876543210".to_owned());
-    let dropped = until_said(&mut said, &mut |_, _| {}, "l-5", Some(0), &|ahead| {
+    // The world view still shows one known person there: the eyes alone
+    // tell that it is someone else.
+    let dropped = until_said(&mut said, &mut line, "l-5", Some(0), &|ahead| {
         ahead.line.as_deref() == Some("l-5") && ahead.state == State::None
     });
     assert!(!dropped.known, "{dropped:?}");
@@ -528,6 +541,8 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
             .to_string(),
         "none"
     );
+    world_on.store(false, std::sync::atomic::Ordering::SeqCst);
+    world_said.join().unwrap();
     stop.stop();
     worker.join().unwrap();
 }
