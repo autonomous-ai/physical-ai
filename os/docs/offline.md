@@ -49,8 +49,7 @@ breaks, a part that says whether the lamp is online, show it) come after it.
   journal line.
 - **`voice/link`** (`crates/msgs/src/lib.rs`, `VoiceLink`: ready or
   unavailable, with why) is declared and registered, and nothing publishes
-  it (Brain v3 stopped it: no program read it). `robot/online` follows the
-  link through the voice's health report.
+  it. The place for the voice's own link state.
 - **Recorded failure lines** ([failure-notices.md](failure-notices.md),
   `--failure-notice-dir`): played only for a turn whose request failed. Three
   are recorded in the second route's voice (#1844, 20 Oct):

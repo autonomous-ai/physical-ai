@@ -90,7 +90,7 @@ publishers declare them with their own `declaration()`.
 | `HumanPosture` | `humans/posture` | latest | 30 s while someone sits and the window holds at least 2 samples, each good for 90 s | How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s, at most 60), `bad_share`, the share of its samples read as bad, 0 to 1, and `region`, the one most often bad: `neck`, `trunk`, `upper_arm`, `lower_arm` or `general` (bad by the overall RULA risk, `risk_level` 2 or more, with no one region high (the neck's subscore 3 or more, any other's 4 or more), or no bad sample yet; `none` until the owner's call of 27 Nov on #8377, read as nothing wrong, and still read as `general` by a typed reader so a value said before it keeps its meaning, never written; two paths are left uncovered across an update, each for at most one 90 s life of a value: a skill's predicates compare the raw text, so a kept `none` matches no region rule until the next value 30 s on, and an older typed reader refuses a new `general`; `wrist` is left out: the server fixes it at 1). Not said while the window holds fewer than 2 samples (frames not going out: the opt-in off, the slide shut, the server busy, no body found, the sitting just begun, a privacy or sleep wipe), so the topic runs out and a skill with `unknown = "holds_stale"` runs as it did; a `bad_share` of 0 is said only over at least 2 samples. pai-seen's window is its newest two samples, a check every 30 s, so it says `window_s` 60, a full minute (the owner, #8377). Never a picture or a keypoint. Producer: `pai-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it |
 | `Speech` | `voice/heard`, `voice/said` | event | none | Text, whether it is finished, and the locale and the request's number if known. After `hri_msgs/LiveSpeech` |
 | `VoiceState` | `voice/state` | latest | 1 s | Resting, listening, thinking or speaking |
-| `VoiceLink` | `voice/link` | latest | 1 s | Ready, or unavailable with one of seven kinds of reason. No longer published (Brain v3: no reader) |
+| `VoiceLink` | `voice/link` | latest | 1 s | Ready, or unavailable with one of seven kinds of reason |
 | `Online` | `robot/online` | latest | 1 s | `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline |
 | `RoomState` | `room/state` | latest | none | Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true` when it has, absent when nothing tracks it. The voice's reply scope needs it present and `false` |
 | `VoiceTurn` | `voice/turn` | event | none | A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155). Said by the voice for each turn its rule judged, and `held_back` for a line the model declines (`not_for_me`); read by the policy's hello with `--hello-quiet to-the-lamp` ([policy.md](policy.md#the-quiet-counts-talk-to-the-lamp-1155)). `turn_topics()` lists it |
@@ -516,8 +516,8 @@ actions program asks for a `Light` and the voice's ring worker says the
 one it shows (`crates/voice/src/ring_light.rs`). The health program
 publishes `Health`, `BoardState`, `BoardHeat` and the board's own `Diagnostic`
 ([health.md](health.md)). The ears publish `Audio` on `mic1/audio`
-(`crates/ears/src/pcm.rs`) and the voice on `mic2/audio`
-(`crates/voice/src/bus_out.rs`). The eyes publish
+(`crates/ears/src/pcm.rs`) and the voice on `mic2/audio`, with `VoiceLink`
+on `voice/link` (`crates/voice/src/bus_out.rs`). The eyes publish
 `ImageRef` on `camera/image` whenever their bus is on, as it is on every
 product lamp (`crates/eyes/src/camera_image.rs`, #9416).
 `VoiceLink`'s seven reasons group the voice program's
