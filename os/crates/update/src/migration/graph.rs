@@ -606,6 +606,19 @@ impl<'a> Graph<'a> {
         before_publish: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
         self.fence.prepare(reserve, manager)?;
+        // A retired socket is no part of the fence: stopped here, before its
+        // file goes aside, or it listens under its old name until the next
+        // boot. Its template's instances end with their one ask. A stop that
+        // fails (a replay after the file went aside) holds nothing back: the
+        // socket is gone at the next boot either way.
+        for (name, action) in &self.actions {
+            if matches!(action, Action::Save)
+                && !name.contains('@')
+                && super::catalog::RETIRED.contains(&name.as_str())
+            {
+                let _ = manager.stop(name);
+            }
+        }
         if let Some(plan) = self.late {
             plan.verify(&self.fence.root)?;
         }

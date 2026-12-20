@@ -836,6 +836,8 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
     for name in LEFT_AS_FOUND {
         assert!(fs::symlink_metadata(dir.join(name)).is_err(), "{name}");
     }
+    // Stopped by the move, not left listening until the next boot.
+    assert!(manager.stops.iter().any(|u| u == "lamp-eyes-camera.socket"));
     assert!(fs::symlink_metadata(&camera).is_err());
     if boot {
         assert!(manager.stops.iter().any(|u| u == "user@996.service"));
