@@ -288,9 +288,18 @@ fn impulses_are_kept_while_any_stands_and_carry_facts_not_words() {
     for n in 0..=FACTS_MOST {
         many.insert(format!("f{n}"), Fact::Number(1.0));
     }
-    for bad in [
+    // Contract 0.8: a moment with a plain way (the hello) may be plain too.
+    assert_eq!(
         one(Impulse {
             kind: ImpulseKind::Moment,
+            ..owed.clone()
+        })
+        .check(),
+        Ok(())
+    );
+    for bad in [
+        one(Impulse {
+            kind: ImpulseKind::Own,
             ..owed.clone()
         }),
         one(Impulse {
