@@ -10,6 +10,9 @@
 //!   onboarding invitation: [`Call::SayFrom`]) still says it.
 //! - `speak`, `move` and `light` hold a run that would speak, move or light;
 //!   `all` holds every run of the lamp's.
+//! - **A warning is never held**, by any scope, `all` included (Smoky air:
+//!   its manifest has "smoke at night matters most", and the contract keeps a
+//!   warning as today until its rule is calibrated for the product).
 //!
 //! The hold is read from the bus as a run begins: one read of a kept topic.
 //! The bus is kept for the thread that starts the runs, as the `robot/did`
@@ -34,6 +37,16 @@ thread_local! {
 /// the runs. Without it, nothing is held.
 pub fn start(bus: &Bus) {
     GATE.with(|gate| *gate.borrow_mut() = Some(bus.clone()));
+}
+
+/// The skills whose runs are warnings, which the gate never holds. #11926's
+/// `impulses::direct(..).warning` says the same of the same skill; once it is
+/// in, this is that.
+pub const WARNINGS: &[&str] = &["smoky-air"];
+
+/// Whether `skill`'s runs are a warning, which the gate never holds.
+pub fn warning(skill: &str) -> bool {
+    WARNINGS.contains(&skill)
 }
 
 /// What `gate/hold` holds of pai-skills.
@@ -89,9 +102,12 @@ pub fn owed(calls: &[Call]) -> bool {
     calls.iter().any(|call| matches!(call, Call::SayFrom(..)))
 }
 
-/// Whether `held` keeps a run of the lamp's with `calls` from starting. A
-/// person's run is never asked.
-pub fn holds(held: Held, calls: &[Call]) -> bool {
+/// Whether `held` keeps a run of the lamp's, of `skill` with `calls`, from
+/// starting. A person's run is never asked; a warning is never held.
+pub fn holds(held: Held, skill: &str, calls: &[Call]) -> bool {
+    if warning(skill) {
+        return false;
+    }
     if held.all || (held.own && !owed(calls)) {
         return true;
     }
@@ -124,20 +140,33 @@ mod tests {
     #[test]
     fn asleep_the_lamps_own_runs_are_held_and_what_is_owed_is_said() {
         let nudge = [Call::Say("Time for some water.".into())];
-        assert!(holds(only("own"), &nudge));
+        assert!(holds(only("own"), "water", &nudge));
         for source in [Source::Schedule, Source::Tasks, Source::Onboarding] {
-            assert!(!holds(only("own"), &[Call::SayFrom(source, None)]));
+            assert!(!holds(only("own"), "water", &[Call::SayFrom(source, None)]));
         }
         // `all` holds even what is owed: every run of the lamp's.
-        assert!(holds(only("all"), &[Call::SayFrom(Source::Schedule, None)]));
+        assert!(holds(
+            only("all"),
+            "water",
+            &[Call::SayFrom(Source::Schedule, None)]
+        ));
+    }
+
+    #[test]
+    fn a_warning_is_held_by_no_scope() {
+        let smoke = [Call::Say("I smell smoke.".into())];
+        for scope in ["own", "speak", "move", "light", "all"] {
+            assert!(!holds(only(scope), "smoky-air", &smoke), "{scope}");
+        }
+        assert!(holds(only("own"), "stuffy-air", &smoke));
     }
 
     #[test]
     fn speak_move_and_light_hold_a_run_that_would_do_it() {
         let say = [Call::Say("Hello.".into())];
-        assert!(holds(only("speak"), &say));
-        assert!(!holds(only("move"), &say));
-        assert!(!holds(only("light"), &say));
-        assert!(!holds(Held::default(), &say));
+        assert!(holds(only("speak"), "water", &say));
+        assert!(!holds(only("move"), "water", &say));
+        assert!(!holds(only("light"), "water", &say));
+        assert!(!holds(Held::default(), "water", &say));
     }
 }

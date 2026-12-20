@@ -10738,6 +10738,8 @@ are byte for byte as before. Tests: `make_core_offer::tests`
 
 **What a person asked for is never held:** the owner's spoken ask (`run_now`), and a model's call in a conversation (a skill's tool). A trigger's run is the lamp's.
 
+**A warning is never held**, by any scope, `all` included: Smoky air (`gate::WARNINGS`). Its manifest says smoke at night matters most, and the contract keeps a warning as it is today until its rule is calibrated for the product.
+
 The hold is read from the bus as a run begins: one read of a kept topic. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it.
 
 ## V1's moves and emotions: what we take

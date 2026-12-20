@@ -3124,7 +3124,7 @@ fn start(
     let (made, made_rx) = mpsc::channel();
     let made_here = runner.made.borrow().contains(&skill);
     // Brain v3: a run of the lamp's that `gate/hold` holds is not started.
-    if !person && pai_skills::gate::holds(pai_skills::gate::held(), &calls) {
+    if !person && pai_skills::gate::holds(pai_skills::gate::held(), &skill, &calls) {
         did_held(&skill, made_here, &calls, held.as_deref());
         publish(
             out,
@@ -11341,7 +11341,7 @@ mod tests {
 
     /// Brain v3: `gate/hold` obeyed. Asleep (`own`), a run of the lamp's is
     /// not started and says why; what is owed still starts, and so does what
-    /// a person asked for.
+    /// a person asked for. A warning starts under any hold, `all` included.
     #[test]
     fn a_run_the_gate_holds_is_not_made_and_what_is_owed_or_a_persons_is() {
         let root = tempfile::Builder::new()
@@ -11455,6 +11455,38 @@ mod tests {
             &runner,
         );
         assert!(busy.contains("water"));
+        // Smoky air's warning starts asleep, and under `all` too.
+        let smoke = || vec![Call::Say("I smell smoke.".into())];
+        let mut busy = HashSet::new();
+        let _ = start(
+            "smoky-air".into(),
+            smoke(),
+            (Some("room/air".into()), false, false),
+            false,
+            &mut busy,
+            &mut out,
+            &runner,
+        );
+        assert!(busy.contains("smoky-air"), "a warning under own");
+        gate.publish_json(
+            bus.now().monotonic_us,
+            &pai_msgs::GateHold {
+                scopes: vec!["all".into()],
+                why: None,
+            },
+        )
+        .unwrap();
+        let mut busy = HashSet::new();
+        let _ = start(
+            "smoky-air".into(),
+            smoke(),
+            (Some("room/air".into()), false, false),
+            false,
+            &mut busy,
+            &mut out,
+            &runner,
+        );
+        assert!(busy.contains("smoky-air"), "a warning under all");
     }
 
     /// A run's sockets carry its own skill's permissions, as of the last
