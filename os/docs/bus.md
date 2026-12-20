@@ -1073,7 +1073,7 @@ that owns it:
 | `expression/sleep_claim` | `pai-skills`, with the `night-sleep` folder, every 60 s | Expression: fresh under 180 s, the night is the skill's (#940) |
 | `output/caps` | `pai-actions`, with `PAI_OUTPUT_CAPS=on` | Voice's ring worker, with `PAI_OUTPUT_CAPS=on` |
 | `policy/decisions` | the policy ([policy.md](policy.md)) | the voice (the second route's policy and its holds, task news), `pai-skills`, the add-ons |
-| `body/joint_states` | the body ([body.md](body.md), "On the bus") | Expression, the eyes, `pai-peek`; recorded to measure how the lamp moves |
+| `body/joint_states` | the body ([body.md](body.md), "On the bus") | Expression, the eyes, `pai-peek`; the voice: its cut-ins leave out the lamp's own movement (#11876, [duplex-listening.md](duplex-listening.md#the-lamps-own-movement-11876)), and a look's still waits for the head to settle; recorded to measure how the lamp moves |
 | `light/command` | the actions program ([actions.md](actions.md)); `pai-cloud`, the app's Light row ([cloud.md](cloud.md)) | the voice's ring worker; `pai-peek`'s timeline, a change only ([peek.md](peek.md)) |
 | `light/state` | the voice's ring worker ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the actions program; `pai-cloud`; `pai-peek`'s overview |
 | `name/heard`, `name/rising` | `pai-name` (the lamp's name heard in `mic*/audio`: its final word, and the first sign while it is still being said, #782) | the voice (`name/rising` for the call's wait, `name/heard` in `body_ask.rs`), the body, Expression, `pai-mood`, the policy, `pai-control`, and skills whose `skill.toml` names it (`night-sleep`) |

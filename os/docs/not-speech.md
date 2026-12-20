@@ -624,7 +624,10 @@ one is chosen) and kept in the thread as the lamp's:
   (#4938): the lamp's own echo commits as a cut-in with 0 words (on
   lamp-06c1 on 3 Nov, 7 of 15 stories had one over the lamp's answer), so
   the question can answer the lamp's own voice; a later echo fix from
-  duplex makes those asks fewer.
+  duplex makes those asks fewer. The lamp's own movement is another such
+  sound, and it no longer commits (#11876): while the body moves a joint,
+  and for 500 ms after, sound alone over the answer only pauses it, so the
+  motors never get the question ([duplex-listening.md](duplex-listening.md#the-lamps-own-movement-11876)).
   A wordless interruption never automatically restarts the cut answer.
 - **Words on the way** (#4938, lamp-06c1, 3 Nov 02:34): a "Stop Lamp." over
   a story committed on 760 ms of speech, and speech to text's final came

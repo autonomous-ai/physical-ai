@@ -327,6 +327,17 @@ fn word_count(heard: &str) -> usize {
     }
 }
 
+/// How many of the words of `heard` are not among the words of `lamp`, the
+/// lamp's own of late: a yield's held audio reaches back into the lamp's
+/// speech, so its own words heard back are no person's (#11876).
+pub fn others_words(heard: &str, lamp: &str) -> usize {
+    let lamp = words(lamp);
+    words(heard)
+        .iter()
+        .filter(|word| !lamp.contains(word))
+        .count()
+}
+
 /// `heard` with every hyphen or dash taken out: "uh\u{2011}huh" is "uhhuh".
 fn dashes_joined(heard: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
@@ -610,6 +621,9 @@ pub struct StopWords {
     /// ([`Self::take_asked`]).
     just_asked: bool,
     told: bool,
+    /// Of the words last told ([`Tell::Words`]), how many are not among
+    /// the lamp's own of the last [`PAI_WORDS_US`] ([`Self::others_words`]).
+    others: usize,
     /// The microphone was closed ([`Self::close`]): the duplex rule's
     /// yield, which a hand Stop or a head touch leaves in force, is not a
     /// new one, and is let be until it ends (the reviewer on #970).
@@ -713,6 +727,7 @@ impl StopWords {
             asked: false,
             just_asked: false,
             told: false,
+            others: 0,
             always: false,
             lamp: VecDeque::new(),
             stopped: false,
@@ -933,6 +948,13 @@ impl StopWords {
         std::mem::take(&mut self.just_asked)
     }
 
+    /// Of the words last told ([`Tell::Words`]), how many are not the
+    /// lamp's own of late ([`others_words`]): a word of anyone's, for the
+    /// lamp's own movement (#11876).
+    pub fn others_words(&self) -> usize {
+        self.others
+    }
+
     /// Whether a stop phrase was heard over the lamp since last asked:
     /// once a reply.
     pub fn spoken_stop(&mut self) -> bool {
@@ -1057,6 +1079,7 @@ impl StopWords {
                     let count = word_count(&self.yield_words);
                     let lamp: Vec<&str> = self.lamp.iter().map(|(_, text)| text.as_str()).collect();
                     let stop = stop_over(&self.yield_words, &lamp.join(" "));
+                    self.others = others_words(&self.yield_words, &lamp.join(" "));
                     self.yield_held = None;
                     if stop && self.hold {
                         self.yield_held = Some((captured_at_us, count, held));
@@ -1117,6 +1140,8 @@ impl StopWords {
         {
             self.yield_held = None;
             if self.yielded {
+                let lamp: Vec<&str> = self.lamp.iter().map(|(_, text)| text.as_str()).collect();
+                self.others = others_words(&self.yield_words, &lamp.join(" "));
                 tell = Tell::Words {
                     stop,
                     count,
@@ -1405,6 +1430,7 @@ impl StopWords {
             // speech: its own words are no stop (the reviewer-lead's P2 on
             // #5054), as with `heard-always`.
             let lamp: Vec<&str> = self.lamp.iter().map(|(_, text)| text.as_str()).collect();
+            self.others = others_words(&words, &lamp.join(" "));
             tell = Tell::Words {
                 stop: stop_over(&words, &lamp.join(" ")),
                 count: word_count(&words),

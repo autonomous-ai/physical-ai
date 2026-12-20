@@ -7019,11 +7019,29 @@ fn conversation_with_gate_inner(
             false
         };
     leases.keep(rig, owner, &mut stalls)?;
+    // The lamp's own movement (#11876, the Brain v3 contract): sound heard
+    // while the body moves a joint, or in the tail after, ends no answer
+    // alone. Read off `body/joint_states` with ears and the bus; otherwise
+    // never in force.
+    let mut own_motion = if duplex {
+        crate::own_motion::OwnMotion::from_environment()
+    } else {
+        crate::own_motion::OwnMotion::default()
+    };
+    if own_motion.reads() {
+        eprintln!(
+            "pai-voice: the lamp's own movement: body/joint_states read; while a joint turns at {} rad/s or more, and {} ms after, sound alone ends no answer",
+            crate::own_motion::MOVING_RAD_S,
+            crate::own_motion::TAIL_US / 1_000
+        );
+    }
+    leases.keep(rig, owner, &mut stalls)?;
     let mut admission = InputAdmission::with_hold(hold);
     let mut playback_mask = if duplex {
         record(
             trace,
             json!({"kind":"duplex_policy","at_us":monotonic_us(),
+            "own_motion":own_motion.reads().then_some(json!({"moving_rad_s":crate::own_motion::MOVING_RAD_S,"tail_ms":crate::own_motion::TAIL_US / 1_000})),
             "speech_score":Hearing::EVALUATED.speech,
             "explained_percent":Hearing::EVALUATED.explained_percent,
             "floor_percent":Hearing::EVALUATED.floor_percent,
@@ -9749,6 +9767,14 @@ fn conversation_with_gate_inner(
                     .as_ref()
                     .is_some_and(|current| own_line_busy == Some((current.owner.turn(), true))),
             );
+            // The lamp's own movement (#11876): what the body said since the
+            // last look, taken without waiting; a block heard while a joint
+            // turns, or in the tail after, ends no answer on sound alone.
+            let heard_at_us = monotonic_us();
+            if own_motion.look(heard_at_us, pai_msgs::head_settle::unix_ms()) {
+                eprintln!("pai-voice: the lamp's own movement: the body says its joints");
+            }
+            playback_mask.own_motion(own_motion.in_force(heard_at_us));
             // The level of the person this reply answers, for cut-ins near
             // them (#3967): `asker_first`'s, of this reply's own turn only.
             playback_mask.asker_level_db(asker_first.as_ref().and_then(|rule| {
@@ -9765,7 +9791,7 @@ fn conversation_with_gate_inner(
                 frame.read_completed_at_us,
                 probability,
                 frame.echo.as_ref(),
-                monotonic_us(),
+                heard_at_us,
                 trace,
             )?;
             rise.sample(frame.read_completed_at_us);
@@ -14511,6 +14537,16 @@ fn hear_capture_block(
     {
         event["under_asker_db"] = json!(under);
     }
+    // A yield that met the lamp's own movement (#11876): its sound alone
+    // ends no answer, and a resume so is the motors', not nobody's.
+    if mask.yield_moved() {
+        event["own_motion"] = json!(true);
+        if listened.step == DuplexStep::Resume {
+            eprintln!(
+                "pai-voice: a yield in the lamp's own movement resumed: its sound alone ends no answer"
+            );
+        }
+    }
     if listened.step != DuplexStep::Yield {
         // #2939: how long the commit was held for the yield's words, and
         // whether they were a backchannel (null: none came).
@@ -14652,6 +14688,11 @@ fn hear_stop_words(
             let wordless = count == 0 && mask.holds_backchannels();
             if !wordless {
                 mask.words(stop, backchannel);
+            }
+            // A word of anyone's but the lamp's, no backchannel: in a yield
+            // that met the lamp's own movement it ends the answer (#11876).
+            if words.others_words() > 0 && !backchannel {
+                mask.word_heard();
             }
             eprintln!(
                 "pai-voice: a yield's words came: {count} {}, {}",

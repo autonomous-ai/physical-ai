@@ -868,6 +868,11 @@ With the switch:
   was said goes to the provider, which answers ("Okay."). Any other words
   let stillness resume the reply as before, and no words resume it at the
   deadline.
+- **In a yield that met the lamp's own movement** (#11876), where sound
+  alone ends nothing, any word commits it too: one that is not among the
+  lamp's own words of the last 6 s (`stop_words::others_words`, as a stop
+  over the lamp is read) and is no backchannel
+  ([duplex-listening.md](duplex-listening.md#the-lamps-own-movement-11876)).
 - `duplex_policy` records `stop_words_after_still_blocks`. Each yield's
   outcome is recorded as `stop_words`, with `stop` and how many words, or
   `words: null` when it ended before they came; the words themselves aren't

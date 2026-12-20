@@ -456,6 +456,28 @@ impl PlaybackMask {
             duplex.interruption.words(stop, backchannel);
         }
     }
+    /// The lamp's own movement (#11876, [`crate::own_motion`]): the block
+    /// about to be heard comes while the body moves a joint, or in the tail
+    /// after. Set before each block. See `Interruption::own_motion`.
+    pub fn own_motion(&mut self, on: bool) {
+        if let Some(duplex) = self.duplex.as_mut() {
+            duplex.interruption.own_motion(on);
+        }
+    }
+    /// At least one word that is no backchannel came for the yield in
+    /// force (#11876): with the lamp's own movement in it, it commits. See
+    /// `Interruption::word_heard`.
+    pub fn word_heard(&mut self) {
+        if let Some(duplex) = self.duplex.as_mut() {
+            duplex.interruption.word_heard();
+        }
+    }
+    /// The yield in force, or the last one, met the lamp's own movement.
+    pub fn yield_moved(&self) -> bool {
+        self.duplex
+            .as_ref()
+            .is_some_and(|duplex| duplex.interruption.yield_moved())
+    }
     /// `PAI_BACKCHANNEL_HOLDS=on` (#2939): a yield's commit is held for
     /// its words, and a backchannel resumes the reply. See
     /// `Interruption::hold_backchannels`. Only with ears. A commit held to
@@ -2120,6 +2142,177 @@ mod tests {
         }
         fn forget(&mut self) {}
         fn rest(&mut self) {}
+    }
+
+    /// The lamp's own movement (#11876, the Brain v3 contract), heard as the
+    /// voice hears it: what the body says read into `OwnMotion`, its
+    /// judgment set on the mask before each block, and a yield's words from
+    /// a scripted listener. Each run is the motors' sound over the answer,
+    /// which makes it yield, the lamp's own sound dying away (30 blocks),
+    /// then sound in the clear for `clear` blocks and stillness after.
+    /// `moving_until`: the last block at which the body says a joint turns
+    /// (none: no body at all); `said`: the yield's words, at its 40th block,
+    /// from a listener (none: no listener, as in the product, where
+    /// `PAI_STOP_WORDS` is off); `lamp`: the lamp's own words of late.
+    fn moving_run(
+        moving_until: Option<u64>,
+        clear: u64,
+        said: Option<&str>,
+        lamp: Option<&str>,
+    ) -> Vec<(u64, Step)> {
+        use crate::own_motion::OwnMotion;
+        use crate::stop_words::{StopWords, Tell};
+        const NOW_MS: u64 = 1_797_000_000_000;
+        let turning = pai_msgs::JointState {
+            name: vec!["head_pitch".into()],
+            position: vec![0.0],
+            velocity: vec![0.3],
+            effort: Vec::new(),
+            commanded: vec![0.0],
+        };
+        let heard = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let mut words = said.map(|_| StopWords::new(Box::new(Said(std::sync::Arc::clone(&heard)))));
+        if let (Some(words), Some(lamp)) = (words.as_mut(), lamp) {
+            words.lamp_said(lamp, 5_000, false);
+        }
+        let mut mask = PlaybackMask::duplex();
+        let mut motion = OwnMotion::default();
+        let mut steps = Vec::new();
+        for sequence in 1..=ONSET + 30 + 160 {
+            let at_us = sequence * 10_000;
+            if moving_until.is_some_and(|until| sequence <= until) {
+                motion.took(&turning, NOW_MS, at_us, NOW_MS);
+            }
+            mask.own_motion(motion.in_force(at_us));
+            let (probability, evidence) = if sequence <= ONSET {
+                (0.9, evidence(0, OVER))
+            } else if sequence <= ONSET + 30 {
+                (0.1, evidence(10, None))
+            } else if sequence <= ONSET + 30 + clear {
+                (0.9, evidence(40, None))
+            } else {
+                (0.1, evidence(40, None))
+            };
+            let step = mask
+                .listen(sequence, probability, Some(&evidence), true, at_us)
+                .unwrap()
+                .step;
+            if step != Step::Carry {
+                steps.push((sequence, step));
+            }
+            if sequence == ONSET + 40 {
+                *heard.lock().unwrap() = said.map(str::to_owned);
+            }
+            let Some(words) = words.as_mut() else {
+                continue;
+            };
+            let tell = words.block(
+                true,
+                true,
+                mask.yield_in_force(),
+                mask.still_blocks(),
+                None,
+                at_us,
+                &[1; 160],
+            );
+            if words.take_asked() {
+                mask.words_asked();
+            }
+            match tell {
+                Tell::Await => mask.await_words(),
+                Tell::Words {
+                    stop, backchannel, ..
+                } => {
+                    mask.words(stop, backchannel);
+                    if words.others_words() > 0 && !backchannel {
+                        mask.word_heard();
+                    }
+                }
+                Tell::Nothing | Tell::Unheard | Tell::Waited { .. } => {}
+            }
+        }
+        steps
+    }
+
+    #[test]
+    fn the_lamps_own_movement_ends_no_answer_on_sound_alone() {
+        let end = ONSET + 30 + 160;
+        // No body at all: today's rule, the sixth block in the clear cuts.
+        assert_eq!(
+            moving_run(None, 120, None, None),
+            [(ONSET, Step::Yield), (ONSET + 36, Step::Commit)]
+        );
+        // A body that never moves: the same.
+        assert_eq!(
+            moving_run(Some(0), 120, None, None),
+            [(ONSET, Step::Yield), (ONSET + 36, Step::Commit)]
+        );
+        // The body moving throughout, and no words or none at all: the
+        // lamp falls silent at once, as today, and goes on at the yield's
+        // deadline. Nothing is cut.
+        for said in [None, Some(""), Some("...")] {
+            assert_eq!(
+                moving_run(Some(end), 120, said, None),
+                [(ONSET, Step::Yield), (ONSET + 110, Step::Resume)],
+                "{said:?}"
+            );
+        }
+        // Its own words heard back are no word of anyone's.
+        assert_eq!(
+            moving_run(
+                Some(end),
+                120,
+                Some("It is five"),
+                Some("It is five o'clock.")
+            ),
+            [(ONSET, Step::Yield), (ONSET + 110, Step::Resume)]
+        );
+    }
+
+    #[test]
+    fn a_word_heard_over_the_moving_lamp_still_cuts_in() {
+        let end = ONSET + 30 + 160;
+        // The yield's words come at its 40th block: the next one cuts, as
+        // a stop word's do.
+        for said in ["What time is it?", "Wait", "Stop."] {
+            assert_eq!(
+                moving_run(Some(end), 120, Some(said), None),
+                [(ONSET, Step::Yield), (ONSET + 41, Step::Commit)],
+                "{said}"
+            );
+        }
+        // A backchannel is no cut-in: the answer goes on.
+        assert_eq!(
+            moving_run(Some(end), 120, Some("Mm-hm."), None),
+            [(ONSET, Step::Yield), (ONSET + 110, Step::Resume)]
+        );
+    }
+
+    #[test]
+    fn after_the_movement_s_tail_sound_in_the_clear_cuts_as_today() {
+        use crate::own_motion::TAIL_US;
+        let tail_blocks = TAIL_US / 10_000;
+        // The body says a joint turns until the yield's 10th block: its tail
+        // runs 50 blocks past that. Sound in the clear inside the tail counts
+        // for nothing; the sixth block after it cuts.
+        let moved = ONSET + 10;
+        assert_eq!(
+            moving_run(Some(moved), 120, None, None),
+            [
+                (ONSET, Step::Yield),
+                (moved + tail_blocks + 6, Step::Commit)
+            ]
+        );
+        // Sound in the clear that ends inside the tail is sound alone: the
+        // answer goes on after 400 ms of stillness.
+        let clear = moved + tail_blocks - (ONSET + 30);
+        assert_eq!(
+            moving_run(Some(moved), clear, None, None),
+            [
+                (ONSET, Step::Yield),
+                (ONSET + 30 + clear + 40, Step::Resume)
+            ]
+        );
     }
 
     /// A stop still works after multiple busy room resumes.

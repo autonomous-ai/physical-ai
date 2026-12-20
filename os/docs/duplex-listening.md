@@ -1355,6 +1355,70 @@ a gap of 250 ms, silence heard).
   "Lamp, stop." and "Stop." five times each, on and off, the yields with
   nobody speaking, and the story by ear.
 
+## The lamp's own movement (#11876)
+
+Always on, with ears and the bus: the line the voice team proposed for the
+Brain v3 contract (`brain-v3-contract.md`), "the lamp's own movement is not
+a person's cut-in". On the main test lamp under Brain v3 on 20 December
+(the PM's 21:43 round, Queue #11876), two answers were cut while the lamp
+moved, one of them by a cut-in whose words came back empty. The motors'
+sound reaches the microphone and nothing of it is in the render, so the
+rule took it for a person over the lamp: over it, then speech in the clear
+once the lamp was silent, and a commit (the head moving went with the false
+stops before, "Seven blocks" above).
+
+- **The body says it moves.** `body/joint_states` (`pai-body`, kept, one of
+  its 20 ms steps in four: 12.5 a second, each joint's speed worked out over
+  80 ms) is drained without waiting before the blocks the coordinator hears,
+  at most every 20 ms (`own_motion.rs`). A joint turning at 0.05 rad/s or
+  more is the lamp moving: the voice's own bar
+  (`second_provider::same_caller`), three of a servo's counts in 80 ms, over
+  the one or two a joint at rest jitters by. The movement is in force for
+  500 ms after the last such reading (`own_motion::TAIL_US`): its stop is
+  seen up to 160 ms late (two of the body's periods,
+  `head_settle::FRESH_MS`), the microphone takes up to 270 ms to fall to its
+  floor once a sound stops (`clear_after_blocks`), and `pai-posture` holds
+  `moving` 400 ms through a pause inside a move. A reading over 1 s old says
+  nothing. One number is kept.
+- **Sound alone heard while it moves ends no answer**
+  (`Interruption::own_motion`). The yield is as before: the lamp still
+  falls silent for any sound over it, which costs nothing that cannot be
+  taken back. But speech in the clear heard in the movement or its tail
+  counts for nothing, and a yield that met the movement at any of its
+  blocks takes no evidence from its overlap with the lamp's voice. Such a
+  yield resumes on stillness or at its 1.1 s deadline; no cut-in with no
+  words is made, so the motors are never asked "did anyone say something?"
+  ([not-speech.md](not-speech.md)).
+- **A word still cuts in.** A stop word, a forced yield, or any word heard
+  in the yield that is not among the lamp's own words of the last 6 s and
+  is no backchannel (`stop_words::others_words`,
+  `Interruption::word_heard`) commits it at its next block, 10 ms after the
+  word comes ([stop-word.md](stop-word.md)). Speech in the clear once the
+  tail is over commits as before, at its sixth block. In the product the
+  yield's words are not heard (`PAI_STOP_WORDS` is parked), so there a
+  person who speaks over the moving lamp pauses it at once, as today, and
+  cuts it 60 ms into their speech after the tail. A yield that reaches its
+  deadline inside the movement resumes, and a person still speaking yields
+  it again within 70 ms. By that arithmetic (not measured), someone who
+  starts as a 0.6 s nod starts cuts it about 1.2 s to 1.7 s after they
+  begin, where today's cut comes about 0.5 s in.
+- **No body, no change.** With no `body/joint_states` (no bus, no body, or
+  a body that says nothing), the rule is as before, block for block.
+- **The record.** `duplex_policy` has `own_motion` (`moving_rad_s`,
+  `tail_ms`) when the topic is read; a `duplex_yield`, `duplex_commit` or
+  `duplex_resume` of a yield that met the movement has `"own_motion":
+  true`. The journal says once that the topic is read, once when the body
+  is first heard, and at each such resume ("a yield in the lamp's own
+  movement resumed: its sound alone ends no answer").
+- **Its cost:** one receive that never waits each 20 ms on the coordinator's
+  own pass, no thread, and nothing on the speaker's path.
+- **Not shown:** the lamp. How loud the motors are in the second
+  microphone, and how long the canceller takes to fit again after a move,
+  are not measured. A joint pushing without turning ("met resistance") is
+  not seen as moving. A cut-in whose motor sound the speech-to-text heard
+  as words (request 5's, "a request that heard 3 words") would still cut,
+  if it was not a person.
+
 ## Tests
 
 Deterministic, no device, no recording:
@@ -1377,6 +1441,14 @@ functions:
 | `a_yield_that_is_never_settled_is_given_up_at_its_deadline` | The reply resumes at 110 blocks and the candidate ends as policy. |
 | `the_standard_hold_cannot_keep_a_candidate_through_a_yield` | Why the hold is longer |
 | `a_reply_that_twice_resumed_remains_interruptible` | The third cut-in interrupts immediately after two timeouts. |
+| `sound_alone_heard_while_the_lamp_moves_commits_no_cut_in` (`pai-audio`) | #11876: the motors' sound over the answer, plain, then in the clear, with the body moving: a yield, then a resume at its deadline, no commit; a burst plain over it at the onset and quiet after: a resume; with the body still, both commit as before |
+| `a_word_heard_in_a_yield_while_the_lamp_moves_still_cuts_in` (`pai-audio`) | A word in a moving yield commits at the next block, as a stop word does; a backchannel resumes; with the body still, a word alone commits nothing, as before |
+| `speech_once_the_movement_and_its_tail_are_over_commits_as_today` (`pai-audio`) | Speech in the clear counts again once the movement is over: the sixth block after it commits; the next yield, the body still, is today's |
+| `with_no_movement_ever_told_nothing_changes` (`pai-audio`) | Three runs, block for block: the same steps from a rule never told of movement and one told it is still |
+| `the_lamps_own_movement_ends_no_answer_on_sound_alone` (`turn_taking.rs`) | Through the mask, `OwnMotion` and a scripted listener: no body, or a still one, commits at the sixth block in the clear; the body moving, no listener, no words, empty or "..." words, or the lamp's own words heard back: a resume at the deadline |
+| `a_word_heard_over_the_moving_lamp_still_cuts_in` (`turn_taking.rs`) | "What time is it?", "Wait" and "Stop." heard in a moving yield commit at the next block; "Mm-hm." resumes |
+| `after_the_movement_s_tail_sound_in_the_clear_cuts_as_today` (`turn_taking.rs`) | The body still after the yield's 10th block: the sixth block in the clear after its 500 ms tail commits; sound in the clear that ends inside the tail resumes after 400 ms of stillness |
+| `own_motion::tests` | The 0.05 rad/s bar and a still joint's jitter; the 500 ms tail from the last turning reading; a reading over 1 s old says nothing; read off a bus without waiting; the lamp's own words heard back are no word; with no body nothing is ever in force |
 | `talk_well_under_the_asker_is_the_rooms_and_resumes_the_answer` (`turn_taking.rs`) | `PAI_CUT_IN_NEAR_ASKER=on`: talk 8 dB under the asker resumes the answer, 2 dB under commits; no asker's level, or the switch off, commits |
 | `over_a_room_busy_before_the_reply_a_bed_of_talk_commits_nothing` | `PAI_CUT_IN_OVER_BED=on`, the room busy: a bed of talk after a yield resumes at the deadline, no commit |
 | `the_lamps_own_tail_under_a_fallen_render_resumes_the_yield` | #5032: a late seven-block yield, then 12 blocks of tail under a render fallen 7 dB, then stillness: resume, not commit |

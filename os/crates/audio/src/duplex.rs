@@ -343,6 +343,14 @@ pub struct Interruption {
     /// Blocks since the lamp's sound last fell still ([`Heard::Still`])
     /// while it had something to yield: a pause in the reply.
     since_still: u16,
+    /// The lamp's own movement (#11876): see [`Self::own_motion`]. The
+    /// block in hand is heard while the body moves a joint, or in the tail
+    /// after; and the yield in force met it at one of its blocks.
+    own_motion: bool,
+    moved: bool,
+    /// With `moved`, a word heard in the yield in force: it commits at the
+    /// next block ([`Self::word_heard`]).
+    word_heard: bool,
 }
 
 /// How long a yield's commit is held for its words once they have been
@@ -382,6 +390,9 @@ impl Interruption {
             over_bed: false,
             unknown_onsets: false,
             since_still: u16::MAX,
+            own_motion: false,
+            moved: false,
+            word_heard: false,
         }
     }
 
@@ -522,6 +533,39 @@ impl Interruption {
         self.over_bed = on && busy;
     }
 
+    /// The lamp's own movement is not a person's cut-in (#11876, the Brain
+    /// v3 contract): `on` when the block about to be heard comes while the
+    /// body moves a joint, or within the caller's tail after. Set before
+    /// each block. Sound heard while `on` never commits a yield: speech in
+    /// the clear then counts for nothing (and is no stillness), and a yield
+    /// that met it at any of its blocks, the one that began it included,
+    /// takes no evidence from its overlap with the lamp's voice, which the
+    /// motors may have made. Such a yield commits on a word heard in it (a
+    /// stop word, [`Self::words`]; a forced yield; or any word that is no
+    /// backchannel, [`Self::word_heard`]), or on speech in the clear heard
+    /// once `on` is over, as before; otherwise it resumes on stillness or
+    /// at its deadline as one that came to nothing. The yield itself is as
+    /// before: the lamp still falls silent for any sound over it, which
+    /// costs nothing that cannot be taken back. Never `on`, nothing changes.
+    pub fn own_motion(&mut self, on: bool) {
+        self.own_motion = on;
+    }
+
+    /// At least one word that is no backchannel was heard in the yield in
+    /// force (#11876): with the lamp's own movement in it
+    /// ([`Self::own_motion`]) it commits at its next block, as a stop word
+    /// does. Nothing otherwise: words alone commit no other yield.
+    pub fn word_heard(&mut self) {
+        if self.moved && self.yielded() {
+            self.word_heard = true;
+        }
+    }
+
+    /// The yield in force, or the last one, met the lamp's own movement.
+    pub fn yield_moved(&self) -> bool {
+        self.moved
+    }
+
     /// Blocks of stillness in a row in the yield in force, while one is.
     pub fn still_blocks(&self) -> Option<u8> {
         match self.state {
@@ -638,6 +682,8 @@ impl Interruption {
                 };
                 self.yields += 1;
                 self.forced_yield = forced;
+                self.moved = self.own_motion;
+                self.word_heard = false;
                 self.quiet_talk = false;
                 self.backchannel = None;
                 self.speech_at_words = 0;
@@ -652,7 +698,11 @@ impl Interruption {
                 overlap: seen,
             } => {
                 *blocks = blocks.saturating_add(1);
+                self.moved |= self.own_motion;
                 match heard {
+                    // Heard while the body moves, or in its tail: maybe its
+                    // own motors, so sound, but no person's (#11876).
+                    Heard::Clear if self.own_motion => *still = 0,
                     Heard::Clear => {
                         *speech = speech.saturating_add(1);
                         *still = 0;
@@ -679,13 +729,18 @@ impl Interruption {
                 // Nor does sound alone over a room busy before the reply
                 // (#4868).
                 let room_behind = (self.quiet_talk || self.over_bed) && !self.forced_yield;
+                // A yield that met the lamp's own movement: a word heard in
+                // it commits, and its overlap with the lamp's voice, which
+                // the motors may have made, is no evidence (#11876).
                 let due = self.stop_heard
+                    || self.word_heard
                     || (!room_behind
                         && if self.holds_backchannels && self.backchannel == Some(true) {
                             sentence || after_words >= self.rule.speech_blocks.max(1)
                         } else {
                             *speech >= self.rule.speech_blocks.max(1)
                                 || (quiet
+                                    && !self.moved
                                     && matches!(*seen, Overlap::Distinct | Overlap::Attenuated))
                         });
                 // Awaiting words that may yet be a backchannel: a due
@@ -721,6 +776,7 @@ impl Interruption {
                     self.state = LISTENING;
                     self.words_pending = false;
                     self.stop_heard = false;
+                    self.word_heard = false;
                     self.commits += 1;
                     Step::Commit
                 } else if due
@@ -730,6 +786,7 @@ impl Interruption {
                     self.state = LISTENING;
                     self.words_pending = false;
                     self.stop_heard = false;
+                    self.word_heard = false;
                     self.resumes += 1;
                     // Going on after a pause is a beginning again.
                     self.spoken = 0;
@@ -790,6 +847,7 @@ impl Interruption {
         self.state = LISTENING;
         self.words_pending = false;
         self.stop_heard = false;
+        self.word_heard = false;
     }
 }
 
@@ -1138,6 +1196,205 @@ mod tests {
             over_bed(&mut off, false, false, &tail),
             [(yielded, Step::Yield), (yielded + 12 + 40, Step::Commit)]
         );
+    }
+
+    /// The lamp's own movement (#11876): blocks heard with the body moving
+    /// (or in its tail) or not, set before each block as the voice does;
+    /// each block is (heard, plain, moving, count).
+    fn moving(
+        interruption: &mut Interruption,
+        blocks: &[(Heard, bool, bool, usize)],
+    ) -> Vec<(usize, Step)> {
+        let mut steps = Vec::new();
+        let mut index = 0;
+        for &(heard, plain, motion, count) in blocks {
+            for _ in 0..count {
+                interruption.own_motion(motion);
+                match interruption.observe(heard, plain, true) {
+                    Step::Carry => {}
+                    step => steps.push((index, step)),
+                }
+                index += 1;
+            }
+        }
+        steps
+    }
+
+    /// The motors' sound over the lamp's answer, as a person's would be
+    /// heard: plain over it, the lamp's own sound dying away, then sound in
+    /// the clear that goes on; each with the body moving or not.
+    fn motors(motion: bool) -> [(Heard, bool, bool, usize); 4] {
+        [
+            (Heard::Own, false, motion, 40),
+            (Heard::Over, true, motion, 16),
+            (Heard::Under, false, motion, 25),
+            (Heard::Clear, false, motion, 200),
+        ]
+    }
+
+    #[test]
+    fn sound_alone_heard_while_the_lamp_moves_commits_no_cut_in() {
+        // The request that heard 0 words (the PM's 21:43, #11876): the
+        // lamp still falls silent at once, and its answer goes on at the
+        // yield's deadline; nothing is cut.
+        let mut moved = Interruption::new(Confirmation::EVALUATED);
+        let steps = moving(&mut moved, &motors(true));
+        assert_eq!(
+            steps,
+            [(39 + ONSET, Step::Yield), (39 + ONSET + 110, Step::Resume)]
+        );
+        assert!(moved.yield_moved());
+        // The same sound with the body still is a person, as today.
+        let mut still = Interruption::new(Confirmation::EVALUATED);
+        assert_eq!(
+            moving(&mut still, &motors(false)),
+            [(39 + ONSET, Step::Yield), (40 + 16 + 25 + 5, Step::Commit)]
+        );
+        // A burst heard plainly, then quiet: with the body moving at the
+        // onset only, its overlap is no evidence, and quiet resumes it.
+        let burst = |motion: bool| {
+            [
+                (Heard::Own, false, motion, 40),
+                (Heard::Over, true, motion, 12),
+                (Heard::Still, false, false, 45),
+            ]
+        };
+        let yielded = 40 + ONSET - 1;
+        assert_eq!(
+            moving(
+                &mut Interruption::new(Confirmation::EVALUATED),
+                &burst(true)
+            ),
+            [(yielded, Step::Yield), (51 + 40, Step::Resume)]
+        );
+        assert_eq!(
+            moving(
+                &mut Interruption::new(Confirmation::EVALUATED),
+                &burst(false)
+            ),
+            [(yielded, Step::Yield), (51 + 40, Step::Commit)]
+        );
+    }
+
+    #[test]
+    fn a_word_heard_in_a_yield_while_the_lamp_moves_still_cuts_in() {
+        let yielded = |interruption: &mut Interruption, motion: bool| {
+            let steps = moving(interruption, &motors(motion)[..3]);
+            assert_eq!(steps, [(39 + ONSET, Step::Yield)]);
+        };
+        // A word that is no stop word commits at the next block.
+        let mut word = Interruption::new(Confirmation::EVALUATED);
+        yielded(&mut word, true);
+        word.words(false, false);
+        word.word_heard();
+        assert_eq!(
+            moving(&mut word, &[(Heard::Clear, false, true, 1)]),
+            [(0, Step::Commit)]
+        );
+        // So does a stop word, as ever.
+        let mut stop = Interruption::new(Confirmation::EVALUATED);
+        yielded(&mut stop, true);
+        stop.words(true, false);
+        assert_eq!(
+            moving(&mut stop, &[(Heard::Clear, false, true, 1)]),
+            [(0, Step::Commit)]
+        );
+        // A backchannel is not told as a word: the answer goes on.
+        let mut backchannel = Interruption::new(Confirmation::EVALUATED);
+        yielded(&mut backchannel, true);
+        backchannel.words(false, true);
+        let before = 16 - ONSET + 25;
+        assert_eq!(
+            moving(&mut backchannel, &[(Heard::Clear, false, true, 200)]),
+            [(110 - before - 1, Step::Resume)]
+        );
+        // With the body still a word alone commits nothing, as today: the
+        // sixth block of speech in the clear does.
+        let mut still = Interruption::new(Confirmation::EVALUATED);
+        yielded(&mut still, false);
+        still.words(false, false);
+        still.word_heard();
+        assert_eq!(
+            moving(&mut still, &[(Heard::Clear, false, false, 6)]),
+            [(5, Step::Commit)]
+        );
+        // A word told before any yield, or once it is over, is nobody's.
+        let mut none = Interruption::new(Confirmation::EVALUATED);
+        none.word_heard();
+        assert_eq!(
+            moving(&mut none, &motors(true)),
+            [(39 + ONSET, Step::Yield), (39 + ONSET + 110, Step::Resume)]
+        );
+    }
+
+    #[test]
+    fn speech_once_the_movement_and_its_tail_are_over_commits_as_today() {
+        // The body moves through the yield and the first 200 ms of sound in
+        // the clear, then is still: the sixth block after that commits.
+        let mut interruption = Interruption::new(Confirmation::EVALUATED);
+        let steps = moving(
+            &mut interruption,
+            &[
+                (Heard::Own, false, true, 40),
+                (Heard::Over, true, true, 16),
+                (Heard::Under, false, true, 25),
+                (Heard::Clear, false, true, 20),
+                (Heard::Clear, false, false, 6),
+            ],
+        );
+        assert_eq!(
+            steps,
+            [
+                (39 + ONSET, Step::Yield),
+                (40 + 16 + 25 + 20 + 5, Step::Commit)
+            ]
+        );
+        // The next yield, with the body still, is today's.
+        assert!(interruption.yield_moved());
+        let steps = moving(&mut interruption, &motors(false));
+        assert!(!interruption.yield_moved());
+        assert_eq!(steps[1].1, Step::Commit);
+    }
+
+    #[test]
+    fn with_no_movement_ever_told_nothing_changes() {
+        // The same blocks to a rule never told of movement and to one told
+        // it is still at every block: the same steps, block for block.
+        let sequences: [&[(Heard, bool, usize)]; 3] = [
+            &BED,
+            &[
+                (Heard::Own, false, 130),
+                (Heard::Over, true, LATE),
+                (Heard::Over, true, 12),
+                (Heard::Still, false, 45),
+            ],
+            &[
+                (Heard::Own, false, 40),
+                (Heard::Over, false, 16),
+                (Heard::Unknown, false, 23),
+                (Heard::Clear, false, 6),
+                (Heard::Own, false, 200),
+                (Heard::Unknown, false, 30),
+                (Heard::Still, false, 60),
+            ],
+        ];
+        for blocks in sequences {
+            let mut untold = Interruption::new(Confirmation::EVALUATED);
+            let mut told = Interruption::new(Confirmation::EVALUATED);
+            let mut index = 0;
+            for &(heard, plain, count) in blocks {
+                for _ in 0..count {
+                    told.own_motion(false);
+                    assert_eq!(
+                        untold.observe(heard, plain, true),
+                        told.observe(heard, plain, true),
+                        "block {index}"
+                    );
+                    index += 1;
+                }
+            }
+            assert_eq!(untold.counts(), told.counts());
+        }
     }
 
     /// Blocks read from their evidence as the voice reads them: each is
