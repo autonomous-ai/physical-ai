@@ -5133,14 +5133,19 @@ after a take-over, but now for every turn:
   line in the same session that
   the coordinator says continues it, or that begins within 1.5 s of its end
   when it was not answered (`CARRY_AFTER_END`), takes that piece's time,
-  so a name pai-name heard in it counts for the line. Its sound is sent
-  again only when pai-name heard no name there (`Engine::knowing_the_name_heard`,
-  `worker::Heeding::name_heard_since`, read from the bus's last hearing):
-  sent again, 1.5 s of it still held the words back about 2 s (the first
-  builder at 19:21). With the name heard, `request N goes on from request
-  M: the name heard in it counts; its sound is not sent again`; without,
-  that sound goes into the line's stream first:
-  `request N goes on from request M: its <ms> ms of sound go first`. Its
+  so a name pai-name heard in it counts for the line
+  (`Engine::knowing_the_name_heard`, `wordless_call::Hearings::named_since`,
+  from the hearings this route reads off `name/heard` as they come; until
+  21 Dec it asked the bus for the last one, and the bus keeps none of an
+  event's, so no name heard in a piece ever counted). Its sound is not sent
+  again when the name was heard and the piece came back with no words: sent
+  again, 1.5 s of it still held the words back about 2 s (the first builder
+  at 19:21). The journal says `request N goes on from request M: the name
+  heard in it counts; its sound is not sent again`. Otherwise, and so also
+  when the piece's words are not back yet ("Hey Lamp, what" has more in it
+  than the name), that sound goes into the line's stream first:
+  `request N goes on from request M: its <ms> ms of sound go first`, with
+  `, and the name heard in it counts` when it was. With no name heard, its
   window then begins at its own first sound, not where the first piece's
   did (#4226): that piece's time is when its line began, not its last 1.5 s,
   so on lamp-c0a4 on 29 Oct "Lamp, I want to cook something new this
@@ -6022,7 +6027,9 @@ after a take-over, but now for every turn:
         the `End`'s last slot), the speech to text's confidence is noted at
         the line's end (`same_caller::heard_with`, from Nova's finals), and
         `body/joint_states` and `voice/sound` are read every 100 ms
-        (`same_caller::Gate::read_own_acts`). A bare stop can
+        (`same_caller::Gate::read_own_acts`; the sound by a subscription,
+        since the bus keeps no last value of an event: journals from before
+        21 Dec say `sounding 0 ms` whatever the lamp played). A bare stop can
         still stop active playback or a running skill. **The
         gate's own prints** (the PM's ruling of 12 Dec, #9697 c7648286688;
         the owner's of 29 Nov: two people at the desk are told apart by

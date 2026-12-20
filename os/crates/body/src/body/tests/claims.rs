@@ -90,6 +90,148 @@ impl Drop for Cleanup {
 }
 
 #[test]
+fn claimed_looks_ease_back_on_one_axis_and_leave_idle_alone() {
+    assert!(idle::is_move(&clips::LOOK_UP));
+    for clip in &clips::LOOKS {
+        let (axis, peak) = match clip.name {
+            "look_left" => (2, -60),
+            "look_right" => (2, 60),
+            "look_up" => (0, -40),
+            "look_down" => (0, 40),
+            other => panic!("unexpected look {other}"),
+        };
+        assert!(clips::named(clip.name).is_none());
+        assert_eq!(clip.duration_us(), 1_200_000);
+        assert_eq!(clip.frames[0], [0; 5]);
+        assert_eq!(clip.frames[6][axis], peak);
+        for (frame, back) in clip.frames.iter().zip(clip.frames.iter().rev()) {
+            assert_eq!(frame, back);
+            let mut expected = [0; 5];
+            expected[axis] = frame[axis].clamp(peak.min(0), peak.max(0));
+            assert_eq!(frame, &expected);
+        }
+    }
+}
+
+#[test]
+fn every_named_move_plays_and_reports_once() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    for (id, name) in Request::NAMED
+        .into_iter()
+        .map(|name| (name, name))
+        .chain([("absent", "look_at_face")])
+    {
+        let face = name == "look_at_face" && id != "absent";
+        let mut yaw = Vec::new();
+        let until = pai_bus::monotonic_us() + 10_000_000;
+        assert!(
+            f.ask(id, name, Priority::Conversation, boot, until),
+            "{name}"
+        );
+        let (clip, priority, source) = f.door.borrow().take().unwrap();
+        assert!(!idle::is_move(clip));
+        let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut pending = Some(clip);
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            Some(Looking::new([342, 200], [250, 120]).unwrap()),
+            || Some((Mood::Resting, 0)),
+            || {
+                if time.get() >= Duration::from_secs(10)
+                    && let Some(clip) = pending.take()
+                {
+                    return (
+                        Asked {
+                            gesture: Some(clip),
+                            seen: Some(Seen {
+                                face: face.then_some(crate::gaze::Sight {
+                                    x: 0.5,
+                                    y: 0.0,
+                                    size: 0.2,
+                                    turned: 0.0,
+                                }),
+                            }),
+                            ..Asked::default()
+                        },
+                        priority,
+                        Some(source),
+                    );
+                }
+                (Asked::default(), priority, None)
+            },
+            |g| {
+                if g.gesture == Some("look_at_face") {
+                    yaw.push(g.goals[2]);
+                }
+                f.door.borrow_mut().step(g, &[]);
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled);
+        let end = f.next();
+        assert_eq!(end.ask, id);
+        assert_eq!(end.what, format!("move.{name}"));
+        assert_eq!(end.cause.as_deref(), Some("line-1"));
+        if id == "absent" {
+            assert_eq!(end.outcome, Went::Dropped);
+            assert_eq!(end.why.as_deref(), Some("no_face"));
+            assert!(yaw.is_empty());
+        } else {
+            assert_eq!(end.outcome, Went::Did, "{end:?}");
+            if face {
+                assert!(yaw.iter().any(|&goal| goal > yaw[0] + 60), "{yaw:?}");
+            }
+        }
+    }
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_face_turn_uses_the_measured_camera_and_forgets_missing_or_old_faces() {
+    let lens = Looking::new([342, 200], [250, 120]).unwrap();
+    let mut target = crate::gaze::FaceTarget::default();
+    let seen = Some(Seen {
+        face: Some(crate::gaze::Sight {
+            x: -0.5,
+            y: 0.5,
+            size: 0.2,
+            turned: 0.0,
+        }),
+    });
+    let now = Duration::from_secs(1);
+    target.observe(now, seen, Some(lens), [20., 0.]);
+    let turn = target.turn(now, lens, [0., 0.]).unwrap();
+    assert_eq!(turn, [-151., 100.]);
+    let clip = clips::face_look(turn);
+    assert_eq!(clip.frames[8], [100, 0, -160, 0, 0]);
+    assert_eq!(clip.frames[0], [0; 5]);
+    assert_eq!(clip.frames.last(), Some(&[0; 5]));
+    assert!(
+        target
+            .turn(
+                now + crate::lease::FACE_IN_VIEW + Duration::from_millis(1),
+                lens,
+                [0.; 2]
+            )
+            .is_none()
+    );
+    target.observe(now, Some(Seen { face: None }), Some(lens), [20., 0.]);
+    assert!(target.turn(now, lens, [0.; 2]).is_none());
+}
+
+#[test]
 fn skills_cannot_claim_person_and_expired_or_unknown_moves_never_reach_a_servo() {
     let mut f = Fixture::new("pai-skills.service");
     let clock = pai_bus::kernel_boot_id().unwrap();
