@@ -94,8 +94,9 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 
 - **A stop ends the acts too.** Once the answer is cut (the voice hung up: a person talked over the
   lamp, said stop, touched it) or a newer line came, no act is asked.
-- **The gate's hold.** An act whose scope the gate holds is not asked (`move`, `light`, `all`),
-  read again before each act.
+- **The gate's hold.** Each act is asked of the gate as a person's (`GateHold::holds` with
+  `person` and its output), read again before each act. Every act in answer to a line is the
+  person's, and no scope holds one (contract 0.9, 0.10), so a person's turn is never held in part.
 - **Only the lamp's own settings reach the model**: its volume, its light, its timers and
   reminders. Anything else `pai-actions` offers (a send, a task, a forget, a rename) is neither
   given nor asked.
