@@ -89,6 +89,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `hold[]` | `{scope, why}` for each scope `gate/hold` holds, while it is renewed (3 s) | `gate/hold` |
 | `touch` | `{kind, ms_ago}`: the newest touch for 60 s, only with touch controls on | `controls/touch` |
 | `air` | `{feel, co2_ppm}`, when said within 15 s | `air/state` |
+| `focus` | `{track, why}`: who the lamp attends to, the eyes' passing face id (never a name) and why (`called`, `speaking`, `facing` or `arrived`), when said within 3 s; left out when nobody is the focus (`attention-focus.md`) | `attention/focus` |
 
 `world/state` is still sent at once on a change and once a second, but at most 10 times a second. A change to `touch.ms_ago` or a person's `here_s` alone does not count as a change. Each view is checked by `WorldView::check` before it is sent.
 

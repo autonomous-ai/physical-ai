@@ -4,9 +4,9 @@
 //! whether the person is open to a word. Each added part is left out while it
 //! is not known.
 use crate::contract::{
-    BodyPosture, GateHold, HearingTurn, Impulse, Impulses, LastAct, MoodSeen, Opening,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, MoodSeen, Opening,
     RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
-    WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldView, to_code,
+    WorldFocus, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldView, to_code,
 };
 use crate::outcome::Outcomes;
 use crate::{World, same};
@@ -70,6 +70,7 @@ pub(crate) struct Grown {
     health: Option<(u64, String)>,
     impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
+    focus: Option<(u64, FocusSeen)>,
 }
 
 impl Grown {
@@ -260,6 +261,11 @@ impl World {
         self.grown.hold = Some((at_us, hold.clone()));
     }
 
+    /// `attention/focus`, from `pai-attention`.
+    pub fn focus(&mut self, focus: &FocusSeen, at_us: u64) {
+        self.grown.focus = Some((at_us, focus.clone()));
+    }
+
     /// `hearing/turn`: a pause begun is news.
     pub fn hearing_turn(&mut self, turn: &HearingTurn, at_us: u64) {
         let was = self.grown.turn.map(|(_, state)| state);
@@ -383,6 +389,16 @@ impl World {
                     .collect()
             })
             .unwrap_or_default();
+        let focus = grown
+            .focus
+            .as_ref()
+            .filter(|(at, _)| fresh(*at, FocusSeen::LASTS_US))
+            .and_then(|(_, focus)| {
+                Some(WorldFocus {
+                    track: to_code(focus.track.as_deref()?)?,
+                    why: focus.why?,
+                })
+            });
         WorldView {
             state,
             people,
@@ -399,6 +415,7 @@ impl World {
             touch,
             air,
             hold,
+            focus,
         }
     }
 
@@ -524,6 +541,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.hold == b.hold
         && people_same(&a.people, &b.people)
         && a.air == b.air
+        && a.focus == b.focus
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
 }
 

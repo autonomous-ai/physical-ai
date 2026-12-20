@@ -85,6 +85,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-mood.service"),
     // One snapshot of the moment for the other parts (#9154, docs/world.md).
     embedded!("pai-world.service"),
+    // Who the lamp attends to, for the world view (Brain v3, docs/attention-focus.md).
+    embedded!("pai-attention.service"),
     // Where the lamp's own body is, for the world view (Brain v3, docs/brain-v3.md).
     embedded!("pai-posture.service"),
     // The hard stops: the privacy slide and sleep, said as gate/senses and gate/hold (Brain v3,
@@ -187,6 +189,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-apps-folders.service",
     "pai-apps-manage@.service",
     "pai-apps-start.service",
+    "pai-attention.service",
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
