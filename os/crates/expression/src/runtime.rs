@@ -22,7 +22,7 @@ use std::{
 };
 
 /// Every input has a separate bounded drain so noisy text cannot starve a stop.
-pub const INPUTS: [(&str, &str); 16] = [
+pub const INPUTS: [(&str, &str); 17] = [
     (VoiceTiming::TOPIC, VoiceTiming::TYPE),
     (VoiceProgress::TOPIC, VoiceProgress::TYPE),
     (PersonActivity::TOPIC, PersonActivity::TYPE),
@@ -39,6 +39,9 @@ pub const INPUTS: [(&str, &str); 16] = [
     (SuddenSound::TOPIC, SuddenSound::TYPE),
     (ControlGesture::TOPIC, ControlGesture::TYPE),
     (ScheduleDue::TOPIC, ScheduleDue::TYPE),
+    // Brain v3: the person's turn, read in place of `voice/activity` once
+    // the voice says it (`Engine::activity_of_turn`).
+    (pai_msgs::HearingTurn::TOPIC, pai_msgs::HearingTurn::TYPE),
 ];
 /// The head's topics (#711), and the voice's mute that says when the head
 /// put it to sleep, read only with `serve --head-touch`.
@@ -240,6 +243,8 @@ pub fn input_from_message(
         Faces::TOPIC => 2_000,
         // Said every second and kept three (#711).
         VoiceMute::TOPIC => 3_000,
+        // Said every 100 ms while a line is open; over after five periods.
+        pai_msgs::HearingTurn::TOPIC => pai_msgs::HearingTurn::LASTS.as_millis() as u64,
         "light/command" => 10_000,
         _ => 2_000,
     };
@@ -316,6 +321,10 @@ pub fn input_from_message(
             value: message.parse()?,
         },
         VoiceMute::TOPIC => Input::VoiceMute {
+            stamp,
+            value: message.parse()?,
+        },
+        pai_msgs::HearingTurn::TOPIC => Input::Turn {
             stamp,
             value: message.parse()?,
         },
