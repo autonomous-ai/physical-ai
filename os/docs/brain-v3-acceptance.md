@@ -128,6 +128,9 @@ Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. Thes
 
 ## The scene files
 
+**Scenes 3 and 4 are here:** `crates/sim/scenes/reminder.scene` and `reminder-stalled.scene` (the same events; `reminder-stalled.model.json` is scene 4's model, every turn silent: pass it as `pai-sim run DIR --brain --mind-script crates/sim/scenes/reminder-stalled.model.json`). The reminder is set at 0:00 and falls due at 0:30; the person talks from 0:25 to 0:40; it plays at real time (`--speed 1`, since the schedule keeps the host's time), so a run takes a minute. A test (`the_reminder_scenes_fall_due_while_the_person_talks`) pins the times. **The player's `remind` is refused on Linux** (`pai-schedule`'s `schedule/call` takes the developer's own processes off Linux only, `crates/schedule/src/runtime.rs` `CALLERS`): `pai-sim scene` answers "not allowed" there, so these two scenes are played on a Mac until the schedule admits the virtual lamp's player on Linux too.
+
+
 Hear 2 writes them on the player, with hear-m2. A sketch, in the player's format, with the words it doesn't have yet marked:
 
 ```

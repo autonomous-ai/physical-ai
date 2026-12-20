@@ -1786,6 +1786,7 @@ impl BusOut {
             request: Some(request),
             cut,
             scope: self.reply_alone.then_some(pai_msgs::LineScope::Owner),
+            ask: None,
         };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
@@ -1814,6 +1815,7 @@ impl BusOut {
             request: None,
             cut: false,
             scope: None,
+            ask: None,
         };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }

@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actions, catalog, connections, demo, descriptions, reading, simulations, snippets } from '../../src/learn/catalog.ts';
+import { catalog, connections, demo, descriptions, functions, reading, simulations, snippets } from '../../src/learn/catalog.ts';
 
 test('the profile supplies examples only for advertised ports', () => {
   const profile = descriptions('lamp');
-  const ports = { topics: ['light/state'], services: ['actions/call'], actions: [] as string[] };
+  const ports = { topics: ['light/state'], services: ['actions/call'], functions: [] as string[] };
   const graph = catalog(ports, profile);
   assert.deepEqual(graph.parts.map(part => part.title), ['Light ring']);
   const ring = graph.parts[0];
   assert.equal(demo(ring, ports, ports.services, profile)?.name, 'light/state');
-  ports.actions = actions({ tools: [null, {}, { name: 'light_colour' }] });
+  ports.functions = functions({ tools: [null, {}, { name: 'light_colour' }] });
   const connected = connections(catalog(ports, profile).programs, ring.programs);
   const example = demo(ring, connected, ports.services, profile)!;
   assert.equal(example.name, 'actions/call');
