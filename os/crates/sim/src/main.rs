@@ -1612,7 +1612,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
             );
         }
-        if !recognising && let Err(error) = pai_sim::kit_stand_ins::who(&run, &bus_root) {
+        if !recognising && let Err(error) = pai_sim::kit_stand_ins::who_on_bus(&bus_root) {
             eprintln!("pai-sim: eyes/who has no stand-in: {error}");
         }
         kit = Some(

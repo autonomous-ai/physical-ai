@@ -41,6 +41,7 @@ pub mod did;
 pub mod gate;
 pub mod glow;
 pub mod holds;
+pub mod impulses;
 pub mod journal;
 pub mod knowledge;
 pub mod known;
@@ -10522,6 +10523,12 @@ impl Engine {
                 }
                 wanted
             })
+    }
+
+    /// The newest value of `topic` the engine holds, if any (Brain v3's
+    /// impulses read `schedule/due` from it).
+    pub fn newest(&self, topic: &str) -> Option<&Value> {
+        self.latest.get(topic).map(|(value, _, _)| value)
     }
 
     /// A run asked of the Policy, when its answer comes: its calls made

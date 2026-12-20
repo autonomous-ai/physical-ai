@@ -1016,7 +1016,11 @@ fn ids_and_lists_are_bounded() {
 
     // The gate's scopes and the view's holds, the lamp's acts under way and
     // what it waits on.
-    let scopes = |n: usize| (0..n).map(|n| format!("s{n}")).collect::<Vec<_>>();
+    let scopes = |n: usize| {
+        (0..n)
+            .map(|n| GateScope::EVERY[n % 5].as_str().to_owned())
+            .collect::<Vec<_>>()
+    };
     let hold = GateHold {
         scopes: scopes(GateHold::SCOPES_MOST),
         why: Some("sleep".into()),
@@ -1260,4 +1264,62 @@ fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
     );
     declared("skills/brief/request", SkillsBriefRequest::declaration());
     declared("skills/brief/reply", SkillsBriefReply::declaration());
+}
+
+/// Contract 0.9: `gate/hold`'s scopes are `own`, `speak`, `move`, `light` and
+/// `all`, and no scope ever holds what is owed or what a person asked.
+#[test]
+fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
+    let hold = |scopes: &[&str]| GateHold {
+        scopes: scopes.iter().map(|s| s.to_string()).collect(),
+        why: Some("asleep".into()),
+    };
+    for scope in GateScope::EVERY {
+        assert_eq!(GateScope::parse(scope.as_str()), Some(scope));
+        let held = hold(&[scope.as_str()]);
+        assert_eq!(held.check(), Ok(()));
+        for output in [Output::Speak, Output::Move, Output::Light] {
+            assert!(
+                !held.holds(ActFor::Owed, output),
+                "{scope:?} held an owed act"
+            );
+            assert!(
+                !held.holds(ActFor::Person, output),
+                "{scope:?} held a person's ask"
+            );
+        }
+    }
+    // The lamp's own acts: `own` and `all` hold every output, the others theirs.
+    for scope in ["own", "all"] {
+        for output in [Output::Speak, Output::Move, Output::Light] {
+            assert!(hold(&[scope]).holds(ActFor::Own, output));
+        }
+    }
+    let speak = hold(&["speak"]);
+    assert!(speak.holds(ActFor::Own, Output::Speak));
+    assert!(!speak.holds(ActFor::Own, Output::Move));
+    assert!(!speak.holds(ActFor::Own, Output::Light));
+    assert!(hold(&["move"]).holds(ActFor::Own, Output::Move));
+    assert!(hold(&["light"]).holds(ActFor::Own, Output::Light));
+    assert!(
+        !GateHold {
+            scopes: vec![],
+            why: None
+        }
+        .holds(ActFor::Own, Output::Speak)
+    );
+    // A scope this version does not know is passed over, and the known ones
+    // still hold: a newer gate never makes an older reader drop the hold.
+    let newer = hold(&["own", "everything"]);
+    assert_eq!(newer.check(), Ok(()));
+    assert_eq!(newer.scope_list(), vec![GateScope::Own]);
+    assert!(newer.holds(ActFor::Own, Output::Move));
+    assert!(!hold(&["everything"]).holds(ActFor::Own, Output::Move));
+    // Still a short code, as before.
+    assert!(hold(&["Speak"]).check().is_err());
+    // What pai-gate says while the lamp sleeps.
+    let asleep: GateHold =
+        serde_json::from_value(json!({"scopes": ["own"], "why": "asleep"})).unwrap();
+    assert_eq!(asleep.check(), Ok(()));
+    assert_eq!(asleep.scope_list(), vec![GateScope::Own]);
 }

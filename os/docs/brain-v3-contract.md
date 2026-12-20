@@ -2,7 +2,7 @@
 
 The messages and services the Brain v3 programs share. The design is [brain-v3.md](brain-v3.md); the plan for the first working loop is [brain-v3-mvp.md](brain-v3-mvp.md).
 
-**Version 0.8, 20 Dec 2026** (0.8: a moment with a plain way goes plain once, as an owed impulse does. 0.7: what the choice decides and what asks its actor directly; a skill's brief for the mind. 0.6: a tasks act's setting is one code; whose an agent's news is. 0.5: what a person is doing, by the vision owner's rule; memory ahead of the turn; how a claim is renewed. 0.4: the agents' asks; who an actor takes asks from; consent as today. 0.3: an impulse carries no words, its skill keeps them; what a person is doing is not in the world view until the vision owner says how it may travel. 0.2: an id is unique across its maker's restarts; the gate starts shut. 0.1: the claim is today's `Claim`; the kept world view carries each outcome's ids; how a grown topic fits a lamp that runs today's build). Every component builds against this page. It changes only by a pull request to this file, read by the PM, so that two teams never build to two shapes. The types live in `pai_msgs` on this branch; where this page and the code differ, fix the code or change this page first.
+**Version 0.9, 20 Dec 2026** (0.9: `gate/hold`'s scopes, and that none holds what is owed or what a person asked; a claimed `voice/say` line names its ask, and the voice alone tells its outcome; `pai-skills` reads outcomes and the mind's decisions. 0.8: a moment with a plain way goes plain once, as an owed impulse does. 0.7: what the choice decides and what asks its actor directly; a skill's brief for the mind. 0.6: a tasks act's setting is one code; whose an agent's news is. 0.5: what a person is doing, by the vision owner's rule; memory ahead of the turn; how a claim is renewed. 0.4: the agents' asks; who an actor takes asks from; consent as today. 0.3: an impulse carries no words, its skill keeps them; what a person is doing is not in the world view until the vision owner says how it may travel. 0.2: an id is unique across its maker's restarts; the gate starts shut. 0.1: the claim is today's `Claim`; the kept world view carries each outcome's ids; how a grown topic fits a lamp that runs today's build). Every component builds against this page. It changes only by a pull request to this file, read by the PM, so that two teams never build to two shapes. The types live in `pai_msgs` on this branch; where this page and the code differ, fix the code or change this page first.
 
 Kinds: **kept** (the latest value stays for a reader that starts later), **event** (may be lost when a reader is busy, so it is never the only carrier of something that must not be lost), **service** (an ask, acknowledged).
 
@@ -13,19 +13,19 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 | Name | Kind | Written by | Read by | Shape |
 |---|---|---|---|---|
 | `body/posture` | kept; on change and each second | `pai-posture` | `pai-world` | `{stand: "folded" \| "rising" \| "standing" \| "folding", share: 0..100, aim: {yaw_rad, pitch_rad}, moving: bool, at_us}` |
-| `robot/outcome` | event | every actor: `pai-voice`, `pai-body`, `pai-light`, `pai-actions`, `pai-skills`, `pai-tasks` | `pai-world`, `pai-policy`, `pai-mind`, `pai-learn` | `{ask: id, cause: id \| null, who: "voice" \| "body" \| "light" \| "actions" \| "skills" \| "tasks", what: act name, outcome: "did" \| "dropped" \| "failed" \| "cut", why: short code \| null, by: who cut or outranked it \| null, at_us, took_ms}` |
+| `robot/outcome` | event | every actor: `pai-voice`, `pai-body`, `pai-light`, `pai-actions`, `pai-skills`, `pai-tasks` | `pai-world`, `pai-policy`, `pai-mind`, `pai-learn`, `pai-skills` | `{ask: id, cause: id \| null, who: "voice" \| "body" \| "light" \| "actions" \| "skills" \| "tasks", what: act name, outcome: "did" \| "dropped" \| "failed" \| "cut", why: short code \| null, by: who cut or outranked it \| null, at_us, took_ms}` |
 | `hearing/turn` | kept; each 100 ms while a line is open | `pai-voice` | `pai-expression`, `pai-world` | `{line: id, state: "speaking" \| "pausing" \| "ended" \| "resumed", since_us}` |
 | `hearing/line` | event | `pai-voice` | `pai-attention`, `pai-world`, `pai-learn` | `{line: id, final: bool, called: {open: bool, why: "name" \| "window" \| "touch" \| "computer" \| null}, who: person slot \| null, start_us}`. No words: the words go only by `mind/hear` |
 | `skills/impulses` | kept; renewed each second while any is true | `pai-skills` (needs join later, from `pai-mood`) | `pai-policy` | `{impulses: [{id, skill, kind: "owed" \| "moment" \| "own", words: bool, plain: bool (its skill can say it in its own words if the mind is late: an owed impulse, and a moment that has one, such as the hello; the choice runs it plain once when the mind has not begun it within its window or answers without taking it, so a slow model never costs what the lamp says today), person: slot \| null, since_us, until_us, facts: {numbers and states only}}]}`. The words themselves never travel on this topic: the skill keeps them, and says them when the choice runs it plain |
 | `policy/decisions` | event | `pai-policy` | `pai-learn`, the why tool | `{impulse: id, verdict: "go" \| "wait" \| "dropped", why: short code, to: "skill" \| "mind" \| null, opening: the opening it saw, deadline_ms}` |
-| `mind/decision` | event | `pai-mind` | `pai-learn`, `pai-world` | `{id, cause: "line" \| "moment" \| "repair", cause_id, acts: [{actor, verb, setting}], said: bool, quiet: why \| null}`. Names and closed settings, no words |
+| `mind/decision` | event | `pai-mind` | `pai-learn`, `pai-world`, `pai-skills` | `{id, cause: "line" \| "moment" \| "repair", cause_id, acts: [{actor, verb, setting}], said: bool, quiet: why \| null}`. Names and closed settings, no words |
 | `world/state` | kept; on change, at most 10 a second, and each second | `pai-world` | every program | Today's fields stay. Added: `people[<=4]{track, known, familiar, near, facing, speaking, here_s}` (what a person is doing never shows here as a kind; see "What a person is doing" below), `open: "away" \| "busy" \| "settled" \| "arrived" \| "paused" \| "to_me"`, `self{doing[], last[<=8]{ask, cause, act, outcome, why}, mood{awake, energy, warmth, felt}, needs{company, rest, curiosity}, health, posture{stand, share}, waiting[]{kind, since_us}}`, `touch{kind, ms_ago}`, `air{feel, co2_ppm}`, `hold[]{scope, why}`. No words |
 | `world/events` | event | `pai-world` | `pai-mood`, `pai-skills`, `pai-learn` | `{kind: "arrived" \| "left" \| "paused" \| "touch" \| "outcome", at_us, ref: id \| null}`. Each also shows in the kept state, so a lost event costs nothing |
 | `learn/notes` | event | `pai-learn` | `pai-policy`, `pai-mood` | `{after: outcome ask id, what: "repeated" \| "corrected" \| "cut_in" \| "left" \| "thanked" \| "went_on", within_ms}` |
 | `world/doing` | kept; stays on the lamp, never read by a skill | `pai-world` | `pai-mind` alone | `{track, kind, sure, since_s}`. See "What a person is doing" |
 | `memory/ahead` | kept | `pai-memory` | `pai-mind` | `{line: id \| null, known: bool, state: "recalling" \| "ready" \| "none", entries: how many, took_ms \| null, at_us}`. No words and no person's id: what was recalled is fetched by the private ask `memory/recall {ahead: true}`, which answers at once from what is kept. Only for a known person in view |
 | `mind/thread` | kept; private to its two readers | `pai-mind` (later) | `pai-memory`, `pai-learn` | The thread of the talk. The one topic here that carries words, so it is private: only those two may read it |
-| `gate/senses`, `gate/hold` | kept; republished each second | `pai-gate` | every sense; every actor and the choice | `{open: bool, why}`; `{scopes: [..], why}`. **The gate starts shut** and opens only on a reading that says open: a slide not yet read, or read with a fault, is shut, as today's voice stays muted. A lamp built without a slide says open, with `why: "no_slide"`. The gate never says open where today's voice would stay muted |
+| `gate/senses`, `gate/hold` | kept; republished each second | `pai-gate` | every sense; every actor and the choice | `{open: bool, why}`; `{scopes: [..], why}`, each scope one of `own`, `speak`, `move`, `light`, `all` (see "What a hold holds"). **The gate starts shut** and opens only on a reading that says open: a slide not yet read, or read with a fault, is shut, as today's voice stays muted. A lamp built without a slide says open, with `why: "no_slide"`. The gate never says open where today's voice would stay muted |
 
 ## Services
 
@@ -41,6 +41,8 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 ## An ask, a claim, an outcome
 
 Every ask to an actor carries `{id, cause: id | null, claim}`. An actor that takes an ask ends it with exactly one `robot/outcome` whose `ask` is that id.
+
+**A line the voice says for a claimed `voice/say` ask names that ask** on `voice/line` (`ask`), and the voice's own `robot/outcome` for it is the only one: no other part tells an outcome for that line.
 
 **The claim is the one the code already has:** `pai_msgs::arbitration::Claim`, `{source, priority, clock_id, until_us}`. No second kind of claim is added.
 
@@ -59,6 +61,24 @@ The vision owner's rule (#10529, 20 Dec), kept exactly:
 - **`world/state` carries no activity kind.** `pai-world` uses the reading only to set `open` (on a call is `busy`), only while it is fresh (at most 15 s old), and drops it at once when the owner's seen-activity yes lapses.
 - **The kind itself travels on `world/doing`,** kept, written by `pai-world`, read by `pai-mind` alone, with the same two guards as the eyes' topic, and cleared on a lapse.
 - **It stays out of the model's prompt.** `pai-mind` may use it on the lamp only, for example to hold an impulse while the person is busy, until the product owner rules whether it may go to the model's provider.
+
+## What a hold holds
+
+`gate/hold`'s `scopes` are these five, and only these (`pai_msgs::GateScope`):
+
+| Scope | Holds, of the lamp's own acts |
+|---|---|
+| `own` | everything the lamp would start by itself, on every output: what `pai-gate` holds while the lamp sleeps |
+| `speak` | its own speech and sound |
+| `move` | its own moves |
+| `light` | its own light |
+| `all` | every output, as `own`; named for a reader that holds by output |
+
+**No scope ever holds what is owed (a reminder, a timer, an agent's news) or what a person asked** (a line said to the lamp, a tap, a hand, the app). `all` included. A reader asks `GateHold::holds(act, output)`, where `act` is `own`, `owed` or `person` and `output` is `speak`, `move` or `light`, and never weighs the scopes itself.
+
+**Whose an act in a person's turn is.** Every act the mind calls in answer to a line said to the lamp is `person`, whatever its output: the setting the line asked for, and any move, light or skill the model adds to its answer. A person's turn is never held in part, so a person never meets a lamp that answers but won't do what it said. The mind's own moments (`mind/moment`: the hello, the lamp's own line) are `own`, and an owed impulse it words is `owed`.
+
+**A scope a reader doesn't know** is passed over, and the scopes it knows still hold (`GateHold::scope_list`), so a newer gate's scope never makes an older reader drop the whole hold. A new scope comes with a contract version.
 
 ## What the choice decides, and what it does not
 
