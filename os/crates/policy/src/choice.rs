@@ -470,6 +470,12 @@ struct Track {
     phase: Phase,
     /// The last wait or drop told, so a wait is told once, not each second.
     told: Option<(Verdict, &'static str)>,
+    /// The other impulses the mind took in the same moment: one decision
+    /// words them all, so its words said end them all.
+    moment: Vec<String>,
+    /// It went, and the mind left it to its skill, which waited its turn:
+    /// its next turn goes to the skill, with no second `go` told.
+    to_skill: bool,
 }
 
 /// The choice's state: every impulse it was shown, what each became, and
@@ -507,8 +513,13 @@ impl Choice {
     /// The impulses as the skill renews them: new ones are taken, one no
     /// longer raised is forgotten (its skill let it go).
     pub fn impulses(&mut self, now_us: u64, impulses: &SkillImpulses) {
-        self.tracks
-            .retain(|id, _| impulses.impulses.iter().any(|impulse| &impulse.id == id));
+        // One its skill no longer raises is let go, unless its act is under
+        // way: a gap in renewals (a skills restart, a stale topic) never
+        // makes a second go for it; its outcome ends it.
+        self.tracks.retain(|id, track| {
+            impulses.impulses.iter().any(|impulse| &impulse.id == id)
+                || matches!(track.phase, Phase::AtMind { .. } | Phase::AtSkill { .. })
+        });
         for impulse in &impulses.impulses {
             if self.done.contains_key(&impulse.id) {
                 continue;
@@ -522,6 +533,8 @@ impl Choice {
                             impulse: impulse.clone(),
                             phase: Phase::Waiting { again_at: 0 },
                             told: None,
+                            moment: Vec::new(),
+                            to_skill: false,
                         },
                     );
                 }
@@ -572,13 +585,27 @@ impl Choice {
             return;
         }
         let under_way = matches!(track.phase, Phase::AtMind { .. } | Phase::AtSkill { .. });
-        let said_late =
-            owed_words && outcome.outcome == "did" && matches!(track.phase, Phase::Waiting { .. });
+        // Words said for anything with words end it whenever they come: a
+        // mind's late words, or the voice's own reminder while it waits.
+        let said_late = track.impulse.words
+            && outcome.spoken()
+            && outcome.outcome == "did"
+            && matches!(track.phase, Phase::Waiting { .. });
         if !under_way && !said_late {
             return;
         }
         if outcome.outcome == "did" {
             track.phase = Phase::Said;
+            let together = std::mem::take(&mut track.moment);
+            for other in together {
+                if let Some(track) = self.tracks.get_mut(&other)
+                    && matches!(track.phase, Phase::AtMind { begun: true, .. })
+                {
+                    track.phase = Phase::Said;
+                    self.done.insert(other, now_us);
+                }
+            }
+            let track = self.tracks.get_mut(&id).expect("found above");
             if track.impulse.kind == Kind::Moment
                 && let Some(person) = track.impulse.person
             {
@@ -620,28 +647,36 @@ impl Choice {
         taken: Option<&[String]>,
     ) -> Vec<Act> {
         let mut acts = Vec::new();
+        // What the mind took first: its words are under way, and what it
+        // left waits behind them.
+        let begun = |track: &Track| matches!(track.phase, Phase::AtMind { begun: false, .. });
+        for id in asked {
+            if let Some(taken) = taken.filter(|taken| taken.contains(id))
+                && let Some(track) = self.tracks.get_mut(id)
+                && begun(track)
+            {
+                track.phase = Phase::AtMind {
+                    asked: now_us,
+                    begun: true,
+                };
+                track.moment = taken.iter().filter(|other| *other != id).cloned().collect();
+            }
+        }
         let mut handed = self.handed_to_skill();
         for id in asked {
             let Some(track) = self.tracks.get_mut(id) else {
                 continue;
             };
-            let Phase::AtMind { begun: false, .. } = track.phase else {
+            if !begun(track) {
                 continue;
-            };
-            if taken.is_some_and(|taken| taken.contains(id)) {
-                track.phase = Phase::AtMind {
-                    asked: now_us,
-                    begun: true,
-                };
-            } else {
-                acts.extend(Self::late(
-                    track,
-                    now_us,
-                    &self.opening,
-                    taken.is_none(),
-                    &mut handed,
-                ));
             }
+            acts.extend(Self::late(
+                track,
+                now_us,
+                &self.opening,
+                taken.is_none(),
+                &mut handed,
+            ));
         }
         if taken.is_none() {
             self.mind_away_until = now_us + MIND_AWAY_FOR;
@@ -652,9 +687,15 @@ impl Choice {
     /// Whether a run is with a skill now: a fallback waits for it to end,
     /// one at a time.
     fn handed_to_skill(&self) -> bool {
-        self.tracks
-            .values()
-            .any(|track| matches!(track.phase, Phase::AtSkill { .. }))
+        // The mind's words under way too: a reminder handed to its skill now
+        // would be said before them (the voice puts an exact line behind a
+        // waiting reminder).
+        self.tracks.values().any(|track| {
+            matches!(
+                track.phase,
+                Phase::AtSkill { .. } | Phase::AtMind { begun: true, .. }
+            )
+        })
     }
 
     /// The mind did not begin it (`absent`: it isn't there to ask). The
@@ -687,6 +728,7 @@ impl Choice {
         }
         if *handed {
             track.phase = Phase::Waiting { again_at: now_us };
+            track.to_skill = true;
             return Vec::new();
         }
         *handed = true;
@@ -798,7 +840,12 @@ impl Choice {
                 Verdict::Go => {
                     // Words go to the mind; with the mind away, to the
                     // skill, its plain words or its own way.
-                    let to = if track.impulse.words && !mind_away {
+                    // No world view, no mind: its ask names the opening.
+                    let to = if track.impulse.words
+                        && !mind_away
+                        && opening.open.is_some()
+                        && !track.to_skill
+                    {
                         To::Mind
                     } else {
                         To::Skill
@@ -811,13 +858,16 @@ impl Choice {
                     let plain = track.impulse.words
                         && track.impulse.kind == Kind::Owed
                         && track.impulse.plain;
-                    acts.push(Act::Decided(ChoiceDecision::new(
-                        &track.impulse,
-                        Verdict::Go,
-                        why,
-                        Some(to),
-                        &opening,
-                    )));
+                    // Its go was told already: the mind left it to its skill.
+                    if !std::mem::take(&mut track.to_skill) {
+                        acts.push(Act::Decided(ChoiceDecision::new(
+                            &track.impulse,
+                            Verdict::Go,
+                            why,
+                            Some(to),
+                            &opening,
+                        )));
+                    }
                     track.told = None;
                     busy = true;
                     if to == To::Mind {

@@ -760,3 +760,109 @@ fn a_reminder_said_while_it_waits_is_ended_and_never_said_again() {
     assert!(choice.step(12 * S).is_empty());
     assert!(choice.is_idle());
 }
+
+#[test]
+fn a_moment_the_mind_words_two_impulses_in_ends_both() {
+    let mut choice = gated();
+    choice.world(open(Open::Arrived));
+    let line = impulse("company-1", "company-line", Kind::Own, true, 10, 100);
+    shown(&mut choice, 10, &[hello(10), line]);
+    choice.step(10 * S);
+    let both = ["welcome-back-1".to_owned(), "company-1".to_owned()];
+    choice.mind_answered(11 * S, &both, Some(&both));
+    choice.mind_decided(&json!({"id": "d-9", "cause": "moment", "cause_id": "welcome-back-1"}));
+    choice.outcome(
+        12 * S,
+        &RobotOutcome {
+            ask: "voice-line-1".into(),
+            cause: Some("d-9".into()),
+            who: "voice".into(),
+            what: "exact".into(),
+            outcome: "did".into(),
+            why: None,
+        },
+    );
+    choice.step(12 * S);
+    assert!(choice.is_idle());
+}
+
+#[test]
+fn a_reminder_the_mind_left_waits_for_the_hello_it_took() {
+    let mut choice = gated();
+    choice.world(open(Open::Arrived));
+    shown(&mut choice, 10, &[hello(10), reminder(10)]);
+    choice.step(10 * S);
+    let acts = choice.mind_answered(
+        11 * S,
+        &["welcome-back-1".into(), "reminders-1".into()],
+        Some(&["welcome-back-1".into()]),
+    );
+    assert!(
+        acts.iter().all(|act| !matches!(act, Act::RunSkill { .. })),
+        "{acts:?}"
+    );
+    choice.outcome(12 * S, &outcome("welcome-back-1", "did"));
+    let acts = choice.step(12 * S);
+    assert!(acts.contains(&Act::RunSkill {
+        skill: "reminders".into(),
+        impulse: "reminders-1".into(),
+        plain: true,
+    }));
+}
+
+#[test]
+fn a_hellos_late_words_end_it_while_it_waits() {
+    let mut choice = gated();
+    choice.world(open(Open::Arrived));
+    shown(&mut choice, 10, &[hello(10)]);
+    choice.step(10 * S);
+    // The mind's answer came as nothing taken (its accept was late).
+    choice.mind_answered(11 * S, &["welcome-back-1".into()], Some(&[]));
+    choice.mind_decided(&json!({"id": "d-3", "cause": "moment", "cause_id": "welcome-back-1"}));
+    choice.outcome(
+        12 * S,
+        &RobotOutcome {
+            ask: "voice-line-2".into(),
+            cause: Some("d-3".into()),
+            who: "voice".into(),
+            what: "exact".into(),
+            outcome: "did".into(),
+            why: None,
+        },
+    );
+    assert!(choice.step(20 * S).is_empty());
+    assert!(choice.is_idle());
+}
+
+#[test]
+fn with_no_world_view_a_reminder_goes_to_its_skill_not_the_mind() {
+    let mut choice = gated();
+    shown(&mut choice, 10, &[reminder(10)]);
+    let acts = choice.step(10 * S);
+    assert!(
+        !acts.iter().any(|act| matches!(act, Act::AskMind { .. })),
+        "{acts:?}"
+    );
+    assert!(acts.contains(&Act::RunSkill {
+        skill: "reminders".into(),
+        impulse: "reminders-1".into(),
+        plain: true,
+    }));
+}
+
+#[test]
+fn a_gap_in_renewals_never_makes_a_second_go_for_an_act_under_way() {
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[reminder(10)]);
+    choice.step(10 * S);
+    choice.mind_answered(10 * S, &["reminders-1".into()], None);
+    // The skills' set goes stale (shown as none), then comes back.
+    shown(&mut choice, 14, &[]);
+    assert!(choice.step(14 * S).is_empty());
+    shown(&mut choice, 15, &[reminder(10)]);
+    assert!(choice.step(15 * S).is_empty(), "no second go");
+    choice.outcome(16 * S, &outcome("reminders-1", "did"));
+    choice.step(16 * S);
+    assert!(choice.is_idle());
+}
