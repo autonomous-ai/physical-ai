@@ -253,6 +253,12 @@ pai-sim scene scenes/desk-10min.scene DIR
   counted: taken, busy or unanswered. In a fast scene the real voice can't
   hear a line, because its microphone and capture go at real time, so this
   is how a played line reaches the mind. `voice/heard` is said as well.
+  The ask is stamped on the scene's clock, so a `pai-mind` on real time lets
+  it run out: against a `--brain` lamp on Mac 3, 0 lines were taken and 1
+  went unanswered. It needs `pai-mind` on the scene's clock, like the rest
+  of the loop. Don't use it on a lamp whose stand-in voice already hands
+  `voice/heard` to the mind (`--brain` with no key) once that lamp is on the
+  scene's clock, or the mind is handed each line twice.
 
   **`remind AT TEXT`** sets a reminder of `TEXT` in the real `pai-schedule`
   (`schedule/call`, as `pai-actions` sets one), due at the scene time `AT`.
@@ -272,8 +278,12 @@ pai-sim scene scenes/desk-10min.scene DIR
   message's header says the scene's clock (`clock`: `pai-sim-scene`). A process
   of the virtual lamp that attaches to it (`pai_sim::scene::Clock::attach`,
   then `Clock::bus`) stamps and judges messages by it, with the scene's own
-  boot id. On Linux a reader on real time takes a scene's messages as
-  another boot's, so as expired. Off Linux it judges by the wall time.
+  boot id. A reader on real time takes a scene's messages as another
+  boot's, so as expired: on Linux, and on a Mac too, where pai-sim's buses
+  carry the Mac's boot session. On Mac 3, a `--brain` lamp's hand-over took
+  `pai-sim hear`'s line but none of a scene's, played fast or at
+  `--speed 1`. **A scene reaches the loop only when the lamp and its parts
+  run on the scene's clock** (`docs/brain-v3-acceptance.md`, step 1).
 - **Its test** (`scene::tests::ten_minutes_of_a_desk_play_in_a_few_seconds`)
   plays `desk-10min.scene` and reads it back on a second bus on the same
   clock. It checks nobody before the arrival, at the desk through the
