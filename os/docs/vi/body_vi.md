@@ -67,3 +67,14 @@ nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn k
 `by` ghi nguồn của yêu cầu đó. Động tác từ socket, cử động lúc nghỉ, quay
 nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
 servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.
+
+## Giữ yên khi đèn trả lời
+
+Theo phát hiện của PM trên #11876 (20/12): khi Voice đang nghĩ hoặc đang nói, Body giữ các cử
+chỉ lấp chỗ của chính đèn: `acknowledge`, `curious`, cái gật đầu sôi nổi (`lively`) và cái quay
+nhìn khi được gọi đều bị bỏ ngay khi được yêu cầu, báo `held: it answers` (`robot/outcome` là
+`dropped`, lý do `held`). Trên đèn thử chính, một `curious` gặp lực cản đúng giây mà Voice tự cắt
+câu trả lời của mình, vì tưởng tiếng động cơ là có người đang nói. Một cái gật đầu thường (cái gật
+nhỏ theo giọng của chính đèn), cái lắc đầu cho câu "không" và cử chỉ do skill hay người yêu cầu vẫn
+chạy như cũ (`body::held_while_answering`, kiểm thử `the_lamp_holds_its_own_fills_while_it_answers`).
+Cử chỉ lấp chỗ đã chạy trước khi câu trả lời bắt đầu thì chạy hết.

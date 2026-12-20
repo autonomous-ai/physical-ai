@@ -1126,6 +1126,23 @@ impl Asked {
 /// said: nothing of why.
 pub const QUIET_HELD: &str = "held";
 
+/// What a fill of the lamp's own dropped while it answers is said
+/// ([`held_while_answering`]).
+pub const ANSWERING_HELD: &str = "held: it answers";
+
+/// Whether a gesture asked of the body is one of the lamp's own fills held
+/// while it answers (thinking or speaking): no move of its own under its
+/// words that no design names (the PM's finding on #11876, 20 Dec: on the
+/// main test lamp a `curious` met resistance in the same second the voice
+/// cut its own answer, taking the motor's sound for someone speaking). The
+/// conversation's fills (`acknowledge`, `curious`, a lively nod, the turn
+/// to a call) are held; a plain nod is the small nod on its own voice the
+/// design names (`docs/body.md`), and a headshake for a no, a skill's or a
+/// person's gesture are asked, so each plays as before.
+pub fn held_while_answering(clip: &Clip, lively: bool, answering: bool) -> bool {
+    answering && is_fill(clip) && (lively || clip.name != clips::NOD.name)
+}
+
 /// The most that may be added to a pose for [`Asked::expression`], in
 /// counts, for the head's pitch, its roll and the base's turn: about five,
 /// four and six degrees. What is asked is cut to this and then to the
@@ -9074,6 +9091,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 None
             };
+            // The lamp answers: none of its own fills under its words, when
+            // nothing else had dropped it (every other reason is said first).
+            let dropped = dropped.or_else(|| {
+                held_while_answering(clip, asked_now.lively, answering)
+                    .then_some((ANSWERING_HELD, None))
+            });
             match dropped {
                 Some((why, by)) => gesture_fates.push_told(
                     (clip.name, why),

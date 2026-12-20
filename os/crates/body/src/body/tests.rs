@@ -14777,6 +14777,16 @@ fn arbitrated_run(
     asks: Vec<(Duration, &'static Clip, Priority)>,
     seconds: u64,
 ) -> (BodyReport, Vec<(&'static str, &'static str)>, Vec<Step>) {
+    arbitrated_run_in(Mood::Speaking, arbitration, asks, seconds)
+}
+
+/// [`arbitrated_run`] with the voice in `mood` throughout.
+fn arbitrated_run_in(
+    mood: Mood,
+    arbitration: bool,
+    asks: Vec<(Duration, &'static Clip, Priority)>,
+    seconds: u64,
+) -> (BodyReport, Vec<(&'static str, &'static str)>, Vec<Step>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -14795,7 +14805,7 @@ fn arbitrated_run(
         Some(HOME),
         Some(standing(100, 60)),
         None,
-        || Some((Mood::Speaking, 60)),
+        move || Some((mood, 60)),
         move || match asks.front() {
             Some((at, clip, by)) if time.get() >= *at => {
                 let asked = Asked {
@@ -14886,7 +14896,8 @@ fn a_gesture_asked_higher_ends_the_one_playing_and_one_asked_no_higher_is_droppe
 /// dance a person asked for was dropped, "another gesture plays", for the
 /// conversation's curious fill. A fill gives way to any other gesture, and
 /// never takes the body from one: a dance asked over a curious ends it and
-/// plays; a curious asked over a dance is dropped.
+/// plays; a curious asked over a dance is dropped. While the lamp listens:
+/// answering, it holds its own fills (`the_lamp_holds_its_own_fills_while_it_answers`).
 #[test]
 fn an_asked_dance_ends_a_fill_and_a_fill_never_ends_an_asked_gesture() {
     let secs = Duration::from_secs;
@@ -14894,7 +14905,7 @@ fn an_asked_dance_ends_a_fill_and_a_fill_never_ends_an_asked_gesture() {
         (secs(8), &crate::clips::CURIOUS, Priority::Conversation),
         (secs(9), &crate::clips::DANCE_GROOVE, Priority::Skill),
     ];
-    let (_, fates, _) = arbitrated_run(false, asks, 14);
+    let (_, fates, _) = arbitrated_run_in(Mood::Listening, false, asks, 14);
     assert_eq!(
         &fates[..3],
         [
@@ -14915,7 +14926,7 @@ fn an_asked_dance_ends_a_fill_and_a_fill_never_ends_an_asked_gesture() {
             Priority::Conversation,
         ),
     ];
-    let (_, fates, _) = arbitrated_run(false, asks, 14);
+    let (_, fates, _) = arbitrated_run_in(Mood::Listening, false, asks, 14);
     assert!(
         fates.contains(&("dance_groove", "taken: it plays"))
             && fates.contains(&("nod", "dropped: another gesture plays")),
@@ -14925,7 +14936,7 @@ fn an_asked_dance_ends_a_fill_and_a_fill_never_ends_an_asked_gesture() {
         (secs(8), &crate::clips::DANCE_GROOVE, Priority::Skill),
         (secs(9), &crate::clips::CURIOUS, Priority::Conversation),
     ];
-    let (_, fates, _) = arbitrated_run(false, asks, 14);
+    let (_, fates, _) = arbitrated_run_in(Mood::Listening, false, asks, 14);
     assert_eq!(
         &fates[..2],
         [
@@ -16109,8 +16120,9 @@ fn a_reading_lamp_keeps_its_lean_through_a_gesture() {
     }
 }
 
-/// #1265 review, 10:13: speaking is unchanged. The same `acknowledge`
-/// while it speaks lets the lean go: once the gesture is over the elbow is
+/// #1265 review, 10:13: speaking is unchanged. A gesture while it speaks
+/// (a headshake, the answer's own cue: an `acknowledge`, a fill of its own,
+/// is held while it answers since #11876's finding) lets the lean go: once the gesture is over the elbow is
 /// back at its stand pose (the lean's 60 counts above where reading keeps
 /// it) before it leans in again. With each lamp's flags.
 #[test]
@@ -16121,7 +16133,7 @@ fn a_speaking_lamp_still_lets_its_lean_go_for_a_gesture() {
             flags,
             20,
             Mood::Speaking,
-            &crate::clips::ACKNOWLEDGE,
+            &crate::clips::HEADSHAKE,
             ms(12_000),
         );
         assert_reading_gesture_safe(name, &report, &steps, &arm);
@@ -23138,6 +23150,7 @@ fn a_shift_eased_out_for_a_new_level_never_speeds_up() {
 /// standing lamp spoken to plays a plain nod and holds every other gesture,
 /// said only `held`: a laugh, a lively nod, and a paired computer's or an
 /// app's (`replace`, from pai-control). Without it, each plays as before.
+/// Spoken to and listening: answering, the lamp holds its own fills anyway.
 #[test]
 fn kept_still_for_someone_it_only_nods_and_says_held() {
     for (quiet, clip, lively, replace) in [
@@ -23154,7 +23167,7 @@ fn kept_still_for_someone_it_only_nods_and_says_held() {
             standing(100, 5),
             gesture_limits(),
             |_| {},
-            || Some((Mood::Speaking, 60)),
+            || Some((Mood::Listening, 60)),
             move |now| {
                 let due = !asked && now >= Duration::from_secs(8);
                 asked |= due;
@@ -23207,6 +23220,82 @@ fn kept_still_for_someone_it_does_not_shift_at_rest() {
         (0, 0),
         "{still_shifts:?}"
     );
+}
+
+/// The voice's mood for playing `clip` in a test of every clip: speaking,
+/// but listening for the lamp's own fills, which it holds while it answers.
+fn playing_mood(clip: &Clip) -> Mood {
+    if crate::body::held_while_answering(clip, false, true) {
+        Mood::Listening
+    } else {
+        Mood::Speaking
+    }
+}
+
+/// The PM's finding on #11876 (20 Dec): while the lamp answers (thinking or
+/// speaking) the conversation's fills of its own are held, said
+/// `held: it answers`: an acknowledge, a curious and a lively nod. A plain
+/// nod (the small nod on its own voice), a headshake for a no and a
+/// skill's laugh still play, and every one of them plays while the lamp
+/// listens or rests.
+#[test]
+fn the_lamp_holds_its_own_fills_while_it_answers() {
+    use crate::body::{ANSWERING_HELD, held_while_answering};
+    let cases = [
+        (&crate::clips::ACKNOWLEDGE, false),
+        (&crate::clips::CURIOUS, false),
+        (&crate::clips::NOD, true),
+        (&crate::clips::NOD, false),
+        (&crate::clips::HEADSHAKE, false),
+        (&crate::clips::LAUGH, false),
+    ];
+    for mood in [
+        Mood::Speaking,
+        Mood::Thinking,
+        Mood::Listening,
+        Mood::Resting,
+    ] {
+        let answering = matches!(mood, Mood::Thinking | Mood::Speaking);
+        for (clip, lively) in cases {
+            let mut asked = false;
+            let (report, fates, _) = skill_run(
+                14,
+                standing(100, 5),
+                gesture_limits(),
+                |_| {},
+                move || Some((mood, 60)),
+                move |now| {
+                    let due = !asked && now >= Duration::from_secs(8);
+                    asked |= due;
+                    Asked {
+                        lively: due && lively,
+                        gesture: due.then_some(clip),
+                        ..Asked::default()
+                    }
+                },
+            );
+            let held = held_while_answering(clip, lively, answering);
+            assert_eq!(
+                held,
+                answering
+                    && clip.name != "headshake"
+                    && clip.name != "laugh"
+                    && (lively || clip.name != "nod"),
+                "{mood:?} {} lively {lively}",
+                clip.name
+            );
+            if held {
+                assert_eq!(report.gestures, 0, "{mood:?} {} {report:?}", clip.name);
+                assert_eq!(fates, [(clip.name, ANSWERING_HELD)], "{mood:?}");
+            } else {
+                assert_eq!(
+                    report.gestures, 1,
+                    "{mood:?} {} lively {lively} {report:?} {fates:?}",
+                    clip.name
+                );
+            }
+        }
+    }
 }
 
 /// #7689 (b), Twelve's 2 on #8408: a skill's gesture under way when the
@@ -24386,7 +24475,7 @@ fn a_gesture_never_asks_the_arm_under_its_fold() {
             LAMP_F76A_RANGES,
             30,
             Some(clip),
-            |_| Mood::Speaking,
+            move |_| playing_mood(clip),
             |_| {},
         );
         assert_eq!(report.stop, Stop::Cancelled, "{}: {report:?}", clip.name);
@@ -24439,7 +24528,7 @@ fn a_usual_pitch_stand_with_the_reachs_lower_floor_moves_its_arm_as_before() {
             Some(HOME),
             Some(up),
             None,
-            || Some((Mood::Speaking, 60)),
+            move || Some((playing_mood(clip), 60)),
             move || {
                 let due = !asked && time.get() >= Duration::from_secs(12);
                 asked |= due;
