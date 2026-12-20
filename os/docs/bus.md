@@ -438,7 +438,7 @@ topic, F2 of #10152's plan) that this one does not provide.
 | `voice/camera_permit` | `pai-voice.service` as root | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
 | `seen/opt_in` | `pai-seen.service` as `pai` | pai-eyes (`eyes_visits`, `crates/eyes/src/visits.rs`) |
 | `consent/state` | `pai-voice.service` as root | pai-eyes (`eyes_consent`), pai-ears (`ears_consent`), pai-seen (`seen_consent`) and pai-skills (`skills_consent`), each through `pai_msgs::ConsentFollow` |
-| `body/gaze_command` | pai-eyes, pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
+| `body/gaze_command` | pai-attention (the head's aim, after each look), pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `body/mood_command` | pai-voice as `root`, pai-skills or pai-bridge as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `humans/hands/wanted` | `pai-control.service` as `pai` | pai-eyes (`eyes_hands`, `crates/eyes/src/hands_look.rs`): no other process can make the eyes look for hands with nobody near; a standing "wanted" is said again every 10 s, so eyes that start later learn it within that |
 
