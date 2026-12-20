@@ -5,9 +5,8 @@
 # before anything of Brain v3 goes to main.
 #
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
-world/doing	reader	pai-mind, what a person is doing on the lamp only (Brain Mind, contract 0.5)
-skills/impulses	publisher	pai-skills' impulses (Brain Choice, then Hear 2's skills)
 learn/notes	reader	pai-policy and pai-mood
 mind/thread	publisher	pai-mind (Brain Mind, later)
 mind/thread	reader	pai-memory (the memory owner) and pai-learn
 mind/hear	caller	pai-voice (the Vision lead)
+skills/brief	caller	pai-mind, a skill's brief for its words (Brain Mind, contract 0.7)
