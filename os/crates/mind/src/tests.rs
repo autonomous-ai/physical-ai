@@ -2807,8 +2807,5 @@ async fn a_read_is_told_at_once_with_no_state() {
         "{took:?}: waited for an outcome a read never has"
     );
     // Still the act asked, as every setting is.
-    assert_eq!(
-        decision.acts,
-        [Act::new("actions", "list_reminders", None)]
-    );
+    assert_eq!(decision.acts, [Act::new("actions", "list_reminders", None)]);
 }
