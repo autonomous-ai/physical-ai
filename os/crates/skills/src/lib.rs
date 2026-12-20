@@ -37,6 +37,7 @@ pub mod clock;
 pub mod core_agent;
 pub mod daily;
 pub mod did;
+pub mod gate;
 pub mod glow;
 pub mod holds;
 pub mod impulses;

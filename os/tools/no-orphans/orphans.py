@@ -14,7 +14,9 @@ serves it and who reads or calls it. An orphan is:
 - `unpublished`: a topic read that no program publishes;
 - `uncalled`: a service served that nobody calls (a call from the same
   crate counts, as one binary may run as two units);
-- `unserved`: a service called that no program serves.
+- `unserved`: a service called that no program serves;
+- `never-kept`: a topic declared an event whose last value is looked up
+  (`latest`): the bus keeps none, so the look always finds nothing.
 
 A crate stands for its program (its Cargo package name). A crate whose every
 executable is a development one in os/deploy/package-binaries.json (the
@@ -57,6 +59,8 @@ TOPIC_CALLS = {
     "subscribe_typed": ("read", 0),
     "subscribe_from": ("read", 0),
     "subscribe_from_typed": ("read", 0),
+    "subscribe_from_naming": ("read", 0),
+    "subscribe_passing_callers": ("read", 0),
     "latest": ("read", 0),
 }
 SERVICE_CALLS = {
@@ -65,7 +69,9 @@ SERVICE_CALLS = {
     "Client::new": ("call", 1),
     "Client::new_private": ("call", 1),
     "Client::new_private_from": ("call", 1),
+    "Client::new_private_from_naming": ("call", 1),
     "Calls::new_private_from": ("call", 1),
+    "Calls::new_private_from_naming": ("call", 1),
 }
 # Calls whose first argument is the bus but whose name is not a bus name
 # (reqwest's Client::new(), say) are dropped by the name check below.
@@ -354,6 +360,7 @@ class Use:
     crate: str
     where: str  # path:line
     via: str = ""  # for a name an unresolved call takes from its function: where it is named
+    looked: bool = False  # read by `latest`: the last value kept, not a subscription
 
 
 @dataclass
@@ -590,6 +597,9 @@ def resolve(expr: str, crate: str, ctx: Context, text: str, at: int, file: str =
     if m:
         return [re.sub(r"\{[^}]*\}", "*", m.group(1))]
     expr = re.sub(r"\.(as_str|as_ref|to_owned|to_string|into)\(\)$", "", expr)
+    if expr.startswith("Self::"):
+        # The type whose `impl` the call is in, in this very file.
+        expr = f"{impl_type(text, at) or 'Self'}::{expr.removeprefix('Self::')}"
     found = consts.find(expr, crate, file)
     if found is not None:
         return found
@@ -685,7 +695,7 @@ def scan(files: dict[Path, tuple[str, str]], consts: Constants, root: Path):
             read_spans.append((args[index][1], args[index][1] + len(expr) + 8))
             for name in names:
                 if NAME.match(name.replace("*", "x")):
-                    uses.append(Use(kind, name, crate, where))
+                    uses.append(Use(kind, name, crate, where, looked=m.group(1) == "latest"))
         named = mentions(path, crate, text, consts, read_spans, root)
         uses += [u for _, u in named]
         # An unresolved call takes the names its own function names: the
@@ -704,6 +714,45 @@ def scan(files: dict[Path, tuple[str, str]], consts: Constants, root: Path):
     sort = sorts(uses)
     uses = [u for u in uses if not u.via or sort.get(u.name, SORT[u.kind]) == SORT[u.kind]]
     return uses, unresolved
+
+
+DECLARES = re.compile(r"\bfn\s+declaration\s*\([^)]*\)[^{;]*\{")
+KIND = re.compile(r"\bKind::(Event|Latest)\b")
+DECLARED = re.compile(r"\(\s*&?([\w:]+(?:\[\d+\])?)\s*,\s*&?(?:\w+::)*([A-Z]\w*)::declaration\(\)")
+
+
+def events(files: dict[Path, tuple[str, str]], consts: Constants) -> set[str]:
+    """The topics declared events, of which the bus keeps no last value: a
+    type's `TOPIC` or `TOPICS` beside its `declaration`, and each `(topic,
+    Type::declaration())` pair. One declared both ways is left out."""
+    kinds: dict[str, set[str]] = {}
+    of_type: dict[str, set[str]] = {}
+    for path, (crate, text) in files.items():
+        for m in IMPL.finditer(text):
+            body = text[m.start():matching(text, m.end() - 1)]
+            declares = DECLARES.search(body)
+            if not declares:
+                continue
+            said = set(KIND.findall(body[declares.start():matching(body, declares.end() - 1)]))
+            of_type.setdefault(m.group(1), set()).update(said)
+            for name in ("TOPIC", "TOPICS"):
+                for topic in consts.plain.get(name, {}).get((crate, m.group(1), str(path)), []):
+                    kinds.setdefault(topic, set()).update(said)
+    for path, (crate, text) in files.items():
+        for m in DECLARED.finditer(text):
+            for topic in consts.find(m.group(1), crate, str(path)) or []:
+                kinds.setdefault(topic, set()).update(of_type.get(m.group(2), set()))
+    return {topic for topic, said in kinds.items() if said == {"Event"}}
+
+
+def never_kept(uses: list[Use], events: set[str], development: frozenset[str] = frozenset()) -> list[dict]:
+    """The events whose last value is looked up, a row a topic and crate."""
+    rows: dict[tuple[str, str], list[str]] = {}
+    for u in uses:
+        if u.looked and u.name in events and u.crate not in development:
+            rows.setdefault((u.name, u.crate), []).append(u.where)
+    return [{"name": name, "kind": "topic", "orphan": "never-kept", "by": [crate], "where": sorted(where)}
+            for (name, crate), where in sorted(rows.items())]
 
 
 SORT = {"publish": "topic", "read": "topic", "serve": "service", "call": "service", "mention": ""}
@@ -880,7 +929,9 @@ def orphans(uses: list[Use], unresolved: list[Unresolved], development: frozense
 
 ENDS = ("publisher", "reader", "server", "caller")
 # The end an orphan is missing.
-MISSING = {"unread": "reader", "unpublished": "publisher", "uncalled": "caller", "unserved": "server"}
+MISSING = {"unread": "reader", "unpublished": "publisher", "uncalled": "caller", "unserved": "server",
+           # Nothing to wait for: no piece makes the bus keep an event.
+           "never-kept": "last value"}
 
 
 def missing(f: dict) -> str:
@@ -928,13 +979,15 @@ def markdown(uses: list[Use], found: list[dict], unresolved: list[Unresolved], d
               f"- **Orphans:** {len(found)}: {count('unread')} topics nobody else reads or names, "
               f"{count('uncalled')} services nobody calls or names, {count('named-only')} named elsewhere "
               f"with no read or call seen, {count('unpublished')} topics read that nobody publishes, "
-              f"{count('unserved')} services called that nobody serves.",
+              f"{count('unserved')} services called that nobody serves, {count('never-kept')} events "
+              f"whose last value is looked up.",
               f"- **Unresolved calls:** {len(unresolved)} (a name passed in a variable or a helper: listed at the end).", ""]
     lines += ["## Orphans", "",
               "`unread`: no other program reads it or names it. `uncalled`: nobody calls it or names it. "
               "`named-only`: other programs name it in their code (a table, a list, a helper's argument), "
               "but no read or call of it is seen; each needs a look. `unpublished`/`unserved`: read or "
-              "called, and nobody puts it out.", "",
+              "called, and nobody puts it out. `never-kept`: an event whose last value is looked up "
+              "(`latest`), which the bus never keeps: subscribe to it.", "",
               "| Name | Kind | Orphan | Put out or used by | Named by | Where |", "|---|---|---|---|---|---|"]
     for f in found:
         piece = excused.get(key(f))
@@ -962,7 +1015,9 @@ def markdown(uses: list[Use], found: list[dict], unresolved: list[Unresolved], d
 
 
 def key(f: dict) -> str:
-    return f"{f['orphan']} {f['name']}"
+    # A look-up is its own program's fault: another's of the same topic is new.
+    by = f" by {f['by'][0]}" if f["orphan"] == "never-kept" else ""
+    return f"{f['orphan']} {f['name']}{by}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -984,6 +1039,7 @@ def main(argv: list[str] | None = None) -> int:
     development = frozenset(development_crates(root))
     ends: dict[str, set[str]] = {}
     found = orphans(uses, unresolved, development, ends)
+    found += never_kept(uses, events(files, consts), development)
     rows = read_awaited(Path(args.awaited)) if args.awaited else {}  # `--awaited ""`: none
     excused, arrived = awaited_status(found, ends, rows)
     if args.json:

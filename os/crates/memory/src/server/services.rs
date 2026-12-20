@@ -159,11 +159,11 @@ impl Server {
                 self.ahead
                     .as_ref()
                     .ok_or_else(|| "none".to_owned())
-                    .and_then(|kept| {
+                    .and_then(|(kept, clock)| {
                         kept.lock().map_err(|_| "none".to_owned())?.answer(
                             &ahead,
                             person.as_deref(),
-                            pai_ipc::monotonic_us(),
+                            clock.now_us(),
                         )
                     })
             } else {

@@ -357,3 +357,91 @@ fn a_called_line_takes_the_face_seen_as_it_is_read_once_per_line() {
     attention.line_called("w-line-1", later);
     assert_ne!(focus(&mut attention, later).1, Some(Why::Called));
 }
+
+/// The aim's face, as `pai-body` takes it.
+fn aimed(attention: &mut Attention, at: u64) -> Option<Sight> {
+    attention.aim(at).face
+}
+
+#[test]
+fn the_head_is_aimed_at_the_focused_face_from_the_middle_of_the_picture() {
+    let mut attention = Attention::new();
+    // A face 0.2 high, its box from x 0.6 to 0.8 and y 0.3 to 0.5: its
+    // middle (0.7, 0.4) is 0.4 right of the middle and 0.2 above it.
+    look(&mut attention, T0, vec![face("f1", 0.7, 0.2)]);
+    let sight = aimed(&mut attention, T0).unwrap();
+    assert!(
+        (sight.x - 0.4).abs() < 1e-5 && (sight.y + 0.2).abs() < 1e-5,
+        "{sight:?}"
+    );
+    assert!(
+        (sight.size - 0.2).abs() < 1e-5 && sight.turned == 0.0,
+        "{sight:?}"
+    );
+    // Of two near faces, the one speaking is the focus, and the aim: not the
+    // larger, which the eyes' own aim took.
+    look(
+        &mut attention,
+        T0 + 250 * MS,
+        vec![face("f1", 0.7, 0.3), speaking(face("f2", 0.2, 0.2))],
+    );
+    let sight = aimed(&mut attention, T0 + 250 * MS).unwrap();
+    assert!((sight.x + 0.6).abs() < 1e-5, "{sight:?}");
+}
+
+#[test]
+fn the_aim_is_in_the_shape_the_body_takes() {
+    let gaze = Gaze {
+        face: Some(Sight {
+            x: 0.25,
+            y: -0.5,
+            size: 0.2,
+            turned: 0.0,
+        }),
+    };
+    // `pai_body::gaze::Seen`, as docs/body.md gives it for `body/gaze_command`.
+    assert_eq!(
+        serde_json::to_string(&gaze).unwrap(),
+        r#"{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&Gaze { face: None }).unwrap(),
+        r#"{"face":null}"#
+    );
+    assert_eq!(Gaze::TOPIC, "body/gaze_command");
+    assert_eq!(Gaze::TYPE, "pai_msgs/BodyGazeCommand");
+}
+
+#[test]
+fn a_face_across_the_room_is_the_focus_but_the_head_is_not_turned_to_it() {
+    let mut attention = Attention::new();
+    // 0.14 of the picture's height: a colleague across the office.
+    look(&mut attention, T0, vec![face("far", 0.5, 0.14)]);
+    assert_eq!(focus(&mut attention, T0), on("far", Why::Arrived));
+    assert_eq!(aimed(&mut attention, T0), None);
+    // Near enough, and the head goes to them.
+    look(&mut attention, T0 + 250 * MS, vec![face("far", 0.5, 0.16)]);
+    assert!(aimed(&mut attention, T0 + 250 * MS).is_some());
+}
+
+#[test]
+fn a_focused_face_missing_from_the_look_gives_no_aim_until_the_focus_moves() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![speaking(face("f1", 0.3, 0.2))]);
+    assert!(aimed(&mut attention, T0).is_some());
+    // f1 drops out of a look while another face is near: the focus holds f1
+    // for a second, and no aim is made from where f1 was.
+    look(&mut attention, T0 + 250 * MS, vec![face("f2", 0.7, 0.2)]);
+    assert_eq!(
+        focus(&mut attention, T0 + 250 * MS),
+        on("f1", Why::Speaking)
+    );
+    assert_eq!(aimed(&mut attention, T0 + 250 * MS), None);
+    // Gone a second: the focus, and the aim, go to f2.
+    look(&mut attention, T0 + 1_250 * MS, vec![face("f2", 0.7, 0.2)]);
+    let sight = aimed(&mut attention, T0 + 1_250 * MS).unwrap();
+    assert!((sight.x - 0.4).abs() < 1e-5, "{sight:?}");
+    // A look with nobody: no face, so the body holds and lets go.
+    look(&mut attention, T0 + 1_500 * MS, vec![]);
+    assert_eq!(aimed(&mut attention, T0 + 1_500 * MS), None);
+}

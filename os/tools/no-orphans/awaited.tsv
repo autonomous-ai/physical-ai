@@ -6,7 +6,4 @@
 #
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
 learn/notes	reader	pai-choice and pai-mood
-mind/thread	publisher	pai-mind (Brain Mind, later)
-mind/thread	reader	pai-memory (the memory owner) and pai-learn
 mind/hear	caller	pai-voice (the Vision lead)
-skills/brief	caller	pai-mind, a skill's brief for its words (Brain Mind, contract 0.7)
