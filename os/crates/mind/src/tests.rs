@@ -468,9 +468,12 @@ async fn the_chat_door_streams_the_answer_as_the_voice_asks_for_it() {
     ]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        mind,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "Are you up?"}]})
         .to_string();
     let (status, body) = post(address, "127.0.0.1", "application/json", &ask).await;
@@ -529,9 +532,12 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
     ])]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, door, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        door,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     let route = Route {
         url: format!("http://{address}/v1/chat/completions"),
         model: MODEL_NAME.into(),
@@ -1132,14 +1138,39 @@ async fn the_chat_door_refuses_a_caller_that_is_not_the_voice() {
     let (mind, model, _) = lamp(vec![Turn::says(&["Never said."])]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
-        caller::Caller::Service("pai-tasks.service".into())
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        mind,
+        |_, _| caller::Caller::Service("pai-tasks.service".into()),
+        false,
+    ));
     let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "hi"}]})
         .to_string();
     let (status, _) = post(address, "127.0.0.1", "application/json", &ask).await;
     assert_eq!(status, "HTTP/1.1 403 Forbidden");
     assert!(model.asked().is_empty());
+}
+
+/// On a lamp a caller in no service (a login session) is refused like any part but the voice;
+/// only a door opened to it by hand (`--login-callers`, or a host no systemd runs) takes it.
+#[tokio::test]
+async fn the_chat_door_takes_a_caller_in_no_service_only_when_opened_to_it() {
+    let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "hi"}]})
+        .to_string();
+    for (login, want) in [(false, "HTTP/1.1 403 Forbidden"), (true, "HTTP/1.1 200 OK")] {
+        let (mind, model, _) = lamp(vec![Turn::says(&["Hello."])]);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(http::serve_identifying(
+            listener,
+            mind,
+            |_, _| caller::Caller::NoService,
+            login,
+        ));
+        let (status, _) = post(address, "127.0.0.1", "application/json", &ask).await;
+        assert_eq!(status, want);
+        assert_eq!(model.asked().is_empty(), !login);
+    }
 }
 
 #[test]
@@ -1352,9 +1383,12 @@ async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        mind,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     let ask = json!({"model": MODEL_NAME, "stream": true,
                      "messages": [{"role": "user", "content": "nod for me"}]})
     .to_string();
@@ -1412,9 +1446,12 @@ async fn an_act_with_nothing_said_ends_whole_on_the_chat_door() {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        mind,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "dance"}]})
         .to_string();
     let (status, body) = post(address, "127.0.0.1", "application/json", &ask).await;
@@ -1477,9 +1514,12 @@ async fn a_warm_opens_the_connection_ahead_of_a_line() {
     let (door, _, _) = lamp(vec![]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, door, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        door,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     let route = Route {
         url: format!("http://{address}/v1/chat/completions"),
         model: MODEL_NAME.into(),
@@ -1525,8 +1565,8 @@ async fn a_hold_that_begins_between_two_acts_holds_the_second() {
     assert_eq!(told[1], json!({"ok": false, "why": "held"}));
 }
 
-/// A desk with impulses standing.
-struct Desk(Vec<pai_msgs::Impulse>);
+/// A desk with impulses standing, and what the person is doing.
+struct Desk(Vec<pai_msgs::Impulse>, Option<(String, f32)>);
 
 impl Senses for Desk {
     fn world(&self) -> Option<Value> {
@@ -1537,6 +1577,9 @@ impl Senses for Desk {
     }
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         self.0.clone()
+    }
+    fn doing(&self) -> Option<(String, f32)> {
+        self.1.clone()
     }
 }
 
@@ -1569,11 +1612,14 @@ fn welcome_desk(
     let model = Scripted::new(turns);
     let kept = Arc::new(Kept::default());
     let stage = Arc::new(stage);
-    let desk = Desk(vec![
-        impulse("welcome-1", "welcome-back", Moment, true),
-        impulse("reminder-1", "reminders", Owed, true),
-        impulse("glance-1", "glance", Moment, false),
-    ]);
+    let desk = Desk(
+        vec![
+            impulse("welcome-1", "welcome-back", Moment, true),
+            impulse("reminder-1", "reminders", Owed, true),
+            impulse("glance-1", "glance", Moment, false),
+        ],
+        None,
+    );
     let mind = Mind::new(model.clone(), Arc::new(desk), kept.clone(), stage.clone());
     (mind, model, kept, stage)
 }
@@ -1906,6 +1952,58 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
     );
 }
 
+/// What a person is doing holds the lamp's own words on the lamp, and never reaches the model
+/// (contract 0.5): on a call, a moment takes nothing; working, it goes on, with nothing of it in the
+/// prompt.
+#[tokio::test]
+async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model() {
+    use pai_msgs::ImpulseKind::Moment;
+    let desk = |doing: Option<(&str, f32)>| {
+        Desk(
+            vec![impulse("welcome-1", "welcome-back", Moment, true)],
+            doing.map(|(kind, sure)| (kind.to_owned(), sure)),
+        )
+    };
+    for (doing, taken) in [
+        (Some(("on_a_call", 0.8)), false),
+        (Some(("on_a_call", 0.3)), true),
+        (Some(("working", 0.9)), true),
+        (None, true),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Welcome back. "])]);
+        let kept = Arc::new(Kept::default());
+        let stage = Arc::new(Stage::default());
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(desk(doing)),
+            kept.clone(),
+            stage.clone(),
+        );
+        let (tx, rx) = std::sync::mpsc::channel();
+        mind.moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
+            tx.send(taken).unwrap()
+        })
+        .await;
+        let got = rx.recv().unwrap();
+        assert_eq!(got.said, taken, "{doing:?}");
+        if taken {
+            let asked = &model.asked()[0];
+            for word in ["on_a_call", "working", "doing"] {
+                assert!(
+                    !asked.system.contains(word) && !asked.words.contains(word),
+                    "{word} in the prompt"
+                );
+            }
+        } else {
+            assert!(model.asked().is_empty());
+            assert_eq!(
+                kept.all()[0].quiet.as_deref(),
+                Some(moment::quiet::ON_A_CALL)
+            );
+        }
+    }
+}
+
 /// A line with no words (a sound, a touch, an empty message) is answered by staying quiet: a whole
 /// answer with no words, never a 400 the voice or the eval would read as not played (#11892).
 #[tokio::test]
@@ -1913,9 +2011,12 @@ async fn a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door() {
     let (mind, model, kept) = lamp(vec![]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        mind,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     for content in ["", "   "] {
         let ask = json!({"model": MODEL_NAME, "stream": true,
             "messages": [{"role": "user", "content": content}]})
