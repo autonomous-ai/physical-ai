@@ -2016,31 +2016,41 @@ async fn no_task_function_without_tasks() {
     assert!(!tools.contains(&START_TASK.to_owned()) && !tools.contains(&CONFIRM_TASK.to_owned()));
 }
 
-/// R12: no start on another placed person's yes, which is neither told of the offer nor offered
-/// the confirm, nor after the offer lapsed, which is cancelled in pai-tasks.
+/// As the voice's `may_confirm` and the contract's consent: a yes counts with no check of who
+/// said it, so another placed person's yes starts the work, and the model is offered the confirm
+/// and told of the offer on their line.
 #[tokio::test]
-async fn a_yes_from_another_person_or_too_late_starts_nothing() {
+async fn a_yes_from_another_person_starts_the_work() {
     let handed = Handed::answering(Ok(()));
     let script = turns(vec![
         offering("Build me a weather app").into(),
-        confirming().into(),
         confirming().into(),
     ]);
     let (mind, model, _) = tasked(script, &handed);
     hear(&mind, said_by("l-30", "Build me a weather app", Some(1))).await;
     let (other, _) = hear(&mind, said_by("l-31", "yes", Some(2))).await;
-    assert_eq!(
-        other.acts,
-        [task("run", "not_theirs")],
-        "another person's yes"
-    );
+    assert_eq!(other.acts, [task("run", "accepted")]);
+    assert_eq!(handed.runs()[0].cause.as_deref(), Some("l-31"));
     let asked = model.asked();
-    assert!(!asked[2].tools.contains(&CONFIRM_TASK.to_owned()));
-    assert!(!asked[2].system.contains(&tasks::pending_note("office")));
+    assert!(asked[2].tools.contains(&CONFIRM_TASK.to_owned()));
+    assert!(asked[2].system.ends_with(&tasks::pending_note("office")));
+}
+
+/// No start after the offer lapsed: it is let go before the model is asked, and cancelled in
+/// pai-tasks.
+#[tokio::test]
+async fn a_yes_too_late_starts_nothing() {
+    let handed = Handed::answering(Ok(()));
+    let script = turns(vec![
+        offering("Build me a weather app").into(),
+        confirming().into(),
+    ]);
+    let (mind, _, _) = tasked(script, &handed);
+    hear(&mind, said_by("l-32", "Build me a weather app", Some(1))).await;
     if let Some(offer) = mind.offer.lock().unwrap().as_mut() {
         offer.at -= tasks::CONFIRM_WITHIN + Duration::from_secs(1);
     }
-    let (late, _) = hear(&mind, said_by("l-32", "yes", Some(1))).await;
+    let (late, _) = hear(&mind, said_by("l-33", "yes", Some(1))).await;
     assert_eq!(
         late.acts,
         [task("run", "no_offer")],
@@ -2051,7 +2061,7 @@ async fn a_yes_from_another_person_or_too_late_starts_nothing() {
 }
 
 /// As the voice's `may_confirm`: an offer or a yes the eyes placed on nobody still starts the
-/// work; only two placed, different people refuse it.
+/// work.
 #[tokio::test]
 async fn an_unplaced_offer_and_yes_start_the_work() {
     let handed = Handed::answering(Ok(()));
@@ -2273,8 +2283,21 @@ fn a_confirm_needs_the_status_session() {
         id: 7,
         digest: "d".into(),
     };
+    let ask = TaskAsk {
+        id: "d-1-a1".into(),
+        cause: Some("l-1".into()),
+        claim: pai_msgs::Claim {
+            source: "pai-mind".into(),
+            priority: pai_msgs::Priority::Person,
+            clock_id: "b".into(),
+            until_us: 1,
+        },
+    };
     let status = json!({"store_id": "s", "revision": 2, "summary": {"session_id": "sess"}});
-    let body = tasks::confirm(&status, &prepared).unwrap();
+    let body = tasks::confirm(&status, &ask, &prepared).unwrap();
+    // The ask's cause and claim ride with it (contract 0.6).
+    assert_eq!(body["cause"], "l-1");
+    assert_eq!(body["claim"]["priority"], "person");
     assert_eq!(
         (body["op"].as_str(), body["session_id"].as_str()),
         (Some("confirm"), Some("sess"))
@@ -2288,13 +2311,13 @@ fn a_confirm_needs_the_status_session() {
         json!({"store_id": "s", "revision": 2, "summary": {}}),
     ] {
         assert_eq!(
-            tasks::confirm(&status, &prepared).unwrap_err(),
+            tasks::confirm(&status, &ask, &prepared).unwrap_err(),
             "no_session"
         );
     }
     let no_store = json!({"summary": {"session_id": "sess"}});
     assert_eq!(
-        tasks::confirm(&no_store, &prepared).unwrap_err(),
+        tasks::confirm(&no_store, &ask, &prepared).unwrap_err(),
         "no_store"
     );
 }
@@ -2436,6 +2459,11 @@ async fn pai_tasks_unsure_is_asked_again_and_a_lapsed_offer_cancelled() {
         3,
         "the first asked again, then the second offer"
     );
+    // The prepare's call id is its ask id, a retry's that with `-a1`; the body carries the
+    // ask's cause and claim.
+    assert_eq!(seen.prepares[0].0, format!("{}-a1", offer.id));
+    assert_eq!(seen.prepares[0].1["cause"], "l-80");
+    assert_eq!(seen.prepares[0].1["claim"]["source"], "pai-mind");
     assert_eq!(
         seen.prepares[1].0,
         format!("{}-a1", seen.prepares[0].0),

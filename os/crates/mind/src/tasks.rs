@@ -126,25 +126,17 @@ pub mod confirm_refused {
     pub const NO_OFFER: &str = "no_offer";
     /// The confirm came in the offer's own answer, before any yes.
     pub const SAME_LINE: &str = "same_line";
-    /// The yes is a placed person's other than the placed person who asked.
-    pub const NOT_THEIRS: &str = "not_theirs";
     /// Past [`super::CONFIRM_WITHIN`].
     pub const LAPSED: &str = "lapsed";
 }
 
-/// Why a yes on `line` from `who` could not start `offer`, `margin` before its time is up; None
-/// when it could. Who: as the voice's `may_confirm`, which compares no person, with R12's one
-/// rule more, that two placed people who differ never share a yes.
-pub(crate) fn unconfirmable(
-    offer: &Offer,
-    line: &str,
-    who: Option<PersonSlot>,
-    margin: Duration,
-) -> Option<&'static str> {
+/// Why a yes on `line` could not start `offer`, `margin` before its time is up; None when it
+/// could. As the voice's `may_confirm`, and contract 0.6's consent: a later line within the time
+/// allowed, with no check of who said it. The offer's `who` is kept for the record (the journal
+/// line of each start): refusing two placed people waits for a test with real people.
+pub(crate) fn unconfirmable(offer: &Offer, line: &str, margin: Duration) -> Option<&'static str> {
     if offer.line == line {
         Some(confirm_refused::SAME_LINE)
-    } else if matches!((offer.who, who), (Some(asked), Some(yes)) if asked != yes) {
-        Some(confirm_refused::NOT_THEIRS)
     } else if offer.at.elapsed() + margin > CONFIRM_WITHIN {
         Some(confirm_refused::LAPSED)
     } else {
@@ -387,15 +379,17 @@ fn guard(status: &Value, step: &str) -> Result<Value, String> {
     }
 }
 
-/// The `tasks/run` goal's confirm, from a fresh status: refused before it is sent when the
-/// status has no store or no session, as the voice refuses.
-pub fn confirm(status: &Value, prepared: &Prepared) -> Result<Value, String> {
+/// The `tasks/run` goal's confirm, from a fresh status, with the ask's cause and claim
+/// (contract 0.6): refused before it is sent when the status has no store or no session, as the
+/// voice refuses.
+pub fn confirm(status: &Value, ask: &TaskAsk, prepared: &Prepared) -> Result<Value, String> {
     let session = status["summary"]["session_id"]
         .as_str()
         .ok_or_else(|| "no_session".to_owned())?;
     Ok(
         json!({"op": "confirm", "guard": guard(status, "r")?, "id": prepared.id,
-        "prepared_digest": prepared.digest, "session_id": session}),
+        "prepared_digest": prepared.digest, "session_id": session, "cause": ask.cause,
+        "claim": ask.claim}),
     )
 }
 
@@ -405,8 +399,9 @@ impl Tasks for BusTasks {
         let until = Instant::now() + TASK_LIMIT;
         let status = self.status(until, &format!("{id}-s"))?;
         let prepare = json!({"guard": guard(&status, "p")?, "text": task,
-            "target": self.target});
-        let prepared = self.ask(until, &format!("{id}-p"), "prepare", &prepare)?;
+            "target": self.target, "cause": ask.cause, "claim": ask.claim});
+        // The ask's bus call id is its ask id (contract 0.6).
+        let prepared = self.ask(until, id, "prepare", &prepare)?;
         match (
             prepared["id"].as_u64(),
             prepared["prepared_digest"].as_str(),
@@ -426,7 +421,7 @@ impl Tasks for BusTasks {
         let status = self
             .status(until, &format!("{id}-c"))
             .map_err(|_| "no_status".to_owned())?;
-        let confirm = confirm(&status, prepared)?;
+        let confirm = confirm(&status, ask, prepared)?;
         let mut run =
             action::Client::new_private(&self.bus, "tasks/run", "pai_msgs/TasksRun", SOURCE)
                 .map_err(|_| "unavailable".to_owned())?;

@@ -188,7 +188,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 162 | B · speech start and first punctuation | on | Choppy speech starts. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged. |
 | 163 | A · REPORTS stop exception | on | A request to stop sending reports had no effect. | Code | **R12**. In `pai-voice`, `pai-cloud`. Unchanged: "stop the reports" works even when the call was missed. |
 | 164 | B · interrupted service send | on | A send repeated after a cut. | Code | **R12**. In the service send. Unchanged. |
-| 165 | A · task confirmation in code | on | A clear "yes" lost to a slow chat. | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): `confirm_agent_task` only on a later line within 120 s, never a placed other person's yes. |
+| 165 | A · task confirmation in code | on | A clear "yes" lost to a slow chat. | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): `confirm_agent_task` only on a later line within 120 s, with no check of who said it, as the voice. |
 | 166 | B · speech tags | on | Stage directions in brackets read aloud. | Drop | The mind's say ask carries words, and expression goes on its own. Nothing to strip. |
 | 167 | A · name detector | on | Room words taken as the name. | Code | Not one of the twelve: a detector's own job. In `pai-name`. Unchanged. |
 | 168 | A · HEAD_TOUCH | on | A brush counted as a tap. | Code | Not one of the twelve: a detector's own job. In `pai-controls`. Unchanged. |

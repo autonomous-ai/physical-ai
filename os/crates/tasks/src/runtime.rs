@@ -9770,6 +9770,8 @@ mod tests {
                     session: None,
                     no_news: false,
                     engine: None,
+                    cause: None,
+                    claim: None,
                 },
                 &clock(0),
                 false,
@@ -9781,6 +9783,8 @@ mod tests {
             id,
             prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
             session_id: engine.session_id().into(),
+            cause: None,
+            claim: None,
         };
         engine.handle(&confirm, &clock(0), true).unwrap();
         let job = engine.begin_launch(&clock(0)).unwrap().unwrap();
@@ -9873,6 +9877,8 @@ mod tests {
                         session: None,
                         no_news,
                         engine: None,
+                        cause: None,
+                        claim: None,
                     },
                     &clock(at),
                     false,
@@ -9884,6 +9890,8 @@ mod tests {
                 id,
                 prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
                 session_id: engine.session_id().into(),
+                cause: None,
+                claim: None,
             };
             engine.handle(&confirm, &clock(at), true).unwrap();
             id
@@ -10467,6 +10475,8 @@ mod tests {
                         session: None,
                         no_news: false,
                         engine: None,
+                        cause: None,
+                        claim: None,
                     },
                     &boot(0),
                     false,
@@ -10478,6 +10488,8 @@ mod tests {
                 id,
                 prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
                 session_id: engine.session_id().into(),
+                cause: None,
+                claim: None,
             };
             engine.handle(&confirm, &boot(0), true).unwrap();
             ids.push(id);

@@ -26,7 +26,7 @@ None of the twelve moves into `pai-mind`, and the mind must never be the way rou
 - **R1, R4, R5:** a stop ends the acts too. Once the voice stops reading the answer, or a newer line comes, nothing more is asked.
 - **R5's motion, R9:** an act whose scope `gate/hold` holds (`move`, `light`, `all`) is not asked. The gate's `own` never holds a person's line.
 - **R11, R12:** the model is given only the lamp's own settings (volume, light, timers), through `pai-actions`, which keeps the night's limits. No other act in a person's name from `pai-actions` is offered to it.
-- **R12, a task for an agent:** the one act in a person's name the mind offers (`crates/mind/src/tasks.rs`, #11875). `start_agent_task` only prepares the work; `confirm_agent_task` starts it only on a later line, within 120 s, never on a placed person's yes other than the placed person who asked, and is offered to the model only while such a yes could count. A plain no drops it. `pai-tasks`' own guard on the confirm stays as it is.
+- **R12, a task for an agent:** the one act in a person's name the mind offers (`crates/mind/src/tasks.rs`, #11875). `start_agent_task` only prepares the work; `confirm_agent_task` starts it only on a later line, within 120 s, with no check of who said it (as today's voice; the contract's consent), and is offered to the model only while such a yes could count. A plain no drops it. `pai-tasks`' own guard on the confirm stays as it is.
 
 ## Close, but not in the twelve
 

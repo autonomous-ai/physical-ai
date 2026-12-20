@@ -50,8 +50,11 @@ when the service path already names it.
    task begun through a socket.
 
 Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
-#11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, no
-cause. A refused goal is `dropped` with its code. A taken one is `did`,
+#11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
+`cause` the confirm's, when it carries one. `prepare` and `confirm` take an
+optional `cause` and `claim` (contract 0.6); neither changes the work.
+pai-mind may ask `tasks/status`, `tasks/prepare` and `tasks/run` beside
+Voice, on Voice's route; not `tasks/cancel`. A refused goal is `dropped` with its code. A taken one is `did`,
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.

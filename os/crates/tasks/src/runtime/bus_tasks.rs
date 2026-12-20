@@ -19,6 +19,12 @@ use std::collections::VecDeque;
 const CONTROL: &str = "pai-control.service";
 const CONTROL_READS: &[&str] = &["status", "targets"];
 const VOICE: &str = "pai-voice.service";
+/// Brain v3's mind (`docs/brain-v3-contract.md`, "The agents' asks"): a caller of
+/// `tasks/status`, `tasks/prepare` and `tasks/run`, beside the voice, on the
+/// voice's route. Its cancel of an offer it lets go is not among them: such
+/// prepared work lapses here (`CONFIRM_MS`).
+const MIND: &str = "pai-mind.service";
+const MIND_OPS: &[&str] = &["status", "prepare", "confirm"];
 const SKILLS: &str = skill_task::CALLER_UNIT;
 const READS: &[&str] = &[
     "status",
@@ -108,6 +114,15 @@ struct Confirmation {
     goal: action::Goal,
     id: u64,
     wait: Waiting,
+    ask: RunAsk,
+}
+/// One `tasks/run` goal as an ask (`docs/brain-v3-contract.md`): its id (the
+/// goal's call id), its cause (the confirm's, when it carries one) and when it
+/// came.
+#[derive(Clone)]
+struct RunAsk {
+    id: String,
+    cause: Option<String>,
     began_us: u64,
 }
 enum Active {
@@ -133,17 +148,17 @@ pub(super) struct Bridge {
     answers: VecDeque<(String, Value)>,
     /// `robot/outcome`, when it could be declared.
     outcomes: Option<Publisher>,
-    /// Each accepted goal's ask (its call id) and when it was asked, by key.
-    asks: BTreeMap<String, (String, u64)>,
+    /// Each accepted goal's ask, by key.
+    asks: BTreeMap<String, RunAsk>,
 }
 
-/// One `tasks/run` ask's end on `robot/outcome`. The goal's body refuses
-/// fields it does not know, so no cause comes with it. A reason that is no
+/// One `tasks/run` ask's end on `robot/outcome`, with the confirm's cause when
+/// it carried one (one that is no id is left out). A reason that is no
 /// short code is left out; a failure with none says `failed`. A call id the
 /// contract takes as no ask id (too long, or other than letters, digits and
 /// `-_.:@`) gets no outcome: the message's own check refuses it, and the goal
 /// is served as before.
-fn tell(out: &mut Option<Publisher>, ask: &str, went: Went, why: Option<&str>, began_us: u64) {
+fn tell(out: &mut Option<Publisher>, ask: &RunAsk, went: Went, why: Option<&str>) {
     let Some(out) = out else { return };
     let at_us = pai_bus::monotonic_us();
     let why = why
@@ -151,15 +166,15 @@ fn tell(out: &mut Option<Publisher>, ask: &str, went: Went, why: Option<&str>, b
         .filter(|why| pai_msgs::is_code(why))
         .or_else(|| (went == Went::Failed).then(|| "failed".to_owned()));
     let outcome = RobotOutcome {
-        ask: ask.to_owned(),
-        cause: None,
+        ask: ask.id.clone(),
+        cause: ask.cause.clone().filter(|cause| pai_msgs::is_id(cause)),
         who: Actor::Tasks,
         what: "run".to_owned(),
         outcome: went,
         why,
         by: None,
         at_us,
-        took_ms: at_us.saturating_sub(began_us) / 1_000,
+        took_ms: at_us.saturating_sub(ask.began_us) / 1_000,
     };
     if outcome.check().is_ok() {
         let _ = out.publish_json(at_us, &outcome);
@@ -178,7 +193,7 @@ fn parse(op: &str, body: &Value) -> Result<Request, &'static str> {
 
 fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
     match unit {
-        Some(VOICE) if !request.app() => Ok(if request.trusted() {
+        Some(VOICE) | Some(MIND) if !request.app() => Ok(if request.trusted() {
             Route::Voice
         } else {
             Route::Public
@@ -206,6 +221,9 @@ fn writers(op: &str) -> Vec<Writer> {
     }
     if CONTROL_READS.contains(&op) {
         writers.push(Writer::new(CONTROL, "pai"));
+    }
+    if MIND_OPS.contains(&op) {
+        writers.push(Writer::new(MIND, "root"));
     }
     writers
 }
@@ -325,7 +343,11 @@ impl Bridge {
     }
 
     fn goal(&mut self, owner: &SyncSender<Work>, goal: action::Goal) -> io::Result<()> {
-        let (ask, began_us) = (goal.call_id.clone(), pai_bus::monotonic_us());
+        let mut ask = RunAsk {
+            id: goal.call_id.clone(),
+            cause: None,
+            began_us: pai_bus::monotonic_us(),
+        };
         if goal.caller.unit.as_deref() == Some(SKILLS) {
             let job = self
                 .port
@@ -343,11 +365,11 @@ impl Bridge {
                             } else {
                                 "unavailable"
                             };
-                            tell(&mut self.outcomes, &ask, Went::Dropped, Some(why), began_us);
+                            tell(&mut self.outcomes, &ask, Went::Dropped, Some(why));
                             return Ok(());
                         }
                     };
-                    self.asks.insert(key.clone(), (ask, began_us));
+                    self.asks.insert(key.clone(), ask);
                     job.begin();
                     self.active.insert(
                         key,
@@ -360,7 +382,7 @@ impl Bridge {
                     Ok(())
                 }
                 Err(e) => {
-                    tell(&mut self.outcomes, &ask, Went::Dropped, Some(e), began_us);
+                    tell(&mut self.outcomes, &ask, Went::Dropped, Some(e));
                     self.run.refuse(goal, e)
                 }
             };
@@ -371,8 +393,9 @@ impl Bridge {
             }
             let request = parse("confirm", &goal.body)?;
             let route = route(&request, goal.caller.unit.as_deref())?;
-            let Request::Confirm { id, .. } = request else {
-                return Err("bad_request");
+            let (id, cause) = match &request {
+                Request::Confirm { id, cause, .. } => (*id, cause.clone()),
+                _ => return Err("bad_request"),
             };
             if self.confirmations.len() >= REQUEST_QUEUE
                 || self.confirmations.iter().any(|c| c.id == id)
@@ -383,23 +406,24 @@ impl Bridge {
             {
                 return Err("busy");
             }
-            Ok((id, Waiting::submit(owner, request, route, goal.deadline)?))
+            Ok((
+                id,
+                cause,
+                Waiting::submit(owner, request, route, goal.deadline)?,
+            ))
         })();
         match result {
-            Ok((id, wait)) => self.confirmations.push(Confirmation {
-                goal,
-                id,
-                wait,
-                began_us,
-            }),
+            Ok((id, cause, wait)) => {
+                ask.cause = cause;
+                self.confirmations.push(Confirmation {
+                    goal,
+                    id,
+                    wait,
+                    ask,
+                });
+            }
             Err(reason) => {
-                tell(
-                    &mut self.outcomes,
-                    &ask,
-                    Went::Dropped,
-                    Some(reason),
-                    began_us,
-                );
+                tell(&mut self.outcomes, &ask, Went::Dropped, Some(reason));
                 self.run.refuse(goal, reason)?
             }
         }
@@ -450,16 +474,13 @@ impl Bridge {
         }
         for i in (0..self.confirmations.len()).rev() {
             if let Some(answer) = self.confirmations[i].wait.take() {
-                let Confirmation {
-                    goal, id, began_us, ..
-                } = self.confirmations.swap_remove(i);
-                let ask = goal.call_id.clone();
+                let Confirmation { goal, id, ask, .. } = self.confirmations.swap_remove(i);
                 // The owner committed a confirm it answered `ok`: if the goal can't be
                 // taken then, the work may run anyway, so it is `failed`, `uncertain`.
                 let refused = match answer {
                     Ok(v) if v["ok"] == true => match self.run.accept(goal) {
                         Ok(key) => {
-                            self.asks.insert(key.clone(), (ask.clone(), began_us));
+                            self.asks.insert(key.clone(), ask.clone());
                             self.active.insert(
                                 key,
                                 Active::Task {
@@ -472,7 +493,7 @@ impl Bridge {
                         }
                         Err(_) => {
                             let why = Some("uncertain");
-                            tell(&mut self.outcomes, &ask, Went::Failed, why, began_us);
+                            tell(&mut self.outcomes, &ask, Went::Failed, why);
                             None
                         }
                     },
@@ -482,7 +503,7 @@ impl Bridge {
                         // a commit, so neither proves the work did not start.
                         if matches!(code.as_str(), "uncertain" | "storage") {
                             let why = Some("uncertain");
-                            tell(&mut self.outcomes, &ask, Went::Failed, why, began_us);
+                            tell(&mut self.outcomes, &ask, Went::Failed, why);
                             None
                         } else {
                             Some(code)
@@ -494,13 +515,7 @@ impl Bridge {
                     }
                 };
                 if let Some(why) = refused {
-                    tell(
-                        &mut self.outcomes,
-                        &ask,
-                        Went::Dropped,
-                        Some(&why),
-                        began_us,
-                    );
+                    tell(&mut self.outcomes, &ask, Went::Dropped, Some(&why));
                 }
             }
         }
@@ -514,7 +529,7 @@ impl Bridge {
                 return true;
             };
             let _ = self.run.finish(key, outcome, &body);
-            if let Some((ask, began_us)) = self.asks.remove(key) {
+            if let Some(ask) = self.asks.remove(key) {
                 let went = match outcome {
                     Outcome::Succeeded => Went::Did,
                     Outcome::Cancelled => Went::Cut,
@@ -523,7 +538,7 @@ impl Bridge {
                 let why = (went != Went::Did)
                     .then(|| body["state"].as_str())
                     .flatten();
-                tell(&mut self.outcomes, &ask, went, why, began_us);
+                tell(&mut self.outcomes, &ask, went, why);
             }
             false
         });
@@ -612,6 +627,39 @@ impl Active {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    /// Brain v3's mind asks `tasks/status`, `tasks/prepare` and `tasks/run`
+    /// beside the voice, on the voice's route, and nothing else.
+    fn the_mind_may_prepare_and_confirm_only() {
+        let mind = Writer::new(MIND, "root");
+        for op in ["status", "prepare", "confirm"] {
+            assert!(writers(op).contains(&mind), "{op}");
+        }
+        for op in [
+            "cancel",
+            "stop",
+            "forget_sessions",
+            "session",
+            "list",
+            "answer",
+        ] {
+            assert!(!writers(op).contains(&mind), "{op}");
+        }
+        let confirm = parse(
+            "confirm",
+            &json!({"id":1,"guard":{"store_id":"s","revision":0,"request_id":"r"},
+                "prepared_digest":"d","session_id":"x","cause":"l-1",
+                "claim":{"source":"pai-mind","priority":"person","clock_id":"b","until_us":1}}),
+        )
+        .unwrap();
+        assert_eq!(route(&confirm, Some(MIND)), Ok(Route::Voice));
+        let Request::Confirm { cause, claim, .. } = &confirm else {
+            panic!("a confirm")
+        };
+        assert_eq!(cause.as_deref(), Some("l-1"));
+        assert_eq!(claim.as_ref().unwrap().source, "pai-mind");
+    }
 
     #[test]
     fn operation_and_authority_are_separate() {

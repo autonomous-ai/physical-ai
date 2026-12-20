@@ -557,7 +557,7 @@ impl Mind {
             offer
                 .as_ref()
                 .is_some_and(|held| {
-                    tasks::unconfirmable(held, &line.line, line.who, Duration::ZERO).is_none()
+                    tasks::unconfirmable(held, &line.line, Duration::ZERO).is_none()
                 })
                 .then(|| offer.take())
                 .flatten()
@@ -583,7 +583,7 @@ impl Mind {
         match offer.as_ref() {
             None => false,
             Some(held) if held.at.elapsed() <= tasks::CONFIRM_WITHIN => {
-                tasks::unconfirmable(held, &line.line, line.who, tasks::ANSWER_MARGIN).is_none()
+                tasks::unconfirmable(held, &line.line, tasks::ANSWER_MARGIN).is_none()
             }
             Some(_) => {
                 if let Some(lapsed) = offer.take() {
@@ -624,9 +624,8 @@ impl Mind {
     /// pai-tasks; any offer before it is let go first, whatever the prepare's answer, and the new
     /// one waits for a yes once this answer ends whole. [`tasks::CONFIRM_TASK`] takes the offer
     /// out, so no overlapping line can cancel it while it runs, only on a later line than the
-    /// offer's, within [`tasks::CONFIRM_WITHIN`], and never on a yes from another person than the
-    /// offer's when the eyes placed both (R12; the voice's `may_confirm` compares no person);
-    /// otherwise nothing is asked. A run refused with a code that proves nothing ran
+    /// offer's, within [`tasks::CONFIRM_WITHIN`], with no check of who said it (R12, as the
+    /// voice's `may_confirm` and contract 0.6's consent); otherwise nothing is asked. A run refused with a code that proves nothing ran
     /// ([`tasks::NOTHING_RAN`]) puts the offer back for the next yes, unless a start or a no
     /// revoked it meanwhile (then it is cancelled); any other end forgets it, never cancelled,
     /// since the work may run. Each ask carries its id, its cause (this line) and a claim at the
@@ -692,7 +691,7 @@ impl Mind {
                 generation = self.revoked.load(Ordering::SeqCst);
                 let why = match offer.as_ref() {
                     None => Some(tasks::confirm_refused::NO_OFFER),
-                    Some(held) => tasks::unconfirmable(held, &line.line, line.who, Duration::ZERO),
+                    Some(held) => tasks::unconfirmable(held, &line.line, Duration::ZERO),
                 };
                 match why {
                     None => offer.take().ok_or(tasks::confirm_refused::NO_OFFER),
@@ -704,6 +703,12 @@ impl Mind {
                 Err(why) => return refused(why),
             };
             let prepared = offer.prepared.clone();
+            // Who offered and who said yes, by slot, for the record: consent checks neither
+            // (contract 0.6).
+            eprintln!(
+                "pai-mind: tasks: line {}: a yes from slot {:?} starts the work offered by slot {:?}",
+                line.line, line.who, offer.who
+            );
             let ran = blocking(move || tasks.run(&ask, &prepared)).await;
             if let Err(code) = &ran
                 && tasks::NOTHING_RAN.contains(&code.as_str())

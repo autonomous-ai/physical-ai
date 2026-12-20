@@ -235,7 +235,7 @@ fn delayed_confirmation(started: bool) {
 /// its words); taken, it is `did`, `failed` or `cut` as the task ends.
 #[test]
 fn each_run_ask_ends_with_one_outcome() {
-    let confirm = |id: u64| json!({"op":"confirm","id":id,"guard":{"store_id":"store","revision":1,"request_id":"r"},"prepared_digest":"digest","session_id":"private-session"});
+    let confirm = |id: u64| json!({"op":"confirm","id":id,"guard":{"store_id":"store","revision":1,"request_id":"r"},"prepared_digest":"digest","session_id":"private-session","cause":"l-7"});
     let outcome = |outcomes: &mut pai_bus::Subscriber| {
         let message = outcomes.recv(WAIT).unwrap().expect("an outcome");
         let outcome: RobotOutcome = serde_json::from_value(message.json().unwrap()).unwrap();
@@ -303,6 +303,7 @@ fn each_run_ask_ends_with_one_outcome() {
             ),
             ("mind-1-d-1-t0", Actor::Tasks, "run", went, why),
         );
-        assert_eq!((told.cause, told.by), (None, None));
+        // The confirm's cause, carried to its outcome.
+        assert_eq!((told.cause.as_deref(), told.by), (Some("l-7"), None));
     }
 }

@@ -42,7 +42,11 @@ khoản của bên gọi. Nội dung JSON giống yêu cầu trên socket. Có t
 
 Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một `robot/outcome` (Brain v3,
 #11875): `who` là `tasks`, `what` là `run`, `ask` là `call_id` của yêu
-cầu, không có nguyên nhân. Yêu cầu bị từ chối là `dropped` kèm mã lý do.
+cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` và `confirm`
+nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
+không đổi việc. pai-mind được gọi `tasks/status`, `tasks/prepare` và
+`tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
+Yêu cầu bị từ chối là `dropped` kèm mã lý do.
 Yêu cầu được nhận là `did`, `cut` hoặc `failed` tùy việc kết thúc ra sao.
 Câu trả lời `uncertain` hoặc `storage` cho bước xác nhận là `failed` kèm
 `uncertain`, vì việc có thể vẫn chạy. Yêu cầu không nhận được sau khi bước
