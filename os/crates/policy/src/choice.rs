@@ -32,6 +32,13 @@ use std::collections::{BTreeMap, HashMap};
 /// 3 s of the go (the first loop's bar, and decision 7's "never past 3").
 pub const MIND_BEGINS_WITHIN_MS: u64 = 2_000;
 pub const MIND_BEGINS_WITHIN: u64 = MIND_BEGINS_WITHIN_MS * 1_000;
+/// After the mind's window, how long its answer, sent in time, may still be
+/// on its way before the plain way goes: the mind answers by its own
+/// deadline (the window less its 150 ms margin), so an answer that it began
+/// the words always comes first, and the impulse is never started twice.
+pub const MIND_RECONCILE: u64 = 250_000;
+/// When the plain way goes for something the mind has not begun.
+pub const MIND_FALLBACK_AFTER: u64 = MIND_BEGINS_WITHIN + MIND_RECONCILE;
 /// How long a begun act may go without its outcome before the impulse is
 /// decided again: an outcome is an event and may be lost.
 pub const OUTCOME_WITHIN: u64 = 30_000_000;
@@ -213,8 +220,10 @@ impl Opening {
         }
     }
 
+    /// The opening as the contract names it. With no world view nobody is
+    /// seen: `away` (the decision's why says `no_world`).
     fn name(&self) -> &'static str {
-        self.open.map_or("unknown", Open::name)
+        self.open.map_or("away", Open::name)
     }
 }
 
@@ -341,12 +350,20 @@ pub struct ChoiceDecision {
     pub impulse: String,
     pub verdict: Verdict,
     pub why: String,
+    /// Where a go goes: only for a go, and always for one
+    /// (`pai_msgs::ImpulseDecision::check`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<To>,
     pub opening: String,
-    pub deadline_ms: u64,
+    /// How long the go's taker has: only for a go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline_ms: Option<u64>,
     /// The impulse's skill, so the why tool needs nothing else to name it.
     pub skill: String,
 }
+
+/// How long a skill has to take a go: `skills/run`'s answer.
+pub const SKILL_TAKES_WITHIN_MS: u64 = 2_000;
 
 impl ChoiceDecision {
     pub const TOPIC: &str = "policy/decisions";
@@ -368,7 +385,7 @@ impl ChoiceDecision {
         ChoiceDecision {
             about: Self::ABOUT.into(),
             choice: choice.into(),
-            probability: 1.0,
+            probability: if verdict == Verdict::Go { 1.0 } else { 0.0 },
             answers: BTreeMap::new(),
             by: "rule".into(),
             took_ms: 0,
@@ -378,11 +395,10 @@ impl ChoiceDecision {
             why: why.into(),
             to,
             opening: opening.name().into(),
-            deadline_ms: if to == Some(To::Mind) {
-                MIND_BEGINS_WITHIN_MS
-            } else {
-                0
-            },
+            deadline_ms: to.map(|to| match to {
+                To::Mind => MIND_BEGINS_WITHIN_MS,
+                To::Skill => SKILL_TAKES_WITHIN_MS,
+            }),
             skill: impulse.skill.clone(),
         }
     }
@@ -509,8 +525,14 @@ impl Track {
         }
     }
 
-    /// Back to waiting after a try that didn't say it, the wait doubling.
+    /// Back to waiting after a try that didn't say it, the wait doubling. A
+    /// moment whose plain way was tried is over instead (contract 0.8: once).
     fn missed(&mut self, now_us: u64) {
+        if self.impulse.kind == Kind::Moment && self.plain_tried {
+            self.phase = Phase::Dropped;
+            self.told = Some((Verdict::Dropped, "plain_once"));
+            return;
+        }
         let wait = AGAIN_AFTER
             .saturating_mul(1u64 << self.misses.min(16))
             .min(AGAIN_AT_MOST);
@@ -654,14 +676,11 @@ impl Choice {
                 self.hellos.insert(person, now_us);
             }
             self.done.insert(id, now_us);
-        } else if track.impulse.kind == Kind::Moment && track.plain_tried {
-            // A moment's plain way is tried once (contract 0.8): its moment
-            // has passed.
-            track.phase = Phase::Dropped;
-            track.told = Some((Verdict::Dropped, "plain_once"));
-            self.done.insert(id, now_us);
         } else {
             track.missed(now_us);
+            if track.phase == Phase::Dropped {
+                self.done.insert(id, now_us);
+            }
         }
     }
 
@@ -766,9 +785,9 @@ impl Choice {
         }
         let plain = track.has_plain() && !(track.impulse.kind == Kind::Moment && track.plain_tried);
         if !plain && !absent {
-            track.phase = Phase::Waiting {
-                again_at: now_us + AGAIN_AFTER,
-            };
+            // Left by the mind, with no plain way: the next opening, after a
+            // wait that doubles each time.
+            track.missed(now_us);
             return Vec::new();
         }
         if *handed {
@@ -792,6 +811,9 @@ impl Choice {
             && matches!(track.phase, Phase::AtSkill { .. })
         {
             track.missed(now_us);
+            if track.phase == Phase::Dropped {
+                self.done.insert(impulse.to_owned(), now_us);
+            }
         }
     }
 
@@ -799,13 +821,14 @@ impl Choice {
     pub fn step(&mut self, now_us: u64) -> Vec<Act> {
         let mut acts = Vec::new();
         let mut handed = self.handed_to_skill();
+        let mut dropped = Vec::new();
         // The mind's deadline, and outcomes that never came.
         for track in self.tracks.values_mut() {
             match track.phase {
                 Phase::AtMind {
                     asked,
                     begun: false,
-                } if now_us >= asked + MIND_BEGINS_WITHIN => {
+                } if now_us >= asked + MIND_FALLBACK_AFTER => {
                     // Not begun by the deadline: the mind may not begin it now
                     // (the contract's deadline). Its plain way goes, once for
                     // a moment (contract 0.8). The mind is slow, not away:
@@ -816,6 +839,10 @@ impl Choice {
                     if now_us >= asked + OUTCOME_WITHIN =>
                 {
                     track.missed(now_us);
+                    if track.phase == Phase::Dropped {
+                        dropped.push(track.impulse.id.clone());
+                        continue;
+                    }
                     track.told = Some((Verdict::Wait, "no_outcome"));
                     acts.push(Act::Decided(ChoiceDecision::new(
                         &track.impulse,
@@ -827,6 +854,9 @@ impl Choice {
                 }
                 _ => {}
             }
+        }
+        for id in dropped {
+            self.done.insert(id, now_us);
         }
         let mind_away = now_us < self.mind_away_until;
         let mut busy = self
