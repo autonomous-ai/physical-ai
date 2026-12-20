@@ -57,7 +57,10 @@ macro_rules! embedded {
 /// its state folder (the decisions it logged) goes with its program.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
-    ("pai-policy.service", &["/opt/pai/policy", "/var/lib/pai-policy"]),
+    (
+        "pai-policy.service",
+        &["/opt/pai/policy", "/var/lib/pai-policy"],
+    ),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -2176,7 +2179,7 @@ pub fn install_with_robot(
         fs::remove_file(&file).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {unit}: {why}"))?;
         let drop_ins = format!("{UNITS}{unit}.d");
         for gone in std::iter::once(drop_ins.as_str()).chain(folders.iter().copied()) {
-            match fs::remove_dir_all(config.on(&gone)) {
+            match fs::remove_dir_all(config.on(gone)) {
                 Err(why) if why.kind() != std::io::ErrorKind::NotFound => {
                     return Err(format!("{UNITS_NOT_WRITTEN}: {gone}: {why}"));
                 }

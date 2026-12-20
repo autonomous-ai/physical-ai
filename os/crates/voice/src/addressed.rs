@@ -229,7 +229,6 @@ pub fn like_asker<P: crate::same_voice::Printer>(
         .map(|like| like.clamp(-1.0, 1.0))
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
