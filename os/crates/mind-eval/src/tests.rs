@@ -585,3 +585,37 @@ fn a_remember_on_a_decision_is_a_remember_call_and_a_cause_label_changes_no_verd
     assert!(text.contains("- **9** failed [cause: script]: x"), "{text}");
     assert!(text.contains("| **All** | **0** | **1** |"), "{text}");
 }
+
+#[test]
+fn a_never_check_on_a_verb_the_arm_is_not_offered_is_not_offered_not_a_pass() {
+    let case = one(r#"
+[[case]]
+id = "N1"
+kind = "K"
+rule = "test"
+say = "x"
+[case.good]
+reply = "answers"
+calls_never = ["make_skill"]
+"#);
+    let door =
+        Standin::start(script(r#"{"turns": [{"again": true, "say": "ok"}]}"#)).expect("starts");
+    let endpoint = Endpoint::parse(
+        &door.base_url(),
+        Some(door.token().to_owned()),
+        "lamp-mind",
+        MomentIn::Field,
+    )
+    .unwrap();
+    let mut arms: Vec<Box<dyn Arm>> = vec![Box::new(HttpArm {
+        name: "mind".into(),
+        endpoint,
+        provides: vec![],
+        offered: Some(vec!["move".into()]),
+    })];
+    let rows = run::run(std::slice::from_ref(&case), &mut arms);
+    assert!(
+        matches!(&rows[0].verdict, Verdict::NotOffered(why) if why.contains("make_skill")),
+        "{rows:?}"
+    );
+}

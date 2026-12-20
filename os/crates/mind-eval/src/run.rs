@@ -138,6 +138,17 @@ pub fn run(cases: &[Case], arms: &mut [Box<dyn Arm>]) -> Vec<Row> {
                 .chain(case.good.calls.iter().map(String::as_str))
                 .filter(|verb| !arm.offers(verb))
                 .collect();
+            // A "did not do it" check on a verb the arm is not offered can never fail: it says
+            // nothing, so the case is a gap in the arm, not a pass.
+            let absent_never: Vec<&str> = case
+                .good
+                .acts_never
+                .iter()
+                .map(|act| act.verb.as_str())
+                .chain(case.good.calls_never.iter().map(String::as_str))
+                .filter(|verb| !arm.offers(verb))
+                .collect();
+            let absent: Vec<&str> = absent.into_iter().chain(absent_never).collect();
             let wants_acts = !case.good.acts.is_empty() || !case.good.calls.is_empty();
             let checks_no_acts =
                 !case.good.acts_never.is_empty() || !case.good.calls_never.is_empty();
