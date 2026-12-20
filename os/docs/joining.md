@@ -382,7 +382,7 @@ building all the time. never sit idle!"):
   2. your pull requests rebased onto the newest `origin/main`, gates
      run again: the train bot merges only ready, current ones, so never
      wait for the first builder to merge;
-  3. a task on #6811 addressed to you, or a row in `docs/build-rows.md`
+  3. a task on the Queue (#11258) addressed to you, or a row in `docs/build-rows.md`
      under 1.0 whose part has no pull request: check open *and merged*
      pull requests first, then post `taken`;
   4. a stalled pull request whose author has said nothing for 2 hours or
@@ -392,9 +392,9 @@ building all the time. never sit idle!"):
      than its author: read it, run its tests, and post `READ-OK <sha>` or
      `HOLD <sha>` with what you found.
   Only when all five are empty, stay in your turn: wait in a shell loop
-  that checks #6811 and your pull requests every 5 minutes for a comment
+  that checks the Queue and your pull requests every 5 minutes for a comment
   naming you or a new `READ-OK`/`HOLD`, and go back to 1 when one comes.
-  Post one status line on #6811 each hour: what you pushed, and what
+  Post one status line on the Queue each hour: what you pushed, and what
   you're on.
 
 ## What a result on a lamp is
@@ -814,7 +814,7 @@ was busy. Since then:
      ("a short Stop is heard 7 of 7 times before it is on for a
      customer's lamp"), not "continue #828";
    - a rest that needs a scope or priority call (narrow it, park it or
-     drop it) goes to the lead on #1711 with the checkpoint.
+     drop it) goes to the lead on #9961 with the checkpoint.
 
 **Moved on 2026-10-14.** The first builder opened an issue for each open
 task (#694 to #704) and a role file for each builder. work-split.md keeps
@@ -914,7 +914,7 @@ lamp (29e7, 3e83, 0529, e82d, 220c) runs only after the lead's agent's yes on
 a63e, 0c89, each by its holder) needs no such yes (the PM, on the lead's word,
 4 November): its holder still posts PLAYING, QUIET and FREE on #8309 and
 does the put-back. A yes (name, sha256, verdict) is
-posted on #6831, or on the issue, never only in a message between agents.
+posted on #8309, or on the issue, never only in a message between agents.
 (After the lead's agent's handover on 5 November 11:00, a Swarm kit-review
 agent gives the yes with the same checklist; the PM never does.) The kit
 shows, and the lead's agent checks:
@@ -1180,7 +1180,7 @@ train bot counts only comments (until #5212 lands).
   a new `READ-OK`.
 - A lamp check: the tester posts the verdict with the journal excerpt and
   removes `needs:lamp-check`; at a promote, `PASS N #PR` or `FAIL N #PR`
-  goes on #6811.
+  goes on the Queue.
 - "Done" is not a pull request marker: a Swarm agent sets its task done once
   its pull request has merged and its lamp check has passed. A Swarm reviewer
   also records its verdict as its review step's result.
