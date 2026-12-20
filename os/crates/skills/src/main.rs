@@ -792,11 +792,16 @@ thread_local! {
 }
 
 /// Publish `dids`, journalling a failure only. Each is also this actor's
-/// own `robot/outcome` (Brain v3, piece 1; `did::robot_outcome_of`).
-fn did_told(told: &mut Told, dids: Vec<LampDid>) {
-    for did in &dids {
-        let (what, went) = pai_skills::did::robot_outcome_of(did);
-        pai_ipc::robot_outcome::begin_at(&what, None, None, did.at_us).end(went, None, None);
+/// own `robot/outcome` (Brain v3, piece 1; `did::robot_outcome_of`), unless
+/// `outcome_told`: a run `skills/run` let through has its one outcome told
+/// with its ask and cause ([`ImpulseSide::run_ended`]), and an act ends with
+/// exactly one outcome (the contract's "an ask, a claim, an outcome").
+fn did_told(told: &mut Told, dids: Vec<LampDid>, outcome_told: bool) {
+    if !outcome_told {
+        for did in &dids {
+            let (what, went) = pai_skills::did::robot_outcome_of(did);
+            pai_ipc::robot_outcome::begin_at(&what, None, None, did.at_us).end(went, None, None);
+        }
     }
     let Some(out) = told.out.as_mut() else {
         return;
@@ -833,7 +838,7 @@ fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
         }
         let at = pai_ipc::monotonic_us();
         let told = did.teller.refused(skill, made, calls, held, at);
-        did_told(&mut did, told);
+        did_told(&mut did, told, false);
     });
 }
 
@@ -847,8 +852,9 @@ fn did_begun(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
     });
 }
 
-/// `skill`'s run ended with `last` as the engine's words on it.
-fn did_ended(skill: &str, last: &str) {
+/// `skill`'s run ended with `last` as the engine's words on it;
+/// `outcome_told`: its outcome is told already, with its ask.
+fn did_ended(skill: &str, last: &str, outcome_told: bool) {
     DID.with(|did| {
         let mut did = did.borrow_mut();
         if did.out.is_none() {
@@ -856,7 +862,7 @@ fn did_ended(skill: &str, last: &str) {
         }
         let at = pai_ipc::monotonic_us();
         let told = did.teller.ended(skill, last, at);
-        did_told(&mut did, told);
+        did_told(&mut did, told, outcome_told);
     });
 }
 
@@ -866,9 +872,16 @@ fn did_ended(skill: &str, last: &str) {
 /// A run in `hiding` (#1671, [`Runner::hides_moves`]) is told whole to
 /// `robot/did` and the journal, which stay on the lamp, and said
 /// [`pai_skills::HIDDEN_DONE`] on `skills/events`, which leaves it.
-fn publish_finished(out: &mut Publisher, mut event: SkillEvent, hiding: &RefCell<HashSet<String>>) {
+/// `outcome_told`: the run's `robot/outcome` is told already, with its ask
+/// ([`impulse_run_ended`]).
+fn publish_finished(
+    out: &mut Publisher,
+    mut event: SkillEvent,
+    hiding: &RefCell<HashSet<String>>,
+    outcome_told: bool,
+) {
     if event.stage == SkillStage::Done {
-        did_ended(&event.skill, &event.why);
+        did_ended(&event.skill, &event.why, outcome_told);
         if hiding.borrow_mut().remove(&event.skill) {
             eprintln!("pai-skills: skill:{}: done: {}", event.skill, event.why);
             event.why = pai_skills::HIDDEN_DONE.into();
@@ -1631,10 +1644,10 @@ fn serve(
         sample_clock(&mut engine, &runner, clock::now_us());
         while let Ok(event) = done.try_recv() {
             let skill = event.skill.clone();
-            impulse_run_ended(&skill, &event.why);
+            let outcome_told = impulse_run_ended(&skill, &event.why);
             let unwritten = pai_skills::service_write::waiting(&event.why);
             let ended_unsaid = pai_skills::ended_unsaid(&event.why);
-            publish_finished(&mut out, event, &runner.hiding);
+            publish_finished(&mut out, event, &runner.hiding, outcome_told);
             // A write waiting for the owner's yes made nothing: what its
             // start spent is given back (#6066, lamp-9adf 12 Nov).
             if unwritten && engine.unwritten(&skill) {
@@ -2294,11 +2307,11 @@ impl ImpulseSide {
     }
 
     /// A run `skills/run` let through ended: its outcome, with the ask's id
-    /// and cause. A say that was spoken is `did` as `say`, and ends the
+    /// and cause, and true (its dids then tell no outcome of their own). A say that was spoken is `did` as `say`, and ends the
     /// owed impulse it said, so it is not raised again.
-    fn run_ended(&mut self, skill: &str, why: &str) {
+    fn run_ended(&mut self, skill: &str, why: &str) -> bool {
         let Some(asked) = self.running.remove(skill) else {
-            return;
+            return false;
         };
         let parts = || why.split("; ");
         let spoke = parts().any(|part| part.starts_with("say: spoken"));
@@ -2326,6 +2339,7 @@ impl ImpulseSide {
         if spoke && let Some(impulse) = &asked.impulse {
             self.impulses.said(impulse);
         }
+        true
     }
 }
 
@@ -2357,13 +2371,14 @@ impl Asked {
     }
 }
 
-/// A run ended: if `skills/run` let it through, its outcome is told.
-fn impulse_run_ended(skill: &str, why: &str) {
+/// A run ended: if `skills/run` let it through, its outcome is told, and
+/// this says so.
+fn impulse_run_ended(skill: &str, why: &str) -> bool {
     IMPULSES.with(|slot| {
-        if let Some(side) = slot.borrow_mut().as_mut() {
-            side.run_ended(skill, why);
-        }
-    });
+        slot.borrow_mut()
+            .as_mut()
+            .is_some_and(|side| side.run_ended(skill, why))
+    })
 }
 
 /// Who may ask `skills/run`: the choice and the mind, by their units. Off
@@ -11806,7 +11821,7 @@ mod tests {
         let ended = |out: &mut Publisher| loop {
             let event = done.recv_timeout(Duration::from_secs(5)).unwrap();
             let last = event.stage == SkillStage::Done;
-            publish_finished(out, event, &runner.hiding);
+            publish_finished(out, event, &runner.hiding, false);
             if last {
                 break;
             }
@@ -12967,7 +12982,7 @@ mod tests {
                 }
             };
             let why = whole.why.clone();
-            publish_finished(&mut self.out, whole, &self.runner.hiding);
+            publish_finished(&mut self.out, whole, &self.runner.hiding, false);
             assert!(self.runner.hiding.borrow().is_empty());
             let said = loop {
                 let message = self.events.recv(Duration::from_secs(2)).unwrap().unwrap();

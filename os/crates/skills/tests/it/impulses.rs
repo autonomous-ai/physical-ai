@@ -229,6 +229,16 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
     assert_eq!(outcome["cause"], id.as_str());
     assert_eq!(outcome["what"], "say");
     assert_eq!(outcome["outcome"], "did");
+    // Its one outcome: its said `robot/did` tells no second one, with no
+    // cause (an act ends with exactly one outcome; Hear 2 on #11876).
+    let quiet_until = Instant::now() + Duration::from_millis(1_500);
+    while let Some(left) = quiet_until.checked_duration_since(Instant::now()) {
+        let Some(message) = outcomes.recv(left).unwrap() else {
+            break;
+        };
+        let more: Value = serde_json::from_slice(&message.payload).unwrap();
+        assert_ne!(more["who"], "skills", "a second outcome: {more}");
+    }
     let asked: Vec<Value> = says
         .lock()
         .unwrap()
