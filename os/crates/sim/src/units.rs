@@ -76,6 +76,26 @@ const PARTS: &[(&str, &str)] = &[
         "pai-voice",
         include_str!("../../../deploy/product/pai-voice.service"),
     ),
+    (
+        "pai-world",
+        include_str!("../../../deploy/product/pai-world.service"),
+    ),
+    (
+        "pai-posture",
+        include_str!("../../../deploy/product/pai-posture.service"),
+    ),
+    (
+        "pai-gate",
+        include_str!("../../../deploy/product/pai-gate.service"),
+    ),
+    (
+        "pai-attention",
+        include_str!("../../../deploy/product/pai-attention.service"),
+    ),
+    (
+        "pai-mood",
+        include_str!("../../../deploy/product/pai-mood.service"),
+    ),
 ];
 
 /// The user a unit file runs its service as: its `User=`, or root without
@@ -312,8 +332,15 @@ mod tests {
             });
         }
         let served = root.join("tasks/status/request/subs/service.sock");
+        // Served, and the stand-in's own row written (it writes it a moment
+        // after it binds): a caller that came between would rightly be
+        // refused the stand-in as a server it can't name.
+        let standing = || {
+            std::fs::read_to_string(root.join(TABLE_FILE))
+                .is_ok_and(|table| table.contains("pai-tasks.service"))
+        };
         let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !served.exists() {
+        while !served.exists() || !standing() {
             assert!(
                 std::time::Instant::now() < until,
                 "the stand-in's tasks/status"

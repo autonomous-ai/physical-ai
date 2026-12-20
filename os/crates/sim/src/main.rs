@@ -1440,7 +1440,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // v3's test rig reads (kit_parts.rs `world_view`). Under the container's entrypoint too, which starts pai-sim run.
     match pai_sim::kit_parts::world_view(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let child = watched_group(part.program).args(part.args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1449,7 +1449,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // for the world view (kit_parts.rs `posture`).
     match pai_sim::kit_parts::posture(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let child = watched_group(part.program).args(part.args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1458,7 +1458,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // says `gate/senses` and `gate/hold`, which nothing obeys yet (kit_parts.rs `gate`).
     match pai_sim::kit_parts::gate(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let child = watched_group(part.program).args(part.args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1467,7 +1467,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `attention/focus`, which pai-world reads back into the view (kit_parts.rs `attention`).
     match pai_sim::kit_parts::attention(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let child = watched_group(part.program).args(part.args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1497,7 +1497,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("pai-sim: {line}");
         }
         for part in parts {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let child = watched_group(part.program).args(part.args).spawn_part()?;
             extras.push((part.name, child));
         }
         eprintln!(
@@ -1508,7 +1508,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // Feelings and needs: the lamp's own lean, look and line for company come from pai-mood's impulses (brain.rs `mood`).
         match pai_sim::brain::mood(&bin, &bus_root, &boot_id) {
             Ok(part) => {
-                let child = watched_group(part.program).args(part.args).spawn()?;
+                let child = watched_group(part.program).args(part.args).spawn_part()?;
                 extras.push((part.name, child));
             }
             Err(line) => eprintln!("pai-sim: {line}"),
@@ -1524,7 +1524,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                             .args(given)
                             .stdout(log.try_clone()?)
                             .stderr(log)
-                            .spawn()?,
+                            .spawn_part()?,
                     );
                 }
                 None => eprintln!(
