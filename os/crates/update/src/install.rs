@@ -94,6 +94,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-gate.service"),
     // What a person did after each act, for the choice and the mood (Brain v3, docs/learn.md).
     embedded!("pai-learn.service"),
+    // Brain v3's choice: which impulse goes, when, and how (docs/brain-v3.md), split out of pai-policy.
+    embedded!("pai-choice.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
@@ -195,6 +197,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
+    "pai-choice.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",
@@ -300,6 +303,10 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
+    // The lamp's own lean and look for company (Brain v3): Mood raises them
+    // on `mood/impulses`, and the choice alone starts them.
+    "company-lean",
+    "company-look",
 ];
 
 /// Prefix in older signed bundles. Keep recognizing it when preserving
@@ -559,6 +566,11 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("move", "moves/turn-right.json"),
     skill_file!("move", "moves/head-up.json"),
     skill_file!("move", "moves/head-down.json"),
+    skill_file!("company-lean", "skill.toml"),
+    skill_file!("company-lean", "SKILL.md"),
+    skill_file!("company-lean", "moves/company-lean.json"),
+    skill_file!("company-look", "skill.toml"),
+    skill_file!("company-look", "SKILL.md"),
 ];
 
 /// Setup's own page (docs/setup.md, "On a lamp"), written only with

@@ -42,8 +42,27 @@ shrinks. A name with neither end built has a row for each end. When one end
 lands, that row goes and the other keeps the new orphan excused. The list is
 empty before anything of Brain v3 goes to main.
 
+## Read by the SDK's apps
+
+Developers' programs read topics through the bridge, which subscribes by
+the name a client asks for, so no program's code names them. `sdk-read.tsv`
+lists the topics the SDK's apps read and no lamp program does: `NAME`, a tab,
+and the kit's entries for it. The check counts the SDK's apps as their
+reader. A row must be a topic that both of the kit's catalogs carry
+(`sdk/python/src/pai/catalog.json`, `sdk/js/src/catalog.json`), or the
+script refuses the list. A row that excuses no orphan, because a program reads
+the topic or nothing publishes it, fails the check, so the draft that brings
+a program's reader takes the line out. Being in the catalogs is not enough by
+itself: 21 of the 39 orphans on 21 Dec are unread topics the catalogs carry,
+so each row is a decision. Today it lists `voice/link`, which `pai.api` and
+the JS `api` offer and a lamp read through the bridge showed. The script
+reads the list of the tree it scans (`--root`): CI's read of the base takes
+the base's list and checks it against the base's catalogs, so a draft that
+adds a topic, its catalog entries and its row together passes.
+
 CI (`.github/workflows/lampos-no-orphans.yml`) runs on every pull request
 into `first/brain-v3`. It reads the base and the change, and it fails when
-the change has an orphan that neither the base nor `awaited.tsv` has, or when
-a row's end has come. On a push, the report goes
+the change has an orphan that neither the base nor `awaited.tsv` has, when
+a row's end has come, or when an `sdk-read.tsv` row is no longer needed. A
+change to either catalog runs it too. On a push, the report goes
 to the run's summary.

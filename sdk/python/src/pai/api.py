@@ -36,10 +36,6 @@ class topics:
     """The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes,…"""
     apps_installed = Topic("apps/installed")
     """Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`…"""
-    apps_remember = Topic("apps/remember")
-    """An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); pai-control to the voice, which keeps it with memory's `remember_ap`…"""
-    apps_remembered = Topic("apps/remembered")
-    """How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to pai-control, which answers the app"""
     apps_said = Topic("apps/said")
     """An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato…"""
     apps_took = Topic("apps/took")
@@ -70,6 +66,12 @@ class topics:
     """What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg…"""
     body_mood_command = Topic("body/mood_command")
     """body/mood_command"""
+    body_move_reply = Topic("body/move/reply")
+    """`accepted`, or not with a `why`."""
+    body_move_request = Topic("body/move/request")
+    """The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`"""
+    body_posture = Topic("body/posture")
+    """Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`…"""
     body_stand_asked = Topic("body/stand_asked")
     """The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up."""
     body_unplug_cancel = Topic("body/unplug_cancel")
@@ -78,8 +80,22 @@ class topics:
     """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     body_unplug_state = Topic("body/unplug_state")
     """body/unplug_state"""
+    brain_calls = Topic("brain/calls")
+    """A call between the lamp and its brain, said once answered (#10724 steps 4, 6): `kind` (`skill_call`, `skill_start`, `harness_ps`, `harness_machines`, `harness_login`, `harness_engines`), `caller` (…"""
+    brain_config = Topic("brain/config")
+    """The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`…"""
+    brain_cut = Topic("brain/cut")
+    """An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`…"""
     brain_events = Topic("brain/events")
     """A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`…"""
+    brain_reply = Topic("brain/reply")
+    """A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,…"""
+    brain_run = Topic("brain/run")
+    """A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`…"""
+    brain_turn = Topic("brain/turn")
+    """A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t…"""
+    camera_decoded = Topic("camera/decoded")
+    """The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1…"""
     camera_image = Topic("camera/image")
     """The absolute path of the newest frame's file, its width, height and encoding, and when it was captured."""
     camera_jpeg = Topic("camera/jpeg")
@@ -90,6 +106,8 @@ class topics:
     """A text the person sent from the Autonomous app (messages.md): the `run_id` `pai-cloud` acked it with, the app's `session_id` if it gave one, the text, and `speak` (say the reply aloud too; off unle…"""
     chat_out = Topic("chat/out")
     """A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text"""
+    cloud_model_calls = Topic("cloud/model_calls")
+    """A request pai-cloud's forwarder answered (#10724 step 5): `route` (`chat`, `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), `status` (the HTTP status written, 0 for…"""
     consent_state = Topic("consent/state")
     """The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`…"""
     controls_gesture = Topic("controls/gesture")
@@ -136,10 +154,18 @@ class topics:
     """How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and…"""
     eyes_near = Topic("eyes/near")
     """The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,…"""
+    gate_hold = Topic("gate/hold")
+    """What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol…"""
+    gate_senses = Topic("gate/senses")
+    """Whether the senses may take anything in: `open`, `why` (always when shut)"""
     goals_set = Topic("goals/set")
     """A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l…"""
     goals_state = Topic("goals/state")
     """The person's goals, kept and published by the policy with `--gate-by-rule` (the core loop, #9152, policy.md): the quiet hours and focus windows (minutes after local midnight; one ending before it b…"""
+    hearing_line = Topic("hearing/line")
+    """A heard line without its words: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`."""
+    hearing_turn = Topic("hearing/turn")
+    """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`."""
     humans_bodies_tracked = Topic("humans/bodies/tracked")
     """The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one…"""
     humans_doing = Topic("humans/doing")
@@ -160,6 +186,8 @@ class topics:
     """Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends."""
     humans_posture = Topic("humans/posture")
     """How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s…"""
+    learn_notes = Topic("learn/notes")
+    """What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms`"""
     light_command = Topic("light/command")
     """`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`)."""
     light_drawn = Topic("light/drawn")
@@ -180,6 +208,8 @@ class topics:
     """`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`)."""
     logs = Topic("logs")
     """One bounded operational summary."""
+    memory_ahead = Topic("memory/ahead")
+    """Whether memory holds a recall for the open line (contract 0.5): `line` (null when none), `known` (a recall under way or ready is only for a known person; an unknown one's is `none`), `state` (`reca`…"""
     memory_forget_calls = Topic("memory/forget_calls")
     """One completed request on the restricted forget socket."""
     memory_forgot = Topic("memory/forgot")
@@ -194,6 +224,14 @@ class topics:
     """A block's header: sample rate, channels, sample format, the block's count."""
     mic2_sleep_audio = Topic("mic2/sleep_audio")
     """Legacy audio topic."""
+    mind_decision = Topic("mind/decision")
+    """What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says ``…"""
+    mind_moment_reply = Topic("mind/moment/reply")
+    """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken)"""
+    mind_moment_request = Topic("mind/moment/request")
+    """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`"""
+    mood_impulses = Topic("mood/impulses")
+    """What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min…"""
     mood_nudge = Topic("mood/nudge")
     """A kept add-on's mood for `pai-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp."""
     mood_state = Topic("mood/state")
@@ -230,6 +268,8 @@ class topics:
     robot_online = Topic("robot/online")
     """`online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline"""
     lamp_online = robot_online
+    robot_outcome = Topic("robot/outcome")
+    """How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, ``…"""
     robot_pause = Topic("robot/pause")
     """Whether the lamp is paused, as `pai-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, 'Named states and the pause')"""
     lamp_pause = robot_pause
@@ -261,6 +301,12 @@ class topics:
     """One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`…"""
     skills_holds = Topic("skills/holds")
     """`pai-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{'version', 'boot', 'written_us', 'holds', 'limits'}`, or `'unknown': true` with no hol…"""
+    skills_impulses = Topic("skills/impulses")
+    """What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min…"""
+    skills_run_reply = Topic("skills/run/reply")
+    """`accepted`, or not with a `why`."""
+    skills_run_request = Topic("skills/run/request")
+    """The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco…"""
     skills_tasks = Topic("skills/tasks")
     """A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`."""
     skills_tools = Topic("skills/tools")
@@ -275,6 +321,8 @@ class topics:
     """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator…"""
     stop_heard = Topic("stop/heard")
     """Reserved."""
+    tasks_approvals = Topic("tasks/approvals")
+    """An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`."""
     tasks_engines = Topic("tasks/engines")
     """The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a…"""
     tasks_status = Topic("tasks/status")
@@ -315,8 +363,6 @@ class topics:
     """Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute"""
     voice_progress = Topic("voice/progress")
     """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold"""
-    voice_remarked = Topic("voice/remarked")
-    """The request number of a held remark."""
     voice_said = Topic("voice/said")
     """Text, whether it is finished, and the locale and the request's number if known."""
     voice_sound = Topic("voice/sound")
@@ -329,12 +375,12 @@ class topics:
     """A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it."""
     voice_turn = Topic("voice/turn")
     """A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155)."""
-    voice_turn_accounting = Topic("voice/turn_accounting")
-    """The voice's account of its turn records since its epoch (#8830): turns admitted, finalized, finalized with no admission, open now (a gauge), evicted by the open-turn cap, finished after eviction; r…"""
     voice_turn_record = Topic("voice/turn_record")
     """One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans…"""
     voice_turn_time = Topic("voice/turn_time")
     """One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, 'Report counters')"""
+    world_events = Topic("world/events")
+    """`kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`), `at_us`, `ref` (null when none)."""
     world_state = Topic("world/state")
     """One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`…"""
 

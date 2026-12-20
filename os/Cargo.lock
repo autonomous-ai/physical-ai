@@ -3074,6 +3074,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-choice"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "signal-hook",
+]
+
+[[package]]
 name = "pai-cloud"
 version = "0.1.0"
 dependencies = [
@@ -3395,6 +3408,7 @@ version = "0.1.0"
 dependencies = [
  "pai-actions",
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-local-time",
  "pai-model-standin",

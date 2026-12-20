@@ -5,15 +5,16 @@ Scope: `crates/attention`. Brain v3's attention, first version
 topic was proposed on #11791 for the contract.
 
 `pai-attention` keeps one focus: the face the lamp attends to, and why. It
-reads three topics and says two: the focus, and the head's aim from it
+reads four topics and says two: the focus, and the head's aim from it
 ([Aiming the head](#aiming-the-head)). The eyes' own datagram to the body
 still goes too, until it is taken out (the vision lead's step, #11258).
 
 | Reads | For |
 |---|---|
 | `humans/faces/tracked` | the faces in view: each face's box, whether its mouth speaks (`speaking: yes`), whether it looks at the lamp (`looking`, else `facing`), and a track it follows (`follows`) |
+| `name/rising` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with `ago_ms` since it began; one over 1.5 s old is no call |
 | `hearing/line` | a heard line called by the lamp's name (`called.why: name`), taken once per line, as it is read: pai-world's bridge says it from today's voice topics, again the moment the name comes in an open line ([world.md](world.md)), until the voice says it itself |
-| `world/state` | `conversation_open` |
+| `world/state` | `conversation_open`, and whether the lamp speaks now (`self.doing`) |
 
 ## The order
 
@@ -23,6 +24,13 @@ The focus goes to the face with the best reason, in this order:
    face in view whose mouth is speaking, else the one looking at the lamp,
    else the largest. The call holds while a conversation is open, or for 15 s
    after it (as a call carries in the voice), while that face is in view.
+   **The name rising** (`name/rising`, the first sign, about half a second
+   before the line is heard called) picks the caller the same way, as it is
+   read, and holds them for 2 s alone, whether a conversation is open or not:
+   a glance, since a first sign can be a near miss. The line's call then
+   holds them as above, and a later first sign of the same face doesn't cut
+   that call short. With the head's aim below, the head turns to who calls
+   while the name is still being said.
 2. **`speaking`**: a face whose mouth the eyes judge speaking.
 3. **`facing`**: a face looking at the lamp.
 4. **`arrived`**: the newest face to come into view.
@@ -36,6 +44,17 @@ either has a reason now or gives the focus up: `why` is always the reason it
 has now, never one that has lapsed (a call 15 s old with no conversation is
 said as what the face is now). A face that follows an earlier track (`follows`, the
 eyes' refound face) keeps that track's focus and call.
+
+**While the lamp speaks, only a call moves the focus from a face still in
+view.** The lamp makes no move of its own over its own words (#11876, finding
+1: the motor's sound cut its answers), and it stays with the one it talks to,
+as the eyes' own aim did (#1810). So someone who talks over the answer takes
+the head once the words end, or at once by calling the lamp. If the focused
+face's reason lapses meanwhile, `why` stays the last it had. A focused face
+out of view for 1 s gives the focus up as ever. The name's first sign makes
+no glance while the lamp speaks: a near miss would swing the head over its
+words, and a real call still comes by the line's call. A face held only by a
+glance that is over isn't the one it talks to, so it doesn't keep the focus.
 
 ## What it says
 

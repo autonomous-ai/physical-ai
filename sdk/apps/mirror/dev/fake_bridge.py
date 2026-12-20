@@ -176,7 +176,6 @@ class Bridge:
             ("humans/faces/tracked", "pai_msgs/Faces"), ("diagnostics", "pai_msgs/Diagnostic"),
             ("body/gesture", "pai_msgs/BodyGesture"), ("health/state", "json"), ("tasks/status", "json"),
             ("schedule/next", "json"), ("controls/state", "pai_msgs/ControlsState"), ("ears/classes", "pai_msgs/SoundClasses"),
-            ("lamp/did", "pai_msgs/LampDid"),
         ]:
             if topic not in without:
                 self.channel(topic, schema)
@@ -529,9 +528,6 @@ class Bridge:
             speech = round(0.5 + 0.4 * math.sin(self.t() / 4), 2)
             self.publish("ears/classes", {"classes": [{"class": "speech", "score": speech}, {"class": "typing", "score": round(1 - speech, 2)}]})
 
-        def did(n: int) -> None:
-            self.publish("lamp/did", {"what": "shift" if n % 2 else "turn_to_call", "outcome": "done", "at_us": int(self.t() * 1e6)})
-
         def voice(_: int) -> None:
             self.publish("voice/state", {"state": self.voice})
 
@@ -539,7 +535,7 @@ class Bridge:
             self.publish("voice/privacy", {"private": False, "n": n})
 
         return [(1.0, air), (0.5, presence), (1.0, world), (0.1, level), (0.2, faces), (1.0, diagnostics), (3.0, gesture), (2.0, health),
-                (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (9.0, did), (1.0, voice), (1 / 92, privacy), (0.1, brain)]
+                (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (1.0, voice), (1 / 92, privacy), (0.1, brain)]
 
 
 def allowed(origin: str | None, host: str, loopback: bool = True) -> bool:
