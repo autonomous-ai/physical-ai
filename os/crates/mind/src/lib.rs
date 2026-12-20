@@ -174,6 +174,11 @@ pub trait Senses: Send + Sync + 'static {
     fn doing(&self) -> Option<(String, f32)> {
         None
     }
+    /// A skill's own line on how its impulses are to be worded (`skills/brief`, contract 0.7):
+    /// none when it has none, or `pai-skills` doesn't answer.
+    fn brief(&self, _skill: &str) -> Option<String> {
+        None
+    }
     /// The lamp's local time and date as the model is told it ([`time`]), read as it is asked:
     /// none by default, or where it can't be read.
     fn time(&self) -> Option<String> {

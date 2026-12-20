@@ -2079,6 +2079,9 @@ impl Senses for Desk {
     fn doing(&self) -> Option<(String, f32)> {
         self.1.clone()
     }
+    fn brief(&self, skill: &str) -> Option<String> {
+        (skill == "welcome-back").then(|| "a warm hello back, and nothing more".to_owned())
+    }
 }
 
 fn impulse(id: &str, skill: &str, kind: pai_msgs::ImpulseKind, words: bool) -> pai_msgs::Impulse {
@@ -2561,6 +2564,60 @@ async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model(
             );
         }
     }
+}
+
+/// Each taken impulse is worded by its skill's own brief (`skills/brief`, contract 0.7), and a
+/// skill with none by the mind's one plain line; the moment's ask never lets advice or remarks on
+/// health, body or looks through.
+#[tokio::test]
+async fn a_moment_words_each_impulse_by_its_skills_brief() {
+    use pai_msgs::ImpulseKind::{Moment, Own};
+    let model = Scripted::new(vec![Turn::says(&["Welcome back. "])]);
+    let desk = Desk(
+        vec![
+            impulse("welcome-1", "welcome-back", Moment, true),
+            impulse("seen-1", "seen-drink", Own, true),
+        ],
+        None,
+    );
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(desk),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    mind.moment(moment_ask(&["welcome-1", "seen-1"], 2_000), |_| {})
+        .await;
+    let words = &model.asked()[0].words;
+    assert!(
+        words.contains(
+            "welcome-back (a moment that fits); how to word it: a warm hello back, and nothing more"
+        ),
+        "{words}"
+    );
+    assert!(
+        words.contains(&format!(
+            "seen-drink (something you want yourself); how to word it: {}",
+            moment::PLAIN_BRIEF
+        )),
+        "{words}"
+    );
+    assert!(
+        words.contains("Never give advice") && words.contains("health"),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_brief_is_one_short_line_or_none() {
+    assert_eq!(
+        bus_door::brief_of(&json!({"brief": " say it softly "})).as_deref(),
+        Some("say it softly")
+    );
+    assert_eq!(bus_door::brief_of(&json!({"brief": null})), None);
+    assert_eq!(bus_door::brief_of(&json!({"brief": "two\nlines"})), None);
+    assert_eq!(bus_door::brief_of(&json!({"brief": "x".repeat(301)})), None);
+    assert_eq!(bus_door::brief_of(&json!({})), None);
 }
 
 /// A line with no words (a sound, a touch, an empty message) is answered by staying quiet: a whole
