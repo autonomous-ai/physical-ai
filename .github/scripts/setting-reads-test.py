@@ -79,6 +79,39 @@ class SettingReads(unittest.TestCase):
                           "const HOST: &str = \"PAI_HOST\";\nfn f() {\n    let _ = std::env::var_os(HOST);\n}\n"},
                          "net.rs:3: reads PAI_HOST")
 
+    def test_rust_by_a_path_to_another_files_constant_is_followed(self):
+        # #11714's slip, line for line: the constant is in npu.rs, the read in main.rs.
+        self.write({"os/crates/eyes/src/npu.rs": "pub const ENVIRONMENT: &str = \"PAI_EYES_NPU\";\n",
+                    "os/deploy/product/eyes.env": "LAMP_EYES_NPU=on\n"})
+        self.commit("the constant")
+        subprocess.run(["git", "branch", "-f", "base"], check=True)
+        self.assertFails({"os/crates/eyes/src/main.rs": "fn main() {\n"
+                          "        pai_eyes::npu::Switch::parse(std::env::var(pai_eyes::npu::ENVIRONMENT).ok().as_deref())\n"
+                          "}\n"},
+                         "os/crates/eyes/src/main.rs:2: reads PAI_EYES_NPU directly")
+
+    def test_rust_by_a_path_through_pai_env_passes(self):
+        self.write({"os/crates/eyes/src/npu.rs": "pub const ENVIRONMENT: &str = \"PAI_EYES_NPU\";\n",
+                    "os/deploy/product/eyes.env": "LAMP_EYES_NPU=on\n"})
+        self.commit("the constant")
+        subprocess.run(["git", "branch", "-f", "base"], check=True)
+        self.assertPasses({"os/crates/eyes/src/main.rs":
+                           "fn main() {\n    let _ = pai_env::var(pai_eyes::npu::ENVIRONMENT);\n}\n"})
+
+    def test_a_common_constant_name_resolves_to_the_reading_crates_own(self):
+        # Two crates' SWITCH: the updater reads its own (no PAI_ value), not the eyes'.
+        self.write({"os/crates/eyes/src/own.rs": "pub const SWITCH: &str = \"PAI_HOST\";\n",
+                    "os/crates/update/src/own.rs": "pub const SWITCH: &str = \"PAI_FRESH\";\n"})
+        self.commit("two switches")
+        subprocess.run(["git", "branch", "-f", "base"], check=True)
+        self.assertPasses({"os/crates/update/src/main.rs": "fn main() {\n    let _ = std::env::var(own::SWITCH);\n}\n"})
+        self.assertFails({"os/crates/eyes/src/main.rs": "fn main() {\n    let _ = std::env::var(own::SWITCH);\n}\n"},
+                         "os/crates/eyes/src/main.rs:2: reads PAI_HOST")
+
+    def test_an_old_spelling_only_in_a_comment_is_no_fallback(self):
+        self.assertFails({"os/tools/host.py": "import os\n# was LAMP_HOST\nhost = os.environ.get(\"PAI_HOST\")\n"},
+                         "host.py:3")
+
     def test_rust_unit_tests_examples_and_build_scripts_are_not_judged(self):
         self.assertPasses({
             "os/crates/host/src/net.rs": "fn f() {}\n\n#[cfg(test)]\nmod tests {\n    fn t() { let _ = std::env::var(\"PAI_HOST\"); }\n}\n",
