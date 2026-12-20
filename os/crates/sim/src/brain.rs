@@ -23,8 +23,6 @@ use std::{
 
 /// The switch that starts the Brain v3 programs beside the lamp.
 pub const FLAG: &str = "--brain";
-/// Where `pai-mind` listens unless `--mind-listen ADDR` names another loopback address.
-pub const MIND_ADDRESS: &str = "127.0.0.1:18454";
 /// The voice's chat route that hands a final line to a local agent (pai-voice's `PAI_SECOND_CHAT`).
 pub const CHAT_ENVIRONMENT: &str = "PAI_SECOND_CHAT";
 /// The local agent's address the voice posts to (pai-voice's `PAI_SECOND_AGENT_URL`, loopback `/v1` only).
@@ -45,9 +43,9 @@ pub fn wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == FLAG)
 }
 
-/// The mind's address: `--mind-listen ADDR` or [`MIND_ADDRESS`]. Only a loopback address with a port is taken, as the voice takes
+/// The mind's address as `--mind-listen ADDR` gives it, or None. Only a loopback address with a port is taken, as the voice takes
 /// only a loopback agent.
-pub fn mind_address(args: &[String]) -> Result<SocketAddr, String> {
+pub fn mind_address(args: &[String]) -> Result<Option<SocketAddr>, String> {
     let given = args
         .iter()
         .position(|arg| arg == "--mind-listen")
@@ -57,7 +55,9 @@ pub fn mind_address(args: &[String]) -> Result<SocketAddr, String> {
                 .ok_or_else(|| "--mind-listen needs an address, 127.0.0.1:PORT".to_owned())
         })
         .transpose()?;
-    let text = given.as_deref().unwrap_or(MIND_ADDRESS);
+    let Some(text) = given else {
+        return Ok(None);
+    };
     let address: SocketAddr = text
         .parse()
         .map_err(|_| format!("--mind-listen {text}: expected 127.0.0.1:PORT or [::1]:PORT"))?;
@@ -66,7 +66,22 @@ pub fn mind_address(args: &[String]) -> Result<SocketAddr, String> {
             "--mind-listen {text}: the mind listens on this computer's loopback only, with a port"
         ));
     }
-    Ok(address)
+    Ok(Some(address))
+}
+
+/// The address this lamp's mind will listen on, known free now: the one `--mind-listen` gave, if nothing holds it, or else a free
+/// loopback port the system picks. Never a fixed port, so a second `--brain` lamp on one computer never hands its lines to the
+/// first one's mind (and through it, to the first one's world). A given address that is taken is an error: the lamp then starts
+/// no mind and no hand-over, rather than talk to whoever holds it.
+pub fn claim(given: Option<SocketAddr>) -> io::Result<SocketAddr> {
+    let wanted = given.unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], 0)));
+    let probe = std::net::TcpListener::bind(wanted).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("{wanted} is not free for the mind ({error})"),
+        )
+    })?;
+    probe.local_addr()
 }
 
 /// The address the voice is told: `http://127.0.0.1:PORT/v1` (or `[::1]`), the one form pai-voice's agent route accepts.
@@ -450,11 +465,17 @@ mod tests {
 
     #[test]
     fn the_mind_listens_on_loopback_only_and_the_voice_is_told_its_v1_address() {
-        assert_eq!(mind_address(&args(&[])).unwrap().to_string(), MIND_ADDRESS);
-        let given = mind_address(&args(&["--mind-listen", "127.0.0.1:9100"])).unwrap();
+        assert_eq!(mind_address(&args(&[])).unwrap(), None);
+        let given = mind_address(&args(&["--mind-listen", "127.0.0.1:9100"]))
+            .unwrap()
+            .unwrap();
         assert_eq!(agent_url(given), "http://127.0.0.1:9100/v1");
         assert_eq!(
-            agent_url(mind_address(&args(&["--mind-listen", "[::1]:9100"])).unwrap()),
+            agent_url(
+                mind_address(&args(&["--mind-listen", "[::1]:9100"]))
+                    .unwrap()
+                    .unwrap()
+            ),
             "http://[::1]:9100/v1"
         );
         for refused in [
@@ -471,13 +492,36 @@ mod tests {
         assert!(mind_address(&args(&["--mind-listen"])).is_err());
     }
 
+    /// Two lamps on one computer: the second never gets the first one's mind. With no `--mind-listen` each takes a free port of its
+    /// own; a given port that something holds is refused, so no hand-over is pointed at whoever holds it.
+    #[test]
+    fn a_taken_port_is_never_handed_lines_and_each_lamp_gets_its_own() {
+        let first = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let held = first.local_addr().unwrap();
+        let error = claim(Some(held)).unwrap_err();
+        assert!(
+            error.to_string().contains("not free for the mind"),
+            "{error}"
+        );
+        let mine = claim(None).unwrap();
+        assert!(mine.ip().is_loopback() && mine.port() != 0);
+        assert_ne!(mine, held);
+        // Free when claimed: the mind can bind it.
+        drop(std::net::TcpListener::bind(mine).unwrap());
+        let other = claim(None).unwrap();
+        assert_ne!(other.port(), held.port());
+        // A given port that is free is the one used.
+        let free = claim(None).unwrap();
+        assert_eq!(claim(Some(free)).unwrap(), free);
+    }
+
     #[test]
     fn the_voices_chat_route_is_replaced_by_the_hand_over_once() {
         let mut set = vec![
             ("PAI_VOICE_ROUTE".to_owned(), "second".to_owned()),
             (CHAT_ENVIRONMENT.to_owned(), "deepseek".to_owned()),
         ];
-        let address = mind_address(&[]).unwrap();
+        let address: SocketAddr = "127.0.0.1:18454".parse().unwrap();
         hand_voice_to_mind(&mut set, address);
         hand_voice_to_mind(&mut set, address);
         let chat: Vec<_> = set.iter().filter(|(n, _)| n == CHAT_ENVIRONMENT).collect();
@@ -497,7 +541,7 @@ mod tests {
     #[test]
     fn the_mind_starts_as_its_unit_does_only_when_its_binary_is_there() {
         let dir = folder("parts");
-        let address = mind_address(&[]).unwrap();
+        let address: SocketAddr = "127.0.0.1:18454".parse().unwrap();
         let config = dir.join("second.json");
         let (parts, missing) = parts(&dir, &dir.join("bus"), address, &config);
         assert!(parts.is_empty());

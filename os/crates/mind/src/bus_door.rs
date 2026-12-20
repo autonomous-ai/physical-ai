@@ -101,6 +101,21 @@ impl Senses for BusSenses {
         message.json().ok()
     }
 
+    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
+        // The skills' and the lamp's own (pai-mood's), each a kept set of its writer's, in date.
+        let now = pai_bus::monotonic_us();
+        [pai_msgs::Impulses::TOPIC, "mood/impulses"]
+            .into_iter()
+            .filter_map(|topic| self.bus.latest(topic).ok().flatten())
+            .filter(|message| !message.expired)
+            .filter_map(|message| message.parse::<pai_msgs::Impulses>().ok())
+            // Held to the contract's checks: an unchecked fact's free text never reaches the model.
+            .filter(|set| set.check().is_ok())
+            .flat_map(|set| set.impulses)
+            .filter(|impulse| impulse.until_us > now)
+            .collect()
+    }
+
     fn recall(&self, words: &str) -> Vec<String> {
         let Ok(mut held) = self.recall.lock() else {
             return Vec::new();
@@ -152,7 +167,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
             Ok(MindAct {
                 actor,
                 verb: act.verb.clone(),
-                setting: act.setting.clone().map(Into::into),
+                setting: act.setting.clone(),
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
