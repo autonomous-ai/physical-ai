@@ -155,7 +155,7 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 ## Not yet
 
 - `memory/ahead` in the call (waits for memory to confirm the line's person at hand-over) and `world/doing` (waits for #11858; on the lamp only).
-- The voice's set address is still the chat door. It goes once `bus:mind/hear` is proven on a lamp, and
-  once the virtual lamp's stand-in voice has moved too: its real voice already asks this way.
+- The voice's set address is still the chat door. It goes once `bus:mind/hear` is proven on a lamp: both of
+  the virtual lamp's voices, real and stand-in, already ask this way.
 - `mind/thread` (memory's side of the talk) and `repair` decisions.
 - Settings need `pai-actions` to take the mind; remembering needs memory's owner to let it write.

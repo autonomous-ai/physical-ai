@@ -44,13 +44,13 @@ Each program starts only if its binary is beside `pai-sim`. If one is missing, t
 ### How a line reaches the mind
 
 - **With the relay key** (the real voice, `--real-voice=second`, which the container always asks for): the voice hears you through the page's microphone, and its chat route is the hand-over: `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=bus:mind/hear` (this lamp's mind, on this lamp's bus). Each final line goes to `pai-mind` by `mind/hear`, and its answer comes back by `mind/words` as it is written, and the voice speaks it. Speech to text and text to speech stay the relay's.
-- **With no key** (the stand-in voice): each finished line on `voice/heard` goes to `pai-mind` by its chat door, over loopback. That covers `sim hear "..."` and the page's phrase box. A scene's `say` reaches the mind when the lamp runs on the scene's clock: make it first with `pai-sim scene-clock DIR`, then start `pai-sim run DIR --brain`, then play the scene with `pai-sim scene FILE DIR` (the acceptance's steps, [brain-v3-acceptance.md](brain-v3-acceptance.md)). The answer is then told as the voice tells a reply (`voice/said`, then `voice/line`), and `pai-world` writes the voice's outcome. The answer is spoken once it is whole. The start log gives the time to its first piece and to the whole.
+- **With no key** (the stand-in voice): each finished line on `voice/heard` goes to `pai-mind` the same way, by `mind/hear` and `mind/words`. That covers `sim hear "..."` and the page's phrase box. A scene's `say` reaches the mind when the lamp runs on the scene's clock: make it first with `pai-sim scene-clock DIR`, then start `pai-sim run DIR --brain`, then play the scene with `pai-sim scene FILE DIR` (the acceptance's steps, [brain-v3-acceptance.md](brain-v3-acceptance.md)). The answer is then told as the voice tells a reply (`voice/said`, then `voice/line`), and `pai-world` writes the voice's outcome. The answer is spoken once it is whole. The start log gives the time to its first piece and to the whole.
 - **On your own keys** (DeepSeek, Deepgram and a voice of your own), the voice keeps its own chat, because it refuses a local agent beside them. The start says so. Use the relay key to try the mind with the real voice.
 
-The start prints one line with the mind's address and the bus to watch:
+The start prints one line with the bus to watch:
 
 ```
-pai-sim: Brain v3: the voice hands its lines to pai-mind by bus:mind/hear, the stand-in voice at http://127.0.0.1:PORT/v1; watch it with `pai-bus tap world/state --root BUS`
+pai-sim: Brain v3: the voice hands its lines to pai-mind by bus:mind/hear; watch it with `pai-bus tap world/state --root BUS`
 ```
 
 In the container, watch with `docker exec lampos-virtual pai-bus tap world/state --root BUS`, using the BUS from that line.

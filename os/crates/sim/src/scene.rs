@@ -264,7 +264,7 @@ fn time_of(word: &str) -> Option<Duration> {
 
 /// Whether a line calls the lamp by its name at its start, as `pai-name`
 /// would hear it.
-fn calls_the_lamp(text: &str) -> bool {
+pub(crate) fn calls_the_lamp(text: &str) -> bool {
     let words: Vec<String> = text
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
@@ -897,6 +897,11 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
         Err(_) => make_clock(dir)?,
     };
     let bus = clock.bus(&root)?;
+    // The mind takes a line only from pai-voice: with `--mind` this process
+    // goes in the parts' table as that part (units.rs).
+    if mind {
+        crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
+    }
     let began = std::time::Instant::now() + WARMUP;
     // The schedule keeps the host's time: a scene that sets a reminder plays
     // at real time, never faster.
