@@ -55,7 +55,10 @@ the topic or nothing publishes it, fails the check, so the draft that brings
 a program's reader takes the line out. Being in the catalogs is not enough by
 itself: 21 of the 39 orphans on 21 Dec are unread topics the catalogs carry,
 so each row is a decision. Today it lists `voice/link`, which `pai.api` and
-the JS `api` offer and a lamp read through the bridge showed.
+the JS `api` offer and a lamp read through the bridge showed. The script
+reads the list of the tree it scans (`--root`): CI's read of the base takes
+the base's list and checks it against the base's catalogs, so a draft that
+adds a topic, its catalog entries and its row together passes.
 
 CI (`.github/workflows/lampos-no-orphans.yml`) runs on every pull request
 into `first/brain-v3`. It reads the base and the change, and it fails when

@@ -251,6 +251,52 @@ class Check(unittest.TestCase):
         orphans.sdk_offered(here.parents[1], rows, "sdk-read.tsv")
 
 
+class TwoRoots(unittest.TestCase):
+    """CI reads the base with the change's script (`--root base/os`). Each
+    tree's own sdk-read.tsv is read, against its own catalogs."""
+
+    @staticmethod
+    def tree(top: Path, topics: list[str], offered: list[str], rows: list[str]) -> Path:
+        root = top / "os"
+        crate = root / "crates" / "voice"
+        (crate / "src").mkdir(parents=True)
+        (crate / "Cargo.toml").write_text('[package]\nname = "pai-voice"\n')
+        (crate / "src" / "main.rs").write_text(
+            "fn run(bus: &Bus) {\n" + "".join(f'    bus.publisher("{t}", "voice");\n' for t in topics) + "}\n")
+        for catalog in orphans.SDK_CATALOGS:
+            path = top / catalog
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({"services": {}, "topics": {name: {} for name in offered}}))
+        listing = root / "tools" / "no-orphans" / "sdk-read.tsv"
+        listing.parent.mkdir(parents=True)
+        listing.write_text("# NAME<TAB>the kit's entries\n" + "".join(f"{name}\tpai.api\n" for name in rows))
+        return root
+
+    def test_a_base_is_read_with_its_own_sdk_list_and_a_new_kit_topic_passes(self):
+        with tempfile.TemporaryDirectory() as name:
+            top = Path(name)
+            # The base: one kit topic listed; the new one is in neither catalog and has no row.
+            base = self.tree(top / "base", ["voice/old_kit"], ["voice/old_kit"], ["voice/old_kit"])
+            # The change: the new topic, its two catalog entries and its row together.
+            head = self.tree(top / "head", ["voice/old_kit", "voice/new_kit"],
+                             ["voice/old_kit", "voice/new_kit"], ["voice/old_kit", "voice/new_kit"])
+            out = top / "base.json"
+            self.assertEqual(orphans.main(["--root", str(base), "--json", str(out), "--awaited", ""]), 0)
+            self.assertEqual(json.loads(out.read_text())["orphans"], [])
+            self.assertEqual(orphans.main(["--root", str(head), "--check", str(out), "--awaited", ""]), 0)
+            # The change's list against the base's catalogs is what used to fail.
+            with self.assertRaises(ValueError):
+                orphans.main(["--root", str(base), "--awaited", "",
+                              "--sdk-read", str(top / "head" / "os" / "tools" / "no-orphans" / "sdk-read.tsv")])
+            # Without its row the new topic is a new orphan.
+            (head / "tools" / "no-orphans" / "sdk-read.tsv").write_text("voice/old_kit\tpai.api\n")
+            self.assertEqual(orphans.main(["--root", str(head), "--check", str(out), "--awaited", ""]), 1)
+            # A tree with no list reads none.
+            (base / "tools" / "no-orphans" / "sdk-read.tsv").unlink()
+            orphans.main(["--root", str(base), "--json", str(out), "--awaited", ""])
+            self.assertEqual([f["name"] for f in json.loads(out.read_text())["orphans"]], ["voice/old_kit"])
+
+
 class Pieces(unittest.TestCase):
     def test_brackets_skip_strings_chars_and_comments(self):
         text = 'fn a<\'x>(v: &\'x str) { let c = \'{\'; let s = "}{"; let r = r#"(}"#; // }\n f(g(1), [2]) }'
