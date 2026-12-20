@@ -4,8 +4,7 @@
 //! - `pai-mind` takes a heard line and answers it. It serves the voice's existing hand-over: `POST /v1/chat/completions`,
 //!   streamed, on loopback (the voice's `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL`).
 //! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
-//!   `pai-posture` (#11807), and the choice, which is always on inside `pai-policy` (started by `--full`, or by the
-//!   container's entrypoint).
+//!   `pai-posture` (#11807), and, with `--brain`, the choice (`pai-choice`).
 //!
 //! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
 //! key, the stand-in voice does the same over the same wire ([`hand_over`]), so `pai-sim hear TEXT DIR` reaches the mind and
@@ -171,6 +170,9 @@ pub fn parts(
         &mind.to_string(),
         "--second-config",
         &second_config.display().to_string(),
+        // The hand-over here is a caller in no service, which the mind refuses on a computer systemd runs. A Mac and the
+        // container take it without this.
+        "--login-callers",
     ]);
     (
         vec![Part {
@@ -785,7 +787,8 @@ mod tests {
                 "--listen",
                 "127.0.0.1:18454",
                 "--second-config",
-                config.as_str()
+                config.as_str(),
+                "--login-callers"
             ]
         );
         std::fs::remove_dir_all(&dir).unwrap();
