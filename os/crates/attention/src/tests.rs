@@ -517,3 +517,39 @@ fn a_rising_name_then_its_line_keeps_the_caller_and_a_late_one_is_no_call() {
     attention.name_rising(RISING_FRESH_MS + 100, T0 + 50 * MS);
     assert_ne!(focus(&mut attention, T0 + 50 * MS).1, Some(Why::Called));
 }
+
+/// Reviewer 1's P1 on #12008: a near miss that picks another face is a
+/// glance; the one the line called, in an open conversation, is the focus
+/// again once it is over.
+#[test]
+fn a_near_miss_on_another_face_gives_the_callers_focus_back_after_the_glance() {
+    let mut attention = Attention::new();
+    // A calls the lamp by its name, and a conversation opens.
+    look(&mut attention, T0, vec![speaking(face("a", 0.3, 0.2))]);
+    attention.line_called("line-1", T0 + 100 * MS);
+    attention.conversation(true);
+    look(
+        &mut attention,
+        T0 + 250 * MS,
+        vec![face("a", 0.3, 0.2), looking(face("b", 0.7, 0.2))],
+    );
+    assert_eq!(focus(&mut attention, T0 + 250 * MS), on("a", Why::Called));
+    // Something like the name: A neither speaks nor faces the lamp, B faces
+    // it, so B is picked, and glanced at.
+    attention.name_rising(100, T0 + 300 * MS);
+    look(
+        &mut attention,
+        T0 + 500 * MS,
+        vec![face("a", 0.3, 0.2), looking(face("b", 0.7, 0.2))],
+    );
+    assert_eq!(focus(&mut attention, T0 + 500 * MS), on("b", Why::Called));
+    // 2 s on, A's call counts again, B still facing.
+    for k in 1..=9 {
+        look(
+            &mut attention,
+            T0 + 500 * MS + k * 250 * MS,
+            vec![face("a", 0.3, 0.2), looking(face("b", 0.7, 0.2))],
+        );
+    }
+    assert_eq!(focus(&mut attention, T0 + 2_750 * MS), on("a", Why::Called));
+}
