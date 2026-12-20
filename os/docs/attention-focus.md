@@ -11,14 +11,14 @@ yet, and the eyes' own fast path to the body is unchanged.
 | Reads | For |
 |---|---|
 | `humans/faces/tracked` | the faces in view: each face's box, whether its mouth speaks (`speaking: yes`), whether it looks at the lamp (`looking`, else `facing`), and a track it follows (`follows`) |
-| `name/heard` | the lamp's name heard, `ago_ms` before |
+| `hearing/line` | a heard line called by the lamp's name (`called.why: name`), taken once per line, as it is read: pai-world's bridge says it from today's voice topics, again the moment the name comes in an open line ([world.md](world.md)), until the voice says it itself |
 | `world/state` | `conversation_open` |
 
 ## The order
 
 The focus goes to the face with the best reason, in this order:
 
-1. **`called`**: the one who called the lamp by its name. On `name/heard`, the
+1. **`called`**: the one who called the lamp by its name. On the first `hearing/line` of a line called by the name, read on pai-attention's own clock (the line's `start_us` is the voice's, and the faces are kept only as last seen), the
    face in view whose mouth is speaking, else the one looking at the lamp,
    else the largest. The call holds while a conversation is open, or for 15 s
    after it (as a call carries in the voice), while that face is in view.
@@ -58,7 +58,6 @@ clock, as `pai-posture` does.
 
 ## Next
 
-- `hearing/line` replaces `name/heard` for `called` once the voice publishes it.
 - The contract's page gets the topic's row (Builder 4's P2 on #11817: the PM's
   call, 0.3), and says whether `pai-attention` also writes `body/gaze_command`
   as the design's table has it. This first version does not.

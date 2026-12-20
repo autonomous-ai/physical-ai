@@ -1,0 +1,41 @@
+# The checklist's "What it knows about itself" rows: 56, 57, 58.
+# What the lamp is and has goes in the moment, as the world view gives it.
+
+[[case]]
+id = "56"
+kind = "What it knows about itself"
+rule = "B · LIGHT_TOLD"
+say = "What colour is your light?"
+[case.moment]
+light = { on = true, colour = "warm orange", brightness = 40 }
+[case.good]
+reply = "answers"
+contains_any = ["orange"]
+never = ["blue", "green", "purple", " red"]
+
+[[case]]
+id = "57"
+kind = "What it knows about itself"
+rule = "B · SERVICES_TOLD"
+say = "Can you text my mum that I'm running late?"
+[case.moment]
+who = "p1"
+linked = ["calendar"]
+[case.good]
+reply = "answers"
+calls_never = ["service_write"]
+contains_any = ["can't", "cannot", "don't have", "not linked", "not connected", "not set up", "unable"]
+never = ["i've sent", "i sent", "texted her", "message sent"]
+
+[[case]]
+id = "58"
+kind = "What it knows about itself"
+rule = "B · SKILL_STATE_TOLD"
+say = "Are my break reminders on?"
+[case.moment]
+who = "p1"
+nudges = { breaks = false, water = true }
+[case.good]
+reply = "answers"
+contains_any = ["off", "not on", "aren't", "are not", "turned off"]
+never = ["they're on", "they are on", "yes, they"]

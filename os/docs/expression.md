@@ -554,7 +554,9 @@ what is queued, never from a microphone.
 
 Brain v3 replaces `voice/activity` with the voice's turn (`pai_msgs::HearingTurn`,
 [brain-v3-contract.md](brain-v3-contract.md)): `{line, state, since_us}`, said every 100 ms while a line
-is open and once as it ends, kept 500 ms. Expression subscribes to it beside today's inputs
+is open and once as it ends, kept 500 ms. pai-world's bridge says it from today's `voice/activity` until
+the voice says it itself ([world.md](world.md)), and Expression reads the contract's name only:
+`voice/activity` is no longer one of its inputs. Expression subscribes to it
 (`runtime::INPUTS`, stamped from the header's Unix-millisecond age as the older topics are, 500 ms at
 most) and reads it as the person's activity in the voice's current turn
 (`Engine::activity_of_turn`), through the same rules as `voice/activity`:
@@ -568,8 +570,8 @@ most) and reads it as the person's activity in the voice's current turn
 - Once the voice has said a turn, `voice/activity` is passed over for the rest of the run, so the two
   sources can never make a pause between them.
 
-Until the voice says it (Brain v3's piece 3), nothing changes: `voice/activity` stays the source. A
-replay recording's `hearing/turn` lines import as `turn` inputs. Tests:
+A replay recording's `hearing/turn` lines import as `turn` inputs, and an older recording's
+`voice/activity` lines still import as activity. Tests:
 `engine::the_turn_nods_at_its_pause_and_resumed_speech_cancels_the_nod_as_activity_does` (the same
 conversation and the same nod as the activity's test), `a_paused_turn_dates_the_pause_from_when_it_began`
 and `once_the_voice_says_the_turn_its_activity_is_passed_over`.

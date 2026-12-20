@@ -22,10 +22,9 @@ use std::{
 };
 
 /// Every input has a separate bounded drain so noisy text cannot starve a stop.
-pub const INPUTS: [(&str, &str); 17] = [
+pub const INPUTS: [(&str, &str); 16] = [
     (VoiceTiming::TOPIC, VoiceTiming::TYPE),
     (VoiceProgress::TOPIC, VoiceProgress::TYPE),
-    (PersonActivity::TOPIC, PersonActivity::TYPE),
     (VoicePlayout::TOPIC, VoicePlayout::TYPE),
     (VoiceSound::TOPIC, VoiceSound::TYPE),
     (JointState::TOPIC, JointState::TYPE),
@@ -39,8 +38,9 @@ pub const INPUTS: [(&str, &str); 17] = [
     (SuddenSound::TOPIC, SuddenSound::TYPE),
     (ControlGesture::TOPIC, ControlGesture::TYPE),
     (ScheduleDue::TOPIC, ScheduleDue::TYPE),
-    // Brain v3: the person's turn, read in place of `voice/activity` once
-    // the voice says it (`Engine::activity_of_turn`).
+    // Brain v3: the person's turn (`Engine::activity_of_turn`), the contract's
+    // name only: pai-world's bridge says it from `voice/activity` until the
+    // voice says it itself, so `voice/activity` is no longer read here.
     (pai_msgs::HearingTurn::TOPIC, pai_msgs::HearingTurn::TYPE),
 ];
 /// The head's topics (#711), and the voice's mute that says when the head

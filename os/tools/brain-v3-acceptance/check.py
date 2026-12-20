@@ -206,8 +206,9 @@ def scene_posture(messages, report, args, requests):
 
 def says(m):
     """Whether an outcome is the lamp speaking: the voice's own, or one whose act is a say (the plain words'
-    outcome, which the choice or the skill writes). A glow or a nod for the same decision is no saying."""
-    act = (m.payload.get("what") or "").split(".")[-1]
+    outcome, which the choice or the skill writes). A glow or a nod for the same decision is no saying.
+    The act leads its name (`say`, `say.reminders` as pai-skills names it, `move.nod`, `light.glow`)."""
+    act = (m.payload.get("what") or "").split(".")[0]
     return m.payload.get("who") == "voice" or act == "say"
 
 

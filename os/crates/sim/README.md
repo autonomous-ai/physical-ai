@@ -244,8 +244,13 @@ pai-sim scene scenes/desk-10min.scene DIR
   ```bash
   pai-sim scene-clock DIR
   pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl &
+  pai-posture --bus-root BUS --clock-file DIR/scene-clock --boot-id pai-sim-scene &
   pai-sim scene scenes/hello.scene DIR [--speed N]
   ```
+
+  A program of the loop that reads the scene takes the same pair: one on the
+  host's clock passes every scene-stamped message over as another boot's.
+  `pai-posture` takes it (`body/posture` from `lamp stands` / `lamp folds`).
 
   `pai-sim scene` declares every topic it will say, then waits 2 s before
   the first look, so a recorder that finds topics as they come is already
