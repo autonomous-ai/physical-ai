@@ -1581,11 +1581,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     children.push(
                         watched_group(program)
                             .args(given)
-                            .envs(
-                                pai_sim::kit_skills::SWITCHES
-                                    .iter()
-                                    .filter_map(|s| s.split_once('=')),
-                            )
+                            // The container's switches, and the virtual lamp's marker (kit_skills.rs `VIRTUAL_LAMP`).
+                            .envs(pai_sim::kit_skills::environment())
                             .stdout(log.try_clone()?)
                             .stderr(log)
                             .spawn()?,
