@@ -1,0 +1,155 @@
+//! Play every case against each arm, score it, and tell the numbers.
+
+use crate::case::Case;
+use crate::http::Endpoint;
+use crate::score::{Said, Verdict, score};
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+/// Something that answers a case: `pai-mind`, today's voice, or a plain model.
+pub trait Arm {
+    fn name(&self) -> &str;
+    /// Whether the arm can give a case what it `needs` (a slow recall, a
+    /// clock the case moves, a body trace). One that cannot leaves the case
+    /// unscored.
+    fn can(&self, need: &str) -> bool;
+    fn play(&mut self, case: &Case) -> Result<Said, String>;
+}
+
+/// An arm that asks a loopback chat endpoint.
+pub struct HttpArm {
+    pub name: String,
+    pub endpoint: Endpoint,
+    /// What this arm can do for a case beyond a single answer.
+    pub provides: Vec<String>,
+}
+
+impl Arm for HttpArm {
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn can(&self, need: &str) -> bool {
+        self.provides.iter().any(|p| p == need)
+    }
+    fn play(&mut self, case: &Case) -> Result<Said, String> {
+        self.endpoint.ask(case)
+    }
+}
+
+/// One case's result for one arm.
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub arm: String,
+    pub id: String,
+    pub kind: String,
+    pub verdict: Verdict,
+    pub said: Option<Said>,
+}
+
+/// Play `cases` on each arm, in order.
+pub fn run(cases: &[Case], arms: &mut [Box<dyn Arm>]) -> Vec<Row> {
+    let mut rows = Vec::new();
+    for arm in arms.iter_mut() {
+        for case in cases {
+            let missing: Vec<&str> = case
+                .needs
+                .iter()
+                .map(String::as_str)
+                .filter(|need| !arm.can(need))
+                .collect();
+            let (verdict, said) = if !missing.is_empty() {
+                (
+                    Verdict::Unscored(format!(
+                        "{} cannot give it {}",
+                        arm.name(),
+                        missing.join(", ")
+                    )),
+                    None,
+                )
+            } else {
+                match arm.play(case) {
+                    Ok(said) => (score(case, &said), Some(said)),
+                    Err(why) => (Verdict::Unscored(format!("not played: {why}")), None),
+                }
+            };
+            rows.push(Row {
+                arm: arm.name().to_owned(),
+                id: case.id.clone(),
+                kind: case.kind.clone(),
+                verdict,
+                said,
+            });
+        }
+    }
+    rows
+}
+
+/// A count of passes, fails and unscored.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tally {
+    pub pass: u32,
+    pub fail: u32,
+    pub unscored: u32,
+}
+
+impl Tally {
+    fn add(&mut self, verdict: &Verdict) {
+        match verdict {
+            Verdict::Pass => self.pass += 1,
+            Verdict::Fail(_) => self.fail += 1,
+            Verdict::Unscored(_) => self.unscored += 1,
+        }
+    }
+}
+
+/// Counts by arm, then by kind. Unscored is its own column: it is never a pass,
+/// and the pass rate is over what was scored.
+pub fn tally(rows: &[Row]) -> BTreeMap<String, BTreeMap<String, Tally>> {
+    let mut out: BTreeMap<String, BTreeMap<String, Tally>> = BTreeMap::new();
+    for row in rows {
+        out.entry(row.arm.clone())
+            .or_default()
+            .entry(row.kind.clone())
+            .or_default()
+            .add(&row.verdict);
+    }
+    out
+}
+
+/// The report as Markdown: a table per arm by kind, then each failure and each
+/// unscored case with its reason.
+pub fn report(rows: &[Row]) -> String {
+    let mut out = String::new();
+    for (arm, kinds) in tally(rows) {
+        let _ = writeln!(
+            out,
+            "### {arm}\n\n| Kind | Pass | Fail | Unscored |\n|---|---|---|---|"
+        );
+        let mut sum = Tally::default();
+        for (kind, t) in &kinds {
+            let _ = writeln!(out, "| {kind} | {} | {} | {} |", t.pass, t.fail, t.unscored);
+            sum.pass += t.pass;
+            sum.fail += t.fail;
+            sum.unscored += t.unscored;
+        }
+        let scored = sum.pass + sum.fail;
+        let _ = writeln!(
+            out,
+            "| **All** | **{}** | **{}** | **{}** |\n\n{} of {scored} scored passed.\n",
+            sum.pass, sum.fail, sum.unscored, sum.pass
+        );
+        for row in rows.iter().filter(|r| r.arm == arm) {
+            match &row.verdict {
+                Verdict::Pass => {}
+                Verdict::Fail(why) => {
+                    let _ = writeln!(out, "- **{}** failed: {}", row.id, why.join("; "));
+                }
+                Verdict::Unscored(why) => {
+                    let _ = writeln!(out, "- {} unscored: {why}", row.id);
+                }
+            }
+        }
+        out.push('\n');
+    }
+    out
+}

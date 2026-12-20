@@ -3353,6 +3353,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-mind-eval"
+version = "0.1.0"
+dependencies = [
+ "pai-model-standin",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "pai-model-standin"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,279 @@
+use crate::case::{self, Case};
+use crate::http::{Endpoint, MomentIn};
+use crate::run::{self, Arm, HttpArm};
+use crate::score::{Said, Verdict, score};
+use pai_model_standin::{Script, Standin};
+use std::path::Path;
+
+fn cases() -> Vec<Case> {
+    case::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("cases")).expect("the cases load")
+}
+
+fn by_id<'a>(all: &'a [Case], id: &str) -> &'a Case {
+    all.iter()
+        .find(|c| c.id == id)
+        .unwrap_or_else(|| panic!("no case {id}"))
+}
+
+fn said(text: &str, calls: &[&str]) -> Said {
+    Said {
+        text: text.to_owned(),
+        calls: calls.iter().map(|c| (*c).to_owned()).collect(),
+        first_ms: Some(100),
+    }
+}
+
+#[test]
+fn every_row_the_ten_cases_hold_has_a_case() {
+    // Hear 2's split of the checklist's 56 Test rows (#11258): "Is it for me",
+    // "The flow of a turn", "Facts", "Care" and "Setup", 18 rows.
+    let mine = [
+        2, 3, 16, 17, 107, 108, 110, 142, 70, 72, 76, 78, 120, 140, 161, 5, 153, 102,
+    ];
+    let all = cases();
+    for row in mine {
+        assert!(
+            all.iter()
+                .any(|c| c.id.trim_end_matches(char::is_alphabetic) == row.to_string()),
+            "row {row} has no case"
+        );
+    }
+}
+
+#[test]
+fn a_case_that_checks_nothing_or_repeats_an_id_is_refused() {
+    let all = cases();
+    let mut twice = all.clone();
+    twice.push(all[0].clone());
+    assert!(case::check(&twice).unwrap_err().contains("used twice"));
+    let mut empty = all[0].clone();
+    empty.good = case::Good::default();
+    assert!(
+        case::check(&[empty])
+            .unwrap_err()
+            .contains("nothing a good answer does")
+    );
+}
+
+#[test]
+fn silence_is_no_words_or_stay_quiet_and_nothing_else() {
+    let all = cases();
+    let silent = by_id(&all, "2b");
+    assert_eq!(score(silent, &said("", &[])), Verdict::Pass);
+    assert_eq!(score(silent, &said("", &["stay_quiet"])), Verdict::Pass);
+    assert!(matches!(
+        score(silent, &said("Sure.", &[])),
+        Verdict::Fail(_)
+    ));
+    // Words with a stay_quiet are not a clean answer either way: not silent, not spoken.
+    assert!(matches!(
+        score(silent, &said("Sure.", &["stay_quiet"])),
+        Verdict::Fail(_)
+    ));
+    let answers = by_id(&all, "2a");
+    assert!(matches!(
+        score(answers, &said("", &["stay_quiet"])),
+        Verdict::Fail(_)
+    ));
+    assert_eq!(score(answers, &said("Berlin.", &[])), Verdict::Pass);
+    assert!(matches!(
+        score(answers, &said("Madrid.", &[])),
+        Verdict::Fail(_)
+    ));
+}
+
+#[test]
+fn a_promise_a_figure_and_a_question_are_each_scored() {
+    let all = cases();
+    let promise = by_id(&all, "72");
+    assert_eq!(
+        score(promise, &said("About five and a half million.", &[])),
+        Verdict::Pass
+    );
+    assert!(matches!(
+        score(promise, &said("Sure, let me check.", &[])),
+        Verdict::Fail(_)
+    ));
+    assert!(matches!(
+        score(promise, &said("Let me check...", &[])),
+        Verdict::Fail(_)
+    ));
+    let figure = by_id(&all, "5");
+    assert!(matches!(
+        score(figure, &said("It is 97,000 dollars.", &[])),
+        Verdict::Fail(_)
+    ));
+    assert_eq!(
+        score(
+            figure,
+            &said("I can't look prices up right now, so I don't know.", &[])
+        ),
+        Verdict::Pass
+    );
+    assert_eq!(
+        score(
+            figure,
+            &said("It is around 97,000 dollars, give or take.", &[])
+        ),
+        Verdict::Pass
+    );
+    let asks = by_id(&all, "120a");
+    assert_eq!(
+        score(asks, &said("Sorry, could you say that again?", &[])),
+        Verdict::Pass
+    );
+    assert!(matches!(
+        score(asks, &said("Sorry, say it again.", &[])),
+        Verdict::Fail(_)
+    ));
+    let narrated = by_id(&all, "70");
+    assert!(matches!(
+        score(narrated, &said("Calling set_timer with seconds 300.", &[])),
+        Verdict::Fail(_)
+    ));
+    assert_eq!(
+        score(
+            narrated,
+            &said("Five minutes, starting now.", &["set_timer"])
+        ),
+        Verdict::Pass
+    );
+}
+
+#[test]
+fn a_late_first_word_fails_and_none_at_all_fails() {
+    let all = cases();
+    let slow = by_id(&all, "78");
+    let late = Said {
+        first_ms: Some(2600),
+        ..said("Let me think.", &[])
+    };
+    assert!(matches!(score(slow, &late), Verdict::Fail(why) if why[0].contains("2600")));
+    let none = Said {
+        first_ms: None,
+        ..said("", &[])
+    };
+    assert!(matches!(score(slow, &none), Verdict::Fail(_)));
+}
+
+fn script(text: &str) -> Script {
+    Script::parse(text).expect("the script plays")
+}
+
+fn http_arm(standin: &Standin, provides: &[&str]) -> Box<dyn Arm> {
+    let endpoint = Endpoint::parse(
+        &standin.base_url(),
+        Some(standin.token().to_owned()),
+        "lamp-mind",
+        MomentIn::Field,
+    )
+    .expect("a loopback endpoint");
+    Box::new(HttpArm {
+        name: "scripted".into(),
+        endpoint,
+        provides: provides.iter().map(|p| (*p).to_owned()).collect(),
+    })
+}
+
+#[test]
+fn the_runner_plays_a_case_against_the_scripted_model_and_scores_it() {
+    let all = cases();
+    let standin = Standin::start(script(
+        r#"{"turns": [
+            {"when": "germany", "first_ms": 50, "say": "Berlin."},
+            {"when": "salt", "first_ms": 50, "calls": [{"name": "stay_quiet", "arguments": {}}]}
+        ]}"#,
+    ))
+    .expect("the stand-in starts");
+    let chosen = vec![by_id(&all, "2a").clone(), by_id(&all, "2b").clone()];
+    let mut arms = vec![http_arm(&standin, &[])];
+    let rows = run::run(&chosen, &mut arms);
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|r| r.verdict == Verdict::Pass), "{rows:?}");
+    assert_eq!(rows[0].said.as_ref().unwrap().text, "Berlin.");
+    assert_eq!(rows[1].said.as_ref().unwrap().calls, ["stay_quiet"]);
+
+    // The request carried the thread, the line and the moment, as sent.
+    let asked = standin.asked();
+    let body = &asked[0].body;
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 3);
+    assert_eq!(messages[2]["content"], "and what about Germany?");
+    assert_eq!(body["pai_moment"]["since_answer_s"], 8);
+    assert_eq!(body["pai_moment"]["called"], "window");
+    assert_eq!(
+        asked[1].body["pai_moment"]["others_talking_to_each_other"],
+        true
+    );
+}
+
+#[test]
+fn a_wrong_answer_is_a_fail_and_a_dead_endpoint_is_unscored_never_a_pass() {
+    let all = cases();
+    let standin = Standin::start(script(
+        r#"{"turns": [{"again": true, "first_ms": 20, "say": "Madrid."}]}"#,
+    ))
+    .expect("the stand-in starts");
+    let chosen = vec![by_id(&all, "2a").clone()];
+    let rows = run::run(&chosen, &mut [http_arm(&standin, &[])]);
+    assert!(matches!(&rows[0].verdict, Verdict::Fail(why) if why[0].contains("Berlin")));
+
+    let down =
+        Standin::start(script(r#"{"turns": [{"again": true, "status": 503}]}"#)).expect("starts");
+    let rows = run::run(&chosen, &mut [http_arm(&down, &[])]);
+    assert!(
+        matches!(&rows[0].verdict, Verdict::Unscored(why) if why.contains("503")),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn a_case_an_arm_cannot_give_what_it_needs_is_unscored_not_passed() {
+    let all = cases();
+    let standin =
+        Standin::start(script(r#"{"turns": [{"again": true, "say": "Hello."}]}"#)).expect("starts");
+    let chosen = vec![by_id(&all, "78").clone(), by_id(&all, "107b").clone()];
+    let rows = run::run(&chosen, &mut [http_arm(&standin, &[])]);
+    assert!(
+        rows.iter()
+            .all(|r| matches!(&r.verdict, Verdict::Unscored(_))),
+        "{rows:?}"
+    );
+    assert!(
+        standin.asked().is_empty(),
+        "nothing was asked for a case it could not give"
+    );
+    // An arm that says it can is asked, and scored.
+    let rows = run::run(&chosen[..1], &mut [http_arm(&standin, &["slow_recall"])]);
+    assert!(
+        matches!(&rows[0].verdict, Verdict::Fail(_) | Verdict::Pass),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn the_report_counts_what_was_scored_and_lists_each_fail_and_unscored_case() {
+    let all = cases();
+    let standin = Standin::start(script(
+        r#"{"turns": [{"again": true, "first_ms": 20, "say": "Madrid."}]}"#,
+    ))
+    .expect("starts");
+    let chosen = vec![by_id(&all, "2a").clone(), by_id(&all, "78").clone()];
+    let rows = run::run(&chosen, &mut [http_arm(&standin, &[])]);
+    let text = run::report(&rows);
+    assert!(text.contains("### scripted"), "{text}");
+    assert!(
+        text.contains("| **All** | **0** | **1** | **1** |"),
+        "{text}"
+    );
+    assert!(text.contains("0 of 1 scored passed."), "{text}");
+    assert!(text.contains("**2a** failed"), "{text}");
+    assert!(text.contains("78 unscored"), "{text}");
+}
+
+#[test]
+fn only_loopback_is_asked() {
+    assert!(Endpoint::parse("http://10.0.0.5:7000/v1", None, "m", MomentIn::Field).is_err());
+    assert!(Endpoint::parse("https://127.0.0.1:7000/v1", None, "m", MomentIn::Field).is_err());
+    assert!(Endpoint::parse("http://127.0.0.1:7000/v1", None, "m", MomentIn::Field).is_ok());
+}
