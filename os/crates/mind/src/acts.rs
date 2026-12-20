@@ -94,9 +94,13 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
-    /// Now on the host's monotonic clock, and that clock's id, for a claim.
+    /// Now on the host's monotonic clock, and the kernel's boot id, for a claim. Always the host's,
+    /// whatever clock the mind runs on: a claim is judged by its actor, on the actor's clock, and
+    /// the actors run on the host's (contract, "An ask, a claim, an outcome"; Reviewer 4's HOLD on
+    /// #11948: on a scene, a claim on the scene's clock was refused by `pai-body`).
     fn clock(&self) -> (u64, String) {
-        (crate::clock::now_us(), crate::clock::boot_id())
+        let id = pai_bus::kernel_boot_id().unwrap_or("host").to_owned();
+        (pai_bus::monotonic_us(), id)
     }
 }
 

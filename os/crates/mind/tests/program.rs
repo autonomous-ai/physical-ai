@@ -202,3 +202,103 @@ fn a_clock_file_without_its_boot_id_is_refused() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("go together"));
 }
+
+/// On the desk's clock, a move the mind asks reaches the body with its claim on the host's clock
+/// (the kernel's boot id and the host's monotonic time), as `pai-body` judges a claim on its own
+/// clock and runs on the host's: never the scene's id, which the body would refuse (Reviewer 4's
+/// HOLD on #11948).
+#[test]
+fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
+    use pai_bus::service::{Caller, Server};
+    let root = tempfile::Builder::new()
+        .prefix("pmm")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let clock = root.path().join("scene-clock");
+    let ahead = 600_000_000;
+    std::fs::write(
+        &clock,
+        format!("{} 1800000000000\n", pai_bus::monotonic_us() + ahead),
+    )
+    .unwrap();
+    // The body, as the kernel would name the mind (off Linux, a test names it).
+    let host = Bus::new(root.path().join("bus")).unwrap();
+    let mut body = Server::bind_for_test(
+        &host,
+        "body/move",
+        "pai_msgs/BodyMove",
+        "body",
+        &[pai_bus::Writer::new("pai-test.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-test.service".into()),
+        },
+    )
+    .unwrap();
+    let script = pai_model_standin::Script::parse(
+        r#"{"model": "lamp-mind", "turns": [
+            {"when": "nod", "first_ms": 50, "say": "", "calls": [{"name": "move", "arguments": {"move": "nod"}}]},
+            {"role": "tool", "again": true, "first_ms": 50, "say": "There."}]}"#,
+    )
+    .unwrap();
+    let token = pai_model_standin::fresh_token().unwrap();
+    let standin = pai_model_standin::Standin::start_at(
+        script,
+        SocketAddr::from(([127, 0, 0, 1], 0)),
+        token.clone(),
+        None,
+    )
+    .unwrap();
+    let key = root.path().join("model.token");
+    std::fs::write(&key, &token).unwrap();
+    let settings = root.path().join("second.json");
+    std::fs::write(
+        &settings,
+        serde_json::json!({"llm_base_url": standin.base_url(), "llm_model": "lamp-mind",
+            "llm_credential_file": key})
+        .to_string(),
+    )
+    .unwrap();
+    for file in [&key, &settings] {
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let listen = free_port();
+    let mut mind = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-mind"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .args(["--listen", &listen.to_string(), "--second-config"])
+            .arg(&settings)
+            .arg("--clock-file")
+            .arg(&clock)
+            .args(["--boot-id", "pai-sim-scene"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    std::thread::sleep(Duration::from_millis(800));
+    let asker = std::thread::spawn(move || say(listen, "nod for me"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut asked = None;
+    while Instant::now() < deadline && asked.is_none() {
+        asked = body.recv(Duration::from_millis(100)).unwrap();
+        assert!(mind.0.try_wait().unwrap().is_none(), "pai-mind ended");
+    }
+    let asked = asked.expect("the mind asked the body to move");
+    let claim = asked.body["claim"].clone();
+    body.reply(asked, Ok(serde_json::json!({"accepted": true})))
+        .unwrap();
+    let host_boot = pai_bus::kernel_boot_id().unwrap_or("host");
+    assert_eq!(claim["clock_id"], host_boot, "{claim}");
+    let until = claim["until_us"].as_u64().unwrap();
+    let now = pai_bus::monotonic_us();
+    assert!(
+        until > now && until < now + ahead,
+        "on the host's clock: {until} against {now}"
+    );
+    let _ = asker.join();
+}

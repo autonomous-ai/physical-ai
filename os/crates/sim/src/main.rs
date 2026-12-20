@@ -1467,22 +1467,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             .as_ref()
             .and_then(|launch| pai_sim::brain::voice_second_config(&launch.set));
         let script = pai_sim::brain::script(args);
-        // A scene clock made ahead (`pai-sim scene-clock DIR`): the mind and its scripted model run on it.
-        let scene_clock = Some(pai_sim::scene::clock_path(dir)).filter(|clock| clock.is_file());
-        let model = pai_sim::brain::model(
-            dir,
-            voice_config.as_deref(),
-            script.as_deref(),
-            scene_clock.as_deref(),
-        )?;
+        let model = pai_sim::brain::model(dir, voice_config.as_deref(), script.as_deref())?;
         eprintln!("pai-sim: Brain v3: pai-mind's model is {}", model.told);
-        let (parts, missing) = pai_sim::brain::parts(
-            &bin,
-            &bus_root,
-            mind,
-            &model.second_config,
-            scene_clock.as_deref(),
-        );
+        let (parts, missing) = pai_sim::brain::parts(&bin, &bus_root, mind, &model.second_config);
         _mind_model = Some(model);
         for line in missing {
             eprintln!("pai-sim: {line}");

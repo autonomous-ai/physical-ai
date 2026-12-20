@@ -4,9 +4,9 @@
 //! `pai-attention` and `pai-world` take it (#11848, #11907, #11923).
 //!
 //! On another clock the bus takes the scene's messages as this boot's, the decision is stamped on
-//! it, and the mind's own times (a claim's `until_us` with its `clock_id`, a line's `start_us`,
-//! an impulse's date) are its. The voice's `start_before_us` is not: it is a deadline on the
-//! voice's own host clock, which the voice judges.
+//! it, and the mind's own times (a line's `start_us`, an impulse's date) are its. What an actor
+//! judges is not: a claim's `until_us` and `clock_id`, and the voice's `start_before_us`, stay on
+//! the host's clock, as the actors run on it (`acts::Actors::clock`).
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -79,7 +79,7 @@ pub fn now_us() -> u64 {
         .map_or_else(pai_bus::monotonic_us, |(reading, _)| reading.now().0)
 }
 
-/// This process's clock's boot id: a claim's `clock_id`.
+/// This process's clock's boot id.
 pub fn boot_id() -> String {
     match OTHER.get() {
         Some((_, boot)) => boot.clone(),

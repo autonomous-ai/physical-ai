@@ -36,15 +36,26 @@ pub const RECALL_BYTES: u64 = 1_500;
 
 /// The world view and memory, read on the bus.
 pub struct BusSenses {
+    /// The topics read (the world view, the impulses), on the mind's clock.
     bus: Bus,
+    /// Memory's ask, on the host's clock, as `pai-memory` judges a request's time on its own.
+    asks: Bus,
     recall: Mutex<Option<Client>>,
     calls: AtomicU64,
 }
 
 impl BusSenses {
+    /// Topics on `bus`, and asks on the same bus.
     pub fn new(bus: Bus) -> Self {
+        Self::reading(bus.clone(), bus)
+    }
+
+    /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
+    /// a request stamped on another boot's clock is dropped by its server unseen.
+    pub fn reading(bus: Bus, asks: Bus) -> Self {
         Self {
             bus,
+            asks,
             recall: Mutex::new(None),
             calls: AtomicU64::new(0),
         }
@@ -53,7 +64,7 @@ impl BusSenses {
     fn client(&self) -> io::Result<Client> {
         #[cfg(target_os = "linux")]
         let client = Client::new_private_from(
-            &self.bus,
+            &self.asks,
             "memory/recall",
             "pai_msgs/Recall",
             SOURCE,
@@ -61,7 +72,7 @@ impl BusSenses {
         );
         // Off Linux no reply's sender is named, and a named server's reply is never taken.
         #[cfg(not(target_os = "linux"))]
-        let client = Client::new_private(&self.bus, "memory/recall", "pai_msgs/Recall", SOURCE);
+        let client = Client::new_private(&self.asks, "memory/recall", "pai_msgs/Recall", SOURCE);
         client
     }
 }

@@ -100,6 +100,10 @@ fn run(args: Args) -> Result<(), String> {
         }
     };
     let mut bus = pai_bus::Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
+    // Asks, as caller and as server, and claims stay on the host's clock, the one every actor
+    // runs on: a server judges a request's time on its own clock, and drops one stamped on
+    // another boot's unseen (`pai_bus::service`). Only the topics follow another clock.
+    let asks = bus.clone();
     // On another clock the bus takes the scene's messages as this boot's, and the mind's own
     // times are that clock's (`pai_mind::clock`).
     if let Some((file, boot)) = &args.clock {
@@ -115,9 +119,9 @@ fn run(args: Args) -> Result<(), String> {
     let decisions = BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?;
     let mind = Mind::new(
         model,
-        Arc::new(BusSenses::new(bus.clone())),
+        Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
         Arc::new(decisions),
-        Arc::new(BusActors::new(bus.clone())),
+        Arc::new(BusActors::new(asks.clone())),
     );
     if let Some(chat) = warmed {
         runtime.spawn(warm_ahead(bus.clone(), chat));
@@ -130,12 +134,12 @@ fn run(args: Args) -> Result<(), String> {
         args.listen
     );
     {
-        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        let (mind, handle, asks) = (mind.clone(), runtime.handle().clone(), asks.clone());
         std::thread::Builder::new()
             .name("mind-moment".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                if let Err(error) = pai_mind::moment::serve(&bus, mind, handle, &stop) {
+                if let Err(error) = pai_mind::moment::serve(&asks, mind, handle, &stop) {
                     eprintln!("pai-mind: mind/moment stopped: {error}");
                 }
             })
@@ -147,7 +151,7 @@ fn run(args: Args) -> Result<(), String> {
             .name("mind-hear".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                bus_door::serve_hear(&bus, mind, handle, &stop)
+                bus_door::serve_hear(&asks, mind, handle, &stop)
             })
             .map_err(|error| format!("mind/hear thread: {error}"))?
     };
