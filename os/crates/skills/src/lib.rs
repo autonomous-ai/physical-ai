@@ -3471,8 +3471,9 @@ pub struct Rise {
 
 /// Whether reading `paths` of `topic` reads what stays on the lamp (#1671): a
 /// topic of `pai_msgs::STAYS_ON_THE_LAMP`, or a field of
-/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP` or one inside it (`mood/state`'s
-/// `felt.kind`).
+/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`mood/state`'s
+/// `felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
+/// Reviewer 4's P3 on #11811).
 fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -> bool {
     if pai_msgs::STAYS_ON_THE_LAMP.contains(&topic) {
         return true;
@@ -3484,7 +3485,7 @@ fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -
     paths.any(|path| {
         pai_msgs::FIELDS_STAY_ON_THE_LAMP
             .iter()
-            .any(|(of, field)| *of == topic && inside(path, field))
+            .any(|(of, field)| *of == topic && (inside(path, field) || inside(field, path)))
     })
 }
 
@@ -13811,6 +13812,26 @@ pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A path that holds a field that stays reads it too (Reviewer 4's P3
+    /// on #11811): `self.mood` or `self` on `world/state` reads
+    /// `self.mood.felt`, as `felt.kind` inside `mood/state`'s `felt` does.
+    /// A field beside it, or a name that only starts the same, does not.
+    #[test]
+    fn a_path_that_holds_what_stays_reads_it() {
+        let reads = |topic: &str, path: &str| reads_what_stays(topic, std::iter::once(path));
+        for path in ["self", "self.mood", "self.mood.felt", "self.mood.felt.kind"] {
+            assert!(reads("world/state", path), "{path}");
+        }
+        for path in ["felt", "felt.kind"] {
+            assert!(reads("mood/state", path), "{path}");
+        }
+        for path in ["self.mood.energy", "self.moods", "sel", "people", "open"] {
+            assert!(!reads("world/state", path), "{path}");
+        }
+        assert!(!reads("mood/state", "energy"));
+        assert!(!reads("voice/state", "self.mood"));
+    }
 
     /// A names file is read as a regular file within its bound: no file is
     /// none, and a link, a FIFO (at once) and one over the bound are each an
