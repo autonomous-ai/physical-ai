@@ -29,7 +29,11 @@ Khi bật bus, `body/move` nhận tên động tác song song với socket hiệ
 dịch vụ gửi, đồng hồ của lần khởi động này và thời hạn tối đa 30 giây.
 Skills được yêu cầu đến mức `skill`. Mind được yêu cầu đến mức
 `conversation`, hoặc `person` nếu có nguyên nhân. Mức cao hơn được ưu tiên.
-Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi hết hạn, động tác đang chờ
+Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi so với yêu cầu có quyền,
+Body giới hạn mức ưu tiên chưa xác minh từ socket ở `skill`. Hai cử chỉ từ
+socket vẫn dùng quy tắc cũ. Nếu phải dừng, gập lại hoặc ngồi xuống để bảo vệ
+khớp giữa chừng, Body báo `cut`. Chỉ khi chạy hết các khung mới có thể báo
+`did`. Khi hết hạn, động tác đang chờ
 bị bỏ, còn động tác đang chạy thì dừng dần. Các kiểm tra khi có tay giữ,
 tạm dừng, giới hạn tầm với và chống lật vẫn áp dụng.
 Khi đợi người đặt lại tư thế hoặc tạm dừng để rút điện, Body báo

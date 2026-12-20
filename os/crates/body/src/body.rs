@@ -1793,6 +1793,9 @@ pub struct Glimpse {
     /// Correlation only. Never part of the public step or the motor input.
     #[serde(skip)]
     pub gesture_source: Option<Source>,
+    /// A clip ran out of frames. Losing the stand is not completion.
+    #[serde(skip)]
+    pub gesture_finished: bool,
     /// Times so far it let go.
     pub released: u16,
     pub limp: bool,
@@ -4346,6 +4349,7 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         face: None,
         gesture: None,
         gesture_source: None,
+        gesture_finished: false,
         gesture_fates: Fates::default(),
         handed_over: None,
         ..template
@@ -8984,7 +8988,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             ))
                 }) && (repeat_now
                     || (asked_by == Priority::Skill && by.0 <= Priority::Skill));
-                if let Some(wins) = crate::claims::wins((asked_by, asked_source), by) {
+                if let Some(wins) = crate::claims::wins(
+                    (asked_by, asked_source),
+                    by,
+                    playing.is_some_and(|(old, _)| from_outside(old)),
+                ) {
                     (!wins).then(|| (crate::moves::busy(by.0), by.1))
                 } else if handing_on
                     || (asked_now.replace && by.0 <= Priority::Skill && asked_by >= by.0)
@@ -9010,7 +9018,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             } else if let Some((old, _)) = pending
                 && from_outside(old)
-                && let Some(wins) = crate::claims::wins((asked_by, asked_source), pending_by)
+                && let Some(wins) = crate::claims::wins((asked_by, asked_source), pending_by, true)
             {
                 (!wins).then(|| (crate::moves::busy(pending_by.0), pending_by.1))
             } else if !limits.arbitration
@@ -9589,6 +9597,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
+        let mut gesture_finished = false;
         let mut gesture_wanted = [0.0f32; 5];
         if playing.is_none() {
             taken_over = None;
@@ -9682,6 +9691,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             report.steps, clip.name
                         );
                     }
+                }
+                (None, None) => {
+                    gesture_finished = true;
+                    playing = None;
                 }
                 _ => playing = None,
             }
@@ -11070,6 +11083,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             },
             face,
             gesture: playing.map(|(clip, _)| clip.name),
+            gesture_finished,
             gesture_source: playing
                 .filter(|(clip, _)| from_outside(clip))
                 .and(playing_by.1),
