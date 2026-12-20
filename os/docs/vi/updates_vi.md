@@ -163,6 +163,26 @@ trong phần còn lại nêu tên, khởi chạy hay chuyển socket cho trình 
 vì thế tên của nó là tên riêng. Việc gỡ những unit như vậy là một bước của
 trình cập nhật chưa được làm.
 
+Socket who của mắt đã bỏ (#10152): mọi bên gọi hỏi mắt trên `eyes/who` và
+`eyes/known` của bus. Bản dựng tiếp theo, chỉ được đưa lên khi mắt nhận và
+bỏ qua cờ này đã có trong một bản dựng được nâng lên kênh ổn định, xóa
+`--who-socket` khỏi `pai-eyes.service` của sản phẩm và đặt dòng của giọng
+nói thành `PAI_EYES_WHO_SOCKET=eyes/who`: công tắc bật của nó nêu tên dịch
+vụ, không phải đường dẫn, như dòng permit nêu topic của nó. Phép thử áp dụng
+một thay đổi `EDITED` cho mắt và ghim SHA-256 của unit giọng nói. pai-eyes
+cũ với unit này không khởi động (có `--recogniser` mà không có
+`--who-socket`), còn giọng nói cũ đọc `eyes/who` như đường dẫn của một
+socket, không tới được mắt và không biết ai: vì thế cần bản dựng đã nâng lên
+trước. Các unit của lamp-4ace, bản ghi của nguyên mẫu tháng Mười (đèn đó chạy
+unit của sản phẩm từ kênh cập nhật, PM #11258 c7879222928), đổi theo trong
+cùng thay đổi: `pai-eyes.service` bỏ `--who-socket` và ghi rằng mắt được ghim
+(19/10) sẽ không khởi động như vậy, `pai-skills.service` bỏ
+`PAI_EYES_WHO_SOCKET` cùng chú thích của nó (pai-skills không đọc biến này),
+và dòng của giọng nói thành `eyes/who` (khi không đặt, giọng nói không có
+mắt); `stable_writes.rs` nhận các thay đổi này là các mục `EDITED` cho mắt và
+skills, cùng mã băm ghim của unit giọng nói. Không còn unit nào nêu `/run/pai-eyes/who.sock`, và dòng của nó trong
+`paths.tsv` là `moved`.
+
 `pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt
 (#11536, #10751: robot được cài trên mạng nó đang dùng sẽ chỉ chạy bộ
 chuyển tiếp cho các agent, bằng khóa của giọng nói). Tệp bỏ dòng

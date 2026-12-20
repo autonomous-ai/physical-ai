@@ -1881,3 +1881,65 @@ async fn a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door() {
             .all(|d| d.quiet.as_deref() == Some(quiet::NO_WORDS))
     );
 }
+
+/// Timers and reminders go by `actions/call`, to `pai-actions` and on to Schedule, as today's voice
+/// sends them: the model is given `set_timer` and `set_reminder` from pai-actions' own catalog, and
+/// a "remind me in one minute" never goes to `skills/run` (the main test lamp's A/B, 20 Dec:
+/// `skill:remind ... not_runnable`).
+#[tokio::test]
+async fn a_timer_goes_by_actions_call_never_as_a_skill() {
+    let names: Vec<String> = rules::settings(&acts::settings())
+        .iter()
+        .map(|setting| setting["name"].as_str().unwrap().to_owned())
+        .collect();
+    for name in [
+        "set_timer",
+        "set_reminder",
+        "list_reminders",
+        "cancel_reminder",
+        "snooze_reminder",
+        "repeat_reminder",
+        "move_reminder",
+        "volume_down",
+        "light_on",
+    ] {
+        assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+    }
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(
+        acts::ACTIONS_CALL,
+        Ok(json!({"ok": true, "result": {"at": "14:31"}})),
+    );
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("set_timer", json!({"label": "stretch", "seconds": 60})),
+            Turn::says(&["I'll remind you in a minute."]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-70", "remind me in one minute to stretch")).await;
+    assert_eq!(out.concat(), "I'll remind you in a minute.");
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].0, "actions/call");
+    assert_eq!(
+        asked[0].2,
+        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60}})
+    );
+    assert_eq!(decision.acts[0].actor, "actions");
+    assert_eq!(decision.acts[0].verb, "set_timer");
+    assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
+    let skill = acts::tools(&[])
+        .into_iter()
+        .find(|t| t["function"]["name"] == "run_skill")
+        .unwrap();
+    assert!(
+        skill["function"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("Not for timers")
+    );
+}

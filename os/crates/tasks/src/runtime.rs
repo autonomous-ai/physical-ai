@@ -2970,7 +2970,14 @@ fn owner<C: Clock>(
                                 }
                                 said
                             }
-                            Err(code) => format!("Harness's machines not read: {code}"),
+                            Err(code) => {
+                                // Not answered (the daemon starting again
+                                // after an install): read at the next look,
+                                // not five looks on, so the lamp's own target
+                                // is not gone for five minutes.
+                                machines_due = Instant::now() + later.every;
+                                format!("Harness's machines not read: {code}")
+                            }
                         };
                         if said != machines_said {
                             eprintln!("tasks: {said}");
