@@ -215,7 +215,7 @@ impl Attention {
         let caller = self
             .seen
             .iter()
-            .filter(|(_, seen)| near(*seen))
+            .filter(|(_, seen)| near(seen))
             .max_by(|(a_id, a), (b_id, b)| {
                 (a.speaking, a.facing)
                     .cmp(&(b.speaking, b.facing))
