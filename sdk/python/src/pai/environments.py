@@ -1,0 +1,105 @@
+"""Discover checkout environments or materialize a wheel's pinned public data."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.parse import quote
+from urllib.request import urlopen
+
+INDEX = Path(__file__).with_name("environments.json")
+RAW = "https://raw.githubusercontent.com/autonomous-ai/physical-ai"
+
+
+def read(path: Path) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected a JSON object in {path}")
+    return data
+
+
+def catalog():
+    location = os.environ.get("PAI_ENVIRONMENTS")
+    if location:
+        root = Path(location).expanduser()
+        if not root.is_absolute() or not root.is_dir():
+            raise ValueError("Set PAI_ENVIRONMENTS to the absolute path of your environments directory.")
+    elif INDEX.is_file():
+        return read(INDEX)
+    else:
+        root = Path(__file__).resolve().parents[4] / "environments"
+    return {"entries": {p.parent.name: {"info": read(p), "folder": p.parent}
+                        for p in sorted(root.glob("*/environment.json"))}}
+
+
+def listing(entry):
+    info = entry["info"]
+    if "folder" not in entry:
+        return info
+    practice = read(entry["folder"] / "challenge.json")["practice"]
+    return {**info, "scored": any(bool(item.get("rubric")) for item in practice)}
+
+
+def _fetch(url: str, path: Path, digest: str):
+    if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == digest:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+        part = Path(temp) / "download"
+        check = hashlib.sha256()
+        with urlopen(url, timeout=30) as response, part.open("wb") as out:
+            while chunk := response.read(128 * 1024):
+                check.update(chunk)
+                out.write(chunk)
+        if check.hexdigest() != digest:
+            raise ValueError(f"Download did not match the installed SDK: {path.name}")
+        part.replace(path)
+
+
+def resolve(name: str):
+    index = catalog()
+    if not isinstance(name, str) or not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", name) or name not in index["entries"]:
+        raise ValueError(f"Unknown environment {name!r}. See pai env ls.")
+    entry = index["entries"][name]
+    info = entry["info"]
+    if info["name"] != name:
+        raise ValueError(f"Expected environment named {name}")
+    if "folder" in entry:
+        return info, entry["folder"]
+    revision = index["revision"]
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    folder = cache / "physical-ai" / "environments" / revision / name
+
+    def fetch(item):
+        rel, digest = item
+        _fetch(f"{RAW}/{revision}/environments/{name}/{quote(rel)}", folder / rel, digest)
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(fetch, entry["files"].items()))
+    return info, folder
+
+
+def variations(job):
+    """The same zero-based order for the guide, test listing and playback."""
+    return [(base["name"], {**base, **patch}) for base in job["practice"]
+            for patch in [{}, *base.get("variants", [])]]
+
+
+def practice(folder: Path, name: str, variation: int):
+    scene = read(folder / "scene.json")
+    job = read(folder / "challenge.json")
+    if scene["name"] != name or scene["scene"] != 1:
+        raise ValueError(f"Expected a complete scene for {name}")
+    choices = variations(job)
+    if not 0 <= variation < len(choices):
+        raise ValueError(f"Choose a practice variation from 0 to {len(choices) - 1}")
+    base_name, item = choices[variation]
+    keys = ("title", "level", "story", "promise", "time", "start", "steps", "goals", "topics", "sealed")
+    moment = {k: item[k] for k in keys if k in item}
+    moment.update(name="test-" + base_name, lasts=item.get("limit_s") or item["lasts"])
+    scene.setdefault("moments", []).append(moment)
+    return scene, moment, item.get("facts", job.get("facts", {})), item.get("problem", "")
