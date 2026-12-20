@@ -108,43 +108,25 @@ fi
         "{reply}"
     );
     assert_eq!(raw().trim(), "50");
-    // A `safety` claim that isn't a live warning from the part that warns is
-    // held as any ask is: expired, on another clock, incomplete, or live but
-    // from another caller (this test is not pai-skills). The mixer stays put.
-    let boot = pai_bus::kernel_boot_id().unwrap_or("no boot id");
-    let ahead = pai_ipc::monotonic_us() + 2_000_000;
-    let safety = |id: &str, claim: Value| json!({"op": "call", "name": "volume_up", "args": {}, "id": id, "claim": claim});
-    for ask_safety in [
-        safety(
-            "ask-w1",
-            json!({"source": "skill:smoky-air", "priority": "safety",
-            "clock_id": boot, "until_us": 1}),
-        ),
-        safety(
-            "ask-w2",
-            json!({"source": "skill:smoky-air", "priority": "safety",
-            "clock_id": "another boot", "until_us": ahead}),
-        ),
-        safety("ask-w3", json!({"priority": "safety"})),
-        safety(
-            "ask-w4",
-            json!({"source": "skill:smoky-air", "priority": "safety",
-            "clock_id": boot, "until_us": ahead}),
-        ),
-    ] {
-        let reply = ask(&socket, ask_safety);
-        assert_eq!(reply["code"], "held", "{reply}");
+    // A claim spares nothing by itself: this test is no part that may say
+    // `person`, and not pai-skills, whose runs are weighed before they begin.
+    let claimed = |id: &str, priority: &str| {
+        json!({"op": "call", "name": "volume_up", "args": {}, "id": id,
+        "claim": {"source": "skill:smoky-air", "priority": priority,
+            "clock_id": pai_bus::kernel_boot_id().unwrap_or("no boot id"),
+            "until_us": pai_ipc::monotonic_us() + 2_000_000}})
+    };
+    for (id, priority) in [("ask-c1", "safety"), ("ask-c2", "person")] {
+        assert_eq!(ask(&socket, claimed(id, priority))["code"], "held", "{id}");
     }
-    assert_eq!(raw().trim(), "50");
-    // `own` holds only an ask that says it is the idle life's.
+    // `own`, the lamp asleep, holds it too; another output's scope doesn't.
     gate.publish_json(bus.now().monotonic_us, &hold(&["own"]))
         .unwrap();
-    let idle = json!({"op": "call", "name": "volume_up", "args": {}, "id": "ask-2",
-        "claim": {"source": "skill:idle", "priority": "idle", "clock_id": "c", "until_us": 1}});
-    assert_eq!(ask(&socket, idle)["code"], "held");
-    let owed = json!({"op": "call", "name": "volume_up", "args": {}, "id": "ask-3",
-        "claim": {"source": "skill:reminders", "priority": "skill", "clock_id": "c", "until_us": 1}});
-    assert_eq!(ask(&socket, owed)["ok"], true);
+    assert_eq!(ask(&socket, claimed("ask-2", "skill"))["code"], "held");
+    assert_eq!(raw().trim(), "50");
+    gate.publish_json(bus.now().monotonic_us, &hold(&["light"]))
+        .unwrap();
+    assert_eq!(ask(&socket, claimed("ask-3", "skill"))["ok"], true);
     // Let go: as before.
     gate.publish_json(bus.now().monotonic_us, &hold(&[]))
         .unwrap();
@@ -155,7 +137,7 @@ fi
     assert_eq!(reply["ok"], true, "{reply}");
     let mut outcomes = Vec::new();
     let until = Instant::now() + Duration::from_secs(5);
-    while outcomes.len() < 8 && Instant::now() < until {
+    while outcomes.len() < 6 && Instant::now() < until {
         if let Some(message) = told.recv(Duration::from_millis(100)).unwrap() {
             outcomes.push(message.parse::<RobotOutcome>().unwrap());
         }
@@ -168,10 +150,8 @@ fi
         ended,
         [
             ("ask-1", Went::Dropped, Some("held"), Some("pai-gate")),
-            ("ask-w1", Went::Dropped, Some("held"), Some("pai-gate")),
-            ("ask-w2", Went::Dropped, Some("held"), Some("pai-gate")),
-            ("ask-w3", Went::Dropped, Some("held"), Some("pai-gate")),
-            ("ask-w4", Went::Dropped, Some("held"), Some("pai-gate")),
+            ("ask-c1", Went::Dropped, Some("held"), Some("pai-gate")),
+            ("ask-c2", Went::Dropped, Some("held"), Some("pai-gate")),
             ("ask-2", Went::Dropped, Some("held"), Some("pai-gate")),
             ("ask-3", Went::Did, None, None),
             ("ask-4", Went::Did, None, None),
