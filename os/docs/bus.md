@@ -759,8 +759,8 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `schedule/call` | pai-schedule, `pai` | pai-actions and pai-cloud as `pai`; pai-voice as root | none | `/run/pai-schedule/call.sock`: pai-actions' reminder tools (#11756); pai-voice (`PAI_SCHEDULE_SOCKET`, #11766); pai-cloud's timers page (#11761) |
 | `memory/remember`, `memory/recall` | pai-memory, `pai-memory` | pai-voice as root | none | `/run/pai-memory/memory.sock`: pai-voice (`PAI_MEMORY_SOCKET`) |
 | `memory/forget` | pai-memory, `pai-memory` | pai-voice as root; pai-cloud and pai-control as `pai` | none | `/run/pai-memory/forget.sock`: pai-cloud (`PAI_MEMORY_FORGET_SOCKET`, #11760); pai-control (#11759) |
-| `eyes/who` | pai-eyes, `pai` | pai-voice as root; pai-cloud, pai-skills and pai-bridge as `pai` | all four (`pai_ipc::eyes_who`) | none: `who.sock` is gone (#11720); the units' `--who-socket` and `PAI_EYES_WHO_SOCKET` lines are kept one build and ignored |
-| `eyes/known` | pai-eyes, `pai` | pai-voice as root; pai-skills as `pai` | both | none |
+| `eyes/who` | pai-eyes, `pai` | pai-voice as root; pai-cloud, pai-skills and pai-bridge as `pai`; root by hand (`Writer::by_hand`, a person's tool) | the four units (`pai_ipc::eyes_who`) | none: `who.sock` is gone (#11720); the units' `--who-socket` and `PAI_EYES_WHO_SOCKET` lines are kept one build and ignored |
+| `eyes/known` | pai-eyes, `pai` | pai-voice as root; pai-skills as `pai`; root by hand | both units | none |
 | `eyes/photo` | pai-eyes, `pai` | pai-cloud as `pai` | pai-cloud | none (#11718) |
 | `npu/look`, `npu/asd`, `npu/body`, `npu/expression`, `npu/activity` | pai-npu, `pai` | pai-eyes as `pai` | pai-eyes | none |
 | `npu/app` | pai-npu, `pai` | pai-control as `pai` | pai-control | none |
