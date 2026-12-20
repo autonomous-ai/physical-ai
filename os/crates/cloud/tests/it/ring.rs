@@ -54,7 +54,6 @@ fn a_light_asked_at_the_lamp_ends_the_apps_preview_and_a_drag_after_it_stays_giv
     ring.take_requests(&bus_root, "boot-test").unwrap();
     let mut lamp = Real {
         places: Places {
-            actions: root.join("call.sock"),
             proc: root.join("proc"),
             sys: root.join("sys"),
             etc: root.join("etc"),

@@ -120,7 +120,6 @@ fn lamp(root: &PathBuf) -> Places {
     )
     .unwrap();
     Places {
-        actions: root.join("call.sock"),
         proc: root.join("proc"),
         sys: root.join("sys"),
         etc: root.join("etc"),
@@ -128,20 +127,34 @@ fn lamp(root: &PathBuf) -> Places {
     }
 }
 
-/// A stand-in `pai-actions` answering `calls` volume calls in its own line
-/// protocol, with the level it says.
-fn actions(places: &Places, calls: usize) -> std::thread::JoinHandle<()> {
-    let listener = UnixListener::bind(&places.actions).unwrap();
+/// A stand-in `pai-actions` on `bus_root`'s bus, answering `calls` volume
+/// calls on `actions/call` from `pai-cloud.service`, with the level it says.
+fn actions(bus_root: &std::path::Path, calls: usize) -> std::thread::JoinHandle<()> {
+    use pai_bus::service::{Caller, Server, Writer};
+    let bus = Bus::new(bus_root).unwrap();
+    let mut actions = Server::bind_private_for_test(
+        &bus,
+        "actions/call",
+        "pai_msgs/ActionsCall",
+        "actions",
+        &[Writer::new("pai-cloud.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-cloud.service".into()),
+        },
+    )
+    .unwrap();
     std::thread::spawn(move || {
         for _ in 0..calls {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(stream.try_clone().unwrap())
-                .read_line(&mut line)
-                .unwrap();
-            stream
-                .write_all(
-                    b"{\"ok\":true,\"level\":{\"volume\":44,\"raw\":35,\"max_volume\":80}}\n",
+            let call = actions
+                .recv(std::time::Duration::from_secs(20))
+                .unwrap()
+                .expect("a call within 20 s");
+            actions
+                .reply(
+                    call,
+                    Ok(json!({"ok": true, "level": {"volume": 44, "raw": 35, "max_volume": 80}})),
                 )
                 .unwrap();
         }
@@ -152,7 +165,6 @@ fn actions(places: &Places, calls: usize) -> std::thread::JoinHandle<()> {
 fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
     let root = PathBuf::from(format!("/tmp/lca-{}", std::process::id()));
     let places = lamp(&root);
-    let serving = actions(&places, 2);
     let mut wifi = Wifi::default();
     wifi.program = "/nonexistent/iw".into();
     // The ring's side of the bus: the light it shows (the lamp's first,
@@ -160,6 +172,7 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
     // previews.
     let bus_root = root.join("bus");
     std::fs::create_dir_all(&bus_root).unwrap();
+    let serving = actions(&bus_root, 2);
     std::fs::create_dir_all(places.proc.join("sys/kernel/random")).unwrap();
     std::fs::write(places.proc.join("sys/kernel/random/boot_id"), "boot\n").unwrap();
     let ring = Bus::new(&bus_root).unwrap();
