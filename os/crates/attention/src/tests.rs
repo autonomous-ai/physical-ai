@@ -65,6 +65,43 @@ fn one_face_that_just_came_is_the_focus_because_it_arrived() {
     );
 }
 
+/// Finding 1 (#11876): the lamp makes no move of its own while it speaks. No
+/// one called it, so nothing holds the one it talks to but this.
+#[test]
+fn while_the_lamp_speaks_only_a_call_takes_the_focus_from_a_face_in_view() {
+    let mut attention = Attention::new();
+    let (a, b) = (|| face("a", 0.2, 0.2), || face("b", 0.8, 0.2));
+    attention.conversation(true);
+    look(&mut attention, T0, vec![looking(a()), b()]);
+    assert_eq!(focus(&mut attention, T0), on("a", Why::Facing));
+    attention.lamp_speaks(true);
+    // Someone beside them talks over the answer, then `a` looks away too.
+    look(&mut attention, T0 + S, vec![looking(a()), speaking(b())]);
+    assert_eq!(focus(&mut attention, T0 + S), on("a", Why::Facing));
+    look(&mut attention, T0 + 2 * S, vec![a(), speaking(b())]);
+    assert_eq!(focus(&mut attention, T0 + 2 * S).0.as_deref(), Some("a"));
+    let aim = attention.aim(T0 + 2 * S).face.unwrap();
+    assert!(aim.x < 0.0, "still aimed at a: {aim:?}");
+    // Their call is a person's, and is turned to at once.
+    attention.name_heard(T0 + 2 * S);
+    assert_eq!(focus(&mut attention, T0 + 2 * S), on("b", Why::Called));
+}
+
+/// The words over, the focus goes by its order again.
+#[test]
+fn once_the_lamp_stops_speaking_the_one_who_speaks_is_the_focus() {
+    let mut attention = Attention::new();
+    let faces = || vec![looking(face("a", 0.2, 0.2)), speaking(face("b", 0.8, 0.2))];
+    look(&mut attention, T0, vec![looking(face("a", 0.2, 0.2))]);
+    assert_eq!(focus(&mut attention, T0), on("a", Why::Facing));
+    attention.lamp_speaks(true);
+    look(&mut attention, T0 + S, faces());
+    assert_eq!(focus(&mut attention, T0 + S), on("a", Why::Facing));
+    attention.lamp_speaks(false);
+    look(&mut attention, T0 + 2 * S, faces());
+    assert_eq!(focus(&mut attention, T0 + 2 * S), on("b", Why::Speaking));
+}
+
 #[test]
 fn the_order_is_called_then_speaking_then_facing_then_arrived() {
     let mut attention = Attention::new();
