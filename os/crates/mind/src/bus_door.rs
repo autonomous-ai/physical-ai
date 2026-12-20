@@ -103,7 +103,7 @@ impl Senses for BusSenses {
 
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         // The skills' and the lamp's own (pai-mood's), each a kept set of its writer's, in date.
-        let now = pai_bus::monotonic_us();
+        let now = crate::clock::now_us();
         [pai_msgs::Impulses::TOPIC, "mood/impulses"]
             .into_iter()
             .filter_map(|topic| self.bus.latest(topic).ok().flatten())
@@ -189,7 +189,11 @@ pub struct BusDecisions {
 impl BusDecisions {
     pub fn new(bus: &Bus) -> io::Result<Self> {
         let declaration = pai_msgs::MindDecision::declaration();
-        let publisher = bus.publisher_declared(DECISION_TOPIC, &declaration, SOURCE)?;
+        let mut publisher = bus.publisher_declared(DECISION_TOPIC, &declaration, SOURCE)?;
+        if crate::clock::other() {
+            // Its stamps are that clock's, so a reader on it judges them by it.
+            publisher.stamp_monotonic_clock();
+        }
         Ok(Self {
             publisher: Mutex::new(publisher),
         })
@@ -206,7 +210,7 @@ impl Decisions for BusDecisions {
         match checked {
             Ok(said) => {
                 if let Ok(mut publisher) = self.publisher.lock() {
-                    let _ = publisher.publish_json(pai_bus::monotonic_us(), &said);
+                    let _ = publisher.publish_json(crate::clock::now_us(), &said);
                 }
             }
             Err(why) => eprintln!("pai-mind: decision {} not published: {why}", decision.id),

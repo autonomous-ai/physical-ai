@@ -123,7 +123,15 @@ the voice warms its chat.
 
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--clock-file FILE --boot-id ID]
+
+`--clock-file` with `--boot-id` (both or neither) runs it on another clock, as the virtual lamp's
+scripted desk does (`pai-sim scene-clock DIR`: `DIR/scene-clock` and `pai-sim-scene`), as
+`pai-posture`, `pai-attention` and `pai-world` take them: the bus takes the scene's messages as this
+boot's, the decision is stamped on that clock, and the mind's own times (a claim's `until_us` and
+`clock_id`, a line's `start_us`, an impulse's date) are its. `voice/say`'s `start_before_us` stays on
+the host's clock, which the voice judges it by. `pai-sim run --brain` passes them, and has the
+scripted model follow the same clock, when the run's scene clock was made ahead.
 
 `pai-mind.service` here is its unit. It stays beside the crate, not in `deploy/product`, until the
 mind joins the product build. `pai-sim run DIR` starts it when the binary is beside pai-sim, with

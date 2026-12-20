@@ -14,26 +14,32 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str =
-    "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE]";
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE] [--clock-file FILE --boot-id ID]\n\
+  --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
+                (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
 
 #[derive(Debug)]
 struct Args {
     bus_root: PathBuf,
     listen: SocketAddr,
     second_config: Option<PathBuf>,
+    /// Another clock to run on: its file and its boot id.
+    clock: Option<(PathBuf, String)>,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut listen = http::DEFAULT_LISTEN.to_owned();
     let mut second_config = None;
+    let (mut clock_file, mut boot_id) = (None, None);
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--listen" => listen = value()?,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
+            "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
+            "--boot-id" => boot_id = Some(value()?),
             _ => return Err(format!("unknown option {arg}")),
         }
     }
@@ -45,10 +51,16 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         .parse::<SocketAddr>()
         .map_err(|_| format!("--listen {listen}: not an address and port"))?;
     let listen = http::check_listen(listen)?;
+    let clock = match (clock_file, boot_id) {
+        (None, None) => None,
+        (Some(file), Some(boot)) if !boot.is_empty() => Some((file, boot)),
+        _ => return Err("--clock-file and --boot-id go together".into()),
+    };
     Ok(Args {
         bus_root,
         listen,
         second_config,
+        clock,
     })
 }
 
@@ -87,7 +99,19 @@ fn run(args: Args) -> Result<(), String> {
             Arc::new(Unset)
         }
     };
-    let bus = pai_bus::Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
+    let mut bus = pai_bus::Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
+    // On another clock the bus takes the scene's messages as this boot's, and the mind's own
+    // times are that clock's (`pai_mind::clock`).
+    if let Some((file, boot)) = &args.clock {
+        let reading =
+            pai_mind::clock::Reading::attach(file).map_err(|error| format!("clock: {error}"))?;
+        let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+        bus = bus
+            .clocks(move || wall.now().1, move || monotonic.now().0)
+            .boot_id(Some(boot));
+        pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
+        eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
+    }
     let decisions = BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?;
     let mind = Mind::new(
         model,
@@ -198,6 +222,30 @@ mod tests {
                 .unwrap_err()
                 .contains("unknown")
         );
+        let scene = given(&[
+            "--bus-root",
+            "/b",
+            "--clock-file",
+            "/d/scene-clock",
+            "--boot-id",
+            "pai-sim-scene",
+        ])
+        .unwrap();
+        assert_eq!(
+            scene.clock,
+            Some((PathBuf::from("/d/scene-clock"), "pai-sim-scene".to_owned()))
+        );
+        assert!(
+            given(&["--bus-root", "/b", "--clock-file", "/d/c"])
+                .unwrap_err()
+                .contains("together")
+        );
+        assert!(
+            given(&["--bus-root", "/b", "--boot-id", "x"])
+                .unwrap_err()
+                .contains("together")
+        );
+        assert!(given(&["--bus-root", "/b"]).unwrap().clock.is_none());
         let v6 = given(&["--bus-root", "/b", "--listen", "[::1]:7"]).unwrap();
         assert_eq!(v6.listen.port(), 7);
     }

@@ -113,12 +113,15 @@ pub struct Part {
 }
 
 /// `pai-mind` on the lamp's bus, listening on `mind`, its model from `second_config` (the second route's settings file), as
-/// its product unit starts it, when its binary is in `bin`; else nothing and the line that says so.
+/// its product unit starts it, when its binary is in `bin`; else nothing and the line that says so. With `scene_clock` (the
+/// run's `DIR/scene-clock`, made ahead by `pai-sim scene-clock`), on that clock as the scene's other programs are
+/// (`--clock-file`, `--boot-id`).
 pub fn parts(
     bin: &Path,
     bus_root: &Path,
     mind: SocketAddr,
     second_config: &Path,
+    scene_clock: Option<&Path>,
 ) -> (Vec<Part>, Vec<String>) {
     let program = bin.join(MIND_PROGRAM);
     if !program.is_file() {
@@ -129,7 +132,7 @@ pub fn parts(
             )],
         );
     }
-    let args = words(&[
+    let mut args = words(&[
         "--bus-root",
         &bus_root.display().to_string(),
         "--listen",
@@ -137,6 +140,14 @@ pub fn parts(
         "--second-config",
         &second_config.display().to_string(),
     ]);
+    if let Some(clock) = scene_clock {
+        args.extend(words(&[
+            "--clock-file",
+            &clock.display().to_string(),
+            "--boot-id",
+            crate::scene::BOOT_ID,
+        ]));
+    }
     (
         vec![Part {
             name: MIND_PROGRAM,
@@ -188,6 +199,7 @@ pub fn model(
     dir: &Path,
     voice_second_config: Option<&Path>,
     script: Option<&Path>,
+    scene_clock: Option<&Path>,
 ) -> io::Result<Model> {
     if let Some(path) = voice_second_config {
         return Ok(Model {
@@ -217,6 +229,10 @@ pub fn model(
         token,
         Some(record.clone()),
     )?;
+    // On a scene, the scripted model waits on the scene's clock, as the mind runs on it.
+    if let Some(clock) = scene_clock {
+        standin.follow_clock(clock.to_owned())?;
+    }
     let settings = json!({
         "llm_base_url": standin.base_url(),
         "llm_model": "lamp-mind",
@@ -543,12 +559,12 @@ mod tests {
         let dir = folder("parts");
         let address: SocketAddr = "127.0.0.1:18454".parse().unwrap();
         let config = dir.join("second.json");
-        let (parts, missing) = parts(&dir, &dir.join("bus"), address, &config);
+        let (parts, missing) = parts(&dir, &dir.join("bus"), address, &config, None);
         assert!(parts.is_empty());
         assert_eq!(missing.len(), 1);
         assert!(missing[0].contains("no pai-mind beside pai-sim"));
         std::fs::write(dir.join(MIND_PROGRAM), "#!/bin/sh\n").unwrap();
-        let (parts, missing) = super::parts(&dir, &dir.join("bus"), address, &config);
+        let (parts, missing) = super::parts(&dir, &dir.join("bus"), address, &config, None);
         assert!(missing.is_empty());
         let bus = dir.join("bus").display().to_string();
         let config = config.display().to_string();
@@ -616,7 +632,7 @@ mod tests {
         ];
         let path = voice_second_config(&set).unwrap();
         let dir = folder("voice-model");
-        let model = model(&dir, Some(&path), None).unwrap();
+        let model = model(&dir, Some(&path), None, None).unwrap();
         assert_eq!(model.second_config, Path::new("/k/second.json"));
         assert!(!dir.join("brain").exists(), "no stand-in, no files");
         assert!(voice_second_config(&set[..1]).is_none());
@@ -626,7 +642,7 @@ mod tests {
     #[test]
     fn with_no_key_the_mind_is_given_the_scripted_model_on_loopback_and_its_token_privately() {
         let dir = folder("scripted-model");
-        let model = model(&dir, None, None).unwrap();
+        let model = model(&dir, None, None, None).unwrap();
         assert_eq!(model.second_config, dir.join("brain/second.json"));
         let settings: Value =
             serde_json::from_slice(&std::fs::read(&model.second_config).unwrap()).unwrap();
@@ -800,5 +816,40 @@ mod tests {
         let error = ask_mind(address, "hello").unwrap_err();
         assert!(error.to_string().contains("HTTP 503"), "{error}");
         handle.join().unwrap();
+    }
+
+    /// On a scene clock made ahead, the mind runs on it, as the scene's other programs do, and its scripted model waits on
+    /// it (`--clock-file`, `--boot-id`, `Standin::follow_clock`).
+    #[test]
+    fn on_a_scene_clock_the_mind_and_its_scripted_model_run_on_it() {
+        let dir = folder("scene-mind");
+        std::fs::write(dir.join(MIND_PROGRAM), "#!/bin/sh\n").unwrap();
+        let clock = dir.join("scene-clock");
+        std::fs::write(&clock, "600000000 1800000000000\n").unwrap();
+        let address: SocketAddr = "127.0.0.1:18454".parse().unwrap();
+        let (parts, _) = parts(
+            &dir,
+            &dir.join("bus"),
+            address,
+            &dir.join("second.json"),
+            Some(&clock),
+        );
+        let clock_arg = clock.display().to_string();
+        assert_eq!(
+            &parts[0].args[6..],
+            [
+                "--clock-file",
+                clock_arg.as_str(),
+                "--boot-id",
+                crate::scene::BOOT_ID
+            ]
+        );
+        let model = model(&dir, None, None, Some(&clock)).unwrap();
+        assert!(model.second_config.is_file());
+        let missing = dir.join("no-such-clock");
+        assert!(
+            super::model(&dir, None, None, Some(&missing)).is_err(),
+            "a clock that isn't there is refused"
+        );
     }
 }
