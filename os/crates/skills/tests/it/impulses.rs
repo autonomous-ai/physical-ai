@@ -444,19 +444,33 @@ fn on_a_scene_clock_the_impulse_and_its_outcome_are_the_scenes_and_the_ask_the_h
         )
         .unwrap();
     assert_eq!(answer["accepted"], true, "{answer}");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let (header, outcome) = loop {
-        let message = outcomes
-            .recv(Duration::from_millis(500))
-            .unwrap()
-            .expect("an outcome");
+    // Every outcome the run gives, until a quiet second: the impulse's own
+    // and each act's (`say.reminders`, `move.reminders`, from the shared
+    // teller when the run ends), all on the scene's clock and boot.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut told = Vec::new();
+    while let Some(message) = outcomes.recv(Duration::from_secs(1)).unwrap() {
         let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
         if outcome["who"] == "skills" {
-            break (message.header, outcome);
+            told.push((message.header, outcome));
         }
-        assert!(Instant::now() < deadline, "no outcome from the skills");
-    };
-    assert_eq!(outcome["ask"], "choice-s-1");
-    assert_eq!(header.clock.as_deref(), Some("scene-test"));
-    assert!(header.at_us < pai_bus::monotonic_us() - behind_us / 2);
+        assert!(Instant::now() < deadline, "outcomes never went quiet");
+    }
+    assert!(
+        told.iter()
+            .any(|(_, outcome)| outcome["ask"] == "choice-s-1"),
+        "no outcome for the ask: {told:?}"
+    );
+    assert!(
+        told.iter()
+            .any(|(_, outcome)| outcome["what"] == "say.reminders"),
+        "no outcome for the run's saying: {told:?}"
+    );
+    let host_now = pai_bus::monotonic_us();
+    for (header, outcome) in &told {
+        assert_eq!(header.clock.as_deref(), Some("scene-test"), "{outcome}");
+        assert!(header.at_us < host_now - behind_us / 2, "{outcome}");
+        let at_us = outcome["at_us"].as_u64().unwrap();
+        assert!(at_us < host_now - behind_us / 2, "{outcome}");
+    }
 }

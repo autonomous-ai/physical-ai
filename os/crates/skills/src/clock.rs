@@ -12,10 +12,12 @@
 //!
 //! On a scene's clock (`--clock-file FILE --clock-boot-id ID`, the virtual
 //! lamp's `pai-sim scene-clock`) the clock is that file's instead
-//! ([`follow`]): the skills' waits and the times of what it reads and says
-//! on its topics are the scene's, as every part on the scene judges them
-//! (`docs/brain-v3-contract.md`, "On a scene's clock"). Its asks, a
-//! light's claim and the socket timeouts stay on the host's clocks. On a
+//! ([`follow`]): the skills' waits, the times of what it reads and says
+//! on its topics (every `robot/outcome` among them), the freshness of what
+//! others said and the time of day ([`wall_ms`]) are the scene's, as every
+//! part on the scene judges them (`docs/brain-v3-contract.md`, "On a
+//! scene's clock"). Its asks, tasks, a light's claim and the socket
+//! timeouts stay on the host's clocks. On a
 //! lamp there is no file, and nothing here changes.
 use std::{
     io,
@@ -176,6 +178,21 @@ pub fn stamp_us() -> u64 {
     match SCENE.get() {
         Some(scene) => scene.now().0,
         None => pai_ipc::monotonic_us(),
+    }
+}
+
+/// The wall clock in ms since 1970 that the time of day and the freshness
+/// of what others said are judged by: the host's, or the scene's when the
+/// clock follows one (its publishers stamp their wall time on it). Asks and
+/// tasks keep the host's.
+pub fn wall_ms() -> u64 {
+    match SCENE.get() {
+        Some(scene) => scene.now().1,
+        None => std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| {
+                u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+            }),
     }
 }
 

@@ -818,7 +818,7 @@ fn did_told(told: &mut Told, dids: Vec<LampDid>) {
         return;
     };
     for did in dids {
-        if let Err(error) = out.publish_json(pai_ipc::monotonic_us(), &did) {
+        if let Err(error) = out.publish_json(did.at_us, &did) {
             eprintln!("pai-skills: robot/did not published: {error}");
         }
     }
@@ -847,7 +847,7 @@ fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
         if did.out.is_none() {
             return;
         }
-        let at = pai_ipc::monotonic_us();
+        let at = clock::stamp_us();
         let told = did.teller.refused(skill, made, calls, held, at);
         did_told(&mut did, told);
     });
@@ -870,7 +870,7 @@ fn did_ended(skill: &str, last: &str) {
         if did.out.is_none() {
             return;
         }
-        let at = pai_ipc::monotonic_us();
+        let at = clock::stamp_us();
         let told = did.teller.ended(skill, last, at);
         did_told(&mut did, told);
     });
@@ -948,9 +948,8 @@ fn said_lately<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str) -> Option
 /// The same, said within `most_ms`.
 fn said_within<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str, most_ms: u64) -> Option<T> {
     let message = bus.latest(topic).ok()??;
-    let now_ms = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64);
+    // The publishers' wall clock: the scene's on a scene's clock.
+    let now_ms = clock::wall_ms();
     (now_ms.saturating_sub(message.header.at_unix_ms) <= most_ms)
         .then(|| message.parse().ok())
         .flatten()
@@ -1615,10 +1614,23 @@ fn serve(
         let out = bus
             .publisher_declared(LampDid::TOPIC, &LampDid::declaration(), "skills")
             .inspect_err(|error| eprintln!("pai-skills: robot/did not declared: {error}"))
-            .ok();
+            .ok()
+            .map(|mut out| {
+                if clock::follows() {
+                    out.stamp_monotonic_clock();
+                }
+                out
+            });
         DID.with(|did| did.borrow_mut().out = out);
         // Brain v3: and each is this actor's own robot/outcome.
-        if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Skills, "skills") {
+        // On a scene's clock its times are the scene's and its headers say
+        // so, as the impulses' own outcome (`one-clock`).
+        let told = if clock::follows() {
+            pai_ipc::robot_outcome::start_on_bus_clock(&bus, pai_msgs::Actor::Skills, "skills")
+        } else {
+            pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Skills, "skills")
+        };
+        if let Err(error) = told {
             eprintln!("pai-skills: robot/outcome is not said: {error}");
         }
     }
@@ -3078,7 +3090,7 @@ const KNOWN_FRESH: Duration = Duration::from_secs(5);
 /// The lamp's local minute of the day, if its time is known.
 fn local_minute(runner: &Runner) -> Option<u16> {
     let local = runner.local_time.as_ref()?;
-    let now_ms = unix_ms();
+    let now_ms = clock::wall_ms();
     Some(watch::minute_of(now_ms, local.offset_minutes_at(now_ms)))
 }
 
@@ -3507,7 +3519,7 @@ fn sample_clock(engine: &mut Engine, runner: &Runner, now_us: u64) -> Option<u64
             engine,
             local,
             now_us,
-            unix_ms(),
+            clock::wall_ms(),
             runner.trust_clock,
             pai_ipc::clock_synced,
         )
@@ -4198,7 +4210,7 @@ fn run_now_call(
         return refuse(why);
     }
     let asked_aloud = pai_skills::task_call_asked_aloud(true, has_task, named.aloud());
-    let now_ms = unix_ms();
+    let now_ms = clock::wall_ms();
     let read_day = runner.local_time.as_ref().map(|local| local.day(now_ms));
     if let Some(why) = run_now_refused(
         &skill,
@@ -6971,7 +6983,7 @@ fn read_service(
     {
         return why;
     }
-    let day = local_time.as_ref().map(|local| local.day(unix_ms()));
+    let day = local_time.as_ref().map(|local| local.day(clock::wall_ms()));
     {
         let mut days = READ_DAYS
             .lock()
