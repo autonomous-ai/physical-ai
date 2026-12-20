@@ -1517,17 +1517,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
-    // The real pai-choice, as every lamp runs it: it lets the impulses of the skills and the mood through at an opening, to the
-    // mind or to their skill (kit_parts.rs `choice`). A program of its own, not pai-policy's, so it needs no `--full`.
-    match pai_sim::kit_parts::choice(&bin, &bus_root) {
-        Ok(part) => {
-            let mut args = part.args;
-            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn()?;
-            extras.push((part.name, child));
-        }
-        Err(line) => eprintln!("pai-sim: {line}"),
-    }
     // The real pai-learn, as every lamp runs it: it reads each act's outcome, the heard lines and the world's events and
     // says on `learn/notes` what the person did next (kit_parts.rs `learn`).
     match pai_sim::kit_parts::learn(&bin, &bus_root) {
@@ -1623,9 +1612,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             for line in missing {
                 eprintln!("pai-sim: {line}");
             }
+            // `--full` starts the choice, `pai-choice`, its one start on a virtual lamp (sim-2's call on #11999); on a scene
+            // it takes the scene's clock as every Brain v3 part does (`SCENE_CLOCK_PARTS`). pai-memory is left as it is.
             for part in parts {
+                let mut args = part.args;
+                pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
                 let child = watched_group(part.program)
-                    .args(part.args)
+                    .args(args)
                     .envs(part.env.iter().copied())
                     .spawn()?;
                 extras.push((part.name, child));
