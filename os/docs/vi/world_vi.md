@@ -101,6 +101,15 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 
 Id của một yêu cầu lấy từ thời điểm của tin đã bắt đầu nó (`body-<at_us>`, `voice-line-<at_us>`), nên phát lại một bản ghi sẽ cho đúng các id đó. Câu nào giọng nói bắt đầu trong vòng 5 s sau một `mind/decision` có nói, thì có `cause` là id của quyết định đó; mỗi quyết định chỉ làm nguyên nhân cho một câu. Mọi kết quả khác có `cause` = `null`, vì tin hiện nay không mang nguyên nhân. pai-world nhận `robot/outcome` từ mọi actor khác và bỏ qua tin do chính nó gửi. Khi một actor bắt đầu tự gửi kết quả, phần tương ứng của bộ dựng sẽ bị xoá.
 
+**`hearing/turn` và `hearing/line` trước khi giọng nói tự gửi** (`crates/world/src/hearing.rs`). pai-world dựng chúng từ các topic của giọng nói hiện nay, và giọng nói không phải sửa. Chúng được gửi với tên bus `world_hearing`:
+
+- **Lượt nói** lấy từ `voice/activity` (người đó có đang nói trong lượt nghe của giọng nói hay không, được gửi mỗi 100 ms trên mọi đèn). Một câu mở ra khi bắt đầu nói (`speaking`), ngừng khi im (`pausing`) và tiếp tục khi nói lại (`resumed`). Câu kết thúc (`ended`) khi giọng nói rời trạng thái nghe (`voice/state`), khi lời được nghe trọn (`voice/heard` có `finished`, cho request của câu), khi activity của giọng nói ngừng 1 s, hoặc khi một request mới bắt đầu. Khi câu còn mở, lượt nói được gửi mỗi 100 ms, và một lần nữa khi câu kết thúc. `since_us` là lúc trạng thái đó bắt đầu.
+- **Câu nói** được gửi khi mở ra, chưa phải bản cuối, kèm điều đã gọi nó theo những gì biết lúc đó: tên được nghe trong 5 s trước đó (`name`), hoặc một lần chạm trong 10 s trước đó (`touch`). Câu được gửi lại, vẫn chưa phải bản cuối, ngay khi tên hoặc một lần chạm đến trong lúc câu còn mở, để bên đọc quay sang người gọi ngay. Khi câu kết thúc, nó được gửi bản cuối kèm phán quyết của giọng nói cho request đó (`voice/turn`): `answered` là câu nói với đèn, kèm lý do (tên, chạm, nếu không thì `window`); `held_back`, hoặc không có phán quyết trong 3 s, là câu không nói với đèn. `who` bị bỏ ra: hiện chưa có gì cho biết người nào đã nói.
+- Không bao giờ mang theo lời nói. Id của câu là thẻ khởi động của tiến trình này và một số đếm (`<tag>-line-<n>`), nên sau khi khởi động lại sẽ là id mới.
+- Một `hearing/turn` được gửi dưới tên khác là của chính giọng nói: bộ chuyển im lặng cho đến hết lần chạy, và world view, `pai-expression` và `pai-attention`, vốn chỉ đọc tên trong contract, sẽ đọc của giọng nói.
+
+pai-world đọc lại `hearing/turn` của chính nó như của bất kỳ ai, nên `open` của world view nói `paused` từ đó.
+
 ## Chạy
 
 Unit sản phẩm `deploy/product/pai-world.service` chạy

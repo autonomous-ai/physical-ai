@@ -1,12 +1,14 @@
 //! pai-attention: one focus, who the lamp attends to (Brain v3,
 //! `docs/brain-v3.md`, `docs/attention-focus.md`).
 //!
-//! It reads the eyes' faces (`humans/faces/tracked`), the name heard
-//! (`name/heard`) and whether a conversation is open (`world/state`), and
+//! It reads the eyes' faces (`humans/faces/tracked`), the heard line
+//! (`hearing/line`: called by its name) and whether a conversation is open
+//! (`world/state`), and
 //! says one focus on `attention/focus`, kept: the face the lamp attends to
 //! and why. In order:
 //!
-//! 1. **called**: the one who called the lamp by its name. On `name/heard`,
+//! 1. **called**: the one who called the lamp by its name. On the first
+//!    `hearing/line` of a line called by the name, as it is read,
 //!    the face in view whose mouth is speaking, else the one looking at the
 //!    lamp, else the largest. Kept while a conversation is open, or for
 //!    [`CALLED_US`] after the call, while that face is in view.
@@ -44,6 +46,9 @@ pub const GONE_US: u64 = 1_000_000;
 pub const CALLED_US: u64 = 15_000_000;
 /// A call is matched to the faces seen this close to it.
 pub const CALL_LOOK_US: u64 = 500_000;
+/// How many heard lines' calls are remembered, so a line said again takes
+/// nothing more ([`Attention::line_called`]).
+pub const LINES_CALLED_KEPT: usize = 16;
 /// A face out of view this long is forgotten.
 const FORGET_US: u64 = 10 * GONE_US;
 /// Said again this often when nothing changes.
@@ -162,6 +167,8 @@ pub struct Attention {
     seen: BTreeMap<String, Seen>,
     /// Who called, and when.
     called: Option<(String, u64)>,
+    /// The newest heard lines a call was taken from ([`Self::line_called`]).
+    lines_called: std::collections::VecDeque<String>,
     conversation_open: bool,
     held: Option<Held>,
     /// Since when nobody is the focus.
@@ -226,6 +233,25 @@ impl Attention {
         if let Some(caller) = caller {
             self.called = Some((caller, at_us));
         }
+    }
+
+    /// A heard line called by the lamp's name (`hearing/line`), read at
+    /// `now_us` on this part's own clock: who called is the face seen as it
+    /// is read, as [`Self::name_heard`] takes it. Once per line: the same
+    /// line said again (at the name, and as it ends) takes nothing more, so
+    /// the final say can't pick the caller again seconds later. The line's
+    /// own `start_us` is not used: it is the voice's clock, and faces are
+    /// only kept as last seen, so a name heard over half a second into the
+    /// line would find no face near its start.
+    pub fn line_called(&mut self, line: &str, now_us: u64) {
+        if self.lines_called.iter().any(|called| called == line) {
+            return;
+        }
+        self.lines_called.push_back(line.to_owned());
+        while self.lines_called.len() > LINES_CALLED_KEPT {
+            self.lines_called.pop_front();
+        }
+        self.name_heard(now_us);
     }
 
     /// Whether a conversation is open (`world/state`'s `conversation_open`).
