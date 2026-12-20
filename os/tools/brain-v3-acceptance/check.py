@@ -16,6 +16,7 @@ header has none. Shapes are the contract's (docs/brain-v3-contract.md).
 import argparse
 import base64
 import json
+import os
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered")
@@ -126,8 +127,12 @@ def heard_lines(messages):
 
 
 def asked(path):
+    """The scripted model's calls. pai-sim removes its file at the start and
+    writes it at the first call, so a file that isn't there is no call."""
     if not path:
         return None
+    if not os.path.exists(path):
+        return []
     with open(path, encoding="utf-8") as lines:
         return [json.loads(line) for line in lines if line.strip()]
 

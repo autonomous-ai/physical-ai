@@ -155,6 +155,8 @@ def main():
     r = line_scene()
     r.files = {"asked.jsonl": json.dumps({"body": {"messages": [{"role": "user", "content": "Hey Lamp, what time is it?"}]}}) + "\n"}
     expect("line: one model call passes", r.run("line", "--asked", "{dir}/asked.jsonl"), 0, "PASS one-model-call")
+    expect("line: no asked file is no model call, not a crash",
+           line_scene().run("line", "--asked", "{dir}/asked.jsonl"), 1, "FAIL one-model-call")
     r = line_scene()
     r.add(1.1, "robot/outcome", {"ask": "a1", "who": "body", "outcome": "did", "at_us": int(1.1 * S), "took_ms": 0})
     expect("an ask ended twice fails", r.run("line"), 1, "FAIL one-outcome-per-ask")
