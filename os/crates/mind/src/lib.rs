@@ -722,7 +722,7 @@ impl Mind {
             }
             ("run", ran)
         };
-        let code = outcome.as_ref().err().cloned();
+        let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
         let setting = code.clone().unwrap_or_else(|| "accepted".to_owned());
         let told = match code {
             None => serde_json::json!({"ok": true}),

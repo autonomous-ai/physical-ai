@@ -2459,3 +2459,32 @@ async fn pai_tasks_unsure_is_asked_again_and_a_lapsed_offer_cancelled() {
     );
     assert_eq!(seen.cancels[0]["id"], 10);
 }
+
+/// A refusal's code reaches the decision and the model only as a short code: free text, or one
+/// past a setting's 32 bytes, is `refused`.
+#[tokio::test]
+async fn a_refusal_that_is_no_short_code_is_refused() {
+    for code in [
+        "the store said: Not Allowed",
+        "a_code_far_longer_than_thirty_two_bytes_long",
+    ] {
+        let handed = Handed::answering(Err(code.to_owned()));
+        let script = turns(vec![
+            offering("Build me a weather app").into(),
+            confirming().into(),
+        ]);
+        let (mind, model, _) = tasked(script, &handed);
+        hear(&mind, said_by("l-140", "Build me a weather app", Some(1))).await;
+        let (yes, _) = hear(&mind, said_by("l-141", "yes", Some(1))).await;
+        assert_eq!(yes.acts, [task("run", "refused")], "{code}");
+        let told = model.asked()[3].messages.last().unwrap().clone();
+        assert_eq!(
+            told["content"],
+            json!({"ok": false, "why": "refused"}).to_string()
+        );
+    }
+    assert_eq!(
+        tasks::short_code("stale_confirmation"),
+        "stale_confirmation"
+    );
+}

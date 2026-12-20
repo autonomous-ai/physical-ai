@@ -152,6 +152,20 @@ pub(crate) fn unconfirmable(
     }
 }
 
+/// The most bytes of a code the decision and the model are given, as a decision's setting holds.
+pub const MOST_CODE: usize = 32;
+
+/// A refusal's code as the decision and the model are told it: kept when it is a short code
+/// (`pai_msgs::is_code`, at most [`MOST_CODE`] bytes), else `refused`, so no free text a server
+/// wrote reaches the decision.
+pub fn short_code(code: &str) -> String {
+    if code.len() <= MOST_CODE && pai_msgs::is_code(code) {
+        code.to_owned()
+    } else {
+        "refused".to_owned()
+    }
+}
+
 /// A run's answers that prove the work did not start: refused before it was sent (`no_status`,
 /// `no_session`, `no_store`), by the bus or pai-tasks' route (`not_allowed`, `untrusted`,
 /// `watch_disabled`, `bad_request`, `wrong_operation`), or by pai-tasks before its commit

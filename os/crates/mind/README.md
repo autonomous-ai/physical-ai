@@ -77,6 +77,11 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 | `start_agent_task` (the work, in the person's words) | `tasks/status`, `tasks/prepare` | `pai-tasks` | `tasks` · `prepare` · `accepted` or its code |
 | `confirm_agent_task` (offered only while a yes could count; "Long work" below) | `tasks/status`, the `tasks/run` goal | `pai-tasks` | `tasks` · `run` · `accepted` or a code |
 
+For the task acts (verbs `prepare`, `run` and `cancel`) the setting is the answer's code, at most
+32 bytes: a short code a server wrote is kept, any other text is `refused`. This differs from the
+contract's `tasks/run` act (`{target, answer}`, [#11791](https://github.com/autonomous-ai/autonomous-os/issues/11791)
+ask 2): the merged decision's setting is one string, so the target is not in the decision.
+
 The contract's new asks (`body/move`, `skills/run`) carry `{id, cause, claim}`: the act's id
 (`<decision>-a<n>`), the line's id, and a claim at the person's priority for 10 s on the host's
 monotonic clock. The asks that exist today (`actions/call`, `memory/remember`) keep their shapes.
@@ -143,7 +148,8 @@ and wire (`crates/voice/src/agent_tasks.rs`), only when it is given a place for 
   other answer (`uncertain`, `storage`, `busy`, `timed_out`, `unavailable`, ...) may follow a
   commit, so the offer is forgotten and never cancelled. A start or a plain no while the run is
   in flight revokes the offer (a counter, bumped under the offer's lock even when the slot is
-  empty), so a nothing-ran refusal then cancels it instead of putting it back. A started offer is
+  empty), so a nothing-ran refusal then cancels it instead of putting it back. Any plain no
+  revokes, whoever says it: the safe direction: a revoked offer only has to be asked for again. A started offer is
   gone, so a second yes starts nothing.
 - A confirm the mind refuses itself asks nothing of pai-tasks: the model is told why (`no_offer`,
   `same_line`, `not_theirs`, `lapsed`) and words it in its second round, as the voice's model is
@@ -216,6 +222,10 @@ mind joins the product build. `pai-sim run DIR` starts it when the binary is bes
 - On a lamp, `actions/call` and `memory/remember` take today's callers alone (the voice, control,
   skills, cloud), so the mind's settings and remembering are refused (`not_allowed`) until those
   servers name `pai-mind.service`; `body/move` and `skills/run` are served once their pieces land.
+- The `tasks/run` goal's reply is taken from any sender: `pai_bus::action` has no
+  `Client::new_private_from` yet (a follow-up in pai-bus). Its goal carries no words, and a
+  forged acceptance can't start work twice: pai-tasks answers a second confirm of the same
+  prepared work `stale_confirmation`.
 - pai-tasks takes `tasks/status`, `tasks/prepare` and `tasks/run` from the voice's unit alone
   today, so on a lamp every task ask is refused (`not_allowed`) until pai-tasks names
   `pai-mind.service`.
