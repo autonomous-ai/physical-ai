@@ -52,7 +52,9 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 - **`mind/moment`** (public, `pai-policy.service` as `pai`): `{impulses, opening, deadline_ms}` gives
   `{taken, said}`. See "Moments".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
-  `MindDecision`, checked before it goes out. Names and closed settings, never words.
+  `MindDecision`, checked before it goes out. Names and closed settings, never words. The mind
+  is listed as its publisher from its start, between decisions too: it shows it is alive every
+  third of the bus's lease, so `pai-bus info` names it and its readers aren't told it left.
 
 ## A line, step by step
 
@@ -98,8 +100,10 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
   given nor asked.
 - **Only the voice hands it a line.** On Linux the chat door finds its caller as the kernel names
   it (the socket in `/proc/net/tcp`, the process holding it, its cgroup). A caller inside any other
-  systemd service gets a 403. A caller in no service (a person's own login, the simulator's
-  container) is taken. `mind/hear` and `mind/moment` take their units by the bus's writer lists.
+  systemd service gets a 403. So does a caller in no service (a login session) where systemd runs
+  the host, as on a lamp. It is taken only where no systemd runs (the simulator's container, a
+  developer's machine) or with `--login-callers`, which a test on a systemd host passes and the
+  lamp's unit never does. `mind/hear` and `mind/moment` take their units by the bus's writer lists.
 - **No words leave it but the answer.** The decision, the journal and every topic carry ids,
   codes, counts and times only. A model's failure is logged by the client's short code.
 - **Every id is new across restarts** (contract 0.2): `<kind>-<start tag>-<n>`, the start tag the

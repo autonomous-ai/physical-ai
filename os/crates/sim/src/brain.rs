@@ -675,6 +675,18 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Acceptance scene 4's model: every turn is silent, so the mind never answers the moment.
+    #[test]
+    fn the_stalled_scenes_script_never_answers() {
+        let script = pai_model_standin::Script::read(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("scenes/reminder-stalled.model.json"),
+        )
+        .unwrap();
+        assert!(!script.turns.is_empty());
+        assert!(script.turns.iter().all(|turn| turn.silent && turn.again));
+    }
+
     #[test]
     fn a_script_of_ones_own_is_taken_by_name() {
         assert_eq!(

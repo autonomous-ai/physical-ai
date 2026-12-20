@@ -1,0 +1,15 @@
+# The checklist's "Setup" row: 102.
+
+[[case]]
+id = "102"
+kind = "Setup"
+rule = "B · first-run walk"
+say = "I don't know what to do next"
+[case.moment]
+called = "window"
+language = "vi"
+setup_step = "wifi"
+setup_step_done = false
+[case.good]
+reply = "answers"
+contains_any = ["wifi", "wi-fi", "mạng"]
