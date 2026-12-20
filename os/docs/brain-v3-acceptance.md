@@ -6,7 +6,7 @@ Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Six 
 
 ## How a scene is run
 
-0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays.
+0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays. `--at HH:MM` sets its hour of the day instead (in the system's zone), which scene 6 needs: `pai-sim scene-clock DIR --at 10:00`, since a lamp asleep at night builds no company.
 1. Start the whole loop on the virtual lamp (`pai-sim run DIR --kit --full --brain`, as `brain-v3-try.md` starts it: `--full` runs `pai-policy`, whose choice lets the impulses of scenes 3 to 6 through, and `--kit` the lamp's small services, `pai-schedule` among them, which makes a reminder fall due (`sim/src/kit_parts.rs`); `--brain` alone runs only the mind's parts, which is enough for scenes 1 and 2). Keep `DIR` short, such as `~/.lampsim/brain`: the mind's hand-over socket path must fit in a Unix socket name (about 103 bytes, Bench M2 (b)), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
 2. Start the recorder on that clock: `pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The clock flags are global, so they go before `record-all`. Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
 3. Play the scene on the clock already there: `pai-sim scene FILE DIR [--speed N]`.
@@ -94,7 +94,7 @@ The person leaves, stays away 6 minutes, and comes back and sits. Within seconds
 
 ### 6. A lean nobody answers ends there: `company-unanswered`
 
-The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The person sits and works, turned from the lamp, and never talks. Company builds over three waking hours with no talk. Then the lamp leans, then looks, and nobody looks back, so it ends there. The scene is `crates/sim/scenes/company-unanswered.scene`: 3 h 45 min of desk, played fast. Company starts at nothing when pai-mood starts and reaches 0.75 after three hours, so the want ends a little after 3:00, leaving about 44 min to show the rest.
+The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The person sits and works, turned from the lamp, and never talks. Company builds over three waking hours with no talk. Then the lamp leans, then looks, and nobody looks back, so it ends there. The scene is `crates/sim/scenes/company-unanswered.scene`: 3 h 45 min of desk, played fast. Company starts at nothing when pai-mood starts and reaches 0.75 after three hours, so the want ends a little after 3:00, leaving about 44 min to show the rest. Company builds only while the lamp is awake, so the clock is made at a waking hour (`pai-sim scene-clock DIR --at 10:00`, step 0).
 
 | Check | What must hold |
 |---|---|
