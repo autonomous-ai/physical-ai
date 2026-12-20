@@ -32,9 +32,20 @@ pub fn expired(source: Option<Source>) -> bool {
 }
 
 type Owner = (Priority, Option<Source>);
+/// Socket priorities are self-reported. They carry no authority to
+/// claim a conversation, safety or person over a service request.
+pub fn socket_rank(priority: Priority) -> Priority {
+    priority.min(Priority::Skill)
+}
+
 /// Keep the existing arbitration untouched between two legacy asks.
-pub(crate) fn wins(new: Owner, old: Owner) -> Option<bool> {
-    (tag(new.1).is_some() || tag(old.1).is_some()).then_some(new.0 > old.0)
+pub(crate) fn wins(new: Owner, old: Owner, external: bool) -> Option<bool> {
+    match (tag(new.1), tag(old.1)) {
+        (None, None) => None,
+        (None, Some(_)) => Some(socket_rank(new.0) > old.0),
+        (Some(_), None) if external => Some(new.0 > socket_rank(old.0)),
+        (Some(_), _) => Some(new.0 > old.0),
+    }
 }
 
 pub type Move = (&'static Clip, Priority, Source);
@@ -190,7 +201,7 @@ impl Ledger {
             .zip(current)
             .is_some_and(|(a, b)| a.name == b.name && a.ticket == b.ticket);
         if !same && let Some(motion) = old {
-            let cut = glimpse.hand || current.is_some();
+            let cut = !glimpse.gesture_finished || glimpse.hand || current.is_some();
             emit(End {
                 motion,
                 outcome: if cut { Went::Cut } else { Went::Did },
