@@ -647,6 +647,46 @@ fn bus_root() -> tempfile::TempDir {
 }
 
 #[test]
+fn between_decisions_the_mind_stays_listed_as_the_decisions_publisher() {
+    // A short lease, so silence past it takes a moment, not seconds.
+    let lease = Duration::from_millis(600);
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap().lease(lease);
+    let decisions = Arc::new(bus_door::BusDecisions::new(&bus).unwrap());
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let alive = {
+        let (decisions, stop) = (Arc::clone(&decisions), Arc::clone(&stop));
+        std::thread::spawn(move || decisions.keep_alive(lease / 6, &stop))
+    };
+    let mind = Mind::new(
+        Scripted::new(vec![Turn::says(&["Here."])]),
+        Arc::new(Given {
+            world: None,
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        }),
+        decisions,
+        Stage::none(),
+    );
+    // Listed before any decision, and still after a silence of more than two leases.
+    std::thread::sleep(lease * 2 + lease / 2);
+    assert_eq!(bus.publishers(DECISION_TOPIC).unwrap().len(), 1);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (decision, _) = runtime.block_on(hear(&mind, line("l-31", "there?")));
+    assert!(decision.said);
+    // And after the decision's own refresh has aged past the lease.
+    std::thread::sleep(lease * 2 + lease / 2);
+    let publishers = bus.publishers(DECISION_TOPIC).unwrap();
+    assert_eq!(publishers.len(), 1);
+    assert_eq!(publishers[0].name, bus_door::SOURCE);
+    stop.store(true, Ordering::SeqCst);
+    alive.join().unwrap();
+}
+
+#[test]
 fn on_the_bus_the_mind_reads_the_world_view_and_publishes_its_decision() {
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -1890,5 +1930,67 @@ async fn a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door() {
         kept.all()
             .iter()
             .all(|d| d.quiet.as_deref() == Some(quiet::NO_WORDS))
+    );
+}
+
+/// Timers and reminders go by `actions/call`, to `pai-actions` and on to Schedule, as today's voice
+/// sends them: the model is given `set_timer` and `set_reminder` from pai-actions' own catalog, and
+/// a "remind me in one minute" never goes to `skills/run` (the main test lamp's A/B, 20 Dec:
+/// `skill:remind ... not_runnable`).
+#[tokio::test]
+async fn a_timer_goes_by_actions_call_never_as_a_skill() {
+    let names: Vec<String> = rules::settings(&acts::settings())
+        .iter()
+        .map(|setting| setting["name"].as_str().unwrap().to_owned())
+        .collect();
+    for name in [
+        "set_timer",
+        "set_reminder",
+        "list_reminders",
+        "cancel_reminder",
+        "snooze_reminder",
+        "repeat_reminder",
+        "move_reminder",
+        "volume_down",
+        "light_on",
+    ] {
+        assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+    }
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(
+        acts::ACTIONS_CALL,
+        Ok(json!({"ok": true, "result": {"at": "14:31"}})),
+    );
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("set_timer", json!({"label": "stretch", "seconds": 60})),
+            Turn::says(&["I'll remind you in a minute."]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-70", "remind me in one minute to stretch")).await;
+    assert_eq!(out.concat(), "I'll remind you in a minute.");
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].0, "actions/call");
+    assert_eq!(
+        asked[0].2,
+        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60}})
+    );
+    assert_eq!(decision.acts[0].actor, "actions");
+    assert_eq!(decision.acts[0].verb, "set_timer");
+    assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
+    let skill = acts::tools(&[])
+        .into_iter()
+        .find(|t| t["function"]["name"] == "run_skill")
+        .unwrap();
+    assert!(
+        skill["function"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("Not for timers")
     );
 }

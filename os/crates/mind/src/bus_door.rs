@@ -248,6 +248,20 @@ impl BusDecisions {
             publisher: Mutex::new(publisher),
         })
     }
+
+    /// Keeps the mind listed as `mind/decision`'s publisher between decisions, until `stop` is
+    /// set: a decision comes only with a line or a moment, and a publisher silent past the bus's
+    /// lease is taken for gone (`pai-bus info` shows none, and its readers are told the source
+    /// left). `every` stays under a third of the lease. Blocking: run it on a thread of its own.
+    pub fn keep_alive(&self, every: Duration, stop: &AtomicBool) {
+        while !stop.load(Ordering::SeqCst) {
+            if let Ok(mut publisher) = self.publisher.lock() {
+                // A failed refresh is tried again at the next tick.
+                let _ = publisher.alive();
+            }
+            std::thread::sleep(every);
+        }
+    }
 }
 
 impl Decisions for BusDecisions {
