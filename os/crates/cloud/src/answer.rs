@@ -2727,6 +2727,7 @@ pub mod tests {
                     f.faces = Some(crate::faces::Eyes {
                         who: std::path::PathBuf::from("/nowhere/bus"),
                         memory: None,
+                        memory_on_bus: false,
                     })
                 },
                 &["face.list", "face.remove"],

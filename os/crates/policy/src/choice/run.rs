@@ -19,8 +19,12 @@ use std::{
 };
 
 /// The mind's service and the skills', with the types they are declared as.
-pub const MIND_MOMENT: (&str, &str) = ("mind/moment", "pai_msgs/MindMoment");
-pub const SKILLS_RUN: (&str, &str) = ("skills/run", "pai_msgs/SkillsRun");
+pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
+pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
+pub const SKILLS_RUN_SERVICE: &str = "skills/run";
+pub const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
+pub const MIND_MOMENT: (&str, &str) = (MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE);
+pub const SKILLS_RUN: (&str, &str) = (SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE);
 /// The lamp's own needs' impulses (pai-mood), beside the skills'.
 pub const MOOD_IMPULSES: &str = "mood/impulses";
 /// How this part names itself on the bus.
@@ -296,12 +300,8 @@ fn caller(bus: Bus, answers: Sender<Answer>) -> Sender<Ask> {
 fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
     let mut mind = None::<Client>;
     let mut skills = None::<Client>;
-    let mut count = 0u64;
     for ask in asks {
-        count += 1;
-        // Never made twice, across this process's restarts too (contract
-        // 0.2): a server answers a repeated call id from what it kept.
-        let call_id = format!("choice-{}-{count}", start_tag());
+        let call_id = call_id();
         let answer = match ask {
             Ask::Mind {
                 impulses,
@@ -311,7 +311,7 @@ fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
                 let body =
                     json!({"impulses": impulses, "opening": opening, "deadline_ms": deadline_ms});
                 let limit = Duration::from_millis(deadline_ms.min(MIND_BEGINS_WITHIN_MS));
-                let taken = client(&mut mind, bus, MIND_MOMENT)
+                let taken = held(&mut mind, || mind_client(bus))
                     .and_then(|client| client.call(&call_id, &body, limit))
                     .ok()
                     .map(|reply| {
@@ -350,7 +350,7 @@ fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
                 };
                 let body = json!({"id": call_id, "cause": impulse, "claim": claim,
                     "skill": skill, "impulse": impulse, "args": {"plain": plain}});
-                let reply = client(&mut skills, bus, SKILLS_RUN)
+                let reply = held(&mut skills, || skills_client(bus))
                     .and_then(|client| client.call(&call_id, &body, SKILL_WAIT));
                 let (accepted, why) = match reply {
                     Ok(reply) if reply["accepted"] == true => (true, String::new()),
@@ -373,31 +373,33 @@ fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
     }
 }
 
-fn client<'a>(
-    slot: &'a mut Option<Client>,
-    bus: &Bus,
-    (name, type_name): (&str, &str),
-) -> io::Result<&'a mut Client> {
+/// The client in `slot`, made by `make` when there is none.
+fn held(
+    slot: &mut Option<Client>,
+    make: impl FnOnce() -> io::Result<Client>,
+) -> io::Result<&mut Client> {
     if slot.is_none() {
-        let client = if name == SKILLS_RUN.0 {
-            // `skills/run` is private: its answer is taken from pai-skills
-            // alone, as the kernel names it (off Linux, where no kernel
-            // names one, from the reply its own socket gets).
-            #[cfg(target_os = "linux")]
-            let client = {
-                const SKILLS: &[pai_bus::Writer] =
-                    &[pai_bus::Writer::new("pai-skills.service", "pai")];
-                Client::new_private_from(bus, name, type_name, SOURCE, SKILLS)
-            };
-            #[cfg(not(target_os = "linux"))]
-            let client = Client::new_private(bus, name, type_name, SOURCE);
-            client?
-        } else {
-            Client::new(bus, name, type_name, SOURCE)?
-        };
-        *slot = Some(client);
+        *slot = Some(make()?);
     }
     Ok(slot.as_mut().expect("made above"))
+}
+
+/// `mind/moment`: public, as pai-mind serves it.
+fn mind_client(bus: &Bus) -> io::Result<Client> {
+    Client::new(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, SOURCE)
+}
+
+/// `skills/run` is private: where the lamp's user `pai` is (every lamp),
+/// only pai-skills' answer is taken, as the kernel names it. The virtual
+/// lamp's container and a test machine have no such user, and off Linux no
+/// kernel names a server: there it is a private call to the one server bound.
+fn skills_client(bus: &Bus) -> io::Result<Client> {
+    #[cfg(target_os = "linux")]
+    if pai_bus::caller::uid_named("pai").is_some() {
+        const SKILLS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-skills.service", "pai")];
+        return Client::new_private_from(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, SOURCE, SKILLS);
+    }
+    Client::new_private(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, SOURCE)
 }
 
 /// A tag of this process's start: its wall-clock milliseconds in hex, so
@@ -410,4 +412,13 @@ pub fn start_tag() -> &'static str {
             .map_or(0, |since| since.as_millis());
         format!("{ms:x}-{:x}", std::process::id())
     })
+}
+
+/// A call's id: never made twice, by either service's thread, across this
+/// process's restarts too (contract 0.2): a server answers a repeated call id
+/// from what it kept.
+pub fn call_id() -> String {
+    static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    format!("choice-{}-{n}", start_tag())
 }

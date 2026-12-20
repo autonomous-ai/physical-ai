@@ -4,10 +4,10 @@
 //! that it stops on purpose.
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
-use pai_msgs::{Diagnostic, Level, WorldState};
+use pai_msgs::{Diagnostic, HearingLine, HearingTurn, Level, WorldDoing, WorldState};
 use pai_world::contract::{RobotOutcome, WorldEvent};
 use pai_world::read::{Counts, Input, look, unix_ms};
-use pai_world::{OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World};
+use pai_world::{DoingCadence, HEARING, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -40,9 +40,12 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
         .iter()
         .map(|input| {
             let (topic, type_name) = input.topic_and_type();
-            match type_name {
-                Some(type_name) => bus.subscribe_typed(topic, SUBSCRIBER, type_name),
-                None => bus.subscribe(topic, SUBSCRIBER),
+            match (type_name, input.writers()) {
+                (Some(type_name), Some(writers)) => {
+                    bus.subscribe_from(topic, SUBSCRIBER, type_name, writers)
+                }
+                (Some(type_name), None) => bus.subscribe_typed(topic, SUBSCRIBER, type_name),
+                (None, _) => bus.subscribe(topic, SUBSCRIBER),
             }
             .map(|subscriber| (*input, subscriber))
         })
@@ -51,11 +54,23 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
         bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), PUBLISHER)?;
     let mut outcomes =
         bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), OUTCOMES)?;
+    // What the person at the desk is doing, for pai-mind alone (contract
+    // 0.5): it stays on the lamp and no skill reads it.
+    let mut doing_out =
+        bus.publisher_declared(WorldDoing::TOPIC, &WorldDoing::declaration(), PUBLISHER)?;
+    let mut doing_cadence = DoingCadence::default();
     let mut events =
         bus.publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
+    // The turn and the heard line from today's voice topics, until the voice
+    // says them itself (Brain v3, `hearing.rs`).
+    let mut turns =
+        bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), HEARING)?;
+    let mut lines =
+        bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), HEARING)?;
     let mut world = World::new();
+    world.hearing_tag(turns.boot());
     let mut cadence = ViewCadence::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
@@ -76,12 +91,26 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
         let any = look(&mut world, &mut ears, boot, &mut counts);
         let now = monotonic_us();
         let quiet = quiet_hours(zone.minute_of_day(unix_ms()));
+        // The turn and the heard line first: what the person is doing
+        // comes before what the lamp makes of it.
+        let (said_turns, said_lines) = world.take_hearing(now);
+        for turn in said_turns {
+            let _ = turns.publish_json(now, &turn);
+        }
+        for line in said_lines {
+            let _ = lines.publish_json(now, &line);
+        }
         // How each act went, then the news, then the moment that holds
         // both: a reader of the news finds it in the next state.
         for outcome in world.take_outcomes() {
             let _ = outcomes.publish_json(now, &outcome);
         }
         let view = world.view(now, quiet);
+        if let Some(doing) = doing_cadence.take(world.doing_view(now), now)
+            && doing.check().is_ok()
+        {
+            let _ = doing_out.publish_json(now, &doing);
+        }
         for event in world.take_events() {
             let _ = events.publish_json(now, &event);
         }

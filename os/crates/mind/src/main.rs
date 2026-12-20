@@ -74,10 +74,12 @@ fn run(args: Args) -> Result<(), String> {
         .enable_all()
         .build()
         .map_err(|error| format!("runtime: {error}"))?;
+    let mut warmed = None;
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
             let chat = ChatModel::from_config(path).map_err(|error| error.to_string())?;
             eprintln!("pai-mind: the fast model is {}", chat.told());
+            warmed = Some(chat.clone());
             Arc::new(chat)
         }
         None => {
@@ -93,6 +95,9 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(decisions),
         Arc::new(BusActors::new(bus.clone())),
     );
+    if let Some(chat) = warmed {
+        runtime.spawn(warm_ahead(bus.clone(), chat));
+    }
     let listener = runtime
         .block_on(tokio::net::TcpListener::bind(args.listen))
         .map_err(|error| format!("listen on {}: {error}", args.listen))?;
@@ -100,6 +105,18 @@ fn run(args: Args) -> Result<(), String> {
         "pai-mind: the chat door on {}, mind/hear on the bus",
         args.listen
     );
+    {
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        std::thread::Builder::new()
+            .name("mind-moment".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                if let Err(error) = pai_mind::moment::serve(&bus, mind, handle, &stop) {
+                    eprintln!("pai-mind: mind/moment stopped: {error}");
+                }
+            })
+            .map_err(|error| format!("mind/moment thread: {error}"))?;
+    }
     let hear = {
         let (mind, handle) = (mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()
@@ -120,6 +137,38 @@ fn run(args: Args) -> Result<(), String> {
             },
         }
     })
+}
+
+/// How often the world view is looked at for a talk beginning.
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Warms the model's connection as a talk begins, as the voice warms its chat at a line's start:
+/// when the world view turns to someone arriving, a talk with the lamp or its pause, and the
+/// connection has been idle past `WARM_AFTER`. The answer's first word then waits for no TLS.
+async fn warm_ahead(bus: pai_bus::Bus, chat: ChatModel) {
+    let mut was_talk = false;
+    loop {
+        tokio::time::sleep(LOOK_EVERY).await;
+        // A file read: off the runtime that streams the answers.
+        let reading = bus.clone();
+        let open = tokio::task::spawn_blocking(move || {
+            reading
+                .latest(pai_mind::WORLD_TOPIC)
+                .ok()
+                .flatten()
+                .filter(|message| !message.expired)
+                .and_then(|message| message.json().ok())
+                .and_then(|world| world["open"].as_str().map(str::to_owned))
+        })
+        .await
+        .ok()
+        .flatten();
+        let talk = matches!(open.as_deref(), Some("to_me" | "paused" | "arrived"));
+        if talk && !was_talk && chat.cold() {
+            chat.warm().await;
+        }
+        was_talk = talk;
+    }
 }
 
 #[cfg(test)]

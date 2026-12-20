@@ -5,13 +5,8 @@
 # before anything of Brain v3 goes to main.
 #
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
-hearing/turn	publisher	pai-voice (the Vision lead)
-hearing/line	publisher	pai-voice (the Vision lead)
-hearing/line	reader	pai-attention (hear-m2) and pai-world
-world/events	reader	pai-mood's needs (Quiet) and pai-skills
-learn/notes	publisher	pai-learn (Builder 3)
+world/doing	reader	pai-mind, what a person is doing on the lamp only (Brain Mind, contract 0.5)
 learn/notes	reader	pai-policy and pai-mood
 mind/thread	publisher	pai-mind (Brain Mind, later)
 mind/thread	reader	pai-memory (the memory owner) and pai-learn
 mind/hear	caller	pai-voice (the Vision lead)
-mind/moment	server	pai-mind (Brain Mind)

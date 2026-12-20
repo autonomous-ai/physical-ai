@@ -198,3 +198,77 @@ fn stale_environment_cannot_disable_mood() {
         assert!(state.check().is_ok(), "{zone}");
     }
 }
+
+/// On the virtual lamp's scene clock (`--clock-file`, `--boot-id`, as
+/// `pai-bus` takes them), Mood's time is the scene's: three hours played in
+/// a moment build three hours of company, and its states carry the scene's
+/// clock.
+#[test]
+fn on_a_scene_clock_company_builds_over_the_scenes_hours() {
+    let root = tempfile::Builder::new()
+        .prefix("moc")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let clock = root.path().join("scene-clock");
+    let start_us: u64 = 5_000_000;
+    // Noon UTC, a waking hour.
+    let wall_ms: u64 = 1_766_232_000_000;
+    fs::write(&clock, format!("{start_us} {wall_ms}\n")).unwrap();
+    let bus_root = root.path().join("bus");
+    let mut owner = Owner(
+        command()
+            .args(["--zone", "UTC", "--run-for-ms", "20000"])
+            .args([
+                "--clock-file",
+                clock.to_str().unwrap(),
+                "--boot-id",
+                "pai-sim-scene",
+            ])
+            .arg("--bus-root")
+            .arg(&bus_root)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let latest = || -> Option<serde_json::Value> {
+        Bus::new(&bus_root)
+            .ok()?
+            .latest(MoodState::TOPIC)
+            .ok()??
+            .json()
+            .ok()
+    };
+    let waited = Instant::now();
+    while latest().is_none() && waited.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let first = latest().expect("a first state");
+    assert_eq!(first["stamp"]["clock_id"], "pai-sim-scene");
+    assert_eq!(first["needs"]["company"], 0.0);
+    // The scene moves on three hours at once.
+    let hours = 3 * 3_600;
+    fs::write(
+        &clock,
+        format!(
+            "{} {}\n",
+            start_us + hours * 1_000_000,
+            wall_ms + hours * 1_000
+        ),
+    )
+    .unwrap();
+    let waited = Instant::now();
+    let mut company = 0.0;
+    while waited.elapsed() < Duration::from_secs(10) {
+        if let Some(state) = latest() {
+            company = state["needs"]["company"].as_f64().unwrap_or(0.0);
+            if company > 0.0 {
+                assert_eq!(state["stamp"]["at_us"], start_us + hours * 1_000_000);
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(company, 0.75, "three hours of four");
+    let _ = owner.0.kill();
+}

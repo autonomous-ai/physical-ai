@@ -66,6 +66,9 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
     let mut impulses = bus.subscribe("skills/impulses", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env_remove("PAI_LIGHT_REQUESTS");
+    // As the virtual lamp's container says it: no unit names this test's
+    // processes, so skills/run takes pai-skills' own user (on Linux too).
+    command.env("LAMPOS_CONTAINER", "1");
     command.args([
         "--boot-id".as_ref(),
         "impulses-test".as_ref(),

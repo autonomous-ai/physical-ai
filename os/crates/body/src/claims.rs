@@ -12,7 +12,11 @@ use serde_json::json;
 use std::{
     collections::{HashMap, VecDeque},
     io,
-    sync::mpsc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
     thread,
     time::Duration,
 };
@@ -27,8 +31,96 @@ pub(crate) const CALLERS: &[Writer] = &[
 fn tag(source: Option<Source>) -> Option<MoveTag> {
     source?.claim
 }
-pub fn expired(source: Option<Source>) -> bool {
-    tag(source).is_some_and(|t| t.until_us <= monotonic_us())
+// Ownership, not the array index, decides who can close or renew a slot.
+// A stale servo result cannot release the next tenant after a timeout.
+#[derive(Default)]
+struct Slot {
+    owner: AtomicU64,
+    until: AtomicU64,
+    playing: AtomicU64,
+}
+impl Slot {
+    fn finish(&self, ticket: u64) -> bool {
+        self.owner
+            .compare_exchange(ticket, 0, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+
+    fn snapshot(&self) -> (u64, u64) {
+        let key = self.owner.load(Ordering::Acquire);
+        let until = self.until.load(Ordering::Acquire);
+        if self.owner.load(Ordering::Acquire) == key {
+            (key, until)
+        } else {
+            (0, 0)
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Deadlines([(u64, u64); LIMIT], u64);
+impl Deadlines {
+    pub const EMPTY: Self = Self([(0, 0); LIMIT], 0);
+    fn read(slots: &[Slot; LIMIT]) -> Self {
+        let at = monotonic_us();
+        Self(std::array::from_fn(|i| slots[i].snapshot()), at)
+    }
+    pub(crate) fn until(&self, source: Source) -> Option<u64> {
+        source.claim.map(|t| {
+            let (key, until) = self.0[slot(t.ticket)];
+            if key == t.ticket {
+                until.max(t.until_us)
+            } else {
+                t.until_us
+            }
+        })
+    }
+    pub fn expired(&self, source: Option<Source>) -> bool {
+        source
+            .and_then(|s| self.until(s))
+            .is_some_and(|until| until <= if self.1 == 0 { monotonic_us() } else { self.1 })
+    }
+}
+fn slot(ticket: u64) -> usize {
+    ticket as usize % LIMIT
+}
+
+struct Active {
+    ask: BodyMoveRequest,
+    start: u64,
+    name: &'static str,
+    unit: Option<String>,
+}
+impl Active {
+    fn renew(&mut self, next: &BodyMoveRequest, unit: Option<&str>, deadline: &AtomicU64) -> bool {
+        let old = &self.ask;
+        let until = next.claim.until_us;
+        if self.unit.as_deref() != unit
+            || old.cause != next.cause
+            || old.r#move != next.r#move
+            || old.claim.priority != next.claim.priority
+            || old.claim.source != next.claim.source
+            || old.claim.clock_id != next.claim.clock_id
+            || until <= old.claim.until_us
+            || monotonic_us() >= old.claim.until_us
+        {
+            return false;
+        }
+        // A result sent while the worker waited for a call closes the slot.
+        if deadline
+            .compare_exchange(
+                old.claim.until_us,
+                until,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_err()
+        {
+            return false;
+        }
+        self.ask.claim.until_us = until;
+        true
+    }
 }
 
 type Owner = (Priority, Option<Source>);
@@ -102,7 +194,15 @@ struct End {
 }
 
 fn reason(why: &str) -> &'static str {
-    if why.contains("expired") {
+    if why == "dropped: waiting for a hand" {
+        "waiting"
+    } else if why.contains("would tip") {
+        "anti_tip"
+    } else if why == crate::moves::REPLACED {
+        "replaced"
+    } else if why.contains("servo reads in a row were missed") {
+        "blind"
+    } else if why.contains("expired") {
         "expired"
     } else if why.contains("hand") && !why.contains("handed") {
         "hand"
@@ -218,6 +318,19 @@ impl Ledger {
             });
         }
         self.playing = if same { old } else { current };
+        if glimpse.answered_name {
+            emit(End {
+                motion: Motion {
+                    name: "called",
+                    ticket: None,
+                    since: at,
+                },
+                outcome: Went::Did,
+                why: None,
+                by: None,
+                at,
+            });
+        }
         if glimpse.hand && !self.hand {
             emit(End {
                 motion: Motion {
@@ -239,6 +352,7 @@ impl Ledger {
 // collected that result. Legacy traffic cannot consume those slots.
 const LIMIT: usize = 8;
 pub struct Door {
+    slots: Arc<[Slot; LIMIT]>,
     asks: mpsc::Receiver<Move>,
     results: mpsc::SyncSender<End>,
     legacy: mpsc::SyncSender<End>,
@@ -246,10 +360,48 @@ pub struct Door {
     worker: Option<thread::JoinHandle<()>>,
     stop: mpsc::Sender<()>,
 }
+/// The Linux kit uses a symlink to a PTY. A real servo line never opts in.
+pub fn simulated_port(unit: &str, device: &std::path::Path) -> bool {
+    unit == "pai-sim"
+        && cfg!(target_os = "linux")
+        && pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|v| v == "1")
+        && device.canonicalize().is_ok_and(|p| {
+            p.parent() == Some(std::path::Path::new("/dev/pts"))
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.parse::<u32>().is_ok())
+        })
+}
+
+// The container has no service manager. The bus checks credentials, and
+// on the worker we compare the kernel's executable to the installed peer.
+// Neither the claimed source nor the process name grants authority.
+fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
+    use std::os::unix::fs::MetadataExt;
+    let actual = exe.metadata().ok()?;
+    [
+        ("pai-mind", "pai-mind.service"),
+        ("pai-skills", "pai-skills.service"),
+    ]
+    .into_iter()
+    .find_map(|(name, unit)| {
+        let expected = body.with_file_name(name).metadata().ok()?;
+        (actual.is_file() && actual.dev() == expected.dev() && actual.ino() == expected.ino())
+            .then_some(unit)
+    })
+}
+
 impl Door {
-    pub fn open(moves: &Loaded) -> io::Result<Self> {
+    pub fn open(moves: &Loaded, simulated: bool) -> io::Result<Self> {
         let bus = Bus::from_environment()?;
-        let server = Server::bind(&bus, SERVICE, TYPE, "body", CALLERS)?;
+        let callers = [Writer::same_user()];
+        let server = Server::bind(
+            &bus,
+            SERVICE,
+            TYPE,
+            "body",
+            if simulated { &callers } else { CALLERS },
+        )?;
         Self::start(
             &bus,
             server,
@@ -257,22 +409,30 @@ impl Door {
                 moves: moves.moves.clone(),
                 refused: vec![],
             },
+            simulated,
         )
     }
 
-    pub(crate) fn start(bus: &Bus, mut server: Server, moves: Loaded) -> io::Result<Self> {
+    pub(crate) fn start(
+        bus: &Bus,
+        mut server: Server,
+        moves: Loaded,
+        simulated: bool,
+    ) -> io::Result<Self> {
         let mut publisher =
             bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "body")?;
         let (send, asks) = mpsc::sync_channel(LIMIT);
         let (results, ends) = mpsc::sync_channel::<End>(LIMIT);
         let (legacy, events) = mpsc::sync_channel::<End>(256);
         let (stop, done) = mpsc::channel();
+        let slots = Arc::new(std::array::from_fn(|_| Slot::default()));
+        let deadlines = slots.clone();
         let worker = thread::Builder::new()
             .name("body-move".into())
             .spawn(move || {
                 let boot = monotonic_us();
                 let mut serial = 0u64;
-                let mut accepted = HashMap::<u64, (BodyMoveRequest, u64, &'static str)>::new();
+                let mut accepted = HashMap::<u64, Active>::new();
                 let mut recent = VecDeque::new();
                 let mut publish = |end: End, ask: Option<(BodyMoveRequest, u64)>| {
                     serial += 1;
@@ -305,11 +465,40 @@ impl Door {
                 loop {
                     let stopping = done.try_recv().is_ok();
                     for end in ends.try_iter() {
-                        if let Some((ask, start, _)) = accepted.remove(&end.motion.ticket.unwrap())
+                        if let Some(Active { ask, start, .. }) =
+                            accepted.remove(&end.motion.ticket.unwrap())
                         {
                             publish(end, Some((ask, start)));
                         }
                     }
+                    // Allow the servo loop a full missed-wire window to
+                    // report a more specific result before reclaiming a leak.
+                    let now = monotonic_us();
+                    accepted.retain(|&key, active| {
+                        if now < active.ask.claim.until_us.saturating_add(500_000) {
+                            return true;
+                        }
+                        let cell = &deadlines[slot(key)];
+                        if !cell.finish(key) {
+                            return true;
+                        }
+                        let playing = cell.playing.load(Ordering::Acquire) == key;
+                        publish(
+                            End {
+                                motion: Motion {
+                                    name: active.name,
+                                    ticket: Some(key),
+                                    since: active.start,
+                                },
+                                outcome: if playing { Went::Cut } else { Went::Dropped },
+                                why: Some("expired"),
+                                by: None,
+                                at: now,
+                            },
+                            Some((active.ask.clone(), active.start)),
+                        );
+                        false
+                    });
                     for end in events.try_iter().take(256) {
                         publish(end, None);
                     }
@@ -329,27 +518,73 @@ impl Door {
                     let ok = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
                         .ok()
                         .is_some_and(|ask| {
-                            if recent.contains(&ask.id)
-                                || accepted.len() >= LIMIT
-                                || accepted.values().any(|(a, _, _)| a.id == ask.id)
+                            let unit = if simulated {
+                                std::env::current_exe().ok().and_then(|body| {
+                                    peer(
+                                        &std::path::PathBuf::from(format!(
+                                            "/proc/{}/exe",
+                                            request.caller.pid
+                                        )),
+                                        &body,
+                                    )
+                                })
+                            } else {
+                                request.caller.unit.as_deref()
+                            };
+                            if request.call_id != ask.id
+                                || recent.contains(&ask.id)
+                                || accepted.values().any(|a| a.ask.id == ask.id)
+                                || std::time::Instant::now() >= request.deadline
                             {
                                 return false;
                             }
-                            let Some(motion) =
-                                admitted(&ask, &moves, ticket, now, request.caller.unit.as_deref())
-                            else {
+                            let Some(mut motion) = admitted(&ask, &moves, ticket, now, unit) else {
                                 return false;
                             };
-                            if std::time::Instant::now() >= request.deadline
-                                || send.try_send(motion).is_err()
-                            {
-                                return false;
+                            let id = ask.id.clone();
+                            if let Some(first) = &ask.renews {
+                                let Some((&key, act)) =
+                                    accepted.iter_mut().find(|(_, a)| a.ask.id == *first)
+                                else {
+                                    return false;
+                                };
+                                let cell = &deadlines[slot(key)];
+                                if cell.owner.load(Ordering::Acquire) != key
+                                    || !act.renew(&ask, unit, &cell.until)
+                                    || cell.owner.load(Ordering::Acquire) != key
+                                {
+                                    return false;
+                                }
+                            } else {
+                                let Some(index) =
+                                    (0..LIMIT).find(|&i| !accepted.keys().any(|&k| slot(k) == i))
+                                else {
+                                    return false;
+                                };
+                                let key = ticket * LIMIT as u64 + index as u64;
+                                motion.2.claim.as_mut().unwrap().ticket = key;
+                                deadlines[index]
+                                    .until
+                                    .store(ask.claim.until_us, Ordering::Release);
+                                deadlines[index].owner.store(key, Ordering::Release);
+                                if send.try_send(motion).is_err() {
+                                    deadlines[index].finish(key);
+                                    return false;
+                                }
+                                accepted.insert(
+                                    key,
+                                    Active {
+                                        ask,
+                                        start: now,
+                                        name: motion.0.name,
+                                        unit: unit.map(str::to_owned),
+                                    },
+                                );
                             }
-                            recent.push_back(ask.id.clone());
+                            recent.push_back(id);
                             if recent.len() > 128 {
                                 recent.pop_front();
                             }
-                            accepted.insert(ticket, (ask, now, motion.0.name));
                             true
                         });
                     let _ = server.reply(
@@ -360,7 +595,13 @@ impl Door {
                         })),
                     );
                 }
-                for (_, (ask, start, name)) in accepted {
+                for (
+                    _,
+                    Active {
+                        ask, start, name, ..
+                    },
+                ) in accepted
+                {
                     publish(
                         End {
                             motion: Motion {
@@ -378,6 +619,7 @@ impl Door {
                 }
             })?;
         Ok(Self {
+            slots,
             asks,
             results,
             legacy,
@@ -387,12 +629,29 @@ impl Door {
         })
     }
 
+    pub fn deadlines(&self) -> Deadlines {
+        Deadlines::read(&self.slots)
+    }
     pub fn take(&self) -> Option<Move> {
-        self.asks.try_recv().ok()
+        for motion in self.asks.try_iter().take(LIMIT) {
+            let key = motion.2.claim?.ticket;
+            if self.slots[slot(key)].owner.load(Ordering::Acquire) == key {
+                return Some(motion);
+            }
+        }
+        None
     }
     pub fn step(&mut self, glimpse: &Glimpse, news: &[ToldNews]) {
+        if let Some(tag) = tag(glimpse.gesture_source) {
+            self.slots[slot(tag.ticket)]
+                .playing
+                .store(tag.ticket, Ordering::Release);
+        }
         self.ledger.step(glimpse, news, monotonic_us(), |end| {
-            let tx = if end.motion.ticket.is_some() {
+            let tx = if let Some(key) = end.motion.ticket {
+                if !self.slots[slot(key)].finish(key) {
+                    return;
+                }
                 &self.results
             } else {
                 &self.legacy
@@ -422,5 +681,26 @@ impl Drop for Door {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod simulated_tests {
+    use super::*;
+    #[test]
+    fn only_an_installed_peer_can_speak_for_a_simulated_unit() {
+        let root = std::env::temp_dir().join(format!("body-peer-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let body = root.join("pai-body");
+        let mind = root.join("pai-mind");
+        let skills = root.join("pai-skills");
+        for file in [&body, &mind, &skills] {
+            std::fs::write(file, b"fixture").unwrap();
+        }
+        assert_eq!(peer(&mind, &body), Some("pai-mind.service"));
+        assert_eq!(peer(&skills, &body), Some("pai-skills.service"));
+        assert_eq!(peer(&body, &body), None);
+        assert!(!simulated_port("pai-sim", &body));
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

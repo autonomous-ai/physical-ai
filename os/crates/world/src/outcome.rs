@@ -5,7 +5,7 @@
 //! comes to write `robot/outcome` itself, its part here is deleted: the body
 //! writes its own since #11816, so `body/gesture` only says what it is
 //! playing now. Only closed names and codes are kept: never a word said.
-use crate::contract::{Actor, RobotOutcome, SelfDoing, Went, code, to_code};
+use crate::contract::{Actor, RobotOutcome, SelfDoing, Went, to_code};
 use pai_msgs::{
     ActionDone, ActionOutcome, ActionReason, ActionServer, BodyGesture, GestureState, LineSource,
     SaidLine, Speech, Voice, VoiceState,
@@ -32,6 +32,8 @@ pub const REPLY_KEPT_US: u64 = 60_000_000;
 /// that decision's. The mind decides before its words stream, so the first
 /// words follow within the answer time (never past 3 s, decision 7).
 pub const DECISION_US: u64 = 5_000_000;
+/// At most this many decisions given to a line are remembered.
+pub const DECIDED_KEPT: usize = 16;
 /// At most this many replies waiting for their line.
 pub const REPLIES_KEPT: usize = 16;
 
@@ -68,6 +70,9 @@ pub struct Outcomes {
     /// The mind's newest decision that said something, not yet given to a
     /// line: its id and when.
     decision: Option<(String, u64)>,
+    /// The decisions already given to a line, newest last: a decision said
+    /// again under its id is the same one, and gives no second line.
+    decided: VecDeque<String>,
     out: Vec<RobotOutcome>,
 }
 
@@ -337,7 +342,9 @@ impl Outcomes {
     /// speaks what the mind hands back, one answer at a time, and says no
     /// decision id itself.
     pub fn decision(&mut self, id: &str, said: bool, at_us: u64) {
-        if said && code(id) {
+        let known = self.decided.iter().any(|given| given == id)
+            || self.decision.as_ref().is_some_and(|(held, _)| held == id);
+        if said && pai_msgs::is_id(id) && !known {
             self.decision = Some((id.into(), at_us));
         }
     }
@@ -345,9 +352,14 @@ impl Outcomes {
     /// The cause of a line beginning at `at_us`: the mind's newest decision
     /// that said something, once.
     fn cause(&mut self, at_us: u64) -> Option<String> {
-        self.decision
-            .take_if(|(_, at)| at_us >= *at && at_us - *at <= DECISION_US)
-            .map(|(id, _)| id)
+        let (id, _) = self
+            .decision
+            .take_if(|(_, at)| at_us >= *at && at_us - *at <= DECISION_US)?;
+        self.decided.push_back(id.clone());
+        while self.decided.len() > DECIDED_KEPT {
+            self.decided.pop_front();
+        }
+        Some(id)
     }
 
     /// `actions/done`: a command server's receipt. `pai-actions`' acts are

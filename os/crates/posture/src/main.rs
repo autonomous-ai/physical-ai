@@ -85,13 +85,34 @@ impl Clock {
     }
 }
 
+/// The clock file read at each use, its last good reading kept: a file
+/// gone or half there mid-run (the scene's folder removed) holds the time
+/// where it was, never sends it back to nothing.
+struct Reading {
+    file: PathBuf,
+    last: std::sync::Mutex<(u64, u64)>,
+}
+
+impl Reading {
+    /// `(monotonic_us, wall_ms)` now.
+    fn now(&self) -> (u64, u64) {
+        let Ok(mut last) = self.last.lock() else {
+            return (0, 0);
+        };
+        if let Some(read) = Clock::read(&self.file) {
+            *last = read;
+        }
+        *last
+    }
+}
+
 fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut bus = Bus::new(root)?;
     // This process's time: the host's monotonic clock, or the file's.
     let now: Box<dyn Fn() -> u64> = match &clock {
         None => Box::new(monotonic_us),
         Some(clock) => {
-            if Clock::read(&clock.file).is_none() {
+            let Some(first) = Clock::read(&clock.file) else {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,
                     format!(
@@ -99,16 +120,16 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                         clock.file.display()
                     ),
                 ));
-            }
-            let (wall, monotonic, mine) =
-                (clock.file.clone(), clock.file.clone(), clock.file.clone());
+            };
+            let reading = Arc::new(Reading {
+                file: clock.file.clone(),
+                last: std::sync::Mutex::new(first),
+            });
+            let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
             bus = bus
-                .clocks(
-                    move || Clock::read(&wall).map_or(0, |(_, wall)| wall),
-                    move || Clock::read(&monotonic).map_or(0, |(monotonic, _)| monotonic),
-                )
+                .clocks(move || wall.now().1, move || monotonic.now().0)
                 .boot_id(Some(&clock.boot));
-            Box::new(move || Clock::read(&mine).map_or(0, |(monotonic, _)| monotonic))
+            Box::new(move || reading.now().0)
         }
     };
     let stop = Arc::new(AtomicBool::new(false));

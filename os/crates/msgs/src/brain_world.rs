@@ -474,13 +474,149 @@ impl GateHold {
     }
 }
 
+/// What the person at the lamp is doing (`world/doing`, contract 0.5, the
+/// vision owner's rule on #10529): the kind the eyes read on
+/// `humans/doing_now`, passed on by `pai-world` for `pai-mind` alone. Kept,
+/// said on change and each second while the reading is fresh (15 s at most)
+/// and the owner's seen-activity yes holds; cleared at once (`kind` `none`)
+/// when either ends. It never leaves the lamp
+/// ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it (pai-skills'
+/// `NEVER_READ`); `world/state` carries no kind.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorldDoing {
+    /// The track of the person it is of, as `world/state`'s `people[]` names
+    /// it (the nearest face); null when cleared, or with no face in view.
+    pub track: Option<String>,
+    /// The kind, as a short code (`working`, `on_a_call`), or
+    /// [`WorldDoing::NONE`] when cleared.
+    pub kind: String,
+    /// How sure the eyes are, from 0 to 1; 0 when cleared.
+    pub sure: f32,
+    /// How long this kind has held, in whole seconds; 0 when cleared.
+    pub since_s: u32,
+}
+
+impl WorldDoing {
+    pub const TYPE: &str = "pai_msgs/WorldDoing";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "world/doing";
+    /// The kind of a cleared value: nothing is known.
+    pub const NONE: &str = "none";
+    /// Said each second while it holds.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Not renewed for three periods, it means nothing.
+    pub const LASTS: Duration = Duration::from_secs(3);
+
+    /// Nothing known: the reading ran out or the yes lapsed.
+    pub fn cleared() -> Self {
+        Self {
+            track: None,
+            kind: Self::NONE.into(),
+            sure: 0.0,
+            since_s: 0,
+        }
+    }
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_code("kind", &self.kind)?;
+        if let Some(track) = &self.track {
+            check_id("track", track)?;
+        }
+        check_unit("sure", self.sure)?;
+        if self.kind == Self::NONE
+            && (self.track.is_some() || self.sure != 0.0 || self.since_s != 0)
+        {
+            return invalid("a cleared value has no track, no sureness and no time".into());
+        }
+        Ok(())
+    }
+}
+
 /// The world's, the learning's and the gate's Brain v3 topics. `world/state`
 /// is not among them: it is declared once, as [`WorldState`]'s.
 pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (WorldEvent::TOPIC, WorldEvent::declaration()),
+        (WorldDoing::TOPIC, WorldDoing::declaration()),
         (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
+        (MemoryAhead::TOPIC, MemoryAhead::declaration()),
     ]
+}
+
+/// Where a line's recall ahead of the turn is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AheadState {
+    Recalling,
+    Ready,
+    /// No line kept, or its recall found nothing or failed.
+    None,
+}
+
+/// Whether memory holds a recall for the line now open (`memory/ahead`,
+/// contract 0.5): kept, from `pai-memory`, for `pai-mind`. No words and no
+/// person's id: what was recalled is fetched by the private ask
+/// `memory/recall {ahead: true}`, answered at once from what is kept. Only
+/// for a known person in view.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryAhead {
+    /// The line's id; null when no line is kept.
+    #[serde(default)]
+    pub line: Option<String>,
+    /// Recalled for a person the eyes know (never who).
+    pub known: bool,
+    pub state: AheadState,
+    /// How many entries were recalled.
+    pub entries: u32,
+    /// How long the recall took, once it is done; null before.
+    #[serde(default)]
+    pub took_ms: Option<u32>,
+    pub at_us: u64,
+}
+
+impl MemoryAhead {
+    pub const TYPE: &str = "pai_msgs/MemoryAhead";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "memory/ahead";
+    /// Said on a change and once a second.
+    pub const EVERY: Duration = Duration::from_secs(1);
+
+    /// The newest replaces the last; promised each second, as `pai-memory`
+    /// declares it.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Self::EVERY)
+    }
+
+    /// A recall, under way or ready, is only for a known person in view
+    /// (contract 0.5): an unknown person's line is `none`. A ready recall
+    /// has a line and a time; none recalled has no entries.
+    pub fn check(&self) -> Result<(), Invalid> {
+        if let Some(line) = &self.line {
+            check_id("line", line)?;
+        }
+        match self.state {
+            AheadState::Ready | AheadState::Recalling if !self.known => {
+                invalid("a recall is only for a known person: an unknown one's is none".into())
+            }
+            AheadState::Ready if self.line.is_none() || self.took_ms.is_none() => {
+                invalid("a ready recall names its line and how long it took".into())
+            }
+            AheadState::Recalling if self.line.is_none() => {
+                invalid("a recall under way names its line".into())
+            }
+            AheadState::None if self.entries > 0 => {
+                invalid("nothing recalled has no entries".into())
+            }
+            _ if self.at_us == 0 => invalid("at_us is 0".into()),
+            _ => Ok(()),
+        }
+    }
 }
