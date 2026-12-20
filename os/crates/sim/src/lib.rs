@@ -89,6 +89,7 @@ pub mod quiet;
 pub mod reach;
 pub mod real_voice;
 pub mod ring;
+pub mod scene;
 pub mod senses;
 pub mod servo;
 pub mod sounds;

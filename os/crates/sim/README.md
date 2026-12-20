@@ -214,6 +214,36 @@ pai-sim sat 50 DIR            # someone in view has now sat 50 minutes (room/act
 
 Each lamp folder has its own lamp name, `virtual-` and six hex digits of the folder's path, so two virtual lamps are two lamps to a computer's key store. A second `pai-sim run` on the same address says so and names `--listen`.
 
+## A desk played fast, on a clock the scene moves (`pai-sim scene`)
+
+Brain v3's rig, part 1 (`docs/brain-v3.md`, "The test rig"). A scene file is a
+scripted person: one event per line, `TIME WORD [TEXT]`, with `TIME` in seconds
+or `M:SS`, and the words `arrive`, `sit`, `say TEXT`, `stand`, `leave` and
+`end`. `scenes/desk-10min.scene` is ten minutes at the desk:
+
+```bash
+pai-sim scene scenes/desk-10min.scene DIR
+# pai-sim: played 600 s of scene in 2.58 s: 3001 looks, 2 lines heard, 1 by name, 1 stood up
+```
+
+- **As the detectors publish it, with no new message.** A look every 200 ms
+  (`humans/faces/tracked`, and `eyes/near` while someone is in view).
+  `room/presence` and `room/activity` once a second and at once on a change,
+  with `room/presence`'s 20 s after the last face, as the eyes say them.
+  `room/stood_up` with the sitting's length. Each line said on `voice/heard`,
+  whole, and `name/heard` too for one that starts "Hey Lamp" or "Lamp".
+- **The clock.** The scene's time is kept in `DIR/scene-clock`. It starts at
+  the real time and moves a look at a time, as fast as it can go. A process
+  of the virtual lamp that attaches to it (`pai_sim::scene::Clock::attach`,
+  then `Clock::bus`) stamps and judges messages by it, with the scene's own
+  boot id. On Linux a reader on real time takes a scene's messages as
+  another boot's, so as expired. Off Linux it judges by the wall time.
+- **Its test** (`scene::tests::ten_minutes_of_a_desk_play_in_a_few_seconds`)
+  plays `desk-10min.scene` and reads it back on a second bus on the same
+  clock. It checks nobody before the arrival, at the desk through the
+  sitting, nobody 20 s after they go, both lines in order, one call by name
+  and one stand after 525 s of sitting.
+
 ## Your own voice keys
 
 **The relay key goes in a `.env`:** put `PAI_RELAY_KEY=...` (and `PAI_RELAY_URL=...` if the relay is not the product's) in a `.env` in the folder you start `native-sim.sh` or `pai-sim` from, or in `~/.lampos/.env`, and start. An exported variable wins over the `.env` of the folder, that over `~/.lampos/.env`, that over the file below; `LAMPOS_VOICE_RELAY_KEY` and `LAMPOS_VOICE_RELAY_URL` still work as the older names. A `.env` that names one of these keys and others can read is closed to mode 600 with one line; a `.env` that is a link, not yours or over 16 KiB is skipped with one line and never stops the start. An address (`PAI_RELAY_URL`) counts only from the same place as its key, so the `.env` of a cloned folder cannot send your exported key to its host. At each start that uses the key, one line says `relay key: accepted` (the relay takes it; its allowance is not checked), `refused`, or `set` (the relay could not check), never the key. It goes to the log; a `refused`, or a relay that did not answer, is also on the quiet start's terminal, so a bad key is not found only in the log.
