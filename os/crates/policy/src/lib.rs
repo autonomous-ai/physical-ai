@@ -25,9 +25,8 @@
 //!   skill's ask of news or anything else unprompted (`pai-policy --gate`).
 //! - [`rules`]: what the people at the lamp asked it about speaking first
 //!   (#813), obeyed by the progress question (`pai-policy --rules`).
-//! - [`choice`]: Brain v3's choice: each impulse a skill raises
-//!   (`skills/impulses`) let through at an opening, held or dropped, always
-//!   on beside the rest, idle while nothing is raised.
+//! - Brain v3's choice is its own program now, `pai-choice`
+//!   (`crates/choice`, `docs/choice.md`).
 //! - [`policy`]: the loop that listens on the bus and does the rest.
 //! - [`replay`]: the logged decisions asked again of other models
 //!   (`pai-policy-replay`, #871), for comparing them, with no words out.
@@ -39,7 +38,6 @@
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
 pub mod attention;
-pub mod choice;
 pub mod decide;
 pub mod gather;
 pub mod goals;

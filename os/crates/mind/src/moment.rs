@@ -1,4 +1,4 @@
-//! `mind/moment` (`docs/brain-v3-contract.md`): the choice (`pai-policy`) lets the impulses with
+//! `mind/moment` (`docs/brain-v3-contract.md`): the choice (`pai-choice`) lets the impulses with
 //! words through at an opening, and asks the mind to say them. The mind words them in one model
 //! call, says them through the voice (`voice/say`), and answers `{taken, said}` as soon as the
 //! voice has taken the first words, inside the choice's deadline. It publishes `mind/decision`
@@ -27,13 +27,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// The choice, the one caller of `mind/moment` on a lamp.
-pub const POLICY: Writer = Writer::new("pai-policy.service", "pai");
+/// The choice (pai-choice), the one caller of `mind/moment` on a lamp.
+pub const CHOICE: Writer = Writer::new("pai-choice.service", "pai");
 /// Who may ask: the choice; off Linux (the simulator) also the developer's own processes.
 #[cfg(target_os = "linux")]
-pub const CALLERS: &[Writer] = &[POLICY];
+pub const CALLERS: &[Writer] = &[CHOICE];
 #[cfg(not(target_os = "linux"))]
-pub const CALLERS: &[Writer] = &[POLICY, Writer::same_user()];
+pub const CALLERS: &[Writer] = &[CHOICE, Writer::same_user()];
 /// What a person is doing that holds the lamp's own words (`world/doing`'s kind).
 pub const ON_A_CALL: &str = "on_a_call";
 /// How sure the eyes must be before what a person is doing holds a moment.
@@ -60,24 +60,32 @@ pub mod quiet {
 /// How the lamp words what it has to say at a moment.
 pub const ASK: &str = "Say now, in one short spoken turn, what you have to say at this moment. \
 It is your own: nobody asked. Keep it to one or two short sentences, warm and natural, and don't \
-ask more than one question. The facts only help you choose your words: never recite their \
-numbers. What you have to say:";
+ask more than one question. Never give advice, and never say anything about the person's health, \
+body or looks. The facts only help you choose your words: never recite their numbers. What you \
+have to say:";
 
 /// The model's ask for these impulses: what each is, by its skill, kind and facts. No words come
 /// with an impulse: only numbers and states.
-pub fn ask_of(impulses: &[Impulse]) -> String {
+pub fn ask_of(impulses: &[(Impulse, Option<String>)]) -> String {
     let mut text = String::from(ASK);
-    for impulse in impulses {
+    for (impulse, brief) in impulses {
         let kind = match impulse.kind {
             ImpulseKind::Moment => "a moment that fits",
             ImpulseKind::Own => "something you want yourself",
             ImpulseKind::Owed => "something owed",
         };
         let facts = serde_json::to_string(&impulse.facts).unwrap_or_default();
-        text.push_str(&format!("\n- {} ({kind}); facts: {facts}", impulse.skill));
+        let brief = brief.as_deref().unwrap_or(PLAIN_BRIEF);
+        text.push_str(&format!(
+            "\n- {} ({kind}); how to word it: {brief}; facts: {facts}",
+            impulse.skill
+        ));
     }
     text
 }
+
+/// The mind's one plain line for a skill with no brief of its own (contract 0.7).
+pub const PLAIN_BRIEF: &str = "one light, friendly line";
 
 /// Which of the asked impulses the mind words: those asked, standing, with words, and not owed.
 pub fn wordable(asked: &[String], standing: &[Impulse]) -> Vec<Impulse> {
@@ -155,19 +163,21 @@ impl Mind {
         if taken.is_empty() {
             reply(nothing);
             let decision = decide(false, Some(quiet::NOTHING_TAKEN));
-            self.decisions.publish(&decision);
+            self.publish(decision.clone()).await;
             return decision;
         }
         // What the person is doing, on the lamp only (contract 0.5): on a call, the lamp's own
         // words wait, as a person would not talk over someone's call. It never reaches the model.
         if let Some(why) = self.busy().await {
-            return self.quiet(&mut reply, nothing, decide(false, Some(why)));
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(why)))
+                .await;
         }
-        let (world, time) = tokio::join!(self.world(), self.time());
+        let (world, time, briefed) = tokio::join!(self.world(), self.time(), self.briefed(&taken));
         let system = prompt(world.as_ref(), time.as_deref(), &[]);
         let mut pieces = self
             .model
-            .ask(Ask::line(&system, &ask_of(&taken), Vec::new()));
+            .ask(Ask::line(&system, &ask_of(&briefed), Vec::new()));
         let mut clauses = Clauses::default();
         // The first words: one clause, before the deadline. Any more the same piece completed are
         // kept for after it.
@@ -196,14 +206,22 @@ impl Mind {
             .await;
         let (first, mut rest) = match first {
             Ok(Ok(first)) => first,
-            Ok(Err(why)) => return self.quiet(&mut reply, nothing, decide(false, Some(why))),
+            Ok(Err(why)) => {
+                return self
+                    .quiet(&mut reply, nothing, decide(false, Some(why)))
+                    .await;
+            }
             Err(_) => {
-                return self.quiet(&mut reply, nothing, decide(false, Some(quiet::LATE)));
+                return self
+                    .quiet(&mut reply, nothing, decide(false, Some(quiet::LATE)))
+                    .await;
             }
         };
         // A person's line, or a newer moment, came while the words were written: nothing said.
         if !current() {
-            return self.quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)));
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
+                .await;
         }
         // Said through the voice, and taken once the voice has taken it inside the deadline. The
         // ask's own deadline is the choice's, so the voice never starts words it was asked too
@@ -222,7 +240,9 @@ impl Mind {
             Err(_) => Some(quiet::VOICE),
         };
         if let Some(why) = why {
-            return self.quiet(&mut reply, nothing, decide(false, Some(why)));
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(why)))
+                .await;
         }
         reply(Taken {
             taken: taken.iter().map(|impulse| impulse.id.clone()).collect(),
@@ -246,13 +266,18 @@ impl Mind {
                 .await;
         }
         let decision = decide(true, None);
-        self.decisions.publish(&decision);
+        self.publish(decision.clone()).await;
         decision
     }
 
-    fn quiet(&self, reply: &mut impl FnMut(Taken), nothing: Taken, decision: Decision) -> Decision {
+    async fn quiet(
+        &self,
+        reply: &mut (impl FnMut(Taken) + Send),
+        nothing: Taken,
+        decision: Decision,
+    ) -> Decision {
         reply(nothing);
-        self.decisions.publish(&decision);
+        self.publish(decision.clone()).await;
         decision
     }
 
@@ -288,6 +313,23 @@ impl Mind {
             .ok()
             .flatten()?;
         (doing.0 == ON_A_CALL && doing.1 >= SURE_ENOUGH).then_some(quiet::ON_A_CALL)
+    }
+
+    /// Each taken impulse with its skill's brief (`skills/brief`), read off the answer's task.
+    async fn briefed(&self, taken: &[Impulse]) -> Vec<(Impulse, Option<String>)> {
+        let senses = self.senses.clone();
+        let taken = taken.to_vec();
+        tokio::task::spawn_blocking(move || {
+            taken
+                .into_iter()
+                .map(|impulse| {
+                    let brief = senses.brief(&impulse.skill);
+                    (impulse, brief)
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
     }
 
     async fn standing(&self) -> Vec<Impulse> {

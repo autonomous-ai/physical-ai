@@ -21,7 +21,8 @@ test("the catalog is the reference but what stays on the robot", () => {
   const named = headings("topics.md", "###");
   const keptHome = [...named].filter((name) => !(name in TOPICS));
   assert.deepEqual(Object.keys(TOPICS).filter((name) => !named.has(name)), []);
-  assert.equal(keptHome.length, CATALOG.stays_on_the_robot);
+  // What stays on the lamp, and the private asks' requests and replies: pages only.
+  assert.equal(keptHome.length, CATALOG.stays_on_the_robot + CATALOG.two_program_only);
   assert.deepEqual(new Set(Object.keys(SERVICES)), headings("services.md", "##"));
 });
 

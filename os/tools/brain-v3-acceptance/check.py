@@ -48,11 +48,22 @@ GO_AT = {
 OWED_WAITS_AT_MOST_US = 120_000_000
 # With no world view the choice says it saw `unknown`; then what is owed goes and the rest waits.
 NO_WORLD = "unknown"
+# The head's aim (`body/gaze_command`, docs/attention-focus.md, "Aiming the head"): pai-attention says one after
+# each look of the eyes, within this; the eyes' own aim took a face this near (its height a share of the
+# picture's); a skill's look is the topic's other writer; and an aim's sight is the focused face's box to this.
+AIM_WITHIN_US = 200_000
+NEAR = 0.15
+AIM_WRITERS = ("attention", "skills")
+AIM_CLOSE = 0.01
+# The focus is said at most every 100 ms (pai-attention's least gap), so an aim may name a face a focus says
+# up to that much later.
+FOCUS_LAG_US = 100_000
 
 
 class Message:
-    def __init__(self, n, at_us, topic, payload, gap, clock):
+    def __init__(self, n, at_us, topic, payload, gap, clock, source=None):
         self.n, self.at_us, self.topic, self.payload, self.gap, self.clock = n, at_us, topic, payload, gap, clock
+        self.source = source
 
 
 def read(path):
@@ -71,7 +82,8 @@ def read(path):
             except (ValueError, UnicodeDecodeError):
                 continue
             at = header.get("at_us") or row.get("recv_us") or 0
-            messages.append(Message(row.get("n"), at, header.get("topic"), payload, row.get("gap", 0), header.get("clock")))
+            messages.append(Message(row.get("n"), at, header.get("topic"), payload, row.get("gap", 0), header.get("clock"),
+                                    header.get("source")))
     messages.sort(key=lambda m: (m.at_us, m.n or 0))
     return messages
 
@@ -131,8 +143,19 @@ def voice_did(messages):
             if m.payload.get("who") == "voice" and m.payload.get("outcome") == "did"]
 
 
-def started(outcome):
-    return outcome.at_us - int(outcome.payload.get("took_ms") or 0) * 1000
+def words_began(messages, outcome):
+    """When the voice began the words `outcome` ended: the last change of
+    `voice/state` to speaking recorded before it, or None. Never the
+    outcome's `at_us` minus `took_ms`: that is when the words were asked for."""
+    start, speaking = None, False
+    for m in on(messages, "voice/state"):
+        if (m.n or 0) > (outcome.n or 0):
+            continue
+        now = m.payload.get("state") == "speaking"
+        if now and not speaking:
+            start = m.at_us
+        speaking = now
+    return start
 
 
 def heard_lines(messages):
@@ -219,7 +242,7 @@ def goes_fit_the_opening(messages, report):
 
 
 def common(messages, report):
-    timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic == "voice/heard"]
+    timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
     for m in timed:
         clocks.setdefault(m.clock or "wall", set()).add(m.topic)
@@ -243,6 +266,61 @@ def common(messages, report):
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
+    aims_the_focus(messages, report)
+
+
+def near(face):
+    return (face.get("ymax", 0) - face.get("ymin", 0)) >= NEAR
+
+
+def sight_of(face):
+    """The sight pai-attention makes of a face's box (0 to 1 of the picture): its middle from the picture's
+    middle, -1 to 1, and its height."""
+    return (face["xmin"] + face["xmax"] - 1, face["ymin"] + face["ymax"] - 1, face["ymax"] - face["ymin"])
+
+
+def aims_the_focus(messages, report):
+    """The head's aim: one after each look, from pai-attention alone (or a skill's look), at the focused face
+    when the look has it near, else no face. Run only when a look has a near face."""
+    looks = on(messages, "humans/faces/tracked")
+    if not any(near(f) for m in looks for f in m.payload.get("faces") or []):
+        return
+    gazes = on(messages, "body/gaze_command")
+    others = [m for m in gazes if m.source not in AIM_WRITERS]
+    report.check(not others, "one-aim-writer",
+                 f"every `body/gaze_command` is pai-attention's or a skill's look ({len(gazes)})" if not others
+                 else f"another writer aims the head: {sorted({str(m.source) for m in others})} ({ns(others)})")
+    aims = [m for m in gazes if m.source == "attention"]
+    end = messages[-1].at_us if messages else 0
+    unaimed = [look for look in looks if look.at_us + AIM_WITHIN_US <= end
+               and not any(look.at_us <= a.at_us <= look.at_us + AIM_WITHIN_US for a in aims)]
+    report.check(not unaimed, "aim-each-look",
+                 f"each of {len(looks)} looks had pai-attention's aim within {AIM_WITHIN_US // 1000} ms" if not unaimed
+                 else f"{len(unaimed)} of {len(looks)} looks had no aim within {AIM_WITHIN_US // 1000} ms ({ns(unaimed)})")
+    focuses = on(messages, "attention/focus")
+    wrong = []
+    for aim in aims:
+        look = latest_before(messages, "humans/faces/tracked", aim.at_us)
+        if look is None:
+            continue
+        faces = {f.get("id"): f for f in look.payload.get("faces") or []}
+        # The focus as it stood at the aim, or one said within the least gap after it.
+        tracks = [f.payload.get("track") for f in focuses
+                  if f.at_us <= aim.at_us][-1:] + [f.payload.get("track") for f in focuses
+                                                   if aim.at_us < f.at_us <= aim.at_us + FOCUS_LAG_US]
+        wanted = [sight_of(faces[t]) for t in tracks if t in faces and near(faces[t])]
+        face = (aim.payload or {}).get("face")
+        if face is None:
+            ok = not wanted or len(tracks) > 1
+        else:
+            got = (face.get("x"), face.get("y"), face.get("size"))
+            ok = any(all(isinstance(g, (int, float)) and abs(g - w) <= AIM_CLOSE for g, w in zip(got, want))
+                     for want in wanted)
+        if not ok:
+            wrong.append(aim)
+    report.check(not wrong, "aims-the-focus",
+                 f"each of {len(aims)} aims is the focused face's place, or none when it isn't near in the look"
+                 if not wrong else f"{len(wrong)} aims aren't the focused face ({ns(wrong)})")
 
 
 def answered_line(messages, report, text, requests):
@@ -259,10 +337,11 @@ def answered_line(messages, report, text, requests):
                  f"`mind/decision` for the line: {len(decisions)} ({ns(decisions)})")
     said = [m for m in decisions if m.payload.get("said")]
     report.check(bool(said), "decided-to-speak", "the decision says `said: true`" if said else "no decision with `said: true`")
-    answers = [m for m in voice_did(messages) if line.at_us <= started(m) < until]
-    if report.check(bool(answers), "spoken", f"the voice's outcome `did` at n={answers[0].n}" if answers
-                    else "no `robot/outcome` from the voice with `did` after the line"):
-        late_ms = (started(answers[0]) - line.at_us) / 1000
+    answers = [(m, at_us) for m in voice_did(messages) for at_us in [words_began(messages, m)]
+               if at_us is not None and line.at_us <= at_us < until]
+    if report.check(bool(answers), "spoken", f"the voice's outcome `did` at n={answers[0][0].n}" if answers
+                    else "no `robot/outcome` from the voice with `did` for words `voice/state` shows begun after the line"):
+        late_ms = (answers[0][1] - line.at_us) / 1000
         report.check(late_ms <= ANSWER_MS, "in-time", f"speech began {late_ms:.0f} ms after the line (at most {ANSWER_MS})")
     if requests is not None:
         sent = [r for r in requests if line.payload["text"].lower() in request_text(r)]
@@ -338,8 +417,12 @@ def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     bad = [m for m in goes if inside(spans, m.at_us)]
     report.check(not bad, "go-at-an-opening", "every go came while nobody spoke" if not bad else f"a go while the person spoke ({ns(bad)})")
     report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by it: {len(caused)} ({ns(caused)})")
-    over = [m for m in caused if inside(spans, started(m))]
-    report.check(not over, "not-over-the-person", "not said over the person" if not over else f"said while the person spoke ({ns(over)})")
+    began = [(m, words_began(messages, m)) for m in caused]
+    unseen = [m for m, at_us in began if at_us is None]
+    over = [m for m, at_us in began if at_us is not None and inside(spans, at_us)]
+    report.check(not over and not unseen, "not-over-the-person",
+                 f"said while the person spoke ({ns(over)})" if over
+                 else f"`voice/state` never shows when the words began ({ns(unseen)})" if unseen else "not said over the person")
     if caused:
         after = [m for m in renewals if m.at_us > caused[0].at_us + RENEW_GRACE_US]
         report.check(not after, "not-kept-after", "the impulse stopped once it was said" if not after
@@ -351,9 +434,13 @@ def scene_reminder(messages, report, args, requests):
     said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
 
 
-def plain_in_time(report, goes, caused):
+def plain_in_time(messages, report, goes, caused):
     if goes and caused:
-        ms = (started(caused[0]) - goes[0].at_us) / 1000
+        at_us = words_began(messages, caused[0])
+        if at_us is None or at_us < goes[0].at_us:
+            report.check(False, "plain-in-time", f"`voice/state` shows no words begun after the go ({ns(goes[:1])})")
+            return
+        ms = (at_us - goes[0].at_us) / 1000
         report.check(ms <= ANSWER_MS, "plain-in-time", f"the plain words began {ms:.0f} ms after the go (at most {ANSWER_MS})")
 
 
@@ -361,7 +448,7 @@ def scene_reminder_stalled(messages, report, args, requests):
     """The mind never words a reminder (its words stay with its skill), so no model call is looked for."""
     got = said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
     if got:
-        plain_in_time(report, got[1], got[2])
+        plain_in_time(messages, report, got[1], got[2])
 
 
 def came_back(messages, report):
@@ -399,7 +486,7 @@ def scene_hello_stalled(messages, report, args, requests):
     report.check(bool(late) and len(late) == len(mind), "mind-was-late",
                  f"`mind/decision` for the hello: {[m.payload.get('quiet') for m in mind]} (want only `{MIND_LATE}`; "
                  "anything else, and the scene doesn't make the case)")
-    plain_in_time(report, goes, caused)
+    plain_in_time(messages, report, goes, caused)
     if requests is not None:
         sent = [r for r in requests if HELLO_SKILL in request_text(r)]
         report.check(len(sent) == 1, "mind-was-asked", f"the scripted model was asked for the hello {len(sent)} time(s) (it stalls)")

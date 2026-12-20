@@ -5,12 +5,14 @@ Scope: `crates/attention`. Brain v3's attention, first version
 topic was proposed on #11791 for the contract.
 
 `pai-attention` keeps one focus: the face the lamp attends to, and why. It
-reads three topics and says one. It only publishes: nothing obeys the focus
-yet, and the eyes' own fast path to the body is unchanged.
+reads four topics and says two: the focus, and the head's aim from it
+([Aiming the head](#aiming-the-head)). The eyes' own datagram to the body
+still goes too, until it is taken out (the vision lead's step, #11258).
 
 | Reads | For |
 |---|---|
 | `humans/faces/tracked` | the faces in view: each face's box, whether its mouth speaks (`speaking: yes`), whether it looks at the lamp (`looking`, else `facing`), and a track it follows (`follows`) |
+| `name/rising` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with `ago_ms` since it began; one over 1.5 s old is no call |
 | `hearing/line` | a heard line called by the lamp's name (`called.why: name`), taken once per line, as it is read: pai-world's bridge says it from today's voice topics, again the moment the name comes in an open line ([world.md](world.md)), until the voice says it itself |
 | `world/state` | `conversation_open` |
 
@@ -22,6 +24,13 @@ The focus goes to the face with the best reason, in this order:
    face in view whose mouth is speaking, else the one looking at the lamp,
    else the largest. The call holds while a conversation is open, or for 15 s
    after it (as a call carries in the voice), while that face is in view.
+   **The name rising** (`name/rising`, the first sign, about half a second
+   before the line is heard called) picks the caller the same way, as it is
+   read, and holds them for 2 s alone, whether a conversation is open or not:
+   a glance, since a first sign can be a near miss. The line's call then
+   holds them as above, and a later first sign of the same face doesn't cut
+   that call short. With the head's aim below, the head turns to who calls
+   while the name is still being said.
 2. **`speaking`**: a face whose mouth the eyes judge speaking.
 3. **`facing`**: a face looking at the lamp.
 4. **`arrived`**: the newest face to come into view.
@@ -63,8 +72,42 @@ together; one alone is refused.
 (`pai_msgs::WorldFocus`), while said within 3 s, with the track made a code as
 `people[].track` is ([world.md](world.md)).
 
+## Aiming the head
+
+After each look of the eyes, `pai-attention` says the head's aim on
+`body/gaze_command` (`pai_msgs/BodyGazeCommand`, the body's own declaration:
+kept, each lasting 250 ms), and `pai-body` takes it from
+`pai-attention.service` as `pai` (`pai_body::targets::GAZE`, in place of
+`pai-eyes`, which never wrote the topic). One aim a look, as the eyes' own
+aim was:
+
+- **The focused face, when that look has it and it is near:** `{"face":{"x",
+  "y","size","turned"}}`, its box's middle from the picture's middle (-1 left
+  or top, 1 right or bottom), its height as a share of the picture's, and
+  `turned` 0 (the faces don't carry where the nose is, and the body doesn't
+  read it).
+- **Else no face,** `{"face":null}`: nobody in view, a focus across the room
+  (under 0.15 of the picture's height, the line the eyes' own aim drew), or a
+  focused face missing from this look. The focus holds such a face for 1 s,
+  but no aim is made from where it was: the body holds its aim, and after a
+  while lets it go.
+
+So the head goes to the one the lamp attends to, by the focus's order (who
+called, who speaks, who faces it, who came last), where the eyes' own aim
+took the largest near face, and during an answer the one seen asking.
+
+On the scene clock the aim is stamped on it, as the focus is.
+
+**One aim at a time in the body.** Until the eyes' datagram goes, the body
+gets two aims a look. While `body/gaze_command` has said anything in the last
+second, the body takes only its word and drops the datagrams
+(`pai_body::targets::Aims`, [body.md](body.md)); a second after pai-attention's
+last word, the eyes' aim is taken again.
+
 ## Next
 
 - The contract's page gets the topic's row (Builder 4's P2 on #11817: the PM's
-  call, 0.3), and says whether `pai-attention` also writes `body/gaze_command`
-  as the design's table has it. This first version does not.
+  call, 0.3), and gets `body/gaze_command`'s row with `pai-attention` its
+  writer of the aim, as the design's table has it.
+- The eyes' datagram to the body's `gaze.sock` goes, so the aim has one
+  writer (the vision lead's, #11258).

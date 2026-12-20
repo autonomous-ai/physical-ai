@@ -102,7 +102,7 @@ class RecordedRound(unittest.TestCase):
         self.assertIn("cut 3/8, **said ✗**", t)
         self.assertIn("reminder set, said once", t)
         self.assertIn("| extra | not taken |", t)
-        self.assertIn("- **A:** first sound median 1.39 s over 10 answers; said as expected 4 of 6; acts done 6 of 6; not taken 2, no answer 0, held 2, cut 2.", t)
+        self.assertIn("- **A:** first sound median 1.39 s over 10 answers; said as expected 4 of 6; acts done 6 of 6; not taken 2, not taken as called 2, no answer 0, held 0, cut 2.", t)
 
 
 def rec(*msgs):
@@ -482,6 +482,23 @@ class LivePass(unittest.TestCase):
             self.assertFalse(r["act_done"], want)
             self.assertTrue(bench.live_cell(r).endswith(want), (bench.live_cell(r), want))
 
+    def test_a_line_taken_as_not_said_to_the_lamp_is_a_missed_call(self):
+        # lamp-dbda, 21 Dec 01:14: every word of the task was heard, "Lamp" was not among them, and its yes went the same way.
+        held = "pai-voice second: request %d: its answer is held back: not \"Hey Lamp\", and no conversation going on (PAI_SIMPLE_CALL)"
+        V = "pai-voice.service"
+        rows = [jrow(1004300, V, self.HEARD), jrow(1004310, V, held % 21),
+                jrow(1020300, V, "pai-voice second: request 23 heard 3 words, the last 303 ms after the line ended"), jrow(1020310, V, held % 23)]
+        r = self.task_pass(rows=rows)
+        self.assertEqual((r["outcome"], r["not_called"], r["yes_not_called"]), ("held", True, True))
+        self.assertEqual(bench.live_cell(r), "NOT CALLED task none yes NOT CALLED")
+        self.assertIn("not taken as called", bench.cell(r))
+        # held for another reason is a held answer, and may pass
+        echo = [rows[0], jrow(1004310, V, "pai-voice second: request 21: its answer is held back: the lamp's own echo: of its 6 words, 6 in it")]
+        r = self.task_pass(rows=echo)
+        self.assertEqual((r["outcome"], r["not_called"], r["yes_not_called"]), ("held", False, False))
+        self.assertTrue(bench.live_ok({"outcome": "held", "said_ok": None}))
+        self.assertFalse(bench.live_ok({"outcome": "held", "said_ok": None, "not_called": True}))
+
     def test_a_line_never_heard_has_no_task(self):
         r = self.task_pass(self.OFFER, self.RUN, self.ended(1060000, "did"), rows=[])
         self.assertEqual((r["act_done"], r["task_asks"]), (False, []))
@@ -705,7 +722,8 @@ class LivePass(unittest.TestCase):
         args = types.SimpleNamespace(pai_bus="/x", call=None, voice="K", rate=150)
         with mock.patch.object(bench, "say", lambda text, *a: said.append(text)), mock.patch.object(bench, "wait_done", lambda l: True), \
                 mock.patch.object(bench, "in_nap", lambda: False), mock.patch.object(bench.time, "sleep", lambda s: None):
-            bench.round_(lamp, args, "B", 1, [l for l in self.live if l["id"] == "task"], "/var/lib/pai-bench/t")
+            out = bench.round_(lamp, args, "B", 1, [l for l in self.live if l["id"] == "task"], "/var/lib/pai-bench/t")
+        self.assertEqual(out["call"], "Hey Lamp")
         self.assertEqual(said, ["Hey Lamp, ask Hermes to write a two line poem about the evening.", "Yes, go ahead."])
 
 
@@ -819,7 +837,7 @@ class NoAnswerInTheTable(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "r1-B.json"), "w") as f:
                 json.dump({"arm": "B", "round": 1, "lines": [r]}, f)
-            self.assertIn("not taken 0, no answer 1, held 0, cut 0.", bench.table(d))
+            self.assertIn("not taken 0, not taken as called 0, no answer 1, held 0, cut 0.", bench.table(d))
 
 
 class LivePassOne(unittest.TestCase):

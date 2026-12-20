@@ -12,7 +12,7 @@ The output is one table, A against B.
 
     os/tools/lamp-lock.sh lamp-XXXX run <you> <session> "A/B bench" -- \
       python3 -I os/tools/brain-v3-bench/bench.py run --lamp lamp-XXXX --trial /opt/pai-brain-trial \
-        --call "Hey <the lamp's name>" --order A,B,A,B --out bench-out
+        --order A,B,A,B --out bench-out
     python3 -I os/tools/brain-v3-bench/bench.py table bench-out
     python3 -I os/tools/brain-v3-bench/bench-test.py
 
@@ -28,7 +28,7 @@ The output is one table, A against B.
 - a look;
 - a Hermes task, with the person's "Yes, go ahead." played once the lamp has read it back and gone quiet. It is followed for 180 s: the offer, `tasks/run` and its outcome, or today's hand-over and news.
 
-    python3 -I os/tools/brain-v3-bench/bench.py live --lamp lamp-XXXX --call "Hey <the lamp's name>" --out live-out
+    python3 -I os/tools/brain-v3-bench/bench.py live --lamp lamp-XXXX --out live-out
 
 Each pass is read by the same lamp-side reader as the bench, from `pai-bus record-all` on the lamp (by default the copy in `/opt/pai-brain-trial`). So Brain v3's acts count from the contract's `robot/outcome`, and today's from the voice's lines:
 
@@ -85,6 +85,8 @@ Only `did` is done. `live-N.json` keeps the steps as `task_asks` and `task_ended
 
 **The recording must outlast the pass.** `record-all` stops for good at its size limit, 64 MiB unless told otherwise. lamp-dbda writes about 0.3 MB a second, so a pass reached that limit after 212 s, before its look and its task, and the task read `none` with nothing recorded. The limit now follows the round's length (1 MB a second, at most 2 GB, and leaving 2 GB of the lamp's disk). A line whose window the recording didn't reach reads `not recorded`, its act isn't judged, and the pass is VOID with the lines named.
 
+**`NOT CALLED` is a missed call, not a quiet answer.** The voice heard the line's words and held its answer because it found no call word in them and no conversation going on (`PAI_SIMPLE_CALL`). The line never reached the mind, so its act says nothing about Brain v3, and it doesn't pass. `yes NOT CALLED` is the same for the task's yes. `held` alone is any other reason, such as the lamp's own echo.
+
 **Restarts** are the change in the parts' `NRestarts` since the pass before (`total N` on the first pass), so a restart shows in the pass it happened in.
 
 **A pass takes the lamp's own lock** (`lamp-lock.sh try`), renews it every 4 minutes while it plays, and releases it. A live test stopped with `kill` removes the pass's recording and releases the lock first, as Ctrl-C does; `kill -9` leaves both. A pass whose lock was taken by someone else while it played is VOID, and so is one that failed in any way; the next pass runs as usual. When someone else holds the lock, such as the A/B bench, the pass is VOID: "the lamp's lock is held". The nap hour and a lamp that can't hear also void a pass. `lamp-lock.sh` reaches `<lamp>.local` with `PAI_SSH`. If the lamp's host key is kept under its address, add `-o HostKeyAlias=<address>` there.
@@ -137,7 +139,7 @@ The summary line counts the carried reminders that were said once. A carried rem
 
 ## What the first rounds taught (#11876)
 
-- **Other lamps in the room answer "Hey Lamp" and cut the test lamp's answers.** Give `--call` with the lamp's own name. A cut still shows as `cut K/W` in the table.
+- **Other lamps in the room answer "Hey Lamp" and cut the test lamp's answers.** A cut shows as `cut K/W` in the table. Play the lines out of the other lamps' hearing, and leave a person's mute alone: `--call` can't single one lamp out, since the voice takes only "Hey Lamp" or "Lamp ơi" as a call (`PAI_SIMPLE_CALL`, [name.md](../../docs/name.md)), and a line with any other name is held. Each round keeps the call it played, as `call`.
 - **The first line after a switch was not taken.** The bench waits after a switch, and a line nobody took shows as `not taken`, not as slow.
 - **The lamp keeps no copy of its words.** `voice/said` is an event, so it is read from the round's recording.
 - **Times run from the end of the played line** to the lamp's first sound.
