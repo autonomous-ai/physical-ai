@@ -2,7 +2,7 @@
 //! each message is taken, and what a source gone means for the states that
 //! only it says.
 use crate::World;
-use crate::contract::{BodyPosture, HearingTurn, RobotOutcome};
+use crate::contract::{BodyPosture, HearingTurn, MindDecision, RobotOutcome};
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, Faces, HumanFamiliar, MicrophonePrivacy, NameHeard,
@@ -48,10 +48,12 @@ pub enum Input {
     HearingTurn,
     /// Brain v3: an actor's own `robot/outcome`.
     Outcome,
+    /// Brain v3: `mind/decision`, the cause of the voice's next line.
+    Decision,
 }
 
 impl Input {
-    pub const ALL: [Input; 24] = [
+    pub const ALL: [Input; 25] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -76,6 +78,7 @@ impl Input {
         Input::Air,
         Input::HearingTurn,
         Input::Outcome,
+        Input::Decision,
     ];
 
     /// Its topic, and the type it is read as. The contract's topics not yet
@@ -87,6 +90,7 @@ impl Input {
             Input::Posture => return (BodyPosture::TOPIC, None),
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::Outcome => return (RobotOutcome::TOPIC, None),
+            Input::Decision => return (MindDecision::TOPIC, None),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
             Input::Action => (ActionDone::TOPIC, ActionDone::TYPE),
             Input::Touch => (TouchEvent::TOPIC, TouchEvent::TYPE),
@@ -225,6 +229,9 @@ pub fn feed(
         Input::HearingTurn => message
             .parse::<HearingTurn>()
             .map(|v| world.hearing_turn(&v, at)),
+        Input::Decision => message
+            .parse::<MindDecision>()
+            .map(|v| world.decision(&v, at)),
         // What pai-world published itself it took in as it made it.
         Input::Outcome if message.header.source == crate::OUTCOMES => return,
         Input::Outcome => match message.parse::<RobotOutcome>() {

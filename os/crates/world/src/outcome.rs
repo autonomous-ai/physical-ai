@@ -26,6 +26,10 @@ pub const REST_MOVES: [&str; 6] = [
 /// tells a reply that never ended as cut after a few seconds, so one not
 /// told by then was lost on the way, and nothing is said of it.
 pub const REPLY_KEPT_US: u64 = 60_000_000;
+/// A line the voice begins this soon after the mind's decision to speak is
+/// that decision's. The mind decides before its words stream, so the first
+/// words follow within the answer time (never past 3 s, decision 7).
+pub const DECISION_US: u64 = 5_000_000;
 /// At most this many replies waiting for their line.
 pub const REPLIES_KEPT: usize = 16;
 
@@ -49,11 +53,14 @@ pub struct Outcomes {
     making: Option<(String, String, u64)>,
     /// The voice's state and since when.
     voice: Option<(Voice, u64)>,
-    /// Replies whose words began, by request, with when.
-    replies: VecDeque<(u64, u64)>,
+    /// Replies whose words began, by request, with when and their cause.
+    replies: VecDeque<(u64, u64, Option<String>)>,
     /// A line other than a reply that began and has not ended: ask, kind,
-    /// when.
-    line: Option<(String, String, u64)>,
+    /// when, cause.
+    line: Option<(String, String, u64, Option<String>)>,
+    /// The mind's newest decision that said something, not yet given to a
+    /// line: its id and when.
+    decision: Option<(String, u64)>,
     out: Vec<RobotOutcome>,
 }
 
@@ -111,9 +118,25 @@ impl Outcomes {
         at_us: u64,
         began_us: Option<u64>,
     ) {
+        self.end_caused(ask, None, who, what, outcome, why, by, at_us, began_us);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn end_caused(
+        &mut self,
+        ask: String,
+        cause: Option<String>,
+        who: Actor,
+        what: &str,
+        outcome: Outcome,
+        why: Option<String>,
+        by: Option<String>,
+        at_us: u64,
+        began_us: Option<u64>,
+    ) {
         let outcome = RobotOutcome {
             ask,
-            cause: None,
+            cause,
             who,
             what: to_code(what).unwrap_or_else(|| "unnamed".into()),
             outcome,
@@ -229,10 +252,11 @@ impl Outcomes {
         }
         if was == Some(Voice::Speaking)
             && state.state != Voice::Speaking
-            && let Some((ask, kind, began)) = self.line.take()
+            && let Some((ask, kind, began, cause)) = self.line.take()
         {
-            self.end(
+            self.end_caused(
                 ask,
+                cause,
                 Actor::Voice,
                 &kind,
                 Outcome::Did,
@@ -247,10 +271,11 @@ impl Outcomes {
     /// The voice is gone, or began again: what it had begun failed.
     pub fn voice_gone(&mut self, at_us: u64) {
         self.voice = None;
-        if let Some((ask, kind, began)) = self.line.take() {
+        if let Some((ask, kind, began, cause)) = self.line.take() {
             let why = Some("voice_gone".into());
-            self.end(
+            self.end_caused(
                 ask,
+                cause,
                 Actor::Voice,
                 &kind,
                 Outcome::Failed,
@@ -260,11 +285,12 @@ impl Outcomes {
                 Some(began),
             );
         }
-        for (request, began) in std::mem::take(&mut self.replies) {
+        for (request, began, cause) in std::mem::take(&mut self.replies) {
             let why = Some("voice_gone".into());
             let ask = format!("voice-{request}");
-            self.end(
+            self.end_caused(
                 ask,
+                cause,
                 Actor::Voice,
                 "reply",
                 Outcome::Failed,
@@ -282,10 +308,11 @@ impl Outcomes {
         let Some(request) = speech.request else {
             return;
         };
-        if self.replies.iter().any(|(held, _)| *held == request) {
+        if self.replies.iter().any(|(held, _, _)| *held == request) {
             return;
         }
-        self.replies.push_back((request, at_us));
+        let cause = self.cause(at_us);
+        self.replies.push_back((request, at_us, cause));
         while self.replies.len() > REPLIES_KEPT {
             self.replies.pop_front();
         }
@@ -298,16 +325,17 @@ impl Outcomes {
             let Some(request) = line.request else {
                 return;
             };
-            let began = self
+            let (began, cause) = self
                 .replies
                 .iter()
-                .position(|(held, _)| *held == request)
+                .position(|(held, _, _)| *held == request)
                 .and_then(|at| self.replies.remove(at))
-                .map(|(_, began)| began);
+                .map_or((None, None), |(_, began, cause)| (Some(began), cause));
             let outcome = if line.cut { Outcome::Cut } else { Outcome::Did };
             let ask = format!("voice-{request}");
-            self.end(
+            self.end_caused(
                 ask,
+                cause,
                 Actor::Voice,
                 "reply",
                 outcome,
@@ -319,9 +347,10 @@ impl Outcomes {
             return;
         }
         // The line before it ended as this one began.
-        if let Some((ask, kind, began)) = self.line.take() {
-            self.end(
+        if let Some((ask, kind, began, cause)) = self.line.take() {
+            self.end_caused(
                 ask,
+                cause,
                 Actor::Voice,
                 &kind,
                 Outcome::Did,
@@ -338,7 +367,26 @@ impl Outcomes {
             LineSource::Reply => "reply",
         };
         let ask = self.id("voice-line");
-        self.line = Some((ask, kind.into(), at_us));
+        let cause = self.cause(at_us);
+        self.line = Some((ask, kind.into(), at_us, cause));
+    }
+
+    /// `mind/decision` (`pai-mind`): one that said something is the cause
+    /// of the next line the voice begins within [`DECISION_US`]. The voice
+    /// speaks what the mind hands back, one answer at a time, and says no
+    /// decision id itself.
+    pub fn decision(&mut self, id: &str, said: bool, at_us: u64) {
+        if said && code(id) {
+            self.decision = Some((id.into(), at_us));
+        }
+    }
+
+    /// The cause of a line beginning at `at_us`: the mind's newest decision
+    /// that said something, once.
+    fn cause(&mut self, at_us: u64) -> Option<String> {
+        self.decision
+            .take_if(|(_, at)| at_us >= *at && at_us - *at <= DECISION_US)
+            .map(|(id, _)| id)
     }
 
     /// `actions/done`: a command server's receipt. `pai-actions`' acts are
@@ -385,7 +433,14 @@ impl Outcomes {
     /// with nothing said of them: how they went is not known.
     pub fn tick(&mut self, now_us: u64) {
         self.replies
-            .retain(|(_, began)| now_us.saturating_sub(*began) <= REPLY_KEPT_US);
+            .retain(|(_, began, _)| now_us.saturating_sub(*began) <= REPLY_KEPT_US);
+        if self
+            .decision
+            .as_ref()
+            .is_some_and(|(_, at)| now_us.saturating_sub(*at) > DECISION_US)
+        {
+            self.decision = None;
+        }
     }
 }
 

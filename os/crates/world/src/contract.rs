@@ -171,6 +171,19 @@ impl HearingTurn {
     pub const LASTS_US: u64 = 500_000;
 }
 
+/// What pai-world reads of the mind's decision (`mind/decision`, an event,
+/// from `pai-mind`): its id, and whether it said something. The rest of it
+/// is passed over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindDecision {
+    pub id: String,
+    pub said: bool,
+}
+
+impl MindDecision {
+    pub const TOPIC: &str = "mind/decision";
+}
+
 /// Whether the person is open to a word (`world/state`'s `open`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
