@@ -59,7 +59,10 @@ fn one_face_that_just_came_is_the_focus_because_it_arrived() {
     assert_eq!(said.track.as_deref(), Some("f1"));
     assert_eq!(said.why, Some(Why::Arrived));
     let aim = said.aim.unwrap();
-    assert!((aim.x - 0.3).abs() < 1e-6 && (aim.y - 0.4).abs() < 1e-6, "{aim:?}");
+    assert!(
+        (aim.x - 0.3).abs() < 1e-6 && (aim.y - 0.4).abs() < 1e-6,
+        "{aim:?}"
+    );
 }
 
 #[test]
@@ -193,7 +196,11 @@ fn a_face_keeps_the_focus_while_alone_and_gives_it_to_a_newcomer() {
     assert_eq!(focus(&mut attention, T0 + S), on("a", Why::Arrived));
     // b comes: the newest arrival, and a has no reason left.
     let t = T0 + 2 * S;
-    look(&mut attention, t, vec![face("a", 0.2, 0.1), face("b", 0.8, 0.1)]);
+    look(
+        &mut attention,
+        t,
+        vec![face("a", 0.2, 0.1), face("b", 0.8, 0.1)],
+    );
     assert_eq!(focus(&mut attention, t), on("b", Why::Arrived));
 }
 
@@ -216,7 +223,11 @@ fn a_face_gone_a_second_gives_the_focus_up() {
 #[test]
 fn a_followed_track_keeps_the_focus_and_the_call() {
     let mut attention = Attention::new();
-    look(&mut attention, T0, vec![face("f1", 0.5, 0.2), face("f2", 0.9, 0.1)]);
+    look(
+        &mut attention,
+        T0,
+        vec![face("f1", 0.5, 0.2), face("f2", 0.9, 0.1)],
+    );
     attention.name_heard(T0);
     attention.conversation(true);
     assert_eq!(focus(&mut attention, T0), on("f1", Why::Called));
@@ -240,7 +251,11 @@ fn it_is_said_on_change_at_most_each_tenth_and_once_a_second_otherwise() {
     assert!(attention.take(T0 + 60 * MS).is_none(), "a change waits");
     let said = attention.take(T0 + 100 * MS).unwrap();
     assert_eq!(said.track.as_deref(), Some("b"));
-    look(&mut attention, T0 + 900 * MS, vec![face("a", 0.2, 0.2), b()]);
+    look(
+        &mut attention,
+        T0 + 900 * MS,
+        vec![face("a", 0.2, 0.2), b()],
+    );
     assert!(attention.take(T0 + 900 * MS).is_none(), "nothing changed");
     assert!(attention.take(T0 + 1_100 * MS).is_some(), "the heartbeat");
 }
@@ -254,7 +269,10 @@ fn a_box_outside_the_picture_is_clamped_into_it() {
     let said = attention.focus(T0);
     said.check().unwrap();
     let aim = said.aim.unwrap();
-    assert!((aim.x - 0.1).abs() < 1e-6 && (aim.y - 0.9).abs() < 1e-6, "{aim:?}");
+    assert!(
+        (aim.x - 0.1).abs() < 1e-6 && (aim.y - 0.9).abs() < 1e-6,
+        "{aim:?}"
+    );
 }
 
 #[test]
