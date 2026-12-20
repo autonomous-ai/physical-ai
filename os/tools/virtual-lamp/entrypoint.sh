@@ -217,10 +217,12 @@ if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
   # other skill acts at once and asks nothing. Without it the hello is asked on skills/ask and never answered, so it is not said. The judge model's key is the product's
   # alone: the file here is a placeholder (never a key, never sent), and the judge's address is a closed port on this machine, so nothing leaves it; its shadow question
   # fails and is logged. There is no shadow mode here: without --act hello nothing listens to skills/ask.
+  # Brain v3 (`--brain`, docs/brain-v3-try.md): the policy is the choice, with the switch pai-sim gives its own (sim's brain.rs CHOICE_SWITCHES).
+  choice=(); for arg in "$@"; do [ "$arg" = --brain ] && choice=(--choice); done
   if [ -x /usr/local/bin/pai-policy ]; then
     POL="$PRIV/policy"; mkdir -p -m 700 "$POL/log"
     ( umask 077; printf '%s\n' 'placeholder-no-judge-key-in-the-virtual-lamp' > "$POL/judge-key.placeholder" )
-    /usr/local/bin/pai-policy --zone system --hello --act hello --gate --hello-by-rule --rules --key-file "$POL/judge-key.placeholder" --endpoint http://127.0.0.1:9/decisions --log-dir "$POL/log" --bus-root "$dir/bus" >> "$PRIV/pai-policy.log" 2>&1 &
+    /usr/local/bin/pai-policy --zone system --hello --act hello --gate --hello-by-rule --rules --key-file "$POL/judge-key.placeholder" --endpoint http://127.0.0.1:9/decisions --log-dir "$POL/log" ${choice[@]+"${choice[@]}"} --bus-root "$dir/bus" >> "$PRIV/pai-policy.log" 2>&1 &
     KITPIDS+=($!)
     echo "lamp-container: pai-policy decides Welcome back's hello by its rules, no judge model is asked (log: $PRIV/pai-policy.log)" >&2
   else
