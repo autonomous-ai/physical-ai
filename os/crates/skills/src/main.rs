@@ -2309,9 +2309,11 @@ impl ImpulseSide {
         }) {
             return refuse("needs_owner");
         }
+        // Whose it is, by the whole run: what is owed stays owed with its say
+        // left out for the mind.
+        let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
         let mut calls = run.calls.clone();
         leave_out_the_say(body, &mut calls);
-        let act = asked_for(body, pai_skills::gate::lamps(&calls));
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
         }
