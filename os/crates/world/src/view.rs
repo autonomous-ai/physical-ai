@@ -145,6 +145,13 @@ impl World {
         self.grown.settle();
     }
 
+    /// `mind/decision`: the cause of the voice's next line.
+    pub fn decision(&mut self, decision: &crate::contract::MindDecision, at_us: u64) {
+        self.grown
+            .outcomes
+            .decision(&decision.id, decision.said, at_us);
+    }
+
     /// An actor's own `robot/outcome`.
     pub fn outcome(&mut self, outcome: &RobotOutcome) {
         self.grown.outcome(outcome);

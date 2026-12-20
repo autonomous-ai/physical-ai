@@ -618,3 +618,69 @@ fn a_view_is_said_on_change_at_most_ten_times_a_second_and_each_second() {
         4
     );
 }
+
+#[test]
+fn a_line_the_voice_begins_after_the_minds_decision_carries_it_as_its_cause() {
+    let mut run = Replay::new();
+    let decision = |id: &str, said: bool| {
+        json!({ "id": id, "cause": "moment", "cause_id": "imp-1",
+                "acts": [{ "actor": "voice", "verb": "say", "setting": null }],
+                "said": said, "quiet": null })
+    };
+    run.feed(Input::Decision, "mind", T0, decision("dec-1", true));
+    run.feed(
+        Input::Said,
+        "voice",
+        T0 + S,
+        json!({ "text": "a", "finished": true, "request": 9 }),
+    );
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 3 * S,
+        json!({ "text": "a", "by": "lamp", "source": "reply", "request": 9 }),
+    );
+    // One decision is the cause of one line only.
+    run.feed(
+        Input::Said,
+        "voice",
+        T0 + 4 * S,
+        json!({ "text": "b", "finished": true, "request": 10 }),
+    );
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 5 * S,
+        json!({ "text": "b", "by": "lamp", "source": "reply", "request": 10 }),
+    );
+    // A quiet decision is no line's cause, and an old one is let go.
+    run.feed(
+        Input::Decision,
+        "mind",
+        T0 + 6 * S,
+        decision("dec-2", false),
+    );
+    run.feed(Input::Decision, "mind", T0 + 7 * S, decision("dec-3", true));
+    run.voice(T0 + 13 * S, "speaking");
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 13 * S,
+        json!({ "text": "c", "by": "lamp", "source": "exact" }),
+    );
+    run.voice(T0 + 14 * S, "listening");
+    let causes: Vec<_> = run
+        .world
+        .take_outcomes()
+        .into_iter()
+        .map(|o| (o.ask, o.cause))
+        .collect();
+    assert_eq!(
+        causes,
+        [
+            ("voice-9".to_string(), Some("dec-1".to_string())),
+            ("voice-10".to_string(), None),
+            ("voice-line-1".to_string(), None),
+        ]
+    );
+}
