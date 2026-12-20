@@ -110,7 +110,7 @@ flowchart LR
 
 ## Brain v3, as it is built (first/brain-v3)
 
-**Built on the branch `first/brain-v3`, in draft pull requests, as of 20 Dec 2026, 15:05. None of it is in the product, and it does not change `main`.** The design is [brain-v3.md](brain-v3.md), the shapes are [brain-v3-contract.md](brain-v3-contract.md) (version 0.1), and the first working loop, due tonight, is [brain-v3-mvp.md](brain-v3-mvp.md). This section says what exists on the branch. The rest of this page is the product as it runs.
+**Built on the branch `first/brain-v3`, in draft pull requests, as of 20 Dec 2026, 15:17. None of it is in the product, and it does not change `main`.** The design is [brain-v3.md](brain-v3.md), the shapes are [brain-v3-contract.md](brain-v3-contract.md) (version 0.1), and the first working loop, due tonight, is [brain-v3-mvp.md](brain-v3-mvp.md). This section says what exists on the branch. The rest of this page is the product as it runs.
 
 **The idea in one line:** there is no conductor. Many parts decide at once on the lamp, with no model. One choice, `pai-policy`, lets through what the lamp would start by itself. One mind, `pai-mind`, finds the words. Every actor reports how its act went.
 
@@ -127,23 +127,27 @@ flowchart LR
     M -. "the answer, clause by clause" .-> V
     W --> M
     classDef draft stroke-dasharray: 5 5
-    class PO,C,SK,M draft
+    class C,SK,M draft
 ```
 
 Solid boxes are merged on the branch; dashed boxes are in draft. Solid arrows are topics; dashed arrows are asks (services).
 
 | Part | What it does in Brain v3 | On the branch |
 |---|---|---|
-| The contract in `pai_msgs` | Every type, topic and ask of the contract, with its check, chained into `declaration_of()` ([msgs.md](msgs.md#the-brain-v3-contract)) | draft #11811 |
-| `pai-posture` (new) | The lamp feels its body: `body/posture` (`folded`, `rising`, `standing`, `folding`, how far up, where the head points) from the joints and the body's own poses | draft #11807 |
-| `pai-world` | `world/state` grows `open`, `self` (what the lamp is doing, its last 8 outcomes with their ids, its posture), `touch` and `air`, beside today's fields. It also publishes `world/events`, and builds `robot/outcome` from what today's actors publish, under the name `world_outcomes`, until each actor sends its own ([world.md](world.md#brain-v3-what-it-adds-firstbrain-v3-only)) | merged #11805 |
+| The contract in `pai_msgs` | Every type, topic and ask of the contract, with its check, chained into `declaration_of()` ([msgs.md](msgs.md#the-brain-v3-contract)) | merged #11811 |
+| `pai-posture` (new) | The lamp feels its body: `body/posture` (`folded`, `rising`, `standing`, `folding`, how far up, where the head points) from the joints and the body's own poses. Its unit is in `deploy/product` | merged #11807 |
+| `pai-world` | `world/state` grows `open`, `self` (what the lamp is doing, its last 8 outcomes with their ids, its posture), `touch` and `air`, beside today's fields. It also publishes `world/events`, and builds `robot/outcome` from what today's actors publish, under the name `world_outcomes`, until each actor sends its own ([world.md](world.md#brain-v3-what-it-adds-firstbrain-v3-only)). Part 2 adds `people`, `self.mood`, `self.needs`, `self.health`, `self.waiting` and `hold`, and reads them with `pai_msgs`' contract types | merged #11805; part 2 draft #11818 |
 | `pai-policy`: the choice | One function decides `go`, `wait` or `dropped` for each impulse at the opening `world/state` shows. A reminder that is owed is said in plain words when the mind is late | draft #11808 |
 | `pai-skills` | The reminder and welcome-back skills raise impulses (`skills/impulses`) and serve `skills/run` | in #11808, next |
-| `pai-mind` (new) | A line comes in, it reads the world view and memory, makes one model call, streams the answer out clause by clause, and publishes `mind/decision`. One handler serves the voice's existing hand-over and the `mind/hear` ask | draft #11810 |
+| `pai-mind` (new) | A line comes in, it reads the world view and memory, makes one model call, streams the answer out clause by clause, and publishes `mind/decision`. One handler serves the voice's existing hand-over and the `mind/hear` ask. It acts through `body/move`, `skills/run` and the settings `pai-actions` offers | draft #11810 |
+| `pai-body` | Serves `body/move`: it checks the caller's unit, the claim's priority, cause, clock and lifetime, queues named moves, and reports its moves and reflexes on `robot/outcome`. Its socket and safety checks stay | draft #11816 |
+| `pai-gate` (new) | `gate/senses` shuts for a closed slide, or for one that was seen and can't be read now. `gate/hold` holds the lamp's own acts while it sleeps, never a person's ask or anything owed. It has no unit and no reader yet, so nothing changes | merged #11815 |
+| `pai-attention` (new) | One focus, who the lamp attends to, on `attention/focus` (a face's passing track id, never a name), read into the world view | draft #11817 |
+| `pai-expression` | The feeling shows in the head: `glad` lifts it a little, `low` lowers it, only while resting or listening. The three listening signs already ship from `voice/activity` | draft #11819 |
 | `pai-voice` | Unchanged except tests. It hands its final line to `pai-mind` through the local-agent hand-over it already has. A whole-turn test runs a recorded turn and a cut-in through both workers | merged #11796 |
 | The test rig | `pai-sim` plays a desk on a clock the scene moves (#11795, #11804), runs the real `pai-world` (#11797) and a scripted model (#11798). `pai-bus record-all` keeps every topic in arrival order (#11799), and `pai-world replay` feeds a recording back through the world view (#11801). The whole loop in one command, `pai-sim run DIR --brain`, is draft #11809; the acceptance scenes are drafts #11802 and #11806 | merged, and drafts |
-| The no-orphans check | On every pull request into the branch, each new topic must have a reader and each new service a caller (`tools/no-orphans`) | merged #11800 |
-| `pai-attention`, `pai-light`, `pai-gate`, `pai-learn`, needs and habits | Later than the first loop ([brain-v3.md](brain-v3.md), pieces 7 and 8). Their types are in the contract already | not started |
+| The no-orphans check | On every pull request into the branch, each new topic must have a reader and each new service a caller (`tools/no-orphans`). The contract's promised ends, which a later piece writes or reads, are listed in its `awaited.tsv` | merged #11800, #11814 |
+| `pai-light`, `pai-learn`, needs and habits | Later than the first loop ([brain-v3.md](brain-v3.md), pieces 7 and 8). The contract's types for the learning's notes are in `pai_msgs` already | not started |
 
 **What Brain v3 adds on the bus.** Topics: `body/posture`, `robot/outcome`, `hearing/turn`, `hearing/line`, `skills/impulses`, `mind/decision`, `world/events`, `learn/notes`, `gate/senses`, `gate/hold`. Two existing topics grow: `world/state` and `policy/decisions`, each keeping its type name and kind. Asks: `mind/hear` (private, the only ask with a person's words), `mind/moment`, `skills/run` and, later, `body/move`. Each ask to an actor carries an id, its cause and today's `Claim`, and ends with exactly one `robot/outcome`. Every type is listed in [msgs.md](msgs.md#the-brain-v3-contract), and how they travel in [bus.md](bus.md#brain-v3-two-kinds-on-the-bus).
 

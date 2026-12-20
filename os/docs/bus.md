@@ -632,8 +632,8 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 
 | Topic | Kind | Declared | Written by | Read by |
 |---|---|---|---|---|
-| `body/posture` | latest | 1 s, each good for 3 s | `pai-posture` | `pai-world` |
-| `robot/outcome` | event | none | every actor; until then `pai-world` builds it from today's topics, as `world_outcomes` (merged on the branch) | `pai-world`, `pai-policy`, `pai-mind`, `pai-learn` |
+| `body/posture` | latest | 1 s, each good for 3 s | `pai-posture` (merged on the branch) | `pai-world` |
+| `robot/outcome` | event | none | every actor (`pai-body` in draft #11816); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged on the branch) | `pai-world`, `pai-policy`, `pai-mind`, `pai-learn` |
 | `hearing/turn` | latest | no period (every 100 ms while a line is open), good for 500 ms | `pai-voice` | `pai-expression`, `pai-world` |
 | `hearing/line` | event | none | `pai-voice` | `pai-attention`, `pai-world`, `pai-learn` |
 | `skills/impulses` | latest | no period (each second while any stands), good for 3 s | `pai-skills` | `pai-policy` |
@@ -642,7 +642,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-mood`, `pai-skills` |
 | `learn/notes` | event | none | `pai-learn` (later) | `pai-policy`, `pai-mood` |
-| `gate/senses`, `gate/hold` | latest | 1 s, each good for 3 s | `pai-gate` (later) | every sense; every actor and the choice |
+| `gate/senses`, `gate/hold` | latest | 1 s, each good for 3 s | `pai-gate` (merged on the branch, no unit yet) | every sense; every actor and the choice |
 
 **Its asks**, each a service as `pai_bus::service` makes one: `<name>/request` carries `<stem>Request` and `<name>/reply` carries `<stem>Reply`, both version 1 events.
 
@@ -651,7 +651,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `mind/hear` | `pai_msgs/MindHear` | `pai-mind` | `pai-voice`. Private (`Server::bind_private`): the only ask with a person's words. Accepted or busy within 100 ms. In the first loop the voice uses its existing hand-over to a local endpoint, which `pai-mind` serves with the same handler |
 | `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` | `pai-policy` |
 | `skills/run` | `pai_msgs/SkillsRun` | `pai-skills` | `pai-policy`, `pai-mind` |
-| `body/move` | `pai_msgs/BodyMove` | `pai-body` | `pai-mind`, `pai-skills`; later than the first loop |
+| `body/move` | `pai_msgs/BodyMove` | `pai-body` (draft #11816) | `pai-mind`, `pai-skills` |
 
 **An ask, a claim, an outcome.** Every ask to an actor carries `{id, cause, claim}`, and the claim is today's `Claim` (`arbitration.rs`). An actor that takes an ask ends it with exactly one `robot/outcome` whose `ask` is that id. A higher claim cuts what it ends (`cut`, with `by` set to the new claim's source). An ask that can't be taken is `dropped`, with `by` set to whoever holds the actor.
 
