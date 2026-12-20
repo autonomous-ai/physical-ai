@@ -1078,3 +1078,44 @@ fn an_impulse_decisions_by_and_answers_are_bounded() {
         .insert("is it a good time?".into(), 0.5);
     assert!(asked_in_words.check().is_err());
 }
+
+/// Contract 0.4: a tasks act's setting is its target and its answer, and
+/// only a tasks act's.
+#[test]
+fn a_tasks_act_names_its_target_and_its_answer() {
+    let read: MindDecision = serde_json::from_value(json!({"id": "d-1", "cause": "line",
+        "cause_id": "line-4", "said": true, "acts": [
+            {"actor": "tasks", "verb": "prepare", "setting": {"target": "hermes", "answer": "accepted"}},
+            {"actor": "tasks", "verb": "run", "setting": {"target": "hermes", "answer": "no_yes"}},
+            {"actor": "body", "verb": "move", "setting": "nod"}]}))
+    .unwrap();
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(
+        read.acts[0].setting,
+        Some(ActSetting::Task(TaskSetting {
+            target: "hermes".into(),
+            answer: "accepted".into()
+        }))
+    );
+    assert_eq!(read.acts[2].setting, Some("nod".into()));
+    let task = read.acts[0].clone();
+    for bad in [
+        MindAct {
+            actor: Actor::Body,
+            ..task.clone()
+        },
+        MindAct {
+            verb: "cancel".into(),
+            ..task.clone()
+        },
+        MindAct {
+            setting: Some(ActSetting::Task(TaskSetting {
+                target: "hermes".into(),
+                answer: "they said no".into(),
+            })),
+            ..task
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+}
