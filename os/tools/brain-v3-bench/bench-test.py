@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -154,12 +155,26 @@ class FakeLamp:
         return 0, "", ""
 
 
+class Preflight(unittest.TestCase):
+    def test_a_missing_script_or_a_pai_bus_that_cannot_run_stops_before_any_change(self):
+        a = types.SimpleNamespace(trial="/opt/pai-brain-trial", pai_bus="/opt/pai-brain-trial/pai-bus")
+        self.assertIsNone(bench.preflight(FakeLamp(), a))
+        self.assertIn("barm-steps.sh", bench.preflight(FakeLamp(fail_on="test -f"), a))
+        self.assertIn("chmod 0755", bench.preflight(FakeLamp(fail_on="test -x"), a))
+
+    def test_run_stops_at_the_preflight(self):
+        lamp = FakeLamp(fail_on="test -x")
+        with mock.patch.object(bench, "Lamp", lambda ssh: lamp):
+            self.assertEqual(bench.cmd_run(Forgetting.args(None, ssh="x", pai_bus="/x/pai-bus")), 1)
+        self.assertNotIn("forget", lamp.calls)
+        self.assertFalse(any("barm" in c for c in lamp.calls if isinstance(c, str) and "test" not in c))
+
+
 class Forgetting(unittest.TestCase):
     """The recordings go with the run, whatever stops it (Reviewer 1's P2 on #11934)."""
 
     def args(self, **k):
-        import types
-        a = types.SimpleNamespace(keep=False, trial="/opt/t", lamp="lamp-x", no_lock_check=True, order="A,B",
+        a = types.SimpleNamespace(keep=False, trial="/opt/t", pai_bus="/opt/t/pai-bus", lamp="lamp-x", no_lock_check=True, order="A,B",
                                   lines=os.path.join(HERE, "lines.json"), out=tempfile.mkdtemp())
         a.__dict__.update(k)
         return a
