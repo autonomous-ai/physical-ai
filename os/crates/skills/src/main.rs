@@ -2119,6 +2119,11 @@ struct ImpulseSide {
     /// This process's start, and the direct acts begun, for their ids.
     tag: String,
     directs: u64,
+    /// A direct act's id and act from its trigger until its run begins
+    /// (`start()`, [`impulse_run_begun`]), when it is moved to `running`. One
+    /// that never begins (a Policy that said no or never answered, nothing to
+    /// make) holds nothing open: the skill's next trigger takes its place.
+    pending_direct: HashMap<String, (String, &'static str)>,
     /// Runs raised where the engine isn't at hand ([`dispatch`]), made
     /// impulses at the loop's next turn ([`impulse_turn`]).
     pending: Vec<Run>,
@@ -2189,6 +2194,7 @@ impl ImpulseSide {
             bus: bus.clone(),
             tag: start_tag(),
             directs: 0,
+            pending_direct: HashMap::new(),
             pending: Vec::new(),
             running: HashMap::new(),
         })
@@ -2214,17 +2220,18 @@ impl ImpulseSide {
         }
         // `gate/hold` as pai-world reads it: kept, not lapsed, said by the
         // gate, and in its shape; anything else holds nothing.
-        let scopes = self
+        let hold = self
             .bus
             .latest(pai_msgs::GateHold::TOPIC)
             .ok()
             .flatten()
             .filter(|message| !message.expired && message.header.source == "gate")
             .and_then(|message| message.parse::<pai_msgs::GateHold>().ok())
-            .filter(|hold| hold.check().is_ok())
-            .map(|hold| hold.scopes)
-            .unwrap_or_default();
-        if pai_skills::impulses::held_by(&scopes, &direct) {
+            .filter(|hold| hold.check().is_ok());
+        if hold
+            .as_ref()
+            .is_some_and(|hold| pai_skills::impulses::held_by(hold, &direct))
+        {
             eprintln!(
                 "pai-skills: {} held by gate/hold, not run ({id})",
                 run.skill
@@ -2236,17 +2243,27 @@ impl ImpulseSide {
             "pai-skills: {} asks its actor directly at {} ({id})",
             run.skill, direct.priority
         );
-        self.running.insert(
-            run.skill.clone(),
-            Asked {
-                ask: id.clone(),
-                cause: Some(id),
-                impulse: None,
-                since: Instant::now(),
-                what: Some(direct.what),
-            },
-        );
+        // Reserved only once its run begins (`direct_begun`): a run the
+        // Policy holds back or never starts leaves no ask open.
+        self.pending_direct
+            .insert(run.skill.clone(), (id, direct.what));
         true
+    }
+
+    /// `skill`'s run begins: a direct act's pending id is its open ask now.
+    fn direct_begun(&mut self, skill: &str) {
+        if let Some((id, what)) = self.pending_direct.remove(skill) {
+            self.running.insert(
+                skill.to_owned(),
+                Asked {
+                    ask: id.clone(),
+                    cause: Some(id),
+                    impulse: None,
+                    since: Instant::now(),
+                    what: Some(what),
+                },
+            );
+        }
     }
 
     /// A direct act that wasn't made, told at once: `dropped`, `why`, its id
@@ -2403,7 +2420,18 @@ impl ImpulseSide {
     /// owed impulse it said, so it is not raised again.
     /// Whether an ask was open for it, and so told.
     fn run_ended(&mut self, skill: &str, why: &str) -> bool {
-        let Some(asked) = self.running.remove(skill) else {
+        // Its open ask, or a direct act's pending one: a run refused at its
+        // start ends before it began, and is told under its own id.
+        let pending = || {
+            self.pending_direct.remove(skill).map(|(id, what)| Asked {
+                ask: id.clone(),
+                cause: Some(id),
+                impulse: None,
+                since: Instant::now(),
+                what: Some(what),
+            })
+        };
+        let Some(asked) = self.running.remove(skill).or_else(pending) else {
             return false;
         };
         let parts = || why.split("; ");
@@ -2471,6 +2499,17 @@ impl Asked {
 /// `skill`'s run ended: told on `robot/outcome` if the impulse side had an
 /// ask open for it. Whether it was. Never while the side is in use (a run
 /// it is starting now has no ask open yet).
+/// `skill`'s run begins (`start()`): a direct act's pending ask is opened.
+fn impulse_run_begun(skill: &str) {
+    IMPULSES.with(|slot| {
+        if let Ok(mut slot) = slot.try_borrow_mut()
+            && let Some(side) = slot.as_mut()
+        {
+            side.direct_begun(skill);
+        }
+    });
+}
+
 fn impulse_run_ended(skill: &str, why: &str) -> bool {
     IMPULSES.with(|slot| {
         slot.try_borrow_mut()
@@ -3739,6 +3778,7 @@ fn start(
         });
         return made_rx;
     }
+    impulse_run_begun(&skill);
     did_begun(&skill, made_here, &calls, held.as_deref());
     // Counted once it is under way, for the opt-in health report's skill
     // runs (`pai_skills::usage`): one atomic add, nothing waited on.
@@ -11958,6 +11998,94 @@ mod tests {
         let other = runner.sockets_for("other");
         assert_eq!(other.may.permissions, Permissions::default());
     }
+    /// A direct act the Policy never starts (nobody subscribed to
+    /// `skills/ask`: not asked) leaves no ask open, so the skill's next
+    /// trigger isn't dropped `under_way` (Core Loop's P2 on #11926): its id
+    /// is pending until its run begins, and only an open ask holds the next.
+    #[test]
+    fn a_direct_act_the_policy_never_starts_leaves_no_ask_open() {
+        let dir = tempfile::Builder::new()
+            .prefix("da")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let (_woken, waker) = wake_pipe().unwrap();
+        let waker = Arc::new(waker);
+        let (finished, _done) = waking(&waker);
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let runner = Runner {
+            sockets: nowhere(dir.path(), Permissions::default()),
+            finished,
+            bus: Bus::new(dir.path().join("bus")).unwrap(),
+            glows: None,
+            body_requests: false,
+            ends: RefCell::default(),
+            unplug: RefCell::default(),
+            made: RefCell::default(),
+            lively: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
+            energy: Cell::new(1),
+            tasks: RefCell::default(),
+            local_time: None,
+            trust_clock: false,
+            clock_waiting: Cell::new(false),
+            rest_client: None,
+            runs: RefCell::default(),
+            permissions: RefCell::default(),
+            looks: RefCell::default(),
+            watching: RefCell::new(Watching {
+                watches: Watches::default(),
+                marks: HashMap::new(),
+                texts: None,
+                eyes: pai_skills::known::Eyes::at(None),
+                signs: None,
+                retaken: HashMap::new(),
+            }),
+            proposals: None,
+        };
+        IMPULSES.with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &waker).unwrap()));
+        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut out = bus
+            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+            .unwrap();
+        let mut runs = Runs::default();
+        let mut asking = Asking {
+            gate: Some((
+                bus.publisher_declared(
+                    "skills/ask",
+                    &Declaration::new("pai_msgs/SkillAsk", 1, Kind::Event),
+                    "skills",
+                )
+                .unwrap(),
+                bus.subscribe(Decision::TOPIC, "skills").unwrap(),
+            )),
+            waiting: HashMap::new(),
+            last: 0,
+            holding: Holding::default(),
+        };
+        let fired = || {
+            let mut run = pai_skills::Run::made("light-out", vec![], vec![]);
+            run.from = Some((0, None));
+            run.ask = Some(json!({"act": "light", "skill": "light-out"}));
+            run
+        };
+        for _ in 0..2 {
+            dispatch(vec![fired()], &mut runs, &mut out, &runner, &mut asking);
+        }
+        assert!(asking.waiting.is_empty());
+        IMPULSES.with(|slot| {
+            let slot = slot.borrow();
+            let side = slot.as_ref().unwrap();
+            assert!(!side.running.contains_key("light-out"), "an ask left open");
+        });
+        // The second was not dropped as one under way.
+        while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
+            let told: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
+            assert_ne!(told["why"], "under_way", "{told}");
+        }
+        IMPULSES.with(|slot| *slot.borrow_mut() = None);
+    }
+
     /// #7757, Heron's P1: a run told on `robot/did` through the program's own
     /// path (`dispatch`, which publishes and takes the run's events first)
     /// carries the reason its trigger held on, not the person's asking.
