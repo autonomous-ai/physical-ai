@@ -375,6 +375,14 @@ impl Lamp {
         }
     }
 
+    /// `agent.task`'s reads of pai-tasks (`status`, `targets`) on the bus
+    /// at `bus` instead of `request.sock` (#10152), after
+    /// [`Self::telling_tasks`]; without it, nothing.
+    pub fn tasks_read_on_bus(mut self, bus: &pai_bus::Bus) -> Self {
+        self.agent_tasks = self.agent_tasks.take().map(|tasks| tasks.on_bus(bus));
+        self
+    }
+
     /// `agent.task` through pai-tasks' sockets in `dir`, and each task's
     /// steps (`tasks/step`) and end (`tasks/status`) told as `task.progress`
     /// and `task.done` to the computer that started it, by a thread of its
