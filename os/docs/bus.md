@@ -3,8 +3,8 @@
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Programs on the lamp use `pai-bus` (`crates/bus`) to share data on topics,
-ask for a reply through a [service](#services) or follow a longer job
-through an [action](#following-an-action).
+ask for a reply through a [service](#services): two kinds. A longer job is
+[built from the two](#following-a-long-job).
 
 A sensor publishes its stream once
 (`mic2/audio`, `camera/image`, `body/joint_states`), any number of consumers
@@ -466,6 +466,7 @@ on who sent a message treats `None` as nobody it knows and drops it.
 
 ## Actions
 
+The library's name for a long job: services and topics under one name, not a third kind of traffic.
 Use `pai_bus::action` for work that can outlive the first answer. One
 server owns both services. For an action with stem `pai_msgs/Work`, all
 declarations use version 1. Clients and servers check the action name
@@ -659,13 +660,14 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 
 **No orphans.** On every pull request into `first/brain-v3`, a check (`tools/no-orphans`) fails when the change adds a topic with no reader in another program, or a service with no caller.
 
-## Services and actions
+## Topics and services
 
 Your lamp is a set of programs. `pai-eyes` sees, `pai-ears` hears, `pai-voice` talks,
 `pai-body` moves and `pai-tasks` runs longer jobs. Yours can join them.
 
-Programs on the lamp share a bus. They can send news, ask a question or
-start a job. Here’s how each exchange works.
+Programs on the lamp share a bus, and it carries two kinds of traffic:
+topics and services. They send news, or ask and get an answer. A longer job,
+such as speaking a line, is built from those two. Here’s how each exchange works.
 
 ```text
   TOPICS    One program shares news with anyone listening. Nobody waits.
@@ -678,19 +680,23 @@ start a job. Here’s how each exchange works.
      pai-voice ──── schedule/call  "status" ──▶ pai-schedule
      pai-voice ◀─── 1 item ──────────────────── pai-schedule
 
-  ACTIONS   Start work, follow it and get one result. You can ask it to stop.
+  A LONG JOB   A service starts it, and topics follow it to its result.
 
-     pai-skills ─── voice/say  "Hi there" ────▶ pai-voice
-     pai-skills ◀── accepted, with a goal ID ── pai-voice
-     pai-skills ◀── feedback (begun) ────────── pai-voice
-     pai-skills ◀── result (spoken) ─────────── pai-voice
+     pai-skills ─── voice/say/goal  "Hi there" ─▶ pai-voice   (service)
+     pai-skills ◀── accepted, with a goal ID ──── pai-voice
+     pai-skills ◀── voice/say/feedback (begun) ── pai-voice   (topic)
+     pai-skills ◀── voice/say/result (spoken) ─── pai-voice   (topic)
 ```
 
 | Use | When | Does the sender wait? |
 |---|---|---|
 | A **topic** | Share a change or the latest state | No |
 | A **service** | Ask one program for a short answer | Yes, up to a time limit |
-| An **action** | Start longer work such as speaking or running a task | Only for acceptance. Progress and the result follow separately |
+| A **long job** (a service and topics) | Start longer work such as speaking or running a task | Only for acceptance. Progress and the result follow on topics |
+
+The bus code calls a long job an *action* (`pai_bus::action`, `pai-bus actions`): one name that declares two
+services and three topics together. It is not a third kind of traffic, and Brain v3 teaches only the two
+([brain-v3.md](brain-v3.md), "The words, one meaning each").
 
 ### How you build for it
 
@@ -708,7 +714,7 @@ start a job. Here’s how each exchange works.
 
 The bridge gives your laptop access to the lamp's [topics and services](../../sdk/reference/).
 For example, you can use the bridge's `voice/say` service to speak a line.
-On the lamp, the `voice/say` action lets a permitted program follow the speech
+On the lamp, `voice/say`'s services and topics let a permitted program follow the speech
 and ask it to stop.
 
 ### Finding programs on the bus
@@ -752,20 +758,20 @@ too large for one message is refused to the caller at once with the error
 server), and a retry of the same `call_id` gets the same refusal (#10152):
 the caller is never left to time out.
 
-### Following an action
+### Following a long job
 
-For an action such as `tasks/run`, the caller first asks if the task can
+For a long job such as `tasks/run`, the caller first asks if the task can
 start. Acceptance gives the caller a `goal_id` to follow through completion.
 The program doing the work decides which goals can run together.
 See [Actions](#actions) for the message types and server methods.
 
-| Under the action name | Kind | What happens |
+| Under the job's name | Kind | What happens |
 |---|---|---|
 | `goal` | Service | Accept with a goal ID or refuse with a reason |
-| `feedback` | Event | Report progress for that ID |
-| `status` | Latest | List active goal IDs, including for a reader joining late |
+| `feedback` | Topic (event) | Report progress for that ID |
+| `status` | Topic (latest) | List active goal IDs, including for a reader joining late |
 | `cancel` | Service | The goal owner asks to stop. Confirm success only once work has stopped |
-| `result` | Event | Finish an accepted goal once with `succeeded`, `cancelled` or `failed` |
+| `result` | Topic (event) | Finish an accepted goal once with `succeeded`, `cancelled` or `failed` |
 
 If the worker cannot confirm a stop, it can refuse cancellation and keep
 the goal active. A request to cancel alone does not finish a goal.
@@ -923,7 +929,7 @@ The last column distinguishes working features from plans.
 | Liveliness and deadline: a publisher must show it is alive, a topic may promise a period, and missing either raises an event | Each publisher keeps a small entry it refreshes; the subscriber's library reports "the source has gone" and "this is late". This is how a part says whether it is ready | Yes: `pubs/`, a lease of 3 s, `Notice`. A subscriber is told when it asks, not called. The publishers call `alive()` between messages: the voice (`bus_out.rs`), the body, the ears, Controls, Expression, the eyes and the others |
 | Limit the lifetime of a message | The header says how long the value lasts. `recv` skips expired messages and counts them. A kept value is returned marked `expired` | Yes |
 | The graph: any tool can list topics, their types, who publishes and who subscribes | `pai-bus info TOPIC` and `pai-bus hz TOPIC` beside the tools there are | Yes, and `topics` shows each type. The same from a program: `Bus::declaration`, `publishers`, `subscribers`. Nothing says when the graph changes: a tool asks again |
-| Topics, services and actions | A topic shares news. [Services and actions](#services-and-actions) use request and reply pairs. Actions add feedback, a result and a snapshot of active goals. Brain v3 uses only the [two kinds](#brain-v3-two-kinds-on-the-bus), topics and services | All three are in the bus library. Existing sockets remain while callers move. |
+| Topics and services | A topic shares news. [Services](#topics-and-services) use request and reply pairs. A long job (the library's *action*) is two services and three topics under one name: feedback, a result and a snapshot of active goals. Brain v3 uses only the [two kinds](#brain-v3-two-kinds-on-the-bus) | Both kinds, and the long job built from them, are in the bus library. Existing sockets remain while callers move. |
 | Recordings store each message's type and when it was sent and received | `record` and `replay` exist; the type name is to be stored with each topic | Yes: a recording holds each topic's declaration and each message's type and send time, and `replay` declares the topic again. The time a message was received is not stored |
 | Track who is here with permanent person IDs, temporary face and voice IDs and five levels of engagement | The eyes and voice could share what they know about people (`humans/...`). Engagement is what "is this said to me?" needs ([attention.md](attention.md)) | No |
 | Several requesters, one actuator: priorities and time limits at the actuator's owner | For the ring, the servos and the speaker: the owner arbitrates, and a request that is not renewed lapses | The ring's light, with `PAI_LIGHT_REQUESTS=on` (#940); not the servos or the speaker yet |
