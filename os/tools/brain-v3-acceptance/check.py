@@ -6,12 +6,15 @@ of the scenes in docs/brain-v3-acceptance.md, whether what must be on the
 bus afterwards is there. Every check prints PASS, FAIL or WARN with the line
 numbers (`n`) it rests on; any FAIL makes the exit status 1.
 
-    check.py SCENE RECORDING [--asked model.asked.jsonl] [--line TEXT] [--stand standing]
+    check.py SCENE RECORDING [--asked model.asked.jsonl] [--line TEXT] [--stand standing] [--speed 10]
 
 SCENE is one of: line, posture, reminder, reminder-stalled, hello,
 company-unanswered, company-answered, hello-asleep.
 Times are the bus header's `at_us` (the scene's clock); `recv_us` when a
 header has none. Shapes are the contract's (docs/brain-v3-contract.md).
+`--speed` is the one the scene was played at (`pai-sim scene --speed`): a
+bound the contract gives in real time is that many times longer on the
+scene's clock.
 """
 import argparse
 import base64
@@ -50,14 +53,15 @@ OWED_WAITS_AT_MOST_US = 120_000_000
 # With no world view the choice says it saw `unknown`; then what is owed goes and the rest waits.
 NO_WORLD = "unknown"
 # The head's aim (`body/gaze_command`, docs/attention-focus.md, "Aiming the head"): pai-attention says one after
-# each look of the eyes, within this; the eyes' own aim took a face this near (its height a share of the
-# picture's); a skill's look is the topic's other writer; and an aim's sight is the focused face's box to this.
+# each look of the eyes, within this of real time (`--speed` times this on a played scene's clock); the eyes' own
+# aim took a face this near (its height a share of the picture's); a skill's look is the topic's other writer; and an
+# aim's sight is the focused face's box to this.
 AIM_WITHIN_US = 200_000
 NEAR = 0.15
 AIM_WRITERS = ("attention", "skills")
 AIM_CLOSE = 0.01
 # The focus is said at most every 100 ms (pai-attention's least gap), so an aim may name a face a focus says
-# up to that much later.
+# up to that much later: real time, as the aim's bound (`--speed` times this on a played scene's clock).
 FOCUS_LAG_US = 100_000
 
 
@@ -281,7 +285,7 @@ def goes_fit_the_opening(messages, report):
                  else "a go the contract's table doesn't allow: " + "; ".join(bad))
 
 
-def common(messages, report):
+def common(messages, report, speed=1.0):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
     for m in timed:
@@ -306,7 +310,7 @@ def common(messages, report):
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
-    aims_the_focus(messages, report)
+    aims_the_focus(messages, report, speed)
 
 
 def near(face):
@@ -319,9 +323,10 @@ def sight_of(face):
     return (face["xmin"] + face["xmax"] - 1, face["ymin"] + face["ymax"] - 1, face["ymax"] - face["ymin"])
 
 
-def aims_the_focus(messages, report):
+def aims_the_focus(messages, report, speed=1.0):
     """The head's aim: one after each look, from pai-attention alone (or a skill's look), at the focused face
-    when the look has it near, else no face. Run only when a look has a near face."""
+    when the look has it near, else no face. Run only when a look has a near face. `speed`: the scene's, so the
+    bound in real time is `speed` times longer on its clock."""
     looks = on(messages, "humans/faces/tracked")
     if not any(near(f) for m in looks for f in m.payload.get("faces") or []):
         return
@@ -332,28 +337,34 @@ def aims_the_focus(messages, report):
                  else f"another writer aims the head: {sorted({str(m.source) for m in others})} ({ns(others)})")
     aims = [m for m in gazes if m.source == "attention"]
     end = messages[-1].at_us if messages else 0
+    within_us = int(AIM_WITHIN_US * speed)
     # Whether an aim came within the bound after a look, by bisection on the aims' times (a recording holds tens of
-    # thousands of each).
+    # thousands of each). pai-attention aims once each time it reads, from the newest look read, so one aim may
+    # follow two looks. The scene's clock moves a look's step (200 ms) at a time: at ten times, a look read a step
+    # late is aimed two steps after it, 40 ms of real time.
     aim_times = sorted(a.at_us for a in aims)
 
     def aimed(look):
         i = bisect.bisect_left(aim_times, look.at_us)
-        return i < len(aim_times) and aim_times[i] <= look.at_us + AIM_WITHIN_US
-    unaimed = [look for look in looks if look.at_us + AIM_WITHIN_US <= end and not aimed(look)]
+        return i < len(aim_times) and aim_times[i] <= look.at_us + within_us
+    unaimed = [look for look in looks if look.at_us + within_us <= end and not aimed(look)]
+    bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
+                                             if speed != 1 else "")
     report.check(not unaimed, "aim-each-look",
-                 f"each of {len(looks)} looks had pai-attention's aim within {AIM_WITHIN_US // 1000} ms" if not unaimed
-                 else f"{len(unaimed)} of {len(looks)} looks had no aim within {AIM_WITHIN_US // 1000} ms ({ns(unaimed)})")
+                 f"each of {len(looks)} looks had pai-attention's aim within {bound}" if not unaimed
+                 else f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)})")
     focuses = topic_times(messages, "attention/focus")
+    lag_us = int(FOCUS_LAG_US * speed)
 
     def tracks_at(at_us):
         """The focus as it stood at `at_us`, then each one said within the least gap after it."""
         if focuses.times is not None:
-            i, j = focuses.at_or_before(at_us), focuses.at_or_before(at_us + FOCUS_LAG_US)
+            i, j = focuses.at_or_before(at_us), focuses.at_or_before(at_us + lag_us)
             said = focuses.found[i - 1:j] if i else focuses.found[:j]
             return [f.payload.get("track") for f in said]
         return [f.payload.get("track") for f in focuses.found
                 if f.at_us <= at_us][-1:] + [f.payload.get("track") for f in focuses.found
-                                             if at_us < f.at_us <= at_us + FOCUS_LAG_US]
+                                             if at_us < f.at_us <= at_us + lag_us]
     wrong = []
     for aim in aims:
         look = latest_before(messages, "humans/faces/tracked", aim.at_us)
@@ -775,10 +786,14 @@ def main(argv):
     parser.add_argument("--asked", help="the scripted model's model.asked.jsonl")
     parser.add_argument("--line", help="the line the scene says (default: the first heard)")
     parser.add_argument("--stand", default="standing", help="the posture the posture scene expects")
+    parser.add_argument("--speed", type=float, default=1.0,
+                        help="the speed the scene was played at (pai-sim scene --speed); default 1")
     args = parser.parse_args(argv)
+    if not args.speed > 0:
+        parser.error("--speed must be more than 0")
     messages = read(args.recording)
     report = Report()
-    common(messages, report)
+    common(messages, report, args.speed)
     goes_fit_the_opening(messages, report)
     globals()["scene_" + args.scene.replace("-", "_")](messages, report, args, asked(args.asked))
     print("FAIL" if report.failed else "PASS", args.scene)
