@@ -81,6 +81,8 @@ The vision owner's rule (#10529, 20 Dec), kept exactly:
 
 **Whose an act in a person's turn is.** Every act the mind calls in answer to a line said to the lamp is `person`, whatever its output: the setting the line asked for, and any move, light or skill the model adds to its answer. A person's turn is never held in part, so a person never meets a lamp that answers but won't do what it said. The mind's own moments (`mind/moment`: the hello, the lamp's own line) are `own`, and an owed impulse it words is `owed`.
 
+**An act is weighed once, by the part that starts it.** `pai-skills` weighs a run before it begins, so the actors a run asks (`pai-actions`) don't weigh its asks again: they can't tell an owed run's ask from the lamp's own, and a run let begin is let finish. An actor weighs every other ask that isn't a person's as the lamp's own.
+
 **A scope a reader doesn't know** is passed over, and the scopes it knows still hold (`GateHold::scope_list`), so a newer gate's scope never makes an older reader drop the whole hold. A new scope comes with a contract version.
 
 ## What the choice decides, and what it does not
