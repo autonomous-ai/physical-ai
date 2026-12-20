@@ -93,6 +93,11 @@ pub trait Actors: Send + Sync + 'static {
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
         None
     }
+    /// Which of `decisions` had its words cut by the person, as the voice ended them
+    /// (`crate::repair`): none by default.
+    fn cut(&self, _decisions: &[String]) -> Option<String> {
+        None
+    }
     /// Now on the host's monotonic clock, and the kernel's boot id, for a claim. Always the host's,
     /// whatever clock the mind runs on: a claim is judged by its actor, on the actor's clock, and
     /// the actors run on the host's (contract, "An ask, a claim, an outcome"; Reviewer 4's HOLD on
@@ -441,6 +446,10 @@ impl Actors for BusActors {
 
     fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+
+    fn cut(&self, decisions: &[String]) -> Option<String> {
+        self.outcomes.cut_of(decisions)
     }
 
     fn settings(&self) -> Vec<Value> {

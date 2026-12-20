@@ -8,6 +8,8 @@
 //!   [`OUTCOME_WAIT`] in all. An act still going then (a nod not yet over, a long skill) is told
 //!   as started, never as done ([`told`]).
 //! - An ask its actor refused has no outcome and is not waited for.
+//! - The voice's end of the mind's own words is kept too: a cut by the person is what the next
+//!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
 use pai_msgs::{RobotOutcome, Went};
 use serde_json::Value;
@@ -60,14 +62,37 @@ impl Kept {
             outcomes = self.arrived.wait_timeout(outcomes, left).ok()?.0;
         }
     }
+
+    /// Which of `decisions` had its words cut by the person, the newest kept: the voice's
+    /// outcome of the words caused by it ended `cut`, by `person` (a say the person cut in on),
+    /// or a reply the voice said for it and stopped (pai-world's `reply`, which names no one).
+    /// A cut by a higher claim or by the mind's own cancel is no person's.
+    pub fn cut_of(&self, decisions: &[String]) -> Option<String> {
+        let outcomes = self.outcomes.lock().ok()?;
+        outcomes
+            .iter()
+            .rev()
+            .filter(|outcome| crate::repair::cut_by_the_person(outcome))
+            .find_map(|outcome| {
+                outcome
+                    .cause
+                    .as_ref()
+                    .filter(|cause| decisions.contains(cause))
+                    .cloned()
+            })
+    }
 }
 
-/// The actors whose outcomes are taken, as their units run (`deploy/product`): those the mind asks.
+/// The actors whose outcomes are taken, as their units run (`deploy/product`): those the mind asks,
+/// and the two that end its words.
 #[cfg(target_os = "linux")]
 const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-body.service", "pai"),
     pai_bus::Writer::new("pai-actions.service", "pai"),
     pai_bus::Writer::new("pai-skills.service", "pai"),
+    // The voice ends the mind's words it says, and pai-world a reply the voice said for a line.
+    pai_bus::Writer::new("pai-voice.service", "root"),
+    pai_bus::Writer::new("pai-world.service", "pai"),
 ];
 
 /// `robot/outcome`'s reader: on Linux it takes an outcome only from one of the actors.

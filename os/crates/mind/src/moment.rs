@@ -248,6 +248,7 @@ impl Mind {
             taken: taken.iter().map(|impulse| impulse.id.clone()).collect(),
             said: true,
         });
+        self.spoken.said(&id);
         // The rest, said once the model has written it, unless a person has begun a line.
         loop {
             match pieces.recv().await {

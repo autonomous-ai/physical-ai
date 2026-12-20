@@ -100,6 +100,10 @@ checklist test 35). A round's acts wait for their outcomes together, at most `OU
 (1.5 s); each result then carries `state`: `done`, `failed`/`dropped`/`cut` (with `ok: false` and
 the actor's `why`), or `started` when none has come yet.
 
+The line after a cut-in is told of it (`src/repair.rs`, checklist test 161): the voice's
+`robot/outcome` ending the mind's own words `cut` by the person (a say, `by: person`, or pai-world's
+`reply`) marks that decision, and the next line within `CUT_HEARD` (20 s) gets `CUT_NOTE`, once.
+
 ## The twelve rules
 
 The mind's side of [the twelve rules that stay in code](../../docs/brain-v3-rules-in-code.md)
