@@ -10,4 +10,5 @@ RETIRED = {
     "apps/remembered": "the answer to apps/remember, which pai-control always refused",
     "voice/remarked": "no lamp program publishes it",
     "voice/turn_accounting": "off in every unit",
+    "expression/light": "no lamp sends it since #12043; the ring's light is light/drawn",
 }
