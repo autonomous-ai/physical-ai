@@ -4378,6 +4378,9 @@ impl Drop for CallReceipt<'_> {
 /// answering. On a lamp `dir` is the unit's `--tools-dir`, so this is
 /// /run/pai-skills/call.sock, which pai-voice and pai-tasks dial (a private
 /// path between programs, still to go onto the bus: paths.tsv, `move`).
+/// The path guard (os/tools/private-path-check) finds that whole path only
+/// on the line above, as the code joins it at run time: keep it there until
+/// the socket moves onto the bus.
 ///
 /// The caller is told apart (#6128): only pai-voice's unit
 /// ([`peer_unit`]) has its `requested_audio_context` taken and its
