@@ -169,11 +169,11 @@ Infrastructure comes first, then the detectors from least coupled to most, then 
 
 ## 7. The bench kit (built, not run)
 
-The kit, in the pre-release `lampos-rows-PRNUM` (`bench/`): NOTE.txt, build.sh, run.sh, src/main.rs, and bin/ringbench (pinned in bin/SHA256SUMS). It measures the decode, the ring writes and the wipe, and a reader's seals, map, crops and skip rule, on an A55 and an A76. It uses a synthetic 138 KB pattern (4:2:2, DRI 80) and touches no camera.
+The kit, in the pre-release `lampos-rows-11974` (`bench/`): NOTE.txt, build.sh, run.sh, src/main.rs, and bin/ringbench (pinned in bin/SHA256SUMS). It measures the decode, the ring writes and the wipe, and a reader's seals, map, crops and skip rule, on an A55 and an A76. It uses a synthetic 138 KB pattern (4:2:2, DRI 80) and touches no camera.
 
 `run.sh local` passed. A Mac arm64 container passed all 14 PASS lines; its numbers are not the lamp's.
 
-## Measured on lamp-9e5f, 20 Dec 13:31 (`ringbench-1220-1331.txt` in `lampos-rows-PRNUM`)
+## Measured on lamp-9e5f, 20 Dec 13:31 (`ringbench-1220-1331.txt` in `lampos-rows-11974`)
 The bench used a synthetic test pattern, not a picture. It ran beside the running eyes, at a load average of about 9, so the numbers are noisy.
 - **The pattern decode is within 5–10% of the camera's real frames:** 18.59 ms against 19.50 ms on an A55 core, and 8.16 ms against 9.06 ms on an A76.
 - **Decoding straight into a ring slot, at 4 looks a second:** 8.06 points of an A55 core, against today's 8.60 for decode plus picture (−0.54), because a u8 picture is cheaper than f32. On an A76: 3.51 against 3.62.
