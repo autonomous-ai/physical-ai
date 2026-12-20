@@ -73,8 +73,8 @@ fn shut_why(gate: &Gate, now_us: u64) -> Option<String> {
 }
 
 #[test]
-fn the_senses_are_open_before_anything_is_heard() {
-    assert_eq!(shut_why(&Gate::new(), 0), None);
+fn the_senses_are_shut_until_the_controls_are_heard() {
+    assert_eq!(shut_why(&Gate::new(), 0).as_deref(), Some("unknown"));
 }
 
 #[test]
@@ -108,19 +108,27 @@ fn a_seen_slide_that_fails_or_goes_unsaid_shuts_the_senses() {
 }
 
 #[test]
-fn a_lamp_with_no_slide_reading_keeps_its_senses_as_today() {
-    // No slide wired, the reading off, or a fault before any level: today's
-    // code captures there, and so does the gate.
-    for state in [
-        controls(None, true),
-        controls(None, false),
-        controls(Some(switch(None)), false),
+fn a_fault_before_any_level_keeps_the_senses_shut() {
+    let mut gate = Gate::new();
+    gate.controls(&controls(Some(switch(None)), false), S);
+    assert_eq!(shut_why(&gate, S).as_deref(), Some("slide_fault"));
+}
+
+#[test]
+fn a_lamp_with_no_slide_or_the_voices_slide_keeps_its_senses_open() {
+    // No slide wired: nothing to close. The reading off: the voice reads the
+    // slide itself, and the gate says so.
+    for (state, why) in [
+        (controls(None, true), None),
+        (controls(None, false), Some("slide_elsewhere")),
     ] {
         let mut gate = Gate::new();
         gate.controls(&state, S);
-        assert_eq!(shut_why(&gate, S), None, "{state:?}");
-        // Silent controls shut nothing when no slide was ever seen.
-        assert_eq!(shut_why(&gate, 10 * S), None, "{state:?}");
+        for now in [S, 10 * S] {
+            let senses = gate.senses(now);
+            assert!(senses.open && senses.check().is_ok(), "{state:?}");
+            assert_eq!(senses.why.as_deref(), why);
+        }
     }
 }
 

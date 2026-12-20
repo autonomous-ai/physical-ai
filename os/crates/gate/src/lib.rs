@@ -4,16 +4,20 @@
 //! The gate only closes. It says two things, each kept and said again every
 //! second:
 //!
-//! - `gate/senses`: whether the senses may take anything in. Shut while the
-//!   privacy slide is closed, and shut while a slide this gate has seen can't
-//!   be read: a slide that can't be read may be closed.
+//! - `gate/senses`: whether the senses may take anything in. Shut until the
+//!   controls first say the slide is open or that none is wired, shut while
+//!   the slide is closed, and shut while it can't be read: a slide that can't
+//!   be read may be closed. Today's voice stays muted the same way while its
+//!   slide is unknown (`voice/src/physical_privacy.rs`).
 //! - `gate/hold`: what every actor and the choice must hold. While the lamp
 //!   is asleep (`mood/state`), its own acts (`own`): the idle life and the
 //!   moments it would start itself. Never a person's ask or something owed,
 //!   so an alarm still rings and a person who speaks is still answered.
 //!
-//! A lamp whose controls say no slide is wired, or that never shows a slide
-//! reading, keeps its senses open: that is what today's code does there.
+//! A lamp whose controls say no slide is wired keeps its senses open. On a
+//! lamp whose controls don't read the slide (`PAI_PRIVACY_CONTROLS` unset,
+//! today's product), the voice reads it itself: the gate says open with why
+//! `slide_elsewhere` until it is told what such a lamp gets.
 //! Mute and the person's sleep stay with the voice for now (rules R6, R9 in
 //! `docs/brain-v3-rules-in-code.md`); they move here when the voice says
 //! them on the bus.
@@ -37,7 +41,8 @@ pub enum Slide {
     Fault,
     /// The controls say no slide is wired on this lamp.
     NotWired,
-    /// The controls say nothing of a slide (its reading is off).
+    /// The controls say nothing of a slide: its reading is off, and the
+    /// voice reads it itself.
     Unsaid,
 }
 
@@ -96,7 +101,7 @@ impl Gate {
             why: None,
         };
         let Some((slide, at_us)) = self.slide else {
-            return open;
+            return shut("unknown");
         };
         if self.slide_seen && now_us.saturating_sub(at_us) >= CONTROLS_GONE_US {
             return shut("controls_gone");
@@ -104,9 +109,12 @@ impl Gate {
         match slide {
             Slide::Read { closed: true } => shut("slide"),
             Slide::Read { closed: false } | Slide::NotWired => open,
-            Slide::Fault if self.slide_seen => shut("slide_fault"),
+            Slide::Fault => shut("slide_fault"),
             Slide::Unsaid if self.slide_seen => shut("slide_unsaid"),
-            Slide::Fault | Slide::Unsaid => open,
+            Slide::Unsaid => GateSenses {
+                open: true,
+                why: Some("slide_elsewhere".to_owned()),
+            },
         }
     }
 
