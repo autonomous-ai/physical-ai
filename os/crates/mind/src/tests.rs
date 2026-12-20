@@ -373,6 +373,57 @@ fn recalled_entries_become_lines_for_the_model() {
     assert!(bus_door::recalled_lines(&json!({"ok": false})).is_empty());
 }
 
+/// What memory recalled ahead of the line (its `about_me`): who they are,
+/// then their kept, preference and profile lines.
+#[test]
+fn a_recall_made_ahead_becomes_lines_for_the_model() {
+    let reply = json!({"ok": true, "ahead": "voice-s1-4",
+    "summary": {"text": "Sails on weekends.", "night": "2026-12-19"},
+    "entries": [
+        {"kind": "kept", "id": 9, "at_unix_ms": 1, "text": "likes short answers"},
+        {"kind": "observation", "category": "preference", "id": 7, "at_unix_ms": 1, "text": "prefers tea"}
+    ]});
+    assert_eq!(
+        bus_door::ahead_lines(&reply),
+        [
+            "about them: Sails on weekends.",
+            "kept: likes short answers",
+            "known: prefers tea"
+        ]
+    );
+    assert!(bus_door::ahead_lines(&json!({"ok": true, "entries": []})).is_empty());
+}
+
+/// The mind asks for what was recalled ahead only while memory says it is
+/// ready for the line.
+#[test]
+fn the_recall_made_ahead_is_asked_only_while_memory_says_it_is_ready() {
+    let root = tempfile::Builder::new()
+        .prefix("mah")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert!(!senses.ahead_ready());
+    let mut ahead = bus
+        .publisher_declared(
+            bus_door::AHEAD_TOPIC,
+            &pai_bus::Declaration::new("pai_msgs/MemoryAhead", 1, pai_bus::Kind::Latest),
+            "memory",
+        )
+        .unwrap();
+    for (state, ready) in [("recalling", false), ("ready", true), ("none", false)] {
+        ahead
+            .publish_json(
+                pai_bus::monotonic_us(),
+                &json!({"line": "voice-s1-4", "known": true, "state": state,
+                    "entries": 1, "took_ms": null, "at_us": 1}),
+            )
+            .unwrap();
+        assert_eq!(senses.ahead_ready(), ready, "{state}");
+    }
+}
+
 #[test]
 fn the_chat_door_takes_the_last_user_message_and_loopback_hosts() {
     let body = json!({"messages": [
@@ -593,6 +644,46 @@ fn bus_root() -> tempfile::TempDir {
         .prefix("pmd")
         .tempdir_in("/tmp")
         .unwrap()
+}
+
+#[test]
+fn between_decisions_the_mind_stays_listed_as_the_decisions_publisher() {
+    // A short lease, so silence past it takes a moment, not seconds.
+    let lease = Duration::from_millis(600);
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap().lease(lease);
+    let decisions = Arc::new(bus_door::BusDecisions::new(&bus).unwrap());
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let alive = {
+        let (decisions, stop) = (Arc::clone(&decisions), Arc::clone(&stop));
+        std::thread::spawn(move || decisions.keep_alive(lease / 6, &stop))
+    };
+    let mind = Mind::new(
+        Scripted::new(vec![Turn::says(&["Here."])]),
+        Arc::new(Given {
+            world: None,
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        }),
+        decisions,
+        Stage::none(),
+    );
+    // Listed before any decision, and still after a silence of more than two leases.
+    std::thread::sleep(lease * 2 + lease / 2);
+    assert_eq!(bus.publishers(DECISION_TOPIC).unwrap().len(), 1);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (decision, _) = runtime.block_on(hear(&mind, line("l-31", "there?")));
+    assert!(decision.said);
+    // And after the decision's own refresh has aged past the lease.
+    std::thread::sleep(lease * 2 + lease / 2);
+    let publishers = bus.publishers(DECISION_TOPIC).unwrap();
+    assert_eq!(publishers.len(), 1);
+    assert_eq!(publishers[0].name, bus_door::SOURCE);
+    stop.store(true, Ordering::SeqCst);
+    alive.join().unwrap();
 }
 
 #[test]
@@ -1434,8 +1525,8 @@ async fn a_hold_that_begins_between_two_acts_holds_the_second() {
     assert_eq!(told[1], json!({"ok": false, "why": "held"}));
 }
 
-/// A desk with impulses standing.
-struct Desk(Vec<pai_msgs::Impulse>);
+/// A desk with impulses standing, and what the person is doing.
+struct Desk(Vec<pai_msgs::Impulse>, Option<(String, f32)>);
 
 impl Senses for Desk {
     fn world(&self) -> Option<Value> {
@@ -1446,6 +1537,9 @@ impl Senses for Desk {
     }
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         self.0.clone()
+    }
+    fn doing(&self) -> Option<(String, f32)> {
+        self.1.clone()
     }
 }
 
@@ -1478,11 +1572,14 @@ fn welcome_desk(
     let model = Scripted::new(turns);
     let kept = Arc::new(Kept::default());
     let stage = Arc::new(stage);
-    let desk = Desk(vec![
-        impulse("welcome-1", "welcome-back", Moment, true),
-        impulse("reminder-1", "reminders", Owed, true),
-        impulse("glance-1", "glance", Moment, false),
-    ]);
+    let desk = Desk(
+        vec![
+            impulse("welcome-1", "welcome-back", Moment, true),
+            impulse("reminder-1", "reminders", Owed, true),
+            impulse("glance-1", "glance", Moment, false),
+        ],
+        None,
+    );
     let mind = Mind::new(model.clone(), Arc::new(desk), kept.clone(), stage.clone());
     (mind, model, kept, stage)
 }
@@ -1815,6 +1912,58 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
     );
 }
 
+/// What a person is doing holds the lamp's own words on the lamp, and never reaches the model
+/// (contract 0.5): on a call, a moment takes nothing; working, it goes on, with nothing of it in the
+/// prompt.
+#[tokio::test]
+async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model() {
+    use pai_msgs::ImpulseKind::Moment;
+    let desk = |doing: Option<(&str, f32)>| {
+        Desk(
+            vec![impulse("welcome-1", "welcome-back", Moment, true)],
+            doing.map(|(kind, sure)| (kind.to_owned(), sure)),
+        )
+    };
+    for (doing, taken) in [
+        (Some(("on_a_call", 0.8)), false),
+        (Some(("on_a_call", 0.3)), true),
+        (Some(("working", 0.9)), true),
+        (None, true),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Welcome back. "])]);
+        let kept = Arc::new(Kept::default());
+        let stage = Arc::new(Stage::default());
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(desk(doing)),
+            kept.clone(),
+            stage.clone(),
+        );
+        let (tx, rx) = std::sync::mpsc::channel();
+        mind.moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
+            tx.send(taken).unwrap()
+        })
+        .await;
+        let got = rx.recv().unwrap();
+        assert_eq!(got.said, taken, "{doing:?}");
+        if taken {
+            let asked = &model.asked()[0];
+            for word in ["on_a_call", "working", "doing"] {
+                assert!(
+                    !asked.system.contains(word) && !asked.words.contains(word),
+                    "{word} in the prompt"
+                );
+            }
+        } else {
+            assert!(model.asked().is_empty());
+            assert_eq!(
+                kept.all()[0].quiet.as_deref(),
+                Some(moment::quiet::ON_A_CALL)
+            );
+        }
+    }
+}
+
 /// A line with no words (a sound, a touch, an empty message) is answered by staying quiet: a whole
 /// answer with no words, never a 400 the voice or the eval would read as not played (#11892).
 #[tokio::test]
@@ -1839,5 +1988,67 @@ async fn a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door() {
         kept.all()
             .iter()
             .all(|d| d.quiet.as_deref() == Some(quiet::NO_WORDS))
+    );
+}
+
+/// Timers and reminders go by `actions/call`, to `pai-actions` and on to Schedule, as today's voice
+/// sends them: the model is given `set_timer` and `set_reminder` from pai-actions' own catalog, and
+/// a "remind me in one minute" never goes to `skills/run` (the main test lamp's A/B, 20 Dec:
+/// `skill:remind ... not_runnable`).
+#[tokio::test]
+async fn a_timer_goes_by_actions_call_never_as_a_skill() {
+    let names: Vec<String> = rules::settings(&acts::settings())
+        .iter()
+        .map(|setting| setting["name"].as_str().unwrap().to_owned())
+        .collect();
+    for name in [
+        "set_timer",
+        "set_reminder",
+        "list_reminders",
+        "cancel_reminder",
+        "snooze_reminder",
+        "repeat_reminder",
+        "move_reminder",
+        "volume_down",
+        "light_on",
+    ] {
+        assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+    }
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(
+        acts::ACTIONS_CALL,
+        Ok(json!({"ok": true, "result": {"at": "14:31"}})),
+    );
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("set_timer", json!({"label": "stretch", "seconds": 60})),
+            Turn::says(&["I'll remind you in a minute."]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-70", "remind me in one minute to stretch")).await;
+    assert_eq!(out.concat(), "I'll remind you in a minute.");
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].0, "actions/call");
+    assert_eq!(
+        asked[0].2,
+        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60}})
+    );
+    assert_eq!(decision.acts[0].actor, "actions");
+    assert_eq!(decision.acts[0].verb, "set_timer");
+    assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
+    let skill = acts::tools(&[])
+        .into_iter()
+        .find(|t| t["function"]["name"] == "run_skill")
+        .unwrap();
+    assert!(
+        skill["function"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("Not for timers")
     );
 }
