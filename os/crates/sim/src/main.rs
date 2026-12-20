@@ -1624,8 +1624,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 eprintln!("pai-sim: {line}");
             }
             for part in parts {
+                let mut args = part.args;
+                pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
                 let child = watched_group(part.program)
-                    .args(part.args)
+                    .args(args)
                     .envs(part.env.iter().copied())
                     .spawn()?;
                 extras.push((part.name, child));
