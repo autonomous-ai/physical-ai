@@ -106,6 +106,7 @@ differs. Folders are what the unit makes or names.
 | mood | `pai-mood serve --zone system` (see `mood.md`) | pai | none | the lamp's zone, `/etc/localtime` | the bus (`mood/state`) |
 | world | `pai-world --zone system --bus-root /run/pai-bus` (`world.md`) | pai | none | the lamp's zone, `/etc/localtime` | the bus (`world/state`) |
 | posture | `pai-posture --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`body/posture`) |
+| gate | `pai-gate --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`gate/senses`, `gate/hold`) |
 | addons | `pai-addons serve` (off unless `PAI_ADDONS=on`, `addons.md`) | pai | none | none | the bus (`addon/proposal` and the lamp's state in, `light/request` out) |
 | services | `pai-services --store /var/lib/pai-services --run /run/pai-services --run-calls` (on in the product unit, `PAI_SERVICES=on`, with writes and Google Calendar's moves and cancels; `services.md`) | root, group pai, no capability | `/var/lib/pai-services/` (0700, its `StateDirectory`; the reset plan wipes it); `/run/pai-services/` (0750) | setup's `backend.json` and the voice's key, through `LoadCredential=`, for a token's refresh | `admin.sock` (`pai-cloud` only), `tools/` with `tools.json` and `call.sock` (the voice only) |
 | control | `pai-control serve` (paired listener on by default after setup, `control.md`) | pai | `/var/lib/pai-control/` (0700, its `StateDirectory`: certificate, key, paired computers); `/run/pai-control/` (0700, the admin socket) | none | TCP 7731 (WebSocket over TLS, paired computers only); `admin.sock`; the body's `mood.sock`, the voice's `say.sock`, the bus |
@@ -167,7 +168,7 @@ eleven parts; the four it does not name are placed by what they serve
 |---|---|---|
 | 1 | memory, actions, health; **schedule, tasks** | The voice calls each of their sockets from its first turn (`PAI_SCHEDULE_SOCKET`, `PAI_TASKS_DIR`), as it does memory's |
 | 2 | voice | |
-| 3 | body, name, controls, policy; **ears, air, mood, world, posture** | Ears, air, mood, world and posture only publish on the bus, as name does |
+| 3 | body, name, controls, policy; **ears, air, mood, world, posture, gate** | Ears, air, mood, world, posture and gate only publish on the bus, as name does |
 | 4 | eyes, expression | |
 
 Outside `pai.target`, each started by `multi-user.target` on its own:
