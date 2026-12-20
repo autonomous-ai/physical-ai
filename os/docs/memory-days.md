@@ -1442,8 +1442,9 @@ is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
   voice on `apps/remember`; the voice tries the owner's memory ids, the face's
   first, each through `app_fact::whose`, moving to the next on `not_known`,
   and sends `remember_app_fact` with source `app:<name>`. An app's remove
-  sends `forget_app_facts` for its source from pai-control on the forget
-  socket (`--forget-socket`, which takes it beside `forget_person`), kept as a
+  sends `forget_app_facts` for its source from pai-control as a call on
+  the bus's `memory/forget` (which takes `pai-control.service` for it
+  alone; before the bus program data goal, the forget socket), kept as a
   pending mark and tried every 30 s until memory answers `ok`. The door's
   `apps.context` (built, [apps.md](apps.md)) checks the same grant and
   switches, the words (`tidy`, at most 120), `for_ms` (1 ms to 10 minutes),
