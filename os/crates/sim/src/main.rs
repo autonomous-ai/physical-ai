@@ -735,6 +735,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let _ = std::fs::remove_dir_all(&bus_root);
     let _ = std::fs::create_dir_all(bus_root.parent().unwrap_or(dir));
     let _bus_guard = pai_sim::real_voice::BusGuard::new(&bus_root);
+    // The parts' table in the bus root (#11774): opened before anything starts, the `--tasks` stand-in included, so every
+    // part, and pai-sim standing in for one, is written there with the lamp unit and user it stands for, and a `sim-paths`
+    // build of pai-bus names its callers as a lamp's kernel would.
+    pai_sim::units::open(&bus_root)?;
     // `--real-voice`: the real pai-voice on the Live route with the developer's Gemini key (real_voice.rs). Said
     // before anything starts when it cannot be; with no key, one line and the stand-in voice as always. The key
     // is read into its file here and dropped (zeroed) at once.
@@ -1292,9 +1296,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             thread::sleep(Duration::from_millis(40));
         }
     }));
-    // The parts' table (#11774): every part started from here on is written there with the lamp unit and user it stands
-    // for, so a `sim-paths` build of pai-bus names its callers as a lamp's kernel would.
-    pai_sim::units::open(&bus_root)?;
     // The real body, then the real door.
     let mut children: Vec<Child> = Vec::new();
     let d = |name: &str| dir.join(name).display().to_string();
