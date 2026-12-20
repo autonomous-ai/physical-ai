@@ -11990,7 +11990,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let nudge = || vec![Call::Say("Time for some water.".into())];
         // A trigger's nudge: held, never begun, and said so.
@@ -12169,7 +12168,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         IMPULSES.with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &waker).unwrap()));
         let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
@@ -12256,7 +12254,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         IMPULSES.with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &waker).unwrap()));
         pai_skills::gate::start(&bus);
