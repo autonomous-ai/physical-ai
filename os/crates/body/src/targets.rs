@@ -19,9 +19,12 @@ const BRIDGE: Writer = Writer::new("pai-bridge.service", "pai");
 /// pai-skills as it runs on a lamp: the one sender of a skill's look and
 /// mood it takes (`pai-skills` reads it to know whether it is named so).
 pub const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
+/// pai-attention as it runs on a lamp: the head's aim, from the focused face
+/// after each look (Brain v3: `body/gaze_command`'s one writer of the aim).
+pub const ATTENTION: Writer = Writer::new("pai-attention.service", "pai");
 /// The senders `body/gaze_command` is taken from (pai-skills tests its look
-/// against this very list).
-pub const GAZE: &[Writer] = &[Writer::new("pai-eyes.service", "pai"), SKILLS, BRIDGE];
+/// against this very list): the aim, a skill's look, and the bridge's.
+pub const GAZE: &[Writer] = &[ATTENTION, SKILLS, BRIDGE];
 const MOOD: &[Writer] = &[Writer::new("pai-voice.service", "root"), SKILLS, BRIDGE];
 
 /// The bus tolerates 50 ms of skew. Commands must still be within their
@@ -198,7 +201,7 @@ mod tests {
             assert_eq!(
                 writers,
                 &[
-                    Writer::new("pai-eyes.service", "pai"),
+                    Writer::new("pai-attention.service", "pai"),
                     Writer::new("pai-skills.service", "pai"),
                     Writer::new("pai-bridge.service", "pai"),
                 ]
@@ -237,7 +240,7 @@ mod tests {
     fn commands_need_the_right_unit_and_uid_even_with_a_plausible_source() {
         for (gaze_unit, mood_unit, uid) in [
             ("pai-voice.service", "pai-eyes.service", 0),
-            ("pai-eyes.service", "pai-voice.service", 1),
+            ("pai-attention.service", "pai-voice.service", 1),
             ("pai-other.service", "pai-other.service", 0),
         ] {
             let root = Scratch::new();
@@ -257,6 +260,32 @@ mod tests {
             assert_eq!(gaze.newest(), None);
             assert_eq!(mood.newest(), None);
             assert_eq!((gaze.input.refused(), mood.input.refused()), (1, 1));
+        }
+    }
+
+    /// The head's aim is pai-attention's (Brain v3): its sight is taken, and
+    /// the same from pai-eyes, whose own aim goes by its datagram until that
+    /// goes, is refused on the topic.
+    #[test]
+    fn the_aim_is_taken_from_attention_and_not_from_the_eyes() {
+        let sight = Seen {
+            face: Some(Sight {
+                x: 0.4,
+                y: -0.2,
+                size: 0.2,
+                turned: 0.0,
+            }),
+        };
+        for (unit, taken) in [("pai-attention.service", true), ("pai-eyes.service", false)] {
+            let root = Scratch::new();
+            let bus = Bus::new(&root.0).unwrap();
+            let mut gaze = fixture(&bus, Targets::gaze(&bus).unwrap(), unit, 0);
+            let mut attention = bus
+                .publisher_declared(Seen::TOPIC, &Seen::declaration(), "attention")
+                .unwrap();
+            attention.publish_json(1, &sight).unwrap();
+            assert_eq!(gaze.newest(), taken.then_some(sight), "{unit}");
+            assert_eq!(gaze.input.refused(), u64::from(!taken), "{unit}");
         }
     }
 
@@ -310,7 +339,12 @@ mod tests {
     fn latest_gaze_is_one_observation_and_null_is_a_real_release() {
         let root = Scratch::new();
         let bus = Bus::new(&root.0).unwrap();
-        let mut input = fixture(&bus, Targets::gaze(&bus).unwrap(), "pai-eyes.service", 0);
+        let mut input = fixture(
+            &bus,
+            Targets::gaze(&bus).unwrap(),
+            "pai-attention.service",
+            0,
+        );
         let mut eyes = bus
             .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")
             .unwrap();
@@ -356,7 +390,12 @@ mod tests {
     fn two_queued_samples_give_the_newer_one_with_the_deadline_already_passed() {
         let root = Scratch::new();
         let bus = Bus::new(&root.0).unwrap().clocks(|| 1000, || 0);
-        let mut input = fixture(&bus, Targets::gaze(&bus).unwrap(), "pai-eyes.service", 0);
+        let mut input = fixture(
+            &bus,
+            Targets::gaze(&bus).unwrap(),
+            "pai-attention.service",
+            0,
+        );
         let mut eyes = bus
             .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")
             .unwrap();
@@ -371,7 +410,12 @@ mod tests {
     fn one_step_reads_no_more_of_the_queue_than_its_share() {
         let root = Scratch::new();
         let bus = Bus::new(&root.0).unwrap().clocks(|| 1000, || 0);
-        let mut input = fixture(&bus, Targets::gaze(&bus).unwrap(), "pai-eyes.service", 0);
+        let mut input = fixture(
+            &bus,
+            Targets::gaze(&bus).unwrap(),
+            "pai-attention.service",
+            0,
+        );
         let mut eyes = bus
             .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")
             .unwrap();
@@ -432,7 +476,12 @@ mod tests {
     fn wrong_kind_or_missing_type_cannot_command_a_body() {
         let root = Scratch::new();
         let bus = Bus::new(&root.0).unwrap();
-        let mut gaze = fixture(&bus, Targets::gaze(&bus).unwrap(), "pai-eyes.service", 0);
+        let mut gaze = fixture(
+            &bus,
+            Targets::gaze(&bus).unwrap(),
+            "pai-attention.service",
+            0,
+        );
         let mut eyes = bus
             .publisher_declared(
                 Seen::TOPIC,

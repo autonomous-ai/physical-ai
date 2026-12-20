@@ -23,10 +23,10 @@ class Recording:
     def __init__(self):
         self.rows = [{"recording": {"format": 1, "boot": None, "recv_us": 0, "recv_unix_ms": 0}}]
 
-    def add(self, at_s, topic, payload, clock="pai-sim-scene", **extra):
+    def add(self, at_s, topic, payload, clock="pai-sim-scene", source=None, **extra):
         at = int(at_s * S)
         row = {"n": len(self.rows), "recv_us": at,
-               "header": {"topic": topic, "at_us": at, "clock": clock},
+               "header": {"topic": topic, "at_us": at, "clock": clock, **({"source": source} if source else {})},
                "payload_b64": base64.b64encode(json.dumps(payload).encode()).decode()}
         row.update(extra)
         self.rows.append(row)
@@ -94,6 +94,26 @@ def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", c
                                       "opening": go_open if choice_saw is None else choice_saw})
     r.add(402.6, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": True, "quiet": None})
     return r.outcome(404, "a9", "m1", took_ms=1000)
+
+
+def aimed_scene(aim_at="f1", every=True, far=False, eyes_too=False):
+    """A line scene with two faces in view, f1 the focus (speaking) and f2 the larger, and pai-attention's aim
+    after each look: at `aim_at`'s place, or none."""
+    r = line_scene()
+    f1 = {"id": "f1", "xmin": 0.6, "ymin": 0.3, "xmax": 0.8, "ymax": 0.42 if far else 0.5, "confidence": 0.9}
+    f2 = {"id": "f2", "xmin": 0.1, "ymin": 0.3, "xmax": 0.4, "ymax": 0.6, "confidence": 0.9}
+    r.add(0.6, "attention/focus", {"track": "f1", "why": "speaking", "since_us": int(0.6 * S),
+                                   "aim": {"x": 0.7, "y": 0.4}, "at_us": int(0.6 * S)}, source="attention")
+    sights = {"f1": {"x": 0.4, "y": -0.2 if not far else -0.28, "size": 0.12 if far else 0.2, "turned": 0.0},
+              "f2": {"x": -0.5, "y": -0.1, "size": 0.3, "turned": 0.0}, None: None}
+    for k in range(8):
+        t = 0.6 + k * 0.25
+        r.add(t, "humans/faces/tracked", {"faces": [f1, f2]}, source="eyes")
+        if every or k != 3:
+            r.add(t + 0.01, "body/gaze_command", {"face": sights[aim_at]}, source="attention")
+        if eyes_too:
+            r.add(t + 0.02, "body/gaze_command", {"face": sights["f2"]}, source="eyes")
+    return r
 
 
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
@@ -171,6 +191,18 @@ def main():
     r = line_scene()
     r.add(1.3, "world/state", {"people": []}, clock="9f0c-kernel-boot")
     expect("two clocks fail", r.run("line"), 1, "FAIL one-clock")
+
+    expect("aim: at the focused face after each look passes", aimed_scene().run("line"), 0, "PASS aims-the-focus")
+    expect("aim: at the larger face, not the focus, fails", aimed_scene(aim_at="f2").run("line"), 1,
+           "FAIL aims-the-focus")
+    expect("aim: none while the focus is near fails", aimed_scene(aim_at=None).run("line"), 1, "FAIL aims-the-focus")
+    expect("aim: none while the focus is across the room passes", aimed_scene(aim_at=None, far=True).run("line"), 0,
+           "PASS aims-the-focus")
+    expect("aim: a look with no aim fails", aimed_scene(every=False).run("line"), 1, "FAIL aim-each-look")
+    expect("aim: the eyes aiming too fails", aimed_scene(eyes_too=True).run("line"), 1, "FAIL one-aim-writer")
+    code, printed = line_scene().run("line")
+    ran = any(name in printed for name in ("one-aim-writer", "aim-each-look", "aims-the-focus"))
+    expect("aim: no near face, no aim check", (1 if ran else code, printed), 0)
 
     p = line_scene(text="Hey Lamp, are you standing?")
     p.add(0.4, "body/posture", {"stand": "standing", "share": 100})
