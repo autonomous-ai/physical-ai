@@ -43,6 +43,7 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
         run: |
           git diff --name-only "origin/$BASE...HEAD" > "$RUNNER_TEMP/changed.txt"
+          git diff -U0 "origin/$BASE...HEAD" > "$RUNNER_TEMP/change.diff"
           first=$(printf '%s\n' "$BODY" | tr -d '\r' | grep -m1 -v '^[[:space:]]*$' || true)
-          python3 -B os/tools/lanes/lanes.py --files "$RUNNER_TEMP/changed.txt" \
+          python3 -B os/tools/lanes/lanes.py --files "$RUNNER_TEMP/changed.txt" --diff "$RUNNER_TEMP/change.diff" \
             --first-line "$TITLE $first" | tee -a "$GITHUB_STEP_SUMMARY"
