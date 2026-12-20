@@ -62,8 +62,6 @@ pub const SLIDE_US: u64 = 1_000_000;
 pub const ANSWER_WAIT_US: u64 = 10_000_000;
 /// A reminder due this recently makes the lamp's next words a reminder.
 pub const DUE_US: u64 = 60_000_000;
-/// A hello this recently makes the lamp's next words a greeting.
-pub const HELLO_US: u64 = 10_000_000;
 /// A speech score this high in a fresh window is someone talking.
 pub const SPEECH_SCORE: f32 = 0.6;
 /// The voice says its state on each change and once a second
@@ -114,7 +112,6 @@ pub struct World {
     mute: Option<(u64, bool)>,
     tasks_running: u16,
     due_at: Option<u64>,
-    hello_at: Option<u64>,
     /// Brain v3's added parts of the moment ([`view`]).
     grown: view::Grown,
 }
@@ -280,8 +277,6 @@ impl World {
             && line.request.is_some()
         {
             SpokeKind::Answer
-        } else if line.by == LineBy::Lamp && self.within(self.hello_at, HELLO_US, at_us) {
-            SpokeKind::Greeting
         } else if line.request.is_none() && self.within(self.due_at, DUE_US, at_us) {
             SpokeKind::Reminder
         } else {
@@ -337,12 +332,6 @@ impl World {
         if due.pending > 0 {
             self.due_at = Some(at_us);
         }
-    }
-
-    /// The voice's hello on someone's arrival.
-    pub fn arrival(&mut self, at_us: u64) {
-        self.hello_at = Some(at_us);
-        self.grown.voice_arrival(at_us);
     }
 
     /// The ears' speech score in a fresh window: someone talking.
