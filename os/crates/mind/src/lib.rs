@@ -14,6 +14,7 @@ pub mod caller;
 pub mod clauses;
 pub mod http;
 pub mod model;
+pub mod moment;
 pub mod rules;
 
 use acts::Actors;
@@ -162,6 +163,10 @@ pub trait Senses: Send + Sync + 'static {
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
     fn recall(&self, words: &str) -> Vec<String>;
+    /// The impulses standing now (`skills/impulses` and `mood/impulses`, kept): none by default.
+    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
+        Vec::new()
+    }
 }
 
 /// Where decisions go: `mind/decision` on the bus, or a test's list.
@@ -177,6 +182,8 @@ pub struct Mind {
     actors: Arc<dyn Actors>,
     /// The newest line's turn: an older answer still running stops at its next piece.
     newest: AtomicU64,
+    /// The newest moment: an older one still running says nothing more.
+    moments: AtomicU64,
 }
 
 /// How the lamp is asked to speak. Short and plain: the voice says every word of it.
@@ -231,6 +238,7 @@ impl Mind {
             decisions,
             actors,
             newest: AtomicU64::new(0),
+            moments: AtomicU64::new(0),
         })
     }
 
