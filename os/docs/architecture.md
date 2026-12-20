@@ -227,7 +227,7 @@ The code has 64 folders under `crates/`. Besides these programs it holds librari
 2. **A direct call,** for "do this and tell me". A local socket under `/run/pai-*`, one per service: actions, memory, schedule, the body's gaze and mood, say, skills' and apps' manage helpers, setup's changes, and others. They are leaving for the bus's private services, one caller at a time (#10152): on 20 Dec the path guard (`tools/private-path-check`, `paths.tsv`) counts 22 product service sockets, and of the 49 private paths between programs 18 have moved and 31 are still to move. Ten stay by ruling: the root helpers' sockets and marks, memory's forget socket, the eyes' permit socket and the camera picture's file.
 3. **A small file,** for what must outlive a restart: settings, the goals file, the schedule, the face store. Each file has one owner.
 
-**On 20 Dec the message crate (`crates/msgs`) declares 152 distinct topic names (its `…TOPIC` constants).** The live picture, which topics had a publisher and readers at a moment on a lamp, is [Topics on the bus](#topics-on-the-bus).
+**On 20 Dec the message crate (`crates/msgs`) declares 160 distinct topic names (its `TOPIC` constants and its `TOPICS` lists).** The live picture, which topics had a publisher and readers at a moment on a lamp, is [Topics on the bus](#topics-on-the-bus).
 
 **Rule: a part never reaches into another part's process or files.** Raw sound and pictures move only on explicit paths (`mic2/audio`, pai-eyes' gated readers). Everything else another part sees is a summary. The full list of what leaves the lamp, and when, is in [core-loop.md, Communication](core-loop.md).
 
@@ -570,13 +570,13 @@ flowchart TB
     target --> WALK
     subgraph WALK["The voice's first walk"]
         direction LR
-        w0["The privacy slide,<br/>where the lamp has one"] --> w1["Where you sit"] --> w2["Who you are:<br/>the name, then the face"] --> w4["How you call me:<br/>Hey Lamp"] --> w3["Touch:<br/>pet my head"] --> w5["Giving way:<br/>tilt my head"] --> w6["Preferences:<br/>quiet hours, hellos"]
+        w0["The privacy slide,<br/>where the lamp has one"] --> w1["Where you sit"] --> w2["Who you are:<br/>the name, then the face"] --> w4["How you call me:<br/>Hey Lamp"] --> w3["Touch:<br/>pet my head"] --> w6["Preferences:<br/>quiet hours, hellos"]
     end
 ```
 
 - **pai-setup runs only while the marker is missing** (`/var/lib/pai-setup/done`): it raises the hotspot, serves the setup page, joins the home's Wi-Fi and writes the marker. After that its helpers make the changes: the app asks through pai-cloud for a new Wi-Fi network (wifi), the person's own keys (keys) and other changes (change); recover raises the hotspot again when the saved network is gone; and holding the reset button for 5 s takes the lamp back to setup and wipes the person's data (reset).
 - **The marker starts the lamp:** `pai-setup-done.path` starts `pai.target`, and each part waits for the marker.
-- **The voice's first walk** (the `onboarding` skill, [onboarding.md](onboarding.md)'s step table) leads with the privacy slide where the lamp has one, then where they sit, who they are, how to call the lamp, a touch on the head, giving way when the head is tilted, and their preferences (quiet hours, hellos). A lamp with no slide asks about room sounds instead.
+- **The voice's first walk** (the `onboarding` skill, [onboarding.md](onboarding.md)'s step table) leads with the privacy slide where the lamp has one, then where they sit, who they are, how to call the lamp, a touch on the head, and their preferences (quiet hours, hellos). A lamp with no slide asks about room sounds instead. Giving way (tilting the head) is parked out of the walk by the owner's call (#3702, `onboarding::giving_way::PARKED`).
 - **Face enrolment is required in setup** (the product owner's rule of 28 Nov, #8971): setup doesn't end without the person's face, and the lamp never asks "may I?". **The code on `main` doesn't enforce it yet:** the walk asks "May I remember your face, so I know you next time?" after the name, and the step can be skipped and is offered again later. The required-face walk (#9013) was closed unmerged, and `PAI_ONBOARDING_WALK_V2` is not set by any product unit. Meanwhile, while the lamp doesn't know who is there, it keeps nothing about a person in memory (`PAI_MEMORY_PERSONAL_NEEDS_FACE`).
 
 ## How a change reaches the lamps
@@ -584,7 +584,7 @@ flowchart TB
 ```mermaid
 flowchart LR
     PR["A builder's<br/>pull request"] --> R["A READ-OK at its head<br/>from someone not its author,<br/>and no HOLD"]
-    R --> T["Pipeline cuts a train;<br/>the train bot merges it<br/>whole onto main once green"]
+    R --> T["Pipeline cuts a train;<br/>the first builder merges it<br/>whole onto main once green"]
     T --> B["ARM64 build and tests,<br/>signed: build N,<br/>published by itself"]
     B --> GATE["Fifth's gate<br/>tests the newest build"]
     GATE --> PRO["The PM promotes<br/>within 15 min of Fifth's<br/>GATE PASS, 07:00 to 21:00"]
@@ -593,7 +593,7 @@ flowchart LR
 ```
 
 1. A builder's branch, then a PR with one `READ-OK <sha>` at its head from someone other than its author, on any team, and no `HOLD` ([joining.md](joining.md)). Reads run beside tests and never hold one up.
-2. Pipeline cuts trains from every team's PRs that are ready, and the first builder's train bot merges each train whole onto `main` once it is green.
+2. Pipeline cuts trains from every team's PRs that are ready, and the first builder merges each train whole onto `main` once it is green, with the train bot.
 3. Every merged build is built, tested, signed and published as an ARM64 release by itself.
 4. Fifth's gate tests the newest build against stable.
 5. The PM promotes within 15 minutes of Fifth's own GATE PASS line, 07:00–21:00. A changed updater needs two rounds: stable's updater taking the candidate, and the candidate's updater taking a later build.
@@ -628,7 +628,7 @@ sequenceDiagram
 
 - **A round** ([updates.md](updates.md)): lamp-update reads the stable feed every 15 minutes, or at once when the app asks (`update/check`). The feed is on the company's CDN, with GitHub's `lampos-stable` release as its fallback. lamp-update checks the manifest's key and Ed25519 signature, fetches only what changed, checks every file's SHA-256 and installs each part beside the old one. It switches at a quiet moment (45 s with nothing heard or said), watches each part for a minute, and puts the old build back by itself if a part isn't well. A switch moves each part's `current` link; it isn't an A/B partition.
 - **The updater's two rounds:** lamp-update switches itself only after the round's parts already run the new build, and the new updater then confirms itself with a dry round. lamp-update-back puts the old updater back if the new one fails first or 10 minutes pass. So a build that changes the updater is proven in two rounds: stable's updater taking the candidate, then the candidate's updater taking a later build. The gate runs both.
-- **Models are published as releases.** A model isn't built into a program. `deploy/product/models.json` names each model file's release URL, size and SHA-256 (the `models-YYYY-MM-DD` releases of this repository), a build's signed manifest lists them, and a round fetches what is missing, checks it and puts it beside its part. The name model, for example, is `name.onnx` from the `models-2026-12-01` release; on 20 Dec `models.json` lists 23 files.
+- **Models are published as releases.** A model isn't built into a program. `deploy/product/models.json` names each model file's release URL, size and SHA-256 (the `models-YYYY-MM-DD` releases of this repository), a build's signed manifest lists them, and a round fetches what is missing, checks it and puts it beside its part. The name model, for example, is `name.onnx` from the `models-2026-12-01` release; on 20 Dec `models.json` lists 22 models.
 
 ## Health, crash reports and the self-test
 
