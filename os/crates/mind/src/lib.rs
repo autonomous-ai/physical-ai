@@ -17,6 +17,7 @@ pub mod http;
 pub mod model;
 pub mod moment;
 pub mod rules;
+pub mod time;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
@@ -178,6 +179,11 @@ pub trait Senses: Send + Sync + 'static {
     fn brief(&self, _skill: &str) -> Option<String> {
         None
     }
+    /// The lamp's local time and date as the model is told it ([`time`]), read as it is asked:
+    /// none by default, or where it can't be read.
+    fn time(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Where decisions go: `mind/decision` on the bus, or a test's list.
@@ -208,8 +214,9 @@ Speak in one to three short sentences of plain spoken words: no lists, markup, e
 directions. If you do not know, say so briefly. Never make up a live figure such as a price, a \
 score or the weather. Use the moment below to answer about yourself and the room truthfully.";
 
-/// The system message for one line: the persona, the moment and what memory recalled.
-pub fn prompt(world: Option<&Value>, recalled: &[String]) -> String {
+/// The system message for one line: the persona, the moment, the lamp's local time and date, and
+/// what memory recalled.
+pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) -> String {
     let mut text = String::from(PERSONA);
     match world {
         Some(world) => {
@@ -229,6 +236,9 @@ pub fn prompt(world: Option<&Value>, recalled: &[String]) -> String {
             text.push_str(&json);
         }
         None => text.push_str("\n\nThe lamp's world view is not available now."),
+    }
+    if let Some(time) = time {
+        text.push_str(time);
     }
     if !recalled.is_empty() {
         text.push_str("\n\nWhat memory holds that may bear on this line, oldest first:");
@@ -357,14 +367,19 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let (world, recalled, offered) = tokio::join!(
+        let (world, time, recalled, offered) = tokio::join!(
             self.world(),
+            self.time(),
             self.recall(&line.line, &line.words),
             self.settings()
         );
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let settings = rules::settings(&offered);
-        let system = prompt(world.as_ref(), &recalled);
+        let reminders = settings
+            .iter()
+            .any(|setting| setting["name"] == "list_reminders");
+        let time = time.map(|time| crate::time::for_a_line(time, reminders));
+        let system = prompt(world.as_ref(), time.as_deref(), &recalled);
         let mut ask = Ask::line(&system, &line.words, acts::tools(&settings));
         // The first round may ask acts; the second only words what they came to.
         for round in 0..2 {
@@ -544,6 +559,14 @@ impl Mind {
     async fn world(&self) -> Option<Value> {
         let senses = self.senses.clone();
         tokio::task::spawn_blocking(move || senses.world())
+            .await
+            .ok()
+            .flatten()
+    }
+
+    async fn time(&self) -> Option<String> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.time())
             .await
             .ok()
             .flatten()
