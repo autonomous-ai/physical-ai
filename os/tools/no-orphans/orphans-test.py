@@ -219,5 +219,61 @@ class Pieces(unittest.TestCase):
         self.assertEqual(found["Y"], ("", "Y"))
 
 
+
+# The choice (#11808): a helper `Ear::new` reads its `topic` parameter, and
+# elsewhere in the crate `Client::new` calls a service by a constant. The
+# client's constant is no argument of Ear's `new`.
+POLICY = """
+const MOMENT_SERVICE: &str = "mind/moment";
+struct Ear { subscriber: Subscriber }
+impl Ear {
+    fn new(bus: &Bus, topic: &'static str, type_name: &str) -> io::Result<Self> {
+        Ok(Self { subscriber: bus.subscribe_typed(topic, NAME, type_name)? })
+    }
+}
+fn ears(bus: &Bus) {
+    let heard = Ear::new(bus, "policy/in", "t");
+}
+fn mind_client(bus: &Bus) -> io::Result<Client> {
+    Client::new(bus, MOMENT_SERVICE, MOMENT_TYPE, SOURCE)
+}
+"""
+MIND = """
+fn serve(bus: &Bus) {
+    let server = Server::bind(&bus, "mind/moment", "pai_msgs/MindMoment", "mind", WRITERS);
+    bus.publisher("policy/in", "mind");
+}
+"""
+
+
+class Callers(unittest.TestCase):
+    def test_a_client_by_a_constant_calls_its_service_and_is_no_helpers_argument(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            for crate, package, source in [("policy", "pai-policy", POLICY), ("mind", "pai-mind", MIND)]:
+                (root / "crates" / crate / "src").mkdir(parents=True)
+                (root / "crates" / crate / "Cargo.toml").write_text(f'[package]\nname = "{package}"\n')
+                (root / "crates" / crate / "src" / "main.rs").write_text(source)
+            (root / "deploy").mkdir()
+            (root / "deploy" / "package-binaries.json").write_text(
+                json.dumps({"core": ["pai-policy", "pai-mind"], "development": []}))
+            out = root / "out.json"
+            orphans.main(["--root", str(root), "--json", str(out), "--awaited", ""])
+            report = json.loads(out.read_text())
+            moment = report["names"]["mind/moment"]
+            self.assertEqual(set(moment.get("call", {})), {"pai-policy"})
+            self.assertNotIn("read", moment, "Client::new's name is no topic Ear reads")
+            self.assertEqual(set(report["names"]["policy/in"].get("read", {})), {"pai-policy"})
+            self.assertEqual(report["orphans"], [])
+
+    def test_a_call_is_told_by_the_type_it_goes_through(self):
+        text = "impl Ear {\n fn new(x: u8) {}\n}\nfn f() { Ear::new(1); Client::new(2); Self::new(3); new(4); }\n"
+        self.assertEqual(orphans.impl_type(text, text.index("fn new") + 5), "Ear")
+        self.assertIsNone(orphans.impl_type(text, text.index("fn f")))
+        self.assertEqual(orphans.qualifier(text, text.index("new(1)")), "Ear")
+        self.assertEqual(orphans.qualifier(text, text.index("new(2)")), "Client")
+        self.assertEqual(orphans.qualifier(text, text.index("new(3)")), "Self")
+        self.assertIsNone(orphans.qualifier(text, text.index("new(4)")))
+
 if __name__ == "__main__":
     unittest.main()

@@ -502,6 +502,27 @@ def loop_values(text: str, body_start: int, at: int, var: str, crate: str, ctx: 
     return None
 
 
+IMPL = re.compile(r"\bimpl\b\s*(?:<[^{]*?>)?\s*(?:[\w:<>, &']+\s+for\s+)?([A-Za-z_]\w*)(?:<[^{]*>)?[^{;]*\{")
+
+
+def impl_type(text: str, at: int) -> str | None:
+    """The type of the innermost `impl` block around `at` (`Ear` in
+    `impl Ear {` or `impl Trait for Ear {`), or None outside one."""
+    best = None
+    for m in IMPL.finditer(text, 0, at):
+        end = matching(text, m.end() - 1)
+        if end > at:
+            best = m.group(1)
+    return best
+
+
+def qualifier(text: str, at: int) -> str | None:
+    """The path a call at `at` is made through: `Ear` for `Ear::new(`,
+    `Client` for `service::Client::new(`; None for a plain or method call."""
+    m = re.search(r"([A-Za-z_]\w*)\s*(?:::<[^>]*>)?\s*::\s*$", text[max(0, at - 120):at])
+    return m.group(1) if m else None
+
+
 def param_values(text: str, at: int, var: str, crate: str, ctx: Context, file: str, depth: int):
     """The values a function's parameter `var` is given by its callers in the
     same crate, when every caller's argument resolves."""
@@ -529,8 +550,14 @@ def param_values(text: str, at: int, var: str, crate: str, ctx: Context, file: s
         return None
     index = params.index(var)
     method = bool(params) and params[0].lstrip("&").replace("mut ", "").strip() in ("self", "'_ self")
+    # An associated function is called through its type: `Ear::new(..)` is
+    # Ear's `new`, `Client::new(..)` is the bus's, not Ear's (#11808).
+    own = impl_type(text, at)
     out, seen = [], False
     for path, other, m in ctx.callers(crate, name):
+        through = qualifier(other, m.start()) if m.group(1) != "." else None
+        if through is not None and through != "Self" and through != own:
+            continue
         if True:
             args = top_level_args(other, m.end() - 1)
             if args is None:
