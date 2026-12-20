@@ -68,6 +68,31 @@ pub const SKILLS_UNIT: &str = "pai-skills.service";
 /// The developer kit's bridge (`deploy/product/pai-bridge.service`), run
 /// as `pai`.
 pub const KIT_UNIT: &str = "pai-bridge.service";
+/// pai-memory's unit, run as its own user, `pai-memory` (Brain v3: it
+/// recalls for the one known at the lamp when a person's line opens,
+/// `docs/memory.md` "Recall ahead of the turn").
+pub const MEMORY_UNIT: &str = "pai-memory.service";
+/// pai-memory's own user.
+pub const MEMORY_USER: &str = "pai-memory";
+
+/// The uids the parts that ask run as, each looked up once at start
+/// (`pai_ipc::caller::uid_named`): `pai`'s, and pai-memory's own. A user not
+/// found is `None`, and no part run as it is then an asker: fails closed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Uids {
+    pub pai: Option<u32>,
+    pub memory: Option<u32>,
+}
+
+impl Uids {
+    /// This host's, read now.
+    pub fn read() -> Self {
+        Self {
+            pai: caller::uid_named("pai"),
+            memory: caller::uid_named(MEMORY_USER),
+        }
+    }
+}
 /// The callers the bus's `eyes/who` takes a call from at all, as the
 /// kernel names each (#10152; `pai_bus::service`): the parts that ask
 /// anything here, and root by hand (`Writer::by_hand`). Anyone else's call
@@ -79,6 +104,7 @@ pub const ASKERS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new(CLOUD_UNIT, "pai"),
     pai_bus::Writer::new(SKILLS_UNIT, "pai"),
     pai_bus::Writer::new(KIT_UNIT, "pai"),
+    pai_bus::Writer::new(MEMORY_UNIT, MEMORY_USER),
     pai_bus::Writer::by_hand(),
 ];
 
@@ -110,22 +136,26 @@ pub enum Asker {
     Skills,
     /// [`KIT_UNIT`] as `pai`, while Connect SDK is on.
     Kit,
+    /// [`MEMORY_UNIT`] as [`MEMORY_USER`]: who is known at the lamp, and
+    /// nothing else.
+    Memory,
     /// Root in a login session: a person's own root shell.
     ByHand,
 }
 
-/// Which [`Asker`] the kernel named `caller` (`pai`: that user's uid,
-/// `None` when it is not known, which no part run as `pai` then is), if
+/// Which [`Asker`] the kernel named `caller` (`uids`: the users' uids,
+/// `None` when one is not known, which no part run as it then is), if
 /// any. `in_session`: its cgroup was read when it connected and is a login
 /// session's ([`in_login_session`]); without that evidence root is no
 /// asker. `kit_on` is read only for the bridge's unit as `pai`, and the
 /// bridge is no asker while it says no.
 pub fn asker_of(
     caller: Option<&Caller>,
-    pai: Option<u32>,
+    uids: Uids,
     in_session: bool,
     kit_on: impl FnOnce() -> bool,
 ) -> Option<Asker> {
+    let pai = uids.pai;
     if caller::is_unit_as(caller, Some(0), VOICE_UNIT) {
         Some(Asker::Voice)
     } else if caller::is_unit_as(caller, pai, CLOUD_UNIT) {
@@ -134,6 +164,8 @@ pub fn asker_of(
         Some(Asker::Skills)
     } else if caller::is_unit_as(caller, pai, KIT_UNIT) {
         kit_on().then_some(Asker::Kit)
+    } else if caller::is_unit_as(caller, uids.memory, MEMORY_UNIT) {
+        Some(Asker::Memory)
     } else {
         caller
             .filter(|caller| in_session && caller.uid == 0 && caller.unit.is_none())
@@ -150,7 +182,7 @@ pub use pai_ipc::caller::{in_login_session, login_session};
 /// on a product lamp, and root by hand any. Every request is named here, so
 /// a new one is nobody's until it is placed.
 pub fn may(asker: Asker, ask: &Ask) -> bool {
-    use Asker::{Cloud, Kit, Skills, Voice};
+    use Asker::{Cloud, Kit, Memory, Skills, Voice};
     let askers: &[Asker] = match ask {
         // The voice's remember_my_face; the kit's documented remember.
         Ask::Remember(_) | Ask::RememberOne { .. } => &[Voice, Kit],
@@ -170,8 +202,10 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         // Who is here: the voice's; the kit's who.
         Ask::Who => &[Voice, Kit],
         // The one known at the lamp (#10152): the voice's, in full; the
-        // skills', the name and id alone ([`known_in_full`]).
-        Ask::Known | Ask::KnownSubscribe | Ask::KnownWait(_) => &[Voice, Skills],
+        // skills' and pai-memory's, the name and id alone
+        // ([`known_in_full`]). pai-memory asks once a line, and never waits.
+        Ask::Known => &[Voice, Skills, Memory],
+        Ask::KnownSubscribe | Ask::KnownWait(_) => &[Voice, Skills],
         // A yes to being named, checked as a named text (from an older
         // sender) goes to the broker: the cloud's alone (#2562, #10152).
         Ask::TellableCheck(_) => &[Cloud],
@@ -188,9 +222,9 @@ pub fn takes(asker: Option<Asker>, ask: Option<&Ask>) -> bool {
 
 /// Whether `{"known":true}` from `asker` is answered in full (the face,
 /// the hold, the one held unsure and the v2 record with the name): the
-/// voice's and root's by hand. The skills are given the name, its id and
-/// its age alone ([`pai_msgs::known::KnownAnswer::for_skills`]), as they
-/// read the old known file.
+/// voice's and root's by hand. The skills and pai-memory are given the name,
+/// its id and its age alone ([`pai_msgs::known::KnownAnswer::for_skills`]),
+/// as the skills read the old known file.
 pub fn known_in_full(asker: Option<Asker>) -> bool {
     matches!(asker, Some(Asker::Voice | Asker::ByHand))
 }
@@ -320,6 +354,12 @@ mod tests {
     use crate::who::ask_of;
 
     const LAMPOS: u32 = 990;
+    const MEMORY: u32 = 991;
+    /// The users as a lamp has them.
+    const UIDS: Uids = Uids {
+        pai: Some(LAMPOS),
+        memory: Some(MEMORY),
+    };
 
     fn caller(uid: u32, unit: Option<&str>) -> Caller {
         Caller {
@@ -332,7 +372,7 @@ mod tests {
     /// Every legacy request on the wire, as its caller sends it, with the
     /// askers that may send it.
     fn requests() -> Vec<(&'static str, &'static [Asker])> {
-        use Asker::{Cloud, Kit, Skills, Voice};
+        use Asker::{Cloud, Kit, Memory, Skills, Voice};
         vec![
             (r#"{"remember":"Generated Person"}"#, &[Voice, Kit]),
             (
@@ -353,7 +393,7 @@ mod tests {
             (r#"{"list":true}"#, &[Voice, Kit]),
             (r#"{"list":true,"waiting":true}"#, &[Cloud]),
             (r#"{"who":true}"#, &[Voice, Kit]),
-            (r#"{"known":true}"#, &[Voice, Skills]),
+            (r#"{"known":true}"#, &[Voice, Skills, Memory]),
             (r#"{"known_subscribe":true}"#, &[Voice, Skills]),
             (r#"{"tellable_check":["p-be9688998f085098"]}"#, &[Cloud]),
         ]
@@ -367,6 +407,7 @@ mod tests {
             (Asker::Cloud, caller(LAMPOS, Some(CLOUD_UNIT)), false),
             (Asker::Skills, caller(LAMPOS, Some(SKILLS_UNIT)), false),
             (Asker::Kit, caller(LAMPOS, Some(KIT_UNIT)), false),
+            (Asker::Memory, caller(MEMORY, Some(MEMORY_UNIT)), false),
             (Asker::ByHand, caller(0, None), true),
         ]
     }
@@ -389,6 +430,9 @@ mod tests {
             Some(caller(0, Some(KIT_UNIT))),
             Some(caller(1000, Some(CLOUD_UNIT))),
             Some(caller(1000, Some(SKILLS_UNIT))),
+            // pai-memory as pai, or as root, is not pai-memory.
+            Some(caller(LAMPOS, Some(MEMORY_UNIT))),
+            Some(caller(0, Some(MEMORY_UNIT))),
         ]
     }
 
@@ -398,7 +442,7 @@ mod tests {
     fn the_asker_is_the_unit_as_its_user() {
         for (asker, named, in_session) in askers() {
             let read = std::cell::Cell::new(false);
-            let found = asker_of(Some(&named), Some(LAMPOS), in_session, || {
+            let found = asker_of(Some(&named), UIDS, in_session, || {
                 read.set(true);
                 true
             });
@@ -408,7 +452,7 @@ mod tests {
         for named in strangers() {
             for in_session in [false, true] {
                 assert_eq!(
-                    asker_of(named.as_ref(), Some(LAMPOS), in_session, || panic!(
+                    asker_of(named.as_ref(), UIDS, in_session, || panic!(
                         "the kit read for {named:?}"
                     )),
                     None,
@@ -418,29 +462,32 @@ mod tests {
         }
         // Root in no unit without a login session's evidence (its cgroup
         // unread, or a scope or slice that is none) is no asker: fails closed.
-        assert_eq!(
-            asker_of(Some(&caller(0, None)), Some(LAMPOS), false, || true),
-            None
-        );
+        assert_eq!(asker_of(Some(&caller(0, None)), UIDS, false, || true), None);
         // The bridge with Connect SDK off is no asker.
         assert_eq!(
-            asker_of(
-                Some(&caller(LAMPOS, Some(KIT_UNIT))),
-                Some(LAMPOS),
-                false,
-                || false
-            ),
+            asker_of(Some(&caller(LAMPOS, Some(KIT_UNIT))), UIDS, false, || false),
             None
         );
-        // No pai user known: no part run as pai is an asker.
+        // No pai user known: no part run as pai is an asker; no pai-memory
+        // user known: pai-memory is none either.
+        let none = Uids::default();
         for unit in [CLOUD_UNIT, SKILLS_UNIT, KIT_UNIT] {
             assert_eq!(
-                asker_of(Some(&caller(LAMPOS, Some(unit))), None, false, || true),
+                asker_of(Some(&caller(LAMPOS, Some(unit))), none, false, || true),
                 None
             );
         }
         assert_eq!(
-            asker_of(Some(&caller(0, Some(VOICE_UNIT))), None, false, || true),
+            asker_of(
+                Some(&caller(MEMORY, Some(MEMORY_UNIT))),
+                none,
+                false,
+                || true
+            ),
+            None
+        );
+        assert_eq!(
+            asker_of(Some(&caller(0, Some(VOICE_UNIT))), none, false, || true),
             Some(Asker::Voice)
         );
     }
@@ -511,7 +558,7 @@ mod tests {
             let ask = ask_of(line.as_bytes()).expect(line);
             for (asker, named, in_session) in askers() {
                 let taken = takes(
-                    asker_of(Some(&named), Some(LAMPOS), in_session, || true),
+                    asker_of(Some(&named), UIDS, in_session, || true),
                     Some(&ask),
                 );
                 let expected = asker == Asker::ByHand || allowed.contains(&asker);
@@ -520,25 +567,17 @@ mod tests {
             }
             // The bridge with Connect SDK off asks nothing.
             assert!(!takes(
-                asker_of(
-                    Some(&caller(LAMPOS, Some(KIT_UNIT))),
-                    Some(LAMPOS),
-                    false,
-                    || false
-                ),
+                asker_of(Some(&caller(LAMPOS, Some(KIT_UNIT))), UIDS, false, || false),
                 Some(&ask)
             ));
             // Root in no unit without a login session's evidence.
             assert!(!takes(
-                asker_of(Some(&caller(0, None)), Some(LAMPOS), false, || true),
+                asker_of(Some(&caller(0, None)), UIDS, false, || true),
                 Some(&ask)
             ));
             for named in strangers() {
                 assert!(
-                    !takes(
-                        asker_of(named.as_ref(), Some(LAMPOS), true, || true),
-                        Some(&ask)
-                    ),
+                    !takes(asker_of(named.as_ref(), UIDS, true, || true), Some(&ask)),
                     "{line} from {named:?}"
                 );
             }
