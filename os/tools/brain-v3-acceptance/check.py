@@ -353,19 +353,24 @@ def aims_the_focus(messages, report, speed=1.0):
     # An aim said and not recorded: the recorder's subscriber passes over a message read more than 50 ms after its
     # `expires_ms` (an aim's 250 ms is 25 ms of real time at ten times), so a recorder a moment behind loses aims that
     # pai-attention said. It numbers them (`seq`, under its `boot`): where the aims recorded either side of a look skip
-    # a number, an aim the recording doesn't hold was said between them, and the look isn't judged on it.
+    # a number, an aim the recording doesn't hold was said between them, and a look there isn't judged on it.
     def skipped(i):
         before, after = by_time[i - 1], by_time[i]
         return (before.boot == after.boot and isinstance(before.seq, int) and isinstance(after.seq, int)
                 and after.seq - before.seq - 1)
 
-    def unrecorded(look):
-        i = bisect.bisect_left(aim_times, look.at_us)
-        return 0 < i < len(by_time) and skipped(i) > 0
+    # Each number skipped excuses one look of its gap, the earliest first: one lost aim never covers a part that then
+    # stopped aiming.
     missing = sum(max(skipped(i), 0) for i in range(1, len(by_time)))
     late = [look for look in looks if look.at_us + within_us <= end and not aimed(look)]
-    unaimed = [look for look in late if not unrecorded(look)]
-    unknown = [look for look in late if unrecorded(look)]
+    unaimed, unknown, excused = [], [], {}
+    for look in late:
+        i = bisect.bisect_left(aim_times, look.at_us)
+        if 0 < i < len(by_time) and excused.get(i, 0) < max(skipped(i), 0):
+            excused[i] = excused.get(i, 0) + 1
+            unknown.append(look)
+        else:
+            unaimed.append(look)
     bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
                                              if speed != 1 else "")
     lost = f"; {missing} aims said aren't in the recording" if missing else ""
