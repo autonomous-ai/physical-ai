@@ -1472,6 +1472,16 @@ impl Tasks {
         )
     }
 
+    /// [`Tasks::new`] with the bus's calls given, for a test whose
+    /// stand-in pai-tasks is named in the kernel's place.
+    #[cfg(test)]
+    fn with_calls(calls: pai_bus::service::Calls, socket: PathBuf) -> Self {
+        Self {
+            bus: Some(calls),
+            socket,
+        }
+    }
+
     /// pai-tasks' answer: on the bus first, else at the socket
     /// ([`said_default`]); `None` when neither answers, or for a refusal.
     pub fn said(&self) -> Option<Said> {
