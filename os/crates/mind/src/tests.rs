@@ -1559,6 +1559,54 @@ async fn the_decision_is_said_before_the_first_words() {
     assert_eq!(kept.all()[0], heard.decision);
 }
 
+/// A slow answer says where its time went: each ask of the model is kept with when it was asked
+/// and when it came back, and the line's journal line tells them.
+#[tokio::test]
+async fn each_ask_of_the_model_is_timed_for_the_journal() {
+    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Sure. "])
+                .every(Duration::from_millis(150))
+                .calling("run_skill", json!({"skill": "dance"})),
+            Turn::says(&["Done."]).every(Duration::from_millis(300)),
+        ],
+        stage,
+    );
+    let (out, mut rx) = mpsc::channel(16);
+    let mut answer = Answer {
+        out,
+        said: false,
+        acts: Vec::new(),
+        spaced: true,
+        after_acts: false,
+        id: "d-1".into(),
+        cause_id: "l-41".into(),
+        told_acts: None,
+        first: None,
+        rounds: Vec::new(),
+        started: std::time::Instant::now(),
+    };
+    let ended = mind
+        .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
+        .await;
+    assert_eq!(ended, ended::WHOLE);
+    assert_eq!(rx.try_recv().unwrap(), "Sure. ");
+    let [(first, words), (second, worded)] = answer.rounds[..] else {
+        panic!("{:?}", answer.rounds);
+    };
+    let (words, worded) = (words.unwrap(), worded.unwrap());
+    assert!(answer.first.unwrap() >= words);
+    assert!(words - first >= Duration::from_millis(150));
+    assert!(second >= words && worded - second >= Duration::from_millis(300));
+    let ms = Duration::from_millis;
+    assert_eq!(
+        told_rounds(&[(ms(40), Some(ms(1_000))), (ms(1_010), None)]),
+        "; model 1: asked at 40 ms, came at 1000 ms; model 2: asked at 1010 ms, nothing came"
+    );
+    assert_eq!(told_rounds(&[]), "");
+}
+
 /// An act with nothing said is a whole answer on the chat door, with no words: not a 502 the
 /// voice would say its failure line for.
 #[tokio::test]

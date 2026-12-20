@@ -276,6 +276,7 @@ impl Mind {
             cause_id: line.line.clone(),
             told_acts: None,
             first: None,
+            rounds: Vec::new(),
             started: asked,
         };
         let ended = if line.words.trim().is_empty() {
@@ -285,14 +286,15 @@ impl Mind {
         };
         // Timing and how it ended, for the journal: never the words.
         eprintln!(
-            "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts",
+            "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}",
             line.line,
             answer.first.map_or("none".to_owned(), |first| format!(
                 "{} ms",
                 first.as_millis()
             )),
             asked.elapsed().as_millis(),
-            answer.acts.len()
+            answer.acts.len(),
+            told_rounds(&answer.rounds)
         );
         let quiet = match ended {
             _ if answer.said => None,
@@ -377,9 +379,16 @@ impl Mind {
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
         let mut pieces = self.model.ask(ask);
+        answer.rounds.push((answer.asked_at(), None));
         let mut calls = Vec::new();
         loop {
             let piece = pieces.recv().await;
+            let now = answer.asked_at();
+            if let Some((_, came @ None)) = answer.rounds.last_mut()
+                && matches!(piece, Some(Piece::Text(_) | Piece::Calls(_)))
+            {
+                *came = Some(now);
+            }
             if self.newest.load(Ordering::SeqCst) != turn {
                 return Err(quiet::SUPERSEDED);
             }
@@ -544,9 +553,32 @@ struct Answer {
     cause_id: String,
     /// How many acts the decision held when it was said at the first words.
     told_acts: Option<usize>,
+    /// Each ask of the model, how long after the line came: when it was asked, and when its
+    /// first words or its acts came back.
+    rounds: Vec<(Duration, Option<Duration>)>,
     /// How long after the line came its first words went.
     first: Option<std::time::Duration>,
     started: std::time::Instant,
+}
+
+/// Each ask of the model for the journal, so a slow answer says where its time went: before the
+/// first ask (the world, memory and the settings read), in the model, or in the acts between two
+/// asks. Times only, from when the line came.
+fn told_rounds(rounds: &[(Duration, Option<Duration>)]) -> String {
+    rounds
+        .iter()
+        .enumerate()
+        .map(|(at, (asked, came))| {
+            let came = came.map_or("nothing came".to_owned(), |came| {
+                format!("came at {} ms", came.as_millis())
+            });
+            format!(
+                "; model {}: asked at {} ms, {came}",
+                at + 1,
+                asked.as_millis()
+            )
+        })
+        .collect()
 }
 
 impl Answer {

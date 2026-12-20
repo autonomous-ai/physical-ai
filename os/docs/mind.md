@@ -130,7 +130,10 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | The model connection | read to its end after `[DONE]` (at most 2 s) so it is kept; opened again ahead of a line when the world view's `open` turns to `arrived`, `to_me` or `paused` after 20 s idle |
 | A request on the chat door | whole within 5 s, head at most 16 KiB, body at most 256 KiB |
 
-Each line's journal line says how it ended, when its first words went and when it ended, in ms.
+Each line's journal line says how it ended, when its first words went and when it ended, in ms. It
+then gives each ask of the model: when it was asked, and when its first words or its acts came back, all
+counted from when the line came. So a slow answer says whether the time went before the first ask, in the
+model, or in the acts between two asks.
 
 ## The model
 
