@@ -695,9 +695,10 @@ fn on_a_scene_clock_the_impulse_and_its_outcome_are_the_scenes_and_the_ask_the_h
         )
         .unwrap();
     assert_eq!(answer["accepted"], true, "{answer}");
-    // Every outcome the run gives, until a quiet second: the impulse's own
-    // and each act's (`say.reminders`, `move.reminders`, from the shared
-    // teller when the run ends), all on the scene's clock and boot.
+    // Every outcome the run gives, until a quiet second, on the scene's
+    // clock and boot. A run `skills/run` let through is told once, by the
+    // impulse side (#11926); the shared teller's own start on the scene's
+    // clock is tested in `pai-ipc` (`tests/robot_outcome_clock.rs`).
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut told = Vec::new();
     while let Some(message) = outcomes.recv(Duration::from_secs(1)).unwrap() {
@@ -711,11 +712,6 @@ fn on_a_scene_clock_the_impulse_and_its_outcome_are_the_scenes_and_the_ask_the_h
         told.iter()
             .any(|(_, outcome)| outcome["ask"] == "choice-s-1"),
         "no outcome for the ask: {told:?}"
-    );
-    assert!(
-        told.iter()
-            .any(|(_, outcome)| outcome["what"] == "say.reminders"),
-        "no outcome for the run's saying: {told:?}"
     );
     let host_now = pai_bus::monotonic_us();
     for (header, outcome) in &told {

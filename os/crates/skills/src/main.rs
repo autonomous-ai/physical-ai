@@ -12398,7 +12398,8 @@ mod tests {
             }),
             proposals: None,
         };
-        IMPULSES.with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &waker).unwrap()));
+        IMPULSES
+            .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
         let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
@@ -12485,7 +12486,8 @@ mod tests {
             }),
             proposals: None,
         };
-        IMPULSES.with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &waker).unwrap()));
+        IMPULSES
+            .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
         pai_skills::gate::start(&bus);
         let mut hold = bus
             .publisher_declared(
@@ -12551,7 +12553,7 @@ mod tests {
         let (_woken, waker) = wake_pipe().unwrap();
         let bus = Bus::new(dir.path().join("bus")).unwrap();
         IMPULSES.with(|slot| {
-            let mut side = ImpulseSide::open(&bus, &Arc::new(waker)).unwrap();
+            let mut side = ImpulseSide::open(&bus, &bus, &Arc::new(waker)).unwrap();
             side.running.insert(
                 "small-wave".to_owned(),
                 Asked {
