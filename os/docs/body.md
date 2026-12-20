@@ -4703,6 +4703,8 @@ away. Skills may ask up to `skill`. Mind may ask up to `conversation`, or
 `person` with a cause. A stronger claim wins and a tie leaves the holder in
 place. Expiry drops a waiting move or eases a playing one out. Hand, pause,
 reach and anti-tip checks still apply.
+A move received while waiting for a hand to set the pose or paused for
+unplugging ends as `dropped` and frees its result slot.
 
 An accepted reply means queued. A worker handles calls and publishes
 `pai_msgs/RobotOutcome` on `robot/outcome`. Up to eight accepted asks have
