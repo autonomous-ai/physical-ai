@@ -1,4 +1,5 @@
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { resolve, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -29,6 +30,16 @@ export default defineConfig({
       handler(_, bundle) {
         const index = bundle['index.html'];
         if (index?.type !== 'asset' || typeof index.source !== 'string') return;
+        // Identify exactly which environment sources this viewer compiled. An edited
+        // folder must never pass a render check against yesterday's lazy chunk.
+        const sources: Record<string, string> = {};
+        for (const id of this.getModuleIds()) {
+          const path = relative(resolve('../../../environments'), id).replaceAll('\\', '/');
+          if (/^[a-z0-9-]+\/room\/[^/]+\.ts$/.test(path)) {
+            sources[path] = createHash('sha256').update(readFileSync(id, 'utf8').replaceAll('\r\n', '\n')).digest('hex');
+          }
+        }
+        this.emitFile({ type: 'asset', fileName: 'room-sources.json', source: JSON.stringify(sources) });
         const hash = createHash('sha256');
         for (const name of Object.keys(bundle).sort()) {
           const file = bundle[name];

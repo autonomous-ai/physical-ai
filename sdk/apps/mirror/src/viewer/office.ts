@@ -456,6 +456,29 @@ export class Office implements StageView {
       prepare(room, n => { if (current()) update(n); })
         .then(module => current() && module ? module.build({ scene: this.scene, renderer: this.renderer, camera: this.pickCamera, loader: this.loader, hdr: this.hdr, quality: this.level }) : undefined)
         .then(async build => {
+          // The lamp and guests can draw even when the room itself is empty.
+          // Count only a room mesh rendered by the main camera in a check.
+          if (current() && new URLSearchParams(location.search).has('checkRoom')) {
+            if (!build?.root?.isObject3D || typeof build.dispose !== 'function') {
+              throw new Error('build(ctx) must return a Three.js root and dispose()');
+            }
+            const currentCamera = this.pickCamera;
+            build.root.traverse(object => {
+              if (!(object instanceof T.Mesh)) return;
+              const after = object.onAfterRender;
+              object.onAfterRender = function (...args) {
+                after.apply(this, args);
+                if (args[2] === currentCamera && args[4].opacity > 0 && args[3].attributes.position?.count) {
+                  if (canvas.dataset.drawn !== id) canvas.dataset.drawn = id;
+                }
+              };
+            });
+            const tick = build.update;
+            if (tick) build.update = function (time, dt) {
+              try { tick.call(this, time, dt); }
+              catch (error) { console.error('Room update failed', error); throw error; }
+            };
+          }
           if (!build) return;
           if (current()) update(80);
           const env = build.environment && !this.software
