@@ -254,10 +254,10 @@ def test_robot_filter_and_unsupported_simulator(tmp_path, monkeypatch, capsys):
         room.mkdir()
         (room / "environment.json").write_text(json.dumps(
             dict(name=name, title=name, teaser="Try", robot=robot, scored_by=rule)))
-    assert cli.main(["env", "ls", "--robot", "lamp"]) == 0
+    assert cli.main(["env", "ls", "--kind", "lamp"]) == 0
     output = capsys.readouterr().out
     assert "lamp" in output and "race" not in output
-    assert cli.main(["env", "ls", "--robot", "unitree-go2w", "--json"]) == 0
+    assert cli.main(["env", "ls", "--kind", "unitree-go2w", "--json"]) == 0
     row, = json.loads(capsys.readouterr().out)
     assert row["robot"] == "unitree-go2w" and row["scored_by"] == "time"
     assert cli.main(["env", "open", "race", "--no-open"]) != 0
