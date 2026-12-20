@@ -50,7 +50,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   lời); câu bị cắt thì không; câu không nói gì và không làm gì nhận 502.
 - **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Bản này
   trả lời một lần, khi câu trả lời xong, kèm các mệnh đề của nó.
-- **`mind/moment`** (công khai, `pai-policy.service` với user `pai`): `{impulses, opening,
+- **`mind/moment`** (công khai, `pai-choice.service` với user `pai`): `{impulses, opening,
   deadline_ms}` trả về `{taken, said}`. Xem "Khoảnh khắc".
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
   `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
@@ -73,17 +73,21 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 
 ## Khoảnh khắc
 
-Bộ chọn (`pai-policy`) cho các xung động có lời đi qua ở một khoảng trống và hỏi `mind/moment`. Bộ
+Bộ chọn (`pai-choice`) cho các xung động có lời đi qua ở một khoảng trống và hỏi `mind/moment`. Bộ
 óc nhận những cái được hỏi thuộc loại `moment` hoặc `own` của nó (lời chào, câu của nó khi muốn có
 bạn), diễn đạt chúng trong một lần gọi mô hình (không công cụ; mô hình được dặn không bao giờ đọc
 to các con số trong dữ kiện), và nói mệnh đề đầu qua `voice/say`. Nó trả lời `{taken, said: true}`
-ngay khi giọng nói đã nhận những lời đó, trong `deadline_ms` trừ 150 ms, rồi nói phần còn lại khi
-đã viết xong. Mỗi lần một khoảnh khắc: khoảnh khắc mới hơn, hoặc câu của người, dừng phần còn lại.
+ngay khi giọng nói đã nhận những lời đó, rồi nói phần còn lại khi đã viết xong. **Hạn là của bộ
+chọn:** `deadline_ms` tính từ dấu thời gian bus đóng lên yêu cầu khi bộ chọn gửi đi, không phải từ
+lúc bộ óc đọc nó, nên một khoảnh khắc được đọc hay bắt đầu muộn không bao giờ có nhiều thời gian hơn
+bộ chọn đã cho. Lời đầu phải sẵn trong hạn đó trừ 150 ms, và giọng nói nhận chúng trong hạn đó. Mỗi lần một khoảnh khắc: khoảnh khắc mới hơn, hoặc câu của người, dừng phần còn lại.
 
 Nó không bao giờ nhận xung động **owed**: lời của lời nhắc ở lại với kỹ năng của nó và không bao
 giờ đi trên bus, nên bộ chọn cho kỹ năng tự nói. **Quá hạn thì không nói gì**: yêu cầu gửi giọng
-nói mang hạn của chính bộ chọn, nên giọng nói không bao giờ bắt đầu lời được nhờ quá muộn, và lời
-giọng nói nhận sau hạn của bộ óc thì bị dừng (`cancel`). Đèn không bao giờ chào hai lần.
+nói hết hạn cùng hạn của bộ chọn, nên giọng nói không bao giờ bắt đầu lời được nhờ quá muộn. Bộ chọn
+chỉ cho kỹ năng tự nói khi có câu trả lời này, không bao giờ theo đồng hồ riêng của nó, nên lời giọng
+nói nhận trong hạn được tính là đã nhận, còn lời nhận sau hạn thì bị dừng (`cancel`). Đèn không bao
+giờ chào hai lần.
 
 ## Luật của nó
 
@@ -118,7 +122,7 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 | Mỗi mảnh sau | tối đa 10 s |
 | Bên hành động trả lời một yêu cầu | tối đa 1,5 s |
 | Một claim | giữ 10 s |
-| Lời đầu của khoảnh khắc được giọng nói nhận | trong `deadline_ms` trừ 150 ms (bộ chọn gửi 2.000 ms) |
+| Lời đầu của khoảnh khắc | sẵn trong `deadline_ms` trừ 150 ms và được giọng nói nhận trong `deadline_ms`, cả hai tính từ dấu thời gian của yêu cầu trên bus (bộ chọn gửi 2.000 ms, trừ thời gian yêu cầu đã chờ trong hàng của nó) |
 | Lời của khoảnh khắc bắt đầu | trong 3 s (`start_before_us`), giọng nói giữ tối đa 10 s |
 | Kết nối mô hình | đọc đến hết sau `[DONE]` (tối đa 2 s) để được giữ lại; mở lại trước một câu khi `open` của góc nhìn thế giới chuyển sang `arrived`, `to_me` hoặc `paused` sau 20 s nhàn rỗi |
 | Một yêu cầu ở cửa chat | trọn vẹn trong 5 s, phần đầu tối đa 16 KiB, thân tối đa 256 KiB |

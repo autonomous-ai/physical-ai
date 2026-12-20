@@ -2161,17 +2161,10 @@ greeting and counted once, not twice; and that the voice's own greeting
 begins its turn within those 5 s (it holds the hello up to 2 s for the
 decision, then begins).
 
-## Brain v3: the choice (`choice`, always on)
+## Brain v3: the choice
 
-What the lamp would start by itself is raised as an impulse (`skills/impulses` from pai-skills, `mood/impulses` from pai-mood), and one function, `choice::decide`, says go, wait or dropped on `policy/decisions` (today's `pai_msgs/Decision` with `about: "impulse"`, the contract's fields added: `impulse`, `verdict`, `why`, `to`, `opening`, `deadline_ms`, `skill`). It runs on its own thread in this process from its start, with no flag, and only listens while nothing is raised (`docs/brain-v3.md`, piece 5).
-
-- **The rule.** The hello (`moment`) goes when someone has arrived or is settled, waits through talk and pauses, and is dropped when they leave, and once an hour to each person. The lamp's own idea (`own`) goes only to someone settled. Something owed to a person (`owed`, a due reminder) goes at any quiet, never over someone talking to the lamp, and over others' talk only after 120 s.
-- **Holds hold their own scope.** `gate/hold` and `world/state.hold[]` hold by scope (`own`: the lamp's own and the hello; `speak`: what needs words; `move`, `light`: what needs none), and the voice's mute and the slide hold speaking. The gate starts shut: nothing of the lamp's own goes before `gate/senses` and `gate/hold` are heard. The people's kept rules (`memory/rules`, as `rules.rs` reads them) hold the hello and the lamp's own. **What a person asked for passes every hold** (the voice keeps its own mute for a reminder, as it always has).
-- **Where a go goes.** With words, to the mind (`mind/moment`, every words impulse at one opening in one call, the hello first, a 2 s deadline the mind may not begin after); without, to its skill (`skills/run`, private, one at a time, each ask with its id, its cause and today's `Claim` at priority `skill`). With the mind not there (a failed call, or no answer by the deadline), the go goes to the skill: a reminder to its own run, the hello to Welcome back's own hello; the mind is then skipped for 30 s. A fallback tells no second `go`: the skill's ask names the impulse as its cause.
-- **Said once.** An owed impulse is ended only by words said (`robot/outcome` from the voice or a skill's `say`, matched by its cause, or by a `mind/decision` on that moment, or the kept `world/state.self.last`), whenever they come. A nod never ends it. A cut or refusal puts it back to wait for the next opening.
-- **The voice is a reminder's one speaker.** With the product's `PAI_SCHEDULE_SPEAK=skill`, the voice holds each due reminder for its skill's ask; the choice's go makes Reminders' own run (its look, `say = { from = "schedule" }`), which the voice says on its own reminder path and tells Schedule of. Not asked within 10 s, the voice says it itself, and the impulse ends as Schedule moves on. Never two speakers.
-
-Tests: `cargo test -p pai-policy --lib choice` (the rule, each fallback, the gate, holds, the kept rules, the hello's hour), `--test it choice::` (scenes in `tests/fixtures/choice` on a fresh bus).
+The choice is its own program now, `pai-choice` ([choice.md](choice.md)),
+split out of `pai-policy` on 20 Dec 2026, unchanged.
 
 ## Not shown
 
