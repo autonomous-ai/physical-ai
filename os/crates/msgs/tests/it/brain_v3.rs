@@ -1119,3 +1119,114 @@ fn a_tasks_act_names_its_target_and_its_answer() {
         assert!(bad.check().is_err(), "{bad:?}");
     }
 }
+
+/// Contract 0.5: a renewal names the ask it renews, with an id of its own.
+#[test]
+fn a_renewal_names_the_ask_it_renews() {
+    let renewal: BodyMoveRequest = contract(
+        json!({"id": "move-2", "cause": "line-4", "claim": claim(), "renews": "move-1",
+               "move": "nod"}),
+        &["id", "claim", "move"],
+    );
+    assert_eq!(renewal.check(), Ok(()));
+    assert!(
+        BodyMoveRequest {
+            renews: Some("move-2".into()),
+            ..renewal.clone()
+        }
+        .check()
+        .is_err(),
+        "a renewal's id is fresh"
+    );
+    assert!(
+        BodyMoveRequest {
+            renews: Some("not an id".into()),
+            ..renewal
+        }
+        .check()
+        .is_err()
+    );
+    let run: SkillsRunRequest = contract(
+        json!({"id": "run-2", "claim": claim(), "renews": "run-1", "skill": "hello"}),
+        &["id", "claim", "skill"],
+    );
+    assert_eq!(run.check(), Ok(()));
+    // A first ask says nothing of renewing.
+    let first: SkillsRunRequest =
+        serde_json::from_value(json!({"id": "run-1", "claim": claim(), "skill": "hello"})).unwrap();
+    assert_eq!(first.renews, None);
+    assert!(!serde_json::to_string(&first).unwrap().contains("renews"));
+}
+
+/// Contract 0.5: what a person is doing travels on `world/doing`, kept for
+/// the mind alone and never off the lamp.
+#[test]
+fn what_a_person_is_doing_is_kept_for_the_mind_on_the_lamp_only() {
+    let read: WorldDoing = contract(
+        json!({"track": "f1", "kind": "on_a_call", "sure": 0.75, "since_s": 40}),
+        &["track", "kind", "sure", "since_s"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    assert!(
+        WorldDoing {
+            sure: 1.5,
+            ..read.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(STAYS_ON_THE_LAMP.contains(&WorldDoing::TOPIC));
+    let declaration = WorldDoing::declaration();
+    assert_eq!(
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
+        (Kind::Latest, None, Some(15_000))
+    );
+    declared("world/doing", declaration);
+    // Off the lamp it is never listed or forwarded; the world view holds none.
+    let view: WorldView = serde_json::from_value(view()).unwrap();
+    assert!(!serde_json::to_string(&view).unwrap().contains("on_a_call"));
+}
+
+/// Contract 0.5: memory says whether it holds a recall for the open line,
+/// with no words and no person's id, as `pai-memory` declares it.
+#[test]
+fn memory_ahead_says_where_the_recall_is_without_words() {
+    let ready: MemoryAhead = contract(
+        json!({"line": "line-4", "known": true, "state": "ready", "entries": 3,
+               "took_ms": 120, "at_us": 9}),
+        &["known", "state", "entries", "at_us"],
+    );
+    assert_eq!(ready.check(), Ok(()));
+    let idle: MemoryAhead = serde_json::from_value(json!({"line": null, "known": false,
+        "state": "none", "entries": 0, "took_ms": null, "at_us": 9}))
+    .unwrap();
+    assert_eq!(idle.check(), Ok(()));
+    for bad in [
+        MemoryAhead {
+            took_ms: None,
+            ..ready.clone()
+        },
+        MemoryAhead {
+            line: None,
+            state: AheadState::Recalling,
+            ..ready.clone()
+        },
+        MemoryAhead {
+            state: AheadState::None,
+            ..ready.clone()
+        },
+        MemoryAhead { at_us: 0, ..ready },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    assert_eq!(
+        MemoryAhead::declaration(),
+        Declaration::new("pai_msgs/MemoryAhead", 1, Kind::Latest)
+            .every(std::time::Duration::from_secs(1))
+    );
+    declared("memory/ahead", MemoryAhead::declaration());
+}
