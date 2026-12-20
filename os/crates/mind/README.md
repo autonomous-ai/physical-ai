@@ -41,7 +41,7 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 |---|---|---|---|
 | `move` (`nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down`) | `body/move` | `pai-body` | `body` · `move` · the move |
 | `run_skill` (a name; arguments numbers, yes or no and short names only) | `skills/run` | `pai-skills` | `skills` · `run` · the skill |
-| each setting `pai-actions` offers now (`--actions-tools`, its `tools.json`: volume, light, timers) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
+| each setting in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
 | `remember` (the person's words) | `memory/remember` | `pai-memory` | not listed: words, and memory is no actor |
 
 The contract's new asks (`body/move`, `skills/run`) carry `{id, cause, claim}`: the act's id
@@ -62,7 +62,7 @@ line fails at once, saying so.
 
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--actions-tools FILE]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
 
 `pai-mind.service` here is its unit. It stays beside the crate, not in `deploy/product`, until the
 mind joins the product build. `pai-sim run DIR` starts it when the binary is beside pai-sim, with
