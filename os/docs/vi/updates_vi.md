@@ -174,11 +174,13 @@ cũ với unit này không khởi động (có `--recogniser` mà không có
 `--who-socket`), còn giọng nói cũ đọc `eyes/who` như đường dẫn của một
 socket, không tới được mắt và không biết ai: vì thế cần bản dựng đã nâng lên
 trước. Các unit của lamp-4ace, bản ghi của nguyên mẫu tháng Mười (đèn đó chạy
-unit của sản phẩm từ kênh cập nhật, PM c7879222928), đổi theo trong cùng thay
-đổi: `pai-eyes.service` bỏ `--who-socket`, `pai-skills.service` bỏ
+unit của sản phẩm từ kênh cập nhật, PM #11258 c7879222928), đổi theo trong
+cùng thay đổi: `pai-eyes.service` bỏ `--who-socket` và ghi rằng mắt được ghim
+(19/10) sẽ không khởi động như vậy, `pai-skills.service` bỏ
 `PAI_EYES_WHO_SOCKET` cùng chú thích của nó (pai-skills không đọc biến này),
 và dòng của giọng nói thành `eyes/who` (khi không đặt, giọng nói không có
-mắt). Không còn unit nào nêu `/run/pai-eyes/who.sock`, và dòng của nó trong
+mắt); `stable_writes.rs` nhận các thay đổi này là các mục `EDITED` cho mắt và
+skills, cùng mã băm ghim của unit giọng nói. Không còn unit nào nêu `/run/pai-eyes/who.sock`, và dòng của nó trong
 `paths.tsv` là `moved`.
 
 `pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt

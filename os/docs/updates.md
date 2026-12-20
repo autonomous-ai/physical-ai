@@ -116,10 +116,12 @@ pin). An older pai-eyes on that unit would not start, and an older voice
 would read `eyes/who` as a socket's path, reach no eyes and know nobody:
 hence the promoted build first. lamp-4ace's units, the October
 prototype's record (that lamp runs the product's units from the feed, the
-PM's c7879222928), follow in the same change: its `pai-eyes.service` drops
-`--who-socket`, its `pai-skills.service` drops `PAI_EYES_WHO_SOCKET` and
-its comment (pai-skills reads none), and its voice's line becomes
-`eyes/who` (unset, the voice would have no eyes). No unit names
+PM's #11258 c7879222928), follow in the same change: its `pai-eyes.service`
+drops `--who-socket` and says its pinned eyes (19 Oct) would not start so,
+its `pai-skills.service` drops `PAI_EYES_WHO_SOCKET` and its comment
+(pai-skills reads none), and its voice's line becomes `eyes/who` (unset,
+the voice would have no eyes); `stable_writes.rs` takes these as `EDITED`
+pieces for the eyes and skills and the voice's digest pin. No unit names
 `/run/pai-eyes/who.sock` now, and its row in `paths.tsv` is `moved`.
 
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`

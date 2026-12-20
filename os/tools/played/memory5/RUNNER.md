@@ -13,7 +13,7 @@ Written 25 Nov 2026 for the first builder's 17:59 ruling on #8567. The runner an
 
 A line's WAV file is `<first 16 hex of SHA-256(text)>.wav`, with `text` exactly as in `lines.tsv`. Every line uses one voice (ElevenLabs Sarah, `olivia`). Never fall back to macOS `say`: a missing WAV stops the run before anything plays.
 
-**Lamp access.** Use ssh with `sudo -S`. Use the memory socket `/run/lampos-memory/memory.sock`, the eyes' socket `/run/lampos-eyes/who.sock` (builds before #11256; since then the eyes are asked on the bus, as root: `sudo pai-bus call eyes/who pai_msgs/EyesWho '<line>' --private on`, and who is known is waited on `eyes/known`) and the schedule socket `/run/lampos-schedule/call.sock`. Each takes one JSON line and gives one JSON line back, with a 20 s timeout. Use the `lamp-bus record` recorder for the bus. Never stop or restart `lamp-update`, never reboot, never open a `*.sqlite3` file, never `systemctl daemon-reload`, and never restart `lamp-voice` (see pitfall 2).
+**Lamp access.** Use ssh with `sudo -S`. Use the memory socket `/run/lampos-memory/memory.sock`, the eyes' socket `/run/lampos-eyes/who.sock` (builds before #11256; since then the eyes are asked on the bus, as root: `sudo pai-bus call eyes/who pai_msgs/EyesWho '<line>' --private on --seconds 20`, and who is known is waited on `eyes/known`) and the schedule socket `/run/lampos-schedule/call.sock`. Each takes one JSON line and gives one JSON line back, with a 20 s timeout. Use the `lamp-bus record` recorder for the bus. Never stop or restart `lamp-update`, never reboot, never open a `*.sqlite3` file, never `systemctl daemon-reload`, and never restart `lamp-voice` (see pitfall 2).
 
 ---
 
