@@ -255,6 +255,22 @@ class Contracts(unittest.TestCase):
         self.assertFalse(paths & {"!os/tools/virtual-lamp/**", "sdk/**", "team/**", "team/builders/**",
                                   ".github/scripts/**", "README.md"})
 
+    def test_the_tools_arm64_leaves_out_are_still_read(self):
+        """Every crate test that walks os/tools runs in the clippy job, on every pull request."""
+        paths = {name: re.findall(r"^      - '([^']+)'$", text.split("  pull_request:\n")[1].split("  workflow_dispatch:")[0], re.M)
+                 for name, text in (("arm", ARM), ("clippy", CLIPPY))}
+        left_out = {"!os/tools/no-orphans/**", "!os/tools/brain-v3-*/**"}
+        self.assertTrue(left_out <= set(paths["arm"]))
+        self.assertFalse(left_out & set(paths["clippy"]))
+        walkers = {path for path in subprocess.check_output(
+            ["git", "grep", "-l", "-E", r'^ *(for dir in \[.*)?"(os/)?tools",', "--", "os/crates/*/tests/*.rs"],
+            cwd=ROOT, text=True).split()}
+        self.assertTrue(walkers)
+        for path in walkers:
+            crate, test = path.split("/")[2], Path(path).stem
+            line = [row for row in CLIPPY.splitlines() if f"cargo test --locked -p pai-{crate} " in row]
+            self.assertTrue(any(f"--test {test}" in row for row in line), path)
+
     def test_kit_and_product_admissions(self):
         checks = runpy.run_path(str(ROOT / ".github/scripts/lampos-required.py"))
 
