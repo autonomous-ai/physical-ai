@@ -141,6 +141,53 @@ fn lamp(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>) {
     (mind, model, kept)
 }
 
+/// A lamp whose clock reads a known time: the world view and memory as [`lamp`]'s.
+struct Timed(String);
+
+impl Senses for Timed {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn time(&self) -> Option<String> {
+        Some(self.0.clone())
+    }
+}
+
+/// The eval's time case (`evals/mind/looking.toml`, 149: "What time is it?"): the mind's call
+/// carries the lamp's local time and date, exactly and as it is said, so the model answers from
+/// it with no round for a tool, as today's voice tells its second route.
+#[tokio::test]
+async fn what_time_is_it_is_answered_from_the_lamps_clock_in_the_call() {
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    let told = crate::time::told(&zone, 1_797_769_920_000);
+    let model = Scripted::new(vec![Turn::says(&["It's seven thirty-two in the evening."])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Timed(told)),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let (decision, out) = hear(&mind, line("l-149", "What time is it?")).await;
+    assert_eq!(out, ["It's seven thirty-two in the evening."]);
+    assert!(decision.said);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1, "one call, no round for a tool");
+    let system = &asked[0].system;
+    assert!(
+        system.contains("The time\nIt is 7:32 in the evening, Sunday 20 December 2026. Said aloud: seven thirty-two in the evening."),
+        "{system}"
+    );
+    // After the moment, before memory: the moment's JSON is whole before it.
+    assert!(system.find("The time").unwrap() > system.find(r#""stand":"standing""#).unwrap());
+    // A lamp whose clock isn't set is told so, never a time.
+    let unset = prompt(Some(&standing()), Some(crate::time::TOLD_UNSET), &[]);
+    assert!(unset.contains("you do not know the time or the date"));
+    assert!(!prompt(Some(&standing()), None, &[]).contains("The time"));
+}
+
 fn line(id: &str, words: &str) -> Line {
     Line {
         line: id.to_owned(),
@@ -350,7 +397,7 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
 #[test]
 fn a_large_world_view_is_cut_to_its_bytes() {
     let world = json!({"big": "é".repeat(MOST_WORLD_BYTES)});
-    let text = prompt(Some(&world), &[]);
+    let text = prompt(Some(&world), None, &[]);
     assert!(text.ends_with(" (cut)"));
     assert!(text.len() < PERSONA.len() + MOST_WORLD_BYTES + 200);
 }

@@ -13,6 +13,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 |---|---|---|---|
 | The person's line | the voice: the loopback chat door, or `mind/hear` | each line | yes: the user message |
 | The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names) |
+| The lamp's local time and date | the system's zone (`pai_local_time`) and wall clock; the kernel says if the clock is set | each line and each moment, as it is asked | yes: the time exactly, the date and how it is said, as today's voice tells its second route (`time.rs`); a clock not set is told so, never a time. So "what time is it?" is answered with no round for a tool |
 | What memory recalls for the line's words | `memory/recall` (private) | each line, at most 400 ms, then answered without it | yes, at most 6 entries, 1,500 bytes |
 | What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | each line, when it says `ready` for a known person: `memory/recall {ahead: true}` (branch `brain-mind/ahead`, opened once #11841 lands) | yes |
 | The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |

@@ -1,0 +1,160 @@
+//! The lamp's local time and date in the model's call, as today's voice tells its second route
+//! (`voice/src/local_time.rs`, `told_asked`): the time exactly, the date, and the words a person
+//! says it in, read as the line is asked. The model answers "what time is it?" from it, with no
+//! round for a tool. The zone is the lamp's own (`pai_local_time`, the system's, followed as it
+//! changes); a clock the kernel says is not set gives no time, and the model is told so.
+use pai_local_time::{LocalTime, civil};
+
+/// What the model is told when the lamp's clock has not been set: the voice's own words.
+pub const TOLD_UNSET: &str = "\n\nThe time\nYour clock has not been set yet, so you do not know the time or the date. If someone asks, say plainly that you do not know the time right now; never guess one.";
+
+/// 1970-01-01 was a Thursday.
+const DAYS: [&str; 7] = [
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+];
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+const NUMBERS: [&str; 13] = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve",
+];
+
+/// The time paragraph for a line asked at `unix_ms` in `zone`.
+pub fn told(zone: &LocalTime, unix_ms: u64) -> String {
+    let minute_of_day = i64::from(zone.minute_of_day(unix_ms));
+    let days = zone.day(unix_ms);
+    let (year, month, day) = civil(days);
+    let (hour, minute) = (minute_of_day / 60, minute_of_day % 60);
+    let part = match hour {
+        5..=11 => "in the morning",
+        12..=16 => "in the afternoon",
+        17..=20 => "in the evening",
+        _ => "at night",
+    };
+    let weekday = DAYS[days.rem_euclid(7) as usize];
+    let month = MONTHS[month - 1];
+    let hour = if hour % 12 == 0 { 12 } else { hour % 12 };
+    format!(
+        "\n\nThe time\nIt is {hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it; for their own timers or reminders, call list_reminders first and count from when it says each is due.",
+        aloud(hour, minute)
+    )
+}
+
+/// The time paragraph now, on this machine: the system's zone and wall clock. [`TOLD_UNSET`]
+/// when the kernel says the clock is not set; nothing when the zone can't be read. Blocking: it
+/// reads the zone's files.
+pub fn told_now() -> Option<String> {
+    if pai_ipc::clock_synced() == Some(false) {
+        return Some(TOLD_UNSET.to_owned());
+    }
+    let zone = LocalTime::zone("system").ok()?;
+    let unix_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_millis();
+    Some(told(&zone, u64::try_from(unix_ms).ok()?))
+}
+
+/// A 12-hour time as it is said: "seven thirty-two", "ten past three", "twelve o'clock".
+fn aloud(hour: i64, minute: i64) -> String {
+    let next = hour % 12 + 1;
+    let hour_word = NUMBERS[hour as usize];
+    match minute {
+        0 => format!("{hour_word} o'clock"),
+        5 | 10 | 15 | 20 | 25 | 30 => format!("{} past {hour_word}", minute_words(minute)),
+        35 | 40 | 45 | 50 | 55 => format!(
+            "{} to {}",
+            minute_words(60 - minute),
+            NUMBERS[next as usize]
+        ),
+        1..=9 => format!("{hour_word} oh {}", NUMBERS[minute as usize]),
+        _ => format!("{hour_word} {}", minute_words(minute)),
+    }
+}
+
+/// A minute from 1 to 59 as it is read off a clock: "five", "eleven", "forty-two".
+fn minute_words(minute: i64) -> String {
+    const TENS: [&str; 6] = ["", "", "twenty", "thirty", "forty", "fifty"];
+    match minute {
+        0..=12 => NUMBERS[minute as usize].to_owned(),
+        13..=19 => [
+            "thirteen",
+            "fourteen",
+            "fifteen",
+            "sixteen",
+            "seventeen",
+            "eighteen",
+            "nineteen",
+        ][(minute - 13) as usize]
+            .to_owned(),
+        _ if minute % 10 == 0 => TENS[(minute / 10) as usize].to_owned(),
+        _ => format!(
+            "{}-{}",
+            TENS[(minute / 10) as usize],
+            NUMBERS[(minute % 10) as usize]
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_time_is_told_exactly_with_the_date_and_how_it_is_said() {
+        let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+        // 2026-12-20 12:32 UTC: 7:32 in the evening in Ho Chi Minh City.
+        let told = told(&zone, 1_797_769_920_000);
+        assert!(
+            told.starts_with(
+                "\n\nThe time\nIt is 7:32 in the evening, Sunday 20 December 2026. Said aloud: \
+                 seven thirty-two in the evening. Your clock read this as you were asked"
+            ),
+            "{told}"
+        );
+        // Midnight there, the next day.
+        let midnight = told_at(&zone, 1_797_786_000_000);
+        assert!(midnight.contains("It is 12:00 at night, Monday 21 December 2026. Said aloud: twelve o'clock at night."), "{midnight}");
+        // The same instant in another zone is that zone's own time and day.
+        let london = LocalTime::zone("Europe/London").unwrap();
+        assert!(
+            told_at(&london, 1_797_769_920_000)
+                .contains("It is 12:32 in the afternoon, Sunday 20 December 2026.")
+        );
+    }
+
+    fn told_at(zone: &LocalTime, unix_ms: u64) -> String {
+        told(zone, unix_ms)
+    }
+
+    #[test]
+    fn a_time_is_said_as_a_person_reads_a_clock() {
+        assert_eq!(aloud(3, 10), "ten past three");
+        assert_eq!(aloud(3, 25), "twenty-five past three");
+        assert_eq!(aloud(3, 45), "fifteen to four");
+        assert_eq!(aloud(12, 55), "five to one");
+        assert_eq!(aloud(9, 5), "five past nine");
+        assert_eq!(aloud(9, 7), "nine oh seven");
+        assert_eq!(aloud(11, 14), "eleven fourteen");
+        assert_eq!(aloud(6, 23), "six twenty-three");
+        assert_eq!(aloud(12, 0), "twelve o'clock");
+    }
+}
