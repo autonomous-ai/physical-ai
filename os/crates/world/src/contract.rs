@@ -231,13 +231,46 @@ pub struct Posture {
     pub share: u8,
 }
 
+/// The lamp's needs (`self.needs`), as `pai-mood` says them on
+/// `mood/state`: each from 0 (met) to 1 (built up all the way), in
+/// hundredths.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Needs {
+    pub company: f32,
+    pub rest: f32,
+    pub curiosity: f32,
+}
+
+// Each need is read through `Needs::from_mood`, which keeps only finite
+// values from 0 to 1, so no NaN ever makes equality partial.
+impl Eq for Needs {}
+
+impl Needs {
+    /// The needs in a `mood/state`, if it has them and each is 0 to 1.
+    pub fn from_mood(mood: &serde_json::Value) -> Option<Needs> {
+        let need = |name: &str| {
+            let value = mood["needs"][name].as_f64()?;
+            (0.0..=1.0)
+                .contains(&value)
+                .then(|| ((value * 100.0).round() / 100.0) as f32)
+        };
+        Some(Needs {
+            company: need("company")?,
+            rest: need("rest")?,
+            curiosity: need("curiosity")?,
+        })
+    }
+}
+
 /// The lamp itself (`world/state`'s `self`). The parts other pieces add
-/// (mood, needs, health, waiting) join here when they are built.
+/// (mood, health, waiting) join here when they are built.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelfView {
     pub doing: Vec<Doing>,
     /// Newest last, at most [`SelfView::LAST`].
     pub last: Vec<Last>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Needs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<Posture>,
 }

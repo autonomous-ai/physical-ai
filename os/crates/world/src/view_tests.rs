@@ -726,3 +726,38 @@ fn the_last_acts_carry_each_asks_id_and_cause_and_ids_come_again_on_a_replay() {
     );
     assert_eq!(run(), last, "the same messages give the same ids");
 }
+
+#[test]
+fn the_needs_show_from_the_newest_mood_state_while_it_is_fresh() {
+    let mut run = Replay::new();
+    let mood = |needs: Value| {
+        json!({ "stamp": { "clock_id": "c", "at_us": T0, "sequence": 1 }, "session_id": "s",
+                "awake": 0.7, "energy": 0.3, "warmth": 0.6, "asleep": false,
+                "familiarity": "unknown", "needs": needs })
+    };
+    run.feed(
+        Input::Mood,
+        "mood",
+        T0,
+        mood(json!({ "company": 0.81234, "rest": 0.2, "curiosity": 1.0 })),
+    );
+    let view = run.world.view(T0 + S, false);
+    let needs = view.me.needs.unwrap();
+    assert_eq!(
+        (needs.company, needs.rest, needs.curiosity),
+        (0.81, 0.2, 1.0)
+    );
+    let said = serde_json::to_value(&view).unwrap();
+    assert_eq!(said["self"]["needs"]["company"], json!(0.81_f32));
+    // A state without needs, or with one out of bounds, leaves the last.
+    run.feed(Input::Mood, "mood", T0 + S, mood(Value::Null));
+    run.feed(
+        Input::Mood,
+        "mood",
+        T0 + S,
+        mood(json!({ "company": 1.5, "rest": 0.2, "curiosity": 0.1 })),
+    );
+    assert_eq!(run.world.view(T0 + 2 * S, false).me.needs, Some(needs));
+    // Mood says its state each second, and it lasts 2.5 s.
+    assert!(run.world.view(T0 + 4 * S, false).me.needs.is_none());
+}
