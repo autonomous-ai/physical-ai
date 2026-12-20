@@ -108,7 +108,7 @@ fn play(name: &str) {
                 ImpulseKind::Own,
                 "{name}: the lamp's own impulse"
             );
-            assert!(impulse.plain.is_none() && impulse.person.is_none());
+            assert!(!impulse.plain && impulse.person.is_none());
             assert!(impulse.until_us > impulse.since_us);
             if seen_ids.insert(impulse.id.clone()) {
                 *counts.entry(impulse.skill.clone()).or_default() += 1;

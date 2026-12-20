@@ -268,3 +268,64 @@ fn queued_expiry_and_shutdown_each_finish_an_accepted_ask_once() {
             .is_none()
     );
 }
+
+#[test]
+fn waiting_and_unplugging_release_all_eight_tickets_without_moving() {
+    for unplug in [false, true] {
+        let mut f = Fixture::new("pai-mind.service");
+        let boot = pai_bus::kernel_boot_id().unwrap();
+        let until = pai_bus::monotonic_us() + 20_000_000;
+        for i in 0..8 {
+            assert!(f.ask(&format!("held-{i}"), "nod", Priority::Skill, boot, until));
+        }
+        let duration = Duration::from_secs(5);
+        let (mut lamp, mut clock) = if unplug {
+            folded(duration)
+        } else {
+            knocked(duration, None)
+        };
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            if unplug {
+                gesture_limits()
+            } else {
+                let_go_when_refused()
+            },
+            Some(HOME),
+            unplug.then(|| standing(100, 90)),
+            None,
+            || None,
+            || {
+                let mut request = Asked {
+                    unplug,
+                    ..Asked::default()
+                };
+                if let Some((clip, rank, source)) = f.door.borrow().take() {
+                    request.gesture = Some(clip);
+                    return (request, rank, Some(source));
+                }
+                (request, Priority::Conversation, None)
+            },
+            |g| {
+                assert!(g.gesture.is_none());
+                if !unplug {
+                    assert!(g.waiting.is_some());
+                }
+                f.door.borrow_mut().step(g, &[]);
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled);
+        for i in 0..8 {
+            let result = f.next();
+            assert_eq!(result.ask, format!("held-{i}"));
+            assert_eq!(result.cause.as_deref(), Some("line-1"));
+            assert_eq!(result.outcome, Went::Dropped);
+            assert_eq!(
+                result.why.as_deref(),
+                Some(if unplug { "paused" } else { "hand" })
+            );
+        }
+        assert!(f.ask("next", "nod", Priority::Skill, boot, until));
+    }
+}

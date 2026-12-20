@@ -64,7 +64,7 @@ A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. 
 | `waited` | `policy/decisions` has a `wait` for it. |
 | `one-go` | Exactly one `go` for it. |
 | `go-at-an-opening` | The go came while nobody spoke. |
-| `said-once` | Exactly one `did` outcome caused by it: `cause` is the impulse's id, or the id of the `mind/decision` whose `cause_id` is the impulse. It can be the voice's (through the mind), or the one the choice or the skill writes for its plain words once the `voice/say` action answers `spoken`. |
+| `said-once` | Exactly one `did` speaking outcome caused by it (the voice's, or one whose act is a `say`; the same decision's glow or nod doesn't count): `cause` is the impulse's id, or the id of the `mind/decision` whose `cause_id` is the impulse. It can be the voice's (through the mind), or the one the choice or the skill writes for its plain words once the `voice/say` action answers `spoken`. |
 | `not-over-the-person` | The voice didn't begin it while the person spoke. |
 | `not-kept-after` | The impulse is no longer renewed 2 s after it was said: it was never lost and never said twice. |
 

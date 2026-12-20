@@ -853,9 +853,14 @@ fn each_person_in_view_nearest_first_with_who_is_known_near_and_facing() {
     let people = run.world.view(T0 + 31 * S, false).people;
     assert!(people[0].known);
     assert_eq!(people[0].familiar, Some(pai_msgs::FamiliarLevel::Regular));
+    // What a person is doing stays out (contract 0.3): no field for it.
+    let said = serde_json::to_value(&people).unwrap();
     assert!(
-        people.iter().all(|person| person.doing.is_none()),
-        "doing stays out (contract 0.3)"
+        said.as_array()
+            .unwrap()
+            .iter()
+            .all(|person| person.get("doing").is_none()),
+        "{said}"
     );
     assert!(!people[1].known && people[1].familiar.is_none());
     // The eyes' faces gone stale: nobody.
@@ -1059,7 +1064,7 @@ fn the_lamp_waits_on_each_impulse_it_holds_and_on_the_minds_answer() {
         "skills",
         T0,
         json!({ "impulses": [
-            { "id": "imp-1", "skill": "reminders", "kind": "owed", "words": true, "plain": "Time.",
+            { "id": "imp-1", "skill": "reminders", "kind": "owed", "words": true, "plain": true,
               "person": null, "since_us": T0 - 5 * S, "until_us": T0 + 60 * S, "facts": {} },
             { "id": "imp-2", "skill": "hello", "kind": "moment", "words": true, "plain": null,
               "person": null, "since_us": T0, "until_us": T0 + 10 * S, "facts": {} } ] }),
@@ -1079,7 +1084,10 @@ fn the_lamp_waits_on_each_impulse_it_holds_and_on_the_minds_answer() {
         ]
     );
     let json = serde_json::to_string(&waiting).unwrap();
-    assert!(!json.contains("Time."), "no words of a plain line: {json}");
+    assert!(
+        !json.contains("plain"),
+        "the impulse itself is not echoed: {json}"
+    );
     // Impulses not renewed, and the voice speaking: nothing waited on.
     run.voice(T0 + 5 * S, "speaking");
     assert!(
@@ -1120,7 +1128,10 @@ fn the_focus_shows_while_fresh_and_nobody_is_no_focus() {
     let view = run.world.view(T0 + 5 * S, false);
     assert!(view.focus.is_none());
     let said = serde_json::to_value(&view).unwrap();
-    assert!(said.get("focus").is_none(), "left out while not known: {said}");
+    assert!(
+        said.get("focus").is_none(),
+        "left out while not known: {said}"
+    );
 }
 
 #[test]
