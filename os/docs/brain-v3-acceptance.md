@@ -11,6 +11,7 @@ Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Six 
 2. Start the recorder on that clock: `pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The clock flags are global, so they go before `record-all`. Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
 3. Play the scene on the clock already there: `pai-sim scene FILE DIR [--speed N]`.
 4. Check it: `python3 -I os/tools/brain-v3-acceptance/check.py SCENE REC.jsonl [--asked DIR/model.asked.jsonl]`.
+5. When a check fails, the why tool shows one act's chain: `python3 -I os/tools/brain-v3-why/why.py REC.jsonl ID`, with the id from the check's line or from `--list`. It runs from the impulse or the line, through the choice and the mind, to the ask, its outcome and what `pai-learn` noted ([its page](../tools/brain-v3-why/README.md)).
 
 Steps 0, 2 and 3 were run on Mac 3 by Hear 2 (#11806, `98edf69403`): `hello.scene` recorded 3,555 messages with none missed, every header on `pai-sim-scene`.
 

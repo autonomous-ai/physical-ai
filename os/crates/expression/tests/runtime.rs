@@ -1280,6 +1280,103 @@ fn without_a_pause_said_expression_asks_exactly_as_before() {
     assert_eq!(asked(None), asked(Some(false)));
 }
 
+/// What Expression asks of the body and the light while `source` keeps
+/// `gate/hold` holding `scopes` (Brain v3), said now on the bus's clock.
+fn asked_under_hold(source: &str, scopes: &[&str]) -> (bool, bool) {
+    let root = Root::new();
+    let bus = Bus::new(&root.0).unwrap();
+    let wall = populate(&bus, 10_000_000);
+    let mut gate = bus
+        .publisher_declared(
+            pai_msgs::GateHold::TOPIC,
+            &pai_msgs::GateHold::declaration(),
+            source,
+        )
+        .unwrap();
+    let hold = pai_msgs::GateHold {
+        scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+        why: (!scopes.is_empty()).then(|| "asleep".to_owned()),
+    };
+    gate.publish_json(bus.now().monotonic_us, &hold).unwrap();
+    let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test")
+        .unwrap()
+        .with_gate(&bus);
+    let output = service.step(|| 10_000_000, wall);
+    (output.body.is_some(), output.light.is_some())
+}
+
+#[test]
+fn the_gate_holds_the_body_the_light_or_both_and_nothing_else_holds_them() {
+    assert_eq!(asked_under_hold(runtime::GATE_SOURCE, &[]), (true, true));
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["move"]),
+        (false, true)
+    );
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["light"]),
+        (true, false)
+    );
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["all"]),
+        (false, false)
+    );
+    // `own` holds only what the lamp would start itself: a resting lamp's
+    // requests go on.
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["own"]),
+        (true, true)
+    );
+    // A hold said by another program is not the gate's.
+    assert_eq!(asked_under_hold("voice", &["all"]), (true, true));
+}
+
+#[test]
+fn a_hold_read_holds_only_while_the_gate_says_it() {
+    let root = Root::new();
+    let bus = Bus::new(&root.0).unwrap();
+    let latest = || bus.latest(pai_msgs::GateHold::TOPIC).unwrap();
+    // Nothing said: nothing held, as on a lamp without the gate.
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld::default()
+    );
+    let mut gate = bus
+        .publisher_declared(
+            pai_msgs::GateHold::TOPIC,
+            &pai_msgs::GateHold::declaration(),
+            runtime::GATE_SOURCE,
+        )
+        .unwrap();
+    let all = pai_msgs::GateHold {
+        scopes: vec!["all".into()],
+        why: Some("asleep".into()),
+    };
+    // Said 10 s ago and not since: it has lapsed (the gate says it each
+    // second, and it lasts 3 s).
+    let old = bus.now().monotonic_us.saturating_sub(10_000_000);
+    gate.publish_json(old, &all).unwrap();
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld::default()
+    );
+    gate.publish_json(bus.now().monotonic_us, &all).unwrap();
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld {
+            own: true,
+            body: true,
+            light: true,
+        }
+    );
+    // A hold that can't be read holds nothing.
+    gate.publish_json(bus.now().monotonic_us, &serde_json::json!({"scopes": 7}))
+        .unwrap();
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld::default()
+    );
+}
+
 /// #711: with `--head-touch`, a request from the head is weighed with the
 /// last `voice/privacy` said: closed, unknown or invalid counts as closed
 /// however late (no sender's trouble reads as open, the reviewer on #1282

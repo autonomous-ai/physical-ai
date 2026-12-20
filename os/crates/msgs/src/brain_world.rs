@@ -474,11 +474,76 @@ impl GateHold {
     }
 }
 
+/// What the person at the lamp is doing (`world/doing`, contract 0.5, the
+/// vision owner's rule on #10529): the kind the eyes read on
+/// `humans/doing_now`, passed on by `pai-world` for `pai-mind` alone. Kept,
+/// said on change and each second while the reading is fresh (15 s at most)
+/// and the owner's seen-activity yes holds; cleared at once (`kind` `none`)
+/// when either ends. It never leaves the lamp
+/// ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it (pai-skills'
+/// `NEVER_READ`); `world/state` carries no kind.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorldDoing {
+    /// The track of the person it is of, as `world/state`'s `people[]` names
+    /// it (the nearest face); null when cleared, or with no face in view.
+    pub track: Option<String>,
+    /// The kind, as a short code (`working`, `on_a_call`), or
+    /// [`WorldDoing::NONE`] when cleared.
+    pub kind: String,
+    /// How sure the eyes are, from 0 to 1; 0 when cleared.
+    pub sure: f32,
+    /// How long this kind has held, in whole seconds; 0 when cleared.
+    pub since_s: u32,
+}
+
+impl WorldDoing {
+    pub const TYPE: &str = "pai_msgs/WorldDoing";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "world/doing";
+    /// The kind of a cleared value: nothing is known.
+    pub const NONE: &str = "none";
+    /// Said each second while it holds.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Not renewed for three periods, it means nothing.
+    pub const LASTS: Duration = Duration::from_secs(3);
+
+    /// Nothing known: the reading ran out or the yes lapsed.
+    pub fn cleared() -> Self {
+        Self {
+            track: None,
+            kind: Self::NONE.into(),
+            sure: 0.0,
+            since_s: 0,
+        }
+    }
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_code("kind", &self.kind)?;
+        if let Some(track) = &self.track {
+            check_id("track", track)?;
+        }
+        check_unit("sure", self.sure)?;
+        if self.kind == Self::NONE
+            && (self.track.is_some() || self.sure != 0.0 || self.since_s != 0)
+        {
+            return invalid("a cleared value has no track, no sureness and no time".into());
+        }
+        Ok(())
+    }
+}
+
 /// The world's, the learning's and the gate's Brain v3 topics. `world/state`
 /// is not among them: it is declared once, as [`WorldState`]'s.
 pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (WorldEvent::TOPIC, WorldEvent::declaration()),
+        (WorldDoing::TOPIC, WorldDoing::declaration()),
         (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
