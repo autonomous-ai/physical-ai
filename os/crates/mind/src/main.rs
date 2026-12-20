@@ -96,6 +96,18 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusActors::new(bus.clone())),
     );
     if let Some(chat) = warmed {
+        // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
+        // check) says plainly when the mind can't reach it rather than at the first line.
+        let first = chat.clone();
+        runtime.spawn(async move {
+            match first.reach().await {
+                Ok(status) if (200..300).contains(&status) => {
+                    eprintln!("pai-mind: its model answers (HTTP {status})");
+                }
+                Ok(status) => eprintln!("pai-mind: its model can't be reached: HTTP {status}"),
+                Err(why) => eprintln!("pai-mind: its model can't be reached: {why}"),
+            }
+        });
         runtime.spawn(warm_ahead(bus.clone(), chat));
     }
     let listener = runtime
