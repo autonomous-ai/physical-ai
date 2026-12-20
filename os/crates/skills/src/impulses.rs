@@ -105,19 +105,21 @@ pub fn direct(skill: &str) -> Option<Direct> {
     })
 }
 
-/// Whether `gate/hold`'s `scopes` hold `direct`, by its act, as Expression
-/// and pai-skills' runs read a hold: `own` holds the lamp's own acts,
-/// `speak` what speaks, `move` a move or a look, `light` the light, any
-/// other scope (`all`) everything. Never a warning.
-pub fn held_by(scopes: &[String], direct: &Direct) -> bool {
-    !direct.warning
-        && scopes.iter().any(|scope| match scope.as_str() {
-            "own" => true,
-            "speak" => direct.words,
-            "move" => matches!(direct.what, "move" | "look"),
-            "light" => direct.what == "light",
-            _ => true,
-        })
+/// The output a direct act is held on: a say is `speak`, a move or a look
+/// `move`, the light `light`.
+pub fn output_of(direct: &Direct) -> pai_msgs::Output {
+    match direct.what {
+        "say" => pai_msgs::Output::Speak,
+        "light" => pai_msgs::Output::Light,
+        _ => pai_msgs::Output::Move,
+    }
+}
+
+/// Whether `hold` holds `direct`, as the contract's [`pai_msgs::GateHold::holds`]
+/// reads it for one of the lamp's own acts on its output (a scope it doesn't
+/// know holds nothing). Never a warning.
+pub fn held_by(hold: &pai_msgs::GateHold, direct: &Direct) -> bool {
+    !direct.warning && hold.holds(pai_msgs::ActFor::Own, output_of(direct))
 }
 
 /// The outcome of a direct act that wasn't made (held, or one already
@@ -726,29 +728,34 @@ mod tests {
         }
         assert_eq!(direct(MUSIC_SWAY), None);
         assert_eq!(direct(REMINDERS), None);
-        let scopes = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let hold = |list: &[&str]| pai_msgs::GateHold {
+            scopes: list.iter().map(|s| s.to_string()).collect(),
+            why: Some("asleep".into()),
+        };
         let watch = direct(WATCH_YOU_LEAVE).unwrap();
         assert_eq!((watch.what, watch.priority), ("move", "skill"));
-        assert!(held_by(&scopes(&["move"]), &watch));
+        assert!(held_by(&hold(&["move"]), &watch));
         // A light hold holds the light, not a move or a look.
-        assert!(!held_by(&scopes(&["light"]), &watch));
-        assert!(!held_by(
-            &scopes(&["light"]),
-            &direct(LAUGH_GLANCE).unwrap()
-        ));
-        assert!(held_by(&scopes(&["move"]), &direct(LAUGH_GLANCE).unwrap()));
+        assert!(!held_by(&hold(&["light"]), &watch));
+        assert!(!held_by(&hold(&["light"]), &direct(LAUGH_GLANCE).unwrap()));
+        assert!(held_by(&hold(&["move"]), &direct(LAUGH_GLANCE).unwrap()));
         let light = direct(LIGHT_OUT).unwrap();
-        assert!(held_by(&scopes(&["light"]), &light));
-        assert!(!held_by(&scopes(&["move"]), &light));
-        assert!(held_by(&scopes(&["own"]), &watch));
-        assert!(held_by(&scopes(&["sleep"]), &watch));
-        assert!(!held_by(&scopes(&["speak"]), &watch));
-        assert!(!held_by(&[], &watch));
+        assert!(held_by(&hold(&["light"]), &light));
+        assert!(!held_by(&hold(&["move"]), &light));
+        assert!(held_by(&hold(&["own"]), &watch));
+        assert!(held_by(&hold(&["all"]), &watch));
+        // A scope the contract doesn't name holds nothing, alone or beside
+        // one that doesn't hold this act; beside one that does, it holds.
+        assert!(!held_by(&hold(&["sleep"]), &watch));
+        assert!(!held_by(&hold(&["light", "sleep"]), &watch));
+        assert!(held_by(&hold(&["own", "sleep"]), &watch));
+        assert!(!held_by(&hold(&["speak"]), &watch));
+        assert!(!held_by(&hold(&[]), &watch));
         let smoke = direct(SMOKY_AIR).unwrap();
         assert_eq!((smoke.what, smoke.priority), ("say", "safety"));
         assert!(smoke.words && smoke.warning);
         for scope in ["speak", "own", "move", "light", "all"] {
-            assert!(!held_by(&scopes(&[scope]), &smoke), "{scope}");
+            assert!(!held_by(&hold(&[scope]), &smoke), "{scope}");
         }
     }
 
