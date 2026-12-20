@@ -374,8 +374,9 @@ impl Posture {
         }
     }
 
-    /// The joints, as read at `at_us` on the host's monotonic clock. A
-    /// reading not newer than the one before is passed over.
+    /// The joints, read at `at_us` on the host's monotonic clock (when the
+    /// program took the message). A reading not later than the one before
+    /// is passed over.
     pub fn joints(&mut self, state: &JointState, at_us: u64) {
         if self.reading.as_ref().is_some_and(|was| at_us <= was.at_us) {
             return;

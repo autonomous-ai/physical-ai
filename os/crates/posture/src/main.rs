@@ -101,15 +101,23 @@ fn run(root: PathBuf) -> std::io::Result<()> {
                 None => false,
             }
         });
+        // Of the joints' readings waiting, the newest is where the body is.
+        // It is timed by when it is read, on this host's clock: a publisher's
+        // stamp may be on another clock (the virtual lamp's), and a reading
+        // arrives within milliseconds of being said.
+        let mut newest = None;
         any |= take(&mut joints, &mut counts, |message| {
             match message.parse::<JointState>() {
                 Ok(state) if state.check().is_ok() => {
-                    posture.joints(&state, message.header.at_us);
+                    newest = Some(state);
                     true
                 }
                 _ => false,
             }
         });
+        if let Some(state) = newest {
+            posture.joints(&state, monotonic_us());
+        }
         let now = monotonic_us();
         if let Some(said) = posture.take(now)
             && said.check().is_ok()
