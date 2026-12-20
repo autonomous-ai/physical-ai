@@ -253,7 +253,16 @@ pub fn robot_outcome_of(did: &LampDid) -> (String, pai_msgs::Went) {
         DidOutcome::Refused => pai_msgs::Went::Dropped,
         DidOutcome::Cut => pai_msgs::Went::Cut,
     };
-    (format!("{act}.{skill}"), went)
+    // A skill's name may take all 64 characters an act's name has, so one
+    // that would not fit after its act is named by the act alone (Core
+    // Loop's P3 on #11829).
+    let what = format!("{act}.{skill}");
+    let what = if pai_msgs::is_name(&what) {
+        what
+    } else {
+        act.to_owned()
+    };
+    (what, went)
 }
 
 #[cfg(test)]
@@ -291,6 +300,16 @@ mod outcome_tests {
                 DidOutcome::Refused
             )),
             ("light.made".to_owned(), pai_msgs::Went::Dropped)
+        );
+        let long = "a".repeat(64);
+        assert_eq!(
+            robot_outcome_of(&did(
+                &format!("pai-skills:{long}"),
+                DidWhat::Spoke,
+                DidOutcome::Done
+            ))
+            .0,
+            "say"
         );
         let (what, _) =
             robot_outcome_of(&did("pai-skills:x", DidWhat::StartedTask, DidOutcome::Done));

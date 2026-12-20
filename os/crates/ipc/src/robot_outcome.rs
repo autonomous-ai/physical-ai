@@ -40,22 +40,15 @@ static TELLER: OnceLock<Teller> = OnceLock::new();
 /// Starts this process's teller: `robot/outcome` declared on `bus` as
 /// `source`, said for `who`. Once per process; a second start is refused.
 pub fn start(bus: &Bus, who: Actor, source: &str) -> io::Result<()> {
+    if TELLER.get().is_some() {
+        return Err(already());
+    }
     let mut publisher =
         bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), source)?;
     let (send, receive) = mpsc::sync_channel::<RobotOutcome>(QUEUE_CAPACITY);
-    let teller = Teller {
-        who,
-        stem: format!("{}.{}", name_of(who), std::process::id()),
-        send,
-        next: AtomicU64::new(0),
-        dropped: AtomicU64::new(0),
-    };
-    TELLER.set(teller).map_err(|_| {
-        io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "robot/outcome is told already",
-        )
-    })?;
+    // The worker first: a teller is installed only with a worker behind its
+    // queue (Core Loop's P3 on #11829). If it is installed by another start
+    // meanwhile, this one's sender goes and its worker ends.
     crate::spawn_without_signals("robot-outcome", move || {
         while let Ok(outcome) = receive.recv() {
             if let Err(error) = publisher.publish_json(outcome.at_us, &outcome) {
@@ -63,7 +56,50 @@ pub fn start(bus: &Bus, who: Actor, source: &str) -> io::Result<()> {
             }
         }
     })?;
-    Ok(())
+    let teller = Teller {
+        who,
+        stem: stem(who, std::process::id(), wall_ms()),
+        send,
+        next: AtomicU64::new(0),
+        dropped: AtomicU64::new(0),
+    };
+    TELLER.set(teller).map_err(|_| already())
+}
+
+fn already() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "robot/outcome is told already",
+    )
+}
+
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0))
+}
+
+/// An id's stem: the actor, this process's id and when it started (the wall
+/// clock in ms, base 36), so a restarted actor that gets the same pid never
+/// gives an id twice (Core Loop's P1 on #11829; the contract wants ids
+/// unique across restarts). With the count after it, an id stays within the
+/// contract's 64 characters: at most 7 + 1 + 10 + 1 + 13 + 1 + 13.
+pub fn stem(who: Actor, pid: u32, started_ms: u64) -> String {
+    format!("{}.{pid}.{}", name_of(who), base36(started_ms))
+}
+
+fn base36(mut n: u64) -> String {
+    const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut out = Vec::new();
+    loop {
+        out.push(DIGITS[(n % 36) as usize]);
+        n /= 36;
+        if n == 0 {
+            break;
+        }
+    }
+    out.reverse();
+    String::from_utf8(out).unwrap_or_default()
 }
 
 /// Whether this process tells its outcomes.
@@ -185,5 +221,16 @@ mod tests {
         assert_eq!(unnamed.what, "unknown");
         assert_eq!(unnamed.cause, None);
         assert!(!started());
+    }
+
+    /// Core Loop's P1 on #11829: two starts with one pid give two stems, and
+    /// the longest id there can be is still an id.
+    #[test]
+    fn a_restart_with_the_same_pid_gives_other_ids_within_64_characters() {
+        let first = stem(Actor::Actions, 42, 1_797_760_000_000);
+        let again = stem(Actor::Actions, 42, 1_797_760_000_001);
+        assert_ne!(first, again);
+        let longest = format!("{}.{}", stem(Actor::Actions, u32::MAX, u64::MAX), u64::MAX);
+        assert!(is_id(&longest), "{longest} ({} characters)", longest.len());
     }
 }
