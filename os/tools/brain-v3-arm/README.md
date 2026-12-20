@@ -9,7 +9,7 @@ Run it from a checkout at the artifact's commit, since the added parts' units ar
 
 **The set** (`--swap`, `--new`, `--stop` and `--tools` change it):
 - **swapped:** `pai-world`, `pai-mood`, `pai-expression`, `pai-policy`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-actions`, `pai-body` and `pai-memory`. Every program that takes `pai-mind.service` as a caller is swapped or added, since today's build of it refuses the mind's asks: `pai-tasks` today would refuse the mind's `tasks/status`, `tasks/prepare` and `tasks/run` (#11875). The tests check it against the code;
-- **added:** `pai-posture`, `pai-gate`, `pai-attention`, `pai-mind` and `pai-learn`;
+- **added:** `pai-posture`, `pai-gate`, `pai-choice`, `pai-attention`, `pai-mind` and `pai-learn`;
 - **stopped:** none by default. `--stop` names today's programs that must not run beside B, for example one that Brain v3 has removed;
 - **carried:** `pai-bus`, the bench's recorder.
 

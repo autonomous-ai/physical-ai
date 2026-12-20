@@ -31,7 +31,7 @@ BIN = "/opt/pai-brain-trial/bin"
 # today's build refuses the mind's asks (arm-test.py, TheRepo).
 SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-policy", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory"]
-NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn"]
+NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn"]
 # Today's programs kept down while B is on: none yet.
 STOP = []
 TOOLS = ["pai-bus"]
