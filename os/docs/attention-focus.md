@@ -14,7 +14,7 @@ still goes too, until it is taken out (the vision lead's step, #11258).
 | `humans/faces/tracked` | the faces in view: each face's box, whether its mouth speaks (`speaking: yes`), whether it looks at the lamp (`looking`, else `facing`), and a track it follows (`follows`) |
 | `name/rising` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with `ago_ms` since it began; one over 1.5 s old is no call |
 | `hearing/line` | a heard line called by the lamp's name (`called.why: name`), taken once per line, as it is read: pai-world's bridge says it from today's voice topics, again the moment the name comes in an open line ([world.md](world.md)), until the voice says it itself |
-| `world/state` | `conversation_open` |
+| `world/state` | `conversation_open`, and whether the lamp speaks now (`self.doing`) |
 
 ## The order
 
@@ -44,6 +44,14 @@ either has a reason now or gives the focus up: `why` is always the reason it
 has now, never one that has lapsed (a call 15 s old with no conversation is
 said as what the face is now). A face that follows an earlier track (`follows`, the
 eyes' refound face) keeps that track's focus and call.
+
+**While the lamp speaks, only a call moves the focus from a face still in
+view.** The lamp makes no move of its own over its own words (#11876, finding
+1: the motor's sound cut its answers), and it stays with the one it talks to,
+as the eyes' own aim did (#1810). So someone who talks over the answer takes
+the head once the words end, or at once by calling the lamp. If the focused
+face's reason lapses meanwhile, `why` stays the last it had. A focused face
+out of view for 1 s gives the focus up as ever.
 
 ## What it says
 

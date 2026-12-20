@@ -22,6 +22,9 @@
 //! **It holds.** The focus moves to another face only for a reason higher in
 //! that order than the focused face has now, or when the focused face has
 //! been out of view for [`GONE_US`]. So it does not flip with every look.
+//! While the lamp speaks, only a call moves it from a face still in view: the
+//! head stays with the one it talks to, and its motor's sound does not cut
+//! the answer.
 //!
 //! It also aims the head (`body/gaze_command`, `pai-body` its reader): after
 //! each look of the eyes, the focused face as a sight when it is in that look
@@ -224,6 +227,8 @@ pub struct Attention {
     /// The newest heard lines a call was taken from ([`Self::line_called`]).
     lines_called: std::collections::VecDeque<String>,
     conversation_open: bool,
+    /// Whether the lamp speaks now ([`Self::lamp_speaks`]).
+    lamp_speaks: bool,
     held: Option<Held>,
     /// Since when nobody is the focus.
     nobody_since: Option<u64>,
@@ -346,6 +351,11 @@ impl Attention {
         self.conversation_open = open;
     }
 
+    /// Whether the lamp speaks now (`world/state`'s `self.doing`).
+    pub fn lamp_speaks(&mut self, speaks: bool) {
+        self.lamp_speaks = speaks;
+    }
+
     fn in_view(&self, now_us: u64) -> impl Iterator<Item = (&String, &Seen)> {
         self.seen
             .iter()
@@ -406,12 +416,15 @@ impl Attention {
         });
         self.held = match (current, best) {
             // The focused face is still in view: it keeps the focus unless
-            // another face has a better reason than it has now.
+            // another face has a better reason than it has now, and while
+            // the lamp speaks, unless that reason is a call.
             (Some((held, now_why)), best) => {
                 let kept_why = now_why.unwrap_or(held.why);
                 match best {
                     Some((track, why))
-                        if track != held.track && now_why.is_none_or(|own| why < own) =>
+                        if track != held.track
+                            && now_why.is_none_or(|own| why < own)
+                            && (!self.lamp_speaks || why == Why::Called) =>
                     {
                         Some(Held {
                             track,
