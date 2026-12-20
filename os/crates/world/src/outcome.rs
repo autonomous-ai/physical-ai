@@ -74,6 +74,13 @@ impl Outcomes {
         std::mem::take(&mut self.out)
     }
 
+    /// Since when the voice is in `state`, if it is.
+    pub fn voice_since(&self, state: Voice) -> Option<u64> {
+        self.voice
+            .filter(|(voice, _)| *voice == state)
+            .map(|(_, since)| since)
+    }
+
     /// What the actors are doing now, as far as this bridge knows.
     pub fn doing(&self) -> Vec<Doing> {
         let mut doing = Vec::new();
