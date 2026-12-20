@@ -2,11 +2,14 @@
 //! each message is taken, and what a source gone means for the states that
 //! only it says.
 use crate::World;
+use crate::contract::{
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, MindDecision, MoodSeen, RobotOutcome,
+};
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    Faces, HumanFamiliar, MicrophonePrivacy, NameHeard, RoomPresence, RoomState, SaidLine,
-    ScheduleDue, SoundClasses, Speech, TaskStatus, VoiceArrival, VoiceMute, VoicePlayout,
-    VoiceState, VoiceTurn,
+    ActionDone, AirState, BodyGesture, Faces, Health, HumanFamiliar, MicrophonePrivacy, MoodState,
+    NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus,
+    TouchEvent, VoiceArrival, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -33,10 +36,36 @@ pub enum Input {
     Due,
     Arrival,
     Sound,
+    /// Brain v3: the body's gestures, for the outcome bridge.
+    Gesture,
+    /// Brain v3: the command servers' receipts, for the outcome bridge.
+    Action,
+    /// Brain v3: `body/posture`.
+    Posture,
+    /// Brain v3: `controls/touch`.
+    Touch,
+    /// Brain v3: `air/state`.
+    Air,
+    /// Brain v3: `hearing/turn`.
+    HearingTurn,
+    /// Brain v3: an actor's own `robot/outcome`.
+    Outcome,
+    /// Brain v3: `mind/decision`, the cause of the voice's next line.
+    Decision,
+    /// Brain v3: `mood/state`, the feeling and the needs.
+    Mood,
+    /// Brain v3: `robot/health`.
+    Health,
+    /// Brain v3: `skills/impulses`, what the lamp waits on.
+    Impulses,
+    /// Brain v3: `gate/hold`.
+    GateHold,
+    /// Brain v3: `attention/focus`, who the lamp attends to.
+    Focus,
 }
 
 impl Input {
-    pub const ALL: [Input; 17] = [
+    pub const ALL: [Input; 30] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -54,10 +83,40 @@ impl Input {
         Input::Due,
         Input::Arrival,
         Input::Sound,
+        Input::Gesture,
+        Input::Action,
+        Input::Posture,
+        Input::Touch,
+        Input::Air,
+        Input::HearingTurn,
+        Input::Outcome,
+        Input::Decision,
+        Input::Mood,
+        Input::Health,
+        Input::Impulses,
+        Input::GateHold,
+        Input::Focus,
     ];
 
-    pub fn topic_and_type(self) -> (&'static str, &'static str) {
-        match self {
+    /// Its topic, and the type it is read as. The contract's topics not yet
+    /// in `pai_msgs` are read untyped: a type name of ours that differs from
+    /// their writer's would stop pai-world at its start
+    /// (`Bus::subscribe_typed`), so each message is read by its shape.
+    pub fn topic_and_type(self) -> (&'static str, Option<&'static str>) {
+        let (topic, type_name) = match self {
+            Input::Posture => return (BodyPosture::TOPIC, None),
+            Input::HearingTurn => return (HearingTurn::TOPIC, None),
+            Input::Outcome => return (RobotOutcome::TOPIC, None),
+            Input::Decision => return (MindDecision::TOPIC, None),
+            Input::Focus => return (FocusSeen::TOPIC, None),
+            Input::Impulses => return (Impulses::TOPIC, None),
+            Input::GateHold => return (GateHold::TOPIC, None),
+            Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
+            Input::Health => (Health::TOPIC, Health::TYPE),
+            Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
+            Input::Action => (ActionDone::TOPIC, ActionDone::TYPE),
+            Input::Touch => (TouchEvent::TOPIC, TouchEvent::TYPE),
+            Input::Air => (AirState::TOPIC, AirState::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
@@ -75,7 +134,8 @@ impl Input {
             Input::Due => (ScheduleDue::TOPIC, ScheduleDue::TYPE),
             Input::Arrival => (VoiceArrival::TOPIC, VoiceArrival::TYPE),
             Input::Sound => (SoundClasses::TOPIC, SoundClasses::TYPE),
-        }
+        };
+        (topic, Some(type_name))
     }
 }
 
@@ -170,6 +230,47 @@ pub fn feed(
         Input::Due => message.parse::<ScheduleDue>().map(|v| world.due(&v, at)),
         Input::Arrival => message.parse::<VoiceArrival>().map(|_| world.arrival(at)),
         Input::Sound => message.parse::<SoundClasses>().map(|v| world.sound(&v, at)),
+        Input::Gesture => message
+            .parse::<BodyGesture>()
+            .map(|v| world.gesture(&v, at)),
+        Input::Action => match ActionDone::from_message(message) {
+            Ok(done) => {
+                world.action(&done, at);
+                Ok(())
+            }
+            Err(_) => {
+                counts.unreadable += 1;
+                return;
+            }
+        },
+        Input::Posture => message
+            .parse::<BodyPosture>()
+            .map(|v| world.posture(&v, at)),
+        Input::Touch => message.parse::<TouchEvent>().map(|v| world.touch(&v, at)),
+        Input::Air => message.parse::<AirState>().map(|v| world.air(&v, at)),
+        Input::HearingTurn => message
+            .parse::<HearingTurn>()
+            .map(|v| world.hearing_turn(&v, at)),
+        Input::Mood => message.parse::<MoodSeen>().map(|v| world.mood(&v, at)),
+        Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
+        Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
+        Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
+        Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
+        Input::Decision => message
+            .parse::<MindDecision>()
+            .map(|v| world.decision(&v, at)),
+        // What pai-world published itself it took in as it made it.
+        Input::Outcome if message.header.source == crate::OUTCOMES => return,
+        Input::Outcome => match message.parse::<RobotOutcome>() {
+            Ok(outcome) if outcome.check().is_ok() => {
+                world.outcome(&outcome);
+                Ok(())
+            }
+            _ => {
+                counts.unreadable += 1;
+                return;
+            }
+        },
     };
     match read {
         Ok(()) => counts.received += 1,

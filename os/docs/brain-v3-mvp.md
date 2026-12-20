@@ -1,6 +1,6 @@
 # Brain v3: the first working loop
 
-**Ready for the team to try on Monday 21 Dec, 08:00.** One loop, end to end, on the virtual lamp and on one test lamp. It is not the product: it runs from this branch, beside today's build, and nothing here reaches `main` before the migration is released.
+**Ready for the team to try on Sunday 20 Dec, by 19:30** (first planned for Monday 08:00; the pieces are arriving in minutes, not hours). One loop, end to end, on the virtual lamp and on one test lamp. It is not the product: it runs from this branch, beside today's build, and nothing here reaches `main` before the migration is released.
 
 ## What the first loop does
 
@@ -16,16 +16,18 @@ Each is a draft pull request to `first/brain-v3`, built against [the contract](b
 
 | Piece | By |
 |---|---|
-| The contract in `pai_msgs`: the types and names of the contract page | 16:30 |
-| `pai-posture` | 18:00 |
-| The world view with the lamp itself, touch, the air and the opening; outcomes from today's topics, with no change to the actors | 19:00 |
-| The test rig: a clock the test moves, a scripted person, the real world view, a recorder, a scripted model | 19:00 |
-| `pai-mind`: a line in, the world view and memory read, one model call, the answer streamed out, its decision published | 21:00 |
-| Impulses from the reminder and hello skills; the choice in `pai-policy` | 22:00 |
-| The whole loop on the virtual lamp, one command | 23:00 |
-| The whole loop on a test lamp, as a build beside today's | Mon 03:00 |
-| The trace, the try-it sheet for the team, and first numbers against today's build | Mon 07:00 |
+| The contract in `pai_msgs`: the types and names of the contract page | 15:15 |
+| `pai-posture` | 15:30 |
+| The world view with the lamp itself, touch, the air and the opening; outcomes from today's topics, with no change to the actors | 15:15 |
+| The test rig: a clock the test moves, a scripted person, the real world view, a recorder, a scripted model | done, but for the one-file recorder |
+| `pai-mind`: a line in, the world view and memory read, one model call, the answer streamed out, its decision published | 16:00 |
+| Impulses from the reminder and hello skills; the choice in `pai-policy` | 16:00 |
+| The whole loop on the virtual lamp, one command | 17:00 |
+| The whole loop on a test lamp, as a build beside today's | 18:30 |
+| The trace, the try-it sheet for the team, and first numbers against today's build | 19:30 |
 
-## What it leaves for the days after
+## What is built beside it, tonight
 
-Every skill through the choice; needs, quick reactions and habits; attention, the light and the gate as programs of their own; the learning record; the mind checked against each of the voice's old rules; the comparisons on test lamps; the tests with real people; and the deletion of the voice's old deciding code.
+The contract fixes the shapes, so the rest of the design is built at the same time, each piece by its own builder: every skill through the choice; the needs; attention; the listening signs; the gate; the learning record; outcomes from every actor; and the mind's eval against each of the voice's old rules.
+
+What takes days is not building: the comparisons on test lamps, the tests with real people, and, after those, the deletion of the voice's old deciding code.

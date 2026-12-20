@@ -70,6 +70,37 @@ Chỉ có số đếm và trạng thái. Lời của một câu được nghe ho
 ảnh trong đó. Một bài kiểm tra đưa các từ canary qua mọi đầu vào và xác nhận
 không từ nào đến được ảnh chụp (`crates/world/src/tests.rs`).
 
+## Brain v3: phần thêm (chỉ trên first/brain-v3)
+
+Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các trường sau, sau các trường ở trên. Trường nào chưa biết thì bị bỏ ra, nên chương trình đọc `WorldState` hiện nay vẫn đọc tin như cũ. Các kiểu là của `pai_msgs` (`WorldView`, `crates/msgs/src/brain_world.rs`).
+
+| Trường | Ý nghĩa | Từ |
+|---|---|---|
+| `open` | `paused` (câu người đó nói với đèn đang ngừng; `hearing/turn` được gửi trong 0,5 s), `to_me` (đang nói chuyện với đèn: `conversation_open` hoặc `talking_to` = `lamp`), `busy` (có người đang nói nhưng không nói với đèn, hoặc đang nói với nhau), `arrived` (có người đến trong 10 s), `settled` (có người ở đó và đang im lặng), `away` (presence báo không có ai). Xét theo thứ tự đó. Bị bỏ ra khi chưa biết presence, không thấy ai và không nghe ai | `room/presence` (giữ 20 s), `voice/arrival`, `hearing/turn` và các trường ở trên |
+| `self.doing[]` | `{who, what, since_us}`: giọng nói đang `listening`, `thinking` hoặc `speaking`, và cử chỉ thân đèn đang làm theo một yêu cầu | `voice/state`, `body/gesture` |
+| `self.last[]` | 8 kết quả mới nhất, cũ nhất trước: `{ask, cause, act, outcome, why}`. Một skill có thể kiểm tra việc nó còn nợ đã được nói chưa, bằng trạng thái được lưu lẫn bằng sự kiện (contract 0.1) | `robot/outcome` |
+| `self.posture` | `{stand, share}`, khi được gửi trong 3 s | `body/posture` |
+| `self.mood` | `{awake, energy, warmth}`, mỗi giá trị từ 0 đến 1, khi `mood/state` còn mới (2,5 s). `felt` không có ở đây: một phần của nó bắt nguồn từ việc đọc khuôn mặt, nên `mood/state` chỉ đưa nó cho skill khi có đồng ý face-expressions, còn `world/state` đến được mọi skill. Bộ phận nào cần thì đọc `mood/state` | `mood/state` |
+| `self.needs` | `{company, rest, curiosity}`, mỗi giá trị từ 0 (đã thoả) đến 1, khi `pai-mood` gửi chúng trong `mood/state`; giá trị ngoài 0 đến 1 thì không nhận | `mood/state` |
+| `self.health` | Một mã ngắn: `ok`, hoặc mức và bộ phận tệ nhất (`warn:body`). Không bao giờ lấy chữ của thông báo. Được gửi trong 15 s | `robot/health` |
+| `self.waiting[]` | `{kind, since_us}`: mỗi impulse đang giữ, gồm loại và skill (`owed:reminders`), khi `skills/impulses` còn được làm mới (3 s); và `answer` khi giọng nói đang nghĩ | `skills/impulses`, `voice/state` |
+| `people[]` | Tối đa 4 người, người gần nhất (khuôn mặt cao nhất) trước: `{track, known, familiar, near, facing, speaking, here_s}`. `track` là id tạm của mắt cho khuôn mặt, đổi thành mã, giữ nguyên khi mắt báo một track mới nối tiếp nó. `known` và `familiar` chỉ thuộc về người gần nhất (mắt nhận ra người ngồi ở đèn). Việc một người đang làm gì không có ở đây (contract 0.3): kết quả mắt đọc việc đó ở lại trên đèn, tránh xa skills và bridge (#10529), cho đến khi người phụ trách vision quyết định nó được đến mind bằng cách nào. `near` là khuôn mặt cao ít nhất 0,14 chiều cao ảnh, đúng ngưỡng giọng nói dùng cho người đến ngồi. `speaking` là kết quả mắt đọc miệng; khi miệng không được đánh giá, nó đúng khi đang nghe thấy một người và chỉ có một khuôn mặt trong khung hình. `here_s` tính từ khi khuôn mặt xuất hiện. Mất cùng các khuôn mặt sau 5 s | `humans/faces/tracked`, `humans/familiar`, `voice/heard`, `ears/classes` |
+| `hold[]` | `{scope, why}` cho mỗi phạm vi `gate/hold` đang giữ, khi nó còn được làm mới (3 s) | `gate/hold` |
+| `touch` | `{kind, ms_ago}`: lần chạm mới nhất, giữ 60 s, chỉ khi điều khiển chạm đang bật | `controls/touch` |
+| `air` | `{feel, co2_ppm}`, khi được gửi trong 15 s | `air/state` |
+
+`world/state` vẫn được gửi ngay khi có thay đổi và mỗi giây một lần, nhưng tối đa 10 lần mỗi giây. Riêng `touch.ms_ago` hay `here_s` của một người thay đổi thì không tính là thay đổi. Mỗi bản được kiểm bằng `WorldView::check` trước khi gửi.
+
+`world/events` là topic sự kiện: `{kind, at_us, ref}`. `kind` là `arrived`, `left` (khi presence đã giữ báo không có ai), `paused`, `touch` hoặc `outcome` (`ref` là id của yêu cầu). Mọi sự kiện cũng có trong `world/state`, nên mất một sự kiện cũng không sao.
+
+**`robot/outcome` trước khi các actor tự gửi.** pai-world dựng nó từ những gì các actor đang publish hiện nay, không actor nào phải sửa. Kết quả được publish với tên bus `world_outcomes`:
+
+- `body/gesture`: không còn tạo kết quả, vì `pai-body` tự gửi kết quả của mình (#11816) cho mọi cử chỉ và chuyển động, kể cả những cái bị từ chối. `body/gesture` chỉ còn cho biết thân đèn đang làm cử chỉ nào theo một yêu cầu (`self.doing`): `over`, hoặc một lần bỏ đã kết thúc nó sau khi bắt đầu (`ended: ...`), sẽ kết thúc nó. Một yêu cầu thứ hai cho cùng clip bị từ chối thì không làm nó dừng. Các động tác nghỉ của chính thân đèn (`idle`, `tilt_left`, `tilt_right`, `look_up`, `dip`, `settle`), khi `pai-body` báo đã làm mà không có nguyên nhân, là nhịp sống lúc nghỉ: chúng không vào `self.last` và `world/events`, nếu không chúng sẽ lấp đầy 8 mục cuối trong vòng một phút.
+- Giọng nói: một câu trả lời bắt đầu ở mẩu `voice/said` đầu tiên và kết thúc khi có `voice/line` của nó, là `did`, hoặc `cut` nếu câu bị cắt. Yêu cầu có id `voice-<request>`. Chỉ `voice/said` thì không biết được câu có bị cắt hay không. Các câu khác kết thúc khi `voice/state` rời `speaking` hoặc khi câu tiếp theo bắt đầu. Khi giọng nói dừng hoặc khởi động lại, mọi việc nó đang làm thành `failed`, với `voice_gone`. Câu trả lời nào sau 60 s vẫn chưa có `voice/line` thì bị bỏ, không có kết quả, vì không biết nó ra sao.
+- `actions/done`: mọi hành động của pai-actions đều cho một kết quả, trừ các lệnh chỉ đọc (`volume_level`, `list_reminders`, `caps_*`). Cửa của giọng nói và tasks, và cửa thân đèn cho mood hay gaze, chỉ cho kết quả khi từ chối (`dropped`) hoặc lỗi (`failed`): khi đã nhận yêu cầu, topic riêng của chúng sẽ báo kết quả. Thân đèn tự báo cử chỉ và chuyển động của mình, và việc từ chối vì bận. Một move sai định dạng (`bad_request`) không bao giờ đến được bước chọn cử chỉ của thân đèn, nên nó và một lỗi ở cửa thân đèn vẫn được báo ở đây.
+
+Id của một yêu cầu lấy từ thời điểm của tin đã bắt đầu nó (`body-<at_us>`, `voice-line-<at_us>`), nên phát lại một bản ghi sẽ cho đúng các id đó. Câu nào giọng nói bắt đầu trong vòng 5 s sau một `mind/decision` có nói, thì có `cause` là id của quyết định đó; mỗi quyết định chỉ làm nguyên nhân cho một câu. Mọi kết quả khác có `cause` = `null`, vì tin hiện nay không mang nguyên nhân. pai-world nhận `robot/outcome` từ mọi actor khác và bỏ qua tin do chính nó gửi. Khi một actor bắt đầu tự gửi kết quả, phần tương ứng của bộ dựng sẽ bị xoá.
+
 ## Chạy
 
 Unit sản phẩm `deploy/product/pai-world.service` chạy

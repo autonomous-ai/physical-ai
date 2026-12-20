@@ -1,0 +1,330 @@
+//! Brain v3's asks (`docs/brain-v3-contract.md`, "Services"): `mind/hear`,
+//! `mind/moment`, `skills/run` and `body/move`, each a bus service
+//! (`docs/bus-services.md`) with the type stem [`MindHearRequest::STEM`]
+//! and so on: a `<stem>Request` on `<name>/request` and a `<stem>Reply` on
+//! `<name>/reply`, both version 1 events, as `pai_bus::service` declares
+//! them. Nothing serves or calls them yet.
+//!
+//! Every ask to an actor (`skills/run`, `body/move`) carries an id, its
+//! cause and today's [`Claim`] (`arbitration.rs`, contract 0.1): its
+//! priority, lowest first `idle`, `skill`, `conversation`, `safety`,
+//! `person`, its source and until when on which clock. The actor that takes
+//! it ends it with exactly one `robot/outcome` whose `ask` is that id.
+use crate::brain_v3::{
+    Called, Fact, Opening, PersonSlot, check_code, check_facts, check_id, check_name, check_skill,
+};
+use crate::{Claim, Invalid, invalid};
+use pai_bus::{Declaration, Kind};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+fn check_ask(id: &str, cause: Option<&str>, claim: &Claim) -> Result<(), Invalid> {
+    check_id("id", id)?;
+    if let Some(cause) = cause {
+        check_id("cause", cause)?;
+    }
+    claim.check()
+}
+
+/// Taken, or refused with a short code: an answer is one exactly when it
+/// is not taken.
+fn check_answer(accepted: bool, why: Option<&str>) -> Result<(), Invalid> {
+    match why {
+        Some(_) if accepted => invalid("an accepted ask says no why".into()),
+        Some(why) => check_code("why", why),
+        None if accepted => Ok(()),
+        None => invalid("a refusal says why".into()),
+    }
+}
+
+/// The declaration of a service's request or reply topic: a version 1
+/// event of that type, as `pai_bus::service` makes it.
+fn service_declaration(type_name: &str) -> Declaration {
+    Declaration::new(type_name, 1, Kind::Event)
+}
+
+/// A person's line, handed to the mind (`mind/hear`, asked by `pai-voice`,
+/// served by `pai-mind`). The only ask with a person's words: a private
+/// service (`Server::bind_private`, `Client::new_private`), so no observer
+/// sees a request. Accepted or busy within 100 ms; the answer's words go
+/// back to the caller clause by clause.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindHearRequest {
+    /// The line's id, as `hearing/line` carries it.
+    pub line: String,
+    /// What the person said.
+    pub words: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<PersonSlot>,
+    pub called: Called,
+    pub start_us: u64,
+}
+
+impl MindHearRequest {
+    pub const TYPE: &str = "pai_msgs/MindHearRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "mind/hear";
+    pub const STEM: &str = "pai_msgs/MindHear";
+    pub const TOPIC: &str = "mind/hear/request";
+    /// It carries a person's words.
+    pub const PRIVATE: bool = true;
+    /// Accepted or busy within this.
+    pub const ANSWER_MS: u32 = 100;
+    /// The most bytes of words.
+    pub const WORDS_MOST: usize = 4_000;
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("line", &self.line)?;
+        if self.words.trim().is_empty() || self.words.len() > Self::WORDS_MOST {
+            return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
+        }
+        self.called.check()?;
+        if self.start_us == 0 {
+            return invalid("start_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
+/// The mind's answer to a line: taken, or `busy`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindHearReply {
+    pub accepted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+impl MindHearReply {
+    pub const TYPE: &str = "pai_msgs/MindHearReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "mind/hear/reply";
+    pub const BUSY: &str = "busy";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_answer(self.accepted, self.why.as_deref())
+    }
+}
+
+/// Everything waiting, at an opening (`mind/moment`, asked by `pai-policy`,
+/// served by `pai-mind`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindMomentRequest {
+    /// The impulses let through to the mind, by id.
+    pub impulses: Vec<String>,
+    pub opening: Opening,
+    /// How long the mind has, in milliseconds.
+    pub deadline_ms: u32,
+}
+
+impl MindMomentRequest {
+    pub const TYPE: &str = "pai_msgs/MindMomentRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "mind/moment";
+    pub const STEM: &str = "pai_msgs/MindMoment";
+    pub const TOPIC: &str = "mind/moment/request";
+    /// The most impulses in one moment, as `skills/impulses` holds.
+    pub const MOST: usize = crate::Impulses::MOST;
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.impulses.is_empty() || self.impulses.len() > Self::MOST {
+            return invalid(format!("impulses: 1 to {}", Self::MOST));
+        }
+        for (at, id) in self.impulses.iter().enumerate() {
+            check_id("impulse", id)?;
+            if self.impulses[..at].contains(id) {
+                return invalid(format!("impulse {id} twice"));
+            }
+        }
+        if self.deadline_ms == 0 {
+            return invalid("deadline_ms is 0".into());
+        }
+        Ok(())
+    }
+}
+
+/// What the mind took of a moment, and whether it said anything.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindMomentReply {
+    pub taken: Vec<String>,
+    pub said: bool,
+}
+
+impl MindMomentReply {
+    pub const TYPE: &str = "pai_msgs/MindMomentReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "mind/moment/reply";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    /// Its own sense: at most as many as a moment asks, no id twice, and
+    /// nothing said of nothing taken.
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.taken.len() > MindMomentRequest::MOST {
+            return invalid(format!(
+                "taken {}: at most {}",
+                self.taken.len(),
+                MindMomentRequest::MOST
+            ));
+        }
+        for (at, id) in self.taken.iter().enumerate() {
+            check_id("taken", id)?;
+            if self.taken[..at].contains(id) {
+                return invalid(format!("taken {id} twice"));
+            }
+        }
+        if self.said && self.taken.is_empty() {
+            return invalid("said something of no impulse".into());
+        }
+        Ok(())
+    }
+
+    /// An answer to `asked`: it takes only what was asked.
+    pub fn check_answers(&self, asked: &MindMomentRequest) -> Result<(), Invalid> {
+        self.check()?;
+        match self.taken.iter().find(|id| !asked.impulses.contains(id)) {
+            Some(id) => invalid(format!("took {id}, which was not asked")),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Run a skill (`skills/run`, asked by `pai-policy` and `pai-mind`, served
+/// by `pai-skills`). Its arguments are numbers, states and yes or no only.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SkillsRunRequest {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    pub claim: Claim,
+    pub skill: String,
+    /// The impulse this runs, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impulse: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub args: BTreeMap<String, Fact>,
+}
+
+impl SkillsRunRequest {
+    pub const TYPE: &str = "pai_msgs/SkillsRunRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "skills/run";
+    pub const STEM: &str = "pai_msgs/SkillsRun";
+    pub const TOPIC: &str = "skills/run/request";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_ask(&self.id, self.cause.as_deref(), &self.claim)?;
+        check_skill(&self.skill)?;
+        if let Some(impulse) = &self.impulse {
+            check_id("impulse", impulse)?;
+        }
+        check_facts(&self.args)
+    }
+}
+
+/// Taken, or refused with a short code. How the run went is a
+/// `robot/outcome`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsRunReply {
+    pub accepted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+impl SkillsRunReply {
+    pub const TYPE: &str = "pai_msgs/SkillsRunReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/run/reply";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_answer(self.accepted, self.why.as_deref())
+    }
+}
+
+/// Play a named move (`body/move`, asked by `pai-mind` and `pai-skills`,
+/// served by `pai-body`). Later than the first loop: until then the body's
+/// present entrances stay.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BodyMoveRequest {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    pub claim: Claim,
+    /// The move, by name (`nod`, `look_left`).
+    pub r#move: String,
+}
+
+impl BodyMoveRequest {
+    pub const TYPE: &str = "pai_msgs/BodyMoveRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "body/move";
+    pub const STEM: &str = "pai_msgs/BodyMove";
+    pub const TOPIC: &str = "body/move/request";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_ask(&self.id, self.cause.as_deref(), &self.claim)?;
+        check_name("move", &self.r#move)
+    }
+}
+
+/// Taken, or refused with a short code. How the move went is a
+/// `robot/outcome`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BodyMoveReply {
+    pub accepted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+impl BodyMoveReply {
+    pub const TYPE: &str = "pai_msgs/BodyMoveReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "body/move/reply";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_answer(self.accepted, self.why.as_deref())
+    }
+}
+
+/// The asks' request and reply topics.
+pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
+    vec![
+        (MindHearRequest::TOPIC, MindHearRequest::declaration()),
+        (MindHearReply::TOPIC, MindHearReply::declaration()),
+        (MindMomentRequest::TOPIC, MindMomentRequest::declaration()),
+        (MindMomentReply::TOPIC, MindMomentReply::declaration()),
+        (SkillsRunRequest::TOPIC, SkillsRunRequest::declaration()),
+        (SkillsRunReply::TOPIC, SkillsRunReply::declaration()),
+        (BodyMoveRequest::TOPIC, BodyMoveRequest::declaration()),
+        (BodyMoveReply::TOPIC, BodyMoveReply::declaration()),
+    ]
+}

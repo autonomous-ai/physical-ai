@@ -1,0 +1,325 @@
+//! The focus, worked out from the eyes' looks and the name heard, as the
+//! lamp would see them.
+use super::*;
+use serde_json::{Value, json};
+
+const S: u64 = 1_000_000;
+const MS: u64 = 1_000;
+const T0: u64 = 1_000 * S;
+
+/// A face at `x` in the picture, `size` wide, as the eyes say it.
+fn face(id: &str, x: f32, size: f32) -> Value {
+    json!({ "id": id, "xmin": x - size / 2.0, "ymin": 0.3, "xmax": x + size / 2.0,
+            "ymax": 0.3 + size, "confidence": 0.9 })
+}
+
+fn with(mut face: Value, key: &str, value: Value) -> Value {
+    face[key] = value;
+    face
+}
+
+fn speaking(face: Value) -> Value {
+    with(face, "speaking", json!({ "state": "yes", "score": 0.05 }))
+}
+
+fn looking(face: Value) -> Value {
+    with(face, "looking", json!(true))
+}
+
+fn look(attention: &mut Attention, at: u64, faces: Vec<Value>) {
+    let faces: Faces = serde_json::from_value(json!({ "faces": faces })).unwrap();
+    attention.faces(&faces, at);
+}
+
+fn focus(attention: &mut Attention, at: u64) -> (Option<String>, Option<Why>) {
+    let focus = attention.focus(at);
+    focus.check().unwrap();
+    (focus.track, focus.why)
+}
+
+fn on(track: &str, why: Why) -> (Option<String>, Option<Why>) {
+    (Some(track.to_owned()), Some(why))
+}
+
+#[test]
+fn nobody_in_view_is_no_focus() {
+    let mut attention = Attention::new();
+    assert_eq!(focus(&mut attention, T0), (None, None));
+    look(&mut attention, T0, vec![]);
+    let said = attention.focus(T0 + S);
+    assert_eq!((said.track, said.why, said.aim), (None, None, None));
+    assert_eq!(said.since_us, T0);
+}
+
+#[test]
+fn one_face_that_just_came_is_the_focus_because_it_arrived() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![face("f1", 0.3, 0.2)]);
+    let said = attention.focus(T0);
+    assert_eq!(said.track.as_deref(), Some("f1"));
+    assert_eq!(said.why, Some(Why::Arrived));
+    let aim = said.aim.unwrap();
+    assert!(
+        (aim.x - 0.3).abs() < 1e-6 && (aim.y - 0.4).abs() < 1e-6,
+        "{aim:?}"
+    );
+}
+
+#[test]
+fn the_order_is_called_then_speaking_then_facing_then_arrived() {
+    let mut attention = Attention::new();
+    let old = || face("old", 0.2, 0.2);
+    let new = || face("new", 0.8, 0.1);
+    look(&mut attention, T0, vec![old()]);
+    assert_eq!(focus(&mut attention, T0), on("old", Why::Arrived));
+    // Someone else comes, and nobody speaks or looks: the newest arrival.
+    look(&mut attention, T0 + S / 2, vec![old(), new()]);
+    assert_eq!(focus(&mut attention, T0 + S / 2), on("new", Why::Arrived));
+    // The old face turns to the lamp: facing beats arriving.
+    look(&mut attention, T0 + S, vec![looking(old()), new()]);
+    assert_eq!(focus(&mut attention, T0 + S), on("old", Why::Facing));
+    // The new one speaks: speaking beats facing.
+    let t = T0 + 2 * S;
+    look(&mut attention, t, vec![looking(old()), speaking(new())]);
+    assert_eq!(focus(&mut attention, t), on("new", Why::Speaking));
+    // Both speak, and the lamp's name is heard: the call goes to the larger
+    // of the two mouths that move, and calling beats all.
+    let t = T0 + 3 * S;
+    look(&mut attention, t, vec![speaking(old()), speaking(new())]);
+    attention.name_heard(t);
+    assert_eq!(focus(&mut attention, t), on("old", Why::Called));
+}
+
+#[test]
+fn the_caller_is_the_speaking_face_else_the_one_looking_else_the_largest() {
+    let mut attention = Attention::new();
+    let big = || face("big", 0.2, 0.4);
+    let small = || face("small", 0.8, 0.1);
+    look(&mut attention, T0, vec![big(), looking(small())]);
+    attention.name_heard(T0);
+    assert_eq!(focus(&mut attention, T0), on("small", Why::Called));
+
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![big(), small()]);
+    attention.name_heard(T0);
+    assert_eq!(focus(&mut attention, T0), on("big", Why::Called));
+
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![looking(big()), speaking(small())]);
+    attention.name_heard(T0);
+    assert_eq!(focus(&mut attention, T0), on("small", Why::Called));
+}
+
+#[test]
+fn a_call_with_nobody_in_view_names_nobody() {
+    let mut attention = Attention::new();
+    attention.name_heard(T0);
+    look(&mut attention, T0 + S, vec![face("f1", 0.5, 0.2)]);
+    assert_eq!(focus(&mut attention, T0 + S), on("f1", Why::Arrived));
+}
+
+#[test]
+fn the_caller_keeps_the_focus_while_the_conversation_is_open() {
+    let mut attention = Attention::new();
+    let caller = || face("caller", 0.2, 0.2);
+    let other = || face("other", 0.8, 0.2);
+    look(&mut attention, T0, vec![caller(), other()]);
+    attention.name_heard(T0);
+    attention.conversation(true);
+    // Long after, the other one speaks; the conversation is still open.
+    let t = T0 + 30 * S;
+    look(&mut attention, t, vec![caller(), speaking(other())]);
+    assert_eq!(focus(&mut attention, t), on("caller", Why::Called));
+    // The conversation closes: the call is long past, so the speaker wins.
+    attention.conversation(false);
+    assert_eq!(focus(&mut attention, t), on("other", Why::Speaking));
+}
+
+#[test]
+fn a_call_carries_for_a_while_with_no_conversation() {
+    let mut attention = Attention::new();
+    let caller = || face("caller", 0.2, 0.2);
+    let other = || face("other", 0.8, 0.2);
+    look(&mut attention, T0, vec![caller(), other()]);
+    attention.name_heard(T0);
+    let t = T0 + CALLED_US;
+    look(&mut attention, t, vec![caller(), speaking(other())]);
+    assert_eq!(focus(&mut attention, t), on("caller", Why::Called));
+    let t = T0 + CALLED_US + S;
+    look(&mut attention, t, vec![caller(), speaking(other())]);
+    assert_eq!(focus(&mut attention, t), on("other", Why::Speaking));
+}
+
+#[test]
+fn it_holds_its_face_against_an_equal_reason() {
+    let mut attention = Attention::new();
+    let a = || face("a", 0.2, 0.1);
+    let b = || face("b", 0.8, 0.3);
+    look(&mut attention, T0, vec![looking(a()), face("b", 0.8, 0.1)]);
+    assert_eq!(focus(&mut attention, T0), on("a", Why::Facing));
+    // b turns to the lamp too, and is larger: a keeps it.
+    let t = T0 + 200 * MS;
+    look(&mut attention, t, vec![looking(a()), looking(b())]);
+    assert_eq!(focus(&mut attention, t), on("a", Why::Facing));
+    // a looks away; with the same first sight as b it is still the newest
+    // by its id, so it keeps a reason, arriving, and b's facing beats it.
+    let t = T0 + 400 * MS;
+    look(&mut attention, t, vec![a(), looking(b())]);
+    assert_eq!(focus(&mut attention, t), on("b", Why::Facing));
+}
+
+#[test]
+fn a_lapsed_call_is_not_said_as_called_but_as_the_reason_it_has_now() {
+    let mut attention = Attention::new();
+    let caller = || face("caller", 0.2, 0.2);
+    let other = || face("other", 0.8, 0.2);
+    look(&mut attention, T0, vec![caller(), other()]);
+    attention.name_heard(T0);
+    assert_eq!(focus(&mut attention, T0), on("caller", Why::Called));
+    // The call lapses, and nobody speaks or looks. Some face in view is
+    // always the newest, so the focused face either has a reason now or
+    // gives the focus up: it is never said for a reason it no longer has.
+    let t = T0 + CALLED_US + S;
+    look(&mut attention, t, vec![caller(), other()]);
+    assert_eq!(focus(&mut attention, t), on("caller", Why::Arrived));
+    look(&mut attention, t + S, vec![caller()]);
+    assert_eq!(focus(&mut attention, t + S), on("caller", Why::Arrived));
+}
+
+#[test]
+fn a_face_keeps_the_focus_while_alone_and_gives_it_to_a_newcomer() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![speaking(face("a", 0.2, 0.1))]);
+    assert_eq!(focus(&mut attention, T0), on("a", Why::Speaking));
+    // a stops speaking and is the only face: it keeps what it had.
+    look(&mut attention, T0 + S, vec![face("a", 0.2, 0.1)]);
+    assert_eq!(focus(&mut attention, T0 + S), on("a", Why::Arrived));
+    // b comes: the newest arrival, and a has no reason left.
+    let t = T0 + 2 * S;
+    look(
+        &mut attention,
+        t,
+        vec![face("a", 0.2, 0.1), face("b", 0.8, 0.1)],
+    );
+    assert_eq!(focus(&mut attention, t), on("b", Why::Arrived));
+}
+
+#[test]
+fn a_face_gone_a_second_gives_the_focus_up() {
+    let mut attention = Attention::new();
+    let b = || face("b", 0.8, 0.2);
+    look(&mut attention, T0, vec![looking(face("a", 0.2, 0.2)), b()]);
+    assert_eq!(focus(&mut attention, T0), on("a", Why::Facing));
+    // a leaves the picture; b stays. Half a second is not gone.
+    look(&mut attention, T0 + 500 * MS, vec![b()]);
+    assert_eq!(focus(&mut attention, T0 + 500 * MS), on("a", Why::Facing));
+    look(&mut attention, T0 + GONE_US, vec![b()]);
+    assert_eq!(focus(&mut attention, T0 + GONE_US), on("b", Why::Arrived));
+    // b goes too.
+    let t = T0 + GONE_US + GONE_US;
+    assert_eq!(focus(&mut attention, t), (None, None));
+}
+
+#[test]
+fn a_followed_track_keeps_the_focus_and_the_call() {
+    let mut attention = Attention::new();
+    look(
+        &mut attention,
+        T0,
+        vec![face("f1", 0.5, 0.2), face("f2", 0.9, 0.1)],
+    );
+    attention.name_heard(T0);
+    attention.conversation(true);
+    assert_eq!(focus(&mut attention, T0), on("f1", Why::Called));
+    let t = T0 + 300 * MS;
+    let f3 = with(face("f3", 0.5, 0.2), "follows", json!("f1"));
+    look(&mut attention, t, vec![f3, speaking(face("f2", 0.9, 0.1))]);
+    let said = attention.focus(t);
+    assert_eq!(said.track.as_deref(), Some("f3"));
+    assert_eq!(said.why, Some(Why::Called));
+    assert_eq!(said.since_us, T0, "the same person, focused since the call");
+}
+
+#[test]
+fn it_is_said_on_change_at_most_each_tenth_and_once_a_second_otherwise() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![face("a", 0.2, 0.2)]);
+    assert!(attention.take(T0).is_some(), "the first is said at once");
+    assert!(attention.take(T0 + 50 * MS).is_none());
+    let b = || speaking(face("b", 0.8, 0.2));
+    look(&mut attention, T0 + 50 * MS, vec![face("a", 0.2, 0.2), b()]);
+    assert!(attention.take(T0 + 60 * MS).is_none(), "a change waits");
+    let said = attention.take(T0 + 100 * MS).unwrap();
+    assert_eq!(said.track.as_deref(), Some("b"));
+    look(
+        &mut attention,
+        T0 + 900 * MS,
+        vec![face("a", 0.2, 0.2), b()],
+    );
+    assert!(attention.take(T0 + 900 * MS).is_none(), "nothing changed");
+    assert!(attention.take(T0 + 1_100 * MS).is_some(), "the heartbeat");
+}
+
+#[test]
+fn a_box_outside_the_picture_is_clamped_into_it() {
+    let mut attention = Attention::new();
+    let edge = json!({ "id": "edge", "xmin": -0.2, "ymin": 0.8, "xmax": 0.2, "ymax": 1.4,
+                       "confidence": 0.9 });
+    look(&mut attention, T0, vec![edge]);
+    let said = attention.focus(T0);
+    said.check().unwrap();
+    let aim = said.aim.unwrap();
+    assert!(
+        (aim.x - 0.1).abs() < 1e-6 && (aim.y - 0.9).abs() < 1e-6,
+        "{aim:?}"
+    );
+}
+
+#[test]
+fn a_focus_without_its_reason_is_refused() {
+    let nobody = Focus {
+        track: None,
+        why: None,
+        since_us: 0,
+        aim: None,
+        at_us: 0,
+    };
+    nobody.check().unwrap();
+    let no_why = Focus {
+        track: Some("f1".into()),
+        ..nobody.clone()
+    };
+    assert!(no_why.check().is_err());
+    let outside = Focus {
+        aim: Some(Aim { x: 1.5, y: 0.5 }),
+        ..nobody
+    };
+    assert!(outside.check().is_err());
+}
+
+#[test]
+fn the_focus_is_said_in_the_contracts_words() {
+    let said = Focus {
+        track: Some("f1".into()),
+        why: Some(Why::Called),
+        since_us: 5,
+        aim: Some(Aim { x: 0.5, y: 0.25 }),
+        at_us: 7,
+    };
+    assert_eq!(
+        serde_json::to_value(&said).unwrap(),
+        json!({ "track": "f1", "why": "called", "since_us": 5, "aim": { "x": 0.5, "y": 0.25 },
+                "at_us": 7 })
+    );
+    let nobody = Focus {
+        track: None,
+        why: None,
+        since_us: 5,
+        aim: None,
+        at_us: 7,
+    };
+    assert_eq!(
+        serde_json::to_value(&nobody).unwrap(),
+        json!({ "track": null, "why": null, "since_us": 5, "aim": null, "at_us": 7 })
+    );
+}

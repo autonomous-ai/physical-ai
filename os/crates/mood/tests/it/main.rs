@@ -2,6 +2,7 @@
 //! the crate is linked once for them, not once a file (#1806).
 mod engine;
 mod input;
+mod needs;
 mod program;
 mod replay;
 mod runtime;
