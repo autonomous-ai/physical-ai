@@ -2093,9 +2093,9 @@ struct ImpulseSide {
     /// Runs raised where the engine isn't at hand ([`dispatch`]), made
     /// impulses at the loop's next turn ([`impulse_turn`]).
     pending: Vec<Run>,
-    /// Runs `skills/run` let through, by skill: the impulse each is for,
+    /// Runs `skills/run` let through, by skill: the ask each answers,
     /// told on `robot/outcome` when the run ends ([`impulse_run_ended`]).
-    running: HashMap<String, String>,
+    running: HashMap<String, Asked>,
 }
 
 impl ImpulseSide {
@@ -2120,7 +2120,8 @@ impl ImpulseSide {
                 "skills",
                 &[
                     pai_bus::Writer::new("pai-policy.service", "pai"),
-                    pai_bus::Writer::new("pai-mind.service", "pai"),
+                    // The mind runs as root, as the voice does (its unit, #11810).
+                    pai_bus::Writer::new("pai-mind.service", "root"),
                 ],
             )?,
             plain_to,
@@ -2142,12 +2143,14 @@ impl ImpulseSide {
         use pai_skills::impulses::Kind as ImpulseKind;
         let refuse = |why: &str| json!({"accepted": false, "why": why});
         let Some(id) = body["impulse"].as_str() else {
-            return refuse("no_impulse");
+            // The contract's `impulse: null`: the mind runs a skill a person
+            // asked for, its cause the person's line.
+            return self.run_named(None, body, engine, runs, out, runner);
         };
         let Some(raised) = self.impulses.get(id) else {
             // Another part's impulse (the lamp's needs) for a skill loaded
             // here: that skill's steps, once.
-            return self.run_named(id, body, engine, runs, out, runner);
+            return self.run_named(Some(id), body, engine, runs, out, runner);
         };
         if body["skill"].as_str() != Some(raised.impulse.skill.as_str()) {
             return refuse("another_skill");
@@ -2190,7 +2193,8 @@ impl ImpulseSide {
             });
         }
         engine.made(&run.skill, clock::now_us());
-        self.running.insert(run.skill.clone(), id.to_owned());
+        self.running
+            .insert(run.skill.clone(), Asked::of(body, Some(id)));
         start_or_queue(run, calls, runs, out, runner);
         json!({"accepted": true})
     }
@@ -2200,7 +2204,7 @@ impl ImpulseSide {
     /// `robot/outcome` with the impulse as its cause.
     fn run_named(
         &mut self,
-        id: &str,
+        id: Option<&str>,
         body: &serde_json::Value,
         engine: &mut Engine,
         runs: &mut Runs,
@@ -2221,10 +2225,21 @@ impl ImpulseSide {
         let run = match engine.run_now(skill, now_us) {
             Ok(run) => run,
             Err(why) => {
-                eprintln!("pai-skills: skill:{skill}: not run for impulse {id}: {why}");
+                eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
                 return refuse("not_runnable");
             }
         };
+        // What waits for the person's own yes at its tool (rule R12: work
+        // handed to an agent, a linked service written or read) is never
+        // started on another part's word.
+        if run.calls.iter().any(|call| {
+            matches!(
+                call,
+                Call::Task(_) | Call::ServiceWrite(_) | Call::ServiceRead(_)
+            )
+        }) {
+            return refuse("needs_owner");
+        }
         let mut calls = run.calls.clone();
         if body["args"]["say"] == false {
             calls.retain(|call| {
@@ -2235,7 +2250,7 @@ impl ImpulseSide {
             });
         }
         engine.ran_now(skill, now_us);
-        self.running.insert(skill.to_owned(), id.to_owned());
+        self.running.insert(skill.to_owned(), Asked::of(body, id));
         start_or_queue(run, calls, runs, out, runner);
         json!({"accepted": true})
     }
@@ -2243,14 +2258,14 @@ impl ImpulseSide {
     /// A run `skills/run` let through ended: its outcome, the impulse its
     /// cause.
     fn run_ended(&mut self, skill: &str, why: &str) {
-        let Some(impulse) = self.running.remove(skill) else {
+        let Some(asked) = self.running.remove(skill) else {
             return;
         };
         let (outcome, code) = pai_skills::impulses::outcome_of_run(why);
         let at_us = pai_ipc::monotonic_us();
         let told = json!({
-            "ask": format!("run-{impulse}"),
-            "cause": impulse,
+            "ask": asked.ask,
+            "cause": asked.cause,
             "who": "skills",
             "what": "run",
             "outcome": outcome,
@@ -2288,6 +2303,29 @@ impl ImpulseSide {
         }
         if outcome == "did" {
             self.impulses.said(&plain.impulse);
+        }
+    }
+}
+
+/// One `skills/run` ask, as its outcome names it: the ask's own id and its
+/// cause (the contract's "an ask, a claim, an outcome"), or for an ask that
+/// gave none, ids made from its impulse.
+struct Asked {
+    ask: String,
+    cause: Option<String>,
+}
+
+impl Asked {
+    fn of(body: &serde_json::Value, impulse: Option<&str>) -> Self {
+        let text = |field: &str| body[field].as_str().map(str::to_owned);
+        Asked {
+            ask: text("id").unwrap_or_else(|| {
+                format!(
+                    "run-{}",
+                    impulse.or(body["skill"].as_str()).unwrap_or("skill")
+                )
+            }),
+            cause: text("cause").or_else(|| impulse.map(str::to_owned)),
         }
     }
 }
