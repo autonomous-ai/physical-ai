@@ -30,13 +30,15 @@ pub const AGENT_URL_ENVIRONMENT: &str = "PAI_SECOND_AGENT_URL";
 pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
-/// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag.
-pub const SCENE_CLOCK_PARTS: [&str; 5] = [
+/// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag. `pai-body` takes it for its
+/// `robot/outcome` alone: its door, claims, pose and joints stay on the host's clock.
+pub const SCENE_CLOCK_PARTS: [&str; 6] = [
     "pai-world",
     "pai-posture",
     "pai-attention",
     "pai-mood",
     "pai-gate",
+    "pai-body",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
@@ -645,7 +647,7 @@ mod tests {
                 "pai-sim-scene"
             ]
         );
-        for refusing in ["pai-mind", "pai-expression", "pai-learn", "pai-body"] {
+        for refusing in ["pai-mind", "pai-expression", "pai-learn"] {
             let mut args = words(&["--bus-root", "/b"]);
             on_scene_clock(refusing, &mut args, Some(clock));
             assert_eq!(args, ["--bus-root", "/b"], "{refusing} takes no clock yet");
@@ -695,6 +697,7 @@ mod tests {
             ("pai-attention", include_str!("../../attention/src/main.rs")),
             ("pai-mood", include_str!("../../mood/src/main.rs")),
             ("pai-gate", include_str!("../../gate/src/main.rs")),
+            ("pai-body", include_str!("../../body/src/bin/pai-body.rs")),
         ];
         assert_eq!(
             sources.map(|(name, _)| name),
