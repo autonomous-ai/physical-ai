@@ -80,24 +80,25 @@ fn read_privacy_muted(bus: &Bus) -> bool {
     }
 }
 
-/// What `gate/hold` holds of Expression (Brain v3, `docs/brain-v3-contract.md`).
+/// What `gate/hold` holds of Expression (Brain v3, `docs/brain-v3-contract.md`),
+/// asked of [`pai_msgs::GateHold::holds`] for the lamp's own acts, never
+/// weighed here (#11791's whole read, point 1). Only the lamp's own acts
+/// are held, each by its output; what a person does (a tap, a hand, a turn)
+/// is answered under any hold, and what is asked of the body and the light
+/// goes on (the breath, the turn's signs).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GateHeld {
-    /// `own`: the lamp's own acts, while it sleeps. Nothing it would start
-    /// itself begins; what a person does (a tap, a hand, a turn) is answered.
-    pub own: bool,
-    /// `move` or `all`: nothing is asked of the body.
-    pub body: bool,
-    /// `light` or `all`: nothing is asked of the light.
-    pub light: bool,
+    /// `own`, `all` or `move`: no glance, drift or rest clip of its own begins.
+    pub own_moves: bool,
+    /// `own`, `all` or `light`: no rest clip of its own begins.
+    pub own_light: bool,
 }
 
 impl GateHeld {
     fn said(self) -> String {
         let held: Vec<&str> = [
-            (self.own, "own"),
-            (self.body, "body"),
-            (self.light, "light"),
+            (self.own_moves, "its own moves"),
+            (self.own_light, "its own light"),
         ]
         .into_iter()
         .filter_map(|(held, name)| held.then_some(name))
@@ -131,12 +132,10 @@ pub fn gate_held_in(message: Option<pai_bus::Message>) -> GateHeld {
     else {
         return GateHeld::default();
     };
-    let all = hold.scopes.iter().any(|scope| scope == "all");
-    let has = |name: &str| all || hold.scopes.iter().any(|scope| scope == name);
+    use pai_msgs::{ActFor, Output};
     GateHeld {
-        own: has("own"),
-        body: has("move"),
-        light: has("light"),
+        own_moves: hold.holds(ActFor::Own, Output::Move),
+        own_light: hold.holds(ActFor::Own, Output::Light),
     }
 }
 
@@ -977,7 +976,7 @@ impl Service {
                 eprintln!("pai-expression: the gate holds {}", held.said());
                 self.held = held;
             }
-            self.engine.set_own_held(held.own);
+            self.engine.set_own_held_by(held.own_moves, held.own_light);
         }
         // Paused by the keeper: no new request to the body or the light;
         // those already sent run out with their leases.
@@ -998,13 +997,6 @@ impl Service {
         if paused {
             output.light = None;
             output.body = None;
-        }
-        // Held by the gate the same way: what was sent runs out with its lease.
-        if self.held.body {
-            output.body = None;
-        }
-        if self.held.light {
-            output.light = None;
         }
         let unplug_request = self.unplug.as_mut().and_then(|unplug| {
             unplug.apply(

@@ -6,7 +6,7 @@ use crate::World;
 use crate::contract::{Actor, FocusWhy, Opening, SelfDoing, Stand, Went, WorldEventKind};
 use crate::read::{Clock, Counts, Input, feed};
 use pai_bus::{Header, Kind, Message};
-use pai_msgs::{AirFeel, ClockStamp, TouchGesture, TouchIntent, TouchSource};
+use pai_msgs::{AirFeel, ClockStamp, SelfHand, TouchGesture, TouchIntent, TouchSource};
 use serde_json::{Value, json};
 
 const S: u64 = 1_000_000;
@@ -341,6 +341,71 @@ fn a_fixed_line_ends_when_the_voice_stops_speaking_or_the_next_line_begins() {
     );
 }
 
+/// `body/hand` from the body is `self.hand` (contract 0.10): pushed or
+/// not, since when on this clock, and null once the body has said nothing
+/// for [`HAND_US`]. A push and a let-go seen against a fresh reading are
+/// `hand_on` and `hand_off`. After a silence a reading starts again: a
+/// push is told, a hand off is not. Anyone but the body is passed over.
+#[test]
+fn a_hand_on_the_body_is_self_hand_and_its_changes_are_events() {
+    let mut run = Replay::new();
+    let hand = |pushed: bool| json!({ "pushed": pushed, "since_us": 77 });
+    let seen = |run: &mut Replay, at: u64| run.world.view(at, false).lamp.unwrap().hand;
+    let kinds = |run: &mut Replay| -> Vec<WorldEventKind> {
+        run.world.take_events().iter().map(|e| e.kind).collect()
+    };
+    assert_eq!(seen(&mut run, T0), None, "nothing said yet");
+    run.feed(Input::Hand, "body", T0, hand(false));
+    assert_eq!(
+        seen(&mut run, T0),
+        Some(SelfHand {
+            pushed: false,
+            since_us: T0
+        })
+    );
+    assert!(
+        kinds(&mut run).is_empty(),
+        "no hand at the start is no event"
+    );
+    for at in [T0 + 100 * MS, T0 + 200 * MS] {
+        run.feed(Input::Hand, "body", at, hand(true));
+    }
+    run.feed(Input::Hand, "body", T0 + 300 * MS, hand(false));
+    assert_eq!(
+        kinds(&mut run),
+        [WorldEventKind::HandOn, WorldEventKind::HandOff]
+    );
+    assert_eq!(
+        seen(&mut run, T0 + 400 * MS),
+        Some(SelfHand {
+            pushed: false,
+            since_us: T0 + 300 * MS
+        })
+    );
+    // The pushed state's since is its first reading, not each one after.
+    run.feed(Input::Hand, "body", T0 + 500 * MS, hand(true));
+    run.feed(Input::Hand, "body", T0 + 600 * MS, hand(true));
+    assert_eq!(
+        seen(&mut run, T0 + 600 * MS).map(|h| h.since_us),
+        Some(T0 + 500 * MS)
+    );
+    // The body goes quiet: null, and no event made up for it.
+    assert_eq!(seen(&mut run, T0 + 600 * MS + HAND_US + MS), None);
+    let _ = kinds(&mut run);
+    // After the silence, a hand off is not told; a push would be.
+    run.feed(Input::Hand, "body", T0 + 3 * S, hand(false));
+    assert!(kinds(&mut run).is_empty());
+    run.feed(Input::Hand, "body", T0 + 5 * S, hand(true));
+    assert_eq!(kinds(&mut run), [WorldEventKind::HandOn]);
+    // Not the body's: passed over.
+    run.feed(Input::Hand, "skills", T0 + 5 * S + 50 * MS, hand(false));
+    assert_eq!(
+        seen(&mut run, T0 + 5 * S + 60 * MS).map(|h| h.pushed),
+        Some(true)
+    );
+    assert!(kinds(&mut run).is_empty());
+}
+
 /// A line that says a Brain v3 ask (`voice/line`'s `ask`, #11909) is the
 /// voice's to end with its own `robot/outcome`: the bridge tells none for
 /// it, so "spoken" is counted once. The line before it still ends as it
@@ -441,11 +506,10 @@ fn a_voice_gone_mid_line_fails_what_it_had_begun() {
     );
 }
 
-/// The body's door is told here for a mood it refused, and the tasks' door
-/// for an act it refused (until #11888); `pai-actions`' receipts are not:
-/// it says its own `robot/outcome`.
+/// The body's door is told here for a mood it refused; `pai-actions`' and
+/// `pai-tasks`' receipts are not: they say their own `robot/outcome`.
 #[test]
-fn a_doors_refusal_is_told_and_the_actions_say_their_own() {
+fn a_doors_refusal_is_told_and_the_actions_and_tasks_say_their_own() {
     let mut run = Replay::new();
     let done = |server: &str, op: &str, outcome: &str, reason: Option<&str>, id: u64| {
         let mut value = json!({ "server": server, "caller": "voice", "operation": op,
@@ -521,16 +585,13 @@ fn a_doors_refusal_is_told_and_the_actions_say_their_own() {
         .collect();
     assert_eq!(
         told,
-        [
-            (
-                "body_mood-7",
-                Actor::Body,
-                "mood",
-                Went::Dropped,
-                Some("busy")
-            ),
-            ("tasks-8", Actor::Tasks, "work", Went::Dropped, Some("busy")),
-        ]
+        [(
+            "body_mood-7",
+            Actor::Body,
+            "mood",
+            Went::Dropped,
+            Some("busy")
+        ),]
     );
     assert!(outcomes.iter().all(|o| o.took_ms == 40));
 }

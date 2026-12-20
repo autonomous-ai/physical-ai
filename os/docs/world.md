@@ -16,8 +16,7 @@ Its paired room and task check on lamp-dbda is scheduled for 14 December
  voice/mute, voice/privacy ─► pai-world ──► world/state  (on change, and once a second)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► the Policy (step 3, its own switch)
- voice/arrival ────────┤                         └─► the voice's "what I know now" (its own switch)
- ears/classes ─────────┘
+ ears/classes ─────────┘                         └─► the voice's "what I know now" (its own switch)
 ```
 
 ## What it says
@@ -35,7 +34,7 @@ second, each value good for 3 s.
 | `talking_to` | `lamp` when the newest line was answered; `each_other` when it was held back with two or more people in view or another voice heard; `unknown` otherwise, and 30 s after the newest verdict | `voice/turn`, or, when the voice says no verdicts, a finished line answered (`voice/said` with its request) or not within 10 s |
 | `voices_recent` | 0 with no line heard in 60 s, 1 with lines, 2 when the voice saw another voice | `voice/heard`, `room/state`'s `another_voice` |
 | `lamp_last_spoke_ms_ago` | How long ago the lamp's newest words ended; 0 while the voice says it speaks (a state said within 3 s). Absent until it has spoken | `voice/playout`, `voice/state` leaving `speaking`, a reply's `voice/line` |
-| `lamp_last_spoke_kind` | `answer` (a reply to a request), `reminder` (a line with no request within 60 s of a due reminder), `greeting` (within 10 s of the voice's hello), `other` | `voice/line`, `schedule/due`, `voice/arrival` |
+| `lamp_last_spoke_kind` | `answer` (a reply to a request), `reminder` (a line with no request within 60 s of a due reminder), `greeting` (never since the voice's hello on `voice/arrival` went, #2825: no program says `voice/arrival`, and pai-world no longer reads it, 21 Dec 2026), `other` | `voice/line`, `schedule/due` |
 | `conversation_open` | A turn under way (listening, thinking or speaking, as the voice said within 3 s), the window open, or a call let out within its 15 s carry | `voice/state`, `name/heard` |
 | `window_left_ms` | What is left of the voice's 20 s window after the lamp's newest words, as pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after its own reminders alike (the product owner, #9133). 20,000 while the lamp speaks, 0 when shut. A voice gone or begun again takes its window with it | as `lamp_last_spoke_ms_ago` |
 | `tasks_running` | Agent tasks working, starting or installing | `tasks/status` |
@@ -77,10 +76,11 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 
 | Field | What it is | From |
 |---|---|---|
-| `open` | `paused` (the person's line to the lamp is pausing; `hearing/turn` said within 0.5 s), `to_me` (a talk with the lamp: `conversation_open` or `talking_to` = `lamp`), `busy` (someone here talking, not to the lamp, or talking with each other, or on a call as the eyes read it: see below), `arrived` (someone came within 10 s), `settled` (someone here and quiet), `away` (presence says nobody). Checked in that order. Left out when presence is not known, nobody is in view and nobody is heard | `room/presence` (held 20 s), `voice/arrival`, `hearing/turn` and the fields above |
+| `open` | `paused` (the person's line to the lamp is pausing; `hearing/turn` said within 0.5 s), `to_me` (a talk with the lamp: `conversation_open` or `talking_to` = `lamp`), `busy` (someone here talking, not to the lamp, or talking with each other, or on a call as the eyes read it: see below), `arrived` (someone came within 10 s), `settled` (someone here and quiet), `away` (presence says nobody). Checked in that order. Left out when presence is not known, nobody is in view and nobody is heard | `room/presence` (held 20 s), `hearing/turn` and the fields above |
 | `self.doing[]` | `{who, what, since_us}`: the voice `listening`, `thinking` or `speaking`, and the gesture the body is playing for an ask | `voice/state`, `body/gesture` |
 | `self.last[]` | The newest 8 outcomes, oldest first: `{ask, cause, act, outcome, why}`. A skill can check that something it owed was said from the stored state as well as from the event (contract 0.1) | `robot/outcome` |
 | `self.posture` | `{stand, share}`, when said within 3 s | `body/posture` |
+| `self.hand` | `{pushed, since_us}`: whether a hand pushes the body, and since when it has been so on this clock (contract 0.10). Taken from the body alone; null once the body has said nothing for 1 s | `body/hand` |
 | `self.mood` | `{awake, energy, warmth}`, each from 0 to 1, while `mood/state` is fresh (2.5 s). `felt` stays out: a face read starts some of it, so `mood/state` gives it to a skill only with the face-expressions yes, and `world/state` reaches every skill. A part that needs it reads `mood/state` | `mood/state` |
 | `self.needs` | `{company, rest, curiosity}`, each from 0 (met) to 1, once `pai-mood` says them in `mood/state`; a value outside 0 to 1 is not taken | `mood/state` |
 | `self.health` | A short code: `ok`, or the level and the worst part (`warn:body`). Never the message's words. Said within 15 s | `robot/health` |
@@ -97,7 +97,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 - **In `world/state`, no activity kind ever appears.** The reading only sets `open`: on a call is `busy`. It counts only while it is at most 15 s old and the owner's seen-activity yes holds (said yes within 3 s). A reading that comes while the yes doesn't hold is not taken. When the yes lapses (a no, or no word for 3 s) the reading is dropped at once, and a yes said again does not bring it back.
 - **The kind goes on `world/doing`** (`pai_msgs::WorldDoing`), kept, for `pai-mind` alone: `{track, kind, sure, since_s}`. `track` is the nearest face's, `kind` the eyes' kind as a code, `sure` 0 to 1, and `since_s` how long that kind has held. It is said at once on a change and each second while it holds, and cleared at once (`kind` `none`, no track) when the reading runs out or the yes lapses. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (pai-skills' `NEVER_READ`).
 
-`world/events` is an event topic: `{kind, at_us, ref}`. `kind` is `arrived`, `left` (when the held presence says nobody), `paused`, `touch` or `outcome` (`ref` is the ask's id). Every event also shows in `world/state`, so a lost event costs nothing.
+`world/events` is an event topic: `{kind, at_us, ref}`. `kind` is `arrived`, `left` (when the held presence says nobody), `paused`, `touch`, `outcome` (`ref` is the ask's id), `hand_on` or `hand_off` (a hand began to push the body, or let go, against a reading said within 1 s; after a silence only a push is told). Every event also shows in `world/state`, so a lost event costs nothing.
 
 **`robot/outcome` before the actors send it.** pai-world builds it from what the actors publish today, and no actor changes. It publishes the result under the bus name `world_outcomes`:
 
