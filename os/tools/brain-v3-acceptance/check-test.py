@@ -36,10 +36,22 @@ class Recording:
         return self.add(at_s, "world/state", {"people": [{"track": 1, "speaking": speaking}], "open": open_,
                                               "self": {"posture": {"stand": stand, "share": 100}}})
 
-    def outcome(self, at_s, ask, cause, took_ms=800, who="voice", outcome="did", what="say"):
+    def outcome(self, at_s, ask, cause, took_ms=800, who="voice", outcome="did", what="say", words_s=None,
+                host_ahead_s=0):
+        """An act's end. A say's words begin at `words_s`, or as it was asked. `host_ahead_s`: stamped
+        on the host's clock, that far ahead of the scene's."""
+        if outcome == "did" and what.split(".")[0] == "say":
+            began_s = at_s - took_ms / 1000 if words_s is None else words_s
+            self.add(began_s, "voice/state", {"state": "speaking"}).add(at_s, "voice/state", {"state": "resting"})
+        at_s += host_ahead_s
         return self.add(at_s, "robot/outcome", {"ask": ask, "cause": cause, "who": who, "what": what,
                                                 "outcome": outcome, "why": None, "by": None,
-                                                "at_us": int(at_s * S), "took_ms": took_ms})
+                                                "at_us": int(at_s * S), "took_ms": took_ms},
+                        **({"clock": "9f0c-kernel-boot"} if host_ahead_s else {}))
+
+    def without(self, topic):
+        self.rows = [row for row in self.rows if row.get("header", {}).get("topic") != topic]
+        return self
 
     def run(self, scene, *more):
         with tempfile.TemporaryDirectory() as folder:
@@ -202,8 +214,18 @@ def expect(name, got, status, needle=None):
         print(printed)
 
 
+def said_plain(**how):
+    """Scene 4 (the go at 5.2 s) with the skill's one outcome as `how` says."""
+    return reminder_scene().without("robot/outcome").without("voice/state").outcome(
+        cause="i1", ask="plain-i1", who="skills", what="say.reminders", **how)
+
+
 def main():
     expect("line: passes", line_scene().run("line"), 0)
+    expect("line: words nobody saw begin are no answer", line_scene().without("voice/state").run("line"), 1, "FAIL spoken")
+    r = line_scene().without("robot/outcome").without("voice/state")
+    r.outcome(6.0, "a1", "d0", took_ms=4500, words_s=4.5)
+    expect("line: asked in time and begun late fails", r.run("line"), 1, "FAIL in-time")
     expect("line: a late answer fails", line_scene(speech_at=4.5).run("line"), 1, "FAIL in-time")
     expect("line: two decisions fail", line_scene(decisions=2).run("line"), 1, "FAIL one-decision")
     expect("line: words on a contract topic fail", line_scene(leak=True).run("line"), 1, "FAIL no-words")
@@ -299,6 +321,14 @@ def main():
     expect("reminder: no wait fails", reminder_scene(wait=False).run("reminder"), 1, "FAIL waited")
     expect("reminder-stalled: in time passes", reminder_scene(say_at=7.5, took_ms=500).run("reminder-stalled"), 0)
     expect("reminder-stalled: past 3 s fails", reminder_scene(say_at=8.5, took_ms=500).run("reminder-stalled"), 1, "FAIL plain-in-time")
+    expect("reminder-stalled: asked in time and begun late fails",
+           said_plain(at_s=10, took_ms=4700, words_s=8.5).run("reminder-stalled"), 1, "FAIL plain-in-time: the plain words began 3300 ms")
+    expect("reminder-stalled: an outcome on the host's clock doesn't move the words",
+           said_plain(at_s=7, took_ms=1500, words_s=6, host_ahead_s=7).run("reminder-stalled"), 1,
+           "PASS plain-in-time: the plain words began 800 ms")
+    r = reminder_scene(say_at=7.5, took_ms=500).without("voice/state")
+    expect("reminder-stalled: words nobody saw begin are not in time", r.run("reminder-stalled"), 1, "FAIL plain-in-time")
+    expect("reminder: words nobody saw begin may be over the person", r.run("reminder"), 1, "FAIL not-over-the-person")
 
     expect("hello: passes", hello_scene().run("hello"), 0)
     expect("hello: at the wrong opening fails", hello_scene(go_open="busy").run("hello"), 1, "FAIL hello-opening")

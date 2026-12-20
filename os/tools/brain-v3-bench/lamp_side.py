@@ -42,6 +42,8 @@ HEARD = re.compile(r"request (\d+) heard (\d+) words, the last (\d+) ms after th
 FIRST_AUDIO = re.compile(r"request (\d+) first answer audio (\d+) ms after the words were heard")
 PLAYED = re.compile(r"request (\d+): its answer is played")
 HELD = re.compile(r"request (\d+): its answer is held back")
+# The voice heard the words and took them as said to nobody: no call word in them, and no conversation going on.
+NOT_CALLED = re.compile(r"request (\d+): its answer is held back: not .*no conversation going on")
 CUT = re.compile(r"request (\d+): (\d+) of its answer's (\d+) words were played, .*before it was cut")
 CALLED = re.compile(r"request (\d+) chat round \d+ called ([a-z_]+)")
 ASKED_FOR = re.compile(r"request (\d+) asked for ([a-z_]+);")
@@ -194,6 +196,14 @@ def said_matches(expect, texts, unix_ms, tz_min):
     if pats:
         return any(re.search(r"\b" + re.escape(p.lower()), (t or "").lower()) for t in texts for p in pats)
     return None
+
+
+def not_called(voice, end_ms):
+    """Whether the voice heard the words played to `end_ms` and took them as not said to the lamp."""
+    for ms, _, pid, msg in voice:
+        if (m := HEARD.search(msg)) and end_ms - TAKE_BEFORE_MS <= ms <= end_ms + TAKE_AFTER_MS and int(m.group(2)):
+            return any(p2 == pid and (h := NOT_CALLED.search(other)) and h.group(1) == m.group(1) for _, _, p2, other in voice)
+    return False
 
 
 def posture_at(messages, end_ms):
@@ -473,6 +483,7 @@ def analyze(recording_lines, journal_rows, played, spec):
                 r["outcome"], r["cut_words"] = "cut", cut
             elif held:
                 r["outcome"] = "held"
+                r["not_called"] = any(m.group(1) == req for _, msg in mine if (m := NOT_CALLED.search(msg)))
             elif audio is not None or played_:
                 r["outcome"] = "played"
             else:
@@ -516,6 +527,7 @@ def analyze(recording_lines, journal_rows, played, spec):
             lines = {line_of(messages, p["end_ms"]), line_of(messages, p["then_ms"]) if p.get("then_ms") else None} - {None}
             asks, ended = task_chain(messages, lines, r["request"] is not None, p["end_ms"], nxt, "start_agent_task" in calls)
             r["task_asks"], r["task_ended"] = asks, ended
+            r["yes_not_called"] = bool(p.get("then_ms")) and not_called(voice, p["then_ms"])
             r["task_started"] = "start_agent_task" in calls or bool(asks) or bool(ended)
             by_tasks = bool(ended) and ended[0] == "did"
             r["task_handed"] = any(TASK_HANDED.search(m) for m in mine) or by_tasks
