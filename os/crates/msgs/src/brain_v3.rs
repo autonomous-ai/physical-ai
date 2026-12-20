@@ -1,4 +1,4 @@
-//! Brain v3's topics (`docs/brain-v3-contract.md`, version 0 of 20 Dec
+//! Brain v3's topics (`docs/brain-v3-contract.md`, version 0.3 of 20 Dec
 //! 2026): the posture, how an act went, the turn and the heard line, the
 //! skills' impulses, the choice's verdict on one and the mind's decision.
 //! Nothing publishes them yet: each lands with the program that sends it.
@@ -7,8 +7,9 @@
 //! host's monotonic clock (`_us`), ids are opaque strings that a cause
 //! carries to its outcome, and no topic carries a person's words or a name.
 //! So every id, name and code here is checked to a closed alphabet with no
-//! space: a sentence cannot pass for one. The one text is an owed
-//! impulse's `plain`, the lamp's own words for when the mind is late.
+//! space: a sentence cannot pass for one. No topic here carries text at all:
+//! an owed impulse says only whether its skill can say it plain (contract
+//! 0.3), and the skill keeps the words.
 use crate::{Decision, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -435,10 +436,16 @@ pub struct Impulse {
     pub kind: ImpulseKind,
     /// It needs words, so a go goes to the mind.
     pub words: bool,
-    /// What to say if the mind is late: the lamp's own words, for `owed`
-    /// only, at most 300 bytes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plain: Option<String>,
+    /// Its skill can say it in its own words if the mind is late (contract
+    /// 0.3): for an owed impulse with words only. The words never travel
+    /// here; the skill keeps them and says them when the choice runs it
+    /// plain. Absent or null reads as false.
+    #[serde(
+        default,
+        deserialize_with = "null_is_false",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub plain: bool,
     /// The person it is for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<PersonSlot>,
@@ -451,29 +458,20 @@ pub struct Impulse {
     pub facts: BTreeMap<String, Fact>,
 }
 
-/// The most bytes in an owed impulse's plain words.
-pub const PLAIN_MOST: usize = 300;
+/// A yes or no that a writer may also leave null.
+fn null_is_false<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::<bool>::deserialize(deserializer)?.unwrap_or(false))
+}
 
 impl Impulse {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("impulse", &self.id)?;
         check_skill(&self.skill)?;
-        if let Some(plain) = &self.plain {
-            if self.kind != ImpulseKind::Owed || !self.words {
-                return invalid(format!(
-                    "impulse {}: plain words only for an owed impulse with words",
-                    self.id
-                ));
-            }
-            if plain.trim().is_empty()
-                || plain.len() > PLAIN_MOST
-                || plain.chars().any(char::is_control)
-            {
-                return invalid(format!(
-                    "impulse {}: plain is 1 to {PLAIN_MOST} bytes, one line",
-                    self.id
-                ));
-            }
+        if self.plain && (self.kind != ImpulseKind::Owed || !self.words) {
+            return invalid(format!(
+                "impulse {}: plain only for an owed impulse with words",
+                self.id
+            ));
         }
         if self.since_us == 0 || self.until_us < self.since_us {
             return invalid(format!(
@@ -611,6 +609,8 @@ impl ImpulseDecision {
     pub const TOPIC: &str = Decision::TOPIC;
     /// Its `about`.
     pub const ABOUT: &str = "impulse";
+    /// The most questions a decision model answered for one verdict.
+    pub const ANSWERS_MOST: usize = 16;
 
     pub fn declaration() -> Declaration {
         Decision::declaration()
@@ -665,6 +665,17 @@ impl ImpulseDecision {
                 self.decision.about,
                 self.decision.choice
             ));
+        }
+        check_name("by", &self.decision.by)?;
+        if self.decision.answers.len() > Self::ANSWERS_MOST {
+            return invalid(format!(
+                "{} answers: at most {}",
+                self.decision.answers.len(),
+                Self::ANSWERS_MOST
+            ));
+        }
+        for question in self.decision.answers.keys() {
+            check_code("a question", question)?;
         }
         check_id("impulse", &self.impulse)?;
         check_code("why", &self.why)?;

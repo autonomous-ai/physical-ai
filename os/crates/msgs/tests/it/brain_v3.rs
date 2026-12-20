@@ -256,7 +256,7 @@ fn a_line_carries_no_words_and_says_why_exactly_when_called() {
 
 fn reminder() -> Value {
     json!({"id": "imp-1", "skill": "reminders", "kind": "owed", "words": true,
-           "plain": "It's time for your call.", "person": 0, "since_us": 10, "until_us": 90,
+           "plain": true, "person": 0, "since_us": 10, "until_us": 90,
            "facts": {"late_s": 30.5, "repeat": false, "due": "now"}})
 }
 
@@ -298,14 +298,6 @@ fn impulses_are_kept_while_any_stands_and_carry_facts_not_words() {
             ..owed.clone()
         }),
         one(Impulse {
-            plain: Some(" ".into()),
-            ..owed.clone()
-        }),
-        one(Impulse {
-            plain: Some("x".repeat(301)),
-            ..owed.clone()
-        }),
-        one(Impulse {
             skill: "Reminders".into(),
             ..owed.clone()
         }),
@@ -330,6 +322,22 @@ fn impulses_are_kept_while_any_stands_and_carry_facts_not_words() {
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
+    // Contract 0.3: no words travel. A plain is a yes or no; words in its
+    // place are refused, and null or absent reads as no.
+    let mut words = reminder();
+    words["plain"] = json!("It's time for your call.");
+    assert!(serde_json::from_value::<Impulse>(words).is_err());
+    let mut null = reminder();
+    null["plain"] = Value::Null;
+    assert!(!serde_json::from_value::<Impulse>(null).unwrap().plain);
+    let not_plain = Impulse {
+        plain: false,
+        ..owed.clone()
+    };
+    assert!(
+        !serde_json::to_string(&not_plain).unwrap().contains("plain"),
+        "a no is left out"
+    );
     let declaration = Impulses::declaration();
     assert_eq!(
         (
@@ -480,7 +488,7 @@ fn view() -> Value {
     let mut value = state();
     let more = json!({
         "people": [{"track": "f1", "known": true, "familiar": "regular", "near": true,
-                    "facing": true, "speaking": false, "doing": "reading", "here_s": 600}],
+                    "facing": true, "speaking": false, "here_s": 600}],
         "open": "settled",
         "self": {"doing": [{"who": "body", "what": "breath", "since_us": 3}], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
                  "mood": {"awake": 0.75, "energy": 0.5, "warmth": 0.625, "felt": "glad"},
@@ -528,7 +536,6 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
                 .collect()
         }),
         with(&|v| v.people[0].known = false),
-        with(&|v| v.people[0].doing = Some("writing to Bob".into())),
         with(&|v| v.lamp.as_mut().unwrap().mood.as_mut().unwrap().energy = 1.5),
         with(&|v| v.lamp.as_mut().unwrap().needs.as_mut().unwrap().rest = -0.1),
         with(&|v| v.lamp.as_mut().unwrap().posture.as_mut().unwrap().share = 101),
@@ -938,4 +945,136 @@ fn an_ask_to_an_actor_carries_an_id_a_cause_and_a_claim() {
         .check()
         .is_err()
     );
+}
+
+/// Contract 0.3: what a person is doing is not in the world view. A view
+/// that says it anyway is read without it and never writes it back.
+#[test]
+fn what_a_person_is_doing_stays_out_of_the_world_view() {
+    let mut said = view();
+    said["people"][0]["doing"] = json!("reading");
+    let read: WorldView = serde_json::from_value(said).unwrap();
+    assert_eq!(read.check(), Ok(()));
+    let written = serde_json::to_value(&read).unwrap();
+    assert!(written["people"][0].get("doing").is_none(), "{written}");
+}
+
+/// Every id is at most 64 bytes; every list is bounded, one past each bound
+/// refused.
+#[test]
+fn ids_and_lists_are_bounded() {
+    assert!(is_id(&"a".repeat(BRAIN_ID_MOST)));
+    assert!(!is_id(&"a".repeat(BRAIN_ID_MOST + 1)));
+    assert!(!is_id(""));
+    assert!(is_code(&"a".repeat(BRAIN_CODE_MOST)));
+    assert!(!is_code(&"a".repeat(BRAIN_CODE_MOST + 1)));
+    assert!(is_name(&"a".repeat(BRAIN_NAME_MOST)));
+    assert!(!is_name(&"a".repeat(BRAIN_NAME_MOST + 1)));
+    let long = "a".repeat(BRAIN_ID_MOST + 1);
+    let outcome: RobotOutcome = serde_json::from_value(outcome()).unwrap();
+    assert!(
+        RobotOutcome {
+            ask: long.clone(),
+            ..outcome
+        }
+        .check()
+        .is_err()
+    );
+
+    // A moment and its answer: at most as many impulses as skills hold.
+    let ids = |n: usize| (0..n).map(|n| format!("i{n}")).collect::<Vec<_>>();
+    let moment = MindMomentRequest {
+        impulses: ids(MindMomentRequest::MOST),
+        opening: Opening::Settled,
+        deadline_ms: 1,
+    };
+    assert_eq!(moment.check(), Ok(()));
+    let over = MindMomentRequest {
+        impulses: ids(MindMomentRequest::MOST + 1),
+        ..moment.clone()
+    };
+    assert!(over.check().is_err());
+    let all = MindMomentReply {
+        taken: ids(MindMomentRequest::MOST),
+        said: true,
+    };
+    assert_eq!(all.check(), Ok(()));
+    let too_many = MindMomentReply {
+        taken: ids(MindMomentRequest::MOST + 1),
+        said: true,
+    };
+    assert!(too_many.check().is_err());
+
+    // The gate's scopes and the view's holds, the lamp's acts under way and
+    // what it waits on.
+    let scopes = |n: usize| (0..n).map(|n| format!("s{n}")).collect::<Vec<_>>();
+    let hold = GateHold {
+        scopes: scopes(GateHold::SCOPES_MOST),
+        why: Some("sleep".into()),
+    };
+    assert_eq!(hold.check(), Ok(()));
+    let more = GateHold {
+        scopes: scopes(GateHold::SCOPES_MOST + 1),
+        ..hold
+    };
+    assert!(more.check().is_err());
+    let view: WorldView = serde_json::from_value(view()).unwrap();
+    let held = |n: usize| WorldView {
+        hold: (0..n)
+            .map(|_| WorldHold {
+                scope: "speak".into(),
+                why: "sleep".into(),
+            })
+            .collect(),
+        ..view.clone()
+    };
+    assert_eq!(held(WorldView::HOLDS_MOST).check(), Ok(()));
+    assert!(held(WorldView::HOLDS_MOST + 1).check().is_err());
+    let lamp = view.lamp.clone().unwrap();
+    let busy = |doing: usize, waiting: usize| WorldView {
+        lamp: Some(WorldSelf {
+            doing: vec![lamp.doing[0].clone(); doing],
+            waiting: vec![lamp.waiting[0].clone(); waiting],
+            ..lamp.clone()
+        }),
+        ..view.clone()
+    };
+    assert_eq!(
+        busy(WorldSelf::LIST_MOST, WorldSelf::LIST_MOST).check(),
+        Ok(())
+    );
+    assert!(busy(WorldSelf::LIST_MOST + 1, 0).check().is_err());
+    assert!(busy(0, WorldSelf::LIST_MOST + 1).check().is_err());
+}
+
+/// The verdict's `by` is a name and its model's answers are bounded.
+#[test]
+fn an_impulse_decisions_by_and_answers_are_bounded() {
+    let go = ImpulseDecision::new(
+        "imp-1",
+        ImpulseVerdict::Go,
+        "opening",
+        Opening::Settled,
+        Some((DecisionTo::Mind, 2_500)),
+        3,
+    );
+    let mut by_jev = go.clone();
+    by_jev.decision.by = "typesafe/jev-1.13".into();
+    assert_eq!(by_jev.check(), Ok(()));
+    let mut by_words = go.clone();
+    by_words.decision.by = "the policy, because".into();
+    assert!(by_words.check().is_err());
+    let answered = |n: usize| {
+        let mut asked = go.clone();
+        asked.decision.answers = (0..n).map(|n| (format!("q{n}"), 0.5)).collect();
+        asked
+    };
+    assert_eq!(answered(ImpulseDecision::ANSWERS_MOST).check(), Ok(()));
+    assert!(answered(ImpulseDecision::ANSWERS_MOST + 1).check().is_err());
+    let mut asked_in_words = go;
+    asked_in_words
+        .decision
+        .answers
+        .insert("is it a good time?".into(), 0.5);
+    assert!(asked_in_words.check().is_err());
 }
