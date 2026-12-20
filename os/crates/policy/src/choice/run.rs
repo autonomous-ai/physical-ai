@@ -296,12 +296,8 @@ fn caller(bus: Bus, answers: Sender<Answer>) -> Sender<Ask> {
 fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
     let mut mind = None::<Client>;
     let mut skills = None::<Client>;
-    let mut count = 0u64;
     for ask in asks {
-        count += 1;
-        // Never made twice, across this process's restarts too (contract
-        // 0.2): a server answers a repeated call id from what it kept.
-        let call_id = format!("choice-{}-{count}", start_tag());
+        let call_id = call_id();
         let answer = match ask {
             Ask::Mind {
                 impulses,
@@ -383,11 +379,17 @@ fn client<'a>(
             // `skills/run` is private: its answer is taken from pai-skills
             // alone, as the kernel names it (off Linux, where no kernel
             // names one, from the reply its own socket gets).
+            // Where the lamp's user `pai` is (every lamp), only pai-skills'
+            // answer is taken. The virtual lamp's container and a test
+            // machine have no such user: there it is a private call to the
+            // one server bound, as off Linux.
             #[cfg(target_os = "linux")]
-            let client = {
+            let client = if pai_bus::caller::uid_named("pai").is_some() {
                 const SKILLS: &[pai_bus::Writer] =
                     &[pai_bus::Writer::new("pai-skills.service", "pai")];
                 Client::new_private_from(bus, name, type_name, SOURCE, SKILLS)
+            } else {
+                Client::new_private(bus, name, type_name, SOURCE)
             };
             #[cfg(not(target_os = "linux"))]
             let client = Client::new_private(bus, name, type_name, SOURCE);
@@ -410,4 +412,13 @@ pub fn start_tag() -> &'static str {
             .map_or(0, |since| since.as_millis());
         format!("{ms:x}-{:x}", std::process::id())
     })
+}
+
+/// A call's id: never made twice, by either service's thread, across this
+/// process's restarts too (contract 0.2): a server answers a repeated call id
+/// from what it kept.
+pub fn call_id() -> String {
+    static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    format!("choice-{}-{n}", start_tag())
 }

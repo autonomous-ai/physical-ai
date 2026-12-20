@@ -866,3 +866,16 @@ fn a_gap_in_renewals_never_makes_a_second_go_for_an_act_under_way() {
     choice.step(16 * S);
     assert!(choice.is_idle());
 }
+
+#[test]
+fn the_mind_and_the_skills_calls_never_share_an_id() {
+    let threads: Vec<_> = (0..2)
+        .map(|_| std::thread::spawn(|| (0..50).map(|_| run::call_id()).collect::<Vec<_>>()))
+        .collect();
+    let mut ids: Vec<String> = threads.into_iter().flat_map(|t| t.join().unwrap()).collect();
+    let all = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), all);
+    assert!(ids.iter().all(|id| id.len() <= 64));
+}
