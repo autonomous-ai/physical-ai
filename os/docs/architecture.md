@@ -714,128 +714,161 @@ flowchart LR
 **This document describes what runs, so it changes with the code:**
 - **A PR that adds, removes or renames a program, a product unit, a topic family or a direct call updates this document in the same PR.** A reader of that PR checks it.
 - **The diagrams are part of the document:** a PR that changes what a diagram shows (a part, a topic, a path or a step) updates the diagram in the same PR, and a planned box stays dashed until it lands.
-- **The first builder re-reads it against the lamp** (the unit list, `pai-bus topics`) at least once a week and after each promote that adds a part. The date at the top says when.
-- [Topics on the bus](#topics-on-the-bus) is generated from `pai-bus topics` and `pai-bus info` on a lamp, never written by hand.
+- **The first builder re-reads it against the lamp** (the unit list, the bus's topics) at least once a week and after each promote that adds a part. The date at the top says when.
+- [Topics on the bus](#topics-on-the-bus) is generated from `pai-bus topics` and `pai-bus info` on a lamp, or from a script that mirrors them field for field (the product doesn't install `pai-bus`), never written by hand.
 
 ## Topics on the bus
 
-From lamp-dbda (17042 plus the core loop's A/B overrides) on 1 Dec 2026 at 07:30, by `pai-bus topics` and `pai-bus info`.
-- "Published by" and "Read by" are the live publishers and subscribers at that moment, by their bus names.
-- "—" means none was live. A topic can be declared by a reader before any writer, as with `goals/set`.
-- `world/state` and `goals/*` came from A/B overrides in this sample. The product unit now enables `world/state`.
+From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GMT+7, **read from the bus root by a script that mirrors `pai-bus topics` and `pai-bus info`** field for field (#11763). The product doesn't install the `pai-bus` binary. The script reads names, declarations and headers only, never a message's body.
+- **278 topic folders:**
+  - **143 topics,** listed below; 73 of them had a live publisher.
+  - **135 private-call plumbing folders:** the `request`, `reply` and `done` of 41 private services, and the `goal`, `cancel`, `feedback`, `result` and `status` of 2 actions (`tasks/run`, `voice/say`). The services are `actions/call`, `camera/reauthorize`, `eyes/known`, `eyes/permit`, `eyes/photo`, `eyes/who`, `memory/forget`, `memory/recall`, `memory/remember`, `npu/activity`, `npu/app`, `npu/asd`, `npu/body`, `npu/expression`, `npu/faces`, `npu/infer`, `npu/look`, `schedule/call` and 23 of pai-tasks' (`tasks/status`, `tasks/targets`, …).
+- **"Published by"** is a publisher whose lease was renewed within the bus's 3 s; older entries, left by restarts, are not counted. **"Read by"** is a subscriber socket that was listening, by its bus name. "—" means none.
+- A topic can be declared by a reader before any writer, so a topic with no publisher isn't necessarily unused.
+- On a lamp moved from the old names, `/run/pai-bus` is a link to `/run/lampos-bus`.
 
 | Topic | Published by | Read by | Kind |
 |---|---|---|---|
 | `account/state` | cloud | — | kept value |
-| `air/state` | air | control, skills | kept value |
+| `air/state` | air | control, mood | kept value |
 | `apps/call` | — | control | events |
-| `apps/called` | — | — | events |
+| `apps/called` | — | voice | events |
 | `apps/context` | — | — | events |
 | `apps/help` | — | — | kept value |
-| `apps/remember` | — | — | events |
-| `apps/remembered` | — | control | events |
-| `apps/took` | — | — | events |
-| `apps/tools` | — | control | kept value |
+| `apps/installed` | — | — | kept value |
+| `apps/remember` | — | voice | — |
+| `apps/remembered` | — | — | events |
+| `apps/took` | — | voice | events |
+| `apps/tools` | control | control | kept value |
 | `apps/trigger` | — | control | events |
-| `apps/triggers` | control | — | kept value |
-| `attention/addressed` | — | — | events |
+| `apps/triggers` | — | — | kept value |
+| `attention/addressed` | — | policy | — |
 | `board/heat` | health | — | kept value |
 | `board/state` | health | control | kept value |
-| `body/gesture` | — | control, inside_view | events |
+| `body/gaze_command` | — | body | kept value |
+| `body/gesture` | — | control | events |
 | `body/hand` | body | control, onboarding, skills | kept value |
 | `body/joint_states` | body | control, expression, onboarding | kept value |
 | `body/limits` | — | control | kept value |
-| `body/unplug_state` | — | — | events |
+| `body/mood_command` | — | body | — |
+| `body/stand_asked` | — | — | kept value |
+| `body/unplug_state` | — | — | kept value |
+| `brain/calls` | skills, tasks | — | events |
+| `brain/config` | tasks | — | kept value |
+| `brain/cut` | tasks | — | events |
+| `brain/events` | tasks | voice | events |
+| `brain/reply` | tasks | — | events |
+| `brain/run` | tasks | — | events |
+| `brain/turn` | tasks | — | events |
+| `camera/image` | eyes | — | kept value |
 | `character/energy` | cloud | — | kept value |
-| `controls/gesture` | controls | control | events |
-| `controls/pet` | — | control | events |
-| `controls/state` | controls | skills, voice_hand, voice_privacy | kept value |
-| `controls/touch` | controls | control | events |
+| `cloud/model_calls` | cloud | — | events |
+| `consent/state` | voice | eyes_consent, seen_consent, skills_consent | kept value |
+| `controls/gesture` | controls | control, expression, mood, voice_hand | events |
+| `controls/pet` | — | control, skills | events |
+| `controls/state` | controls | mood, skills, voice_hand, voice_privacy | kept value |
+| `controls/touch` | controls | control, expression, setup, voice, voice_hand, voice_onboarding | events |
 | `controls/touch_state` | controls | expression, voice_hand | kept value |
-| `diagnostics` | — | — | events |
+| `diagnostics` | actions, air, body, controls, ears, expression, eyes, health, lamp_seen, lamp_world, memory, mood, name, policy, schedule, tasks, voice, voice_keys | control, health, voice_body_ask | events |
 | `ears/classes` | ears | control, skills, world | kept value |
 | `ears/level` | ears | onboarding | kept value |
-| `ears/sudden` | ears | expression | events |
+| `ears/sudden` | ears | expression, mood | events |
 | `expression/body` | expression | body | kept value |
 | `expression/light` | expression | — | kept value |
 | `expression/rest_request` | — | expression | events |
 | `expression/rest_state` | expression | — | kept value |
 | `expression/sleep_claim` | — | — | kept value |
 | `expression/state` | expression | lamp_seen, skills | kept value |
-| `eyes/camera_closed` | eyes | — | events |
-| `goals/set` | — | — | events |
-| `goals/state` | — | — | kept value |
-| `humans/doing` | — | skills | kept value |
-| `humans/doing_more` | — | — | kept value |
+| `eyes/camera_closed` | eyes | — | kept value |
+| `eyes/light` | eyes | — | kept value |
+| `eyes/near` | — | — | kept value |
+| `humans/bodies/tracked` | — | eyes_presence | kept value |
+| `humans/doing` | — | — | kept value |
+| `humans/doing_more` | — | skills | — |
+| `humans/doing_now` | — | — | kept value |
 | `humans/doing_seen` | — | — | events |
-| `humans/faces/tracked` | eyes | control, expression, lamp_seen, policy, skills | kept value |
-| `humans/familiar` | eyes | world | kept value |
+| `humans/faces/tracked` | eyes | control, expression, lamp_seen, mood, policy, skills, world | kept value |
+| `humans/familiar` | eyes | mood, world | kept value |
+| `humans/gestures` | — | — | events |
 | `humans/hands/tracked` | — | control | events |
-| `humans/hands/wanted` | — | — | kept value |
-| `humans/posture` | — | — | kept value |
-| `humans/seems` | — | — | kept value |
-| `robot/health` | health | skills | kept value |
-| `robot/online` | health | — | kept value |
-| `robot/pause` | — | control | events |
-| `robot/selftest` | — | health | kept value |
-| `robot/shutdown_request` | — | hz | events |
+| `humans/hands/wanted` | — | eyes_hands | kept value |
+| `humans/posture` | — | skills | — |
+| `humans/seems` | — | mood | kept value |
+| `lamp/did` | — | — | events |
+| `lamp/health` | health | skills | kept value |
+| `lamp/online` | health | — | kept value |
+| `lamp/pause` | — | control | — |
+| `lamp/selftest` | — | health | kept value |
+| `lamp/shutdown_request` | — | setup | events |
 | `light/command` | — | expression, ring | kept value |
 | `light/drawn` | ring | control | kept value |
-| `light/mark` | — | hz, voice_ring_mark | events |
+| `light/mark` | — | voice_ring_mark | events |
 | `light/mark_drawn` | — | control, lamp_seen | events |
 | `light/outranked` | — | — | events |
 | `light/reached` | — | — | events |
-| `light/request` | — | — | events |
+| `light/request` | — | ring | events |
 | `light/state` | ring | control | kept value |
-| `light/test` | — | ring | events |
-| `memory/forgot` | — | lamp_seen, voice | events |
+| `light/test` | — | ring | — |
+| `memory/forgot` | — | lamp_seen, voice | — |
 | `memory/rules` | — | policy | kept value |
-| `messages/out` | — | cloud | events |
-| `mic2/audio` | voice | name (and eyes, with `PAI_EYES_SPEECH_OWN=on`) | events |
-| `mood/state` | — | control | events |
-| `name/heard` | name | body, control, expression, inside_view, onboarding | events |
-| `name/near` | name | second | events |
-| `name/rising` | name | inside_view, voice | events |
+| `messages/out` | — | cloud | — |
+| `mic2/audio` | voice | eyes_speech, name | events |
+| `mood/nudge` | — | mood | — |
+| `mood/state` | mood | control | kept value |
+| `name/heard` | name | body, control, expression, mood, onboarding, policy, second, second_wordless, voice_body_ask, world | events |
+| `name/near` | name | — | events |
+| `name/rising` | name | voice | events |
 | `onboarding/pending` | voice | skills | kept value |
 | `output/caps` | actions | — | kept value |
-| `policy/decisions` | policy | inside_view, skills, voice | events |
-| `privacy/observation` | — | — | events |
-| `privacy/state` | — | — | events |
-| `privacy/switch` | — | — | events |
-| `reports/request` | — | cloud_reports | events |
+| `peek/monitor` | — | — | kept value |
+| `policy/decisions` | policy | skills | events |
+| `reports/request` | — | cloud_reports | — |
 | `reports/state` | cloud | — | kept value |
+| `robot/did` | — | — | events |
+| `robot/health` | health | skills | kept value |
+| `robot/online` | health | — | kept value |
+| `robot/pause` | — | control | — |
+| `robot/selftest` | — | health | kept value |
+| `robot/shutdown_request` | — | setup | events |
 | `room/activity` | eyes | lamp_seen, skills | kept value |
 | `room/presence` | eyes | lamp_seen, world | kept value |
 | `room/state` | voice | expression, policy, world | kept value |
-| `room/stood_up` | — | control | events |
-| `schedule/due` | schedule | expression, skills, world | kept value |
-| `selftest/speaker` | — | — | events |
-| `selftest/speaker/request` | — | voice | events |
-| `skills/ask` | — | inside_view, policy, voice | events |
-| `skills/events` | skills | inside_view | events |
+| `room/stood_up` | — | control, lamp_seen, skills | events |
+| `schedule/due` | schedule | expression, mood, skills, world | kept value |
+| `seen/opt_in` | lamp_seen | eyes_visits | kept value |
+| `selftest/speaker` | — | — | kept value |
+| `selftest/speaker/request` | — | voice | — |
+| `skills/ask` | — | policy | events |
+| `skills/events` | skills | — | events |
+| `skills/holds` | — | — | kept value |
 | `skills/tasks` | — | — | events |
+| `skills/tools` | — | — | kept value |
 | `speaker/audio` | — | — | events |
 | `speaker/state` | actions | — | kept value |
 | `speaker/volume` | — | control | kept value |
-| `tasks/status` | tasks | — | kept value |
-| `update/check` | — | update | events |
-| `update/engine_install` | — | — | events |
+| `tasks/approvals` | tasks | — | events |
+| `tasks/engines` | tasks | — | kept value |
+| `tasks/status` | tasks | control, skills, voice, world | kept value |
+| `tasks/step` | — | control | — |
+| `update/check` | — | update | — |
+| `update/engine_install` | — | update | — |
 | `update/status` | — | — | kept value |
-| `voice/activity` | voice | expression (and eyes, with `PAI_EYES_SPEECH_OWN=on`) | kept value |
-| `voice/arrival` | — | — | events |
+| `voice/activity` | voice | expression, eyes_speech_activity | kept value |
+| `voice/arrival` | — | policy, world | — |
+| `voice/camera_permit` | voice | eyes_permit | kept value |
 | `voice/decision` | — | — | events |
-| `voice/heard` | voice | control, expression, inside_view, policy, skills | events |
+| `voice/exchange` | — | — | events |
+| `voice/heard` | voice | control, expression, mood, policy, skills, skills_reads, update, update_hermes, world | events |
 | `voice/line` | voice | control, world | events |
 | `voice/link` | voice | — | kept value |
 | `voice/mute` | voice | control, expression, update, update_hermes, world | kept value |
-| `voice/permission` | — | — | events |
 | `voice/playout` | voice | world | events |
 | `voice/privacy` | voice | control, ears_privacy, lamp_seen, world | kept value |
 | `voice/progress` | voice | expression | kept value |
-| `voice/said` | voice | expression, inside_view, policy, update, update_hermes | events |
-| `voice/sound` | voice | expression, inside_view | events |
-| `voice/state` | voice | control, expression, inside_view, onboarding, policy | kept value |
-| `voice/timing` | voice | inside_view | kept value |
-| `voice/turn` | — | eyes_presence, inside_view, world | events |
-| `voice/turn_record` | — | control | events |
-| `world/state` | lamp_world | inside_view | kept value |
+| `voice/said` | voice | expression, policy, update, update_hermes, world | events |
+| `voice/sound` | voice | expression | events |
+| `voice/state` | voice | control, expression, mood, onboarding, policy, skills, update, update_hermes, world | kept value |
+| `voice/timing` | voice | — | kept value |
+| `voice/turn` | — | eyes_presence, world | events |
+| `voice/turn_record` | — | control | — |
+| `world/state` | lamp_world | — | kept value |
