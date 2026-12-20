@@ -26900,3 +26900,5 @@ fn a_gesture_that_plays_instead_of_a_long_dance_takes_its_second_dance_too() {
     assert_eq!(report.blends.taken, 0, "{fates:?}");
     assert_eq!(report.gestures, 2, "{fates:?}");
 }
+
+mod claims;

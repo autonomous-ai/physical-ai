@@ -1,0 +1,22 @@
+# Brain v3's promised ends: bus names the contract (os/docs/brain-v3-contract.md)
+# gives an end that isn't built yet. The no-orphans check passes an orphan
+# whose missing end is here, and fails when a row's end has come: the draft
+# that brings it takes its line out. The list only shrinks, and it is empty
+# before anything of Brain v3 goes to main.
+#
+# NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
+hearing/turn	publisher	pai-voice (the Vision lead)
+hearing/line	publisher	pai-voice (the Vision lead)
+hearing/line	reader	pai-attention (hear-m2) and pai-world
+skills/impulses	publisher	pai-skills' impulses (Brain Choice, then Hear 2's skills)
+world/events	reader	pai-mood's needs (Quiet) and pai-skills
+learn/notes	publisher	pai-learn (Builder 3)
+learn/notes	reader	pai-policy and pai-mood
+mind/thread	publisher	pai-mind (Brain Mind, later)
+mind/thread	reader	pai-memory (the memory owner) and pai-learn
+gate/senses	reader	every sense (pai-gate's piece)
+mind/hear	caller	pai-voice (the Vision lead)
+mind/moment	server	pai-mind (Brain Mind)
+mind/moment	caller	pai-policy's choice (Brain Choice)
+skills/run	server	pai-skills
+mood/impulses	reader	pai-policy's choice (Brain Choice)

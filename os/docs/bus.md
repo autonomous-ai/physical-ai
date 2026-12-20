@@ -617,6 +617,48 @@ every second (lines `<subscriber> <count>` in it, if it keeps any, are its
 drops for `pai-bus drops`); to be held to a type it puts `type` in each
 header.
 
+## Brain v3: two kinds on the bus
+
+**On the branch `first/brain-v3` only, as of 20 Dec 2026** ([brain-v3.md](brain-v3.md), decision 8; the shapes are in [brain-v3-contract.md](brain-v3-contract.md), version 0.2). Nothing here is in the product.
+
+Brain v3 uses the bus's two kinds:
+
+- **A topic** is news. One program publishes it, any program may read it, and nobody answers. A topic is `latest` (kept, so a reader that starts later gets the newest value) or `event` (it may be lost when a reader is busy, so it is never the only carrier of something that must not be lost).
+- **A service** is an ask. One program asks another and gets an answer within a deadline ([Services](#services)). A busy reader can miss a topic, but an ask can't go unnoticed.
+
+An [action](#actions) is built from a service and topics, and no new Brain v3 part uses one. The product's actions, such as `voice/say`, stay as they are.
+
+**Its topics.** Each type is in `pai_msgs` ([msgs.md](msgs.md#the-brain-v3-contract)), with `declaration_of()` finding each one. Nothing publishes them yet unless a row says otherwise.
+
+| Topic | Kind | Declared | Written by | Read by |
+|---|---|---|---|---|
+| `body/posture` | latest | 1 s, each good for 3 s | `pai-posture` (merged on the branch) | `pai-world` |
+| `robot/outcome` | event | none | every actor (`pai-body` merged on the branch); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged on the branch) | `pai-world`, `pai-policy`, `pai-mind`, `pai-learn` |
+| `hearing/turn` | latest | no period (every 100 ms while a line is open), good for 500 ms | `pai-voice` | `pai-expression`, `pai-world` |
+| `hearing/line` | event | none | `pai-voice` | `pai-attention`, `pai-world`, `pai-learn` |
+| `skills/impulses` | latest | no period (each second while any stands), good for 3 s | `pai-skills` | `pai-policy` |
+| `policy/decisions` (grown) | event | as today | `pai-policy` | `pai-learn`, the why tool |
+| `mind/decision` | event | none | `pai-mind` | `pai-learn`, `pai-world` |
+| `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
+| `world/events` | event | none | `pai-world` (merged on the branch) | `pai-mood`, `pai-skills` |
+| `learn/notes` | event | none | `pai-learn` (later) | `pai-policy`, `pai-mood` |
+| `gate/senses`, `gate/hold` | latest | 1 s, each good for 3 s | `pai-gate` (merged on the branch, no unit yet). The gate starts shut and opens only on a reading that says open (contract 0.2) | every sense; every actor and the choice |
+
+**Its asks**, each a service as `pai_bus::service` makes one: `<name>/request` carries `<stem>Request` and `<name>/reply` carries `<stem>Reply`, both version 1 events.
+
+| Service | Stem | Served by | Called by |
+|---|---|---|---|
+| `mind/hear` | `pai_msgs/MindHear` | `pai-mind` | `pai-voice`. Private (`Server::bind_private`): the only ask with a person's words. Accepted or busy within 100 ms. In the first loop the voice uses its existing hand-over to a local endpoint, which `pai-mind` serves with the same handler |
+| `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` | `pai-policy` |
+| `skills/run` | `pai_msgs/SkillsRun` | `pai-skills` | `pai-policy`, `pai-mind` |
+| `body/move` | `pai_msgs/BodyMove` | `pai-body` (merged on the branch) | `pai-mind`, `pai-skills` |
+
+**An ask, a claim, an outcome.** Every ask to an actor carries `{id, cause, claim}`, and the claim is today's `Claim` (`arbitration.rs`). An id is never made twice, across restarts of its maker too: a server keeps its last 128 outcomes by the caller's unit, uid and call id, with no caller boot, and answers a repeated id from them without acting again (contract 0.2). An actor that takes an ask ends it with exactly one `robot/outcome` whose `ask` is that id. A higher claim cuts what it ends (`cut`, with `by` set to the new claim's source). An ask that can't be taken is `dropped`, with `by` set to whoever holds the actor.
+
+**A topic that grows keeps its type name and its kind,** because the bus refuses a publisher that names another for a topic until the lamp restarts. So `policy/decisions` stays `pai_msgs/Decision` and `world/state` stays `pai_msgs/WorldState`. Brain v3's fields travel beside today's, all optional, and today's readers pass over them. `robot/did` stays as it is, and `robot/outcome` is a new topic beside it.
+
+**No orphans.** On every pull request into `first/brain-v3`, a check (`tools/no-orphans`) fails when the change adds a topic with no reader in another program, or a service with no caller. An end the contract promises to a later piece is listed in `tools/no-orphans/awaited.tsv` and passes until that piece lands; the list only shrinks.
+
 ## Services and actions
 
 Your lamp is a set of programs. `pai-eyes` sees, `pai-ears` hears, `pai-voice` talks,
@@ -881,7 +923,7 @@ The last column distinguishes working features from plans.
 | Liveliness and deadline: a publisher must show it is alive, a topic may promise a period, and missing either raises an event | Each publisher keeps a small entry it refreshes; the subscriber's library reports "the source has gone" and "this is late". This is how a part says whether it is ready | Yes: `pubs/`, a lease of 3 s, `Notice`. A subscriber is told when it asks, not called. The publishers call `alive()` between messages: the voice (`bus_out.rs`), the body, the ears, Controls, Expression, the eyes and the others |
 | Limit the lifetime of a message | The header says how long the value lasts. `recv` skips expired messages and counts them. A kept value is returned marked `expired` | Yes |
 | The graph: any tool can list topics, their types, who publishes and who subscribes | `pai-bus info TOPIC` and `pai-bus hz TOPIC` beside the tools there are | Yes, and `topics` shows each type. The same from a program: `Bus::declaration`, `publishers`, `subscribers`. Nothing says when the graph changes: a tool asks again |
-| Topics, services and actions | A topic shares news. [Services and actions](#services-and-actions) use request and reply pairs. Actions add feedback, a result and a snapshot of active goals. | All three are in the bus library. Existing sockets remain while callers move. |
+| Topics, services and actions | A topic shares news. [Services and actions](#services-and-actions) use request and reply pairs. Actions add feedback, a result and a snapshot of active goals. Brain v3 uses only the [two kinds](#brain-v3-two-kinds-on-the-bus), topics and services | All three are in the bus library. Existing sockets remain while callers move. |
 | Recordings store each message's type and when it was sent and received | `record` and `replay` exist; the type name is to be stored with each topic | Yes: a recording holds each topic's declaration and each message's type and send time, and `replay` declares the topic again. The time a message was received is not stored |
 | Track who is here with permanent person IDs, temporary face and voice IDs and five levels of engagement | The eyes and voice could share what they know about people (`humans/...`). Engagement is what "is this said to me?" needs ([attention.md](attention.md)) | No |
 | Several requesters, one actuator: priorities and time limits at the actuator's owner | For the ring, the servos and the speaker: the owner arbitrates, and a request that is not renewed lapses | The ring's light, with `PAI_LIGHT_REQUESTS=on` (#940); not the servos or the speaker yet |

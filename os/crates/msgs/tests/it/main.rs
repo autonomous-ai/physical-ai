@@ -3,6 +3,7 @@
 mod activity;
 mod arrival;
 mod bodies;
+mod brain_v3;
 mod bus;
 mod controls;
 mod doc;

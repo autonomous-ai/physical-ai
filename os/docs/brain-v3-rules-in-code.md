@@ -19,6 +19,14 @@ Part of [Brain v3](brain-v3.md), step one. The design keeps twelve rules in code
 | R11 | **Night limits on output.** From 21:00 to 06:00 volume is held to 35 and light to 24, below any person's setting. | `actions/src/caps.rs:95` (`Effective`); `actions/src/caps_service.rs` (`PAI_OUTPUT_CAPS`); the night's numbers in `deploy/product/pai-actions.service:30` (Bedtime and Morning, #5753) | `pai-actions` keeps them; `pai-voice` and `pai-light` apply them |
 | R12 | **A person's data, and acts in their name, only on that person's yes.** A forget or a name change runs only for the known asker, never on an anonymous yes, and a name is linked to one face only. A send to a linked service, a task handed to an agent and a skill installed each wait for the person's own yes to a read-back, kept at the tool, never on the model's word. "Stop the reports" is obeyed even from a held line. | data: `voice/src/second_provider.rs:18497` (`forget_asker`), `voice/src/known_faces.rs:1996` (`note_confirmed`, one near face); a send: `voice/src/services.rs:928` (`answers_the_read_back`); a task: `voice/src/agent_tasks.rs:4225` (`may_confirm`), `:2072` (`read_back`); a skill: `voice/src/skill_write_yes.rs:184` (`wait_for_yes`); reports: `voice/src/reports_stop.rs` | each tool holds its own: `pai-memory` (data), `pai-actions` and `pai-skills` (sends and skills), `pai-tasks` (tasks); `pai-eyes` says who (`eyes/who`) |
 
+## The mind's side
+
+None of the twelve moves into `pai-mind`, and the mind must never be the way round one. So `pai-mind` checks its side in code before every ask (`crates/mind/src/rules.rs`, and its README's "The twelve rules"):
+
+- **R1, R4, R5:** a stop ends the acts too. Once the voice stops reading the answer, or a newer line comes, nothing more is asked.
+- **R5's motion, R9:** an act whose scope `gate/hold` holds (`move`, `light`, `all`) is not asked. The gate's `own` never holds a person's line.
+- **R11, R12:** the model is given only the lamp's own settings (volume, light, timers), through `pai-actions`, which keeps the night's limits. No act in a person's name is offered to it.
+
 ## Close, but not in the twelve
 
 - **Reflexes** (looking up at its name, the startle, the head turning to a call) aren't rules around the model call. They're programs that act, and they stay as they are (design, section 1, brainstem). In v3 they report what they did and obey `gate/hold`.

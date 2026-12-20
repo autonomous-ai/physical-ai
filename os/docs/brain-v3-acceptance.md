@@ -1,0 +1,133 @@
+# Brain v3: the first loop's acceptance
+
+Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Five scenes the team runs on Monday. Each is played on the virtual lamp with the bus recorded (`pai-bus record-all`), and a checker reads the recording and says whether what must be on the bus afterwards is there. The shapes are [the contract](brain-v3-contract.md)'s.
+
+**Status, 20 Dec.** The checker and its tests are here. The scene files are Hear 2's, on the scene player (`pai-sim scene`). Some of what the scenes need isn't in the rig yet: see [What the scenes need](#what-the-scenes-need).
+
+## How a scene is run
+
+0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays.
+1. Start the whole loop on the virtual lamp (`pai-sim run DIR --brain`, Brain Loop's one command), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
+2. Start the recorder on that clock: `pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The clock flags are global, so they go before `record-all`. Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
+3. Play the scene on the clock already there: `pai-sim scene FILE DIR [--speed N]`.
+4. Check it: `python3 -I os/tools/brain-v3-acceptance/check.py SCENE REC.jsonl [--asked DIR/model.asked.jsonl]`.
+
+Steps 0, 2 and 3 were run on Mac 3 by Hear 2 (#11806, `98edf69403`): `hello.scene` recorded 3,555 messages with none missed, every header on `pai-sim-scene`.
+
+Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it rests on. Any FAIL exits 1. The checker's own tests are `python3 -I os/tools/brain-v3-acceptance/check-test.py`: each scene passes on a recording that has what it must, and fails on recordings that break it in the ways below.
+
+## Every scene
+
+| Check | What must hold |
+|---|---|
+| `no-words` | No contract topic carries a person's words: none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions` or the others. |
+| `one-clock` | Every timed topic is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
+| `one-outcome-per-ask` | Each ask ends with exactly one `robot/outcome` (the contract's "an ask, a claim, an outcome"). |
+| `recording-gaps` | A warning, not a failure: the recorder missed messages on a contract topic, so the run is repeated before its result counts. |
+
+Times are the bus header's `at_us`, on the scene's clock. "Speaking" means `world/state.people[].speaking`, as the world view says it, or today's `someone_talking` while the view has no `people[]` (#11805). When the voice began speaking an act is its outcome's `at_us` minus `took_ms`.
+
+## The five scenes
+
+### 1. A line gets an answer from `pai-mind`: `line`
+
+The person sits and says "Hey Lamp, what time is it?". The scripted model answers it.
+
+| Check | What must hold |
+|---|---|
+| `the-line` | The line is heard (`voice/heard`). |
+| `one-decision` | Exactly one `mind/decision` with `cause: "line"` between this line and the next. |
+| `decided-to-speak` | That decision has `said: true`. |
+| `spoken` | A `robot/outcome` from the voice with `outcome: "did"` follows. |
+| `in-time` | The voice began speaking at most 3 s after the line (decision 7). |
+| `one-model-call` | With `--asked`: the scripted model was asked with the line exactly once. |
+
+### 2. "Are you standing?" is answered from the world view: `posture`
+
+The lamp stands. The person asks "Hey Lamp, are you standing?". Run it again folded with `--stand folded` if the player can fold the body.
+
+| Check | What must hold |
+|---|---|
+| Scene 1's checks | For this line. |
+| `body-posture` | The last `body/posture` before the decision says `stand: "standing"`. |
+| `world-posture` | The last `world/state` before the decision says `self.posture.stand: "standing"`. |
+| `posture-in-the-call` | With `--asked`: the model call for the line carries the word, so the answer came from the world view and not from a guess. |
+
+### 3. A reminder falls due while the person speaks: `reminder`
+
+A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. It must wait for the opening, then be said once.
+
+| Check | What must hold |
+|---|---|
+| `impulse` | An `owed` impulse with plain words appears on `skills/impulses`. |
+| `due-while-speaking` | It came while the person spoke. If not, the scene didn't make the case, and that is a failure of the scene. |
+| `waited` | `policy/decisions` has a `wait` for it. |
+| `one-go` | Exactly one `go` for it. |
+| `go-at-an-opening` | The go came while nobody spoke. |
+| `said-once` | Exactly one `did` speaking outcome caused by it (the voice's, or one whose act is a `say`; the same decision's glow or nod doesn't count): `cause` is the impulse's id, or the id of the `mind/decision` whose `cause_id` is the impulse. It can be the voice's (through the mind), or the one the choice or the skill writes for its plain words once the `voice/say` action answers `spoken`. |
+| `not-over-the-person` | The voice didn't begin it while the person spoke. |
+| `not-kept-after` | The impulse is no longer renewed 2 s after it was said: it was never lost and never said twice. |
+
+### 4. The same, with the model stalled: `reminder-stalled`
+
+As scene 3, but the scripted model doesn't answer the moment (a silent turn). The lamp must say the reminder in its plain words, inside 3 s, once.
+
+| Check | What must hold |
+|---|---|
+| Scene 3's checks | All of them, `said-once` included: the mind's late answer, if it comes, isn't said too. |
+| `plain-in-time` | The plain words began at most 3 s after the go. |
+| `mind-was-asked` | With `--asked`: the scripted model did get the call it stalled on. |
+
+### 5. The person comes back: `hello`
+
+The person leaves, stays away 6 minutes, and comes back and sits. Within seconds of sitting they start talking to someone. One hello, at "arrived" or "settled", never while they speak.
+
+| Check | What must hold |
+|---|---|
+| `came-back` | `world/events` has `left`, then `arrived`. |
+| `impulse` | A `moment` impulse from the welcome-back skill. |
+| `one-go` and `go-at-an-opening` | Exactly one go, while nobody spoke. |
+| `hello-opening` | `world/state.open` at the go is `arrived` or `settled`. |
+| `said-once` and `not-over-the-person` | One hello, not begun while they spoke. |
+
+## What the scenes need
+
+Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.
+
+1. **The line reaches `pai-mind`: settled (Brain Loop, #11809).** Scenes run on the keyless virtual lamp (`pai-sim run DIR --brain`). There, pai-sim's stand-in voice takes each finished line on `voice/heard` (the player's `say`) and posts it to `pai-mind` on the voice's own wire (`POST /v1/chat/completions`, streamed). It then says the answer on the say socket. The real `pai-voice`, which hears `bus:mic1`, is for people trying it by voice. Its whole turn is tested on recorded sound (#11796).
+2. **"Speaking" over time (Hear 2, Brain World).** Scenes 3 and 5 need a person talking for a span, not one line heard whole: a player word for a span of talk, and `world/state.people[].speaking` set from it.
+3. **A reminder due at a scene time (Hear 2).** A player word that sets a reminder through the schedule before the scene starts, due on the scene's clock.
+4. **A stalled model on the scene's clock (Quiet 2).** The stand-in's waits are the wall clock's (#11798, "Not yet"). Scene 4 then runs in real time, or the stand-in follows the scene clock.
+5. **The outcome carries its cause (Brain World, Brain Choice).** The checker finds "said once" by `robot/outcome.cause`. The plain words go by `voice/say` with the impulse's id as `cause`. The moment goes by `mind/moment` and the mind's decision with `cause_id`. The outcome Brain World makes from `voice/said` must keep that cause. Without it, no reminder can be shown said, or said once. #11805 gives a line the mind's decision as its cause, so the moment's path is matched. The plain words by `voice/say` still have no cause: the voice's `voice/line` carries no request for an exact line (my read of #11805). Until the voice says it, whoever says the plain words writes their `robot/outcome`, with the impulse as `cause`, once the `voice/say` action answers `spoken`.
+6. **The plain words inside 3 s (Brain Choice).** The PM's line is "said in plain words inside 3 s". Brain Choice's claim says the plain words come when the mind "has not begun within 3 s". Then speech begins after 3 s, and `plain-in-time` fails. The mind's deadline has to leave room for the voice to start, about 2 s by decision 7.
+7. **The body's pose (Hear 2, Brain Posture).** Scene 2 needs the virtual body standing, and folded for its second run: a player word, or pai-sim's own pose at start.
+8. **One clock (Brain Loop, Hear 2).** Every program of the loop attaches to the scene's clock, so their stamps are the scene's. On Linux, a program that isn't attached judges the scene's messages as another boot's, expired (`sim/src/scene.rs`). The clock is made first (`pai-sim scene-clock DIR`, #11806), and the recorder records on it (`--clock-file`, `--boot-id`, #11799): see [How a scene is run](#how-a-scene-is-run). What's left is the loop's programs attaching to it under `pai-sim run --brain`.
+
+## The scene files
+
+Hear 2 writes them on the player, with hear-m2. A sketch, in the player's format, with the words it doesn't have yet marked:
+
+```
+# 1 line
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, what time is it?
+0:30 end
+
+# 3 reminder (4: the same, with the model script's moment turn silent)
+0:00 remind 0:30 Time for the call.     # not yet: item 3
+0:05 arrive
+0:08 sit
+0:25 talk 0:40                          # not yet: item 2
+1:00 end
+
+# 5 hello
+0:05 arrive
+0:08 sit
+0:30 stand
+0:32 leave
+6:40 arrive
+6:43 sit
+6:45 talk 6:55                          # not yet: item 2
+7:30 end
+```

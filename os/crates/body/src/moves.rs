@@ -245,8 +245,17 @@ pub const ENDED_BY_HAND: &str = "ended: by a hand";
 /// it comes off a socket anyone on the lamp may write to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Source {
+    // Only the authenticated move service can create this tag. A socket
+    // source with the same spelling can never claim another ask's result.
+    pub(crate) claim: Option<MoveTag>,
     bytes: [u8; Source::MOST],
     len: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MoveTag {
+    pub ticket: u64,
+    pub until_us: u64,
 }
 
 impl Source {
@@ -260,6 +269,7 @@ impl Source {
         bytes[..text.len()].copy_from_slice(text.as_bytes());
         Some(Self {
             bytes,
+            claim: None,
             len: text.len() as u8,
         })
     }

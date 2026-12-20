@@ -213,6 +213,38 @@ catalogue's own sudden clip is never played, and a file without a bounded
 ## The glance at a remark (#4175)
 
 A remark on `voice/remarked` no longer triggers motion. The normal sudden sound response is unchanged.
+## The feeling in the head (Brain v3)
+
+What the lamp feels shows in how it holds its head (`crates/expression/src/feeling.rs`,
+[brain-v3.md](brain-v3.md), the amygdala's row). Mood names the feeling in `mood/state`'s optional
+`felt` (#3691, [mood.md](mood.md)): glad at a smile, a glad line or a kindly touch for 90 seconds, low
+beside someone low for a two-minute spell. Expression reads it from every fresh mood state it already
+reads for the breath (`runtime::felt_in`), whatever the catalogue.
+
+| Felt | The head | Requested offset |
+|---|---|---|
+| `glad` | a little higher, tilted a touch, as a pet perks up (the shape of the lean into a hand) | `head_pitch` −0.04, `head_roll` +0.03 (about 26 and 20 counts) |
+| `low` | a little lower, less than the nod and the sleeping bow | `head_pitch` +0.045 (about 29 counts) |
+| `lively` | nothing of its own: the idle layer's liveliness already shows it | none |
+
+- It comes in over 1.5 s, eased, and goes over 2 s when Mood's hold ends. A new feeling starts only
+  once the old one has gone, so the head is never glad and low at once.
+- It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
+  work and not cut in. Thinking, speaking, a held turn or sleep give the head back over 2 s.
+- Any behaviour of the catalogue shown that tick (the nod, the thinking glance, a sudden-sound glance)
+  takes the head: the feeling gives way within 250 ms and never adds to it, so a nod is the nod as
+  authored. It comes back slowly, from nothing, after.
+- A stalled loop never makes it jump: one step counts at most 100 ms of coming in.
+- While it shows, `expression/state`'s behaviours name it: `glad in the head` or `low in the head`.
+- The sizes sit just over the body's 20-count deadband (a 0.035 radian look up was not noticed, #8635)
+  and inside the catalogue's limits, which clamp the sum as for every layer. Authored, not yet looked at
+  on a lamp: that is the lamp check for this piece.
+
+Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time) and
+`alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests` and
+`the_feeling_gives_the_head_back_while_the_lamp_thinks`, through the planner beside the same lamp
+feeling nothing.
+
 ## Optional idle layer, sleep and waking
 
 Task 36 (#714), in [alive.md](alive.md): with an `alive` part in the
@@ -517,6 +549,30 @@ accepted frames and queue observation. The coordinator labels the first write
 “ALSA accepted; acoustic onset unmeasured”, and the playout the voice
 publishes keeps that distinction: it is dated from the device's own count of
 what is queued, never from a microphone.
+
+### The person's turn (`hearing/turn`, Brain v3)
+
+Brain v3 replaces `voice/activity` with the voice's turn (`pai_msgs::HearingTurn`,
+[brain-v3-contract.md](brain-v3-contract.md)): `{line, state, since_us}`, said every 100 ms while a line
+is open and once as it ends, kept 500 ms. Expression subscribes to it beside today's inputs
+(`runtime::INPUTS`, stamped from the header's Unix-millisecond age as the older topics are, 500 ms at
+most) and reads it as the person's activity in the voice's current turn
+(`Engine::activity_of_turn`), through the same rules as `voice/activity`:
+
+- `speaking` and `resumed` are speech: they cancel the voice's behaviours, a carried nod included.
+- `pausing` and `ended` are not: after speech in the same turn they start the pause the nod waits on,
+  dated from `since_us` (no earlier than the voice's phase, no later than the turn was said), so the nod
+  waits on the person's real pause and not on when it was said.
+- The session, turn and request are the voice's timing's, as every activity's must be; with no voice
+  timing yet, the turn is refused as an activity would be.
+- Once the voice has said a turn, `voice/activity` is passed over for the rest of the run, so the two
+  sources can never make a pause between them.
+
+Until the voice says it (Brain v3's piece 3), nothing changes: `voice/activity` stays the source. A
+replay recording's `hearing/turn` lines import as `turn` inputs. Tests:
+`engine::the_turn_nods_at_its_pause_and_resumed_speech_cancels_the_nod_as_activity_does` (the same
+conversation and the same nod as the activity's test), `a_paused_turn_dates_the_pause_from_when_it_began`
+and `once_the_voice_says_the_turn_its_activity_is_passed_over`.
 
 ### Held turns: the protocol First must publish
 
