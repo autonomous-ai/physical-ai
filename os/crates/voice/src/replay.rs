@@ -122,7 +122,9 @@ fn faces(sample: &str) -> (f32, Faces) {
 
 /// What the decision code says of one case.
 fn verdict(case: &Case) -> String {
-    let eyes = SpeakingFaces::default();
+    // The kit's samples are the eyes' from before step 0, which said each
+    // look's mouths with it: read with no lag (`speaking_faces::SPEAKING_LAG`).
+    let eyes = SpeakingFaces::with_lag(std::time::Duration::ZERO);
     // A line may begin before the kit's sample did: the clock starts a
     // minute before the sample's 0.
     let begin = Instant::now();

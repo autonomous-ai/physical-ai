@@ -33,7 +33,7 @@ fn heeding(simple: bool, ended_ago_s: Option<u64>) -> Heeding {
 /// its mouth read as `speaking` in five looks through the line.
 fn one_face(heeding: &mut Heeding, speaking: pai_msgs::SpeakingState) {
     use pai_msgs::{Face, Faces, Speaking};
-    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
     let now = Instant::now();
     for look in 0..5u64 {
         let faces = Faces {

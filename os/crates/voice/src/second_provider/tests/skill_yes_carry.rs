@@ -70,7 +70,7 @@ fn going_on_for_the_yes(
 fn yes_seen(
     at: &dyn Fn(u64) -> Vec<(&'static str, SpeakingState)>,
 ) -> (SpeakingFaces, Instant, Instant) {
-    let eyes = SpeakingFaces::default();
+    let eyes = SpeakingFaces::fresh();
     let start = Instant::now();
     for (seq, ms) in (0..=2000u64).step_by(250).enumerate() {
         let faces = pai_msgs::Faces {

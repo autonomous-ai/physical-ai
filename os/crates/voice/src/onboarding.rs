@@ -3911,7 +3911,12 @@ impl Onboarding {
                 self.looked = Some((now_us, face));
                 self.faces_in_view = faces;
                 if self.learn_later {
-                    self.moment.saw(now_us, faces, speaking);
+                    // A mouth's word is as of the look it is about, one look
+                    // before the faces it came with
+                    // (`speaking_faces::SPEAKING_LAG`).
+                    let lag_us = crate::speaking_faces::SPEAKING_LAG.as_micros() as u64;
+                    self.moment
+                        .saw(now_us.saturating_sub(lag_us), faces, speaking);
                 }
                 face
             }

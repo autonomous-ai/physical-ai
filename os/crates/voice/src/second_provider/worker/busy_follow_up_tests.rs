@@ -101,7 +101,7 @@ fn play_all(renews: bool, decline_silent: bool, no_face: bool, steps: &[Step]) -
     if no_face {
         heeding.renewing_no_face_follow_ups();
     }
-    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
     heeding.seeing_speaking_faces(eyes.clone(), None);
     let mut seq = 0;
     let mut said: Vec<(u64, u64)> = Vec::new();

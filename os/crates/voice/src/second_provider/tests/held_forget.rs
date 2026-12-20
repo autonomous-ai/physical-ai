@@ -210,7 +210,7 @@ async fn run_full(
     ));
     let cache = Arc::new(FaceCache::default());
     let (engine, _, now) = scripted(script.clone());
-    let eyes = Arc::new(SpeakingFaces::default());
+    let eyes = Arc::new(SpeakingFaces::fresh());
     let carries = CARRIES.with(|on| on.replace(false));
     let mut engine = engine
         .with_memory_scope(
@@ -2627,7 +2627,7 @@ async fn a_held_forget_their_yes_ran_is_never_joined_to_the_line_that_cuts_it() 
     ));
     let cache = Arc::new(FaceCache::default());
     let (engine, _, now) = scripted(script.clone());
-    let eyes = Arc::new(SpeakingFaces::default());
+    let eyes = Arc::new(SpeakingFaces::fresh());
     let mut engine = engine
         .with_memory_scope(
             pai_turn_owner::BootId::new([12; 16]).unwrap(),

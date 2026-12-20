@@ -16703,7 +16703,7 @@ mod tests {
             heeding.voices = Some(crate::same_voice::Voices::new(
                 Box::new(voice) as Box<dyn crate::same_voice::Printer>
             ));
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             heeding.seeing_speaking_faces(eyes.clone(), None);
             let mut desk = Self {
                 heeding,
@@ -24694,7 +24694,7 @@ mod tests {
                       states: &[Option<pai_msgs::SpeakingState>],
                       (looks, going_on): (u64, bool),
                       words: &str| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let (now, now_us) = (Instant::now(), monotonic_us());
             turned_face_looks(&eyes, now, 200, states, &mut 0);
             let mut heeding = super::Heeding::new(true, false, None, None);
@@ -24787,7 +24787,7 @@ mod tests {
                 let mut heeding = super::Heeding::new(true, false, None, None);
                 heeding.as_the_only_voice(true, false);
                 if eyes_on {
-                    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+                    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
                     if let Some(states) = states {
                         turned_face_looks(&eyes, now, 200, states, &mut 0);
                     }
@@ -24827,7 +24827,7 @@ mod tests {
     fn with_said_to_me_a_read_back_then_yes_is_answered() {
         use pai_msgs::SpeakingState::No;
         let judged = |lamp_asked: bool, words: &str| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let (now, now_us) = (Instant::now(), monotonic_us());
             turned_face_looks(&eyes, now, 200, &[Some(No)], &mut 0);
             let mut heeding = super::Heeding::new(true, false, None, None);
@@ -24875,7 +24875,7 @@ mod tests {
             );
             let lamp_asked = thread.lamp_asked(9);
             *crate::thread::THREAD.lock().unwrap() = thread;
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let (now, now_us) = (Instant::now(), monotonic_us());
             turned_face_looks(&eyes, now, 200, &[Some(No)], &mut 0);
             let mut heeding = super::Heeding::new(true, false, None, None);
@@ -24925,7 +24925,7 @@ mod tests {
                       pose: (Option<f32>, Option<bool>),
                       ago_us: u64,
                       continues_from: Option<u64>| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let (now, now_us) = (Instant::now(), monotonic_us());
             // Looks at 0.2 s to 3.8 s, the face speaking in each; the line's
             // sound holds the first 8.
@@ -24996,7 +24996,7 @@ mod tests {
     fn lamp_74ff_request_156_a_hearing_28_s_before_names_it_only_with_the_switch_off() {
         use pai_msgs::SpeakingState::Yes;
         let judged = |name_in_line: bool, hearing: bool| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let (now, now_us) = (Instant::now(), monotonic_us());
             // 14:23:12 is 0; request 156's sound runs 24.9 s to 28 s.
             let said = (now_us + 24_900_000, now_us + 28_000_000);
@@ -25044,7 +25044,7 @@ mod tests {
     fn with_said_to_me_a_head_down_or_looking_away_is_not_said_to_the_lamp() {
         use pai_msgs::SpeakingState::{No, Yes};
         let judged = |pose: (Option<f32>, Option<bool>), words: &str| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let (now, now_us) = (Instant::now(), monotonic_us());
             turned_face_looks_posed(&eyes, now, 200, &[Some(Yes), Some(No)], &mut 0, pose);
             let mut heeding = super::Heeding::new(true, false, None, None);
@@ -25091,7 +25091,7 @@ mod tests {
     fn with_said_to_me_a_head_down_line_in_a_conversation_is_held() {
         use pai_msgs::SpeakingState::{No, Yes};
         let judged = |pose: (Option<f32>, Option<bool>), lamp_asked: bool, words: &str| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let (now, now_us) = (Instant::now(), monotonic_us());
             turned_face_looks_posed(&eyes, now, 200, &[Some(Yes), Some(No)], &mut 0, pose);
             let mut heeding = super::Heeding::new(true, false, None, None);
@@ -25174,7 +25174,7 @@ mod tests {
                 .iter()
                 .enumerate()
                 .map(|(index, &(pose, words, goes_on))| {
-                    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+                    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
                     let now = Instant::now();
                     turned_face_looks_posed(&eyes, now, 200, &[Some(Yes), Some(No)], &mut 0, pose);
                     heeding.seeing_speaking_faces(eyes, None);
@@ -25244,7 +25244,7 @@ mod tests {
     fn with_said_to_me_a_lone_face_down_holds_only_its_own_voices_line() {
         use pai_msgs::SpeakingState::Unknown;
         let judged = |another_voice: bool| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let (now, now_us) = (Instant::now(), monotonic_us());
             let down = (Some(40f32.to_radians()), None);
             turned_face_looks_posed(&eyes, now, 200, &[Some(Unknown)], &mut 0, down);
@@ -25312,7 +25312,7 @@ mod tests {
         // Whether line 9 is answered: `heed_signs` gives why it is held.
         let answered = |follow_ups: bool, voice: i16, samples: usize| {
             *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let now_us = monotonic_us();
             // The older rule with `PAI_FOLLOW_UPS` as the unit sets it
             // (`on`) or off by name; the unit ties the second sign.
@@ -25401,7 +25401,7 @@ mod tests {
             };
             thread.lamp(8, answer, now);
             *crate::thread::THREAD.lock().unwrap() = thread;
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let now_us = monotonic_us();
             let mut heeding = product_heeding_with(eyes, OLDER_RULE);
             heeding.attention.tie_the_second_sign(true);
@@ -25575,7 +25575,7 @@ mod tests {
         };
         let now = Instant::now();
         let alone = |look: &dyn Fn(&crate::speaking_faces::SpeakingFaces)| {
-            let eyes = crate::speaking_faces::SpeakingFaces::default();
+            let eyes = crate::speaking_faces::SpeakingFaces::fresh();
             look(&eyes);
             eyes.no_other_face_in_view(Some("b/a"), now, now + Duration::from_secs(1))
         };
@@ -26185,7 +26185,7 @@ mod tests {
         use pai_msgs::SpeakingState::{No, Yes};
         let _one = crate::provider_worker::tests::one_thread();
         let judged = |spoken: usize, words: &str| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let (now, now_us) = (Instant::now(), monotonic_us());
             let looks: Vec<[ProductFace; 1]> = (0..5)
                 .map(|look| {
@@ -26240,7 +26240,7 @@ mod tests {
         // (`said_to_me::judge`, #9963): the rule is judged with it off.
         let judged_with = |follow_ups: &str, tied: bool, score: f32, words: &str| {
             // Eyes on, nobody in view: no look.
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let now_us = monotonic_us();
             let mut changed: Vec<(&str, &str)> = OLDER_RULE.to_vec();
             changed.push((crate::said_to_me::FOLLOW_UPS, follow_ups));
@@ -26303,7 +26303,7 @@ mod tests {
         // in every look, `going_on` or not.
         let judged =
             |before: &[ProductFace], then: &str, spoke: bool, going_on: bool, words: &str| {
-                let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+                let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
                 let (now, now_us) = (Instant::now(), monotonic_us());
                 let mut seq = 0;
                 product_looks(&eyes, now, 200, &[before; 6], &mut seq);
@@ -26393,7 +26393,7 @@ mod tests {
         use pai_msgs::SpeakingState::Yes;
         let _one = crate::provider_worker::tests::one_thread();
         let judged = |pitch: f32, looking: Option<bool>, words: &str| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let (now, now_us) = (Instant::now(), monotonic_us());
             let face = [("f1", Some(Yes), Some(pitch), looking)];
             product_looks(&eyes, now, 200, &[&face[..]; 8], &mut 0);
@@ -26430,7 +26430,7 @@ mod tests {
         use pai_msgs::SpeakingState::Yes;
         let _one = crate::provider_worker::tests::one_thread();
         let judged = |words: &str| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
             let (now, now_us) = (Instant::now(), monotonic_us());
             let down = |pitch: f32| [("f1", Some(Yes), Some(pitch), None)];
             let (low, level) = (down(40.0), down(10.0));
@@ -26956,7 +26956,7 @@ mod tests {
         };
         let mut heeding = Heeding::new(true, true, Some(&root), None);
         heeding.seeing_speaking_faces(
-            Arc::new(crate::speaking_faces::SpeakingFaces::default()),
+            Arc::new(crate::speaking_faces::SpeakingFaces::fresh()),
             None,
         );
         heeding.keeping_line_rooms();
@@ -28527,7 +28527,7 @@ mod tests {
         assert!(!heeding.holds_said_start(19), "named");
         // A face seen speaking it, not turned to the lamp.
         let mut heeding = Heeding::new(false, false, None, None);
-        let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+        let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
         heeding.seeing_speaking_faces(eyes.clone(), None);
         let speaks = Faces {
             faces: vec![face(true)],

@@ -160,7 +160,7 @@ async fn run_timed(
     if sight {
         let path = std::env::temp_dir().join(format!("held-save-{}-{first}", std::process::id()));
         engine = engine.confirming_forgets_by_sight(
-            Arc::new(crate::speaking_faces::SpeakingFaces::default()),
+            Arc::new(crate::speaking_faces::SpeakingFaces::fresh()),
             path,
         );
     }

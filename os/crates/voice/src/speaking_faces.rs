@@ -41,6 +41,24 @@ pub const IN_VIEW_BEFORE: Duration = Duration::from_millis(1200);
 /// look's `yes` already reads the mouth over the 2 s before it.
 pub const SHORT_LINE_WINDOW: Duration = Duration::from_secs(2);
 
+/// How much older a look's `speaking` is than the look: the eyes say each
+/// look's faces before its mesh, so a face's `speaking` is its judge's word
+/// at the look before (`docs/vision-split.md`, step 0), one look period
+/// with a face earlier (`pai-eyes` main.rs `LOOK_EVERY`, 250 ms). A fixed
+/// figure, not one read off the eyes' stamps: with nobody followed the eyes
+/// look every 600 ms, but then no face has a word to carry. Every reading of
+/// the mouths here, and the voice's other readers of `speaking`
+/// (`said_scope`, onboarding's moment), takes a word as of the look it is
+/// about ([`Look::said_at`]): a line's window holds the words about its own
+/// looks, and none about a look before it.
+pub const SPEAKING_LAG: Duration = Duration::from_millis(250);
+
+/// The instant the eyes' word on a mouth read at `at` is about
+/// ([`SPEAKING_LAG`]).
+pub fn said_at(at: Instant) -> Instant {
+    at.checked_sub(SPEAKING_LAG).unwrap_or(at)
+}
+
 /// `on` exactly: who spoke a line ([`SpeakingFaces::speakers`],
 /// [`SpeakingFaces::speakers_with_boot`]) is read from the looks in which
 /// each face's mouth was read: a look where the eyes tracked the face but
@@ -224,6 +242,11 @@ pub type Speakers = Vec<String>;
 
 struct Look {
     at: Instant,
+    /// When its mouths' words are about ([`said_at`]): every reading of
+    /// `speaking`, `still`, `still_meshed`, `turned`, `turned_unread` and
+    /// the poses takes the look here. Who is tracked is the look's own, at
+    /// `at`.
+    said_at: Instant,
     /// The eyes' boot its frame was published under; empty for none.
     boot: String,
     /// The passing ids that read speaking in this look.
@@ -270,6 +293,13 @@ struct Look {
     /// The eyes' word in this look on which lost id each face follows
     /// (`follows`, #4885): (old, new), bare ids.
     follows: Vec<(String, String)>,
+}
+
+impl Look {
+    /// Whether its mouths' words fall from `from` to `to` ([`Look::said_at`]).
+    fn said_in(&self, from: Instant, to: Instant) -> bool {
+        self.said_at >= from && self.said_at <= to
+    }
 }
 
 #[derive(Default)]
@@ -339,9 +369,11 @@ const MOST_BOOTS: usize = 8;
 /// The last [`KEPT`] of looks, fed by one reader and judged at each line's
 /// end. Each of the eyes' frames counts once, however often it is read (the
 /// reviewer on #2008), so a short line can't pass the bar on one frame.
-#[derive(Default)]
 pub struct SpeakingFaces {
     looks: Mutex<Looks>,
+    /// How much older a look's mouths' words are than the look
+    /// ([`SPEAKING_LAG`] from the product's eyes, [`Self::default`]).
+    lag: Duration,
     /// The newest pair [`Self::known_with_boot`] read, name and `boot/f3`,
     /// with when it was read: [`Self::known_lately`]'s, once the known answer
     /// has gone stale with the face out of view. Memory only; dropped by
@@ -358,7 +390,32 @@ pub const NEAR_FACE_HEIGHT: f32 = 0.10;
 /// known answer: a conversation's going on (`thread::GOING_ON_FOR`, 45 s).
 pub const NAMED_FOR: Duration = Duration::from_secs(45);
 
+impl Default for SpeakingFaces {
+    /// The product's: the eyes' words [`SPEAKING_LAG`] older than their look.
+    fn default() -> Self {
+        Self::with_lag(SPEAKING_LAG)
+    }
+}
+
 impl SpeakingFaces {
+    /// Looks whose mouths' words are `lag` older than the look: a recording
+    /// of eyes from before step 0, which said each look's words with it, is
+    /// read with none (`replay`).
+    pub fn with_lag(lag: Duration) -> Self {
+        Self {
+            looks: Mutex::default(),
+            lag,
+            named: Mutex::default(),
+        }
+    }
+
+    /// Words as fresh as their look, as the eyes said them before step 0:
+    /// the rules' own tests, written look by look.
+    #[cfg(test)]
+    pub fn fresh() -> Self {
+        Self::with_lag(Duration::ZERO)
+    }
+
     /// One read of the eyes' `humans/faces/tracked`: their frame, by its
     /// publisher's boot and sequence, counted only if it is new; `None` when
     /// they said nothing fresh, counted as no face speaking at most once each
@@ -544,6 +601,7 @@ impl SpeakingFaces {
         }
         kept.push_back(Look {
             at,
+            said_at: at.checked_sub(self.lag).unwrap_or(at),
             boot,
             speaking,
             tracked,
@@ -643,7 +701,7 @@ impl SpeakingFaces {
         let during: Vec<_> = looks
             .kept
             .iter()
-            .filter(|look| look.at >= from && look.at <= to)
+            .filter(|look| look.said_in(from, to))
             .collect();
         let mut boot = None;
         let mut speaker = None;
@@ -811,16 +869,22 @@ impl SpeakingFaces {
             .iter()
             .filter(|look| look.at >= from && look.at <= to && !look.boot.is_empty())
             .collect();
+        // The mouths' words about the line's own looks.
+        let said: Vec<_> = looks
+            .kept
+            .iter()
+            .filter(|look| look.said_in(from, to) && !look.boot.is_empty())
+            .collect();
         let own = |look: &Look, ids: &[String]| {
             ids.iter().any(|id| format!("{}/{id}", look.boot) == face)
         };
-        let still = during.iter().filter(|look| own(look, &look.still)).count();
+        let still = said.iter().filter(|look| own(look, &look.still)).count();
         during.len() >= FEWEST_LOOKS
             && during
                 .iter()
                 .all(|look| look.counted.len() == 1 && own(look, &look.counted))
-            && during.iter().any(|look| own(look, &look.speaking))
-            && still * 2 < during.len()
+            && said.iter().any(|look| own(look, &look.speaking))
+            && still * 2 < said.len()
     }
 
     /// Whether the face `face` (`boot/f3`) had its mouth read speaking
@@ -834,7 +898,7 @@ impl SpeakingFaces {
             looks
                 .kept
                 .iter()
-                .filter(|look| look.at >= from && look.at <= to && !look.boot.is_empty())
+                .filter(|look| look.said_in(from, to) && !look.boot.is_empty())
                 .any(|look| {
                     look.speaking
                         .iter()
@@ -865,7 +929,7 @@ impl SpeakingFaces {
         let during: Vec<_> = looks
             .kept
             .iter()
-            .filter(|look| look.at >= from && look.at <= to && !look.boot.is_empty())
+            .filter(|look| look.said_in(from, to) && !look.boot.is_empty())
             .collect();
         during.iter().any(|look| own(look, &look.still_meshed))
             && !during.iter().any(|look| own(look, &look.speaking))
@@ -1039,6 +1103,13 @@ impl SpeakingFaces {
             one += usize::from(look.counted.len() == 1);
             dropped += look.tracked.len().saturating_sub(look.counted.len());
             seen += usize::from(own(look, &look.tracked));
+        }
+        // The mouths' words about the line's own looks.
+        for look in looks
+            .kept
+            .iter()
+            .filter(|look| look.said_in(from, to) && !look.boot.is_empty())
+        {
             yes += usize::from(own(look, &look.speaking));
             still += usize::from(own(look, &look.still));
         }
@@ -1115,7 +1186,7 @@ impl SpeakingFaces {
         let during: Vec<&Look> = looks
             .kept
             .iter()
-            .filter(|look| look.at >= from && look.at <= to)
+            .filter(|look| look.said_in(from, to))
             .collect();
         if during.len() < FEWEST_LOOKS {
             return Speakers::new();
@@ -1136,7 +1207,7 @@ impl SpeakingFaces {
             looks
                 .kept
                 .iter()
-                .filter(|look| look.at >= from && look.at <= to && !look.turned.is_empty())
+                .filter(|look| look.said_in(from, to) && !look.turned.is_empty())
                 .filter(|look| {
                     !crate::said_to_me::outside_pitch(look.turned_pose.0)
                         && look.turned_pose.1 != Some(false)
@@ -1153,8 +1224,7 @@ impl SpeakingFaces {
     pub fn seen_speaking_between(&self, from: Instant, to: Instant, turned: bool) -> bool {
         self.looks.lock().is_ok_and(|looks| {
             looks.kept.iter().any(|look| {
-                look.at >= from
-                    && look.at <= to
+                look.said_in(from, to)
                     && !if turned { &look.turned } else { &look.speaking }.is_empty()
             })
         })
@@ -1166,12 +1236,7 @@ impl SpeakingFaces {
     /// first builder's HOLD on #7457: unknown blocks nothing).
     pub fn read_silent_between(&self, from: Instant, to: Instant) -> bool {
         self.looks.lock().is_ok_and(|looks| {
-            let during = || {
-                looks
-                    .kept
-                    .iter()
-                    .filter(|look| look.at >= from && look.at <= to)
-            };
+            let during = || looks.kept.iter().filter(|look| look.said_in(from, to));
             during().any(|look| !look.still.is_empty())
                 && !during().any(|look| !look.speaking.is_empty())
         })
@@ -1196,7 +1261,7 @@ impl SpeakingFaces {
                 looks
                     .kept
                     .iter()
-                    .filter(|look| look.at >= from && look.at <= to)
+                    .filter(|look| look.said_in(from, to))
                     .map(|look| look.turned_pose),
                 false,
             )
@@ -1225,7 +1290,7 @@ impl SpeakingFaces {
                 looks
                     .kept
                     .iter()
-                    .filter(|look| look.at >= from && look.at <= to)
+                    .filter(|look| look.said_in(from, to))
                     .filter(|look| lone || !look.speaker_lone)
                     .map(|look| look.speaker_pose),
                 true,
@@ -1270,7 +1335,7 @@ impl SpeakingFaces {
             let during: Vec<&Look> = looks
                 .kept
                 .iter()
-                .filter(|look| look.at >= from && look.at <= to)
+                .filter(|look| look.said_in(from, to))
                 .collect();
             if during.len() < FEWEST_LOOKS {
                 return Speakers::new();
@@ -1283,8 +1348,8 @@ impl SpeakingFaces {
         let (before, line): (Vec<&Look>, Vec<&Look>) = looks
             .kept
             .iter()
-            .filter(|look| look.at >= wide && look.at <= to)
-            .partition(|look| look.at < from);
+            .filter(|look| look.said_in(wide, to))
+            .partition(|look| look.said_at < from);
         if before.len() + line.len() < FEWEST_LOOKS
             || line.is_empty()
             || !before.iter().any(|look| !look.boot.is_empty())
@@ -1299,8 +1364,9 @@ impl SpeakingFaces {
             .collect()
     }
 
-    /// The ids `of` each look gives in at least half of the looks from
-    /// `from` to `to`, and none with fewer than [`FEWEST_LOOKS`].
+    /// The ids `of` each look's mouths' words gives in at least half of the
+    /// looks from `from` to `to` ([`Look::said_at`]), and none with fewer
+    /// than [`FEWEST_LOOKS`].
     fn counted(&self, from: Instant, to: Instant, of: impl Fn(&Look) -> Vec<String>) -> Speakers {
         let Ok(looks) = self.looks.lock() else {
             return Speakers::new();
@@ -1308,7 +1374,7 @@ impl SpeakingFaces {
         let during: Vec<&Look> = looks
             .kept
             .iter()
-            .filter(|look| look.at >= from && look.at <= to)
+            .filter(|look| look.said_in(from, to))
             .collect();
         if during.len() < FEWEST_LOOKS {
             return Speakers::new();
@@ -1748,7 +1814,7 @@ mod tests {
             follows: None,
         };
         let start = Instant::now();
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         eyes.look(start, Some((("b", 1), &Faces { faces: vec![face] })));
         let left = start + Duration::from_millis(500);
         eyes.look(left, Some((("b", 2), &Faces { faces: vec![] })));
@@ -1765,7 +1831,7 @@ mod tests {
             !eyes.face_seen_between(None, start - within, left),
             "no face"
         );
-        let empty = SpeakingFaces::default();
+        let empty = SpeakingFaces::fresh();
         empty.look(start, Some((("b", 1), &Faces { faces: vec![] })));
         assert!(
             !empty.face_seen_between(Some("b/f1"), start - within, start + Duration::from_secs(1)),
@@ -1793,7 +1859,7 @@ mod tests {
             }),
             follows: None,
         };
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let from = Instant::now();
         assert!(
             !eyes.no_other_face_in_view(Some("b/f1"), from, Instant::now()),
@@ -1876,7 +1942,7 @@ mod tests {
             follows: None,
         };
         let looks = |frames: &[&[(&str, f32, f32)]], desk_only: bool| {
-            let eyes = SpeakingFaces::default();
+            let eyes = SpeakingFaces::fresh();
             let from = Instant::now();
             for (seq, look) in frames.iter().enumerate() {
                 let faces = Faces {
@@ -1954,7 +2020,7 @@ mod tests {
             follows: None,
         };
         let looks = |frames: &[&[&str]]| {
-            let eyes = SpeakingFaces::default();
+            let eyes = SpeakingFaces::fresh();
             let from = Instant::now();
             for (seq, ids) in frames.iter().enumerate() {
                 let faces = Faces {
@@ -2088,7 +2154,7 @@ mod tests {
     }
 
     fn seen(looks: &[&[(&str, SpeakingState)]]) -> (SpeakingFaces, Instant, Instant) {
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let from = Instant::now();
         for (index, look) in looks.iter().enumerate() {
             eyes.look(
@@ -2111,7 +2177,7 @@ mod tests {
         let lan = crate::known_faces::memory_person("A");
         let known = Some(("A".to_owned(), "b/f2".to_owned()));
         let line = |link: bool| {
-            let eyes = SpeakingFaces::default();
+            let eyes = SpeakingFaces::fresh();
             let from = Instant::now();
             for index in 0..4u32 {
                 let mut look = faces(&[(if index < 2 { "f1" } else { "f2" }, Yes)]);
@@ -2135,7 +2201,7 @@ mod tests {
         assert_eq!(speakers, ["b/f1", "b/f2"]);
         assert!(not_theirs(&speakers, &lan, known.clone(), true));
         // The old id in the same look as the new: two faces.
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let from = Instant::now();
         eyes.look(from, Some((("b", 0), &faces(&[("f1", Yes)]))));
         let mut both = faces(&[("f1", Yes), ("f2", Yes)]);
@@ -2151,7 +2217,7 @@ mod tests {
     #[test]
     fn a_face_under_a_linked_id_is_seen_by_the_linked_read() {
         let seen = |link: bool| {
-            let eyes = SpeakingFaces::default();
+            let eyes = SpeakingFaces::fresh();
             let before = Instant::now();
             eyes.look(before, Some((("b", 0), &faces(&[("f1", No)]))));
             let from = before + EVERY;
@@ -2179,7 +2245,7 @@ mod tests {
     /// `f16` following `f15`, a look with no face, `f17` following `f16`,
     /// and `last` after them.
     fn re_found_twice(last: &[(&str, SpeakingState)]) -> (SpeakingFaces, Instant, Instant) {
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let from = Instant::now();
         let mut first = faces(&[("f16", Yes)]);
         first.faces[0].follows = Some("f15".to_owned());
@@ -2253,7 +2319,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let known = dir.join("known");
-        let eyes = std::sync::Arc::new(SpeakingFaces::default());
+        let eyes = std::sync::Arc::new(SpeakingFaces::fresh());
         // The line ends now, as the voice reads it.
         let from = Instant::now() - EVERY * 4;
         for index in 0..4u32 {
@@ -2358,7 +2424,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let known = dir.join("known");
-        let eyes = std::sync::Arc::new(SpeakingFaces::default());
+        let eyes = std::sync::Arc::new(SpeakingFaces::fresh());
         let from = Instant::now() - EVERY * 4;
         for index in 0..4u32 {
             let look = faces(&[("f1", Yes)]);
@@ -2809,12 +2875,86 @@ mod tests {
         assert_eq!(eyes.enrollment_speaker(from, to), None);
     }
 
+    /// The eyes' looks a line spans, one look period apart, with each look's
+    /// faces said as the eyes say them since step 0 (docs/vision-split.md):
+    /// the look's message carries the words its judge gave at the look
+    /// before. `words[k]` is the word about look `k - 1`; the message after
+    /// the line, carrying the word about its last look, comes one look past
+    /// `to`. Gives the eyes read with `eyes`, and the line's `from` and `to`.
+    fn said_late(
+        eyes: SpeakingFaces,
+        words: &[SpeakingState],
+    ) -> (SpeakingFaces, Instant, Instant) {
+        let from = Instant::now();
+        for (index, word) in words.iter().enumerate() {
+            eyes.look(
+                from + SPEAKING_LAG * index as u32,
+                Some((("b", index as u64), &faces(&[("f1", *word)]))),
+            );
+        }
+        // The line is the looks before the last message.
+        let to = from + SPEAKING_LAG * (words.len() as u32 - 2);
+        (eyes, from, to)
+    }
+
+    /// The reviewer's example on step 0: a four-look line whose mouth read
+    /// [no, yes, yes, yes] look by look comes from the eyes as [no, no, yes,
+    /// yes] in its own looks (each look's word the look before's), and the
+    /// yes about its last look one look after it. Read as of the looks the
+    /// words are about (`SPEAKING_LAG`), the line finds its speaker again,
+    /// for enrollment (three looks read yes, half or more) and for who spoke
+    /// it; read as fresh, as before the fix, enrollment loses it.
+    #[test]
+    fn a_four_look_line_said_a_look_late_finds_its_speaker() {
+        // The word before the line, then the line's four looks' words.
+        let words = [No, No, Yes, Yes, Yes];
+        let (eyes, from, to) = said_late(SpeakingFaces::default(), &words);
+        assert_eq!(eyes.enrollment_speaker(from, to), Some("b/f1".into()));
+        assert_eq!(eyes.speakers_with_boot(from, to), ["b/f1"]);
+        assert!(eyes.read_speaking_in("b/f1", from, to));
+        let (fresh, from, to) = said_late(SpeakingFaces::fresh(), &words);
+        assert_eq!(
+            fresh.enrollment_speaker(from, to),
+            None,
+            "the window as before the fix"
+        );
+    }
+
+    /// A word about a look before the line is not the line's: a face that
+    /// was speaking just before, its yes said with the line's first look, is
+    /// not seen speaking a line its own looks read silent; read as fresh, as
+    /// before the fix, it was.
+    #[test]
+    fn a_word_about_a_look_before_the_line_is_not_counted() {
+        let words = [Yes, No, No, No, No];
+        let (eyes, from, to) = said_late(SpeakingFaces::default(), &words);
+        assert!(!eyes.seen_speaking_between(from, to, false));
+        assert!(!eyes.read_speaking_in("b/f1", from, to));
+        assert!(eyes.read_silent_between(from, to));
+        assert!(eyes.speakers_with_boot(from, to).is_empty());
+        let (fresh, from, to) = said_late(SpeakingFaces::fresh(), &words);
+        assert!(
+            fresh.seen_speaking_between(from, to, false),
+            "the window as before the fix"
+        );
+    }
+
+    /// Who is tracked is the look's own: the lag moves the mouths' words
+    /// only, so a face in view through a line is still the one face in it.
+    #[test]
+    fn the_lag_moves_the_mouths_words_not_who_is_in_view() {
+        let (eyes, from, to) = said_late(SpeakingFaces::default(), &[No, Yes, Yes, Yes, Yes]);
+        assert!(eyes.one_face_in_view("b/f1", from, to));
+        assert!(eyes.alone_in_view("b/f1", from, to));
+        assert!(eyes.in_view_at("b/f1", from));
+    }
+
     /// #2287's follow-up: of the faces speaking, only those turned to the
     /// lamp in at least half the looks are its own person's; one turned away,
     /// or not said, is the room's. The speakers are as before.
     #[test]
     fn a_face_speaking_turned_to_the_lamp_is_told_apart_from_the_room() {
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let from = Instant::now();
         for index in 0..4u32 {
             let mut seen = faces(&[("f1", Yes), ("f2", Yes), ("f3", Yes)]);
@@ -2828,7 +2968,7 @@ mod tests {
         assert_eq!(eyes.turned_speakers(from, to), ["f1"]);
         assert_eq!(eyes.speakers(from, to), ["f1", "f2", "f3"]);
         // Turned to the lamp but not speaking is no one's line.
-        let quiet = SpeakingFaces::default();
+        let quiet = SpeakingFaces::fresh();
         for index in 0..3u32 {
             let mut seen = faces(&[("f1", No)]);
             seen.faces[0].facing = Some(true);
@@ -2841,7 +2981,7 @@ mod tests {
     type TurnedFace<'a> = (&'a str, Option<SpeakingState>, bool);
 
     fn turned_seen(looks: &[&[TurnedFace]]) -> (SpeakingFaces, Instant, Instant) {
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let from = Instant::now();
         for (index, look) in looks.iter().enumerate() {
             let mut seen = faces(&[]);
@@ -2978,7 +3118,7 @@ mod tests {
             &[("f1", No)],
             &[("f1", Yes)],
         ];
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let from = Instant::now();
         for (index, look) in line.iter().enumerate() {
             let mut turned = faces(look);
@@ -3012,7 +3152,7 @@ mod tests {
     /// unknown.
     #[test]
     fn the_turned_faces_pose_is_read_over_the_line() {
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let from = Instant::now();
         let look = |index: u32, facing: bool, pitch: Option<f32>, looking: Option<bool>| {
             let mut seen = faces(&[("f1", Yes)]);
@@ -3028,7 +3168,7 @@ mod tests {
         // The eyes' `looking` is not read (#10529).
         assert_eq!(eyes.turned_pose_between(from, to), (Some(0.5), None, 2));
         assert_eq!(eyes.turned_pose_between(to, to), (None, None, 0));
-        let phone = SpeakingFaces::default();
+        let phone = SpeakingFaces::fresh();
         let down = |index: u32, degrees: f32| {
             let mut seen = faces(&[("f1", Yes)]);
             seen.faces[0].facing = Some(true);
@@ -3051,8 +3191,8 @@ mod tests {
     /// when the eyes said nothing of it.
     #[test]
     fn the_eyes_looking_is_not_read_and_changes_no_line() {
-        let eyes = SpeakingFaces::default();
-        let unsaid = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
+        let unsaid = SpeakingFaces::fresh();
         let from = Instant::now();
         for index in 0..4u32 {
             for (eyes, looking) in [(&eyes, Some(false)), (&unsaid, None)] {
@@ -3089,7 +3229,7 @@ mod tests {
     /// pitch and gaze from the same face; two faces read speaking give none.
     #[test]
     fn the_pose_is_the_speaking_turned_faces_not_a_bystanders() {
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let from = Instant::now();
         let mut seen = faces(&[("f2", No), ("f1", Yes)]);
         for face in &mut seen.faces {
@@ -3102,7 +3242,7 @@ mod tests {
         eyes.look(from, Some((("b", 0), &seen)));
         let to = from + EVERY;
         assert_eq!(eyes.turned_pose_between(from, to), (Some(0.1), None, 1));
-        let both = SpeakingFaces::default();
+        let both = SpeakingFaces::fresh();
         seen.faces[0].speaking.as_mut().unwrap().state = Yes;
         both.look(from, Some((("b", 0), &seen)));
         assert_eq!(both.turned_pose_between(from, to), (None, None, 0));
@@ -3114,7 +3254,7 @@ mod tests {
     /// is the speaker; a lone face read still, or no pose, is unknown.
     #[test]
     fn the_speakers_pose_is_read_over_the_line() {
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let from = Instant::now();
         let look = |eyes: &SpeakingFaces,
                     index: u32,
@@ -3140,7 +3280,7 @@ mod tests {
             (None, None, 0),
             "not turned"
         );
-        let unread = SpeakingFaces::default();
+        let unread = SpeakingFaces::fresh();
         look(&unread, 0, Unknown, 0.7, None);
         assert_eq!(
             unread.speaker_pose_between(from, to, true),
@@ -3155,11 +3295,11 @@ mod tests {
             eyes.speaker_pose_between(from, to, false),
             (Some(0.7), None, 3)
         );
-        let still = SpeakingFaces::default();
+        let still = SpeakingFaces::fresh();
         look(&still, 0, No, 0.7, Some(false));
         assert_eq!(still.speaker_pose_between(from, to, true), (None, None, 0));
         // Lost marks (the eyes' 90 degrees) are no pitch: unread.
-        let lost = SpeakingFaces::default();
+        let lost = SpeakingFaces::fresh();
         look(&lost, 0, Yes, std::f32::consts::FRAC_PI_2, None);
         assert_eq!(lost.speaker_pose_between(from, to, true), (None, None, 0));
         assert_eq!(eyes.speaker_pose_between(to, to, true), (None, None, 0));
@@ -3183,7 +3323,7 @@ mod tests {
     /// nobody speaking, and a look older than [`KEPT`] is gone.
     #[test]
     fn only_the_lines_own_looks_count_and_old_ones_go() {
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let start = Instant::now();
         let looked = |index: u32| start + EYES_EVERY * index;
         for index in 0..4u32 {
@@ -3206,7 +3346,7 @@ mod tests {
     /// change forgets every look.
     #[test]
     fn ids_keep_their_boot_and_a_privacy_change_forgets_them() {
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let start = Instant::now();
         for index in 0..3u32 {
             eyes.look(
@@ -3233,7 +3373,7 @@ mod tests {
     /// one look each 500 ms. Three frames of the same face are enough.
     #[test]
     fn each_of_the_eyes_frames_counts_once() {
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let start = Instant::now();
         let speaking = faces(&[("f2", Yes)]);
         for read in 0..6u32 {
@@ -3311,7 +3451,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let known = dir.join("known");
         let now = Instant::now();
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let from = now - Duration::from_secs(1);
         eyes.look(from, Some((("b", 0), &faces(&[("f1", Yes)]))));
         crate::eyes_known::name(&known, "Lan", None);
@@ -3348,7 +3488,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let known = dir.join("known");
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let now = Instant::now();
         let at = |seconds: f32| now - Duration::from_secs_f32(seconds);
         eyes.look(at(6.0), Some((("b", 0), &faces(&[("f1", Yes)]))));
@@ -3398,7 +3538,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let known = dir.join("known");
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let now = Instant::now();
         let at = |seconds: f32| now - Duration::from_secs_f32(seconds);
         eyes.look(at(6.0), Some((("b", 0), &faces(&[("f1", No)]))));
@@ -3448,7 +3588,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let known = dir.join("known");
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let now = Instant::now();
         let at = |seconds: f32| now - Duration::from_secs_f32(seconds);
         for (seq, ago) in [(0, 6.0), (1, 3.0), (2, 0.1)] {
@@ -3482,7 +3622,7 @@ mod tests {
         let known = dir.join("known");
         crate::eyes_known::name(&known, "Lan", None);
         crate::eyes_known::face(&known, Some("f1"));
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         // No boot read before the face was written: no pair.
         assert_eq!(eyes.known_with_boot(&known), None);
         let now = Instant::now();
@@ -3565,7 +3705,7 @@ mod tests {
         let known = dir.join("known");
         let now = Instant::now();
         let ago = |seconds: f32| now - Duration::from_secs_f32(seconds);
-        let eyes = SpeakingFaces::default();
+        let eyes = SpeakingFaces::fresh();
         let mut frame = 0u64;
         // `f1` from 3 s ago; `f2` joins 0.8 s ago.
         for step in 0..15u32 {
@@ -3636,7 +3776,7 @@ mod tests {
         let start = Instant::now();
         // Looks every 250 ms from 0 to 2 s; the line is its last 0.4 s.
         let seen = |states_at: &dyn Fn(u64) -> Vec<(&'static str, SpeakingState)>| {
-            let eyes = SpeakingFaces::default();
+            let eyes = SpeakingFaces::fresh();
             for (seq, ms) in (0..=2000u64).step_by(250).enumerate() {
                 let faces = Faces {
                     faces: states_at(ms)

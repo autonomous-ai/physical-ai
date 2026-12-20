@@ -156,7 +156,7 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
         installed(context, call, scope)
     });
     let cache = Arc::new(FaceCache::default());
-    let eyes = Arc::new(SpeakingFaces::default());
+    let eyes = Arc::new(SpeakingFaces::fresh());
     let mut engine = engine
         .with_memory_scope(
             boot,

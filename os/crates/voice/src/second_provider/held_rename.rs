@@ -732,7 +732,7 @@ mod tests {
     fn short_yes_seen(
         at: &dyn Fn(u64) -> Vec<(&'static str, pai_msgs::SpeakingState)>,
     ) -> (crate::speaking_faces::SpeakingFaces, Instant, Instant) {
-        let eyes = crate::speaking_faces::SpeakingFaces::default();
+        let eyes = crate::speaking_faces::SpeakingFaces::fresh();
         let start = Instant::now();
         for (seq, ms) in (0..=2000u64).step_by(250).enumerate() {
             let faces = pai_msgs::Faces {

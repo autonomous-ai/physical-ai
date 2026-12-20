@@ -48,7 +48,7 @@ async fn run(
         *found.lock().unwrap() = crate::speaking_faces::line_seen(of);
         Box::pin(async { json!({"ok":true}) })
     });
-    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
     let (engine, _, _) = scripted(script);
     let engine = if scoped {
         engine.with_memory_scope(

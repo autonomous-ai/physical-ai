@@ -7868,7 +7868,7 @@ mod tests {
             name: FORGET.into(),
             args: json!({"name": "Ana"}),
         };
-        let eyes_now = std::sync::Arc::new(crate::speaking_faces::SpeakingFaces::default());
+        let eyes_now = std::sync::Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
         sees_tracks_with(Some(eyes_now.clone()));
         let mut seq = 0;
         let mut look = |faces: &[(&str, f32, Option<&str>)]| {
@@ -8100,7 +8100,7 @@ mod tests {
         assert!(sent.is_empty());
         // Ana confirmed with f1, f1 still the one near face: kept nothing,
         // nothing asked, nothing sent.
-        let eyes_now = std::sync::Arc::new(crate::speaking_faces::SpeakingFaces::default());
+        let eyes_now = std::sync::Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
         sees_tracks_with(Some(eyes_now.clone()));
         look_now(&eyes_now, 1, &[("f1", 0.3, None)]);
         if let Ok(mut confirmed) = CONFIRMED.lock() {
@@ -8399,7 +8399,7 @@ mod tests {
         assert!(told.get("already_known").is_none(), "{told}");
         // A rename with no yes to the new name is refused as today, even
         // with Jay confirmed and the same one near face in view.
-        let eyes_now = std::sync::Arc::new(crate::speaking_faces::SpeakingFaces::default());
+        let eyes_now = std::sync::Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
         sees_tracks_with(Some(eyes_now.clone()));
         look_now(&eyes_now, 1, &[("f1", 0.3, None)]);
         if let Ok(mut confirmed) = CONFIRMED.lock() {

@@ -32,7 +32,7 @@ fn known_file(what: &str, eyes: &SpeakingFaces) -> std::path::PathBuf {
 /// timed by).
 #[test]
 fn a_known_face_written_before_the_first_frame_pairs_once_written_now() {
-    let eyes = SpeakingFaces::default();
+    let eyes = SpeakingFaces::fresh();
     let path = known_file("stamped-now", &eyes);
     let pair = Some(("A".to_owned(), format!("{BOOT}/f1")));
     assert_eq!(eyes.known_with_boot(&path), pair, "as written");
@@ -586,7 +586,7 @@ async fn lines_known(
     known_at: fn(u64, &std::path::Path),
     (thread, murmur, real): (bool, Option<u64>, Option<&Real>),
 ) -> Outcome {
-    let eyes = Arc::new(SpeakingFaces::default());
+    let eyes = Arc::new(SpeakingFaces::fresh());
     let path = known_file(what, &eyes);
     let doubt_undoes = DOUBT_UNDOES.with(|on| on.replace(false));
     let script = Arc::new(Script {
@@ -1256,7 +1256,7 @@ async fn a_late_looks_keeper_needs_the_owners_own_face_seen_speaking() {
         ("no eyes, on", true, BOOT, true, false, None),
         ("no eyes, off", true, BOOT, false, false, Some(a.clone())),
     ] {
-        let eyes = Arc::new(SpeakingFaces::default());
+        let eyes = Arc::new(SpeakingFaces::fresh());
         let path = known_file("late", &eyes);
         let script = Arc::new(Script {
             heard: Mutex::new(
@@ -2539,7 +2539,7 @@ async fn the_carry_window_counts_from_the_lines_start_not_its_end() {
         ("s4-car-timing", 1.7_f32, 3.8_f32, true),
         ("s4-locker-timing", 12.0, 3.0, false),
     ] {
-        let eyes = Arc::new(SpeakingFaces::default());
+        let eyes = Arc::new(SpeakingFaces::fresh());
         let now = Instant::now();
         let span = Duration::from_secs_f32(gone_before_start + line_for + 0.5);
         let t0 = now - span;
@@ -3536,7 +3536,7 @@ async fn a_yes_on_a_held_name_never_runs_the_held_forget() {
 async fn a_held_keeps_yes_on_their_one_face_line_keeps_it_with_the_switch() {
     let script = Arc::new(Script::default());
     let (engine, _, _) = scripted(script);
-    let eyes = Arc::new(SpeakingFaces::default());
+    let eyes = Arc::new(SpeakingFaces::fresh());
     let path = known_file("held-keep-one-face", &eyes);
     let engine = engine.confirming_forgets_by_sight(eyes, path.clone());
     let asker = (7, crate::remember::person_id("A"));
@@ -4256,7 +4256,7 @@ async fn with_reads_a_reminders_cancel_or_snooze_runs() {
 /// it, read after the turn.
 async fn services_sight(on: bool, request: u64) -> Option<crate::speaking_faces::LineSeen> {
     let what = if on { "services-on" } else { "services-off" };
-    let eyes = Arc::new(SpeakingFaces::default());
+    let eyes = Arc::new(SpeakingFaces::fresh());
     let path = known_file(what, &eyes);
     let script = Arc::new(Script {
         heard: Mutex::new([Ok("Lamp, add lunch to my calendar.".to_owned())].into()),
@@ -6808,7 +6808,7 @@ async fn owner_away_line(
     let a = crate::remember::person_id("A");
     let _switches = OwnerAwaySwitches::set(away);
     crate::known_faces::owner_for_test(Some(Some("A".into())));
-    let eyes = Arc::new(SpeakingFaces::default());
+    let eyes = Arc::new(SpeakingFaces::fresh());
     let path = known_file(what, &eyes);
     let script = Arc::new(Script {
         heard: Mutex::new([Ok("Lamp, remember my passport is in the drawer.".to_owned())].into()),

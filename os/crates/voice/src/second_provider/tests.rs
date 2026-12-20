@@ -10324,7 +10324,7 @@ fn a_looks_asker_is_alone_only_with_no_one_else_in_view() {
     );
     assert!(asker_still_alone(&room, &b, None, from, to), "a room's ask");
     // A alone in view.
-    let eyes = SpeakingFaces::default();
+    let eyes = SpeakingFaces::fresh();
     let from = Instant::now();
     eyes.look(
         Instant::now(),
@@ -10367,7 +10367,7 @@ fn a_looks_asker_is_alone_only_with_no_one_else_in_view() {
     ));
     // Held by their gap: no face in view, then an unknown one.
     let held = ScopeSnapshot::held_of("A");
-    let eyes = SpeakingFaces::default();
+    let eyes = SpeakingFaces::fresh();
     let from = Instant::now();
     eyes.look(
         Instant::now(),
@@ -10453,7 +10453,7 @@ fn a_look_in_the_session_with_a_passerby_in_view_is_kept_under_the_asker() {
         speaking: None,
         follows: None,
     };
-    let eyes = SpeakingFaces::default();
+    let eyes = SpeakingFaces::fresh();
     let from = Instant::now();
     eyes.look(
         Instant::now(),
@@ -18188,7 +18188,7 @@ async fn a_wordless_cut_in_no_face_was_seen_speaking_is_not_asked() {
         (false, No, true),
     ] {
         let (built, _, _) = scripted(Arc::new(Script::default()));
-        let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+        let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
         let mut engine = built
             .asking_after_wordless_cut_ins(true)
             .asking_wordless_only_seen_speaking(on.then(|| eyes.clone()));
@@ -19162,7 +19162,7 @@ async fn a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs
     // the line's own scope, the room's once another face spoke it.
     let hits: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
     let hit = hits.clone();
-    let eyes = Arc::new(SpeakingFaces::default());
+    let eyes = Arc::new(SpeakingFaces::fresh());
     let mut engine = engine
         .with_memory_scope(
             pai_turn_owner::BootId::new([14; 16]).unwrap(),
@@ -19313,7 +19313,7 @@ async fn without_the_switch_a_line_another_face_spoke_stays_the_known_persons() 
         crate::known_faces::FaceObservation::read(&path),
     );
     // The eyes see f2 speaking all through the line; nothing reads them.
-    let eyes = SpeakingFaces::default();
+    let eyes = SpeakingFaces::fresh();
     let speaking = pai_msgs::Faces {
         faces: vec![pai_msgs::Face {
             pitch: None,
@@ -19361,7 +19361,7 @@ fn seeing_who_speaks_needs_the_scoped_context() {
     let runner = || -> ScopedToolRunner {
         Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }))
     };
-    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::fresh());
     let boot = pai_turn_owner::BootId::new([15; 16]).unwrap();
     let (engine, _, _) = scripted(Arc::new(Script::default()));
     let engine = engine
@@ -23671,7 +23671,7 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
                 json!({"ok":true})
             })
         });
-        let eyes = Arc::new(SpeakingFaces::default());
+        let eyes = Arc::new(SpeakingFaces::fresh());
         let mut engine = engine
             .with_memory_scope(
                 pai_turn_owner::BootId::new([28; 16]).unwrap(),

@@ -171,17 +171,20 @@ fn read_once(
         if looks.last_look.as_ref() != Some(&look) {
             looks.last_look = Some(look);
             looks.counts.push_back((now, every));
+            // A mouth's word is as of the look it is about, one look before
+            // the faces it came with (`speaking_faces::SPEAKING_LAG`).
+            let said = crate::speaking_faces::said_at(now);
             if faces.faces.len() == 1
                 && faces.faces[0]
                     .speaking
                     .as_ref()
                     .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
             {
-                looks.spoke_alone = Some((now, person.clone()));
+                looks.spoke_alone = Some((said, person.clone()));
             }
             if crate::known_faces::speaking_not_at_desk(&faces, crate::known_faces::at_desk_only())
             {
-                looks.spoke_not_at_desk = Some(now);
+                looks.spoke_not_at_desk = Some(said);
             }
         }
     } else {

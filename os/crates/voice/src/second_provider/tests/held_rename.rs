@@ -159,7 +159,7 @@ async fn run_all(
     let path = std::env::temp_dir().join(format!("held-rename-{}-{first}", std::process::id()));
     let cache = Arc::new(FaceCache::default());
     let (engine, _, _) = scripted(script.clone());
-    let eyes = Arc::new(SpeakingFaces::default());
+    let eyes = Arc::new(SpeakingFaces::fresh());
     let mut engine = engine
         .with_memory_scope(
             pai_turn_owner::BootId::new([12; 16]).unwrap(),

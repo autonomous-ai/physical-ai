@@ -38,7 +38,7 @@ fn scene(over: &[bool], news: Option<bool>) -> Vec<Option<&'static str>> {
         heeding.attention.heed_held_in_news_reply(on);
     }
     heeding.seeing_speaking_faces(
-        Arc::new(crate::speaking_faces::SpeakingFaces::default()),
+        Arc::new(crate::speaking_faces::SpeakingFaces::fresh()),
         None,
     );
     heeding.hearing_only_said_to_me();
