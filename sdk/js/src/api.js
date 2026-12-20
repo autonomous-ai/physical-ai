@@ -68,6 +68,12 @@ export const topics = Object.freeze({
   body_limits: new Topic("body/limits"),
   /** body/mood_command */
   body_mood_command: new Topic("body/mood_command"),
+  /** `accepted`, or not with a `why`. */
+  body_move_reply: new Topic("body/move/reply"),
+  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move` */
+  body_move_request: new Topic("body/move/request"),
+  /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… */
+  body_posture: new Topic("body/posture"),
   /** The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
   body_stand_asked: new Topic("body/stand_asked"),
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
@@ -76,8 +82,20 @@ export const topics = Object.freeze({
   body_unplug_request: new Topic("body/unplug_request"),
   /** body/unplug_state */
   body_unplug_state: new Topic("body/unplug_state"),
+  /** A call between the lamp and its brain, said once answered (#10724 steps 4, 6): `kind` (`skill_call`, `skill_start`, `harness_ps`, `harness_machines`, `harness_login`, `harness_engines`), `caller` (… */
+  brain_calls: new Topic("brain/calls"),
+  /** The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`… */
+  brain_config: new Topic("brain/config"),
+  /** An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`… */
+  brain_cut: new Topic("brain/cut"),
   /** A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… */
   brain_events: new Topic("brain/events"),
+  /** A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,… */
+  brain_reply: new Topic("brain/reply"),
+  /** A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`… */
+  brain_run: new Topic("brain/run"),
+  /** A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t… */
+  brain_turn: new Topic("brain/turn"),
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
   camera_image: new Topic("camera/image"),
   /** The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). */
@@ -88,6 +106,8 @@ export const topics = Object.freeze({
   chat_in: new Topic("chat/in"),
   /** A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text */
   chat_out: new Topic("chat/out"),
+  /** A request pai-cloud's forwarder answered (#10724 step 5): `route` (`chat`, `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), `status` (the HTTP status written, 0 for… */
+  cloud_model_calls: new Topic("cloud/model_calls"),
   /** The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… */
   consent_state: new Topic("consent/state"),
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
@@ -134,10 +154,18 @@ export const topics = Object.freeze({
   eyes_light: new Topic("eyes/light"),
   /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
   eyes_near: new Topic("eyes/near"),
+  /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
+  gate_hold: new Topic("gate/hold"),
+  /** Whether the senses may take anything in: `open`, `why` (always when shut) */
+  gate_senses: new Topic("gate/senses"),
   /** A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l… */
   goals_set: new Topic("goals/set"),
   /** The person's goals, kept and published by the policy with `--gate-by-rule` (the core loop, #9152, policy.md): the quiet hours and focus windows (minutes after local midnight; one ending before it b… */
   goals_state: new Topic("goals/state"),
+  /** A heard line without its words: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`. */
+  hearing_line: new Topic("hearing/line"),
+  /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`. */
+  hearing_turn: new Topic("hearing/turn"),
   /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */
   humans_bodies_tracked: new Topic("humans/bodies/tracked"),
   /** What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, ea… */
@@ -158,6 +186,8 @@ export const topics = Object.freeze({
   humans_hands_wanted: new Topic("humans/hands/wanted"),
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   humans_posture: new Topic("humans/posture"),
+  /** What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms` */
+  learn_notes: new Topic("learn/notes"),
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   light_command: new Topic("light/command"),
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
@@ -178,6 +208,8 @@ export const topics = Object.freeze({
   light_test: new Topic("light/test"),
   /** One bounded operational summary. */
   logs: new Topic("logs"),
+  /** Whether memory holds a recall for the open line (contract 0.5): `line` (null when none), `known` (a recall under way or ready is only for a known person; an unknown one's is `none`), `state` (`reca`… */
+  memory_ahead: new Topic("memory/ahead"),
   /** One completed request on the restricted forget socket. */
   memory_forget_calls: new Topic("memory/forget_calls"),
   /** Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). */
@@ -192,6 +224,18 @@ export const topics = Object.freeze({
   mic2_audio: new Topic("mic2/audio"),
   /** Legacy audio topic. */
   mic2_sleep_audio: new Topic("mic2/sleep_audio"),
+  /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says ``… */
+  mind_decision: new Topic("mind/decision"),
+  /** `accepted`, or not with `why` `busy` */
+  mind_hear_reply: new Topic("mind/hear/reply"),
+  /** The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes), `who`, `called`, `start_us`. */
+  mind_hear_request: new Topic("mind/hear/request"),
+  /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
+  mind_moment_reply: new Topic("mind/moment/reply"),
+  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` */
+  mind_moment_request: new Topic("mind/moment/request"),
+  /** What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min… */
+  mood_impulses: new Topic("mood/impulses"),
   /** A kept add-on's mood for `pai-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. */
   mood_nudge: new Topic("mood/nudge"),
   /** The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client:… */
@@ -226,6 +270,8 @@ export const topics = Object.freeze({
   robot_health: new Topic("robot/health"),
   /** `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline */
   robot_online: new Topic("robot/online"),
+  /** How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, ``… */
+  robot_outcome: new Topic("robot/outcome"),
   /** Whether the lamp is paused, as `pai-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, "Named states and the pause") */
   robot_pause: new Topic("robot/pause"),
   /** The self-test's newest run, kept until the next (selftest.md) */
@@ -250,10 +296,20 @@ export const topics = Object.freeze({
   selftest_speaker_request: new Topic("selftest/speaker/request"),
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
   skills_ask: new Topic("skills/ask"),
+  /** `brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own) */
+  skills_brief_reply: new Topic("skills/brief/reply"),
+  /** The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), from `pai-mind` to `pai-skills`: `skill`. */
+  skills_brief_request: new Topic("skills/brief/request"),
   /** One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`… */
   skills_events: new Topic("skills/events"),
   /** `pai-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no hol… */
   skills_holds: new Topic("skills/holds"),
+  /** What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min… */
+  skills_impulses: new Topic("skills/impulses"),
+  /** `accepted`, or not with a `why`. */
+  skills_run_reply: new Topic("skills/run/reply"),
+  /** The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco… */
+  skills_run_request: new Topic("skills/run/request"),
   /** A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. */
   skills_tasks: new Topic("skills/tasks"),
   /** Where `pai-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. */
@@ -268,6 +324,8 @@ export const topics = Object.freeze({
   speaker1_play: new Topic("speaker1/play"),
   /** Reserved. */
   stop_heard: new Topic("stop/heard"),
+  /** An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. */
+  tasks_approvals: new Topic("tasks/approvals"),
   /** The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… */
   tasks_engines: new Topic("tasks/engines"),
   /** How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… */
@@ -328,6 +386,10 @@ export const topics = Object.freeze({
   voice_turn_record: new Topic("voice/turn_record"),
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   voice_turn_time: new Topic("voice/turn_time"),
+  /** What the person at the lamp is doing, for `pai-mind` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when c… */
+  world_doing: new Topic("world/doing"),
+  /** `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`), `at_us`, `ref` (null when none). */
+  world_events: new Topic("world/events"),
   /** One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… */
   world_state: new Topic("world/state"),
   get lamp_health() { return this.robot_health; },

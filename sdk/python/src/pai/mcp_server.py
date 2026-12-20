@@ -74,6 +74,7 @@ PLAIN_FUNCTION_NAMES = frozenset({"set_reminder", "set_timer"})
 DESTRUCTIVE_SERVICES = frozenset({"apps/deploy", "apps/remove", "robot/socket", "skills/push", "skills/remove"})
 
 # -- topics: every one in the catalog is in one of the two (tests/test_mcp.py) ---------------
+# Brain v3's topics are private until one is chosen public, as an unknown topic already is.
 
 PUBLIC_TOPICS = frozenset("""
 account/state actions/coverage actions/done addon/ask addon/decision air/state apps/help apps/installed
@@ -100,6 +101,11 @@ humans/hands/wanted humans/posture memory/forgot memory/rules messages/out mic1/
 mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity room/stood_up schedule/due seen/opt_in
 skills/ask skills/tasks speaker/audio speaker1/play tasks/engines tasks/status tasks/step think/slow/events voice/arrival
 voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
+body/move/reply body/move/request body/posture brain/calls brain/config brain/cut brain/reply brain/run
+brain/turn cloud/model_calls gate/hold gate/senses hearing/line hearing/turn learn/notes memory/ahead
+mind/decision mind/hear/reply mind/hear/request mind/moment/reply mind/moment/request mood/impulses
+robot/outcome skills/brief/reply skills/brief/request skills/impulses skills/run/reply skills/run/request
+tasks/approvals world/doing world/events
 """.split())
 
 # Publishing on these grants or takes away what the robot may see and hear.

@@ -344,6 +344,8 @@ class Rust:
         # each have a type of one name (`doctor::Proof`, `required_face::Proof`).
         self.qualified: dict[str, Struct | Enum] = {}
         self.by_name: dict[str, list[str]] = {}
+        # `pub type Name = Type;`: an alias is its target on the wire (`brain_v3::PersonSlot` is a `u8`).
+        self.aliases: dict[str, str] = {}
         # A topic's own doc comment, on a `*_TOPIC` constant of its type.
         self.topic_docs: dict[str, str] = {}
         self.types: dict[str, TypeInfo] = {}
@@ -415,6 +417,9 @@ class Rust:
             or re.fullmatch(r"[A-Za-z0-9_.:+-]{1,64}/[A-Za-z0-9_./:+-]{1,64}", v)
             or re.fullmatch(r"[A-Z0-9_]{2,16}", v)
         )
+        for m in re.finditer(r"pub type (\w+)\s*=\s*([^;]+);", text):
+            if mask[m.start()]:
+                self.aliases[f"{module}::{m.group(1)}" if module else m.group(1)] = m.group(2).strip()
         for m in re.finditer(r"pub fn (\w+_topics)\(\)\s*->\s*Vec<\(&'static str,\s*(?:pai_bus::)?Declaration\)>", text):
             if not mask[m.start()]:
                 continue
@@ -592,6 +597,14 @@ class Rust:
             if self.path_of(self.qualified[key].module, name) == f"pai_msgs::{name}" or len(keys) == 1:
                 return self.qualified[key]
         return self.qualified[keys[0]] if keys else None
+
+    def alias(self, name: str, module: str | None = None) -> str | None:
+        """What the alias `name` stands for, as code in `module` means it (its own module's first, else the
+        only one of that name), or None when `name` is no alias."""
+        if module and f"{module}::{name}" in self.aliases:
+            return self.aliases[f"{module}::{name}"]
+        found = [target for key, target in self.aliases.items() if key.split("::")[-1] == name]
+        return found[0] if len(found) == 1 else None
 
     def key_of(self, obj: Struct | Enum) -> str:
         """The name a page gives `obj`: its own, or with its module when two
@@ -1279,6 +1292,9 @@ class Page:
             return "integer"
         if base in ("Value", "Map<String,Value>"):
             return "any JSON"
+        target = self.rust.alias(base, module)
+        if target is not None:
+            return self.type_text(target, module)
         found = self.rust.find(base, module)
         if isinstance(found, Enum):
             if found.codes:
@@ -1326,6 +1342,9 @@ class Page:
             return 1
         if base in ("Value", "Map<String,Value>"):
             return {}
+        target = self.rust.alias(base, module)
+        if target is not None:
+            return self.example(target, depth + 1, module)
         found = self.rust.find(base, module)
         override = EXAMPLES_OF_TYPES.get(self.rust.key_of(found)) if found else None
         if override is not None:
