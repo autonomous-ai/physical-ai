@@ -671,7 +671,7 @@ answer refused.
 
 ## The lamp's timers and reminders (#2195, `schedule.list`, `schedule.cancel`)
 
-Always answered, on pai-schedule's default socket unless `PAI_SCHEDULE_SOCKET` names another (#6851). pai-schedule keeps every timer and
+Always answered: on the bus's private `schedule/call` as `cloud` when pai-cloud has a bus (#10152), answers taken only from `pai-schedule.service`; else on pai-schedule's default socket unless `PAI_SCHEDULE_SOCKET` names another (#6851). pai-schedule keeps every timer and
 reminder (`/run/pai-schedule/call.sock`, 0600, the parts'
 own user, which pai-cloud runs as; `PAI_SCHEDULE_SOCKET` names another).
 pai-cloud asks it through `pai_actions::schedule::Adapter`, the client the
