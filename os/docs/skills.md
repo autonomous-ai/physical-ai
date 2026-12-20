@@ -930,10 +930,8 @@ skills".)
   the original 500 ms allowance after light-on as an explicit no-text
   observation, followed by the original 300 ms check after the next visit.
   The add-on process pair in `crates/skills/tests/it/addon.rs` also replaces
-  settling sleeps with acknowledgements (#1806). With `PAI_ADDONS=on`, each
-  of three resting-state publications waits up to 10 s for `quiet-say`'s
-  `done` event before publishing the next; every event is kept for the
-  assertions. This observes each proposal or limit refusal separately,
+  settling sleeps with acknowledgements (#1806). Since `pai-addons` was removed (Brain v3, 20 Dec 2026), the pair
+  checks that no add-on is loaded, with `PAI_ADDONS=on` or not. This observes each proposal or limit refusal separately,
   without coalescing the latest-state triggers. Without the switch, the
   fixture waits for the loaded announcement, then asks for a zero-duration
   clock skip: the next main-loop skip handler is after startup subscription
@@ -2694,10 +2692,10 @@ installable skill, but it only proposes. It says its version; its
 `note`) and topics from the add-on allowlist alone
 (`pai_msgs::ADDON_TOPICS`), and nothing else; it starts by its triggers
 alone, with no `[ask]`, tool, `[history]` or other tool's tables; and its
-steps are `propose = { act, why, sure, holds, ... }` only. `pai-skills`
-writes each proposal on `addon/proposal`, stamped with the add-on's name
-and version and held to the add-on limits, for a judge. Without
-`PAI_ADDONS=on` an add-on is not loaded, and the journal says so.
+steps are `propose = { act, why, sure, holds, ... }` only. Since their
+judge, `pai-addons`, was removed (Brain v3, 20 Dec 2026, [addons.md](addons.md)),
+an add-on installs but is never loaded, `PAI_ADDONS` or not, and the journal
+says so.
 
 | Skill | Kind | Why |
 |---|---|---|

@@ -1822,7 +1822,7 @@ self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{
   so a holder's look, pose and limp wait.
 - **The face is still followed** whenever the lamp listens or speaks, as before.
 
-Only the voice sends it. The socket lets in root and the five units named in
+Only the voice sends it. The socket lets in root and the four units named in
 [Who may ask: `senders`](#who-may-ask-senders-goal-9), and none of them passes a skill's or an app's
 words through as a datagram. The bridge, in whose cgroup every app program runs, is let in for a
 mood and a named gesture, so an app can reach the socket through it; it has no path that sends this
@@ -1881,8 +1881,8 @@ The declarations are
 
 The body checks each datagram's kernel credentials against both the systemd
 unit and its user. Gaze accepts pai-eyes and pai-skills as `pai`.
-Mood accepts pai-voice as `root` and pai-skills as `pai`. Control and
-Addons send moves or gestures on the socket, outside these target streams.
+Mood accepts pai-voice as `root` and pai-skills as `pai`. Control sends
+moves or gestures on the socket, outside these target streams.
 While Connect SDK is on (the default after setup), the bridge (pai-bridge.service as `pai`)
 can publish both, using the same type and lifetime even on the first send.
 A claimed source alone grants nothing. An unknown sender or unavailable
@@ -2494,7 +2494,6 @@ that has already gone names none and is refused (a lamp's 5.15 kernel has no
 | root (`pai-voice` runs as root today, and so does every root tool: they get the voice's rights, no more) | yes | no | conversation | no |
 | `pai-voice` as `pai`, should it ever | yes | no | conversation | no |
 | `pai-control`, `pai-skills` as `pai` | yes | yes | conversation (what a request with no priority gets today) | yes |
-| `pai-addons` as `pai` | yes | no | idle | no |
 | `pai-bridge` as `pai` (the PhysicalAI SDK's bridge: `body/mood`, tutorial 6's `lamp.move`) | yes | yes | conversation | yes |
 | anyone else, or no sender named | no | no | | |
 

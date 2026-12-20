@@ -1,5 +1,7 @@
 # Add-ons
 
+**Removed from `first/brain-v3` (Brain v3, 20 Dec 2026).** `pai-addons`, the add-ons' judge, decided nothing and is gone: its crate, its unit, and every list that named it. `pai-skills` no longer runs an add-on (a partner's add-on still installs, and the app's skills page shows it as off), `pai-policy` has no `--addons`, and an install takes `pai-addons.service` off a lamp that has it (`install::RETIRED`; the migration retires `lamp-addons.service` the same way). No lamp ever turned add-ons on. What follows is the design as it was built, kept for the record.
+
 Proposed by blue as blue-P1 on 2026-10-21
 ([#1722](https://github.com/autonomous-ai/physical-ai/issues/1722#issuecomment-6309164481)),
 shaped by the first builder's answer the same day
