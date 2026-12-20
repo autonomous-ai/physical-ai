@@ -211,28 +211,15 @@ fn answer<S: Mixer, L: Light>(
             .and_then(|request| request.get("op"))
             .and_then(Value::as_str)
             .filter(|op| crate::caps_service::is_operation(op));
-        // Brain v3: an act the gate holds is not started, unless a person
-        // asked for it. The caller's unit is looked up only while something
-        // is held.
+        // Brain v3: an act the gate holds is not started (`gate::holds`). The
+        // caller's unit is looked up only while something is held.
         let held = call
             .filter(|(name, _)| cap_op.is_none() && !OUTCOME_READS.contains(&operation_code(name)))
             .and_then(|(name, _)| {
-                let hold = crate::gate::held();
-                if !hold.any() {
-                    return None;
-                }
+                let hold = crate::gate::held()?;
                 let priority = request.as_ref().and_then(crate::gate::priority);
                 let (unit, root) = caller_unit(&incoming);
-                let person = crate::gate::for_a_person(unit.as_deref(), root, priority);
-                let warning = request.as_ref().is_some_and(|request| {
-                    crate::gate::live_warning(
-                        request,
-                        unit.as_deref(),
-                        pai_bus::kernel_boot_id(),
-                        pai_ipc::monotonic_us(),
-                    )
-                });
-                crate::gate::holds(hold, operation_code(name), person || warning, priority)
+                crate::gate::holds(&hold, operation_code(name), unit.as_deref(), root, priority)
                     .then(|| name.to_owned())
             });
         let (name, response, outcome) = if let Some(name) = held {

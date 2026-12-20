@@ -143,6 +143,131 @@ fn lamp(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>) {
     (mind, model, kept)
 }
 
+/// A lamp whose clock reads a known time: the world view and memory as [`lamp`]'s.
+struct Timed(String);
+
+impl Senses for Timed {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn time(&self) -> Option<String> {
+        Some(self.0.clone())
+    }
+}
+
+/// The eval's time case (`evals/mind/looking.toml`, 149: "What time is it?"): the mind's call
+/// carries the lamp's local time and date, exactly and as it is said, so the model answers from
+/// it with no round for a tool, as today's voice tells its second route.
+#[tokio::test]
+async fn what_time_is_it_is_answered_from_the_lamps_clock_in_the_call() {
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    let told = crate::time::told(&zone, 1_797_769_920_000);
+    let model = Scripted::new(vec![Turn::says(&["It's seven thirty-two in the evening."])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Timed(told)),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let (decision, out) = hear(&mind, line("l-149", "What time is it?")).await;
+    assert_eq!(out, ["It's seven thirty-two in the evening."]);
+    assert!(decision.said);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1, "one call, no round for a tool");
+    let system = &asked[0].system;
+    assert!(
+        system.contains("The time\nIt is 7:32 in the evening, Sunday 20 December 2026. Said aloud: seven thirty-two in the evening."),
+        "{system}"
+    );
+    // After the moment, before memory: the moment's JSON is whole before it.
+    assert!(system.find("The time").unwrap() > system.find(r#""stand":"standing""#).unwrap());
+    // A lamp whose clock isn't set is told so, never a time.
+    let unset = prompt(Some(&standing()), Some(crate::time::TOLD_UNSET), &[]);
+    assert!(unset.contains("you do not know the time or the date"));
+    assert!(!prompt(Some(&standing()), None, &[]).contains("The time"));
+}
+
+/// Pipeline's P2 on #11984: "call list_reminders first" is told only to a call that can call it.
+/// A line offered `list_reminders` has it; a line offered none, and a moment (no tools), don't.
+#[tokio::test]
+async fn only_a_call_that_can_list_reminders_is_told_to_list_them_first() {
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    let told = crate::time::told(&zone, 1_797_769_920_000);
+    let asked_on = |settings: Vec<Value>| {
+        let told = told.clone();
+        async move {
+            let model = Scripted::new(vec![Turn::says(&["In ten minutes."])]);
+            let stage = Stage {
+                settings,
+                ..Stage::default()
+            };
+            let mind = Mind::new(
+                model.clone(),
+                Arc::new(Timed(told)),
+                Arc::new(Kept::default()),
+                Arc::new(stage),
+            );
+            hear(&mind, line("l-r", "When is my reminder?")).await;
+            model.asked()[0].system.clone()
+        }
+    };
+    let offered = asked_on(acts::settings()).await;
+    assert!(offered.contains(crate::time::REMINDERS_FIRST), "{offered}");
+    let none = asked_on(Vec::new()).await;
+    assert!(
+        none.contains("answer from it.") && !none.contains("list_reminders"),
+        "{none}"
+    );
+
+    struct TimedDesk(Desk, String);
+    impl Senses for TimedDesk {
+        fn world(&self) -> Option<Value> {
+            self.0.world()
+        }
+        fn recall(&self, line: &str, words: &str) -> Vec<String> {
+            self.0.recall(line, words)
+        }
+        fn impulses(&self) -> Vec<pai_msgs::Impulse> {
+            self.0.impulses()
+        }
+        fn time(&self) -> Option<String> {
+            Some(self.1.clone())
+        }
+    }
+    let model = Scripted::new(vec![Turn::says(&["Welcome back."])]);
+    let desk = Desk(
+        vec![impulse(
+            "welcome-1",
+            "welcome-back",
+            pai_msgs::ImpulseKind::Moment,
+            true,
+        )],
+        None,
+    );
+    let stage = Arc::new(Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    });
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(TimedDesk(desk, told)),
+        Arc::new(Kept::default()),
+        stage,
+    );
+    mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    let moment = &model.asked()[0];
+    assert!(moment.tools.is_empty());
+    assert!(
+        moment.system.contains("It is 7:32 in the evening")
+            && !moment.system.contains("list_reminders"),
+        "{}",
+        moment.system
+    );
+}
+
 fn line(id: &str, words: &str) -> Line {
     Line {
         line: id.to_owned(),
@@ -352,7 +477,7 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
 #[test]
 fn a_large_world_view_is_cut_to_its_bytes() {
     let world = json!({"big": "é".repeat(MOST_WORLD_BYTES)});
-    let text = prompt(Some(&world), &[]);
+    let text = prompt(Some(&world), None, &[]);
     assert!(text.ends_with(" (cut)"));
     assert!(text.len() < PERSONA.len() + MOST_WORLD_BYTES + 200);
 }
@@ -911,6 +1036,93 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     assert_eq!(
         asked[1].messages[2]["tool_calls"][0]["function"]["name"],
         "volume_down"
+    );
+}
+
+/// The moves offered are the contract's, the names every body plays (`BodyMoveRequest::NAMED`):
+/// a headshake goes as `headshake`, the body's own name, and a look by its side. `shake`, a name
+/// no body plays, is no move.
+#[tokio::test]
+async fn the_moves_are_the_contracts_named_moves_and_go_by_those_names() {
+    assert_eq!(acts::MOVES, pai_msgs::BodyMoveRequest::NAMED);
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "headshake"}))
+                .calling("move", json!({"move": "look_left"}))
+                .calling("move", json!({"move": "shake"})),
+            Turn::says(&[]),
+        ],
+        Stage::default(),
+    );
+    let (decision, _) = hear(&mind, line("l-23", "no, look over there")).await;
+    let moved: Vec<String> = stage
+        .asked()
+        .iter()
+        .filter(|(service, _, _)| *service == "body/move")
+        .map(|(_, _, body)| body["move"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(moved, ["headshake", "look_left"]);
+    let settings: Vec<_> = decision
+        .acts
+        .iter()
+        .map(|act| act.setting.clone().unwrap())
+        .collect();
+    assert_eq!(settings, ["headshake", "look_left"]);
+    let told = model.asked()[1]
+        .messages
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| m["content"].as_str().unwrap().to_owned())
+        .next_back();
+    assert_eq!(
+        told.as_deref(),
+        Some(r#"{"ok":false,"why":"unknown_move"}"#)
+    );
+}
+
+/// "Look at me" is a body move: the head turned to the person (`look_at_face`, the contract's
+/// named move), asked of `body/move` with the line as its cause, so it ends with the body's
+/// `robot/outcome` under its ask id. The model is told it is for a person asking to be looked at.
+#[tokio::test]
+async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
+    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("move", json!({"move": "look_at_face"})),
+            Turn::says(&["Here I am."]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-50", "look at me")).await;
+    assert_eq!(out, ["Here I am."]);
+    let a1 = format!("{}-a1", decision.id);
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        (asked[0].0, asked[0].1.as_str()),
+        ("body/move", a1.as_str())
+    );
+    assert_eq!(asked[0].2["move"], "look_at_face");
+    assert_eq!(asked[0].2["cause"], "l-50");
+    assert_eq!(
+        decision.acts,
+        [Act::new("body", "move", Some("look_at_face".into()))]
+    );
+    assert!(model.asked()[0].tools.iter().any(|name| name == "move"));
+    let tools = acts::tools(&[]);
+    let tool = &tools[0]["function"];
+    assert!(
+        tool["description"]
+            .as_str()
+            .unwrap()
+            .contains("look_at_face")
+    );
+    assert!(
+        tool["parameters"]["properties"]["move"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("look_at_face"))
     );
 }
 
