@@ -79,6 +79,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `open` | `paused` (câu người đó nói với đèn đang ngừng; `hearing/turn` được gửi trong 0,5 s), `to_me` (đang nói chuyện với đèn: `conversation_open` hoặc `talking_to` = `lamp`), `busy` (có người đang nói nhưng không nói với đèn, hoặc đang nói với nhau), `arrived` (có người đến trong 10 s), `settled` (có người ở đó và đang im lặng), `away` (presence báo không có ai). Xét theo thứ tự đó. Bị bỏ ra khi chưa biết presence, không thấy ai và không nghe ai | `room/presence` (giữ 20 s), `voice/arrival`, `hearing/turn` và các trường ở trên |
 | `self.doing[]` | `{who, what, since_us}`: giọng nói đang `listening`, `thinking` hoặc `speaking`, và cử chỉ thân đèn đang làm theo một yêu cầu | `voice/state`, `body/gesture` |
 | `self.last[]` | 8 kết quả mới nhất, cũ nhất trước: `{ask, cause, act, outcome, why}`. Một skill có thể kiểm tra việc nó còn nợ đã được nói chưa, bằng trạng thái được lưu lẫn bằng sự kiện (contract 0.1) | `robot/outcome` |
+| `self.needs` | `{company, rest, curiosity}`, mỗi nhu cầu từ 0 (đã được đáp ứng) đến 1, làm tròn đến phần trăm, khi được gửi trong 2,5 s. Một trạng thái không có chúng, hoặc có giá trị ngoài 0 đến 1, thì giữ các giá trị cũ cho đến khi chúng hết hạn | `mood/state` |
 | `self.posture` | `{stand, share}`, khi được gửi trong 3 s | `body/posture` |
 | `touch` | `{kind, ms_ago}`: lần chạm mới nhất, giữ 60 s, chỉ khi điều khiển chạm đang bật | `controls/touch` |
 | `air` | `{feel, co2_ppm}`, khi được gửi trong 15 s | `air/state` |

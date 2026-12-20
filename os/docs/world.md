@@ -80,6 +80,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `open` | `paused` (the person's line to the lamp is pausing; `hearing/turn` said within 0.5 s), `to_me` (a talk with the lamp: `conversation_open` or `talking_to` = `lamp`), `busy` (someone here talking, not to the lamp, or talking with each other), `arrived` (someone came within 10 s), `settled` (someone here and quiet), `away` (presence says nobody). Checked in that order. Left out when presence is not known, nobody is in view and nobody is heard | `room/presence` (held 20 s), `voice/arrival`, `hearing/turn` and the fields above |
 | `self.doing[]` | `{who, what, since_us}`: the voice `listening`, `thinking` or `speaking`, and the gesture the body is playing for an ask | `voice/state`, `body/gesture` |
 | `self.last[]` | The newest 8 outcomes, oldest first: `{ask, cause, act, outcome, why}`. A skill can check that something it owed was said from the stored state as well as from the event (contract 0.1) | `robot/outcome` |
+| `self.needs` | `{company, rest, curiosity}`, each from 0 (met) to 1, in hundredths, when said within 2.5 s. A state without them, or with one outside 0 to 1, leaves the last ones to go old | `mood/state` |
 | `self.posture` | `{stand, share}`, when said within 3 s | `body/posture` |
 | `touch` | `{kind, ms_ago}`: the newest touch for 60 s, only with touch controls on | `controls/touch` |
 | `air` | `{feel, co2_ppm}`, when said within 15 s | `air/state` |
