@@ -52,7 +52,9 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 - **`mind/moment`** (public, `pai-policy.service` as `pai`): `{impulses, opening, deadline_ms}` gives
   `{taken, said}`. See "Moments".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
-  `MindDecision`, checked before it goes out. Names and closed settings, never words.
+  `MindDecision`, checked before it goes out. Names and closed settings, never words. The mind
+  is listed as its publisher from its start, between decisions too: it shows it is alive every
+  third of the bus's lease, so `pai-bus info` names it and its readers aren't told it left.
 
 ## A line, step by step
 

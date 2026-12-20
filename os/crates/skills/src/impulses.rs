@@ -3,11 +3,18 @@
 //! raises an impulse on `skills/impulses`, and the choice in pai-policy lets
 //! it through at an opening (`skills/run`), holds it or drops it.
 //!
-//! Two skills raise impulses in the first loop: Reminders, whose due
-//! reminder is **owed** (kept until it is said, with plain words for when
-//! the mind is late), and Welcome back, whose hello is a **moment** (it
-//! lives as long as its say would, a minute). Their runs no longer start
-//! on their own timers. Every other skill runs as before.
+//! Seven skills raise impulses: Reminders, whose due reminder is **owed**
+//! (kept until it is said, with plain words for when the mind is late),
+//! Welcome back, whose hello is a **moment** (it lives as long as its say
+//! would, a minute), and Music sway, whose sway is the lamp's **own** idea
+//! (no words, so the choice lets it through to the skill itself, never the
+//! mind; it lives as long as the skill kept a sway for a turn, a minute),
+//! and the four seen reactions (Seen drink, eat, tired and celebrate), whose remarks are also the lamp's **own**
+//! idea, with words:
+//! the mind words it (the skill only turns to the face), with what was seen
+//! as its one fact, for as long as the skill kept a rise, three minutes.
+//! Their runs no longer start on their own timers. Every other skill runs
+//! as before.
 //!
 //! This module holds the impulses and says what each is; the program
 //! publishes them, answers `skills/run` and says the plain words. Ids,
@@ -27,14 +34,38 @@ pub const RENEW_US: u64 = 1_000_000;
 /// The skills that raise impulses in place of running on their own.
 pub const REMINDERS: &str = "reminders";
 pub const WELCOME_BACK: &str = "welcome-back";
+pub const MUSIC_SWAY: &str = "music-sway";
+pub const SEEN_DRINK: &str = "seen-drink";
+pub const SEEN_EAT: &str = "seen-eat";
+pub const SEEN_TIRED: &str = "seen-tired";
+pub const SEEN_CELEBRATE: &str = "seen-celebrate";
+
+/// What a seen reaction saw, by its skill: the impulse's one fact, a
+/// closed name. None for any other skill.
+pub fn seen_of(skill: &str) -> Option<&'static str> {
+    match skill {
+        SEEN_DRINK => Some("drink"),
+        SEEN_EAT => Some("eat"),
+        // A yawn or a stretch, its two triggers: either is tired.
+        SEEN_TIRED => Some("tired"),
+        SEEN_CELEBRATE => Some("celebrate"),
+        _ => None,
+    }
+}
 /// A due reminder is owed for as long as Schedule keeps it: two hours.
 pub const OWED_FOR_US: u64 = 2 * 3_600 * 1_000_000;
 /// The hello lives as long as its say would (`expires = "60s"`).
 pub const MOMENT_FOR_US: u64 = 60 * 1_000_000;
+/// A sway lives as long as the skill kept one for a turn to end
+/// (`wait = "1m"`): the music may have stopped after that.
+pub const SWAY_FOR_US: u64 = 60 * 1_000_000;
+/// A remark on what was seen lives as long as the skill kept a rise for a
+/// turn to end (`wait = "3m"`): dropped three minutes after it was seen.
+pub const SEEN_FOR_US: u64 = 3 * 60 * 1_000_000;
 
 /// Whether `skill` raises an impulse in place of running on its trigger.
 pub fn raises(skill: &str) -> bool {
-    skill == REMINDERS || skill == WELCOME_BACK
+    skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY || seen_of(skill).is_some()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -164,7 +195,30 @@ impl Impulses {
         {
             return None;
         }
-        let (kind, plain, until_us, due, facts, person) = if skill == REMINDERS {
+        let mut words = true;
+        let (kind, plain, until_us, due, facts, person) = if skill == MUSIC_SWAY {
+            // A small sway, no words: the choice asks the skill itself
+            // (`skills/run`), only to someone settled at the desk and
+            // never into talk. No plain words: nothing is owed.
+            words = false;
+            (
+                Kind::Own,
+                false,
+                now_us + SWAY_FOR_US,
+                None,
+                Map::new(),
+                None,
+            )
+        } else if let Some(seen) = seen_of(&skill) {
+            // One light line about what was seen at the desk: the lamp's own
+            // idea, with words, so the choice asks the mind to word it at an
+            // opening and the skill only turns to the face. What was seen is
+            // its one fact, a closed name; no count (the skill's own rule).
+            // No plain words: nothing is owed, and the mind late is silence.
+            let mut facts = Map::new();
+            facts.insert("seen".into(), json!(seen));
+            (Kind::Own, false, now_us + SEEN_FOR_US, None, facts, None)
+        } else if skill == REMINDERS {
             let due = schedule.and_then(Due::oldest);
             if due.as_ref().is_some_and(|due| self.said.contains(due)) {
                 return None;
@@ -236,7 +290,7 @@ impl Impulses {
                     id: id.clone(),
                     skill,
                     kind,
-                    words: true,
+                    words,
                     plain,
                     person,
                     since_us: now_us,
@@ -602,6 +656,52 @@ mod tests {
         );
     }
 
+    /// Seen drink: the lamp's own idea with words, for three minutes, what
+    /// was seen its one fact, no count and no plain words.
+    #[test]
+    fn a_drink_seen_is_the_lamps_own_idea_with_words_for_three_minutes() {
+        let mut impulses = Impulses::tagged("t1");
+        let mut run = Run::made(SEEN_DRINK, vec![], vec![]);
+        run.ask = Some(json!({"policy": "nudge", "skill": SEEN_DRINK}));
+        let id = impulses.raise(run, 10 * S, None).unwrap();
+        let message = impulses.due_message(10 * S).unwrap();
+        let impulse = &message["impulses"][0];
+        assert_eq!(impulse["id"], id);
+        assert_eq!(impulse["kind"], "own");
+        assert_eq!(impulse["words"], true);
+        assert!(impulse.get("plain").is_none(), "{impulse}");
+        assert_eq!(impulse["until_us"], 10 * S + SEEN_FOR_US);
+        assert_eq!(impulse["facts"], json!({"seen": "drink"}));
+        let read: pai_msgs::Impulses = serde_json::from_value(message).unwrap();
+        read.check().unwrap();
+        assert!(impulses.moments().is_empty());
+        assert!(impulses.take_run(&id).is_some());
+        assert!(impulses.get(&id).is_none());
+        let late = impulses
+            .raise(Run::made(SEEN_DRINK, vec![], vec![]), 100 * S, None)
+            .unwrap();
+        impulses.expire(100 * S + SEEN_FOR_US, None);
+        assert!(impulses.get(&late).is_none());
+    }
+
+    /// Seen eat: as Seen drink, its fact `eat`.
+    #[test]
+    fn eating_seen_is_raised_as_a_drink_is_with_its_own_fact() {
+        let mut impulses = Impulses::tagged("t1");
+        let id = impulses
+            .raise(Run::made(SEEN_EAT, vec![], vec![]), 10 * S, None)
+            .unwrap();
+        let raised = impulses.get(&id).unwrap();
+        assert_eq!(raised.impulse.kind, Kind::Own);
+        assert!(raised.impulse.words && !raised.impulse.plain);
+        assert_eq!(raised.impulse.until_us, 10 * S + SEEN_FOR_US);
+        assert_eq!(raised.impulse.facts["seen"], "eat");
+        assert_eq!(seen_of(SEEN_DRINK), Some("drink"));
+        assert_eq!(seen_of(SEEN_TIRED), Some("tired"));
+        assert_eq!(seen_of(SEEN_CELEBRATE), Some("celebrate"));
+        assert_eq!(seen_of(MUSIC_SWAY), None);
+    }
+
     #[test]
     fn a_say_that_ended_with_no_outcome_is_never_did() {
         assert_eq!(
@@ -685,10 +785,50 @@ mod tests {
     }
 
     #[test]
-    fn only_reminders_and_welcome_back_raise() {
+    fn only_the_skills_moved_to_impulses_raise() {
         assert!(raises("reminders"));
         assert!(raises("welcome-back"));
+        assert!(raises("music-sway"));
+        assert!(raises("seen-drink"));
+        assert!(raises("seen-eat"));
+        assert!(raises("seen-tired"));
+        assert!(raises("seen-celebrate"));
+        assert!(!raises("light-out"));
         assert!(!raises("stretch-break"));
+        assert!(!raises("watch-you-leave"));
+    }
+
+    /// Music sway: the lamp's own idea, with no words and no plain words,
+    /// for a minute; let through once, then over.
+    #[test]
+    fn the_sway_is_the_lamps_own_idea_with_no_words_for_a_minute() {
+        let mut impulses = Impulses::tagged("t1");
+        let sway = || Run::made(MUSIC_SWAY, vec![], vec![]);
+        let id = impulses.raise(sway(), 10 * S, None).unwrap();
+        let message = impulses.due_message(10 * S).unwrap();
+        let impulse = &message["impulses"][0];
+        assert_eq!(impulse["id"], id);
+        assert_eq!(impulse["skill"], MUSIC_SWAY);
+        assert_eq!(impulse["kind"], "own");
+        assert_eq!(impulse["words"], false);
+        assert!(impulse.get("plain").is_none(), "{impulse}");
+        assert_eq!(impulse["until_us"], 10 * S + SWAY_FOR_US);
+        assert_eq!(impulse["facts"], json!({}));
+        let read: pai_msgs::Impulses = serde_json::from_value(message).unwrap();
+        read.check().unwrap();
+        // Not a moment: the program doesn't withdraw it as the hello's is.
+        assert!(impulses.moments().is_empty());
+        // Raised again, it takes the place of the last.
+        let again = impulses.raise(sway(), 11 * S, None).unwrap();
+        assert_ne!(again, id);
+        assert!(impulses.get(&id).is_none());
+        // Let through once, it is over.
+        assert!(impulses.take_run(&again).is_some());
+        assert!(impulses.get(&again).is_none());
+        // Never let through, it lapses after its minute.
+        let late = impulses.raise(sway(), 100 * S, None).unwrap();
+        impulses.expire(100 * S + SWAY_FOR_US, None);
+        assert!(impulses.get(&late).is_none());
     }
 
     #[test]

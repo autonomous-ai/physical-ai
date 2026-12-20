@@ -213,6 +213,7 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value) {
         request: None,
         cut: false,
         scope: None,
+        ask: None,
     };
     let mut lines = locked(lines);
     let _ = lines.publish_json(pai_ipc::monotonic_us(), &line);
@@ -972,6 +973,7 @@ mod tests {
                 request: None,
                 cut: false,
                 scope: None,
+                ask: None,
             }
         );
         assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
