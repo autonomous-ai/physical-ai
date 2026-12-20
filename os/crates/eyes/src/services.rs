@@ -253,14 +253,14 @@ pub enum WhoCall {
 const MOST_LINE_BYTES: usize = 1024;
 
 /// One call from the bus's `eyes/who`, checked as a who socket line was
-/// (`who_callers`): its caller as the kernel named it for the call (`pai`'s
-/// uid, `pai`; root by hand on the evidence of a login session's cgroup,
+/// (`who_callers`): its caller as the kernel named it for the call (`uids`,
+/// the asking parts' users' uids; root by hand on the evidence of a login session's cgroup,
 /// read now), each request taken only from the parts that ask it, `kit_on`
 /// read only for the bridge. Refusals are counted in `refusals` and the
 /// first for a unit said, unit names and numbers only.
 pub fn who_call(
     call: Request,
-    lampos: Option<u32>,
+    uids: crate::who_callers::Uids,
     kit_on: impl FnOnce() -> bool,
     refusals: &mut Refusals,
 ) -> WhoCall {
@@ -296,7 +296,7 @@ pub fn who_call(
     let ask = crate::who::ask_of(&line);
     let in_session = in_login_session(&caller);
     if !takes(
-        asker_of(Some(&caller), lampos, in_session, kit_on),
+        asker_of(Some(&caller), uids, in_session, kit_on),
         ask.as_ref(),
     ) {
         if let Some(said) = refusals.refused(Some(&caller), ask.as_ref()) {
@@ -309,7 +309,7 @@ pub fn who_call(
     }
     // Who asks, for how much they are told and whose share a wait takes: the
     // kit's switch is not read for it (the kit is never told who is known).
-    let asker = asker_of(Some(&caller), lampos, in_session, || false);
+    let asker = asker_of(Some(&caller), uids, in_session, || false);
     WhoCall::Ask(ask, asker, call)
 }
 
@@ -535,7 +535,12 @@ mod tests {
     /// only while permitted; each call taken and checked as a socket line.
     fn answer_who(who: &mut Server, permit: &Permit, known: &(String, f32, Instant)) {
         let call = who.recv(WAIT).unwrap().unwrap();
-        match who_call(call, None, || false, &mut Refusals::default()) {
+        match who_call(
+            call,
+            crate::who_callers::Uids::default(),
+            || false,
+            &mut Refusals::default(),
+        ) {
             WhoCall::Ask(Some(Ask::Who), Some(Asker::Voice), call) => {
                 let answer =
                     identity_permitted(Some(known), permit.holds(), Duration::from_secs(3));
@@ -616,8 +621,11 @@ mod tests {
             pid: 1,
             unit: Some(unit.into()),
         };
-        // A Mac has no `lampos`: the parts' uid stands at root's here.
-        let lampos = Some(0);
+        // A Mac has no `pai` user: the parts' uid stands at root's here.
+        let uids = crate::who_callers::Uids {
+            pai: Some(0),
+            memory: None,
+        };
         let cases: Vec<(Caller, Value, &str)> = vec![
             (voice(), json!({"forget":"Ada"}), "ask"),
             (
@@ -673,7 +681,7 @@ mod tests {
                 scope.spawn(|| {
                     let call = who.recv(WAIT).unwrap().unwrap();
                     match (
-                        who_call(call, lampos, || false, &mut Refusals::default()),
+                        who_call(call, uids, || false, &mut Refusals::default()),
                         outcome,
                     ) {
                         (WhoCall::Ask(Some(_), Some(_), call), "ask") => {

@@ -20,8 +20,10 @@ export function descriptions(id: string): Profile {
 }
 
 export const program = (topic: string) => topic.split('/')[0] || 'Other';
-export type Ports = { topics: string[]; services: string[]; actions: string[] };
-export function actions(reply: unknown): string[] {
+// The bus has two kinds, topics and services. `functions` are the names the `actions/call` service runs (from
+// `actions/tools`): calls of that one service, not a third kind.
+export type Ports = { topics: string[]; services: string[]; functions: string[] };
+export function functions(reply: unknown): string[] {
   if (!reply || typeof reply !== 'object' || !('tools' in reply) || !Array.isArray(reply.tools)) return [];
   return reply.tools.flatMap(tool => typeof tool?.name === 'string' ? [tool.name] : []);
 }
@@ -29,19 +31,19 @@ export function actions(reply: unknown): string[] {
 export function catalog(ports: Ports, profile: Profile) {
   const programs = new Map<string, Ports>();
   function add(group: string, kind: keyof Ports, name: string) {
-    if (!programs.has(group)) programs.set(group, { topics: [], services: [], actions: [] });
+    if (!programs.has(group)) programs.set(group, { topics: [], services: [], functions: [] });
     programs.get(group)![kind].push(name);
   }
   for (const topic of new Set(ports.topics)) add(program(topic), 'topics', topic);
   for (const service of ports.services) add(program(service), 'services', service);
-  for (const action of ports.actions) add(action.split(/[_/]/)[0], 'actions', action);
+  for (const name of ports.functions) add(name.split(/[_/]/)[0], 'functions', name);
   const parts = profile.parts.filter(part => part.programs.some(name => programs.has(name)));
   return { programs, parts };
 }
 
 export function connections(groups: Map<string, Ports>, names: string[]): Ports {
   const all = (kind: keyof Ports) => names.flatMap(name => groups.get(name)?.[kind] ?? []);
-  return { topics: all('topics'), services: all('services'), actions: all('actions') };
+  return { topics: all('topics'), services: all('services'), functions: all('functions') };
 }
 
 // off names a device the person turned off; its Try waits until it is back on.
@@ -50,7 +52,7 @@ export function demo(part: Part, ports: Ports, services: string[], profile: Prof
   const name = part.try;
   const example = profile.calls[name];
   if (example && ports.services.includes(name)) return { ...example, name };
-  if (example && ports.actions.includes(name) && services.includes('actions/call')) {
+  if (example && ports.functions.includes(name) && services.includes('actions/call')) {
     return { name: 'actions/call', label: example.label, request: { name, args: example.request } };
   }
   const topic = ports.topics.includes(name) ? name : ports.topics[0];

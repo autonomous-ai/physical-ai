@@ -207,6 +207,12 @@ fn main() -> ExitCode {
             .ok()
     });
     let bus = arguments.bus.map(pai_bus::Bus::new);
+    // Brain v3: each act ends with this actor's own robot/outcome.
+    if let Some(Ok(bus)) = &bus
+        && let Err(error) = pai_ipc::robot_outcome::start(bus, pai_msgs::Actor::Actions, "actions")
+    {
+        eprintln!("pai-actions: robot/outcome is not said: {error}");
+    }
     let calls = match &bus {
         Some(Ok(bus)) => match pai_actions::server::bind_calls(bus) {
             Ok(server) => Some(server),

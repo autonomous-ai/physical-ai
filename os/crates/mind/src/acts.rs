@@ -112,7 +112,8 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
         ),
         function(
             "run_skill",
-            "Start one of your skills by its name, when the person asks for it.",
+            "Start one of your skills by its name, when the person asks for it. Not for timers, \
+             reminders, the volume or the light: those have their own functions.",
             json!({"type": "object", "properties": {
                 "skill": {"type": "string"},
                 "args": {"type": "object", "description": "numbers, states and yes or no only"}},
@@ -416,7 +417,13 @@ impl Actors for BusActors {
 
 /// `pai-actions`' whole catalog in its `tools.json` shape: the volume's and the light's functions.
 pub fn settings() -> Vec<Value> {
-    let catalog = pai_actions::catalog_file(&pai_actions::catalog(true, true));
+    // The volume's and the light's, then the timers' and reminders', as a lamp's pai-actions
+    // offers them (its unit sets `PAI_SCHEDULE_TOOLS=on`): the same functions today's voice reads
+    // from pai-actions' list, so a timer goes by `actions/call` to Schedule, as the light goes to
+    // the ring, never as a skill (the main test lamp's A/B, 20 Dec).
+    let mut functions = pai_actions::catalog(true, true);
+    functions.extend(pai_actions::schedule::catalog());
+    let catalog = pai_actions::catalog_file(&functions);
     serde_json::from_str::<Value>(&catalog)
         .ok()
         .and_then(|catalog| catalog["tools"].as_array().cloned())

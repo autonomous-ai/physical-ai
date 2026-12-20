@@ -251,6 +251,10 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
             }
             log("memory bus services unavailable; serving sockets");
         }
+        // Brain v3: recall when a person's line opens, kept for the mind.
+        if server.recalling_ahead(root).is_err() {
+            log("recall ahead of the turn could not start; serving without it");
+        }
     }
     Ok(server)
 }
