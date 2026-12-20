@@ -114,7 +114,8 @@ class Check(unittest.TestCase):
         cls.root = Path(cls.dir.name)
         tree(cls.root)
         cls.out = cls.root / "out.json"
-        orphans.main(["--root", str(cls.root), "--json", str(cls.out), "--markdown", str(cls.root / "out.md")])
+        cls.none = ["--awaited", ""]
+        orphans.main(["--root", str(cls.root), "--json", str(cls.out), "--markdown", str(cls.root / "out.md")] + cls.none)
         cls.report = json.loads(cls.out.read_text())
         cls.found = {(f["name"], f["orphan"]) for f in cls.report["orphans"]}
 
@@ -161,12 +162,46 @@ class Check(unittest.TestCase):
             self.assertNotIn(name, self.report["names"])
 
     def test_check_passes_on_its_own_base_and_fails_on_a_new_orphan(self):
-        self.assertEqual(orphans.main(["--root", str(self.root), "--check", str(self.out)]), 0)
-        base = self.root / "base.json"
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", str(self.out)] + self.none), 0)
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", str(self.without("voice/lonely"))] + self.none), 1)
+
+    def without(self, name):
+        """A base whose run had every orphan of this one but `name`'s."""
+        base = self.root / f"base-{name.replace('/', '-')}.json"
         report = dict(self.report)
-        report["orphans"] = [f for f in self.report["orphans"] if f["name"] != "voice/lonely"]
+        report["orphans"] = [f for f in self.report["orphans"] if f["name"] != name]
         base.write_text(json.dumps(report))
-        self.assertEqual(orphans.main(["--root", str(self.root), "--check", str(base)]), 1)
+        return base
+
+    def awaited(self, text):
+        path = self.root / "awaited.tsv"
+        path.write_text("# a comment\n" + text)
+        return ["--awaited", str(path)]
+
+    def test_an_awaited_end_lets_its_new_orphan_pass(self):
+        base = str(self.without("voice/lonely"))
+        promised = self.awaited("voice/lonely\treader\tthe reader's piece\n")
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", base] + promised), 0)
+        # The wrong end promised does not excuse it.
+        wrong = self.awaited("voice/lonely\tpublisher\tthe reader's piece\n")
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", base] + wrong), 1)
+
+    def test_a_row_whose_end_has_come_fails_until_it_is_taken_out(self):
+        base = str(self.out)
+        # eyes/photo has its caller: the row is stale.
+        stale = self.awaited("eyes/photo\tcaller\tthe voice\n")
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", base] + stale), 1)
+        # A name with no end yet stays, as both its rows.
+        fresh = self.awaited("mind/hear\tserver\tthe mind\nmind/hear\tcaller\tthe voice\n")
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", base] + fresh), 0)
+        # A development crate's read is no lamp program's: still awaited.
+        own = self.awaited("voice/lonely\treader\tthe reader's piece\n")
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", base] + own), 0)
+
+    def test_a_bad_row_is_refused(self):
+        for text in ("x/y\tlistener\tp\n", "x/y\treader\n", "x/y\treader\tp\nx/y\treader\tq\n"):
+            with self.assertRaises(ValueError):
+                orphans.main(["--root", str(self.root)] + self.awaited(text))
 
 
 class Pieces(unittest.TestCase):

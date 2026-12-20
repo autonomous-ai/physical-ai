@@ -29,7 +29,20 @@ through `let`s, tables, `for` loops, closures, function parameters and
 returned tuples. A call that still can't be followed is listed at the end
 of the report.
 
+## Promised ends
+
+`awaited.tsv` lists the ends that the contract
+([brain-v3-contract.md](../../docs/brain-v3-contract.md)) promises but that
+aren't built yet. Each row is a name, the awaited end (`publisher`, `reader`,
+`server` or `caller`) and the piece that brings it. The check passes an
+orphan whose missing end is on the list. It fails on a row whose end has come,
+so the draft that brings the end takes its line out, and the list only
+shrinks. A name with neither end built has a row for each end. When one end
+lands, that row goes and the other keeps the new orphan excused. The list is
+empty before anything of Brain v3 goes to main.
+
 CI (`.github/workflows/lampos-no-orphans.yml`) runs on every pull request
 into `first/brain-v3`. It reads the base and the change, and it fails when
-the change has an orphan that the base doesn't. On a push, the report goes
+the change has an orphan that neither the base nor `awaited.tsv` has, or when
+a row's end has come. On a push, the report goes
 to the run's summary.
