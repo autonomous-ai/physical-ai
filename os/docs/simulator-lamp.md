@@ -100,7 +100,10 @@ turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `ac
   makes this sitting that old. A program that senses these has not been tried on a real room.
 - The stand-in voice (`crates/sim/src/voice.rs`, only where the real voice does not run) says `voice/state`
   (`speaking` while it plays, else `resting`), each word-for-word line on `voice/line`, and a `voice/privacy` lease
-  every 10 ms saying the lamp is not private.
+  every 10 ms saying the lamp is not private. It serves `voice/say` on the bus as well (`voice/say_action.rs`), as the
+  real voice does, to this computer's user: a line asked there is said in its turn with the say socket's, and an ask
+  with a `cause` or a `claim` (the mind's words at a moment) is checked as the real voice checks one and ended with one
+  `robot/outcome`, on the scene's clock on a scene.
 - A MuJoCo body (`pai-sim run DIR --mujoco SOCKET`, `crates/sim/src/mujoco.rs`, off unless given): the five
   simulated servos keep their registers, goals and speed caps, and after each step take their present position
   and load from a MuJoCo world (`tools/mujoco`) listening on SOCKET. So the real `pai-body` reads what the

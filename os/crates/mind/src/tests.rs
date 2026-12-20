@@ -68,6 +68,8 @@ struct Stage {
     settings: Vec<Value>,
     /// What the voice was asked to say, by call id.
     said: Mutex<Vec<(String, String)>>,
+    /// Each say's cause, in the order asked.
+    said_causes: Mutex<Vec<String>>,
     /// The voice refuses, with this code.
     voice_refuses: Option<&'static str>,
     /// The voice takes this long to take words.
@@ -142,7 +144,13 @@ impl acts::Actors for Stage {
     fn settings(&self) -> Vec<Value> {
         self.settings.clone()
     }
-    fn say(&self, call_id: &str, text: &str, within: Duration) -> Result<String, String> {
+    fn say(
+        &self,
+        call_id: &str,
+        cause: &str,
+        text: &str,
+        within: Duration,
+    ) -> Result<String, String> {
         // An ask past its own deadline is never started by the voice: nothing said.
         if self.voice_takes > within && !self.voice_late {
             std::thread::sleep(within);
@@ -156,6 +164,7 @@ impl acts::Actors for Stage {
             .lock()
             .unwrap()
             .push((call_id.to_owned(), text.to_owned()));
+        self.said_causes.lock().unwrap().push(cause.to_owned());
         Ok(format!("goal-{call_id}"))
     }
     fn unsay(&self, _call_id: &str, goal: &str) {
@@ -1999,6 +2008,11 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
         )
     );
     assert_eq!(said[1].1, "Good to see you.");
+    // Each piece an ask caused by the decision, so the voice's outcome for it names the decision.
+    assert_eq!(
+        *stage.said_causes.lock().unwrap(),
+        [decision.id.clone(), decision.id.clone()]
+    );
     let asked = model.asked();
     assert_eq!(asked.len(), 1, "one model call");
     assert!(asked[0].words.contains("welcome-back") && asked[0].words.contains("away_min"));
@@ -2133,7 +2147,7 @@ fn the_choice_asks_the_moment_on_the_bus() {
         }
     });
     // The choice as the kernel would name it, through the bus's test seam.
-    let bound = pai_bus::service::Server::bind_for_test(
+    let bound = pai_bus::service::Server::bind_private_for_test(
         &bus,
         "mind/moment",
         "pai_msgs/MindMoment",
@@ -2151,7 +2165,7 @@ fn the_choice_asks_the_moment_on_the_bus() {
         move || moment::serve_on(bound, mind, handle, &stop)
     });
     let mut client =
-        pai_bus::service::Client::new(&bus, "mind/moment", "pai_msgs/MindMoment", "choice")
+        pai_bus::service::Client::new_private(&bus, "mind/moment", "pai_msgs/MindMoment", "choice")
             .unwrap();
     let ask = json!({"impulses": ["welcome-1"], "opening": "arrived", "deadline_ms": 2_000});
     let started = std::time::Instant::now();
@@ -2162,6 +2176,60 @@ fn the_choice_asks_the_moment_on_the_bus() {
                     error.kind(),
                     std::io::ErrorKind::NotConnected | std::io::ErrorKind::PermissionDenied
                 ) && started.elapsed() < Duration::from_secs(3) =>
+            {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            answered => break answered.unwrap(),
+        }
+    };
+    assert_eq!(reply, json!({"taken": ["welcome-1"], "said": true}));
+    assert_eq!(stage.said.lock().unwrap()[0].1, "Welcome back.");
+    stop.store(true, Ordering::SeqCst);
+    server.join().unwrap().unwrap();
+    driver.join().unwrap();
+}
+
+/// The virtual lamp on a Mac: the door `pai-mind` binds itself ([`moment::serve`], no test seam)
+/// takes the choice's own ask, made as the choice makes it. With no kernel to name the caller, only
+/// a private door finds it by its reply socket: the public one refused it as `not allowed`, and
+/// every hello and reminder of a scene went plain (tests-9674, 21 Dec).
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
+    use std::sync::atomic::AtomicBool;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let (mind, _, _, stage) = welcome_desk(vec![Turn::says(&["Welcome back. "])], Stage::default());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let handle = runtime.handle().clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    let driver = std::thread::spawn({
+        let stop = stop.clone();
+        move || {
+            runtime.block_on(async move {
+                while !stop.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            });
+        }
+    });
+    let server = std::thread::spawn({
+        let (stop, bus) = (stop.clone(), bus.clone());
+        move || moment::serve(&bus, mind, handle, &stop)
+    });
+    let mut client =
+        pai_bus::service::Client::new_private(&bus, "mind/moment", "pai_msgs/MindMoment", "choice")
+            .unwrap();
+    let ask = json!({"impulses": ["welcome-1"], "opening": "arrived", "deadline_ms": 2_000});
+    let started = std::time::Instant::now();
+    let reply = loop {
+        match client.call("m-1", &ask, Duration::from_secs(3)) {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotConnected
+                    && started.elapsed() < Duration::from_secs(3) =>
             {
                 std::thread::sleep(Duration::from_millis(50));
             }
@@ -2776,6 +2844,40 @@ async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
         took >= bound && took < bound + Duration::from_millis(500),
         "{took:?} against one bound of {bound:?}"
     );
+}
+
+/// hear-m2's HOLD on #12040: a read has no `robot/outcome` (`pai-actions`' `OUTCOME_READS`), so
+/// "what reminders do I have?" is worded at once, with no `state`, never after the bound as started.
+#[tokio::test]
+async fn a_read_is_told_at_once_with_no_state() {
+    let stage = Stage {
+        settings: vec![json!({"name": "list_reminders"})],
+        ..Stage::default()
+    }
+    .answering(
+        acts::ACTIONS_CALL,
+        Ok(json!({"ok": true, "result": {"reminders": []}})),
+    );
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[]).calling("list_reminders", json!({})),
+            Turn::says(&["You have none."]),
+        ],
+        stage,
+    );
+    let started = std::time::Instant::now();
+    let (decision, _) = hear(&mind, line("l-38", "what reminders do I have?")).await;
+    let took = started.elapsed();
+    assert_eq!(
+        told_of_acts(&model),
+        [json!({"ok": true, "result": {"reminders": []}})]
+    );
+    assert!(
+        took < outcomes::OUTCOME_WAIT,
+        "{took:?}: waited for an outcome a read never has"
+    );
+    // Still the act asked, as every setting is.
+    assert_eq!(decision.acts, [Act::new("actions", "list_reminders", None)]);
 }
 
 // Long work for the lamp's agent (`tasks`): offered, then started on the same person's yes (R12).
@@ -3598,4 +3700,61 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
     mind.revoked.fetch_add(1, Ordering::SeqCst);
     mind.keep(fresh);
     assert!(mind.offer.lock().unwrap().is_none());
+}
+
+/// The mind's words go to the voice as every ask does (contract, "An ask, a claim, an outcome"): with
+/// the decision as their cause, so the voice's `robot/outcome` names it, and a claim at `skill` (the
+/// lamp's own line at an opening) from `pai-mind`, on the host's clock.
+#[test]
+fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
+    use pai_bus::{action::Server, caller::Caller, service::Writer};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut voice = Server::bind_private_for_test(
+        &bus,
+        "voice/say",
+        "pai_msgs/Say",
+        "voice",
+        &[Writer::new("pai-mind.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let actors = acts::BusActors::with_outcomes(bus, Default::default());
+    let asked = std::thread::spawn(move || {
+        actors.say(
+            "d-1.ab-1-s1",
+            "d-1.ab-1",
+            "Nice to see you.",
+            Duration::from_secs(3),
+        )
+    });
+    let goal = loop {
+        if let Some(goal) = voice.recv_goal(Duration::from_millis(100)).unwrap() {
+            break goal;
+        }
+    };
+    let body = goal.body.clone();
+    assert_eq!(goal.call_id, "d-1.ab-1-s1");
+    assert_eq!(body["cause"], "d-1.ab-1");
+    assert_eq!(
+        (&body["claim"]["source"], &body["claim"]["priority"]),
+        (&json!("pai-mind"), &json!("skill"))
+    );
+    let (now, clock_id) = (
+        pai_bus::monotonic_us(),
+        pai_bus::kernel_boot_id().unwrap_or("host"),
+    );
+    assert_eq!(body["claim"]["clock_id"], clock_id);
+    let until = body["claim"]["until_us"].as_u64().unwrap();
+    assert!(until > now && until <= now + acts::CLAIM_US);
+    assert_eq!(
+        (body["skill"].as_str(), body["exact"].as_bool()),
+        (Some(acts::SAY_SKILL), Some(true))
+    );
+    let id = voice.accept(goal).unwrap();
+    assert_eq!(asked.join().unwrap(), Ok(id));
 }
