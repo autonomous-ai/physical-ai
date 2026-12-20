@@ -406,6 +406,71 @@ fn a_hand_on_the_body_is_self_hand_and_its_changes_are_events() {
     assert!(kinds(&mut run).is_empty());
 }
 
+/// A line that says a Brain v3 ask (`voice/line`'s `ask`, #11909) is the
+/// voice's to end with its own `robot/outcome`: the bridge tells none for
+/// it, so "spoken" is counted once. The line before it still ends as it
+/// begins, a line whose `ask` is no id is told as before, and a claimed
+/// line takes no decision of the mind's: a skill's, between the decision
+/// and the mind's answer, leaves the answer its cause (Reviewer 4's P2).
+#[test]
+fn a_line_that_says_an_ask_is_left_to_the_voices_own_outcome() {
+    let mut run = Replay::new();
+    let exact =
+        json!({ "text": "Time to drink.", "by": "skill", "source": "exact", "app": "water" });
+    let claimed = json!({ "text": "Smoke.", "by": "skill", "source": "exact",
+                          "app": "smoky-air", "ask": "say-b0-1" });
+    run.voice(T0, "speaking");
+    run.feed(Input::Line, "voice", T0, exact.clone());
+    run.feed(
+        Input::Decision,
+        "mind",
+        T0 + S,
+        json!({ "id": "dec-1", "cause": "line", "cause_id": "line-1",
+                "acts": [{ "actor": "voice", "verb": "say", "setting": null }],
+                "said": true, "quiet": null }),
+    );
+    run.feed(Input::Line, "voice", T0 + 2 * S, claimed);
+    run.voice(T0 + 3 * S, "resting");
+    let outcomes = run.world.take_outcomes();
+    assert_eq!(outcomes.len(), 1, "only the line before: {outcomes:?}");
+    assert_eq!(
+        (outcomes[0].what.as_str(), outcomes[0].took_ms),
+        ("exact", 2_000)
+    );
+    // The mind's answer, after the skill's claimed line, keeps its cause.
+    run.feed(
+        Input::Said,
+        "voice",
+        T0 + 3 * S,
+        json!({ "text": "a", "finished": true, "request": 9 }),
+    );
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 4 * S,
+        json!({ "text": "a", "by": "lamp", "source": "reply", "request": 9 }),
+    );
+    let odd = json!({ "text": "x", "by": "lamp", "source": "cached", "ask": "no id" });
+    run.voice(T0 + 5 * S, "speaking");
+    run.feed(Input::Line, "voice", T0 + 5 * S, odd);
+    run.voice(T0 + 6 * S, "resting");
+    let outcomes = run.world.take_outcomes();
+    assert_eq!(
+        outcomes
+            .iter()
+            .map(|o| (o.ask.as_str(), o.what.as_str(), o.cause.as_deref()))
+            .collect::<Vec<_>>(),
+        [
+            ("voice-9", "reply", Some("dec-1")),
+            (
+                format!("voice-line-{}", T0 + 5 * S).as_str(),
+                "cached",
+                None
+            )
+        ]
+    );
+}
+
 #[test]
 fn a_voice_gone_mid_line_fails_what_it_had_begun() {
     let mut run = Replay::new();
@@ -441,8 +506,11 @@ fn a_voice_gone_mid_line_fails_what_it_had_begun() {
     );
 }
 
+/// The body's door is told here for a mood it refused, and the tasks' door
+/// for an act it refused (until #11888); `pai-actions`' receipts are not:
+/// it says its own `robot/outcome`.
 #[test]
-fn the_actions_acts_are_told_and_their_reads_are_not() {
+fn a_doors_refusal_is_told_and_the_actions_say_their_own() {
     let mut run = Replay::new();
     let done = |server: &str, op: &str, outcome: &str, reason: Option<&str>, id: u64| {
         let mut value = json!({ "server": server, "caller": "voice", "operation": op,
@@ -489,6 +557,12 @@ fn the_actions_acts_are_told_and_their_reads_are_not() {
         T0,
         done("actions", "set_timer", "failed", Some("io"), 5),
     );
+    run.feed(
+        Input::Action,
+        "tasks",
+        T0,
+        done("tasks", "work", "refused", Some("busy"), 8),
+    );
     // A receipt whose sender is not its server is not read.
     run.feed(
         Input::Action,
@@ -513,7 +587,6 @@ fn the_actions_acts_are_told_and_their_reads_are_not() {
     assert_eq!(
         told,
         [
-            ("actions-1", Actor::Actions, "light_on", Went::Did, None),
             (
                 "body_mood-7",
                 Actor::Body,
@@ -521,13 +594,7 @@ fn the_actions_acts_are_told_and_their_reads_are_not() {
                 Went::Dropped,
                 Some("busy")
             ),
-            (
-                "actions-5",
-                Actor::Actions,
-                "set_timer",
-                Went::Failed,
-                Some("io")
-            ),
+            ("tasks-8", Actor::Tasks, "work", Went::Dropped, Some("busy")),
         ]
     );
     assert!(outcomes.iter().all(|o| o.took_ms == 40));
@@ -1361,6 +1428,60 @@ fn the_body_doors_malformed_move_and_failures_are_told_and_only_its_busy_refusal
                 Went::Failed,
                 Some("io".to_string())
             ),
+        ]
+    );
+}
+
+/// A decision that goes out after its reply's words began (#11952: the
+/// first words are handed over before the decision is published) is still
+/// that reply's cause, once, within [`DECISION_US`]. A reply begun longer
+/// before, or one that has a cause, keeps what it has, and a skill's fixed
+/// line just before is not taken as the mind's.
+#[test]
+fn a_decision_that_lands_after_its_reply_began_is_still_its_cause() {
+    let mut run = Replay::new();
+    let decision = |id: &str| {
+        json!({ "id": id, "cause": "line", "cause_id": "line-1",
+                "acts": [{ "actor": "voice", "verb": "say", "setting": null }],
+                "said": true, "quiet": null })
+    };
+    let said = |request: u64| json!({ "text": "a", "finished": true, "request": request });
+    let line =
+        |request: u64| json!({ "text": "a", "by": "lamp", "source": "reply", "request": request });
+    // The words first, the decision 2 s after, the line's end after both.
+    run.feed(Input::Said, "voice", T0, said(9));
+    run.feed(Input::Decision, "mind", T0 + 2 * S, decision("dec-1"));
+    run.feed(Input::Line, "voice", T0 + 3 * S, line(9));
+    // A skill's fixed line, then a decision 1 s on with no reply begun: the
+    // decision waits for the mind's reply instead of taking the skill's.
+    run.voice(T0 + 10 * S, "speaking");
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 10 * S,
+        json!({ "text": "Time to drink.", "by": "skill", "source": "exact", "app": "water" }),
+    );
+    run.feed(Input::Decision, "mind", T0 + 11 * S, decision("dec-2"));
+    run.voice(T0 + 12 * S, "resting");
+    run.feed(Input::Said, "voice", T0 + 12 * S, said(10));
+    run.feed(Input::Line, "voice", T0 + 13 * S, line(10));
+    // A reply begun more than DECISION_US before the decision keeps none.
+    run.feed(Input::Said, "voice", T0 + 20 * S, said(11));
+    run.feed(Input::Decision, "mind", T0 + 26 * S, decision("dec-3"));
+    run.feed(Input::Line, "voice", T0 + 27 * S, line(11));
+    let causes: Vec<_> = run
+        .world
+        .take_outcomes()
+        .into_iter()
+        .map(|o| (o.what, o.cause))
+        .collect();
+    assert_eq!(
+        causes,
+        [
+            ("reply".to_string(), Some("dec-1".to_string())),
+            ("exact".to_string(), None),
+            ("reply".to_string(), Some("dec-2".to_string())),
+            ("reply".to_string(), None),
         ]
     );
 }
