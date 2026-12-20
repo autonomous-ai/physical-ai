@@ -68,6 +68,8 @@ struct Stage {
     settings: Vec<Value>,
     /// What the voice was asked to say, by call id.
     said: Mutex<Vec<(String, String)>>,
+    /// Each say's cause, in the order asked.
+    said_causes: Mutex<Vec<String>>,
     /// The voice refuses, with this code.
     voice_refuses: Option<&'static str>,
     /// The voice takes this long to take words.
@@ -142,7 +144,13 @@ impl acts::Actors for Stage {
     fn settings(&self) -> Vec<Value> {
         self.settings.clone()
     }
-    fn say(&self, call_id: &str, text: &str, within: Duration) -> Result<String, String> {
+    fn say(
+        &self,
+        call_id: &str,
+        cause: &str,
+        text: &str,
+        within: Duration,
+    ) -> Result<String, String> {
         // An ask past its own deadline is never started by the voice: nothing said.
         if self.voice_takes > within && !self.voice_late {
             std::thread::sleep(within);
@@ -156,6 +164,7 @@ impl acts::Actors for Stage {
             .lock()
             .unwrap()
             .push((call_id.to_owned(), text.to_owned()));
+        self.said_causes.lock().unwrap().push(cause.to_owned());
         Ok(format!("goal-{call_id}"))
     }
     fn unsay(&self, _call_id: &str, goal: &str) {
@@ -1999,6 +2008,11 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
         )
     );
     assert_eq!(said[1].1, "Good to see you.");
+    // Each piece an ask caused by the decision, so the voice's outcome for it names the decision.
+    assert_eq!(
+        *stage.said_causes.lock().unwrap(),
+        [decision.id.clone(), decision.id.clone()]
+    );
     let asked = model.asked();
     assert_eq!(asked.len(), 1, "one model call");
     assert!(asked[0].words.contains("welcome-back") && asked[0].words.contains("away_min"));
@@ -3598,4 +3612,61 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
     mind.revoked.fetch_add(1, Ordering::SeqCst);
     mind.keep(fresh);
     assert!(mind.offer.lock().unwrap().is_none());
+}
+
+/// The mind's words go to the voice as every ask does (contract, "An ask, a claim, an outcome"): with
+/// the decision as their cause, so the voice's `robot/outcome` names it, and a claim at `skill` (the
+/// lamp's own line at an opening) from `pai-mind`, on the host's clock.
+#[test]
+fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
+    use pai_bus::{action::Server, caller::Caller, service::Writer};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut voice = Server::bind_private_for_test(
+        &bus,
+        "voice/say",
+        "pai_msgs/Say",
+        "voice",
+        &[Writer::new("pai-mind.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let actors = acts::BusActors::with_outcomes(bus, Default::default());
+    let asked = std::thread::spawn(move || {
+        actors.say(
+            "d-1.ab-1-s1",
+            "d-1.ab-1",
+            "Nice to see you.",
+            Duration::from_secs(3),
+        )
+    });
+    let goal = loop {
+        if let Some(goal) = voice.recv_goal(Duration::from_millis(100)).unwrap() {
+            break goal;
+        }
+    };
+    let body = goal.body.clone();
+    assert_eq!(goal.call_id, "d-1.ab-1-s1");
+    assert_eq!(body["cause"], "d-1.ab-1");
+    assert_eq!(
+        (&body["claim"]["source"], &body["claim"]["priority"]),
+        (&json!("pai-mind"), &json!("skill"))
+    );
+    let (now, clock_id) = (
+        pai_bus::monotonic_us(),
+        pai_bus::kernel_boot_id().unwrap_or("host"),
+    );
+    assert_eq!(body["claim"]["clock_id"], clock_id);
+    let until = body["claim"]["until_us"].as_u64().unwrap();
+    assert!(until > now && until <= now + acts::CLAIM_US);
+    assert_eq!(
+        (body["skill"].as_str(), body["exact"].as_bool()),
+        (Some(acts::SAY_SKILL), Some(true))
+    );
+    let id = voice.accept(goal).unwrap();
+    assert_eq!(asked.join().unwrap(), Ok(id));
 }

@@ -30,7 +30,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only | `{id, cause, claim, skill, args}` |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep | `{op: remember, at_unix_ms, text}` |
 | `memory/recall` (private) | `pai-memory` | above | |
-| `voice/say` (private action) | `pai-voice` | a moment's words | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s}` |
+| `voice/say` (private action) | `pai-voice` | a moment's words, each piece an ask the voice ends with one `robot/outcome` naming the decision | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s, cause: the decision's id, claim}` (claim at `skill`, the lamp's own line at an opening) |
 | the fast model | the relay | one round to answer and act, one more to word what the acts came to | see "The model" |
 
 Every ask to an actor carries the act's id (`<decision>-a<n>`), its cause (the line) and a claim at

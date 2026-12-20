@@ -400,6 +400,20 @@ def owed_said(messages, report, kind, pick):
     return ident, first, impulses[ident], decisions, caused
 
 
+def sayings(messages, caused):
+    """The sayings among `did` speaking outcomes. The mind says a moment in pieces, each its own ask of the voice
+    and each caused by its decision (`mind/decision`'s id): one saying. Any other outcome is a saying of its own, so
+    a line said by the mind and again by the plain way is said twice."""
+    minds = {d.payload.get("id") for d in on(messages, "mind/decision")}
+    keys = []
+    for m in caused:
+        cause = m.payload.get("cause")
+        key = ("decision", cause) if cause in minds else ("ask", m.payload.get("ask"))
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
 def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     spans = speaking_spans(messages)
     got = owed_said(messages, report, kind, pick)
@@ -416,7 +430,8 @@ def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     report.check(len(goes) == 1, "one-go", f"`policy/decisions` go: {len(goes)} ({ns(goes)})")
     bad = [m for m in goes if inside(spans, m.at_us)]
     report.check(not bad, "go-at-an-opening", "every go came while nobody spoke" if not bad else f"a go while the person spoke ({ns(bad)})")
-    report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by it: {len(caused)} ({ns(caused)})")
+    report.check(len(sayings(messages, caused)) == 1, "said-once",
+                 f"sayings caused by it: {len(sayings(messages, caused))}, in `did` speaking outcomes {ns(caused)}")
     began = [(m, words_began(messages, m)) for m in caused]
     unseen = [m for m, at_us in began if at_us is None]
     over = [m for m, at_us in began if at_us is not None and inside(spans, at_us)]
@@ -684,7 +699,8 @@ def scene_company_answered(messages, report, args, requests):
     caused = [m for m in on(messages, "robot/outcome")
               if m.payload.get("outcome") == "did" and says(m)
               and m.payload.get("cause") in {line} | {d.payload.get("id") for d in moments}]
-    report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by the line: {len(caused)} ({ns(caused)})")
+    report.check(len(sayings(messages, caused)) == 1, "said-once",
+                 f"sayings caused by the line: {len(sayings(messages, caused))}, in `did` speaking outcomes {ns(caused)}")
     if caused:
         after = [m for m in lines[line] if m.at_us > caused[0].at_us + RENEW_GRACE_US]
         report.check(not after, "not-kept-after", "the line stopped once it was said" if not after
