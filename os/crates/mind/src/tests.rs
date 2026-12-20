@@ -1814,3 +1814,648 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
             .any(|d| d.quiet.as_deref() == Some(moment::quiet::SUPERSEDED))
     );
 }
+
+
+// Long work for the lamp's agent (`tasks`): offered, then started on the same person's yes (R12).
+
+use crate::tasks::{CONFIRM_TASK, DECLINED_NOTE, Prepared, START_TASK, TaskAsk, Tasks};
+
+/// Long work handed over: each ask kept with its verb and work. A prepare is taken, its id 6
+/// plus the asks so far (7 for the first), unless its work says "fail"; a run is answered as
+/// given, after `run_wait`; cancels are kept.
+struct Handed {
+    answer: Result<(), String>,
+    run_wait: Duration,
+    asks: Mutex<Vec<(&'static str, TaskAsk, String)>>,
+    cancelled: Mutex<Vec<u64>>,
+}
+
+impl Handed {
+    fn answering(answer: Result<(), String>) -> Arc<Self> {
+        Self::slow(answer, Duration::ZERO)
+    }
+    fn slow(answer: Result<(), String>, run_wait: Duration) -> Arc<Self> {
+        Arc::new(Self {
+            answer,
+            run_wait,
+            asks: Mutex::default(),
+            cancelled: Mutex::default(),
+        })
+    }
+    fn asks(&self) -> Vec<(&'static str, TaskAsk, String)> {
+        self.asks.lock().unwrap().clone()
+    }
+    fn runs(&self) -> Vec<TaskAsk> {
+        let asks = self.asks().into_iter();
+        asks.filter(|(verb, ..)| *verb == "run")
+            .map(|(_, ask, _)| ask)
+            .collect()
+    }
+    /// The prepared ids each run named.
+    fn ran(&self) -> Vec<String> {
+        let asks = self.asks().into_iter();
+        asks.filter(|(verb, ..)| *verb == "run")
+            .map(|(.., id)| id)
+            .collect()
+    }
+    /// The prepared ids cancelled, once `n` are (their cancels run on threads of their own), or
+    /// after a second; a moment more for any more to come.
+    fn cancelled(&self, n: usize) -> Vec<u64> {
+        let until = std::time::Instant::now() + Duration::from_secs(1);
+        while self.cancelled.lock().unwrap().len() < n && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        self.cancelled.lock().unwrap().clone()
+    }
+}
+
+impl Tasks for Handed {
+    fn prepare(&self, ask: &TaskAsk, task: &str) -> Result<Prepared, String> {
+        let mut asks = self.asks.lock().unwrap();
+        asks.push(("prepare", ask.clone(), task.to_owned()));
+        if task.contains("fail") {
+            return Err("stale_guard".into());
+        }
+        Ok(Prepared {
+            id: 6 + asks.len() as u64,
+            digest: "digest".into(),
+        })
+    }
+    fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), String> {
+        let kept = ("run", ask.clone(), prepared.id.to_string());
+        self.asks.lock().unwrap().push(kept);
+        std::thread::sleep(self.run_wait);
+        self.answer.clone()
+    }
+    fn cancel(&self, prepared: &Prepared) {
+        self.cancelled.lock().unwrap().push(prepared.id);
+    }
+}
+
+/// A lamp whose long work goes to `handed`.
+fn tasked(turns: Vec<Turn>, handed: &Arc<Handed>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>) {
+    let model = Scripted::new(turns);
+    let kept = Arc::new(Kept::default());
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(senses),
+        kept.clone(),
+        Stage::none(),
+        handed.clone(),
+    );
+    (mind, model, kept)
+}
+
+/// A line said by a person the eyes placed in slot `who`, or by nobody placed.
+fn said_by(id: &str, words: &str, who: Option<u8>) -> Line {
+    Line {
+        who,
+        ..line(id, words)
+    }
+}
+
+fn task(verb: &str, setting: &str) -> Act {
+    Act::new("tasks", verb, Some(setting.to_owned()))
+}
+
+/// The model's two rounds for a line asking for the work: it offers it, then reads it back.
+fn offering(work: &str) -> [Turn; 2] {
+    [
+        Turn::says(&[]).calling(START_TASK, json!({"task": work})),
+        Turn::says(&["A weather app, shall I hand that to the agent?"]),
+    ]
+}
+
+/// The model's two rounds for a yes: it confirms, then words what came of it.
+fn confirming() -> [Turn; 2] {
+    [
+        Turn::says(&[]).calling(CONFIRM_TASK, json!({})),
+        Turn::says(&["Okay."]),
+    ]
+}
+
+fn turns(lines: Vec<Vec<Turn>>) -> Vec<Turn> {
+    lines.into_iter().flatten().collect()
+}
+
+/// R12: work asked for is prepared and read back, never started on the offer; the same
+/// person's later yes starts it, the yes line its cause. The task functions and the voice's note
+/// reach the model only as they apply.
+#[tokio::test]
+async fn work_is_offered_then_started_on_the_same_persons_yes() {
+    let handed = Handed::answering(Ok(()));
+    let script = turns(vec![
+        offering("Build me a weather app").into(),
+        confirming().into(),
+        confirming().into(),
+    ]);
+    let (mind, model, kept) = tasked(script, &handed);
+    let (offer, _) = hear(&mind, said_by("l-20", "Build me a weather app", Some(1))).await;
+    assert_eq!(offer.acts, [task("prepare", "accepted")]);
+    let asks = handed.asks();
+    assert_eq!(asks.len(), 1, "prepared, not run");
+    let (verb, prepare, work) = &asks[0];
+    assert_eq!(
+        (*verb, work.as_str()),
+        ("prepare", "Build me a weather app")
+    );
+    assert_eq!(prepare.cause.as_deref(), Some("l-20"));
+    assert_eq!(prepare.id, format!("{}-a1", offer.id));
+    assert_eq!(prepare.claim.priority, pai_msgs::Priority::Person);
+    assert_eq!(prepare.claim.source, "pai-mind");
+    prepare.claim.check().unwrap();
+
+    let (yes, _) = hear(&mind, said_by("l-21", "yes please", Some(1))).await;
+    assert_eq!(yes.acts, [task("run", "accepted")]);
+    let runs = handed.runs();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].cause.as_deref(), Some("l-21"), "the yes line");
+    assert_eq!(runs[0].id, format!("{}-a1", yes.id));
+    // Started once: another yes finds no offer.
+    let (again, _) = hear(&mind, said_by("l-22", "yes", Some(1))).await;
+    assert_eq!(again.acts, [task("run", "no_offer")]);
+    assert_eq!(handed.runs().len(), 1);
+
+    for decision in kept.all() {
+        let published = serde_json::to_string(&decision).unwrap();
+        assert!(!published.contains("weather"), "no words");
+    }
+    let asked = model.asked();
+    let note = tasks::pending_note("office");
+    // The offer's line: START_TASK alone, no note; the model told the prepare was taken.
+    assert!(asked[0].tools.contains(&START_TASK.to_owned()));
+    assert!(!asked[0].tools.contains(&CONFIRM_TASK.to_owned()));
+    assert!(!asked[0].system.contains(&note));
+    let told = asked[1].messages.last().unwrap();
+    assert_eq!(told["content"], json!({"ok": true}).to_string());
+    // The yes line: both, and the voice's note.
+    assert!(asked[2].tools.contains(&CONFIRM_TASK.to_owned()));
+    assert!(asked[2].system.ends_with(&note), "{}", asked[2].system);
+    // Once started, neither.
+    assert!(!asked[4].tools.contains(&CONFIRM_TASK.to_owned()));
+    assert!(!asked[4].system.contains(&note));
+    let told = asked[5].messages.last().unwrap();
+    assert_eq!(
+        told["content"],
+        json!({"ok": false, "why": "no_offer"}).to_string()
+    );
+}
+
+/// Without a place for long work the model is offered no task function.
+#[tokio::test]
+async fn no_task_function_without_tasks() {
+    let (mind, model, _) = lamp(vec![Turn::says(&["Hello."])]);
+    hear(&mind, said_by("l-23", "hi", Some(1))).await;
+    let tools = &model.asked()[0].tools;
+    assert!(!tools.contains(&START_TASK.to_owned()) && !tools.contains(&CONFIRM_TASK.to_owned()));
+}
+
+/// R12: no start on another placed person's yes, which is neither told of the offer nor offered
+/// the confirm, nor after the offer lapsed, which is cancelled in pai-tasks.
+#[tokio::test]
+async fn a_yes_from_another_person_or_too_late_starts_nothing() {
+    let handed = Handed::answering(Ok(()));
+    let script = turns(vec![
+        offering("Build me a weather app").into(),
+        confirming().into(),
+        confirming().into(),
+    ]);
+    let (mind, model, _) = tasked(script, &handed);
+    hear(&mind, said_by("l-30", "Build me a weather app", Some(1))).await;
+    let (other, _) = hear(&mind, said_by("l-31", "yes", Some(2))).await;
+    assert_eq!(
+        other.acts,
+        [task("run", "not_theirs")],
+        "another person's yes"
+    );
+    let asked = model.asked();
+    assert!(!asked[2].tools.contains(&CONFIRM_TASK.to_owned()));
+    assert!(!asked[2].system.contains(&tasks::pending_note("office")));
+    if let Some(offer) = mind.offer.lock().unwrap().as_mut() {
+        offer.at -= tasks::CONFIRM_WITHIN + Duration::from_secs(1);
+    }
+    let (late, _) = hear(&mind, said_by("l-32", "yes", Some(1))).await;
+    assert_eq!(
+        late.acts,
+        [task("run", "no_offer")],
+        "let go before the model"
+    );
+    assert!(handed.runs().is_empty());
+    assert_eq!(handed.cancelled(1), [7], "let go in pai-tasks too");
+}
+
+/// As the voice's `may_confirm`: an offer or a yes the eyes placed on nobody still starts the
+/// work; only two placed, different people refuse it.
+#[tokio::test]
+async fn an_unplaced_offer_and_yes_start_the_work() {
+    let handed = Handed::answering(Ok(()));
+    let script = turns(vec![
+        offering("Build me a weather app").into(),
+        confirming().into(),
+    ]);
+    let (mind, _, _) = tasked(script, &handed);
+    hear(&mind, said_by("l-40", "Build me a weather app", None)).await;
+    let (yes, _) = hear(&mind, said_by("l-41", "yes", None)).await;
+    assert_eq!(yes.acts, [task("run", "accepted")]);
+    assert_eq!(handed.runs()[0].cause.as_deref(), Some("l-41"));
+}
+
+/// R12: a confirm in the offer's own answer, before any yes, starts nothing.
+#[tokio::test]
+async fn a_confirm_in_the_offers_own_answer_starts_nothing() {
+    let handed = Handed::answering(Ok(()));
+    let script = vec![
+        Turn::says(&[])
+            .calling(START_TASK, json!({"task": "Build me a weather app"}))
+            .calling(CONFIRM_TASK, json!({})),
+        Turn::says(&["Shall I?"]),
+    ];
+    let (mind, _, _) = tasked(script, &handed);
+    let (decision, _) = hear(&mind, said_by("l-50", "Build me a weather app", Some(1))).await;
+    assert_eq!(
+        decision.acts,
+        [task("prepare", "accepted"), task("run", "same_line")]
+    );
+    assert!(handed.runs().is_empty());
+}
+
+/// A refused run that proves nothing ran keeps the offer: the next yes asks again, for the same
+/// prepared work. A `tasks/status` that failed before the goal (`no_status`) is one.
+#[tokio::test]
+async fn a_run_refused_before_its_commit_keeps_the_offer() {
+    for code in ["stale_confirmation", "no_status"] {
+        let handed = Handed::answering(Err(code.to_owned()));
+        let script = turns(vec![
+            offering("Build me a weather app").into(),
+            confirming().into(),
+            confirming().into(),
+        ]);
+        let (mind, _, _) = tasked(script, &handed);
+        hear(&mind, said_by("l-60", "Build me a weather app", Some(1))).await;
+        let (first, _) = hear(&mind, said_by("l-61", "yes", Some(1))).await;
+        assert_eq!(first.acts, [task("run", code)]);
+        let (again, _) = hear(&mind, said_by("l-62", "yes", Some(1))).await;
+        assert_eq!(again.acts, [task("run", code)]);
+        assert_eq!(handed.ran(), ["7", "7"], "{code}");
+        assert!(handed.cancelled(0).is_empty(), "{code}");
+    }
+}
+
+/// A run answered with any code that doesn't prove nothing ran (pai-tasks late, away, unsure,
+/// a storage error after its commit, busy) forgets the offer and never cancels it.
+#[tokio::test]
+async fn a_run_that_may_have_started_is_never_cancelled() {
+    for code in [
+        "timed_out",
+        "unavailable",
+        "uncertain",
+        "storage",
+        "failed",
+        "busy",
+    ] {
+        let handed = Handed::answering(Err(code.to_owned()));
+        let script = turns(vec![
+            offering("Build me a weather app").into(),
+            confirming().into(),
+        ]);
+        let (mind, _, _) = tasked(script, &handed);
+        hear(&mind, said_by("l-70", "Build me a weather app", Some(1))).await;
+        let (yes, _) = hear(&mind, said_by("l-71", "yes", Some(1))).await;
+        assert_eq!(yes.acts, [task("run", code)]);
+        assert!(mind.offer.lock().unwrap().is_none(), "{code}");
+        assert!(handed.cancelled(0).is_empty(), "{code}");
+    }
+}
+
+/// A new offer lets the old one go first, whatever its prepare answers: X offered, Y's prepare
+/// refused, and a yes starts nothing.
+#[tokio::test]
+async fn a_failed_prepare_leaves_no_offer_standing() {
+    let handed = Handed::answering(Ok(()));
+    let script = turns(vec![
+        offering("Build me a weather app").into(),
+        offering("fail at a game").into(),
+        confirming().into(),
+    ]);
+    let (mind, _, _) = tasked(script, &handed);
+    hear(&mind, said_by("l-80", "Build me a weather app", Some(1))).await;
+    let (failed, _) = hear(&mind, said_by("l-81", "No, make a game", Some(1))).await;
+    assert_eq!(failed.acts, [task("prepare", "stale_guard")]);
+    assert_eq!(handed.cancelled(1), [7], "the old offer cancelled");
+    let (yes, _) = hear(&mind, said_by("l-82", "yes", Some(1))).await;
+    assert_eq!(yes.acts, [task("run", "no_offer")]);
+    assert!(handed.runs().is_empty());
+}
+
+/// A confirm takes the offer out while its run is in flight, so another line's
+/// `start_agent_task` meanwhile never cancels the work being started.
+#[tokio::test]
+async fn an_offer_being_started_is_not_cancelled_by_a_line_meanwhile() {
+    let handed = Handed::slow(Ok(()), Duration::from_millis(400));
+    // The yes's second round never comes: the newer line supersedes it.
+    let script = turns(vec![
+        offering("Build me a weather app").into(),
+        vec![Turn::says(&[]).calling(CONFIRM_TASK, json!({}))],
+        offering("Build me a weather app").into(),
+    ]);
+    let (mind, _, _) = tasked(script, &handed);
+    hear(&mind, said_by("l-90", "Build me a weather app", Some(1))).await;
+    let yes = tokio::spawn({
+        let mind = mind.clone();
+        async move { hear(&mind, said_by("l-91", "yes", Some(1))).await }
+    });
+    while handed.runs().is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    hear(&mind, said_by("l-92", "Build me a weather app", Some(1))).await;
+    yes.await.unwrap();
+    assert_eq!(handed.runs().len(), 1);
+    assert!(!handed.cancelled(0).contains(&7), "the work being started");
+}
+
+/// A plain no or a new start while a confirm's run is in flight revokes its offer: the run
+/// refused with a code that proves nothing ran does not put it back, and it is cancelled in
+/// pai-tasks, even when the new start's own prepare is refused and leaves the slot empty.
+#[tokio::test]
+async fn an_offer_revoked_while_it_runs_does_not_come_back() {
+    let revokers: [(&str, Vec<Turn>); 2] = [
+        ("No thanks.", vec![Turn::says(&["Okay, I won't."])]),
+        ("Make a game instead", offering("fail at a game").into()),
+    ];
+    for (revoking, revoker) in revokers {
+        let handed = Handed::slow(
+            Err("stale_confirmation".to_owned()),
+            Duration::from_millis(400),
+        );
+        let script = turns(vec![
+            offering("Build me a weather app").into(),
+            vec![Turn::says(&[]).calling(CONFIRM_TASK, json!({}))],
+            revoker,
+        ]);
+        let (mind, _, _) = tasked(script, &handed);
+        hear(&mind, said_by("l-100", "Build me a weather app", Some(1))).await;
+        let yes = tokio::spawn({
+            let mind = mind.clone();
+            async move { hear(&mind, said_by("l-101", "yes", Some(1))).await }
+        });
+        while handed.runs().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        hear(&mind, said_by("l-102", revoking, Some(1))).await;
+        yes.await.unwrap();
+        assert!(
+            mind.offer.lock().unwrap().is_none(),
+            "{revoking}: not put back"
+        );
+        assert_eq!(
+            handed.cancelled(1),
+            [7],
+            "{revoking}: cancelled in pai-tasks"
+        );
+    }
+}
+
+/// The person's plain no to the work read back drops it here and in pai-tasks, as the voice
+/// does, and the model is told so; a later yes starts nothing (R12, row 135).
+#[tokio::test]
+async fn a_plain_no_drops_the_offer() {
+    let handed = Handed::answering(Ok(()));
+    let script = turns(vec![
+        offering("Build me a weather app").into(),
+        vec![Turn::says(&["Okay, I won't."])],
+        confirming().into(),
+    ]);
+    let (mind, model, _) = tasked(script, &handed);
+    hear(&mind, said_by("l-110", "Build me a weather app", Some(1))).await;
+    let (no, _) = hear(&mind, said_by("l-111", "No thanks.", Some(1))).await;
+    assert_eq!(no.acts, [task("cancel", "declined")]);
+    assert_eq!(handed.cancelled(1), [7]);
+    let asked = &model.asked()[2];
+    assert!(asked.system.ends_with(DECLINED_NOTE));
+    assert!(!asked.tools.contains(&CONFIRM_TASK.to_owned()));
+    let (yes, _) = hear(&mind, said_by("l-112", "yes", Some(1))).await;
+    assert_eq!(yes.acts, [task("run", "no_offer")]);
+    assert!(handed.runs().is_empty());
+}
+
+#[test]
+fn a_plain_no_is_only_a_no() {
+    for no in [
+        "No.",
+        "No thanks.",
+        "Never mind.",
+        "Don't start it.",
+        "Cancel that.",
+    ] {
+        assert!(tasks::plain_no(no), "{no}");
+    }
+    for not in [
+        "No, start it",
+        "no?",
+        "Yes",
+        "No, make a game instead please now",
+    ] {
+        assert!(!tasks::plain_no(not), "{not}");
+    }
+}
+
+/// The confirm is refused before it is sent when the status names no session, as the voice;
+/// its guard's request id stays within pai-tasks' 64 bytes.
+#[test]
+fn a_confirm_needs_the_status_session() {
+    let prepared = Prepared {
+        id: 7,
+        digest: "d".into(),
+    };
+    let status = json!({"store_id": "s", "revision": 2, "summary": {"session_id": "sess"}});
+    let body = tasks::confirm(&status, &prepared).unwrap();
+    assert_eq!(
+        (body["op"].as_str(), body["session_id"].as_str()),
+        (Some("confirm"), Some("sess"))
+    );
+    assert_eq!(body["guard"]["revision"], 2);
+    let request_id = body["guard"]["request_id"].as_str().unwrap();
+    assert!(request_id.starts_with("mind-r-"), "{request_id}");
+    assert!(request_id.len() <= "mind-r-".len() + 20 && request_id.len() <= 64);
+    for status in [
+        json!({"store_id": "s", "revision": 2}),
+        json!({"store_id": "s", "revision": 2, "summary": {}}),
+    ] {
+        assert_eq!(
+            tasks::confirm(&status, &prepared).unwrap_err(),
+            "no_session"
+        );
+    }
+    let no_store = json!({"summary": {"session_id": "sess"}});
+    assert_eq!(
+        tasks::confirm(&no_store, &prepared).unwrap_err(),
+        "no_store"
+    );
+}
+
+/// The longest ask id (a decision's id with the most a start tag and its count can hold, and an
+/// act's place), with a step's longest suffix, is still an id the contract takes.
+#[test]
+fn the_longest_ask_id_is_an_id() {
+    let longest = format!("d-{:x}.{:x}-{}-a4", u64::MAX, u32::MAX, u64::MAX);
+    for step in ["-s", "-p", "-c", "-c-a34", "-p-a34"] {
+        let id = format!("{longest}{step}");
+        assert!(pai_msgs::is_id(&id), "{id} ({} bytes)", id.len());
+    }
+    assert!(pai_msgs::is_id(&format!("{}-a4-c-a34", new_id("d"))));
+}
+
+/// On the bus, against a stand-in pai-tasks: `uncertain` after pai-tasks' own 1.1 s is asked
+/// again under a new call id with the same body (its guard's request id with it), within the
+/// voice's 3.5 s, so the try reaches pai-tasks instead of the bus's kept reply; then the work is
+/// offered. A `tasks/run` goal is tried once: refused `stale_confirmation`, which proves nothing
+/// ran, the offer stays and the next yes starts it. A lapsed offer is cancelled in pai-tasks. The requests take
+/// only `pai-tasks.service`'s replies, the stand-in's named so by the bus's test seam, so this
+/// runs the lamp's path on Linux too.
+#[tokio::test]
+async fn pai_tasks_unsure_is_asked_again_and_a_lapsed_offer_cancelled() {
+    use pai_bus::action;
+    use pai_bus::service::{Server, Writer};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let callers = [Writer::same_user()];
+    let bind = |op: &str, stem: &str| {
+        Server::bind_private(&bus, &format!("tasks/{op}"), stem, "tasks", &callers).unwrap()
+    };
+    let mut status = bind("status", "pai_msgs/TasksStatus");
+    let mut prepare = bind("prepare", "pai_msgs/TasksPrepare");
+    let mut cancel = bind("cancel", "pai_msgs/TasksCancel");
+    let mut run =
+        action::Server::bind_private(&bus, "tasks/run", "pai_msgs/TasksRun", "tasks", &callers)
+            .unwrap();
+    #[derive(Default)]
+    struct Seen {
+        prepares: Vec<(String, Value)>,
+        goals: Vec<String>,
+        cancels: Vec<Value>,
+    }
+    let seen = Arc::new(Mutex::new(Seen::default()));
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let serving = std::thread::spawn({
+        let (seen, stop) = (seen.clone(), stop.clone());
+        move || {
+            let mut keys = Vec::new();
+            while !stop.load(Ordering::SeqCst) {
+                let tick = Duration::from_millis(2);
+                if let Some(request) = status.recv(tick).unwrap() {
+                    let answer = json!({"ok": true, "store_id": "s", "revision": 1,
+                        "summary": {"session_id": "sess"}});
+                    status.reply(request, Ok(answer)).unwrap();
+                }
+                if let Some(request) = prepare.recv(tick).unwrap() {
+                    let mut seen = seen.lock().unwrap();
+                    seen.prepares
+                        .push((request.call_id.clone(), request.body.clone()));
+                    let answer = match seen.prepares.len() {
+                        1 => {
+                            // Unsure after pai-tasks' own REQUEST_DEADLINE.
+                            std::thread::sleep(Duration::from_millis(1_100));
+                            Err("uncertain".to_owned())
+                        }
+                        n => Ok(json!({"ok": true, "id": 7 + n, "prepared_digest": "d"})),
+                    };
+                    prepare.reply(request, answer).unwrap();
+                }
+                if let Some(request) = cancel.recv(tick).unwrap() {
+                    seen.lock().unwrap().cancels.push(request.body.clone());
+                    cancel.reply(request, Ok(json!({"ok": true}))).unwrap();
+                }
+                if let Some(goal) = run.recv_goal(tick).unwrap() {
+                    let mut seen = seen.lock().unwrap();
+                    seen.goals.push(goal.call_id.clone());
+                    if seen.goals.len() == 1 {
+                        run.refuse(goal, "stale_confirmation").unwrap();
+                    } else {
+                        keys.push(run.accept(goal).unwrap());
+                    }
+                }
+            }
+        }
+    });
+    // The scripted fast model (the stand-in) on the real wire, two rounds a line.
+    let script = r#"{"turns": [{"when": "weather app", "role": "user", "again": true,
+        "first_ms": 20, "every_ms": 5, "say": "Let me see.",
+        "calls": [{"name": "start_agent_task", "arguments": {"task": "Build me a weather app"}}]},
+      {"when": "yes", "role": "user", "again": true, "first_ms": 20, "every_ms": 5,
+        "say": "Right.", "calls": [{"name": "confirm_agent_task"}]},
+      {"role": "tool", "again": true, "first_ms": 20, "every_ms": 5, "say": "Okay."}]}"#;
+    let standin =
+        pai_model_standin::Standin::start(pai_model_standin::Script::parse(script).unwrap())
+            .unwrap();
+    let route = crate::model::Route {
+        url: format!("{}/chat/completions", standin.base_url()),
+        model: MODEL_NAME.into(),
+        extra: serde_json::Map::new(),
+        deepseek: false,
+    };
+    let model = Arc::new(crate::model::ChatModel::new(route, standin.token()).unwrap());
+    let senses = Given {
+        world: None,
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let bus_tasks = Arc::new(tasks::BusTasks::named_for_test(bus.clone()));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::with_tasks(model, Arc::new(senses), kept, Stage::none(), bus_tasks);
+
+    let (offer, _) = hear(&mind, said_by("l-80", "Build me a weather app", Some(1))).await;
+    assert_eq!(offer.acts, [task("prepare", "accepted")]);
+    let held = mind.offer.lock().unwrap().clone().expect("offered");
+    assert_eq!(held.prepared.id, 9);
+    let (busy, _) = hear(&mind, said_by("l-81", "yes", Some(1))).await;
+    assert_eq!(busy.acts, [task("run", "stale_confirmation")]);
+    let (yes, _) = hear(&mind, said_by("l-82", "yes", Some(1))).await;
+    assert_eq!(yes.acts, [task("run", "accepted")]);
+
+    hear(&mind, said_by("l-83", "Build me a weather app", Some(1))).await;
+    if let Some(offer) = mind.offer.lock().unwrap().as_mut() {
+        offer.at -= tasks::CONFIRM_WITHIN + Duration::from_secs(1);
+    }
+    hear(&mind, said_by("l-84", "yes", Some(1))).await;
+    let until = std::time::Instant::now() + Duration::from_secs(3);
+    while seen.lock().unwrap().cancels.is_empty() && std::time::Instant::now() < until {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    stop.store(true, Ordering::SeqCst);
+    serving.join().unwrap();
+
+    let seen = seen.lock().unwrap();
+    assert_eq!(
+        seen.prepares.len(),
+        3,
+        "the first asked again, then the second offer"
+    );
+    assert_eq!(
+        seen.prepares[1].0,
+        format!("{}-a1", seen.prepares[0].0),
+        "a new call id"
+    );
+    assert_eq!(
+        seen.prepares[0].1, seen.prepares[1].1,
+        "the same body, its guard's id with it"
+    );
+    assert_eq!(seen.goals.len(), 2, "one try each yes");
+    // Each goal under its act's own id, never a retry's.
+    assert_eq!(
+        seen.goals,
+        [format!("{}-a1", busy.id), format!("{}-a1", yes.id)]
+    );
+    assert!(seen.goals.iter().all(|id| pai_msgs::is_id(id)));
+    assert_eq!(
+        seen.cancels.len(),
+        1,
+        "the lapsed offer let go in pai-tasks"
+    );
+    assert_eq!(seen.cancels[0]["id"], 10);
+}

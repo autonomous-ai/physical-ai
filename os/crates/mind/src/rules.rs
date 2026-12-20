@@ -17,6 +17,11 @@
 //!   offered there (a send, a task for an agent, a forget, a rename, an install) is neither given
 //!   nor asked: an act in a person's name needs that person's own yes at its tool, and a new one
 //!   reaches the mind only by a change to this list.
+//! - **A task for an agent waits for its person's yes** (R12, rows 33, 135 and 155). The one act
+//!   in a person's name the mind has, in `tasks.rs`, not through `pai-actions`: its
+//!   `start_agent_task` only prepares the work; `confirm_agent_task` starts it only on a later
+//!   line, within 120 s, never on a placed person's yes other than the placed person who asked,
+//!   and is offered to the model only while such a yes could count. A plain no drops it.
 //!
 //! The rest of the twelve are out of the mind's reach by how it is built: it plays no sound and
 //! holds no speaker permit (R2, R3), opens no camera or microphone (R6 to R8), and asks the body

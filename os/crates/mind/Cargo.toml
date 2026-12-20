@@ -12,6 +12,8 @@ publish.workspace = true
 [dependencies]
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
+# The voice's way of reading `PAI_TASKS_TARGET`.
+pai-env = { path = "../pai-env" }
 # pai-actions' catalog of settings, as a library: no other program's file is read.
 pai-actions = { path = "../actions" }
 # The process's user for the settings' owner check, and O_NOFOLLOW: the version and features
@@ -28,8 +30,11 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 
 [dev-dependencies]
 tempfile = "3"
-# `Server::bind_for_test`: a test names the caller the kernel would (off Linux none does).
+# `Server::bind_for_test`: a test names the caller the kernel would (off Linux none does); and a
+# stand-in pai-tasks' replies named as `pai-tasks.service`'s.
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# The scripted fast model (Brain v3's test rig), answered over the same wire as the real one.
+pai-model-standin = { path = "../model-standin" }
 
 [lints]
 workspace = true

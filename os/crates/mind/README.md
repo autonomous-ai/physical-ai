@@ -74,6 +74,8 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 | `run_skill` (a name; arguments numbers, yes or no and short names only) | `skills/run` | `pai-skills` | `skills` · `run` · the skill |
 | each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
 | `remember` (the person's words) | `memory/remember` | `pai-memory` | not listed: words, and memory is no actor |
+| `start_agent_task` (the work, in the person's words) | `tasks/status`, `tasks/prepare` | `pai-tasks` | `tasks` · `prepare` · `accepted` or its code |
+| `confirm_agent_task` (offered only while a yes could count; "Long work" below) | `tasks/status`, the `tasks/run` goal | `pai-tasks` | `tasks` · `run` · `accepted` or a code |
 
 The contract's new asks (`body/move`, `skills/run`) carry `{id, cause, claim}`: the act's id
 (`<decision>-a<n>`), the line's id, and a claim at the person's priority for 10 s on the host's
@@ -101,9 +103,89 @@ talk the mind round them:
   which keeps the night's limits. Anything else there (a send, a task for an agent, a forget, a
   rename, an install) is neither given nor asked: an act in a person's name waits for that
   person's own yes at its tool, and reaches the mind only by a change to `rules.rs`.
+- **A task for an agent waits for its person's yes** (R12; [the mind's
+  checklist](../../docs/brain-v3-mind-checklist.md), rows 33, 135 and 155): the one act in a
+  person's name the mind has, checked in code in `src/tasks.rs` ("Long work" below).
 
 The rest are out of its reach by how it is built: it plays no sound (R2, R3), opens no camera or
 microphone (R6 to R8), and asks the body only for named moves, which the body bounds (R10).
+
+## Long work: `tasks/prepare`, then `tasks/run` on a yes
+
+The mind hands work to the lamp's agent as the voice does today, with the voice's two functions
+and wire (`crates/voice/src/agent_tasks.rs`), only when it is given a place for it
+(`Mind::with_tasks`; `pai-mind` always is). R12's yes is checked in code (`src/tasks.rs`):
+
+- `start_agent_task {task}` **offers** the work. Any offer before it is let go, whatever the new
+  prepare answers, its `tasks/cancel` put aside on a thread of its own as the voice's
+  `cancel_aside` does. Then `tasks/status` for the store's guard and `tasks/prepare` with the work
+  and the target. Nothing starts; told the answer, the model reads the work back and asks in its
+  second round. The new offer waits for a yes only if the line's answer ended whole: a read-back
+  cut or superseded is cancelled, as the voice's `may_confirm` takes only a heard line. The offer
+  holds its line, the person's slot (`who`) and what pai-tasks prepared.
+- While an offer waits and a yes on this line could start it (the checks below, with 8 s left for
+  the model's answer), the line's model is told so with the voice's `pending_note` text (its
+  plain case, word for word), and only then is `confirm_agent_task {}` among its functions.
+- A **plain no** (the voice's `plain_no`: "No.", "No thanks.", "Don't start it.") on a line that
+  could have said yes drops the offer before the model is asked, cancels it in pai-tasks (put
+  aside), and tells the model the voice's `DECLINED_NOTE`, as the voice's `declined` does. The
+  decision has `tasks` · `cancel` · `declined`.
+- `confirm_agent_task {}` **starts** it: the status again, then the `tasks/run` goal, a `confirm`
+  of what was prepared, refused before it is sent when the status names no session. It is taken
+  only on a later line than the offer's, within 120 s, and a lapsed offer is let go in pai-tasks
+  too (put aside). **Who:** as the voice's `may_confirm`, which compares no person, a yes from
+  someone the eyes didn't place still counts; the mind adds one rule, that a yes from a placed
+  person other than the placed person who asked starts nothing.
+- The confirm **takes the offer out** before the run, so a line overlapping it can't cancel the
+  work being started. Only a refusal that proves nothing ran (`NOTHING_RAN` in `src/tasks.rs`:
+  refused before sending, by the bus or pai-tasks' route, or by pai-tasks before its commit,
+  such as `stale_confirmation`, `bad_guard`, `no_status`) puts it back for the next yes. Every
+  other answer (`uncertain`, `storage`, `busy`, `timed_out`, `unavailable`, ...) may follow a
+  commit, so the offer is forgotten and never cancelled. A start or a plain no while the run is
+  in flight revokes the offer (a counter, bumped under the offer's lock even when the slot is
+  empty), so a nothing-ran refusal then cancels it instead of putting it back. A started offer is
+  gone, so a second yes starts nothing.
+- A confirm the mind refuses itself asks nothing of pai-tasks: the model is told why (`no_offer`,
+  `same_line`, `not_theirs`, `lapsed`) and words it in its second round, as the voice's model is
+  told "Not started: …", and the decision has `tasks` · `run` · that code. Words the model wrote
+  before its call, in its first round, can't be taken back: a read-back that promised more than
+  pai-tasks then took (a refused prepare; on a lamp today every prepare is `not_allowed`) is
+  corrected only by the second round's words.
+
+The status, prepare and cancel requests' `uncertain`, `busy` and `timeout` are asked again as the
+voice's `ask_until_sure` asks: after 100 ms, while more than that is left of 3.5 s for the whole
+call, each try given what is left, with the same body (so the same guard request id, which gives
+back what was done if it was) under a new bus call id (`<call>-a1`, `-a2`, ...), since the bus
+keeps each call id's reply and would give the same `uncertain` back. **The `tasks/run` goal is
+tried once:** a goal is an ask, and a try under another call id would be an ask the decision never
+named, so pai-world's kept `self.last` would hold an outcome for an id nobody asked under. On a
+lamp the requests take answers from `pai-tasks.service` alone (`new_private_from`), since
+`prepare` carries the person's words; the `tasks/run` goal (ids and a digest, no words) has no such
+client in `pai_bus::action`.
+
+Each ask is `{id, cause, claim}`, as the other acts': the act's id (`<decision>-a<n>`, carrying
+the process's start tag, so a restarted mind never reuses one; with a step's suffix at most 57
+bytes, within an id's 64), the line's id, and a claim at the person's priority for 10 s. Only the
+id reaches pai-tasks, as the `tasks/run` goal's call id: the requests refuse fields they do not
+know, so the cause and the claim wait for them to take them. Guard request ids are
+`mind-<step>-<nonce>`, 31 bytes at most, within pai-tasks' 64.
+
+**The target** is `PAI_TASKS_TARGET`, else `office`, as the voice reads it. The voice's further
+pick (the lamp's own target when pai-tasks has one, #5978, and a person naming who does the work)
+is not made here.
+
+**Copies of the voice's constants**, since pai-mind doesn't depend on pai-voice: `CONFIRM_WITHIN`
+(120 s, also pai-tasks' `CONFIRM_MS`), `TARGET_ENVIRONMENT` and `DEFAULT_TARGET`, the
+`pending_note` and `DECLINED_NOTE` texts, `plain_no` with its `NO_WORDS` and `NO_BESIDE`,
+`ASK_AGAIN` and `AGAIN_AFTER`, `nonce()`, and `TASK_LIMIT`, the voice's `agent_tasks::DEADLINE`
+(3.5 s). The voice's corrected-ask and new-ask notes and its other task functions are not here.
+
+pai-tasks ends every `tasks/run` goal with one `robot/outcome` (`who: "tasks"`, `what: "run"`,
+`ask` the goal's call id, no cause): refused is `dropped` with its code, then `did`, `cut` or
+`failed` as the task ends (`crates/tasks/src/runtime/bus_tasks.rs`). An owner's `uncertain` or
+`storage` on a confirm is `failed`, `uncertain`, as `actions/done` tells it; so is a confirm the
+owner committed whose goal could not then be taken. pai-world's bridge does not cover these: it
+reads `actions/done`, which only pai-tasks' socket requests publish.
 
 ## The model
 
@@ -134,6 +216,7 @@ mind joins the product build. `pai-sim run DIR` starts it when the binary is bes
 - On a lamp, `actions/call` and `memory/remember` take today's callers alone (the voice, control,
   skills, cloud), so the mind's settings and remembering are refused (`not_allowed`) until those
   servers name `pai-mind.service`; `body/move` and `skills/run` are served once their pieces land.
-- Agents (`tasks/run`) are not in the list yet: handing work to an agent needs the person's yes
-  first (rule R12), and the tasks' prepare-then-confirm flow.
+- pai-tasks takes `tasks/status`, `tasks/prepare` and `tasks/run` from the voice's unit alone
+  today, so on a lamp every task ask is refused (`not_allowed`) until pai-tasks names
+  `pai-mind.service`.
 - `mind/thread` and `mind/moment` come later.

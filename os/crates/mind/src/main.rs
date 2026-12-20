@@ -89,11 +89,12 @@ fn run(args: Args) -> Result<(), String> {
     };
     let bus = pai_bus::Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
     let decisions = BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?;
-    let mind = Mind::new(
+    let mind = Mind::with_tasks(
         model,
         Arc::new(BusSenses::new(bus.clone())),
         Arc::new(decisions),
         Arc::new(BusActors::new(bus.clone())),
+        Arc::new(pai_mind::tasks::BusTasks::new(bus.clone())),
     );
     if let Some(chat) = warmed {
         runtime.spawn(warm_ahead(bus.clone(), chat));
