@@ -37,6 +37,13 @@ pub const MIND_BEGINS_WITHIN: u64 = MIND_BEGINS_WITHIN_MS * 1_000;
 pub const OUTCOME_WITHIN: u64 = 30_000_000;
 /// After a refusal or a failure, the soonest the same impulse goes again.
 pub const AGAIN_AFTER: u64 = 5_000_000;
+/// The longest wait between tries: each refusal or failure doubles the
+/// wait from [`AGAIN_AFTER`] up to this, so a muted voice is not asked every
+/// 5 s for two hours.
+pub const AGAIN_AT_MOST: u64 = 300_000_000;
+/// How long past its deadline the mind's answer is still read: its answer
+/// to words taken too late comes after it stops them (contract 0.8).
+pub const MIND_ANSWER_GRACE_MS: u64 = 1_500;
 /// After the mind was not there (no answer by its deadline, or a failed
 /// call), how long the choice goes straight to the skills without asking it.
 pub const MIND_AWAY_FOR: u64 = 30_000_000;
@@ -474,8 +481,51 @@ struct Track {
     /// words them all, so its words said end them all.
     moment: Vec<String>,
     /// It went, and the mind left it to its skill, which waited its turn:
-    /// its next turn goes to the skill, with no second `go` told.
+    /// its next turn goes to the skill.
     to_skill: bool,
+    /// In the newest set its skill raised.
+    raised: bool,
+    /// Its `go` was told: a later try is no second `go` (the acceptance's
+    /// one-go; the skill's ask names the impulse as its cause).
+    went: bool,
+    /// Tries that ended without it said, for the wait before the next.
+    misses: u32,
+    /// Its plain way was tried: a moment's is tried once (contract 0.8).
+    plain_tried: bool,
+}
+
+impl Track {
+    fn new(impulse: Impulse) -> Self {
+        Track {
+            impulse,
+            phase: Phase::Waiting { again_at: 0 },
+            told: None,
+            moment: Vec::new(),
+            to_skill: false,
+            raised: true,
+            went: false,
+            misses: 0,
+            plain_tried: false,
+        }
+    }
+
+    /// Back to waiting after a try that didn't say it, the wait doubling.
+    fn missed(&mut self, now_us: u64) {
+        let wait = AGAIN_AFTER
+            .saturating_mul(1u64 << self.misses.min(16))
+            .min(AGAIN_AT_MOST);
+        self.misses += 1;
+        self.phase = Phase::Waiting {
+            again_at: now_us + wait,
+        };
+        self.told = None;
+    }
+
+    /// It has a plain way its skill can take (contract 0.8: an owed
+    /// impulse, or a moment that has one, such as the hello).
+    fn has_plain(&self) -> bool {
+        self.impulse.plain && matches!(self.impulse.kind, Kind::Owed | Kind::Moment)
+    }
 }
 
 /// The choice's state: every impulse it was shown, what each became, and
@@ -517,8 +567,8 @@ impl Choice {
         // way: a gap in renewals (a skills restart, a stale topic) never
         // makes a second go for it; its outcome ends it.
         self.tracks.retain(|id, track| {
-            impulses.impulses.iter().any(|impulse| &impulse.id == id)
-                || matches!(track.phase, Phase::AtMind { .. } | Phase::AtSkill { .. })
+            track.raised = impulses.impulses.iter().any(|impulse| &impulse.id == id);
+            track.raised || matches!(track.phase, Phase::AtMind { .. } | Phase::AtSkill { .. })
         });
         for impulse in &impulses.impulses {
             if self.done.contains_key(&impulse.id) {
@@ -527,16 +577,8 @@ impl Choice {
             match self.tracks.get_mut(&impulse.id) {
                 Some(track) => track.impulse = impulse.clone(),
                 None => {
-                    self.tracks.insert(
-                        impulse.id.clone(),
-                        Track {
-                            impulse: impulse.clone(),
-                            phase: Phase::Waiting { again_at: 0 },
-                            told: None,
-                            moment: Vec::new(),
-                            to_skill: false,
-                        },
-                    );
+                    self.tracks
+                        .insert(impulse.id.clone(), Track::new(impulse.clone()));
                 }
             }
         }
@@ -612,11 +654,14 @@ impl Choice {
                 self.hellos.insert(person, now_us);
             }
             self.done.insert(id, now_us);
+        } else if track.impulse.kind == Kind::Moment && track.plain_tried {
+            // A moment's plain way is tried once (contract 0.8): its moment
+            // has passed.
+            track.phase = Phase::Dropped;
+            track.told = Some((Verdict::Dropped, "plain_once"));
+            self.done.insert(id, now_us);
         } else {
-            track.phase = Phase::Waiting {
-                again_at: now_us + AGAIN_AFTER,
-            };
-            track.told = None;
+            track.missed(now_us);
         }
     }
 
@@ -719,7 +764,7 @@ impl Choice {
             track.phase = Phase::Waiting { again_at: now_us };
             return Vec::new();
         }
-        let plain = track.impulse.kind == Kind::Owed && track.impulse.plain;
+        let plain = track.has_plain() && !(track.impulse.kind == Kind::Moment && track.plain_tried);
         if !plain && !absent {
             track.phase = Phase::Waiting {
                 again_at: now_us + AGAIN_AFTER,
@@ -733,6 +778,7 @@ impl Choice {
         }
         *handed = true;
         track.phase = Phase::AtSkill { asked: now_us };
+        track.plain_tried |= plain;
         vec![Act::RunSkill {
             skill: track.impulse.skill.clone(),
             impulse: track.impulse.id.clone(),
@@ -745,17 +791,13 @@ impl Choice {
         if let Some(track) = self.tracks.get_mut(impulse)
             && matches!(track.phase, Phase::AtSkill { .. })
         {
-            track.phase = Phase::Waiting {
-                again_at: now_us + AGAIN_AFTER,
-            };
-            track.told = None;
+            track.missed(now_us);
         }
     }
 
     /// What to do now: deadlines first, then each impulse decided.
     pub fn step(&mut self, now_us: u64) -> Vec<Act> {
         let mut acts = Vec::new();
-        let mut away = false;
         let mut handed = self.handed_to_skill();
         // The mind's deadline, and outcomes that never came.
         for track in self.tracks.values_mut() {
@@ -764,17 +806,16 @@ impl Choice {
                     asked,
                     begun: false,
                 } if now_us >= asked + MIND_BEGINS_WITHIN => {
-                    // No answer by the deadline: the mind may not begin it
-                    // now (the contract's deadline), so it is as if away.
-                    acts.extend(Self::late(track, now_us, &self.opening, true, &mut handed));
-                    away = true;
+                    // Not begun by the deadline: the mind may not begin it now
+                    // (the contract's deadline). Its plain way goes, once for
+                    // a moment (contract 0.8). The mind is slow, not away:
+                    // only a failed call takes it as away.
+                    acts.extend(Self::late(track, now_us, &self.opening, false, &mut handed));
                 }
                 Phase::AtMind { asked, begun: true } | Phase::AtSkill { asked }
                     if now_us >= asked + OUTCOME_WITHIN =>
                 {
-                    track.phase = Phase::Waiting {
-                        again_at: now_us + AGAIN_AFTER,
-                    };
+                    track.missed(now_us);
                     track.told = Some((Verdict::Wait, "no_outcome"));
                     acts.push(Act::Decided(ChoiceDecision::new(
                         &track.impulse,
@@ -786,9 +827,6 @@ impl Choice {
                 }
                 _ => {}
             }
-        }
-        if away {
-            self.mind_away_until = now_us + MIND_AWAY_FOR;
         }
         let mind_away = now_us < self.mind_away_until;
         let mut busy = self
@@ -855,11 +893,13 @@ impl Choice {
                     } else {
                         why
                     };
-                    let plain = track.impulse.words
-                        && track.impulse.kind == Kind::Owed
-                        && track.impulse.plain;
-                    // Its go was told already: the mind left it to its skill.
-                    if !std::mem::take(&mut track.to_skill) {
+                    let plain = track.has_plain()
+                        && !(track.impulse.kind == Kind::Moment && track.plain_tried);
+                    // One `go` an impulse: a later try (after a cut, a
+                    // refusal, the mind leaving it to its skill) is not told
+                    // again; the skill's ask names the impulse as its cause.
+                    track.to_skill = false;
+                    if !std::mem::replace(&mut track.went, true) {
                         acts.push(Act::Decided(ChoiceDecision::new(
                             &track.impulse,
                             Verdict::Go,
@@ -878,6 +918,7 @@ impl Choice {
                         to_mind.push(id.clone());
                     } else {
                         track.phase = Phase::AtSkill { asked: now_us };
+                        track.plain_tried |= plain;
                         acts.push(Act::RunSkill {
                             skill: track.impulse.skill.clone(),
                             impulse: id.clone(),
@@ -913,8 +954,11 @@ impl Choice {
                 deadline_ms: MIND_BEGINS_WITHIN_MS,
             });
         }
-        self.tracks
-            .retain(|_, track| !matches!(track.phase, Phase::Said | Phase::Dropped));
+        // Said, dropped, or let go by its skill and no longer under way.
+        self.tracks.retain(|_, track| {
+            !matches!(track.phase, Phase::Said | Phase::Dropped)
+                && (track.raised || !matches!(track.phase, Phase::Waiting { .. }))
+        });
         acts
     }
 

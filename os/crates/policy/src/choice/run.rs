@@ -310,22 +310,30 @@ fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
             } => {
                 let body =
                     json!({"impulses": impulses, "opening": opening, "deadline_ms": deadline_ms});
-                let limit = Duration::from_millis(deadline_ms.min(MIND_BEGINS_WITHIN_MS));
-                let taken = held(&mut mind, || mind_client(bus))
-                    .and_then(|client| client.call(&call_id, &body, limit))
-                    .ok()
-                    .map(|reply| {
+                // The mind's answer is read a while past its deadline: to
+                // words the voice took too late it answers once it has
+                // stopped them. A timeout is a mind too slow (nothing taken),
+                // never one away: only a call that fails is.
+                let limit = Duration::from_millis(
+                    deadline_ms.min(MIND_BEGINS_WITHIN_MS) + super::MIND_ANSWER_GRACE_MS,
+                );
+                let reply = held(&mut mind, || mind_client(bus))
+                    .and_then(|client| client.call(&call_id, &body, limit));
+                let taken = match reply {
+                    Ok(reply) => Some(
                         reply["taken"]
                             .as_array()
                             .into_iter()
                             .flatten()
                             .filter_map(|id| id.as_str().map(str::to_owned))
-                            .collect()
-                    });
-                if taken.is_none() {
-                    // A failed call leaves the client in doubt: a new one next time.
-                    mind = None;
-                }
+                            .collect(),
+                    ),
+                    Err(error) => {
+                        // A failed call leaves the client in doubt: a new one next time.
+                        mind = None;
+                        (error.kind() == io::ErrorKind::TimedOut).then(Vec::new)
+                    }
+                };
                 Answer::Mind {
                     asked: impulses,
                     taken,
