@@ -61,3 +61,4 @@ lamp-region.path pai-region.path
 lamp-posture.service pai-posture.service
 lamp-gate.service pai-gate.service
 lamp-attention.service pai-attention.service
+lamp-learn.service pai-learn.service
