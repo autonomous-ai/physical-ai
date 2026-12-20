@@ -1390,6 +1390,11 @@ defines the payloads, ownership and proof. No readiness reader treats ordinary
 
 ## `robot/did`: what the lamp did, and why (#7757)
 
+**No longer said (Brain v3).** `pai-skills`, its one writer, tells each run on
+`robot/outcome` instead, and no program read `robot/did`. The name stays
+reserved: never a skill's to read and never through the bridge. What follows is
+what it carried.
+
 An event for each outward action (spoke, moved, lit, started a task): who decided
 (the part, and the skill or rule), a short fact in plain words as the reason (at
 most 120 characters, what the lamp measured or decided, never a word a person
