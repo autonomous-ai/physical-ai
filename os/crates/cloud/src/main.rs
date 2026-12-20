@@ -280,6 +280,8 @@ fn main() -> ExitCode {
         .flatten();
     // The eyes are asked on this part's own bus (`eyes/who`, #10152).
     let who_bus = bus.as_ref().map(|bus| bus.root().to_path_buf());
+    // So is Schedule, for the app's timers page (`schedule/call`).
+    let schedule_bus = bus.clone();
     let mut lamp = Real {
         places: Places::default(),
         bus,
@@ -312,8 +314,9 @@ fn main() -> ExitCode {
         // The faces it knows, and removing one (#2192): where the eyes can be
         // asked, on the bus.
         faces: pai_cloud::faces::Eyes::from_environment(who_bus),
-        // The lamp's timers and reminders for the app (#2195).
-        schedule: pai_cloud::schedule::from_environment(),
+        // The lamp's timers and reminders for the app (#2195), on the bus
+        // with one (#10152).
+        schedule: pai_cloud::schedule::from_environment_on(schedule_bus.as_ref()),
         // The lamp's software update for the app (#2194).
         update_page: true,
         // The lamp's agents, a missing one installed from the app (#6240).
