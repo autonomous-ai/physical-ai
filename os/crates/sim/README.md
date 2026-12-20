@@ -129,7 +129,7 @@ target/debug/pai-sim code ~/.lampsim/b           # a pairing code and pin, then 
 `DIR` must be private and outside any folder that group or others can write to
 (`pai-body` refuses a lock folder under `/tmp`, or under a home made with umask
 0002), and short: Unix socket paths hold 103 bytes. Make the parent yourself with
-`mkdir -m 700 ~/.lampsim`; `pai-sim run` says which folder is the trouble before it
+`mkdir -m 700 ~/.lampsim`; a folder whose longest socket path (`screen-feed.sock` under it) passes 103 bytes is refused at the start, naming the path and a shorter folder to use; `pai-sim run` says which folder is the trouble before it
 starts, and, if the body still ends at start, prints its reason (the last line of
 `DIR/body.log`), not `null`.
 
@@ -230,7 +230,7 @@ until that scene time: the face's `speaking`, and the ears' speech score on
 and `lamp folds` (the lamp's own body, as `pai-body` says it, at the virtual
 body's counts, for a scene played without the real body) and `end`.
 `scenes/desk-10min.scene` is ten minutes at the desk. `line`, `posture`,
-`posture-folded`, `hello` and `company-unanswered` are Brain v3's acceptance scenes
+`posture-folded`, `hello`, `company-unanswered` and `company-answered` are Brain v3's acceptance scenes
 (`docs/brain-v3-acceptance.md`):
 
 ```bash

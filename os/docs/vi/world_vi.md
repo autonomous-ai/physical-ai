@@ -14,8 +14,7 @@ cử động gì. Unit sản phẩm khởi động nó sau khi thiết lập.
  voice/mute, voice/privacy ─► pai-world ──► world/state  (khi thay đổi, và mỗi giây một lần)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► Policy (bước 3, công tắc riêng)
- voice/arrival ────────┤                         └─► "điều tôi biết lúc này" của giọng nói (công tắc riêng)
- ears/classes ─────────┘
+ ears/classes ─────────┘                         └─► "điều tôi biết lúc này" của giọng nói (công tắc riêng)
 ```
 
 ## Nội dung
@@ -33,7 +32,7 @@ một lần, mỗi giá trị có hiệu lực 3 giây.
 | `talking_to` | `lamp` khi câu mới nhất được trả lời; `each_other` khi câu bị giữ lại mà có từ hai người trong tầm nhìn hoặc nghe thấy giọng khác; `unknown` trong các trường hợp còn lại, và 30 giây sau phán quyết mới nhất | `voice/turn`, hoặc, khi giọng nói không phát phán quyết, một câu đã xong được trả lời (`voice/said` cùng số yêu cầu) hay không trong 10 giây |
 | `voices_recent` | 0 khi không nghe câu nào trong 60 giây, 1 khi có câu, 2 khi giọng nói thấy một giọng khác | `voice/heard`, `another_voice` của `room/state` |
 | `lamp_last_spoke_ms_ago` | Lời mới nhất của đèn kết thúc cách đây bao lâu; 0 khi giọng nói báo đang nói (trạng thái được phát trong 3 giây). Vắng mặt cho đến khi đèn đã nói | `voice/playout`, `voice/state` rời `speaking`, `voice/line` của một câu trả lời |
-| `lamp_last_spoke_kind` | `answer` (trả lời một yêu cầu), `reminder` (một câu không có yêu cầu, trong 60 giây sau một lời nhắc đến hạn), `greeting` (trong 10 giây sau lời chào của giọng nói), `other` | `voice/line`, `schedule/due`, `voice/arrival` |
+| `lamp_last_spoke_kind` | `answer` (trả lời một yêu cầu), `reminder` (một câu không có yêu cầu, trong 60 giây sau một lời nhắc đến hạn), `greeting` (không còn từ khi lời chào của giọng nói trên `voice/arrival` bị bỏ, #2825: không chương trình nào gửi `voice/arrival`, và pai-world không còn đọc nó, 21/12/2026), `other` | `voice/line`, `schedule/due` |
 | `conversation_open` | Một lượt đang diễn ra (đang nghe, đang nghĩ hoặc đang nói, theo trạng thái giọng nói phát trong 3 giây), cửa sổ đang mở, hoặc một lời gọi được cho qua trong 15 giây mang theo của nó | `voice/state`, `name/heard` |
 | `window_left_ms` | Phần còn lại của cửa sổ 20 giây của giọng nói sau lời mới nhất của đèn, đúng như pai-voice chạy nó với `PAI_SIMPLE_CALL`: sau câu trả lời và sau cả lời nhắc của chính đèn (chủ sản phẩm, #9133). 20.000 khi đèn đang nói, 0 khi đã đóng. Giọng nói mất đi hoặc khởi động lại thì cửa sổ của nó mất theo | như `lamp_last_spoke_ms_ago` |
 | `tasks_running` | Số tác vụ agent đang làm, đang khởi động hoặc đang cài đặt | `tasks/status` |
@@ -76,7 +75,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 
 | Trường | Ý nghĩa | Từ |
 |---|---|---|
-| `open` | `paused` (câu người đó nói với đèn đang ngừng; `hearing/turn` được gửi trong 0,5 s), `to_me` (đang nói chuyện với đèn: `conversation_open` hoặc `talking_to` = `lamp`), `busy` (có người đang nói nhưng không nói với đèn, hoặc đang nói với nhau, hoặc đang gọi điện theo mắt đọc: xem bên dưới), `arrived` (có người đến trong 10 s), `settled` (có người ở đó và đang im lặng), `away` (presence báo không có ai). Xét theo thứ tự đó. Bị bỏ ra khi chưa biết presence, không thấy ai và không nghe ai | `room/presence` (giữ 20 s), `voice/arrival`, `hearing/turn` và các trường ở trên |
+| `open` | `paused` (câu người đó nói với đèn đang ngừng; `hearing/turn` được gửi trong 0,5 s), `to_me` (đang nói chuyện với đèn: `conversation_open` hoặc `talking_to` = `lamp`), `busy` (có người đang nói nhưng không nói với đèn, hoặc đang nói với nhau, hoặc đang gọi điện theo mắt đọc: xem bên dưới), `arrived` (có người đến trong 10 s), `settled` (có người ở đó và đang im lặng), `away` (presence báo không có ai). Xét theo thứ tự đó. Bị bỏ ra khi chưa biết presence, không thấy ai và không nghe ai | `room/presence` (giữ 20 s), `hearing/turn` và các trường ở trên |
 | `self.doing[]` | `{who, what, since_us}`: giọng nói đang `listening`, `thinking` hoặc `speaking`, và cử chỉ thân đèn đang làm theo một yêu cầu | `voice/state`, `body/gesture` |
 | `self.last[]` | 8 kết quả mới nhất, cũ nhất trước: `{ask, cause, act, outcome, why}`. Một skill có thể kiểm tra việc nó còn nợ đã được nói chưa, bằng trạng thái được lưu lẫn bằng sự kiện (contract 0.1) | `robot/outcome` |
 | `self.posture` | `{stand, share}`, khi được gửi trong 3 s | `body/posture` |
