@@ -34,6 +34,39 @@ pub const RECALL_LIMIT: Duration = Duration::from_millis(350);
 pub const RECALL_ENTRIES: u64 = 6;
 pub const RECALL_BYTES: u64 = 1_500;
 
+/// Memory's recall kept ahead of the turn (`pai-memory`, #11841): whether one is ready.
+pub const AHEAD_TOPIC: &str = "memory/ahead";
+/// How long the kept recall is waited for: it is kept, so it answers at once.
+pub const AHEAD_LIMIT: Duration = Duration::from_millis(150);
+
+/// Whether `memory/ahead` says a recall is ready for a known person, and is in date.
+pub fn ahead_ready(message: Option<&pai_bus::Message>) -> bool {
+    message
+        .filter(|message| !message.expired)
+        .and_then(|message| message.json().ok())
+        .is_some_and(|ahead| ahead["state"] == "ready" && ahead["known"] == true)
+}
+
+/// The kept `about_me` as lines for the model: who they are, then what was kept of them.
+pub fn ahead_lines(reply: &Value) -> Vec<String> {
+    let mut lines = Vec::new();
+    let summary = reply["summary"]["text"]
+        .as_str()
+        .or_else(|| reply["summary"].as_str());
+    if let Some(summary) = summary.filter(|text| !text.trim().is_empty()) {
+        lines.push(format!("who they are: {summary}"));
+    }
+    for entry in reply["entries"].as_array().into_iter().flatten().take(12) {
+        if let Some(text) = entry["text"]
+            .as_str()
+            .filter(|text| !text.trim().is_empty())
+        {
+            lines.push(format!("kept: {text}"));
+        }
+    }
+    lines
+}
+
 /// The world view and memory, read on the bus.
 pub struct BusSenses {
     bus: Bus,
@@ -127,18 +160,30 @@ impl Senses for BusSenses {
             return Vec::new();
         };
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
-        let id = crate::new_id("recall");
+        let mut lines = Vec::new();
+        // What memory recalled ahead of the turn, for the known person speaking (contract 0.5):
+        // taken at once, with no search on the answer's path, when it says it is ready.
+        if ahead_ready(self.bus.latest(AHEAD_TOPIC).ok().flatten().as_ref()) {
+            let ask = json!({"op": "recall", "ahead": true});
+            if let Ok(reply) = client.call(&crate::new_id("recall"), &ask, AHEAD_LIMIT) {
+                lines.extend(ahead_lines(&reply));
+            }
+        }
         let ask = json!({
             "op": "recall",
             "query": words,
             "limit": RECALL_ENTRIES,
             "max_bytes": RECALL_BYTES,
         });
-        // Refused (memory takes the voice alone today), away or late: answered without it.
-        client
-            .call(&id, &ask, RECALL_LIMIT)
-            .map(|reply| recalled_lines(&reply))
-            .unwrap_or_default()
+        // Refused, away or late: answered without it.
+        if let Ok(reply) = client.call(&crate::new_id("recall"), &ask, RECALL_LIMIT) {
+            for line in recalled_lines(&reply) {
+                if !lines.contains(&line) {
+                    lines.push(line);
+                }
+            }
+        }
+        lines
     }
 }
 

@@ -1814,3 +1814,44 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
             .any(|d| d.quiet.as_deref() == Some(moment::quiet::SUPERSEDED))
     );
 }
+
+/// What memory recalled ahead of the turn reads as lines for the model: who they are, then what
+/// was kept; and it is asked only when `memory/ahead` says ready for a known person.
+#[test]
+fn the_recall_kept_ahead_reads_as_lines_and_is_asked_only_when_ready() {
+    let reply = json!({"ok": true, "ahead": "voice-s-3",
+        "summary": {"text": "likes their coffee black"},
+        "entries": [{"kind": "kept", "text": "has a cat called Miso"}, {"kind": "kept", "text": " "}]});
+    assert_eq!(
+        bus_door::ahead_lines(&reply),
+        [
+            "who they are: likes their coffee black",
+            "kept: has a cat called Miso"
+        ]
+    );
+    assert!(bus_door::ahead_lines(&json!({"ok": true})).is_empty());
+
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let declaration = pai_bus::Declaration::new("pai_msgs/MemoryAhead", 1, pai_bus::Kind::Latest);
+    let mut out = bus
+        .publisher_declared(bus_door::AHEAD_TOPIC, &declaration, "memory")
+        .unwrap();
+    let said = |state: &str, known: bool| json!({"line": "voice-s-3", "known": known, "state": state, "entries": 2, "took_ms": 40, "at_us": 1});
+    for (state, known, ready) in [
+        ("ready", true, true),
+        ("recalling", true, false),
+        ("none", false, false),
+        ("ready", false, false),
+    ] {
+        out.publish_json(pai_bus::monotonic_us(), &said(state, known))
+            .unwrap();
+        let latest = bus.latest(bus_door::AHEAD_TOPIC).unwrap();
+        assert_eq!(
+            bus_door::ahead_ready(latest.as_ref()),
+            ready,
+            "{state} {known}"
+        );
+    }
+    assert!(!bus_door::ahead_ready(None));
+}
