@@ -162,7 +162,7 @@ The first loop runs on a test lamp beside today's programs, with no reboot, so:
 
 - A topic that grows keeps its type name and its kind. The bus refuses a publisher that names another type or kind for a topic until the lamp restarts; the version, the period and the lifespan are the newest publisher's to say.
 - Fields added to a message that exists are optional, and old readers ignore them. No grown type refuses unknown fields.
-- `robot/did` stays as it is (it refuses new fields). `robot/outcome` is a new topic beside it, and its writers move one by one.
+- `robot/did` is no longer said: `pai-skills`, its one writer, tells each run on `robot/outcome` instead, and no program read it. Its name stays reserved (never a skill's to read, never through the bridge). `robot/outcome`'s writers move one by one.
 - A new program never needs a file that only a new install has.
 
 ## What must not be lost
