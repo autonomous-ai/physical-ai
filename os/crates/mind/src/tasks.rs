@@ -7,7 +7,9 @@
 //!   model reads the work back and asks.
 //! - [`CONFIRM_TASK`] starts it on a later line's yes: `tasks/status`, then the `tasks/run` goal,
 //!   a `confirm` of what was prepared.
-//! - A plain no ([`plain_no`]) drops it, here and in pai-tasks.
+//! - A plain no ([`plain_no`]) drops it. Work the mind lets go (declined, replaced, lapsed) is
+//!   never asked of pai-tasks again: pai-mind is no caller of `tasks/cancel` (contract 0.6), so
+//!   it lapses there after `CONFIRM_MS`.
 //!
 //! The mind keeps the one offer waiting ([`Offer`]) and decides in code whether a yes may start
 //! it ([`unconfirmable`]); the model is offered [`CONFIRM_TASK`] only while one could.
@@ -88,7 +90,7 @@ pub struct TaskAsk {
     pub claim: Claim,
 }
 
-/// Work pai-tasks prepared: its id and digest, which the confirm and a cancel name.
+/// Work pai-tasks prepared: its id and digest, which the confirm names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prepared {
     pub id: u64,
@@ -102,8 +104,6 @@ pub trait Tasks: Send + Sync + 'static {
     fn prepare(&self, ask: &TaskAsk, task: &str) -> Result<Prepared, String>;
     /// The prepared work started: `tasks/run`, its goal's call id the ask's id.
     fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), String>;
-    /// Prepared work that will not start (replaced, declined or lapsed) let go in pai-tasks too.
-    fn cancel(&self, prepared: &Prepared);
     /// The computer the work goes to.
     fn target(&self) -> String {
         DEFAULT_TARGET.to_owned()
@@ -233,7 +233,7 @@ pub fn plain_no(words: &str) -> bool {
     no
 }
 
-/// The longest one call about work (a prepare, a run, a cancel, each with its status) waits for
+/// The longest one call about work (a prepare or a run, each with its status) waits for
 /// pai-tasks, every try included: a copy of the voice's `agent_tasks::DEADLINE`, longer than
 /// pai-tasks' own 1.1 s so that a change it is unsure of can be asked for again.
 pub const TASK_LIMIT: Duration = Duration::from_millis(3_500);
@@ -246,10 +246,10 @@ pub const AGAIN_AFTER: Duration = Duration::from_millis(100);
 /// Long work asked of pai-tasks on the bus, with the requests the voice sends it today
 /// (`crates/voice/src/agent_tasks.rs`). Prepare: `tasks/status` for the store's guard, then
 /// `tasks/prepare` with the work and the target. Run, on the person's later yes: the status
-/// again, then the `tasks/run` goal, a `confirm` of what was prepared. Cancel: the status, then
-/// `tasks/cancel`. The goal's call id is the ask's id, so pai-tasks' outcome carries it. The
-/// requests refuse fields they do not know, so the cause and the claim stay here until they take
-/// them (a contract ask on #11791).
+/// again, then the `tasks/run` goal, a `confirm` of what was prepared. The prepare's and the
+/// goal's call ids are their asks' ids, so pai-tasks' outcome carries the run's; both bodies
+/// carry the ask's `cause` and `claim` (contract 0.6), and pai-tasks puts the confirm's cause in
+/// the run's outcome. No `tasks/cancel`: pai-mind is no caller of it.
 pub struct BusTasks {
     bus: Bus,
     target: String,
@@ -433,21 +433,6 @@ impl Tasks for BusTasks {
             Ok(Ok(_)) => Ok(()),
             Ok(Err(code)) => Err(code),
             Err(error) => Err(refusal(&error)),
-        }
-    }
-
-    fn cancel(&self, prepared: &Prepared) {
-        let call = format!("mind-x{}-{}", prepared.id, nonce());
-        let until = Instant::now() + TASK_LIMIT;
-        let cancelled = self.status(until, &format!("{call}-s")).and_then(|status| {
-            let cancel = json!({"guard": guard(&status, "x")?, "id": prepared.id});
-            self.ask(until, &call, "cancel", &cancel)
-        });
-        if let Err(code) = cancelled {
-            eprintln!(
-                "pai-mind: tasks: prepared work {} not cancelled: {code}",
-                prepared.id
-            );
         }
     }
 

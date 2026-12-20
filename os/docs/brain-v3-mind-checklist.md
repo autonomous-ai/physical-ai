@@ -158,7 +158,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 132 | A · personal memory scope | on | A fact put in another person's record. | Code | **R12**. In `pai-memory`. Unchanged. |
 | 133 | A · one-face changes | on | A fleeting face match erased someone's facts. | Code | **R12**. In `pai-memory`. Unchanged. |
 | 134 | A · held setup face | on | A bystander's "yes" attached to a face in setup. | Code | **R12**. In setup, `pai-memory`. Unchanged. |
-| 135 | A · handover confirmation | on | A task started after a correction or a "no". | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): a plain no drops the offer and cancels it, and a new ask replaces it. |
+| 135 | A · handover confirmation | on | A task started after a correction or a "no". | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): a plain no drops the offer, and a new ask replaces it; dropped work lapses in `pai-tasks`. |
 | 136 | A · SOFT_START | on | Soft first words lost. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
 | 137 | A · FIRST_WORDS, REPLY_END_REACH | on | A reply over the lamp's last syllable lost its first words. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
 | 138 | A · --call-wait-ms | on | The lamp spoke over a caller's question. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |

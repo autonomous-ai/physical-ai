@@ -80,7 +80,9 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 For the task acts (verbs `prepare`, `run` and `cancel`) the setting is the answer's code, at most
 32 bytes: a short code a server wrote is kept, any other text is `refused`. The decision's setting
 is one string, so the target is not in it ([the contract](../../docs/brain-v3-contract.md),
-"An ask, a claim, an outcome"; it once asked for `{target, answer}`, #11791 ask 2).
+"An ask, a claim, an outcome"; it once asked for `{target, answer}`, #11791 ask 2). The `cancel`
+act is the mind's own, on a plain no: it drops the offer and asks nothing of pai-tasks, so its
+setting is `accepted` (the offer was dropped).
 
 The contract's new asks (`body/move`, `skills/run`) carry `{id, cause, claim}`: the act's id
 (`<decision>-a<n>`), the line's id, and a claim at the person's priority for 10 s on the host's
@@ -122,34 +124,35 @@ The mind hands work to the lamp's agent as the voice does today, with the voice'
 and wire (`crates/voice/src/agent_tasks.rs`), only when it is given a place for it
 (`Mind::with_tasks`; `pai-mind` always is). R12's yes is checked in code (`src/tasks.rs`):
 
+- **Letting go.** Work the mind lets go (replaced, declined, never said, lapsed) is dropped here
+  and never asked of pai-tasks again: pai-mind is no caller of `tasks/cancel` (contract 0.6), so
+  the prepared work lapses there after its 120 s (`CONFIRM_MS`). The voice cancels it at once.
 - `start_agent_task {task}` **offers** the work. Any offer before it is let go, whatever the new
-  prepare answers, its `tasks/cancel` put aside on a thread of its own as the voice's
-  `cancel_aside` does. Then `tasks/status` for the store's guard and `tasks/prepare` with the work
+  prepare answers. Then `tasks/status` for the store's guard and `tasks/prepare` with the work
   and the target. Nothing starts; told the answer, the model reads the work back and asks in its
   second round. The new offer waits for a yes only if the line's answer ended whole: a read-back
-  cut or superseded is cancelled, as the voice's `may_confirm` takes only a heard line. The offer
+  cut, superseded or never said is let go, as the voice's `may_confirm` takes only a heard line. The offer
   holds its line, the person's slot (`who`) and what pai-tasks prepared.
 - While an offer waits and a yes on this line could start it (the checks below, with 8 s left for
   the model's answer), the line's model is told so with the voice's `pending_note` text (its
   plain case, word for word), and only then is `confirm_agent_task {}` among its functions.
 - A **plain no** (the voice's `plain_no`: "No.", "No thanks.", "Don't start it.") on a line that
-  could have said yes drops the offer before the model is asked, cancels it in pai-tasks (put
-  aside), and tells the model the voice's `DECLINED_NOTE`, as the voice's `declined` does. The
-  decision has `tasks` · `cancel` · `declined`.
+  could have said yes drops the offer before the model is asked and tells the model the voice's
+  `DECLINED_NOTE`, as the voice's `declined` does. The decision has `tasks` · `cancel` ·
+  `accepted`.
 - `confirm_agent_task {}` **starts** it: the status again, then the `tasks/run` goal, a `confirm`
   of what was prepared, refused before it is sent when the status names no session. It is taken
-  only on a later line than the offer's, within 120 s, and a lapsed offer is let go in pai-tasks
-  too (put aside). **Who:** as the voice's `may_confirm` and the contract's consent (0.6), there is
+  only on a later line than the offer's, within 120 s, and a lapsed offer is let go. **Who:** as the voice's `may_confirm` and the contract's consent (0.6), there is
   no check of who said the yes; the person's slot is carried for the record. Refusing when the
   offer and the yes come from two placed people waits for a test with real people.
-- The confirm **takes the offer out** before the run, so a line overlapping it can't cancel the
-  work being started. Only a refusal that proves nothing ran (`NOTHING_RAN` in `src/tasks.rs`:
+- The confirm **takes the offer out** before the run, so a line overlapping it can't let go or start
+  the work being started. Only a refusal that proves nothing ran (`NOTHING_RAN` in `src/tasks.rs`:
   refused before sending, by the bus or pai-tasks' route, or by pai-tasks before its commit,
   such as `stale_confirmation`, `bad_guard`, `no_status`) puts it back for the next yes. Every
   other answer (`uncertain`, `storage`, `busy`, `timed_out`, `unavailable`, ...) may follow a
-  commit, so the offer is forgotten and never cancelled. A start or a plain no while the run is
+  commit, so the offer is forgotten. A start or a plain no while the run is
   in flight revokes the offer (a counter, bumped under the offer's lock even when the slot is
-  empty), so a nothing-ran refusal then cancels it instead of putting it back. Any plain no
+  empty), so a nothing-ran refusal then lets it go instead of putting it back. Any plain no
   revokes, whoever says it: the safe direction: a revoked offer only has to be asked for again. A started offer is
   gone, so a second yes starts nothing.
 - A confirm the mind refuses itself asks nothing of pai-tasks: the model is told why (`no_offer`,
@@ -160,7 +163,7 @@ and wire (`crates/voice/src/agent_tasks.rs`), only when it is given a place for 
 
 **Call ids** (contract 0.6, "An ask's bus call id is its ask id"): the prepare goes under its ask
 id, and the `tasks/run` goal under its own; the status read before each goes under
-`<ask id>-s` or `-c`. The status, prepare and cancel requests' `uncertain`, `busy` and `timeout`
+`<ask id>-s` or `-c`. The status and prepare requests' `uncertain`, `busy` and `timeout`
 are asked again as the voice's `ask_until_sure` asks: after 100 ms, while more than that is left of
 3.5 s for the whole call, each try given what is left, with the same body (so the same guard
 request id, which gives back what was done if it was) under a new bus call id
@@ -232,6 +235,6 @@ mind joins the product build. `pai-sim run DIR` starts it when the binary is bes
   forged acceptance can't start work twice: pai-tasks answers a second confirm of the same
   prepared work `stale_confirmation`.
 - pai-tasks takes `pai-mind.service` for `tasks/status`, `tasks/prepare` and `tasks/run`, as the
-  contract lists them, but not for `tasks/cancel`: an offer the mind lets go is refused there, and
-  the prepared work lapses in pai-tasks after its 120 s (`CONFIRM_MS`).
+  contract lists them, but not for `tasks/cancel`, so the mind never cancels: work it lets go
+  lapses in pai-tasks after its 120 s (`CONFIRM_MS`).
 - `mind/thread` and `mind/moment` come later.

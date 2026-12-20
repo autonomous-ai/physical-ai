@@ -1822,12 +1822,11 @@ use crate::tasks::{CONFIRM_TASK, DECLINED_NOTE, Prepared, START_TASK, TaskAsk, T
 
 /// Long work handed over: each ask kept with its verb and work. A prepare is taken, its id 6
 /// plus the asks so far (7 for the first), unless its work says "fail"; a run is answered as
-/// given, after `run_wait`; cancels are kept.
+/// given, after `run_wait`. It has no cancel: the mind never cancels in pai-tasks.
 struct Handed {
     answer: Result<(), String>,
     run_wait: Duration,
     asks: Mutex<Vec<(&'static str, TaskAsk, String)>>,
-    cancelled: Mutex<Vec<u64>>,
 }
 
 impl Handed {
@@ -1839,7 +1838,6 @@ impl Handed {
             answer,
             run_wait,
             asks: Mutex::default(),
-            cancelled: Mutex::default(),
         })
     }
     fn asks(&self) -> Vec<(&'static str, TaskAsk, String)> {
@@ -1857,16 +1855,6 @@ impl Handed {
         asks.filter(|(verb, ..)| *verb == "run")
             .map(|(.., id)| id)
             .collect()
-    }
-    /// The prepared ids cancelled, once `n` are (their cancels run on threads of their own), or
-    /// after a second; a moment more for any more to come.
-    fn cancelled(&self, n: usize) -> Vec<u64> {
-        let until = std::time::Instant::now() + Duration::from_secs(1);
-        while self.cancelled.lock().unwrap().len() < n && std::time::Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        std::thread::sleep(Duration::from_millis(50));
-        self.cancelled.lock().unwrap().clone()
     }
 }
 
@@ -1887,9 +1875,6 @@ impl Tasks for Handed {
         self.asks.lock().unwrap().push(kept);
         std::thread::sleep(self.run_wait);
         self.answer.clone()
-    }
-    fn cancel(&self, prepared: &Prepared) {
-        self.cancelled.lock().unwrap().push(prepared.id);
     }
 }
 
@@ -2036,8 +2021,8 @@ async fn a_yes_from_another_person_starts_the_work() {
     assert!(asked[2].system.ends_with(&tasks::pending_note("office")));
 }
 
-/// No start after the offer lapsed: it is let go before the model is asked, and cancelled in
-/// pai-tasks.
+/// No start after the offer lapsed: it is let go before the model is asked (it lapses in
+/// pai-tasks too).
 #[tokio::test]
 async fn a_yes_too_late_starts_nothing() {
     let handed = Handed::answering(Ok(()));
@@ -2057,7 +2042,6 @@ async fn a_yes_too_late_starts_nothing() {
         "let go before the model"
     );
     assert!(handed.runs().is_empty());
-    assert_eq!(handed.cancelled(1), [7], "let go in pai-tasks too");
 }
 
 /// As the voice's `may_confirm`: an offer or a yes the eyes placed on nobody still starts the
@@ -2113,14 +2097,13 @@ async fn a_run_refused_before_its_commit_keeps_the_offer() {
         let (again, _) = hear(&mind, said_by("l-62", "yes", Some(1))).await;
         assert_eq!(again.acts, [task("run", code)]);
         assert_eq!(handed.ran(), ["7", "7"], "{code}");
-        assert!(handed.cancelled(0).is_empty(), "{code}");
     }
 }
 
 /// A run answered with any code that doesn't prove nothing ran (pai-tasks late, away, unsure,
-/// a storage error after its commit, busy) forgets the offer and never cancels it.
+/// a storage error after its commit, busy) forgets the offer.
 #[tokio::test]
-async fn a_run_that_may_have_started_is_never_cancelled() {
+async fn a_run_that_may_have_started_forgets_the_offer() {
     for code in [
         "timed_out",
         "unavailable",
@@ -2139,7 +2122,6 @@ async fn a_run_that_may_have_started_is_never_cancelled() {
         let (yes, _) = hear(&mind, said_by("l-71", "yes", Some(1))).await;
         assert_eq!(yes.acts, [task("run", code)]);
         assert!(mind.offer.lock().unwrap().is_none(), "{code}");
-        assert!(handed.cancelled(0).is_empty(), "{code}");
     }
 }
 
@@ -2157,16 +2139,15 @@ async fn a_failed_prepare_leaves_no_offer_standing() {
     hear(&mind, said_by("l-80", "Build me a weather app", Some(1))).await;
     let (failed, _) = hear(&mind, said_by("l-81", "No, make a game", Some(1))).await;
     assert_eq!(failed.acts, [task("prepare", "stale_guard")]);
-    assert_eq!(handed.cancelled(1), [7], "the old offer cancelled");
     let (yes, _) = hear(&mind, said_by("l-82", "yes", Some(1))).await;
     assert_eq!(yes.acts, [task("run", "no_offer")]);
     assert!(handed.runs().is_empty());
 }
 
 /// A confirm takes the offer out while its run is in flight, so another line's
-/// `start_agent_task` meanwhile never cancels the work being started.
+/// `start_agent_task` meanwhile never lets the work being started go or starts it twice.
 #[tokio::test]
-async fn an_offer_being_started_is_not_cancelled_by_a_line_meanwhile() {
+async fn an_offer_being_started_is_not_touched_by_a_line_meanwhile() {
     let handed = Handed::slow(Ok(()), Duration::from_millis(400));
     // The yes's second round never comes: the newer line supersedes it.
     let script = turns(vec![
@@ -2186,12 +2167,11 @@ async fn an_offer_being_started_is_not_cancelled_by_a_line_meanwhile() {
     hear(&mind, said_by("l-92", "Build me a weather app", Some(1))).await;
     yes.await.unwrap();
     assert_eq!(handed.runs().len(), 1);
-    assert!(!handed.cancelled(0).contains(&7), "the work being started");
 }
 
 /// A plain no or a new start while a confirm's run is in flight revokes its offer: the run
-/// refused with a code that proves nothing ran does not put it back, and it is cancelled in
-/// pai-tasks, even when the new start's own prepare is refused and leaves the slot empty.
+/// refused with a code that proves nothing ran does not put it back, even when the new start's
+/// own prepare is refused and leaves the slot empty.
 #[tokio::test]
 async fn an_offer_revoked_while_it_runs_does_not_come_back() {
     let revokers: [(&str, Vec<Turn>); 2] = [
@@ -2223,11 +2203,6 @@ async fn an_offer_revoked_while_it_runs_does_not_come_back() {
             mind.offer.lock().unwrap().is_none(),
             "{revoking}: not put back"
         );
-        assert_eq!(
-            handed.cancelled(1),
-            [7],
-            "{revoking}: cancelled in pai-tasks"
-        );
     }
 }
 
@@ -2244,8 +2219,8 @@ async fn a_plain_no_drops_the_offer() {
     let (mind, model, _) = tasked(script, &handed);
     hear(&mind, said_by("l-110", "Build me a weather app", Some(1))).await;
     let (no, _) = hear(&mind, said_by("l-111", "No thanks.", Some(1))).await;
-    assert_eq!(no.acts, [task("cancel", "declined")]);
-    assert_eq!(handed.cancelled(1), [7]);
+    // The mind dropped the offer: `accepted`, the contract's only code for a done act.
+    assert_eq!(no.acts, [task("cancel", "accepted")]);
     let asked = &model.asked()[2];
     assert!(asked.system.ends_with(DECLINED_NOTE));
     assert!(!asked.tools.contains(&CONFIRM_TASK.to_owned()));
@@ -2338,11 +2313,11 @@ fn the_longest_ask_id_is_an_id() {
 /// again under a new call id with the same body (its guard's request id with it), within the
 /// voice's 3.5 s, so the try reaches pai-tasks instead of the bus's kept reply; then the work is
 /// offered. A `tasks/run` goal is tried once: refused `stale_confirmation`, which proves nothing
-/// ran, the offer stays and the next yes starts it. A lapsed offer is cancelled in pai-tasks. The requests take
-/// only `pai-tasks.service`'s replies, the stand-in's named so by the bus's test seam, so this
+/// ran, the offer stays and the next yes starts it. A lapsed offer is let go, and no cancel
+/// reaches pai-tasks (pai-mind is no caller of `tasks/cancel`). The requests take only `pai-tasks.service`'s replies, the stand-in's named so by the bus's test seam, so this
 /// runs the lamp's path on Linux too.
 #[tokio::test]
-async fn pai_tasks_unsure_is_asked_again_and_a_lapsed_offer_cancelled() {
+async fn pai_tasks_unsure_is_asked_again_and_a_lapsed_offer_let_go() {
     use pai_bus::action;
     use pai_bus::service::{Server, Writer};
     let root = bus_root();
@@ -2445,11 +2420,10 @@ async fn pai_tasks_unsure_is_asked_again_and_a_lapsed_offer_cancelled() {
     if let Some(offer) = mind.offer.lock().unwrap().as_mut() {
         offer.at -= tasks::CONFIRM_WITHIN + Duration::from_secs(1);
     }
-    hear(&mind, said_by("l-84", "yes", Some(1))).await;
-    let until = std::time::Instant::now() + Duration::from_secs(3);
-    while seen.lock().unwrap().cancels.is_empty() && std::time::Instant::now() < until {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    let (late, _) = hear(&mind, said_by("l-84", "yes", Some(1))).await;
+    assert_eq!(late.acts, [task("run", "no_offer")]);
+    // A moment for any cancel to arrive, were one sent.
+    tokio::time::sleep(Duration::from_millis(200)).await;
     stop.store(true, Ordering::SeqCst);
     serving.join().unwrap();
 
@@ -2480,12 +2454,7 @@ async fn pai_tasks_unsure_is_asked_again_and_a_lapsed_offer_cancelled() {
         [format!("{}-a1", busy.id), format!("{}-a1", yes.id)]
     );
     assert!(seen.goals.iter().all(|id| pai_msgs::is_id(id)));
-    assert_eq!(
-        seen.cancels.len(),
-        1,
-        "the lapsed offer let go in pai-tasks"
-    );
-    assert_eq!(seen.cancels[0]["id"], 10);
+    assert!(seen.cancels.is_empty(), "no cancel reaches pai-tasks");
 }
 
 /// A refusal's code reaches the decision and the model only as a short code: free text, or one
@@ -2518,7 +2487,7 @@ async fn a_refusal_that_is_no_short_code_is_refused() {
 }
 
 /// An offer waits for a yes only after a whole answer that said something: one whose rounds
-/// said nothing is cancelled, and the offer before it, which its start let go, is cancelled too.
+/// said nothing is let go, as is the offer before it, which its start let go.
 #[tokio::test]
 async fn an_offer_nobody_heard_is_not_kept() {
     let handed = Handed::answering(Ok(()));
@@ -2545,12 +2514,9 @@ async fn an_offer_nobody_heard_is_not_kept() {
         mind.offer.lock().unwrap().is_none(),
         "never said, never kept"
     );
-    let mut cancelled = handed.cancelled(2);
-    cancelled.sort_unstable();
-    assert_eq!(cancelled, [7, 8]);
 }
 
-/// Keeping an offer cancels and replaces the one an overlapping line put there meanwhile.
+/// Keeping an offer replaces the one an overlapping line put there meanwhile.
 #[tokio::test]
 async fn keeping_an_offer_replaces_an_older_one() {
     let handed = Handed::answering(Ok(()));
@@ -2573,7 +2539,6 @@ async fn keeping_an_offer_replaces_an_older_one() {
         .as_ref()
         .map(|offer| offer.prepared.id);
     assert_eq!(held, Some(21));
-    assert_eq!(handed.cancelled(1), [20]);
 }
 
 /// An offer that lapses while the yes line's model is answering (offered no confirm in its last
