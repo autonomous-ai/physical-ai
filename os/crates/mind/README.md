@@ -127,6 +127,8 @@ and wire (`crates/voice/src/agent_tasks.rs`), only when it is given a place for 
 - **Letting go.** Work the mind lets go (replaced, declined, never said, lapsed) is dropped here
   and never asked of pai-tasks again: pai-mind is no caller of `tasks/cancel` (contract 0.6), so
   the prepared work lapses there after its 120 s (`CONFIRM_MS`). The voice cancels it at once.
+  Until then it stays prepared in pai-tasks (not spent), so many re-asks reach its `MAX_TASKS`
+  (16) sooner than the voice's would.
 - `start_agent_task {task}` **offers** the work. Any offer before it is let go, whatever the new
   prepare answers. Then `tasks/status` for the store's guard and `tasks/prepare` with the work
   and the target. Nothing starts; told the answer, the model reads the work back and asks in its
@@ -153,7 +155,10 @@ and wire (`crates/voice/src/agent_tasks.rs`), only when it is given a place for 
   commit, so the offer is forgotten. A start or a plain no while the run is
   in flight revokes the offer (a counter, bumped under the offer's lock even when the slot is
   empty), so a nothing-ran refusal then lets it go instead of putting it back. Any plain no
-  revokes, whoever says it: the safe direction: a revoked offer only has to be asked for again. A started offer is
+  revokes, whoever says it: the safe direction: a revoked offer only has to be asked for again. A
+  no said while the run is in flight revokes it but records no `tasks` · `cancel` · `accepted` and
+  gives the model no `DECLINED_NOTE` (the offer is out of the slot then): consent holds, only the
+  record is missing. A started offer is
   gone, so a second yes starts nothing.
 - A confirm the mind refuses itself asks nothing of pai-tasks: the model is told why (`no_offer`,
   `same_line`, `lapsed`) and words it in its second round, as the voice's model is

@@ -2206,8 +2206,8 @@ async fn an_offer_revoked_while_it_runs_does_not_come_back() {
     }
 }
 
-/// The person's plain no to the work read back drops it here and in pai-tasks, as the voice
-/// does, and the model is told so; a later yes starts nothing (R12, row 135).
+/// The person's plain no to the work read back drops it here; it lapses in pai-tasks after
+/// 120 s. The model is told so, and a later yes starts nothing (R12, row 135).
 #[tokio::test]
 async fn a_plain_no_drops_the_offer() {
     let handed = Handed::answering(Ok(()));
