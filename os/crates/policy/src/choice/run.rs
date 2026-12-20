@@ -8,9 +8,11 @@ use super::{
     Act, Choice, ChoiceDecision, MIND_BEGINS_WITHIN_MS, Opening, RobotOutcome, SkillImpulses,
 };
 use pai_bus::{Bus, Subscriber, service::Client};
+use pai_local_time::LocalTime;
 use serde_json::{Value, json};
 use std::{
     io,
+    sync::Arc,
     sync::mpsc::{self, Receiver, Sender},
     thread,
     time::Duration,
@@ -58,19 +60,39 @@ enum Ask {
 
 /// Starts the choice on a thread of its own. `note` is told what is worth
 /// a line in the journal: decisions and failures, never words.
+/// `local` is the lamp's local time, for the people's kept rules about the
+/// time of day (`memory/rules`); without it such a rule holds all day.
 pub fn spawn(
     bus: Bus,
+    local: Option<Arc<LocalTime>>,
     note: impl Fn(String) + Send + 'static,
 ) -> io::Result<thread::JoinHandle<()>> {
     thread::Builder::new().name("choice".into()).spawn(move || {
-        if let Err(error) = run(&bus, &note, &|| false) {
-            note(format!("the choice stopped: {error}"));
+        // A failed start is tried again: the choice never stops for good
+        // while its process runs.
+        loop {
+            if let Err(error) = run(&bus, local.as_deref(), &note, &|| false) {
+                note(format!(
+                    "the choice stopped, starting again in 5 s: {error}"
+                ));
+            }
+            thread::sleep(Duration::from_secs(5));
         }
     })
 }
 
 /// The loop, until `stop` says so.
-pub fn run(bus: &Bus, note: &dyn Fn(String), stop: &dyn Fn() -> bool) -> io::Result<()> {
+pub fn run(
+    bus: &Bus,
+    local: Option<&LocalTime>,
+    note: &dyn Fn(String),
+    stop: &dyn Fn() -> bool,
+) -> io::Result<()> {
+    // The people's kept rules about speaking first (`memory/rules`), as the
+    // old gate obeyed them: the hello and the lamp's own ideas, never a
+    // reminder.
+    let mut rules_in = bus.subscribe(pai_msgs::Rules::TOPIC, "policy_choice")?;
+    let mut kept = crate::rules::Kept::default();
     // The skills' impulses and the lamp's own needs' (`mood/impulses`, the
     // same type): each topic's set replaces only its own.
     let mut sources = Vec::new();
@@ -149,6 +171,21 @@ pub fn run(bus: &Bus, note: &dyn Fn(String), stop: &dyn Fn() -> bool) -> io::Res
                 .collect();
             hold_at = Some((now, scopes));
         }
+        if let Some(rules) = newest::<pai_msgs::Rules>(&mut rules_in, note) {
+            kept.set(rules);
+        }
+        let unix_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as u64);
+        let offset = local.map(|local| local.offset_minutes_at(unix_ms));
+        let quiet = matches!(
+            choice.opening().open,
+            Some(super::Open::Settled | super::Open::Arrived | super::Open::Away)
+        );
+        choice.rules(
+            kept.hold(crate::rules::Kind::Hello, unix_ms, offset, quiet),
+            kept.hold(crate::rules::Kind::Unprompted, unix_ms, offset, quiet),
+        );
         let fresh = |at: u64| now.saturating_sub(at) <= STALE_US;
         choice.gate(match (&senses_at, &hold_at) {
             (Some((at, open)), Some((held_at, scopes))) if fresh(*at) && fresh(*held_at) => {
@@ -342,7 +379,23 @@ fn client<'a>(
     (name, type_name): (&str, &str),
 ) -> io::Result<&'a mut Client> {
     if slot.is_none() {
-        *slot = Some(Client::new(bus, name, type_name, SOURCE)?);
+        let client = if name == SKILLS_RUN.0 {
+            // `skills/run` is private: its answer is taken from pai-skills
+            // alone, as the kernel names it (off Linux, where no kernel
+            // names one, from the reply its own socket gets).
+            #[cfg(target_os = "linux")]
+            let client = {
+                const SKILLS: &[pai_bus::Writer] =
+                    &[pai_bus::Writer::new("pai-skills.service", "pai")];
+                Client::new_private_from(bus, name, type_name, SOURCE, SKILLS)
+            };
+            #[cfg(not(target_os = "linux"))]
+            let client = Client::new_private(bus, name, type_name, SOURCE);
+            client?
+        } else {
+            Client::new(bus, name, type_name, SOURCE)?
+        };
+        *slot = Some(client);
     }
     Ok(slot.as_mut().expect("made above"))
 }

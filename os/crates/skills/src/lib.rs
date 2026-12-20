@@ -10521,6 +10521,12 @@ impl Engine {
             })
     }
 
+    /// The newest value of `topic` the engine holds, if any (Brain v3's
+    /// impulses read `schedule/due` from it).
+    pub fn newest(&self, topic: &str) -> Option<&Value> {
+        self.latest.get(topic).map(|(value, _, _)| value)
+    }
+
     /// A run asked of the Policy, when its answer comes: its calls made
     /// again at `now_us` (a look at where the face is now), if one of its
     /// triggers still holds on its topic's newest value that lasts and its
@@ -10530,12 +10536,6 @@ impl Engine {
     /// A skill that holds until its trigger ends also needs that trigger's
     /// end still to come: once a reload or the trigger's own end has closed
     /// its watch, nothing would ever give back what it held.
-    /// The newest value of `topic` the engine holds, if any (Brain v3's
-    /// impulses read `schedule/due` from it).
-    pub fn newest(&self, topic: &str) -> Option<&Value> {
-        self.latest.get(topic).map(|(value, _, _)| value)
-    }
-
     pub fn still(&self, run: &Run, now_us: u64) -> Option<Vec<Call>> {
         let skill = self.skills.iter().find(|skill| skill.name == run.skill)?;
         let trigger = run

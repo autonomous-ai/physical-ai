@@ -42,8 +42,8 @@ fn reminder(since_s: u64) -> Impulse {
 fn open(open: Open) -> Opening {
     Opening {
         open: Some(open),
-        held: None,
         gate: Gate::open(),
+        ..Opening::default()
     }
 }
 
@@ -139,11 +139,12 @@ fn an_owed_impulse_goes_over_others_talk_once_it_has_waited_long() {
 #[test]
 fn expired_is_dropped_and_a_hold_or_no_world_waits() {
     let held = Opening {
-        open: Some(Open::Settled),
-        held: Some("muted".into()),
-        gate: Gate::open(),
+        holds: vec![("speak".into(), "muted".into())],
+        ..open(Open::Settled)
     };
     assert_eq!(decide(&hello(0), &held, false, S), (Verdict::Wait, "held"));
+    // What a person asked for passes a hold: the voice keeps its own mute.
+    assert_eq!(decide(&reminder(0), &held, false, S), (Verdict::Go, "open"));
     let no_world = Opening {
         gate: Gate::open(),
         ..Opening::default()
@@ -162,11 +163,11 @@ fn expired_is_dropped_and_a_hold_or_no_world_waits() {
 fn the_opening_is_read_from_the_grown_world_view_or_from_todays_fields() {
     let grown = json!({"open": "paused", "hold": []});
     assert_eq!(Opening::from_world(&grown).open, Some(Open::Paused));
-    assert_eq!(Opening::from_world(&grown).held, None);
+    assert!(Opening::from_world(&grown).holds.is_empty());
     let held = json!({"open": "settled", "hold": [{"scope": "speak", "why": "slide"}]});
     assert_eq!(
-        Opening::from_world(&held).held.as_deref(),
-        Some("hold_slide")
+        Opening::from_world(&held).holds,
+        [("speak".to_owned(), "slide".to_owned())]
     );
     let today = |people: u8, talking: bool, to: &str, conversation: bool| {
         json!({"people_in_view": people, "someone_talking": talking, "talking_to": to,
@@ -189,7 +190,10 @@ fn the_opening_is_read_from_the_grown_world_view_or_from_todays_fields() {
         Some(Open::ToMe)
     );
     let muted = json!({"people_in_view": 1, "someone_talking": false, "muted": true});
-    assert_eq!(Opening::from_world(&muted).held.as_deref(), Some("muted"));
+    assert_eq!(
+        Opening::from_world(&muted).holds,
+        [("speak".to_owned(), "muted".to_owned())]
+    );
 }
 
 #[test]
@@ -222,10 +226,8 @@ fn a_reminder_the_mind_does_not_begin_in_time_is_said_plain_and_kept_until_said(
     // Nothing more before the deadline.
     assert!(choice.step(10 * S + MIND_BEGINS_WITHIN - 1).is_empty());
     let acts = choice.step(10 * S + MIND_BEGINS_WITHIN);
-    assert_eq!(
-        verdicts(&acts),
-        [("reminders-1".into(), "go", "mind_absent".into())]
-    );
+    // No second go is told: the skill's ask names the impulse as its cause.
+    assert!(verdicts(&acts).is_empty());
     assert!(acts.contains(&Act::RunSkill {
         skill: "reminders".into(),
         impulse: "reminders-1".into(),
@@ -443,23 +445,31 @@ fn a_cut_still_in_the_world_views_list_never_undoes_a_newer_go() {
 #[test]
 fn the_gate_starts_shut_and_its_hold_never_holds_what_is_owed() {
     let at = |gate: Gate| Opening {
-        open: Some(Open::Settled),
-        held: None,
         gate,
+        ..open(Open::Settled)
     };
-    // Not heard: nothing goes.
+    // Not heard: nothing of the lamp's own goes; what is owed does.
     assert_eq!(
-        decide(&reminder(0), &at(Gate::default()), false, S),
+        decide(&hello(0), &at(Gate::default()), false, S),
         (Verdict::Wait, "gate_unheard")
     );
-    // Shut senses hold words.
+    assert_eq!(
+        decide(&reminder(0), &at(Gate::default()), false, S),
+        (Verdict::Go, "open")
+    );
+    // Shut senses hold the lamp's own words; the voice keeps its own mute
+    // for a reminder.
     let shut = Gate {
         senses_open: Some(false),
         hold: vec![],
     };
     assert_eq!(
-        decide(&reminder(0), &at(shut.clone()), false, S),
+        decide(&hello(0), &at(shut.clone()), false, S),
         (Verdict::Wait, "senses_shut")
+    );
+    assert_eq!(
+        decide(&reminder(0), &at(shut.clone()), false, S).0,
+        Verdict::Go
     );
     let lean = impulse("lean-1", "company-lean", Kind::Own, false, 0, 100);
     assert_eq!(decide(&lean, &at(shut), false, S).0, Verdict::Go);
@@ -544,14 +554,11 @@ fn a_reminder_held_after_its_go_is_not_said_plain_and_stays_owed() {
     shown(&mut choice, 10, &[reminder(10)]);
     choice.step(10 * S);
     // Muted after the go: at the deadline, no plain words.
-    choice.world(Opening {
-        held: Some("muted".into()),
-        ..open(Open::Settled)
-    });
+    choice.world(open(Open::ToMe));
     let acts = choice.step(10 * S + MIND_BEGINS_WITHIN);
     assert_eq!(
         verdicts(&acts),
-        [("reminders-1".into(), "wait", "held".into())]
+        [("reminders-1".into(), "wait", "talking_to_lamp".into())]
     );
     assert!(!acts.iter().any(|act| matches!(act, Act::RunSkill { .. })));
     // Nor on the mind's no.
@@ -581,10 +588,7 @@ fn with_no_mind_the_hello_goes_to_its_skill_to_say_it_its_own_way() {
     shown(&mut choice, 10, &[hello(10)]);
     choice.step(10 * S);
     let acts = choice.mind_answered(10 * S + 1_000, &["welcome-back-1".into()], None);
-    assert_eq!(
-        verdicts(&acts),
-        [("welcome-back-1".into(), "go", "mind_absent".into())]
-    );
+    assert!(verdicts(&acts).is_empty());
     assert!(acts.contains(&Act::RunSkill {
         skill: "welcome-back".into(),
         impulse: "welcome-back-1".into(),
@@ -670,4 +674,89 @@ fn plain_is_read_as_the_bool_or_the_first_drafts_string() {
     assert!(!read(json!(false)));
     assert!(read(json!("You asked me to remind you: {reminder}")));
     assert!(!read(Value::Null));
+}
+
+#[test]
+fn with_no_mind_two_fallbacks_go_one_at_a_time() {
+    let mut choice = gated();
+    choice.world(open(Open::Arrived));
+    shown(&mut choice, 10, &[hello(10), reminder(10)]);
+    choice.step(10 * S);
+    let acts = choice.mind_answered(
+        10 * S + 1_000,
+        &["welcome-back-1".into(), "reminders-1".into()],
+        None,
+    );
+    let runs: Vec<_> = acts
+        .iter()
+        .filter(|act| matches!(act, Act::RunSkill { .. }))
+        .collect();
+    assert_eq!(runs.len(), 1, "{acts:?}");
+    // The reminder waits for the hello's run to end, then goes to its skill.
+    assert!(
+        choice
+            .step(11 * S)
+            .iter()
+            .all(|act| !matches!(act, Act::RunSkill { .. }))
+    );
+    choice.outcome(12 * S, &outcome("welcome-back-1", "did"));
+    let acts = choice.step(12 * S);
+    assert!(acts.contains(&Act::RunSkill {
+        skill: "reminders".into(),
+        impulse: "reminders-1".into(),
+        plain: true,
+    }));
+}
+
+#[test]
+fn the_hello_goes_once_an_hour_to_a_person_and_obeys_the_kept_rules() {
+    let mut choice = gated();
+    choice.world(open(Open::Arrived));
+    let mut first = hello(10);
+    first.person = Some(2);
+    shown(&mut choice, 10, &[first.clone()]);
+    choice.step(10 * S);
+    choice.mind_answered(
+        10 * S,
+        &["welcome-back-1".into()],
+        Some(&["welcome-back-1".into()]),
+    );
+    choice.outcome(11 * S, &outcome("welcome-back-1", "did"));
+    choice.step(11 * S);
+    let mut again = first.clone();
+    again.id = "welcome-back-2".into();
+    again.since_us = 20 * S;
+    again.until_us = 80 * S;
+    shown(&mut choice, 20, &[again]);
+    assert_eq!(
+        verdicts(&choice.step(20 * S)),
+        [("welcome-back-2".into(), "dropped", "hello_this_hour".into())]
+    );
+    // A kept rule holds the hello, never a reminder.
+    let mut ruled = gated();
+    ruled.world(open(Open::Arrived));
+    ruled.rules(true, true);
+    shown(&mut ruled, 10, &[hello(10), reminder(10)]);
+    let told = verdicts(&ruled.step(10 * S));
+    assert!(
+        told.contains(&("welcome-back-1".into(), "wait", "kept_rule".into())),
+        "{told:?}"
+    );
+    assert!(
+        told.contains(&("reminders-1".into(), "go", "open".into())),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn a_reminder_said_while_it_waits_is_ended_and_never_said_again() {
+    let mut choice = gated();
+    choice.world(open(Open::ToMe));
+    shown(&mut choice, 10, &[reminder(10)]);
+    choice.step(10 * S);
+    // The voice said it on its own (its skill wait ran out): ended.
+    choice.outcome(11 * S, &outcome("reminders-1", "did"));
+    choice.world(open(Open::Settled));
+    assert!(choice.step(12 * S).is_empty());
+    assert!(choice.is_idle());
 }

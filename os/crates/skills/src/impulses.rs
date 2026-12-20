@@ -21,18 +21,18 @@ use std::collections::BTreeMap;
 
 /// `skills/impulses`: kept, renewed each second while any is raised.
 pub const TOPIC: &str = "skills/impulses";
-pub const TYPE: &str = "pai_msgs/SkillImpulses";
+pub const TYPE: &str = "pai_msgs/Impulses";
 /// How often the impulses are said again while any is raised.
 pub const RENEW_US: u64 = 1_000_000;
 /// The skills that raise impulses in place of running on their own.
 pub const REMINDERS: &str = "reminders";
 pub const WELCOME_BACK: &str = "welcome-back";
-/// The plain words of a due reminder, said exactly as written if the mind
-/// is late: `{reminder}` is the reminder's own text, filled in only as it
-/// is said, never on a topic.
-pub const PLAIN_REMINDER: &str = "You asked me to remind you: {reminder}";
-/// The slot in [`PLAIN_REMINDER`].
-pub const SLOT: &str = "{reminder}";
+/// What an owed reminder's `plain` says until the contract's bool lands
+/// (contract 0.3: the skill keeps its words). The words said are the
+/// voice's own: the reminder is said by the skill's run, its look and its
+/// `from = "schedule"`, which the voice delivers and tells Schedule of, so
+/// a reminder has one speaker however it comes due. No person's words.
+pub const PLAIN_REMINDER: &str = "You asked me to remind you.";
 /// A due reminder is owed for as long as Schedule keeps it: two hours.
 pub const OWED_FOR_US: u64 = 2 * 3_600 * 1_000_000;
 /// The hello lives as long as its say would (`expires = "60s"`).
@@ -59,7 +59,8 @@ pub struct Impulse {
     pub kind: Kind,
     pub words: bool,
     pub plain: Option<String>,
-    pub person: Option<String>,
+    /// The contract's person slot; not known here yet.
+    pub person: Option<u8>,
     pub since_us: u64,
     pub until_us: u64,
     pub facts: Map<String, Value>,
@@ -180,9 +181,8 @@ impl Impulses {
                     facts.insert(fact.into(), json!(value));
                 }
             }
-            let person = question
-                .and_then(|question| question["person"].as_str())
-                .map(str::to_owned);
+            // The contract's person slot is not known to the skills yet.
+            let person = None;
             (
                 Kind::Moment,
                 None,
@@ -317,39 +317,6 @@ impl Impulses {
 
     fn skill_of(&self, id: &str) -> Option<String> {
         self.get(id).map(|raised| raised.impulse.skill.clone())
-    }
-}
-
-/// The plain words with the reminder's own text in its slot.
-pub fn plain_words(framing: &str, text: &str) -> String {
-    framing.replace(SLOT, text.trim())
-}
-
-/// `robot/outcome`'s `outcome` for what pai-skills' say returned
-/// (`say: spoken`, `say: refused (…)`, …): `did` only when it was spoken.
-pub fn outcome_of_say(said: &str) -> (&'static str, Option<String>) {
-    let said = said.strip_prefix("say: ").unwrap_or(said);
-    let (word, why) = match said.split_once(" (") {
-        Some((word, why)) => (word, Some(why.trim_end_matches(')'))),
-        None => (said, None),
-    };
-    let code = |text: &str| -> String {
-        text.chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() {
-                    c.to_ascii_lowercase()
-                } else {
-                    '_'
-                }
-            })
-            .take(64)
-            .collect()
-    };
-    match word {
-        "spoken" => ("did", None),
-        "cut" | "interrupted" | "stopped" => ("cut", why.map(code)),
-        "refused" | "expired" | "dropped" | "unsaid" => ("dropped", Some(code(word))),
-        _ => ("failed", Some(code(word))),
     }
 }
 
@@ -557,20 +524,14 @@ mod tests {
     }
 
     #[test]
-    fn the_plain_words_and_the_says_outcome() {
-        assert_eq!(
-            plain_words(PLAIN_REMINDER, " stretch "),
-            "You asked me to remind you: stretch"
-        );
-        assert_eq!(outcome_of_say("say: spoken"), ("did", None));
-        assert_eq!(
-            outcome_of_say("say: refused (the lamp is muted)"),
-            ("dropped", Some("refused".into()))
-        );
-        assert_eq!(outcome_of_say("say: cut (someone talked)").0, "cut");
-        assert_eq!(
-            outcome_of_say("say: the voice's say service was not reached (x)").0,
-            "failed"
-        );
+    fn the_topic_is_the_contracts_impulses() {
+        let mut impulses = Impulses::tagged("t1");
+        impulses.raise(reminder_run(), 10 * S, Some(&due(7, 1)));
+        impulses.raise(hello_run(), 11 * S, None);
+        let message = impulses.message();
+        let read: pai_msgs::Impulses = serde_json::from_value(message).unwrap();
+        read.check().unwrap();
+        assert_eq!(read.impulses.len(), 2);
+        assert_eq!(TYPE, pai_msgs::Impulses::TYPE);
     }
 }

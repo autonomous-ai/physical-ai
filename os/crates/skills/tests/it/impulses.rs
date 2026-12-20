@@ -54,6 +54,8 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
                 let mut line = String::new();
                 if BufReader::new(&stream).read_line(&mut line).is_ok() {
                     says.lock().unwrap().push(line);
+                    // A say takes a moment, as the voice's does.
+                    thread::sleep(Duration::from_millis(500));
                     let _ = writeln!(&stream, "{}", json!({"outcome": "spoken"}));
                 }
             }
@@ -162,4 +164,89 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
         "{:?}",
         says.lock().unwrap()
     );
+
+    // The choice's go for its plain way: the skill's own run, the look and
+    // the voice's own reminder (`from: schedule`), so the voice is its one
+    // speaker; then its outcome, the impulse as its cause, and the impulse
+    // let go once said.
+    let id = impulse["id"].as_str().unwrap().to_owned();
+    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut client =
+        pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+            .unwrap();
+    let claim = |until_us: u64| {
+        json!({"source": "policy", "priority": "skill",
+               "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"), "until_us": until_us})
+    };
+    let ask = |client: &mut pai_bus::service::Client, call: &str, claim: Value| {
+        client
+            .call(
+                call,
+                &json!({"id": call, "cause": id, "claim": claim, "skill": "reminders",
+                        "impulse": id, "args": {"plain": true}}),
+                Duration::from_secs(3),
+            )
+            .unwrap()
+    };
+    // A lapsed claim runs nothing.
+    let refused = ask(&mut client, "choice-t-1", claim(1));
+    assert_eq!(refused["accepted"], false, "{refused}");
+    assert_eq!(refused["why"], "claim_lapsed");
+    let asked_at = Instant::now();
+    let answer = ask(
+        &mut client,
+        "choice-t-2",
+        claim(pai_bus::monotonic_us() + 10_000_000),
+    );
+    assert_eq!(answer["accepted"], true, "{answer}");
+    // Answered at once: the ask wakes the program's loop (on a lamp the
+    // loop otherwise looks every 250 ms at most).
+    let took = asked_at.elapsed();
+    eprintln!("skills/run answered in {took:?}");
+    assert!(took < Duration::from_millis(200), "{took:?}");
+    // A second ask while its run is under way starts nothing.
+    let again = ask(
+        &mut client,
+        "choice-t-3",
+        claim(pai_bus::monotonic_us() + 10_000_000),
+    );
+    assert_eq!(again["why"], "under_way", "{again}");
+    let outcome = loop {
+        let message = outcomes
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("an outcome");
+        let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
+        if outcome["who"] == "skills" {
+            break outcome;
+        }
+    };
+    assert_eq!(outcome["ask"], "choice-t-2");
+    assert_eq!(outcome["cause"], id.as_str());
+    assert_eq!(outcome["what"], "say");
+    assert_eq!(outcome["outcome"], "did");
+    let asked: Vec<Value> = says
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0]["from"], "schedule");
+    // Said: the impulse is let go.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        let message = impulses
+            .recv(Duration::from_millis(500))
+            .unwrap()
+            .expect("impulses");
+        let value: Value = serde_json::from_slice(&message.payload).unwrap();
+        if value["impulses"]
+            .as_array()
+            .is_some_and(|list| list.is_empty())
+        {
+            break;
+        }
+        assert!(Instant::now() < deadline, "still raised: {value}");
+    }
 }

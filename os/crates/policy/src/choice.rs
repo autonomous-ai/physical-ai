@@ -52,7 +52,8 @@ pub struct SkillImpulses {
 
 impl SkillImpulses {
     pub const TOPIC: &str = "skills/impulses";
-    pub const TYPE: &str = "pai_msgs/SkillImpulses";
+    /// As `pai_msgs::Impulses` names it (contract 0.4).
+    pub const TYPE: &str = "pai_msgs/Impulses";
 }
 
 /// What kind of impulse: something owed to a person, a moment's act such
@@ -77,8 +78,9 @@ pub struct Impulse {
     /// the words' framing, is read as true.
     #[serde(default, deserialize_with = "plain_words")]
     pub plain: bool,
+    /// The person it is for, as the contract's slot.
     #[serde(default)]
-    pub person: Option<String>,
+    pub person: Option<u8>,
     pub since_us: u64,
     pub until_us: u64,
     #[serde(default)]
@@ -125,10 +127,17 @@ impl Open {
 pub struct Opening {
     /// None until a `world/state` came.
     pub open: Option<Open>,
-    /// Why nothing may start: a hold, the mute or the slide. None if free.
-    pub held: Option<String>,
+    /// What the world view holds, by scope and why (`hold[]`, and the
+    /// voice's mute and the slide as a hold on speaking). Each holds its own
+    /// scope only, and never what is owed to a person.
+    pub holds: Vec<(String, String)>,
     /// What `pai-gate` says (`gate/senses`, `gate/hold`).
     pub gate: Gate,
+    /// The people's kept rules about speaking first (`memory/rules`,
+    /// `crate::rules`) hold the hello now, or the lamp's own ideas. Never a
+    /// reminder a person set.
+    pub rule_holds_hello: bool,
+    pub rule_holds_own: bool,
 }
 
 /// The gate as the choice reads it (contract 0.2: the gate starts shut).
@@ -174,24 +183,26 @@ impl Opening {
                     Open::Settled
                 })
             });
-        let held = world["hold"]
+        let mut holds: Vec<(String, String)> = world["hold"]
             .as_array()
-            .and_then(|holds| holds.first())
+            .into_iter()
+            .flatten()
             .map(|hold| {
-                format!(
-                    "hold_{}",
-                    hold["why"]
-                        .as_str()
-                        .or(hold["scope"].as_str())
-                        .unwrap_or("gate")
-                )
+                let scope = hold["scope"].as_str().unwrap_or("all").to_owned();
+                let why = hold["why"].as_str().unwrap_or("hold").to_owned();
+                (scope, why)
             })
-            .or_else(|| (world["muted"] == true).then(|| "muted".to_owned()))
-            .or_else(|| (world["privacy"] == "closed").then(|| "slide_closed".to_owned()));
+            .collect();
+        if world["muted"] == true {
+            holds.push(("speak".into(), "muted".into()));
+        }
+        if world["privacy"] == "closed" {
+            holds.push(("speak".into(), "slide_closed".into()));
+        }
         Opening {
             open,
-            held,
-            gate: Gate::default(),
+            holds,
+            ..Opening::default()
         }
     }
 
@@ -227,31 +238,45 @@ pub fn decide(
     if impulse.until_us <= now_us {
         return (Dropped, "expired");
     }
-    // The gate starts shut: nothing goes before it is heard. Shut senses
-    // (the slide closed, or not read) hold what needs words, as today's
-    // voice stays muted. A hold of `own` holds what the lamp would start
-    // itself, never what is owed to a person.
-    match opening.gate.senses_open {
-        None => return (Wait, "gate_unheard"),
-        Some(false) if impulse.words => return (Wait, "senses_shut"),
-        _ => {}
-    }
-    for scope in &opening.gate.hold {
-        let held = match scope.as_str() {
-            "own" => matches!(impulse.kind, Kind::Own | Kind::Moment),
-            "speak" => impulse.words,
-            "move" | "light" => !impulse.words,
-            _ => impulse.kind != Kind::Owed,
-        };
-        if held {
+    let owed = impulse.kind == Kind::Owed;
+    // What a person asked for always passes the holds: a hold holds its own
+    // scope, and the gate holds the lamp's own acts (its doc: "never a
+    // person's ask or something owed"). The voice keeps its own mute and
+    // slide for a reminder, as it always has.
+    if !owed {
+        // The gate starts shut: nothing of the lamp's own goes before it is
+        // heard. Shut senses hold what needs words.
+        match opening.gate.senses_open {
+            None => return (Wait, "gate_unheard"),
+            Some(false) if impulse.words => return (Wait, "senses_shut"),
+            _ => {}
+        }
+        if opening.gate.hold.iter().any(|scope| holds(scope, impulse)) {
             return (Wait, "gate_holds");
         }
-    }
-    if opening.held.is_some() {
-        return (Wait, "held");
+        if opening.holds.iter().any(|(scope, _)| holds(scope, impulse)) {
+            return (Wait, "held");
+        }
+        let ruled = match impulse.kind {
+            Kind::Moment => opening.rule_holds_hello,
+            _ => opening.rule_holds_own,
+        };
+        if ruled {
+            return (Wait, "kept_rule");
+        }
     }
     let Some(open) = opening.open else {
-        return (Wait, "no_world");
+        // No world view: something owed still goes (the voice judges its
+        // moment), the lamp's own waits.
+        return if owed {
+            if busy {
+                (Wait, "one_at_a_time")
+            } else {
+                (Go, "owed")
+            }
+        } else {
+            (Wait, "no_world")
+        };
     };
     let waited = now_us.saturating_sub(impulse.since_us);
     let verdict = match (impulse.kind, open) {
@@ -278,6 +303,19 @@ pub fn decide(
         return (Wait, "one_at_a_time");
     }
     verdict
+}
+
+/// Whether a hold of `scope` holds `impulse` (never one owed, which the
+/// caller has passed already): `own`, the lamp's own acts and the hello;
+/// `speak`, what needs words; `move` or `light`, what needs none; any other
+/// scope, all of the lamp's own.
+fn holds(scope: &str, impulse: &Impulse) -> bool {
+    match scope {
+        "own" => matches!(impulse.kind, Kind::Own | Kind::Moment),
+        "speak" => impulse.words,
+        "move" | "light" => !impulse.words,
+        _ => true,
+    }
 }
 
 /// One thing the choice decided, on `policy/decisions`. It is today's
@@ -449,7 +487,13 @@ pub struct Choice {
     decided: HashMap<String, String>,
     /// Until when the mind is taken to be away.
     mind_away_until: u64,
+    /// When each person was last greeted: the hello once an hour to each
+    /// person, as the old gate held it (`hello.rs`).
+    hellos: HashMap<u8, u64>,
 }
+
+/// One hello an hour to each person.
+pub const HELLO_EVERY: u64 = 3_600_000_000;
 
 impl Choice {
     pub fn new() -> Self {
@@ -490,7 +534,19 @@ impl Choice {
 
     pub fn world(&mut self, opening: Opening) {
         let gate = std::mem::take(&mut self.opening.gate);
-        self.opening = Opening { gate, ..opening };
+        let (hello, own) = (self.opening.rule_holds_hello, self.opening.rule_holds_own);
+        self.opening = Opening {
+            gate,
+            rule_holds_hello: hello,
+            rule_holds_own: own,
+            ..opening
+        };
+    }
+
+    /// What the people's kept rules hold now: the hello, the lamp's own.
+    pub fn rules(&mut self, hello: bool, own: bool) {
+        self.opening.rule_holds_hello = hello;
+        self.opening.rule_holds_own = own;
     }
 
     /// What `pai-gate` says now.
@@ -508,15 +564,26 @@ impl Choice {
             .map(str::to_owned);
         let Some(id) = id else { return };
         let track = self.tracks.get_mut(&id).expect("found above");
-        if !matches!(track.phase, Phase::AtMind { .. } | Phase::AtSkill { .. }) {
+        let owed_words = track.impulse.kind == Kind::Owed && track.impulse.words;
+        // What is owed in words is discharged only by words said, and by
+        // words said whenever they come: a late "did" after a fallback, or
+        // while it waits, still ends it, so it is never said again.
+        if owed_words && !outcome.spoken() {
             return;
         }
-        // What is owed in words is discharged only by words said.
-        if track.impulse.kind == Kind::Owed && track.impulse.words && !outcome.spoken() {
+        let under_way = matches!(track.phase, Phase::AtMind { .. } | Phase::AtSkill { .. });
+        let said_late =
+            owed_words && outcome.outcome == "did" && matches!(track.phase, Phase::Waiting { .. });
+        if !under_way && !said_late {
             return;
         }
         if outcome.outcome == "did" {
             track.phase = Phase::Said;
+            if track.impulse.kind == Kind::Moment
+                && let Some(person) = track.impulse.person
+            {
+                self.hellos.insert(person, now_us);
+            }
             self.done.insert(id, now_us);
         } else {
             track.phase = Phase::Waiting {
@@ -553,6 +620,7 @@ impl Choice {
         taken: Option<&[String]>,
     ) -> Vec<Act> {
         let mut acts = Vec::new();
+        let mut handed = self.handed_to_skill();
         for id in asked {
             let Some(track) = self.tracks.get_mut(id) else {
                 continue;
@@ -566,7 +634,13 @@ impl Choice {
                     begun: true,
                 };
             } else {
-                acts.extend(Self::late(track, now_us, &self.opening, taken.is_none()));
+                acts.extend(Self::late(
+                    track,
+                    now_us,
+                    &self.opening,
+                    taken.is_none(),
+                    &mut handed,
+                ));
             }
         }
         if taken.is_none() {
@@ -575,13 +649,30 @@ impl Choice {
         acts
     }
 
+    /// Whether a run is with a skill now: a fallback waits for it to end,
+    /// one at a time.
+    fn handed_to_skill(&self) -> bool {
+        self.tracks
+            .values()
+            .any(|track| matches!(track.phase, Phase::AtSkill { .. }))
+    }
+
     /// The mind did not begin it (`absent`: it isn't there to ask). The
     /// moment is decided again first: held, talked over or past its time,
     /// it waits, still owed. Then an owed impulse goes to its skill's plain
-    /// words; with no mind at all, any other goes to its skill to do it its
+    /// way; with no mind at all, any other goes to its skill to do it its
     /// own way (Welcome back says its own hello, as it did before the
-    /// mind); a mind that declined leaves it to the next opening.
-    fn late(track: &mut Track, now_us: u64, opening: &Opening, absent: bool) -> Vec<Act> {
+    /// mind); a mind that declined leaves it to the next opening. One at a
+    /// time (`handed`): another already with a skill, it waits its turn. No
+    /// second `go` is told: the go was told once, and the skill's ask names
+    /// the impulse as its cause, so the chain is still whole.
+    fn late(
+        track: &mut Track,
+        now_us: u64,
+        opening: &Opening,
+        absent: bool,
+        handed: &mut bool,
+    ) -> Vec<Act> {
         track.told = None;
         if decide(&track.impulse, opening, false, now_us).0 != Verdict::Go {
             track.phase = Phase::Waiting { again_at: now_us };
@@ -594,22 +685,17 @@ impl Choice {
             };
             return Vec::new();
         }
+        if *handed {
+            track.phase = Phase::Waiting { again_at: now_us };
+            return Vec::new();
+        }
+        *handed = true;
         track.phase = Phase::AtSkill { asked: now_us };
-        let why = if absent { "mind_absent" } else { "mind_late" };
-        vec![
-            Act::Decided(ChoiceDecision::new(
-                &track.impulse,
-                Verdict::Go,
-                why,
-                Some(To::Skill),
-                opening,
-            )),
-            Act::RunSkill {
-                skill: track.impulse.skill.clone(),
-                impulse: track.impulse.id.clone(),
-                plain,
-            },
-        ]
+        vec![Act::RunSkill {
+            skill: track.impulse.skill.clone(),
+            impulse: track.impulse.id.clone(),
+            plain,
+        }]
     }
 
     /// The skill refused or could not be asked.
@@ -628,6 +714,7 @@ impl Choice {
     pub fn step(&mut self, now_us: u64) -> Vec<Act> {
         let mut acts = Vec::new();
         let mut away = false;
+        let mut handed = self.handed_to_skill();
         // The mind's deadline, and outcomes that never came.
         for track in self.tracks.values_mut() {
             match track.phase {
@@ -637,7 +724,7 @@ impl Choice {
                 } if now_us >= asked + MIND_BEGINS_WITHIN => {
                     // No answer by the deadline: the mind may not begin it
                     // now (the contract's deadline), so it is as if away.
-                    acts.extend(Self::late(track, now_us, &self.opening, true));
+                    acts.extend(Self::late(track, now_us, &self.opening, true, &mut handed));
                     away = true;
                 }
                 Phase::AtMind { asked, begun: true } | Phase::AtSkill { asked }
@@ -681,6 +768,16 @@ impl Choice {
                 continue;
             };
             let (mut verdict, mut why) = decide(&track.impulse, &opening, busy, now_us);
+            // The hello once an hour to each person.
+            if track.impulse.kind == Kind::Moment
+                && let Some(person) = track.impulse.person
+                && self
+                    .hellos
+                    .get(&person)
+                    .is_some_and(|at| now_us.saturating_sub(*at) < HELLO_EVERY)
+            {
+                (verdict, why) = (Verdict::Dropped, "hello_this_hour");
+            }
             if verdict == Verdict::Go && now_us < again_at {
                 (verdict, why) = (Verdict::Wait, "again_soon");
             }

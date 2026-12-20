@@ -42,7 +42,7 @@ fn play(scene: &str) -> Played {
 
     // The readers first, so nothing the choice says is missed.
     let mut decisions = bus.subscribe("policy/decisions", "test_choice").unwrap();
-    let mut skills = Server::bind_for_test(
+    let mut skills = Server::bind_private_for_test(
         &bus,
         SKILLS_RUN.0,
         SKILLS_RUN.1,
@@ -119,7 +119,7 @@ fn play(scene: &str) -> Played {
     let chooser = {
         let (bus, stop) = (bus.clone(), stop.clone());
         thread::spawn(move || {
-            choice::run::run(&bus, &|_| {}, &|| stop.load(Ordering::Relaxed)).unwrap();
+            choice::run::run(&bus, None, &|_| {}, &|| stop.load(Ordering::Relaxed)).unwrap();
         })
     };
     let runs = Arc::new(Mutex::new(Vec::new()));
@@ -218,10 +218,7 @@ fn a_due_reminder_with_no_mind_is_said_in_its_plain_words_once() {
     let played = play("reminder-said-plain");
     assert_eq!(
         played.decisions,
-        [
-            row("reminders-r1", "go", "open", Some("mind")),
-            row("reminders-r1", "go", "mind_absent", Some("skill")),
-        ]
+        [row("reminders-r1", "go", "open", Some("mind"))]
     );
     // Asked of its skill once, for its plain words; renewed after it was
     // said, it is not asked again.
@@ -245,22 +242,27 @@ fn the_hello_waits_while_the_person_talks_to_the_lamp_and_is_dropped_when_they_g
 }
 
 #[test]
-fn at_an_arrival_with_no_mind_the_reminder_is_said_plain_and_the_hello_by_its_skill() {
+fn at_an_arrival_with_no_mind_the_hello_goes_to_its_skill_and_the_reminder_waits_its_turn() {
     let played = play("hello-and-reminder-at-arrival");
     assert_eq!(
-        played.decisions[..4],
+        played.decisions[..2],
         [
             row("welcome-back-h1", "go", "open", Some("mind")),
             row("reminders-r1", "go", "open", Some("mind")),
-            row("welcome-back-h1", "go", "mind_absent", Some("skill")),
-            row("reminders-r1", "go", "mind_absent", Some("skill")),
         ]
+    );
+    // One go each, and one run at a time: the hello's run is still with its
+    // skill (the stand-in tells no outcome), so the reminder waits its turn.
+    assert_eq!(
+        played
+            .decisions
+            .iter()
+            .filter(|(_, choice, ..)| choice == "go")
+            .count(),
+        2
     );
     assert_eq!(
         played.runs,
-        [
-            ("welcome-back".into(), "welcome-back-h1".into(), false),
-            ("reminders".into(), "reminders-r1".into(), true)
-        ]
+        [("welcome-back".into(), "welcome-back-h1".into(), false)]
     );
 }
