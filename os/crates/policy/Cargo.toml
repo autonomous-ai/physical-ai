@@ -30,3 +30,8 @@ pai-local-time = { path = "../local-time" }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# A test's stand-in for pai-skills' `skills/run` names its caller itself
+# (`Server::bind_for_test`), only with the bus's test seam.
+pai-bus = { path = "../bus", features = ["test-seam"] }
