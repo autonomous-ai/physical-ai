@@ -1815,7 +1815,6 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
     );
 }
 
-
 // Long work for the lamp's agent (`tasks`): offered, then started on the same person's yes (R12).
 
 use crate::tasks::{CONFIRM_TASK, DECLINED_NOTE, Prepared, START_TASK, TaskAsk, Tasks};
