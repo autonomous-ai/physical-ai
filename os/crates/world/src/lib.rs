@@ -10,8 +10,7 @@ pub mod replay;
 mod view;
 
 pub use view::{
-    AIR_US, ARRIVED_US, DOING_US, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE, TOUCH_US, ViewCadence,
-    same_view,
+    AIR_US, ARRIVED_US, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE, TOUCH_US, ViewCadence, same_view,
 };
 
 /// The bus name pai-world publishes `world/state` and its diagnostics

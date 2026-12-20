@@ -11,8 +11,8 @@ use crate::contract::{
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, DoingNow, Faces, Health, HumanDoingNow, Level,
-    SpeakingState, TalkingTo, TouchEvent, Voice, WorldState,
+    ActionDone, AirState, BodyGesture, Faces, Health, Level, SpeakingState, TalkingTo, TouchEvent,
+    Voice, WorldState,
 };
 use std::collections::VecDeque;
 
@@ -30,9 +30,6 @@ const EVENTS_KEPT: usize = 64;
 /// lamp: the voice's own bar for someone come to sit in front of it
 /// (`crates/voice/src/speak_up.rs`, `NEAR`).
 pub const NEAR_SHARE: f32 = 0.14;
-/// What the person at the desk is doing is said every 5 s: three periods
-/// old, it is not known (`HumanDoingNow::LASTS`).
-pub const DOING_US: u64 = 15_000_000;
 /// The lamp's health is said every 5 s and means nothing after 15
 /// (`Health::declaration`).
 pub const HEALTH_US: u64 = 15_000_000;
@@ -69,7 +66,6 @@ pub(crate) struct Grown {
     /// Each face's passing id, the track it is kept as, and since when it
     /// is in view.
     tracks: VecDeque<(String, String, u64)>,
-    doing_now: Option<(u64, DoingNow)>,
     mood: Option<(u64, MoodSeen)>,
     health: Option<(u64, String)>,
     impulses: Option<(u64, Vec<Impulse>)>,
@@ -218,11 +214,6 @@ impl World {
     /// `air/state`.
     pub fn air(&mut self, air: &AirState, at_us: u64) {
         self.grown.air = Some((at_us, *air));
-    }
-
-    /// `humans/doing_now`: what the person at the desk is doing.
-    pub fn doing_now(&mut self, doing: &HumanDoingNow, at_us: u64) {
-        self.grown.doing_now = Some((at_us, doing.doing));
     }
 
     /// `mood/state`: the feeling, and the needs once they are said. A
@@ -395,9 +386,8 @@ impl World {
         }
     }
 
-    /// The people in view, nearest first, at most four. The recognition,
-    /// the familiarity and what they are doing are said of the person at
-    /// the lamp, the nearest. One whose mouth the eyes did not judge is
+    /// The people in view, nearest first, at most four. The recognition
+    /// and the familiarity are said of the person at the lamp, the nearest. One whose mouth the eyes did not judge is
     /// talking while a person is heard and nobody else is in view.
     fn people(&self, state: &WorldState, now_us: u64) -> Vec<WorldPerson> {
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
@@ -411,12 +401,6 @@ impl World {
         };
         let known = matches!(self.familiar, Some((at, true)) if fresh(at, crate::SEEN_US));
         let familiar = if known { self.familiar_level } else { None };
-        let doing = self
-            .grown
-            .doing_now
-            .filter(|(at, doing)| fresh(*at, DOING_US) && *doing != DoingNow::None)
-            .and_then(|(_, doing)| serde_json::to_value(doing).ok())
-            .and_then(|value| value.as_str().and_then(to_code));
         let alone = faces.len() == 1;
         faces
             .iter()
@@ -441,7 +425,10 @@ impl World {
                         Some(SpeakingState::No) => false,
                         _ => alone && state.someone_talking,
                     },
-                    doing: if nearest { doing.clone() } else { None },
+                    // What a person is doing stays out of the world view
+                    // (contract 0.3): the eyes' read of it stays on the lamp
+                    // (#10529) and away from skills and the bridge.
+                    doing: None,
                     here_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000)
                         .unwrap_or(u32::MAX),
                 }
