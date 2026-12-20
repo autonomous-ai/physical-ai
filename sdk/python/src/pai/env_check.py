@@ -181,6 +181,15 @@ def _play(path, scene, moment, facts, speed):
                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log,
                                     start_new_session=os.name == "posix")
             try:
+                # Give a cold interpreter time to connect before starting the
+                # scenario. A program need not connect, so bound this wait.
+                ready_by = time.monotonic() + 5
+                while proc.poll() is None and time.monotonic() < ready_by:
+                    with bridge.lock:
+                        if bridge.clients:
+                            break
+                    time.sleep(0.02)
+                # Allow the connected program to install its listeners.
                 time.sleep(0.5)
                 start = player.play({"moment": moment["name"], "speed": speed})
                 deadline = time.monotonic() + moment["lasts"] / speed + 5
