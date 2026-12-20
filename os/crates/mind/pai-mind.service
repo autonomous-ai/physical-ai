@@ -21,6 +21,7 @@ User=root
 Slice=pai-parts.slice
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
+# No --login-callers: on the lamp only pai-voice.service hands the mind a line on the chat door.
 ExecStart=/opt/pai/mind/current/pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config /etc/pai/voice/second.json
 Restart=on-failure
 RestartSec=5s
