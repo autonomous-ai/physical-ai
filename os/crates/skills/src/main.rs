@@ -776,13 +776,15 @@ fn say_dropped(engine: &mut Engine) {
     }
 }
 
-/// What `robot/did` is told (#7757): the facts runs fired
-/// on and the runs under way, kept by the one thread that publishes events,
-/// and where the dids go. With the switch off `out` is none and nothing is
-/// kept. A publish is never waited on.
+/// What each run is told as (#7757): the facts runs fired on and the runs
+/// under way, kept by the one thread that publishes events. Each did is this
+/// actor's own `robot/outcome` and a journal line; `robot/did` is no longer
+/// published (Brain v3: no program read it, and `robot/outcome` carries each
+/// act). Off (`on` false, as in a test that never starts the bus) nothing is
+/// kept or told.
 #[derive(Default)]
 struct Told {
-    out: Option<Publisher>,
+    on: bool,
     teller: pai_skills::did::Teller,
 }
 
@@ -790,35 +792,33 @@ thread_local! {
     static DID: RefCell<Told> = RefCell::new(Told::default());
     /// The run whose dids are being told was told on `robot/outcome` by the
     /// impulse side already (`run_ended`: a run with an ask, a `skills/run`
-    /// let through or one of the four direct acts): its dids still go on
-    /// `robot/did`, but not again as outcomes, so each act has exactly one.
+    /// let through or one of the four direct acts): its dids are not told
+    /// again as outcomes, so each act has exactly one.
     static RUN_TOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// In a test, every did told, for it to read back.
+    #[cfg(test)]
+    static TOLD_DIDS: RefCell<Vec<LampDid>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Publish `dids`, journalling a failure only. Each is also this actor's
-/// own `robot/outcome` (Brain v3, piece 1; `did::robot_outcome_of`), unless
-/// the impulse side told the run's outcome already ([`RUN_TOLD`]).
-fn did_told(told: &mut Told, dids: Vec<LampDid>) {
-    did_told_why(told, dids, None);
+/// Tell `dids`, each as this actor's own `robot/outcome` (Brain v3, piece 1;
+/// `did::robot_outcome_of`), unless the impulse side told the run's outcome
+/// already ([`RUN_TOLD`]).
+fn did_told(dids: Vec<LampDid>) {
+    did_told_why(dids, None);
 }
 
 /// [`did_told`], each outcome with `why` and `by` (a run the gate held),
 /// unless the impulse side told the run's outcome already ([`RUN_TOLD`]).
-fn did_told_why(told: &mut Told, dids: Vec<LampDid>, why_by: Option<(&str, &str)>) {
-    if !RUN_TOLD.with(std::cell::Cell::get) {
-        for did in &dids {
-            let (what, went) = pai_skills::did::robot_outcome_of(did);
-            let (why, by) = why_by.unzip();
-            pai_ipc::robot_outcome::begin_at(&what, None, None, did.at_us).end(went, why, by);
-        }
-    }
-    let Some(out) = told.out.as_mut() else {
+fn did_told_why(dids: Vec<LampDid>, why_by: Option<(&str, &str)>) {
+    #[cfg(test)]
+    TOLD_DIDS.with(|told| told.borrow_mut().extend(dids.iter().cloned()));
+    if RUN_TOLD.with(std::cell::Cell::get) {
         return;
-    };
-    for did in dids {
-        if let Err(error) = out.publish_json(pai_ipc::monotonic_us(), &did) {
-            eprintln!("pai-skills: robot/did not published: {error}");
-        }
+    }
+    for did in &dids {
+        let (what, went) = pai_skills::did::robot_outcome_of(did);
+        let (why, by) = why_by.unzip();
+        pai_ipc::robot_outcome::begin_at(&what, None, None, did.at_us).end(went, why, by);
     }
 }
 
@@ -845,14 +845,14 @@ fn publish_events(run: &mut pai_skills::Run, out: &mut Publisher) {
 fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
     let ended = impulse_direct_not_made(skill, "refused", None);
     DID.with(|did| {
-        let mut did = did.borrow_mut();
-        if did.out.is_none() {
+        let did = did.borrow_mut();
+        if !did.on {
             return;
         }
         let at = pai_ipc::monotonic_us();
         let told = did.teller.refused(skill, made, calls, held, at);
         RUN_TOLD.with(|flag| flag.set(ended));
-        did_told(&mut did, told);
+        did_told(told);
         RUN_TOLD.with(|flag| flag.set(false));
     });
 }
@@ -863,18 +863,14 @@ fn did_held(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
     // One of the four direct acts: told there, under its own id, once.
     let ended = impulse_direct_not_made(skill, pai_skills::gate::HELD, Some(pai_skills::gate::BY));
     DID.with(|did| {
-        let mut did = did.borrow_mut();
-        if did.out.is_none() {
+        let did = did.borrow_mut();
+        if !did.on {
             return;
         }
         let at = pai_ipc::monotonic_us();
         let told = did.teller.refused(skill, made, calls, held, at);
         RUN_TOLD.with(|flag| flag.set(ended));
-        did_told_why(
-            &mut did,
-            told,
-            Some((pai_skills::gate::HELD, pai_skills::gate::BY)),
-        );
+        did_told_why(told, Some((pai_skills::gate::HELD, pai_skills::gate::BY)));
         RUN_TOLD.with(|flag| flag.set(false));
     });
 }
@@ -883,7 +879,7 @@ fn did_held(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
 fn did_begun(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
     DID.with(|did| {
         let mut did = did.borrow_mut();
-        if did.out.is_some() {
+        if did.on {
             did.teller.begin(skill, made, calls, held);
         }
     });
@@ -893,12 +889,12 @@ fn did_begun(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
 fn did_ended(skill: &str, last: &str) {
     DID.with(|did| {
         let mut did = did.borrow_mut();
-        if did.out.is_none() {
+        if !did.on {
             return;
         }
         let at = pai_ipc::monotonic_us();
         let told = did.teller.ended(skill, last, at);
-        did_told(&mut did, told);
+        did_told(told);
     });
 }
 
@@ -1497,7 +1493,7 @@ fn serve(
             bus.subscribe(Decision::TOPIC, "skills")?,
         ));
     }
-    // Brain v3's impulses: always on, as the choice in pai-policy is.
+    // Brain v3's impulses: always on, as the choice (pai-choice) is.
     match ImpulseSide::open(&bus, &waker) {
         Ok(side) => IMPULSES.with(|slot| *slot.borrow_mut() = Some(side)),
         Err(error) => eprintln!(
@@ -1592,15 +1588,10 @@ fn serve(
     // One run a skill at a time: what is under way, by skill, and the runs
     // of a list's items waiting their turn.
     let mut runs = Runs::default();
-    // Every run that does something outward is told on robot/did with the
-    // facts it fired on (#7757).
+    // Every run that does something outward is told with the facts it fired
+    // on (#7757), as this actor's own robot/outcome.
     {
-        let out = bus
-            .publisher_declared(LampDid::TOPIC, &LampDid::declaration(), "skills")
-            .inspect_err(|error| eprintln!("pai-skills: robot/did not declared: {error}"))
-            .ok();
-        DID.with(|did| did.borrow_mut().out = out);
-        // Brain v3: and each is this actor's own robot/outcome.
+        DID.with(|did| did.borrow_mut().on = true);
         // Brain v3: a run `gate/hold` holds is not started.
         pai_skills::gate::start(&bus);
         if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Skills, "skills") {
@@ -2646,7 +2637,8 @@ fn skills_brief_callers() -> Vec<pai_bus::Writer> {
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     let mut callers = vec![
-        pai_bus::Writer::new("pai-policy.service", "pai"),
+        // The choice, its own program (pai-choice, split out of pai-policy).
+        pai_bus::Writer::new("pai-choice.service", "pai"),
         // The mind runs as root, as the voice does (its unit, #11810).
         pai_bus::Writer::new("pai-mind.service", "root"),
     ];
@@ -12363,11 +12355,11 @@ mod tests {
         IMPULSES.with(|slot| *slot.borrow_mut() = None);
     }
 
-    /// #7757, Heron's P1: a run told on `robot/did` through the program's own
-    /// path (`dispatch`, which publishes and takes the run's events first)
-    /// carries the reason its trigger held on, not the person's asking.
+    /// #7757, Heron's P1: a run told through the program's own path
+    /// (`dispatch`, which publishes and takes the run's events first) carries
+    /// the reason its trigger held on, not the person's asking.
     #[test]
-    fn a_run_told_on_lamp_did_through_dispatch_keeps_what_its_trigger_held_on() {
+    fn a_run_told_through_dispatch_keeps_what_its_trigger_held_on() {
         let dir = tempfile::tempdir().unwrap();
         let (_woken, waker) = wake_pipe().unwrap();
         let (finished, done) = waking(&Arc::new(waker));
@@ -12406,12 +12398,23 @@ mod tests {
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
         let mut runs = Runs::default();
-        DID.with(|did| {
-            did.borrow_mut().out = Some(
-                bus.publisher_declared(LampDid::TOPIC, &LampDid::declaration(), "skills")
-                    .unwrap(),
-            );
-        });
+        DID.with(|did| did.borrow_mut().on = true);
+        TOLD_DIDS.with(|told| told.borrow_mut().clear());
+        // Each did told, in order, as the next is awaited.
+        let next_told = || {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                let first = TOLD_DIDS.with(|told| {
+                    let mut told = told.borrow_mut();
+                    (!told.is_empty()).then(|| told.remove(0))
+                });
+                if let Some(did) = first {
+                    return did;
+                }
+                assert!(Instant::now() < deadline, "a did is told");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
         // A run is told when it ends: wait for its Done and publish it as
         // the program's loop does.
         let ended = |out: &mut Publisher| loop {
@@ -12422,7 +12425,6 @@ mod tests {
                 break;
             }
         };
-        let mut heard = bus.subscribe(LampDid::TOPIC, "test").unwrap();
         let fired = |why: &str| {
             pai_skills::Run::made(
                 "sip-of-water",
@@ -12458,23 +12460,13 @@ mod tests {
             &runner,
             &mut asking,
         );
-        let refused = heard
-            .recv(Duration::from_secs(2))
-            .unwrap()
-            .expect("the refusal is told")
-            .parse::<LampDid>()
-            .unwrap();
+        let refused = next_told();
         assert_eq!(refused.outcome, pai_msgs::DidOutcome::Refused);
         assert_eq!(refused.why, "its trigger held");
         assert!(!refused.why.contains("Walter"));
         // The run under way is told when it ends, with its own reason.
         ended(&mut out);
-        let did = heard
-            .recv(Duration::from_secs(2))
-            .unwrap()
-            .expect("a did is told")
-            .parse::<LampDid>()
-            .unwrap();
+        let did = next_told();
         assert_eq!(did.why, "room/activity has held for 2820 s");
         assert_eq!(did.who, "pai-skills:sip-of-water");
         assert_eq!(did.what, pai_msgs::DidWhat::Spoke);

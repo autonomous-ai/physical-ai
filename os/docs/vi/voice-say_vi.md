@@ -76,6 +76,12 @@ cầu:
 | Giọng nói dừng mà không báo kết thúc | `failed` khi đã bắt đầu, nếu không thì `dropped` | `unavailable` | |
 | Tác vụ nói dừng | `failed` khi đã bắt đầu, nếu không thì `dropped` | `stopped` | |
 
+Câu mà yêu cầu đó phát không qua mô hình (lời nguyên văn, câu có sẵn trong
+bộ nhớ đệm) ghi tên yêu cầu trên `voice/line` (`ask`, mã lần gọi), nên cầu
+nối của `pai-world` để giọng nói tự báo kết quả và câu chỉ được đếm một
+lần. Ghi chú hoặc văn bản mà mô hình diễn đạt cho nó đi ra như một câu trả
+lời, và chưa ghi tên yêu cầu nào. Mọi câu khác không ghi tên yêu cầu.
+
 `why` luôn là một mã cố định, không bao giờ là một câu hay lời đã nói. Kết
 quả đi qua một hàng đợi 64 chỗ tới một luồng riêng, nên cả đường nói lẫn
 luồng của tác vụ đều không chờ bus. Kết quả không vừa hàng đợi được đếm và

@@ -109,9 +109,14 @@ pub fn holds(hold: Option<&GateHold>, act: ActFor, skill: &str, calls: &[Call]) 
         return true;
     }
     let kinds = did::kinds(calls);
-    outputs
-        .iter()
-        .any(|(output, kind)| kinds.contains(kind) && hold.holds(act, *output))
+    // A reminder set is sound to come, as `pai-actions` counts `set_reminder`,
+    // `set_timer` and `repeat_reminder` (its `output_of`): `speak` holds it as
+    // it holds a say. Only here: `did::kinds` is left as it is, so no outcome
+    // says the skill spoke.
+    let reminds = calls.iter().any(|call| matches!(call, Call::Remind(_)));
+    outputs.iter().any(|(output, kind)| {
+        (kinds.contains(kind) || (reminds && *output == Output::Speak)) && hold.holds(act, *output)
+    })
 }
 
 /// [`holds`], by what the gate holds now.
@@ -170,6 +175,22 @@ mod tests {
         assert!(!held_by("move", ActFor::Own, "water", &say));
         assert!(!held_by("light", ActFor::Own, "water", &say));
         assert!(!holds(None, ActFor::Own, "water", &say));
+        // A run that only sets a reminder is held by `speak`, as a say is
+        // (Core Loop's finding on #11926), and not by `move` or `light`.
+        let remind = [Call::Remind(crate::remind::Remind {
+            when: crate::remind::When::In(1_200),
+            words: "Time to stretch.".into(),
+        })];
+        assert!(held_by("speak", ActFor::Own, "stretch-reminder", &remind));
+        assert!(!held_by("move", ActFor::Own, "stretch-reminder", &remind));
+        assert!(!held_by("light", ActFor::Own, "stretch-reminder", &remind));
+        // What is owed still goes: a run that says what is owed, with a
+        // reminder in it, is never held, `speak` included.
+        let owed = [Call::SayFrom(Source::Schedule, None), remind[0].clone()];
+        assert_eq!(lamps(&owed), ActFor::Owed);
+        for scope in SCOPES {
+            assert!(!held_by(scope, lamps(&owed), "reminders", &owed), "{scope}");
+        }
         // A run with no output of its own is held by `own` and `all` alone.
         for scope in SCOPES {
             let whole = matches!(scope, "own" | "all");

@@ -17,6 +17,7 @@ swapped() { among "$1" "$SWAP"; }
 NEW="@NEW@"   # B's own, added
 STOP="@STOP@"   # A's, not run while B is on: B has no such program, or another does its job
 TOOLS="@TOOLS@"   # carried, no unit (pai-bus: `record-all` records the bench)
+HEAR="@HEAR@"   # how the voice hands a line to the mind: its chat door, or bus:mind/hear
 # What a B arm left on the lamp, whatever its lists were: the units it added, and the programs it
 # swapped or stopped. An earlier build's set can differ from this one's.
 on_lamp_added() { for f in "$U"/*.service; do if grep -qs "^ExecStart=$BIN/" "$f"; then basename "$f" .service; fi; done; }
@@ -65,9 +66,9 @@ SUMS
   done
   # 3. B's own units, as built, pointed at $BIN.
 @UNITS@
-  # 4. The voice's second line goes to the mind, on loopback.
+  # 4. The voice's second line goes to the mind.
   install -d $U/pai-voice.service.d
-  printf '[Service]\nEnvironment=PAI_SECOND_CHAT=agent\nEnvironment=PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1\n' > $U/pai-voice.service.d/zz-b-arm-mind.conf
+  printf '[Service]\nEnvironment=PAI_SECOND_CHAT=agent\nEnvironment=PAI_SECOND_AGENT_URL=%s\n' "$HEAR" > $U/pai-voice.service.d/zz-b-arm-mind.conf
   rm -f $U/pai-voice.service.d/b-arm-mind.conf
   systemctl daemon-reload
   for b in $STOP; do systemctl stop "$b" 2>/dev/null || true; done   # before B's own start; check confirms it
@@ -133,7 +134,7 @@ check)
   env=$(systemctl show -p Environment --value pai-voice | tr ' ' '\n')
   echo "$env" | grep -E 'PAI_SECOND_(CHAT|AGENT_URL)' || true
   echo "$env" | grep -qx 'PAI_SECOND_CHAT=agent' || bad=1
-  echo "$env" | grep -qx 'PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1' || bad=1
+  echo "$env" | grep -qxF "PAI_SECOND_AGENT_URL=$HEAR" || bad=1
   # The mind's own word on its model (#11951): why it won't start (the file it can't read, named),
   # or whether its model answered when it started. Only its latest start is read, so a bench's
   # second B round never quotes the first. Quoted, so a failed check says why.
