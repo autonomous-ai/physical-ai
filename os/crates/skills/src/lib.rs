@@ -5127,7 +5127,14 @@ fn manifest(
         Some(still) => still,
     };
     let brief = match file.brief {
-        Some(brief) if !pai_msgs::brief_ok(&brief) => {
+        // The reply's own check: one line of 1 to 300 bytes.
+        Some(brief)
+            if pai_msgs::SkillsBriefReply {
+                brief: Some(brief.clone()),
+            }
+            .check()
+            .is_err() =>
+        {
             return Err(format!(
                 "brief is one line of 1 to {} bytes, what the mind is told of how to word the skill's impulses",
                 pai_msgs::SkillsBriefReply::BRIEF_MOST

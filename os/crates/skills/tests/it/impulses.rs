@@ -273,7 +273,13 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     let manifest: toml::Value =
         toml::from_str(&fs::read_to_string(skills.join("seen-drink/skill.toml")).unwrap()).unwrap();
     let written = manifest["brief"].as_str().unwrap().to_owned();
-    assert!(pai_msgs::brief_ok(&written));
+    assert!(
+        pai_msgs::SkillsBriefReply {
+            brief: Some(written.clone())
+        }
+        .check()
+        .is_ok()
+    );
 
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
@@ -336,9 +342,9 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     let reply: pai_msgs::SkillsBriefReply = serde_json::from_value(given).unwrap();
     assert_eq!(reply.brief.as_deref(), Some(written.as_str()));
     assert_eq!(reply.check(), Ok(()));
-    // A skill with no brief: none, as `{}`.
+    // A skill with no brief: none, as `{"brief": null}`.
     let none = ask(&mut client, "b2", json!({"skill": "reminders"})).unwrap();
-    assert_eq!(none, json!({}));
+    assert_eq!(none, json!({"brief": null}));
     // Not the contract's shape: refused.
     assert!(ask(&mut client, "b3", json!({"skill": "Not A Skill"})).is_err());
     assert!(ask(&mut client, "b4", json!({"name": "seen-drink"})).is_err());
