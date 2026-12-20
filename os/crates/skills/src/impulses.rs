@@ -3,13 +3,13 @@
 //! raises an impulse on `skills/impulses`, and the choice in pai-policy lets
 //! it through at an opening (`skills/run`), holds it or drops it.
 //!
-//! Six skills raise impulses: Reminders, whose due reminder is **owed**
+//! Seven skills raise impulses: Reminders, whose due reminder is **owed**
 //! (kept until it is said, with plain words for when the mind is late),
 //! Welcome back, whose hello is a **moment** (it lives as long as its say
 //! would, a minute), and Music sway, whose sway is the lamp's **own** idea
 //! (no words, so the choice lets it through to the skill itself, never the
 //! mind; it lives as long as the skill kept a sway for a turn, a minute),
-//! and Seen drink, Seen eat and Seen tired, whose remarks are also the lamp's **own**
+//! and the four seen reactions (Seen drink, eat, tired and celebrate), whose remarks are also the lamp's **own**
 //! idea, with words:
 //! the mind words it (the skill only turns to the face), with what was seen
 //! as its one fact, for as long as the skill kept a rise, three minutes.
@@ -38,6 +38,7 @@ pub const MUSIC_SWAY: &str = "music-sway";
 pub const SEEN_DRINK: &str = "seen-drink";
 pub const SEEN_EAT: &str = "seen-eat";
 pub const SEEN_TIRED: &str = "seen-tired";
+pub const SEEN_CELEBRATE: &str = "seen-celebrate";
 
 /// What a seen reaction saw, by its skill: the impulse's one fact, a
 /// closed name. None for any other skill.
@@ -47,6 +48,7 @@ pub fn seen_of(skill: &str) -> Option<&'static str> {
         SEEN_EAT => Some("eat"),
         // A yawn or a stretch, its two triggers: either is tired.
         SEEN_TIRED => Some("tired"),
+        SEEN_CELEBRATE => Some("celebrate"),
         _ => None,
     }
 }
@@ -610,6 +612,7 @@ mod tests {
         assert_eq!(raised.impulse.facts["seen"], "eat");
         assert_eq!(seen_of(SEEN_DRINK), Some("drink"));
         assert_eq!(seen_of(SEEN_TIRED), Some("tired"));
+        assert_eq!(seen_of(SEEN_CELEBRATE), Some("celebrate"));
         assert_eq!(seen_of(MUSIC_SWAY), None);
     }
 
@@ -621,7 +624,8 @@ mod tests {
         assert!(raises("seen-drink"));
         assert!(raises("seen-eat"));
         assert!(raises("seen-tired"));
-        assert!(!raises("seen-celebrate"));
+        assert!(raises("seen-celebrate"));
+        assert!(!raises("light-out"));
         assert!(!raises("stretch-break"));
         assert!(!raises("watch-you-leave"));
     }
