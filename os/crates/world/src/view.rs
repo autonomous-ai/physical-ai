@@ -4,9 +4,9 @@
 //! whether the person is open to a word. Each added part is left out while it
 //! is not known.
 use crate::contract::{
-    Air, BodyPosture, EventKind, GateHold, HearingTurn, Hold, ImpulseSeen, Impulses, Last, Mood,
-    MoodSeen, Open, Person, Posture, RobotOutcome, SelfView, Touch, TouchKind, TurnState, Waiting,
-    WorldEvent, WorldView, to_code,
+    BodyPosture, GateHold, HearingTurn, Impulse, Impulses, LastAct, MoodSeen, Opening,
+    RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
+    WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldView, to_code,
 };
 use crate::outcome::Outcomes;
 use crate::{World, same};
@@ -52,11 +52,11 @@ struct FaceSeen {
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
     pub(crate) outcomes: Outcomes,
-    last: VecDeque<Last>,
+    last: VecDeque<LastAct>,
     /// Outcomes made by the bridge, for the program to publish.
     made: Vec<RobotOutcome>,
     posture: Option<(u64, BodyPosture)>,
-    touch: Option<(u64, TouchKind)>,
+    touch: Option<(u64, pai_msgs::TouchGesture)>,
     air: Option<(u64, AirState)>,
     /// The newest turn, and when it was said.
     turn: Option<(u64, TurnState)>,
@@ -72,16 +72,16 @@ pub(crate) struct Grown {
     doing_now: Option<(u64, DoingNow)>,
     mood: Option<(u64, MoodSeen)>,
     health: Option<(u64, String)>,
-    impulses: Option<(u64, Vec<ImpulseSeen>)>,
+    impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
 }
 
 impl Grown {
-    fn event(&mut self, kind: EventKind, at_us: u64, reference: Option<String>) {
+    fn event(&mut self, kind: WorldEventKind, at_us: u64, reference: Option<String>) {
         self.events.push(WorldEvent {
             kind,
             at_us,
-            reference,
+            r#ref: reference,
         });
         if self.events.len() > EVENTS_KEPT {
             self.events.remove(0);
@@ -96,22 +96,26 @@ impl Grown {
             return;
         }
         self.arrived_at = Some(at_us);
-        self.event(EventKind::Arrived, at_us, None);
+        self.event(WorldEventKind::Arrived, at_us, None);
     }
 
     /// An outcome, from the bridge or an actor: one of the last acts.
     fn outcome(&mut self, outcome: &RobotOutcome) {
-        self.last.push_back(Last {
+        self.last.push_back(LastAct {
             ask: outcome.ask.clone(),
             cause: outcome.cause.clone(),
             act: outcome.what.clone(),
             outcome: outcome.outcome,
             why: outcome.why.clone(),
         });
-        while self.last.len() > SelfView::LAST {
+        while self.last.len() > WorldSelf::LAST_MOST {
             self.last.pop_front();
         }
-        self.event(EventKind::Outcome, outcome.at_us, Some(outcome.ask.clone()));
+        self.event(
+            WorldEventKind::Outcome,
+            outcome.at_us,
+            Some(outcome.ask.clone()),
+        );
     }
 
     /// The bridge's new outcomes taken into the moment, and kept to be
@@ -133,7 +137,7 @@ impl Grown {
     pub(crate) fn presence(&mut self, someone: bool, at_us: u64) {
         match self.someone.replace(someone) {
             Some(false) if someone => self.arrived(at_us),
-            Some(true) if !someone => self.event(EventKind::Left, at_us, None),
+            Some(true) if !someone => self.event(WorldEventKind::Left, at_us, None),
             _ => {}
         }
     }
@@ -208,7 +212,7 @@ impl World {
             return;
         }
         self.grown.touch = Some((at_us, touch.gesture));
-        self.grown.event(EventKind::Touch, at_us, None);
+        self.grown.event(WorldEventKind::Touch, at_us, None);
     }
 
     /// `air/state`.
@@ -258,7 +262,7 @@ impl World {
         let was = self.grown.turn.map(|(_, state)| state);
         self.grown.turn = Some((at_us, turn.state));
         if turn.state == TurnState::Pausing && was != Some(TurnState::Pausing) {
-            self.grown.event(EventKind::Paused, at_us, None);
+            self.grown.event(WorldEventKind::Paused, at_us, None);
         }
     }
 
@@ -307,27 +311,27 @@ impl World {
         let grown = &self.grown;
         let posture = grown
             .posture
-            .filter(|(at, _)| fresh(*at, BodyPosture::LASTS_US))
-            .map(|(_, posture)| Posture {
+            .filter(|(at, _)| fresh(*at, crate::contract::POSTURE_US))
+            .map(|(_, posture)| SelfPosture {
                 stand: posture.stand,
                 share: posture.share.min(100),
             });
         let touch = grown
             .touch
             .filter(|(at, _)| fresh(*at, TOUCH_US))
-            .map(|(at, kind)| Touch {
+            .map(|(at, kind)| WorldTouch {
                 kind,
                 ms_ago: now_us.saturating_sub(at) / 1_000,
             });
         let air = grown
             .air
             .filter(|(at, _)| fresh(*at, AIR_US))
-            .map(|(_, air)| Air {
+            .map(|(_, air)| WorldAir {
                 feel: air.feel,
                 co2_ppm: air.co2_ppm,
             });
         let paused = grown.turn.is_some_and(|(at, state)| {
-            state == TurnState::Pausing && fresh(at, HearingTurn::LASTS_US)
+            state == TurnState::Pausing && fresh(at, crate::contract::TURN_US)
         });
         let open = self.open(&state, paused, now_us);
         let people = self.people(&state, now_us);
@@ -339,8 +343,8 @@ impl World {
             .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_STATE_TTL_US));
         let needs = mood
             .and_then(|(_, mood)| mood.needs)
-            .filter(crate::contract::Needs::sound);
-        let mood = mood.map(|(_, mood)| Mood {
+            .filter(crate::contract::needs_sound);
+        let mood = mood.map(|(_, mood)| SelfMood {
             awake: mood.awake,
             energy: mood.energy,
             warmth: mood.warmth,
@@ -354,7 +358,7 @@ impl World {
         let hold = grown
             .hold
             .as_ref()
-            .filter(|(at, _)| fresh(*at, GateHold::LASTS_US))
+            .filter(|(at, _)| fresh(*at, crate::contract::HOLD_US))
             .map(|(_, hold)| {
                 let why = hold
                     .why
@@ -364,7 +368,7 @@ impl World {
                 hold.scopes
                     .iter()
                     .filter_map(|scope| to_code(scope))
-                    .map(|scope| Hold {
+                    .map(|scope| WorldHold {
                         scope,
                         why: why.clone(),
                     })
@@ -376,7 +380,7 @@ impl World {
             state,
             people,
             open,
-            me: SelfView {
+            lamp: Some(WorldSelf {
                 doing: grown.outcomes.doing(),
                 last: grown.last.iter().cloned().collect(),
                 mood,
@@ -384,7 +388,7 @@ impl World {
                 health,
                 posture,
                 waiting,
-            },
+            }),
             touch,
             air,
             hold,
@@ -395,7 +399,7 @@ impl World {
     /// the familiarity and what they are doing are said of the person at
     /// the lamp, the nearest. One whose mouth the eyes did not judge is
     /// talking while a person is heard and nobody else is in view.
-    fn people(&self, state: &WorldState, now_us: u64) -> Vec<Person> {
+    fn people(&self, state: &WorldState, now_us: u64) -> Vec<WorldPerson> {
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let Some((_, faces)) = self
             .grown
@@ -426,7 +430,7 @@ impl World {
                     .iter()
                     .find(|(_, track, _)| *track == face.track)
                     .map_or(now_us, |(_, _, since)| *since);
-                Person {
+                WorldPerson {
                     track: face.track.clone(),
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },
@@ -452,17 +456,17 @@ impl World {
             .grown
             .impulses
             .as_ref()
-            .filter(|(at, _)| now_us.saturating_sub(*at) <= Impulses::LASTS_US)
+            .filter(|(at, _)| now_us.saturating_sub(*at) <= crate::contract::IMPULSES_US)
             .map(|(_, impulses)| {
                 impulses
                     .iter()
                     .filter_map(|impulse| {
-                        to_code(&format!("{}:{}", impulse.kind, impulse.skill)).map(|kind| {
-                            Waiting {
+                        crate::contract::wire_name(&impulse.kind)
+                            .and_then(|kind| to_code(&format!("{kind}:{}", impulse.skill)))
+                            .map(|kind| Waiting {
                                 kind,
                                 since_us: impulse.since_us,
-                            }
-                        })
+                            })
                     })
                     .collect()
             })
@@ -473,49 +477,65 @@ impl World {
                 since_us: since,
             });
         }
-        waiting.truncate(SelfView::LIST_MOST);
+        waiting.truncate(WorldSelf::LIST_MOST);
         waiting
     }
 
     /// Whether the person is open to a word, from presence and the turn.
     /// Not known with no presence, nobody in view and nobody heard.
-    fn open(&self, state: &WorldState, paused: bool, now_us: u64) -> Option<Open> {
+    fn open(&self, state: &WorldState, paused: bool, now_us: u64) -> Option<Opening> {
         let presence = self
             .presence
             .filter(|(at, _)| now_us.saturating_sub(*at) <= crate::PRESENCE_US)
             .map(|(_, nobody_since)| nobody_since.is_none());
         let here = state.people_in_view > 0 || presence == Some(true) || state.someone_talking;
         if paused {
-            return Some(Open::Paused);
+            return Some(Opening::Paused);
         }
         if state.conversation_open || state.talking_to == TalkingTo::Lamp {
-            return Some(Open::ToMe);
+            return Some(Opening::ToMe);
         }
         if !here {
-            return presence.map(|_| Open::Away);
+            return presence.map(|_| Opening::Away);
         }
         if state.talking_to == TalkingTo::EachOther || state.someone_talking {
-            return Some(Open::Busy);
+            return Some(Opening::Busy);
         }
         if self
             .grown
             .arrived_at
             .is_some_and(|at| now_us.saturating_sub(at) <= ARRIVED_US)
         {
-            return Some(Open::Arrived);
+            return Some(Opening::Arrived);
         }
-        Some(Open::Settled)
+        Some(Opening::Settled)
     }
 }
 
-/// Two views say the same moment: everything but when, which, and how long
-/// ago the touch was.
+/// Two views say the same moment: everything but when, which, how long ago
+/// the touch was, and how long each person has been there.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
     same(&a.state, &b.state)
         && a.open == b.open
-        && a.me == b.me
+        && a.lamp == b.lamp
+        && a.hold == b.hold
+        && people_same(&a.people, &b.people)
         && a.air == b.air
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
+}
+
+/// The same people: everything but how long each has been there.
+fn people_same(a: &[WorldPerson], b: &[WorldPerson]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| {
+            WorldPerson {
+                here_s: 0,
+                ..a.clone()
+            } == WorldPerson {
+                here_s: 0,
+                ..b.clone()
+            }
+        })
 }
 
 /// When a view is said: at once when the moment changes, but at most
