@@ -353,6 +353,12 @@ pai-control restarted. The launcher prints one line and waits until the socket a
 never fails, and systemd counts no restart toward its start limit. If the same socket still answers, the lamp closed
 the app on purpose (`this app was removed`, or the owner stopped it), and the app's exit stays the app's.
 
+An app that left a thread running when it failed (a GPIO or audio reader, a timer) is not run again in place, because a
+second run would add a copy of that thread holding the dead connection. Its exit stays the app's, as before, and
+systemd restarts the unit clean. The re-run keeps no state of the app's own: `__main__` is fresh and its modules are
+imported again. What stays from the first run is what it registered outside its own modules, its `atexit` and
+`logging` handlers (a second run registers them again), and the SDK's modules.
+
 An app that wants to keep its state through the restart uses `Lamp.keep_connected(setup, app=True)` (the lampos
 README, "When the lamp restarts"). It connects again and runs its setup again inside the app, and it ends on a close
 that says why.

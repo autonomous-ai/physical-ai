@@ -14,7 +14,12 @@
 # up to a minute, and runs the app's module again in this process, so the unit
 # never fails and systemd counts no restart. A socket that still answers, the
 # same one, closed the app on purpose (the owner removed or stopped it): the
-# app's exit stays the app's.
+# app's exit stays the app's. So does an app that left a thread running (a
+# GPIO or audio reader, a timer): a second run beside it would add a copy
+# holding the dead connection, so it exits as before and systemd restarts the
+# unit clean. The re-run keeps no state of the app's own; what stays from the
+# first run is what it registered outside its modules (atexit and logging
+# handlers) and the SDK's own modules.
 #
 # PAI_APPS_ROOT and PAI_APPS_SOCKET are for tests. The unit never sets them.
 import importlib.util
@@ -24,6 +29,7 @@ import runpy
 import socket
 import stat
 import sys
+import threading
 import time
 import traceback
 
@@ -114,6 +120,8 @@ while True:
         break
     except Exception as error:
         if not connection_lost(error):
+            raise
+        if threading.active_count() > 1:
             raise
         if before is not None and socket_now(door) == before and answers(door):
             raise

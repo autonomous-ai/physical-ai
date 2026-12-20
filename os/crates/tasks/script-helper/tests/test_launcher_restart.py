@@ -1,7 +1,8 @@
 """The apps' launcher (os/crates/apps/launcher/run.py) under pai-control's restart: an installed app that does NOT use
 `keep_connected`, run the way its unit runs it (`python3 -I run.py <name>`), fails `closed` when the socket's server
 restarts; the launcher waits for the socket and runs the app again in the same process, so the unit never fails and
-systemd counts no restart. A close on purpose (the app removed), with the same socket still answering, ends it."""
+systemd counts no restart. A close on purpose (the app removed), with the same socket still answering, ends it. So
+does a restart under an app that left a thread running: it exits as before, for systemd to restart the unit clean."""
 
 from __future__ import annotations
 
@@ -38,10 +39,20 @@ asyncio.run(main())
 """
 
 
-def make_app(root: Path) -> None:
+# The same app with a thread of its own beside the connection (a GPIO or audio reader, a timer), still running when the
+# connection goes.
+THREADED_APP = APP.replace(
+    "async def main():",
+    "import threading\nimport time\n\n\n"
+    "def reader():\n    while True:\n        time.sleep(0.05)\n\n\n"
+    "async def main():\n    threading.Thread(target=reader, daemon=True).start()",
+)
+
+
+def make_app(root: Path, text: str = APP) -> None:
     src = root / "studying" / "current" / "src"
     src.mkdir(parents=True)
-    (src / "studying.py").write_text(APP)
+    (src / "studying.py").write_text(text)
     # The lamp's SDK folder is not here: the app's src carries the SDK and websockets as links, after which
     # `python3 -I` finds them just as it finds the lamp's copy.
     (src / "lampos").symlink_to(Path(lampos.__file__).parent)
@@ -79,6 +90,36 @@ def test_the_launcher_runs_a_plain_app_again_after_pai_controls_restart_and_lets
                 said = (await process.stderr.read()).decode()
                 assert code == 1, said
                 assert said.count("the app runs again when it is back") == 1, said
+            finally:
+                if process.returncode is None:
+                    process.kill()
+                    await process.wait()
+
+    asyncio.run(asyncio.wait_for(go(), 60))
+
+
+def test_a_restart_under_an_app_with_a_thread_of_its_own_ends_it_for_systemd_to_restart(tmp_path):
+    make_app(tmp_path / "apps", THREADED_APP)
+
+    async def go():
+        async with FakeLamp(app=True, app_name="studying", app_grants=("hear",)) as fake:
+            process = await asyncio.create_subprocess_exec(
+                sys.executable, "-I", str(LAUNCHER), "studying",
+                env={"PAI_APPS_ROOT": str(tmp_path / "apps"), "PAI_APPS_SOCKET": fake.app_path, "ENTRY": "studying",
+                     "PATH": os.environ.get("PATH", "")},
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                first = (await asyncio.wait_for(process.stdout.readline(), 20)).decode().strip()
+                assert first.startswith("connected "), first
+
+                # A second run beside the reader would add a copy of it holding the dead connection: the app exits.
+                await fake.restart_app_socket(down=1.5)
+                code = await asyncio.wait_for(process.wait(), 20)
+                said = (await process.stderr.read()).decode()
+                assert code == 1, said
+                assert "the app runs again when it is back" not in said, said
+                assert (await process.stdout.read()).decode().count("connected ") == 0
             finally:
                 if process.returncode is None:
                     process.kill()
