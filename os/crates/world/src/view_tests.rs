@@ -172,7 +172,7 @@ fn the_bodys_own_moves_at_rest_are_not_doing_nor_one_of_the_last_acts() {
     let mut run = Replay::new();
     run.gesture(T0, json!({ "name": "idle", "state": "began" }));
     assert!(run.world.view(T0, false).lamp.unwrap().doing.is_empty());
-    // As pai-body tells them: done, with no cause.
+    // Both completed and interrupted rest shifts stay out of the action history.
     for (n, name) in ["idle", "tilt_left", "settle"].iter().enumerate() {
         let at = T0 + (n as u64 + 1) * S;
         run.feed(
@@ -184,7 +184,7 @@ fn the_bodys_own_moves_at_rest_are_not_doing_nor_one_of_the_last_acts() {
                 &format!("body-1-{n}"),
                 None,
                 &format!("move.{name}"),
-                "did",
+                if n == 0 { "did" } else { "cut" },
                 at,
             ),
         );
