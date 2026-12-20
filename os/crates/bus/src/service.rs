@@ -598,20 +598,11 @@ fn reply_pid(bus: &Bus, replies: &Publisher, boot: &str) -> Option<u32> {
     pids.next().is_none().then_some(pid)
 }
 
-/// Whether pai-sim's table was given to this `sim-paths` build: then off
-/// Linux a private caller is found by its reply socket, as for
-/// `Writer::same_user`, and named by the table (#11774). Never otherwise.
+/// Whether this build is the virtual lamp's (`sim-paths`): then off Linux a
+/// private caller is found by its reply socket, as for `Writer::same_user`,
+/// to be named by pai-sim's table (#11774). Never otherwise.
 #[cfg(not(target_os = "linux"))]
-fn sim_table() -> bool {
-    #[cfg(feature = "sim-paths")]
-    {
-        crate::sim_units::given_at_all()
-    }
-    #[cfg(not(feature = "sim-paths"))]
-    {
-        false
-    }
-}
+const SIM_TABLE: bool = cfg!(feature = "sim-paths");
 
 /// Whether a service's callers include its own user's processes
 /// (`Writer::same_user`).
@@ -811,7 +802,7 @@ impl Server {
         // ([`GUESSES_SAME_USER_CALLERS`]).
         #[cfg(not(target_os = "linux"))]
         let (identity, kernel) = match kernel {
-            None if self.done.is_some() && (takes_same_user(&self.allowed) || sim_table()) => {
+            None if self.done.is_some() && (takes_same_user(&self.allowed) || SIM_TABLE) => {
                 match reply_pid(&self.bus, &self.replies, &header.boot) {
                     Some(pid) => {
                         let uid = rustix::process::geteuid().as_raw();

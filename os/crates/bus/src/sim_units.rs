@@ -298,12 +298,6 @@ pub(crate) fn running(unit: &str, user: &str) -> bool {
     })
 }
 
-/// Whether this process was given pai-sim's table at all ([`TABLE_VARIABLE`]).
-#[cfg(feature = "sim-paths")]
-pub(crate) fn given_at_all() -> bool {
-    table_path().is_some()
-}
-
 /// The table's path: the one this process said it keeps
 /// ([`this_process_reads`]), else [`TABLE_VARIABLE`].
 #[cfg(feature = "sim-paths")]
