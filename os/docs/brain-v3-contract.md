@@ -15,7 +15,7 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 | `body/posture` | kept; on change and each second | `pai-posture` | `pai-world` | `{stand: "folded" \| "rising" \| "standing" \| "folding", share: 0..100, aim: {yaw_rad, pitch_rad}, moving: bool, at_us}` |
 | `robot/outcome` | event | every actor: `pai-voice`, `pai-body`, `pai-light`, `pai-actions`, `pai-skills`, `pai-tasks` | `pai-world`, `pai-policy`, `pai-mind`, `pai-learn`, `pai-skills` | `{ask: id, cause: id \| null, who: "voice" \| "body" \| "light" \| "actions" \| "skills" \| "tasks", what: act name (the verb, then after a dot what it acted on where it names one: `say` for a line the voice says for the mind or for itself, `say.<skill>` for a skill's say, `move.<move>` for a body move, an action's own name such as `set_reminder`), outcome: "did" \| "dropped" \| "failed" \| "cut", why: short code \| null, by: who cut or outranked it \| null, at_us, took_ms}` |
 | `hearing/turn` | kept; each 100 ms while a line is open | `pai-voice` | `pai-expression`, `pai-world` | `{line: id, state: "speaking" \| "pausing" \| "ended" \| "resumed", since_us}` |
-| `hearing/line` | event | `pai-voice` | `pai-attention`, `pai-world`, `pai-learn` | `{line: id, final: bool, called: {open: bool, why: "name" \| "window" \| "touch" \| "computer" \| null}, who: person slot \| null, start_us}`. No words: the words go only by `mind/hear` |
+| `hearing/line` | event | `pai-voice` | `pai-attention`, `pai-world`, `pai-learn`, `pai-memory` | `{line: id, final: bool, called: {open: bool, why: "name" \| "window" \| "touch" \| "computer" \| null}, who: person slot \| null, start_us}`. No words: the words go only by `mind/hear`. `who` is null unless the eyes saw that person saying the line: never just the one face in view |
 | `skills/impulses` | kept; renewed each second while any is true | `pai-skills` | `pai-policy` | `{impulses: [{id, skill, kind: "owed" \| "moment" \| "own", words: bool, plain: bool (its skill can say it in its own words if the mind is late: an owed impulse, and a moment that has one, such as the hello; the choice runs it plain once when the mind has not begun it within its window or answers without taking it, so a slow model never costs what the lamp says today), person: slot \| null, since_us, until_us, facts: {numbers and states only}}]}`. The words themselves never travel on this topic: the skill keeps them, and says them when the choice runs it plain |
 | `mood/impulses` | kept; renewed each second while any is true | `pai-mood` | `pai-policy` | The lamp's own needs' impulses (company's lean, look and line): the shape of `skills/impulses`, on `pai-mood`'s own topic so two writers never replace each other's kept set |
 | `policy/decisions` | event | `pai-policy` | `pai-learn`, the why tool | `{impulse: id, verdict: "go" \| "wait" \| "dropped", why: short code, to: "skill" \| "mind" \| null, opening: the opening it saw, deadline_ms}` |
@@ -29,7 +29,7 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 | `humans/faces/speaking` | kept; with each look | `pai-eyes-speaking` | `pai-eyes` | `{frame, at_us, faces[<=16]: [{id, speaking}]}`, `speaking` as `humans/faces/tracked` carries it today; `pai-eyes` folds it back into `humans/faces/tracked` for today's readers. Stays on the lamp |
 | `humans/faces/gaze` | kept; with each look | `pai-eyes-gaze` | `pai-eyes` | `{frame, at_us, faces[<=16]: [{id, angle_deg: 0..180}]}`: the angle between where the eyes look and the camera; `pai-eyes` votes it into `humans/faces/tracked`'s `looking` (16 degrees or less over the last second). Stays on the lamp |
 | `world/doing` | kept; stays on the lamp, never read by a skill | `pai-world` | `pai-mind` alone | `{track, kind, sure, since_s}`. See "What a person is doing" |
-| `memory/ahead` | kept; on change and each second | `pai-memory` | `pai-mind` | `{line: id \| null, known: bool, state: "recalling" \| "ready" \| "none", entries: how many, took_ms \| null, at_us}`. No words and no person's id: what was recalled is fetched by the private ask `memory/recall {ahead: true}`, which answers at once from what is kept. Recalled when a line opens for the one the eyes know at the lamp (`eyes/who` `known`), only with one person in view and that person known |
+| `memory/ahead` | kept; on change and each second | `pai-memory` | `pai-mind` | `{line: id \| null, known: bool, state: "recalling" \| "ready" \| "none", entries: how many, took_ms \| null, at_us}`. No words and no person's id: what was recalled is fetched by the private ask `memory/recall {ahead: line}` for the caller's own line, which answers at once from what is kept. Recalled only for a line `hearing/line` places on a person (`who`), who is the one person in view and known, and whom the eyes know at the lamp (`eyes/who` `known`); asked again while kept, and dropped if it is anyone else |
 | `mind/thread` | kept; private to its two readers | `pai-mind` (later) | `pai-memory`, `pai-learn` | The thread of the talk. The one topic here that carries words, so it is private: only those two may read it |
 | `gate/senses`, `gate/hold` | kept; republished each second | `pai-gate` | every sense; every actor and the choice | `{open: bool, why}`; `{scopes: [..], why}`, each scope one of `own`, `speak`, `move`, `light`, `all` (see "What a hold holds"). **The gate starts shut** and opens only on a reading that says open: a slide not yet read, or read with a fault, is shut, as today's voice stays muted. A lamp built without a slide says open, with `why: "no_slide"`. The gate never says open where today's voice would stay muted |
 
@@ -42,7 +42,7 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 | `skills/run` | `pai-skills` | `pai-policy`, `pai-mind` | `{skill, impulse: id \| null, args}` gives accepted or refused with a short code |
 | `skills/brief` | `pai-skills` | `pai-mind` | `{skill}` gives `{brief}`: the skill's own line on how its impulses are to be worded, from its manifest, at most 300 bytes, or none. Private to the mind, because it is words; the mind keeps it for the skill until the skill changes. A skill with no brief gets one plain line from the mind |
 | `body/move` | `pai-body` | `pai-mind`, `pai-skills` | `{move: name, claim}` gives accepted or refused; how it went is a `robot/outcome`. Later than the first loop: until then the body's present entrances stay |
-| `memory/recall` | `pai-memory` | `pai-voice`, `pai-mind` | as today, and `{ahead: true \| line}` gives the recall kept for the newest line (or that line) at once, or `none` / `not_ready`; with `person`, only if it was recalled for that person. Private, as today |
+| `memory/recall` | `pai-memory` | `pai-voice`, `pai-mind` | as today, and `{ahead: line}`, the caller's own line, gives the recall kept for that line at once, only while the eyes still know the same person there, or `none` / `not_ready`; with `person`, only if it was recalled for that person. Private, as today |
 | `camera/ring` | the ring's holder: `pai-eyes` until step 11, then `pai-eyes-capture` | the eight vision programs that read `camera/decoded`, and only they | `{}` gives `{gen, layout: {bytes, ring_head_bytes, slot_head_bytes, jpegs{at, count, stride}, looks{at, count: 3, stride}, planes{width, height}, frame{width, height}}}` with the ring as the reply's attachment: a memfd sealed so a reader can only map it to read. The ring begins with its own head (`magic`, `gen`, `open`, the newest frame and look), then the JPEG slots, then the look slots; slot `n` of a run begins at `at + (n mod count) × stride` with its head (`seq`, odd while written; `frame`; `at_us`; `bytes`), then its data: a JPEG as it came, or the planes then the full frame. Every offset is given, none worked out, and no slot runs past `bytes`. Or no with `closed`. Private: it hands out the camera's pictures. Asked once, and again when `camera/decoded`'s `gen` changes |
 | `voice/say`, `actions/call`, `tasks/run`, `eyes/who`, `schedule/call` | as today | as in the table of programs in [brain-v3.md](brain-v3.md) | unchanged |
 
@@ -102,7 +102,7 @@ Each of the three still carries a claim (`skill`, or `safety` for a warning), ob
 
 ## When the choice gives a go
 
-The choice reads every impulse on `skills/impulses` and `mood/impulses` and the opening from `world/state`'s `open`, and says a verdict for each on `policy/decisions`. Before the opening, for anything not owed: the gate unheard, or a hold of its scope, or a kept rule of the person's, means wait (see "What a hold holds"). Then, by the impulse's kind and the opening:
+The choice reads every impulse on `skills/impulses` and `mood/impulses` and the opening from `world/state`'s `open`, and says a verdict for each on `policy/decisions`. Before the opening, for anything not owed: the gate unheard, or `gate/senses` shut for an impulse with words, or a hold of its scope, or a kept rule of the person's, means wait (see "What a hold holds"). So with the slide closed the lamp starts no talk of its own, and what is owed is still let through: the voice keeps its own slide and mute for it. Then, by the impulse's kind and the opening:
 
 | Opening | `moment` (the hello) | `owed` (what a person asked for) | `own` (the lamp's own idea) |
 |---|---|---|---|
@@ -115,6 +115,27 @@ The choice reads every impulse on `skills/impulses` and `mood/impulses` and the 
 So nothing of the lamp's own, and no hello, goes while anyone is speaking; what a person asked for goes at any quiet, never over them talking to the lamp, and over others' talk only after two minutes. With no world view, what is owed goes and the rest waits. One go at a time: while one is under way, another go waits (`one_at_a_time`). An impulse past its `until_us` is dropped.
 
 **The times.** A go to the mind is a `mind/moment` with one deadline for the choice, the mind and the voice. For an impulse with a plain way, the mind has 2 s from the go to begin it; past that, or when it answers without taking it, its skill says it plain once. So the lamp's first words for something owed begin within 3 s of the go, the first loop's bar. The choice waits 1.5 s past the deadline for an answer before taking it as lost. When the mind didn't answer, the choice goes straight to the skills for 30 s. After a refusal or a failure the same impulse goes again no sooner than 5 s later, doubling up to 5 minutes. A begun act with no outcome after 30 s is decided again.
+
+**Why, as a code.** `policy/decisions` says one of these as its `why`, the first that fits, from the top:
+
+| Verdict | `why` | When |
+|---|---|---|
+| dropped | `hello_this_hour` | a hello to someone greeted within the hour |
+| dropped | `expired` | past its `until_us` |
+| wait | `gate_unheard` | not owed, and `pai-gate` hasn't been heard |
+| wait | `senses_shut` | not owed, with words, and `gate/senses` is shut |
+| wait | `gate_holds` | not owed, and `gate/hold` holds its scope |
+| wait | `held` | not owed, and the world view's own hold, mute or closed slide holds its scope |
+| wait | `kept_rule` | not owed, and a person's kept rule holds it |
+| wait | `no_world` | not owed, and there is no world view |
+| dropped | `left` | a hello at `away` |
+| wait | `nobody`, `pausing`, `talking`, `talking_to_lamp` | the opening doesn't allow it (the table above) |
+| wait | `one_at_a_time` | it could go, but another go is under way |
+| wait | `again_soon` | it could go, but its last try was refused or failed too recently |
+| go | `open`, `owed`, `waited_long` | at a quiet moment; owed, with nobody there or no world view; owed, after 120 s of others' talk |
+| go | `mind_away` | any of those, with words, sent to the skill because the mind didn't answer lately |
+
+One more comes after a go: wait, `no_outcome`, for an act with no outcome after 30 s. A hello whose plain way was tried and not said is over, and no verdict says so: its `robot/outcome` does. With no world view the decision's `opening` is `away`: there is no name for an opening not seen. A wait is told when its reason changes, not each second, and an impulse's go is told once, however often it is tried.
 
 ## Renewing a claim
 
