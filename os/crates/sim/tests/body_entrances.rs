@@ -34,6 +34,56 @@ use pai_msgs::{BodyGesture, GestureState};
 const START: Duration = Duration::from_secs(60);
 const TOLD: Duration = Duration::from_secs(20);
 
+/// The running lamp's folder and group, for [`name_a_sigterm`].
+static RUNNING: std::sync::Mutex<Option<(PathBuf, u32)>> = std::sync::Mutex::new(None);
+
+/// A SIGTERM to this test ends it before any `Drop` runs and leaves its lamp to the runner's orphan cleanup, which says nothing of who
+/// sent it. This names the sender (its pid, its command line and its parent), prints the lamp's logs, ends the lamp, and exits 1.
+fn name_a_sigterm() {
+    use signal_hook::{consts::SIGTERM, iterator::SignalsInfo, iterator::exfiltrator::WithOrigin};
+    let mut signals = SignalsInfo::<WithOrigin>::new([SIGTERM]).expect("a SIGTERM watch");
+    std::thread::spawn(move || {
+        if let Some(origin) = signals.forever().next() {
+            let from = origin.process.map(|process| process.pid);
+            eprintln!(
+                "body_entrances: SIGTERM, sent by pid {from:?}, cause {:?}",
+                origin.cause
+            );
+            if let Some(pid) = from {
+                for file in ["cmdline", "status"] {
+                    let text = std::fs::read(format!("/proc/{pid}/{file}")).unwrap_or_default();
+                    let text = String::from_utf8_lossy(&text).replace('\0', " ");
+                    let text: String = text
+                        .lines()
+                        .filter(|line| {
+                            file == "cmdline"
+                                || line.starts_with("PPid")
+                                || line.starts_with("Name")
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" | ");
+                    eprintln!("  /proc/{pid}/{file}: {text}");
+                }
+            }
+            if let Some((dir, group)) = RUNNING.lock().unwrap().clone() {
+                for log in ["sim.log", "body.log"] {
+                    let text = std::fs::read_to_string(dir.join(log)).unwrap_or_default();
+                    eprintln!("--- {log}, its last lines:");
+                    for line in text.lines().rev().take(40).collect::<Vec<_>>().iter().rev() {
+                        eprintln!("{line}");
+                    }
+                }
+                let ended = rustix::process::Pid::from_raw(group as i32).map(|group| {
+                    rustix::process::kill_process_group(group, rustix::process::Signal::KILL)
+                });
+                eprintln!("body_entrances: the lamp's group {group} killed: {ended:?}");
+                let _ = std::fs::remove_dir_all(&dir);
+            }
+            std::process::exit(1);
+        }
+    });
+}
+
 /// The running `pai-sim` and its folder, ended together on every way out,
 /// a failed start included (it is made right after the spawn).
 struct Run {
@@ -51,9 +101,9 @@ struct Lamp {
 impl Drop for Run {
     fn drop(&mut self) {
         // The whole process group: pai-sim starts the parts as its own.
-        let _ = std::process::Command::new("kill")
-            .args(["-TERM", &format!("-{}", self.child.id())])
-            .status();
+        if let Some(group) = rustix::process::Pid::from_raw(self.child.id() as i32) {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
+        }
         let started = Instant::now();
         while self.child.try_wait().ok().flatten().is_none() {
             if started.elapsed() > Duration::from_secs(15) {
@@ -116,6 +166,7 @@ impl Lamp {
     /// folder (not under /tmp).
     fn start(name: &str) -> Option<Lamp> {
         let bin = bin_dir()?;
+        name_a_sigterm();
         let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
         let dir = home.join(format!(".lsn-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -139,6 +190,7 @@ impl Lamp {
             dir,
         };
         let dir = run.dir.clone();
+        *RUNNING.lock().unwrap() = Some((dir.clone(), run.child.id()));
         let bus_root =
             pai_sim::real_voice::bus_root(&dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
         let started = Instant::now();
