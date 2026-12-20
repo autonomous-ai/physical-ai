@@ -550,6 +550,29 @@ fn a_drift_comes_now_and_then_within_its_bounds_and_never_as_a_twitch() {
 }
 
 #[test]
+fn held_by_the_gate_no_drift_begins_and_the_breath_goes_on() {
+    // `gate/hold`'s `own` (the lamp asleep, Brain v3): a drift is the
+    // lamp's own act, so none begins while it holds. The breath is not
+    // started, it goes on, as a sleeping creature's does.
+    let mut lamp = Lamp::new(catalogue());
+    lamp.run(SECOND, |_, _| {});
+    lamp.engine.set_own_held(true);
+    let (mut drifted, mut breathed) = (false, false);
+    lamp.run(5 * MINUTE, |output, _| {
+        drifted |= named(output, "drifting");
+        breathed |= named(output, "breathing");
+    });
+    assert!(!drifted && breathed, "{drifted} {breathed}");
+    // Let go, it drifts again within the longest wait, 90 s.
+    lamp.engine.set_own_held(false);
+    let mut drifted = false;
+    lamp.run(95 * SECOND, |output, _| {
+        drifted |= named(output, "drifting")
+    });
+    assert!(drifted);
+}
+
+#[test]
 fn where_the_ring_jumps_on_the_hour_the_head_does_not() {
     let mut lamp = Lamp::at(catalogue(), 3_590 * SECOND);
     lamp.run(2 * SECOND, |_, _| {});
