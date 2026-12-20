@@ -3587,11 +3587,13 @@ process, shows there before any trial waits for it. For each face:
 ### Said first in the look (step 0)
 
 Step 0 of [vision-split.md](vision-split.md). A look says its faces on `humans/faces/tracked` as soon as the detector has
-found them, before the look's slower work: the mouth's mesh, the sitter's
-and the check's prints, and the mood's and the activity's offers
-(`bus_out::BusOut::say_faces`). Its readers have a face sooner, and
-pai-attention is to aim the head from it ([brain-v3.md](brain-v3.md), the
-programs table). What each face carries is as before, with one shift:
+found them, before the mouth's mesh and the voice's lines and own speech
+the speaking judge is fed (`bus_out::BusOut::say_faces`). The sitter's and
+the check's prints and the mood's and the activity's offers came after the
+faces were said already, so the faces come sooner by about the mesh's
+time: 4.5 ms p50 a crop on the NPU ([npu.md](npu.md), `mesh`, "Measured").
+pai-attention is to aim the head from them ([brain-v3.md](brain-v3.md),
+the programs table). What each face carries is as before, with one shift:
 
 - **`speaking` comes one look later.** The mouth that judges it is meshed
   after the faces are said, so each face's `speaking` is its judge's word
@@ -3600,14 +3602,15 @@ programs table). What each face carries is as before, with one shift:
   since that look is `unknown`. The judge itself is unchanged and runs at
   the same point, after the mesh (`bus_out::BusOut::judge_faces`), and
   what the eyes do with its word at once is as before: turning to the one
-  it answers, the call cue, whose mouth the known name goes with. Every
-  reader of the field reads it over a line or a moment, not look by look:
-  pai-attention, pai-world (`world/state`'s people), pai-voice's
-  [second route](memory.md#how-the-voice-uses-it), and pai-peek.
+  it answers, the call cue, whose mouth the known name goes with. pai-voice
+  takes each word as of the look it is about (`speaking_faces::SPEAKING_LAG`,
+  250 ms, one look with a face), so a line's window holds the words about
+  its own looks. pai-attention and pai-world take the newest look's, 250 ms
+  older than before; pai-peek shows it.
 - **`looking` is as before:** the gazes read since the last look, voted in
   just before the faces are said.
 - **The body is told the look's face at the look's end, as before** (the
-  datagram to `--body-socket`, after the prints and offers), so where the
+  datagram to `--body-socket`, after the prints and the offers), so where the
   head turns, and when, is unchanged.
 
 Every ten seconds the journal says how long after its frame's capture the

@@ -2343,7 +2343,11 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   person's face (the id the eyes give with their name, `{"known":true}`) is
   seen speaking and no other face is (`speaking_faces::seen_saying`). It
   uses that reader's own bar: a face reads speaking in at least half of
-  the looks, with at least three looks. Nobody seen speaking, another face
+  the looks, with at least three looks. Each look's mouths are read as of
+  the look they are about: the eyes say a look's faces before its mesh,
+  so its `speaking` is the judge's word at the look before, and the reader
+  takes it one look earlier (`speaking_faces::SPEAKING_LAG`, 250 ms,
+  [eyes.md](eyes.md#said-first-in-the-look-step-0)). Nobody seen speaking, another face
   speaking while they are at the lamp, both speaking, too few looks, or no
   fresh face in the eyes' answer all count as not seen. That is the safe
   side, and a missed reading costs one "Yes, forget my face." said again.
