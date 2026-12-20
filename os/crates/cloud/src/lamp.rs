@@ -668,23 +668,6 @@ impl Real {
         self.bus.as_ref()?.latest(topic).ok().flatten()
     }
 
-    /// `skills/events`' last message: its publisher's boot and seq, and the
-    /// run (#6076).
-    fn skill_run(&self) -> Option<crate::onboarding_page::Run> {
-        let message = self.latest(pai_msgs::SkillEvent::TOPIC)?;
-        let run = message.parse::<pai_msgs::SkillEvent>().ok()?;
-        Some(((message.header.boot.clone(), message.header.seq), run))
-    }
-
-    /// `voice/turn`'s last turn said to the lamp: its publisher's boot and
-    /// seq, never its words (#6353).
-    fn answered_turn(&self) -> Option<crate::onboarding_page::Key> {
-        let message = self.latest(pai_msgs::VoiceTurn::TOPIC)?;
-        let turn = message.parse::<pai_msgs::VoiceTurn>().ok()?;
-        (turn.verdict == pai_msgs::TurnVerdict::Answered)
-            .then(|| (message.header.boot.clone(), message.header.seq))
-    }
-
     /// The host's boot, the clock a preview's claim is on (the ring's own).
     fn boot(&self) -> Result<String, String> {
         Some(read(&self.places.proc.join("sys/kernel/random/boot_id")))
@@ -1063,8 +1046,6 @@ impl Lamp for Real {
 
     fn onboarding_page(&mut self, data: &Value) -> Result<Value, String> {
         let light = self.light().ok();
-        let run = self.skill_run();
-        let turn = self.answered_turn();
         // The installed skills, read for an Add page's taps only (#6353).
         let catalogue = (data["page"] == "add")
             .then(|| self.skills())
@@ -1072,15 +1053,16 @@ impl Lamp for Real {
             .and_then(|places| crate::skills::list(&places).ok());
         let seen = crate::onboarding_page::Seen {
             light: light.as_ref(),
-            run: run.as_ref(),
-            turn: turn.as_ref(),
+            ..Default::default()
         };
-        crate::onboarding_page::PAGES
+        let mut pages = crate::onboarding_page::PAGES
             .lock()
-            .map_err(|_| "the page cannot be kept".to_owned())?
-            .open(data, seen, |id| {
-                crate::onboarding_page::name_in(catalogue.as_ref()?, id)
-            })
+            .map_err(|_| "the page cannot be kept".to_owned())?;
+        let opened = pages.open(data, seen, |id| {
+            crate::onboarding_page::name_in(catalogue.as_ref()?, id)
+        })?;
+        pages.listen(self.bus.as_ref());
+        Ok(opened)
     }
 
     fn onboarding_page_done(&mut self) -> Option<Value> {
@@ -1089,14 +1071,10 @@ impl Lamp for Real {
             return None;
         }
         let light = self.light().ok();
-        let run = self.skill_run();
-        let turn = self.answered_turn();
-        let seen = crate::onboarding_page::Seen {
-            light: light.as_ref(),
-            run: run.as_ref(),
-            turn: turn.as_ref(),
-        };
-        let (data, line) = crate::onboarding_page::PAGES.lock().ok()?.done(seen)?;
+        let (data, line) = crate::onboarding_page::PAGES
+            .lock()
+            .ok()?
+            .due(light.as_ref(), self.bus.as_ref())?;
         if !line.is_empty() {
             crate::onboarding_page::say(self.bus.as_ref(), &line, self.language() == "en");
         }

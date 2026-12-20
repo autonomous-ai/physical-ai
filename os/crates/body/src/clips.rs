@@ -274,6 +274,84 @@ pub const CALLED: Clip = Clip {
     ],
 };
 
+/// Claimed looks turn once, linger briefly and return to the current pose.
+/// Keep them out of ALL so socket gestures and idle shifts stay unchanged.
+pub(crate) static LOOKS: [Clip; 4] = [
+    Clip {
+        name: "look_left",
+        step_ms: 100,
+        frames: &glance(2, -60),
+    },
+    Clip {
+        name: "look_right",
+        step_ms: 100,
+        frames: &glance(2, 60),
+    },
+    Clip {
+        name: "look_up",
+        step_ms: 100,
+        frames: &glance(0, -40),
+    },
+    Clip {
+        name: "look_down",
+        step_ms: 100,
+        frames: &glance(0, 40),
+    },
+];
+
+const fn glance(axis: usize, reach: i16) -> [[i16; 5]; 13] {
+    let mut frames = [[0; 5]; 13];
+    let ease = [0, 1, 4, 6, 8, 8, 8];
+    let mut i = 0;
+    while i < ease.len() {
+        frames[i][axis] = reach * ease[i] / 8;
+        frames[12 - i][axis] = frames[i][axis];
+        i += 1;
+    }
+    frames
+}
+
+/// A face claim enters as the centred clip. The servo loop replaces it
+/// with the calibrated turn before arbitration, so reach, tip and speed
+/// checks see the actual frames. No allocation or camera I/O on that path.
+pub(crate) fn face_look([yaw, pitch]: [f32; 2]) -> &'static Clip {
+    // Twenty counts per bin (under one degree of rounding), inside
+    // GESTURE_REACH. Six steps out, four to look, six back.
+    const WIDTH: usize = 25;
+    const COUNT: usize = WIDTH * 21;
+    static FRAMES: [[[i16; 5]; 17]; COUNT] = {
+        let mut all = [[[0; 5]; 17]; COUNT];
+        let ease = [0, 1, 3, 5, 7, 9, 10, 10, 10];
+        let mut i = 0;
+        while i < COUNT {
+            let mut j = 0;
+            while j < ease.len() {
+                all[i][j][0] = ((i / WIDTH) as i16 - 10) * 2 * ease[j];
+                all[i][j][2] = ((i % WIDTH) as i16 - 12) * 2 * ease[j];
+                all[i][16 - j] = all[i][j];
+                j += 1;
+            }
+            i += 1;
+        }
+        all
+    };
+    static CLIPS: [Clip; COUNT] = {
+        let mut clips = [Clip {
+            name: "look_at_face",
+            step_ms: 100,
+            frames: &FRAMES[0],
+        }; COUNT];
+        let mut i = 1;
+        while i < COUNT {
+            clips[i].frames = &FRAMES[i];
+            i += 1;
+        }
+        clips
+    };
+    let bin = |x: f32, limit: f32| ((x / 20.0).round().clamp(-limit, limit) + limit) as usize;
+    &CLIPS[bin(pitch, 10.0) * WIDTH + bin(yaw, 12.0)]
+}
+
 /// Small moves of the head alone for a lamp at rest to shift by now and
 /// then (`crate::idle`): eased out over a second, held a second, eased back.
 /// Inside the reach of a glance at rest (`body::REST_GLANCE_REACH`, about

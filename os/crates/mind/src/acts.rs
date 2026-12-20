@@ -41,15 +41,8 @@ pub const MOST_ACTS: usize = 4;
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
 
-/// The moves the model may name: the contract's examples, which `pai-body` owns.
-pub const MOVES: &[&str] = &[
-    "nod",
-    "shake",
-    "look_left",
-    "look_right",
-    "look_up",
-    "look_down",
-];
+/// The moves the model may name: the contract's, which every body plays by name (`pai-body`).
+pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
 
 /// One bus service: its name and type stem, and whether it is private.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,7 +114,8 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
     let mut tools = vec![
         function(
             "move",
-            "Make one small move of your head: a nod for yes, a shake for no, or a look. Only when \
+            "Make one small move of your head: a nod for yes, a headshake for no, a look one way, \
+             or look_at_face to turn to the person when they ask you to look at them. Only when \
              it fits what was said.",
             json!({"type": "object", "properties": {"move": {"type": "string", "enum": MOVES}},
                    "required": ["move"]}),
