@@ -2147,7 +2147,7 @@ fn the_choice_asks_the_moment_on_the_bus() {
         }
     });
     // The choice as the kernel would name it, through the bus's test seam.
-    let bound = pai_bus::service::Server::bind_for_test(
+    let bound = pai_bus::service::Server::bind_private_for_test(
         &bus,
         "mind/moment",
         "pai_msgs/MindMoment",
@@ -2165,7 +2165,7 @@ fn the_choice_asks_the_moment_on_the_bus() {
         move || moment::serve_on(bound, mind, handle, &stop)
     });
     let mut client =
-        pai_bus::service::Client::new(&bus, "mind/moment", "pai_msgs/MindMoment", "choice")
+        pai_bus::service::Client::new_private(&bus, "mind/moment", "pai_msgs/MindMoment", "choice")
             .unwrap();
     let ask = json!({"impulses": ["welcome-1"], "opening": "arrived", "deadline_ms": 2_000});
     let started = std::time::Instant::now();
@@ -2176,6 +2176,60 @@ fn the_choice_asks_the_moment_on_the_bus() {
                     error.kind(),
                     std::io::ErrorKind::NotConnected | std::io::ErrorKind::PermissionDenied
                 ) && started.elapsed() < Duration::from_secs(3) =>
+            {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            answered => break answered.unwrap(),
+        }
+    };
+    assert_eq!(reply, json!({"taken": ["welcome-1"], "said": true}));
+    assert_eq!(stage.said.lock().unwrap()[0].1, "Welcome back.");
+    stop.store(true, Ordering::SeqCst);
+    server.join().unwrap().unwrap();
+    driver.join().unwrap();
+}
+
+/// The virtual lamp on a Mac: the door `pai-mind` binds itself ([`moment::serve`], no test seam)
+/// takes the choice's own ask, made as the choice makes it. With no kernel to name the caller, only
+/// a private door finds it by its reply socket: the public one refused it as `not allowed`, and
+/// every hello and reminder of a scene went plain (tests-9674, 21 Dec).
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
+    use std::sync::atomic::AtomicBool;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let (mind, _, _, stage) = welcome_desk(vec![Turn::says(&["Welcome back. "])], Stage::default());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let handle = runtime.handle().clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    let driver = std::thread::spawn({
+        let stop = stop.clone();
+        move || {
+            runtime.block_on(async move {
+                while !stop.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            });
+        }
+    });
+    let server = std::thread::spawn({
+        let (stop, bus) = (stop.clone(), bus.clone());
+        move || moment::serve(&bus, mind, handle, &stop)
+    });
+    let mut client =
+        pai_bus::service::Client::new_private(&bus, "mind/moment", "pai_msgs/MindMoment", "choice")
+            .unwrap();
+    let ask = json!({"impulses": ["welcome-1"], "opening": "arrived", "deadline_ms": 2_000});
+    let started = std::time::Instant::now();
+    let reply = loop {
+        match client.call("m-1", &ask, Duration::from_secs(3)) {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotConnected
+                    && started.elapsed() < Duration::from_secs(3) =>
             {
                 std::thread::sleep(Duration::from_millis(50));
             }
