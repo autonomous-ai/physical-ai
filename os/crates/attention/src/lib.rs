@@ -298,9 +298,9 @@ impl Attention {
         let held = self.called.as_ref().is_some_and(|(track, at)| {
             *track == caller && (self.conversation_open || now_us.saturating_sub(*at) <= CALLED_US)
         });
-        if !held {
-            self.rising = Some((caller, now_us));
-        }
+        // The line's caller picked again ends a glance at another face at
+        // once: the head goes back to them.
+        self.rising = (!held).then_some((caller, now_us));
     }
 
     /// Who calls at `at_us`: the face seen then whose mouth is speaking, else

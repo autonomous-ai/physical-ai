@@ -553,3 +553,31 @@ fn a_near_miss_on_another_face_gives_the_callers_focus_back_after_the_glance() {
     }
     assert_eq!(focus(&mut attention, T0 + 2_750 * MS), on("a", Why::Called));
 }
+
+/// Reviewer 1's P3 on #12008: a first sign that picks the line's caller
+/// ends a glance at another face at once.
+#[test]
+fn a_first_sign_for_the_lines_caller_ends_a_glance_at_another_face() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![speaking(face("a", 0.3, 0.2))]);
+    attention.line_called("line-1", T0 + 100 * MS);
+    attention.conversation(true);
+    let both = |a_speaks: bool| {
+        let a = face("a", 0.3, 0.2);
+        vec![
+            if a_speaks { speaking(a) } else { a },
+            looking(face("b", 0.7, 0.2)),
+        ]
+    };
+    look(&mut attention, T0 + 250 * MS, both(false));
+    // A near miss picks B, who faces the lamp: glanced at.
+    attention.name_rising(100, T0 + 300 * MS);
+    look(&mut attention, T0 + 500 * MS, both(false));
+    assert_eq!(focus(&mut attention, T0 + 500 * MS), on("b", Why::Called));
+    // A says the name, speaking: the next sign picks A, the line's caller,
+    // and the head goes back to A at once, not 2 s on.
+    look(&mut attention, T0 + 750 * MS, both(true));
+    attention.name_rising(100, T0 + 800 * MS);
+    look(&mut attention, T0 + 1_000 * MS, both(false));
+    assert_eq!(focus(&mut attention, T0 + 1_000 * MS), on("a", Why::Called));
+}
