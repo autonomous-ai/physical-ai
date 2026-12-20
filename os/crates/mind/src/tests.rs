@@ -173,6 +173,9 @@ impl acts::Actors for Stage {
     fn outcome(&self, ask: &str, until: std::time::Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
     }
+    fn cut(&self, decisions: &[String]) -> Option<String> {
+        self.outcomes.cut_of(decisions)
+    }
     fn clock(&self) -> (u64, String) {
         (1_000_000, "boot-1".into())
     }
@@ -3102,6 +3105,7 @@ async fn a_read_is_told_at_once_with_no_state() {
 
 // Long work for the lamp's agent (`tasks`): offered, then started on the same person's yes (R12).
 
+use crate::repair;
 use crate::tasks::{CONFIRM_TASK, DECLINED_NOTE, Prepared, START_TASK, TaskAsk, Tasks};
 
 /// Long work handed over: each ask kept with its verb and work. A prepare is taken, its id 6
@@ -3920,6 +3924,80 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
     mind.revoked.fetch_add(1, Ordering::SeqCst);
     mind.keep(fresh);
     assert!(mind.offer.lock().unwrap().is_none());
+}
+
+/// The voice's end of words a decision caused: `what` (`reply` for a line's answer, pai-world's)
+/// as `went`, `by` whom.
+fn words_ended(decision: &str, what: &str, went: Went, by: Option<&str>) -> RobotOutcome {
+    RobotOutcome {
+        ask: "voice-1".into(),
+        cause: Some(decision.into()),
+        who: pai_msgs::Actor::Voice,
+        what: what.into(),
+        outcome: went,
+        why: None,
+        by: by.map(Into::into),
+        at_us: 1,
+        took_ms: 800,
+    }
+}
+
+/// The mind's checklist, test 161: the person cut in on the answer, so the next line is answered
+/// knowing it, and only that line.
+#[tokio::test]
+async fn the_line_after_a_cut_in_is_told_of_it_once() {
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&["Once upon a time, a lamp lived on a desk."]),
+            Turn::says(&["Sure, go on."]),
+            Turn::says(&["It's ten."]),
+        ],
+        Stage::default(),
+    );
+    let (first, _) = hear(&mind, line("l-161", "tell me a story")).await;
+    assert!(first.said);
+    stage
+        .outcomes
+        .keep(words_ended(&first.id, repair::REPLY, Went::Cut, None));
+    hear(&mind, line("l-162", "wait, wait")).await;
+    hear(&mind, line("l-163", "what time is it")).await;
+    let asked = model.asked();
+    assert!(!asked[0].system.contains(repair::CUT_NOTE));
+    assert!(
+        asked[1].system.contains(repair::CUT_NOTE),
+        "the line after the cut"
+    );
+    assert!(!asked[2].system.contains(repair::CUT_NOTE), "told once");
+}
+
+/// A cut that is no person's cut-in on the mind's words tells the next line nothing: a higher
+/// claim's, words said whole, or another decision's words.
+#[tokio::test]
+async fn only_the_persons_cut_in_on_the_minds_own_words_is_told() {
+    for (n, ended) in [
+        words_ended("", "say.mind", Went::Cut, Some("skill:reminders")),
+        words_ended("", repair::REPLY, Went::Did, None),
+        words_ended("d-not-the-minds", repair::REPLY, Went::Cut, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (mind, model, _, stage) = acting(
+            vec![Turn::says(&["A long answer."]), Turn::says(&["Okay."])],
+            Stage::default(),
+        );
+        let (first, _) = hear(&mind, line("l-164", "tell me more")).await;
+        let mut ended = ended;
+        if ended.cause.as_deref() == Some("") {
+            ended.cause = Some(first.id.clone());
+        }
+        stage.outcomes.keep(ended);
+        hear(&mind, line("l-165", "and then?")).await;
+        assert!(
+            !model.asked()[1].system.contains(repair::CUT_NOTE),
+            "case {n}"
+        );
+    }
 }
 
 /// The mind's words go to the voice as every ask does (contract, "An ask, a claim, an outcome"): with

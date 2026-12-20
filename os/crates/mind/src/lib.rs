@@ -18,6 +18,7 @@ pub mod http;
 pub mod model;
 pub mod moment;
 pub mod outcomes;
+pub mod repair;
 pub mod rules;
 pub mod tasks;
 pub mod time;
@@ -218,6 +219,9 @@ pub struct Mind {
     newest: AtomicU64,
     /// The newest moment: an older one still running says nothing more.
     moments: AtomicU64,
+    /// The decisions whose words went out lately: the next line is told of one the person cut
+    /// in on (`repair`).
+    spoken: repair::Spoken,
 }
 
 /// How the lamp is asked to speak. Short and plain: the voice says every word of it.
@@ -314,6 +318,7 @@ impl Mind {
             revoked: AtomicU64::new(0),
             newest: AtomicU64::new(0),
             moments: AtomicU64::new(0),
+            spoken: repair::Spoken::default(),
         })
     }
 
@@ -431,6 +436,12 @@ impl Mind {
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        // The person cut in on the last words: this line is answered knowing it, once.
+        if let Some(cut) = self.actors.cut(&self.spoken.recent()) {
+            self.spoken.told(&cut);
+            system.push_str("\n\n");
+            system.push_str(repair::CUT_NOTE);
+        }
         let mut tools = acts::tools(&settings);
         if let Some(tasks) = &self.tasks {
             let waiting = if self.declined(line, answer) {
@@ -562,6 +573,7 @@ impl Mind {
         }
         if visible && !answer.said {
             answer.said = true;
+            self.spoken.said(&answer.id);
             answer.told_acts = Some(answer.acts.len());
             // Handed to the decisions' thread, never waited for here: the first words go now.
             self.publish_soon(Decision {

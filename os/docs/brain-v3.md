@@ -4,6 +4,8 @@ The lamp's brain, modelled on a person's: what each part of a human brain does, 
 
 **Status, 20 Dec 2026.** The design is decided (the nine decisions are at the end). It is built on this branch, in draft pull requests, after the migration is released, and it blocks nothing else. Nothing here is in the product yet.
 
+**For a team building its own program on it:** [brain-v3-teams.md](brain-v3-teams.md) lists every rule a program meets, and [brain-v3-first-program.md](brain-v3-first-program.md) walks through one.
+
 ## 1. The brain's parts, and the lamp's programs
 
 | Part of the brain | In a person | The lamp today | Brain v3 |
