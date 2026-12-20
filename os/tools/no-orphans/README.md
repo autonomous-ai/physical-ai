@@ -26,8 +26,8 @@ puts it out and who takes it in. Then it lists the orphans:
 A crate stands for its program. Crates that only build development
 binaries (`os/deploy/package-binaries.json`) are listed but never count,
 since they are never on a lamp. A name passed in a variable is followed
-through `let`s, tables, `for` loops, closures, function parameters and
-returned tuples. A call that still can't be followed is listed at the end
+through `let`s, tables, `for` loops, closures, function parameters,
+returned tuples and `Self::` (the type whose `impl` the call is in). A call that still can't be followed is listed at the end
 of the report.
 
 ## Promised ends

@@ -59,6 +59,8 @@ TOPIC_CALLS = {
     "subscribe_typed": ("read", 0),
     "subscribe_from": ("read", 0),
     "subscribe_from_typed": ("read", 0),
+    "subscribe_from_naming": ("read", 0),
+    "subscribe_passing_callers": ("read", 0),
     "latest": ("read", 0),
 }
 SERVICE_CALLS = {
@@ -67,7 +69,9 @@ SERVICE_CALLS = {
     "Client::new": ("call", 1),
     "Client::new_private": ("call", 1),
     "Client::new_private_from": ("call", 1),
+    "Client::new_private_from_naming": ("call", 1),
     "Calls::new_private_from": ("call", 1),
+    "Calls::new_private_from_naming": ("call", 1),
 }
 # Calls whose first argument is the bus but whose name is not a bus name
 # (reqwest's Client::new(), say) are dropped by the name check below.
@@ -593,6 +597,9 @@ def resolve(expr: str, crate: str, ctx: Context, text: str, at: int, file: str =
     if m:
         return [re.sub(r"\{[^}]*\}", "*", m.group(1))]
     expr = re.sub(r"\.(as_str|as_ref|to_owned|to_string|into)\(\)$", "", expr)
+    if expr.startswith("Self::"):
+        # The type whose `impl` the call is in, in this very file.
+        expr = f"{impl_type(text, at) or 'Self'}::{expr.removeprefix('Self::')}"
     found = consts.find(expr, crate, file)
     if found is not None:
         return found
