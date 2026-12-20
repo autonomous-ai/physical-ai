@@ -36,7 +36,7 @@ pub fn full(args: &[String]) -> bool {
 /// With `--full` and pai-memory beside pai-sim: its socket and its records' folder, in the lamp's `dir` (the voice is told both).
 pub fn memory_of(bin: &Path, dir: &Path, args: &[String]) -> Option<(PathBuf, PathBuf)> {
     (full(args) && bin.join("pai-memory").is_file())
-        .then(|| (dir.join("memory/memory.sock"), dir.join("memory")))
+        .then(|| (dir.join(crate::MEMORY_SOCKET), dir.join("memory")))
 }
 
 /// `--full`'s parts, as the container's entrypoint starts them: pai-memory, and pai-policy answering Welcome back's hello by its rules.
@@ -60,7 +60,7 @@ pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Pa
                 "--dir",
                 &at("memory"),
                 "--socket",
-                &at("memory/memory.sock"),
+                &at(crate::MEMORY_SOCKET),
                 "--keep-days",
                 "30",
                 "--zone",
@@ -276,7 +276,7 @@ pub fn parts(
         "--dir",
         &at("schedule/store"),
         "--socket",
-        &at("schedule/call.sock"),
+        &at(crate::SCHEDULE_SOCKET),
         "--zone",
         "system",
         "--bus-root",
@@ -326,7 +326,7 @@ pub fn actions_environment(bin: &Path, dir: &Path) -> Vec<(String, String)> {
         .collect();
     env.push((
         "PAI_SCHEDULE_SOCKET".to_owned(),
-        dir.join("schedule/call.sock").display().to_string(),
+        dir.join(crate::SCHEDULE_SOCKET).display().to_string(),
     ));
     env
 }
