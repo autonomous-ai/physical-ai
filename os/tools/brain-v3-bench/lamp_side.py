@@ -230,7 +230,7 @@ def reminder_says(messages, journal, start, end, words):
         if t == "skills/impulses" and start - 5000 <= ms <= end:
             impulses |= {i["id"] for i in pl.get("impulses") or [] if isinstance(i, dict) and i.get("skill") == "reminders" and i.get("id")}
     says = [(ms, pl.get("took_ms") or 0) for ms, t, pl in messages if t == "robot/outcome" and start <= ms <= end
-            and pl.get("cause") in impulses and pl.get("what") == "say" and pl.get("outcome") == "did"]
+            and pl.get("cause") in impulses and is_say(pl.get("what")) and pl.get("outcome") == "did"]
     used, alone = set(), 0
     for ms, took in says:
         match = next((i for i, ev in enumerate(events) if i not in used
@@ -280,8 +280,22 @@ def outcomes_in(messages, start_ms, end_ms):
             if t == "robot/outcome" and start_ms <= ms < end_ms]
 
 
+def act_name(what):
+    """An act's name on robot/outcome, by the contract (0.10): the verb, then after a dot what it acted on where
+    it names one: `say`, `say.<skill>`, `move.<move>`, or an action's own name such as `set_reminder`."""
+    verb, _, target = (what or "").partition(".")
+    return verb, target or None
+
+
+def is_say(what):
+    return act_name(what)[0] == "say"
+
+
 def look_done(outcomes):
-    return any(o == "did" and "look" in what for _, what, o in outcomes)
+    """A look the body did: `move.look_<way>` from the body (the mind's moves: look_left, look_right, look_up,
+    look_down), ended `did`."""
+    return any(who == "body" and o == "did" and act_name(what)[0] == "move" and re.match(r"look(_|$)", act_name(what)[1] or "")
+               for who, what, o in outcomes)
 
 
 def light_changed(messages, start_ms, end_ms):

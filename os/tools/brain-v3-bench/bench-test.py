@@ -122,19 +122,34 @@ class BrainV3Acts(unittest.TestCase):
     def test_a_look_and_a_reminder_done_by_the_mind_s_asks(self):
         played = [{"id": "look", "start_ms": 1001000, "end_ms": 1002000, "said": "Hey Lamp, look at me."},
                   {"id": "reminder", "start_ms": 1010000, "end_ms": 1012000, "said": "Hey Lamp, remind me in one minute to stretch."}]
-        r = rec((1003000, "robot/outcome", {"ask": "d-1-a1", "who": "body", "what": "move.look_at", "outcome": "did"}),
+        r = rec((1003000, "robot/outcome", {"ask": "d-1-a1", "who": "body", "what": "move.look_up", "outcome": "did"}),
                 (1003500, "robot/outcome", {"ask": "d-1-s1", "who": "voice", "what": "say", "outcome": "cut", "by": "pai-voice"}),
                 (1013000, "robot/outcome", {"ask": "d-2-a1", "who": "actions", "what": "set_reminder", "outcome": "did"}),
                 (1072000, "schedule/due", {"pending": 0}), (1073000, "schedule/due", {"pending": 1}),
                 (1075000, "voice/said", {"text": "Time to stretch.", "finished": True}))
         out = side.analyze(r, [], played, self.spec)["lines"]
         self.assertEqual((out[0]["act_done"], out[0]["act_by"]), (True, "robot/outcome"))
-        self.assertEqual(out[0]["outcomes"], {"body.move.look_at:did": 1, "voice.say:cut": 1})
+        self.assertEqual(out[0]["outcomes"], {"body.move.look_up:did": 1, "voice.say:cut": 1})
         self.assertEqual((out[1]["reminder_set"], out[1]["due"], out[1]["said_after_due"]), (True, True, 1))
+
+    def test_a_look_is_named_as_the_contract_names_it(self):
+        # Contract 0.10: the verb, then after a dot what it acted on. A body move is move.<move>.
+        played = [{"id": "look", "start_ms": 1001000, "end_ms": 1002000, "said": "Hey Lamp, look at me."}]
+        def look(who, what, outcome="did"):
+            return side.analyze(rec((1003000, "robot/outcome", {"ask": "d-1-a1", "who": who, "what": what, "outcome": outcome})),
+                                [], played, self.spec)["lines"][0]["act_done"]
+        self.assertTrue(look("body", "move.look_left"))
+        self.assertTrue(look("body", "move.look_down"))
+        self.assertFalse(look("body", "move.nod"))
+        self.assertFalse(look("body", "move.look_left", "cut"))
+        self.assertFalse(look("voice", "say.look"))  # a say about looking is not a look
+        self.assertFalse(look("body", "lookout"))
+        self.assertEqual(side.act_name("say.reminders"), ("say", "reminders"))
+        self.assertEqual(side.act_name("set_reminder"), ("set_reminder", None))
 
     def test_a_look_dropped_is_not_done(self):
         played = [{"id": "look", "start_ms": 1001000, "end_ms": 1002000, "said": "Hey Lamp, look at me."}]
-        r = rec((1003000, "robot/outcome", {"ask": "d-1-a1", "who": "body", "what": "move.look_at", "outcome": "dropped"}))
+        r = rec((1003000, "robot/outcome", {"ask": "d-1-a1", "who": "body", "what": "move.look_left", "outcome": "dropped"}))
         self.assertIs(side.analyze(r, [], played, self.spec)["lines"][0]["act_done"], False)
 
 
@@ -290,6 +305,12 @@ class CarriedReminder(unittest.TestCase):
     def test_an_outcome_with_no_sound_seen_is_a_saying_of_its_own(self):
         r = self.double((1070000, "robot/outcome", {"ask": "s-2", "cause": "i-skills-1", "who": "voice", "what": "say", "outcome": "did", "took_ms": 1000}))
         self.assertEqual((r["result"], r["said_by"]["robot/outcome alone"]), ("said 2 times", 1))
+
+    def test_a_skill_s_say_is_say_dot_its_skill(self):
+        # Contract 0.10: a skill's say is say.<skill>; the reminders skill's say counts as a say.
+        r = self.double((1052600, "robot/outcome", {"ask": "s-1", "cause": "i-skills-1", "who": "voice", "what": "say.reminders", "outcome": "did", "took_ms": 2400}),
+                        (1070000, "robot/outcome", {"ask": "s-2", "cause": "i-skills-1", "who": "voice", "what": "say.reminders", "outcome": "did", "took_ms": 1000}))
+        self.assertEqual((r["result"], r["said_by"]["robot/outcome"], r["said_by"]["robot/outcome alone"]), ("said 2 times", 2, 1))
 
     def test_an_outcome_of_another_cause_or_not_did_is_not_counted(self):
         r = self.double((1052600, "robot/outcome", {"cause": "i-other", "what": "say", "outcome": "did"}),
