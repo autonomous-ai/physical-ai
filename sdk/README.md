@@ -57,3 +57,8 @@ with your permissions. Only run it on code you trust. It checks each
 variation and compares local goals. A rubric without a configured judge
 gets playback checks only. Use `--require-score` to reject a missing comparison.
 Rebuild Mirror after adding a new room builder to the root environments folder.
+
+Review each room builder as executable code. It runs in Mirror with access
+to the simulator connection. The environment workflow runs Python examples
+from pull requests on GitHub-hosted runners. Keep unreviewed contributions
+off self-hosted runners.

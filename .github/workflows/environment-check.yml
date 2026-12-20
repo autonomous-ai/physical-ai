@@ -4,6 +4,9 @@ on:
     paths:
       - 'environments/**'
       - '.github/workflows/environment-check.yml'
+concurrency:
+  group: environment-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
