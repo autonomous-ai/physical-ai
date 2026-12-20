@@ -3,6 +3,7 @@
 use super::*;
 use crate::model::{End, Scripted, Turn};
 use serde_json::json;
+use std::collections::HashMap;
 use std::sync::Mutex;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -38,6 +39,48 @@ impl Kept {
     }
 }
 
+/// The lamp's actors, played: each ask kept, each answered as scripted by service.
+#[derive(Default)]
+struct Stage {
+    replies: Mutex<HashMap<&'static str, Result<Value, String>>>,
+    asked: Mutex<Vec<(&'static str, String, Value)>>,
+    settings: Vec<Value>,
+}
+
+impl Stage {
+    fn none() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+    fn answering(self, service: acts::Service, reply: Result<Value, String>) -> Self {
+        self.replies.lock().unwrap().insert(service.name, reply);
+        self
+    }
+    fn asked(&self) -> Vec<(&'static str, String, Value)> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl acts::Actors for Stage {
+    fn ask(&self, service: acts::Service, call_id: &str, body: &Value) -> Result<Value, String> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push((service.name, call_id.to_owned(), body.clone()));
+        self.replies
+            .lock()
+            .unwrap()
+            .get(service.name)
+            .cloned()
+            .unwrap_or_else(|| Err("not_there".into()))
+    }
+    fn settings(&self) -> Vec<Value> {
+        self.settings.clone()
+    }
+    fn clock(&self) -> (u64, String) {
+        (1_000_000, "boot-1".into())
+    }
+}
+
 fn standing() -> Value {
     json!({"self": {"posture": {"stand": "standing", "share": 100}}, "open": "to_me"})
 }
@@ -50,7 +93,7 @@ fn lamp(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>) {
         recalled: vec!["kept: takes coffee black".to_owned()],
         recall_wait: Duration::ZERO,
     };
-    let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone());
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), Stage::none());
     (mind, model, kept)
 }
 
@@ -69,6 +112,12 @@ fn line(id: &str, words: &str) -> Line {
 
 /// Hears a line and gathers what went out, in order.
 async fn hear(mind: &Arc<Mind>, line: Line) -> (Decision, Vec<String>) {
+    let (heard, out) = hear_how(mind, line).await;
+    (heard.decision, out)
+}
+
+/// [`hear`], with how the answer ended.
+async fn hear_how(mind: &Arc<Mind>, line: Line) -> (Heard, Vec<String>) {
     let (tx, mut rx) = mpsc::channel(16);
     let gather = async move {
         let mut out = Vec::new();
@@ -144,7 +193,7 @@ async fn the_first_clause_goes_before_the_model_has_finished() {
     assert!(first_at < Duration::from_millis(550), "{first_at:?}");
     assert_eq!(rx.recv().await.unwrap(), "it is late.");
     assert!(started.elapsed() >= Duration::from_millis(850));
-    assert!(hearing.await.unwrap().quiet.is_none());
+    assert_eq!(hearing.await.unwrap().ended, ended::WHOLE);
 }
 
 #[tokio::test]
@@ -154,18 +203,21 @@ async fn a_failed_or_empty_model_is_said_in_the_decision() {
         Turn::says(&["   "]),
         Turn::says(&[]).ending(End::Failed),
     ]);
-    let (cut, out) = hear(&mind, line("l-3", "weather?")).await;
+    let (cut, out) = hear_how(&mind, line("l-3", "weather?")).await;
     assert_eq!(out, ["It is sunny today."]);
+    // Something was said: the decision says so, and no quiet (the contract); the door reads the end.
     assert_eq!(
-        (cut.said, cut.quiet.as_deref()),
-        (true, Some(quiet::MODEL_FAILED))
+        (cut.decision.said, cut.decision.quiet.as_deref()),
+        (true, None)
     );
-    let (empty, out) = hear(&mind, line("l-4", "hm")).await;
+    assert_eq!(cut.ended, quiet::MODEL_FAILED);
+    let (empty, out) = hear_how(&mind, line("l-4", "hm")).await;
     assert!(out.is_empty());
     assert_eq!(
-        (empty.said, empty.quiet.as_deref()),
+        (empty.decision.said, empty.decision.quiet.as_deref()),
         (false, Some(quiet::MODEL_EMPTY))
     );
+    assert_eq!(empty.ended, ended::WHOLE);
     let (failed, _) = hear(&mind, line("l-5", "hello")).await;
     assert_eq!(
         (failed.said, failed.quiet.as_deref()),
@@ -200,13 +252,13 @@ async fn a_newer_line_stops_the_answer_still_running() {
     assert_eq!(rx.recv().await.unwrap(), "I was saying something,");
     let (newer, out) = hear(&mind, line("l-9", "no, the time")).await;
     assert_eq!(out, ["Sure, here it is now."]);
-    assert!(newer.quiet.is_none());
+    assert!(newer.quiet.is_none() && newer.said);
     let older = tokio::time::timeout(Duration::from_secs(2), older)
         .await
         .expect("the older answer stops")
         .unwrap();
-    assert_eq!(older.quiet.as_deref(), Some(quiet::SUPERSEDED));
-    assert!(older.said);
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    assert!(older.decision.said && older.decision.quiet.is_none());
 }
 
 #[tokio::test]
@@ -222,11 +274,8 @@ async fn a_caller_that_stops_reading_cuts_the_answer() {
     });
     assert_eq!(rx.recv().await.unwrap(), "One thing.");
     drop(rx);
-    let decision = hearing.await.unwrap();
-    assert_eq!(
-        (decision.said, decision.quiet.as_deref()),
-        (true, Some(quiet::CUT))
-    );
+    let heard = hearing.await.unwrap();
+    assert_eq!((heard.decision.said, heard.ended), (true, quiet::CUT));
 }
 
 #[tokio::test]
@@ -237,7 +286,12 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
         recalled: vec!["kept: never told".to_owned()],
         recall_wait: Duration::from_secs(2),
     };
-    let mind = Mind::new(model.clone(), Arc::new(senses), Arc::new(Kept::default()));
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
     let started = std::time::Instant::now();
     let (decision, out) = hear(&mind, line("l-11", "hi")).await;
     assert!(started.elapsed() < RECALL_WITHIN + Duration::from_millis(300));
@@ -381,13 +435,14 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
         deepseek: false,
     };
     let model = ChatModel::new(route, "local").unwrap();
-    let mut pieces = model.ask("be brief".into(), "hello".into());
+    let mut pieces = model.ask(crate::model::Ask::line("be brief", "hello", vec![]));
     let mut text = String::new();
     loop {
         match pieces.recv().await.unwrap() {
             Piece::Text(piece) => text.push_str(&piece),
             Piece::Done => break,
             Piece::Failed(why) => panic!("{why}"),
+            Piece::Calls(calls) => panic!("{calls:?}"),
         }
     }
     assert_eq!(text, "Hello, I am the lamp, glad to help.");
@@ -397,7 +452,7 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
         "the last user message"
     );
     // A model that fails before a word is read as failed, with its status.
-    let mut pieces = model.ask("be brief".into(), "again".into());
+    let mut pieces = model.ask(crate::model::Ask::line("be brief", "again", vec![]));
     assert_eq!(
         pieces.recv().await,
         Some(Piece::Failed("status 502".into()))
@@ -512,6 +567,7 @@ fn on_the_bus_the_mind_reads_the_world_view_and_publishes_its_decision() {
         model.clone(),
         Arc::new(senses),
         Arc::new(bus_door::BusDecisions::new(&bus).unwrap()),
+        Stage::none(),
     );
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -542,7 +598,7 @@ fn the_bus_ask_is_answered_by_the_same_handler() {
         recalled: vec![],
         recall_wait: Duration::ZERO,
     };
-    let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone());
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), Stage::none());
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -583,4 +639,257 @@ fn the_bus_ask_is_answered_by_the_same_handler() {
     stop.store(true, Ordering::SeqCst);
     server.join().unwrap().unwrap();
     driver.join().unwrap();
+}
+
+/// A lamp with these actors.
+fn acting(turns: Vec<Turn>, stage: Stage) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>, Arc<Stage>) {
+    let model = Scripted::new(turns);
+    let kept = Arc::new(Kept::default());
+    let stage = Arc::new(stage);
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), stage.clone());
+    (mind, model, kept, stage)
+}
+
+fn volume_down() -> Value {
+    json!({"name": "volume_down", "description": "Turn the volume down.",
+           "parameters": {"type": "object", "properties": {"step": {"type": "string"}}}})
+}
+
+#[tokio::test]
+async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    }
+    .answering(
+        acts::ACTIONS_CALL,
+        Ok(json!({"ok": true, "result": {"volume": 40}})),
+    );
+    let (mind, model, kept, stage) = acting(
+        vec![
+            Turn::says(&["Sure."]).calling("volume_down", json!({"step": "small"})),
+            Turn::says(&["It is quieter now."]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-20", "a bit quieter")).await;
+    assert_eq!(out, ["Sure.", "It is quieter now."]);
+    assert_eq!(
+        stage.asked(),
+        [(
+            "actions/call",
+            "d-1-a1".to_owned(),
+            json!({"op": "call", "name": "volume_down", "args": {"step": "small"}})
+        )]
+    );
+    assert_eq!(
+        decision.acts,
+        [Act::new("actions", "volume_down", Some("small".into()))]
+    );
+    assert!(decision.said && decision.quiet.is_none());
+    assert_eq!(kept.all(), [decision]);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2, "one round to act, one to word it");
+    assert_eq!(
+        asked[0].tools,
+        ["move", "run_skill", "remember", "volume_down"]
+    );
+    assert!(
+        asked[1].tools.is_empty(),
+        "the second round only words what happened"
+    );
+    let told = asked[1].messages.last().unwrap();
+    assert_eq!(told["role"], "tool");
+    assert_eq!(told["tool_call_id"], "call-0");
+    let result: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
+    assert_eq!(result, json!({"ok": true, "result": {"volume": 40}}));
+    assert_eq!(
+        asked[1].messages[2]["tool_calls"][0]["function"]["name"],
+        "volume_down"
+    );
+}
+
+#[tokio::test]
+async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
+    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "nod"}))
+                .calling(
+                    "run_skill",
+                    json!({"skill": "dance", "args": {"style": "calm", "times": 2}}),
+                ),
+            Turn::says(&["Here is a calm dance."]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-21", "nod and dance")).await;
+    assert_eq!(out, ["Here is a calm dance."]);
+    let claim = json!({"source": "mind", "priority": "person", "clock_id": "boot-1", "until_us": 11_000_000});
+    assert_eq!(
+        stage.asked(),
+        [
+            (
+                "body/move",
+                "d-1-a1".to_owned(),
+                json!({"id": "d-1-a1", "cause": "l-21", "claim": claim, "move": "nod"})
+            ),
+            (
+                "skills/run",
+                "d-1-a2".to_owned(),
+                json!({"id": "d-1-a2", "cause": "l-21", "claim": claim, "skill": "dance",
+                    "args": {"style": "calm", "times": 2}})
+            ),
+        ]
+    );
+    // The body isn't there yet: the model is told so, and the act is still the one asked.
+    let told: Vec<Value> = model.asked()[1]
+        .messages
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| serde_json::from_str(m["content"].as_str().unwrap()).unwrap())
+        .collect();
+    assert_eq!(
+        told,
+        [
+            json!({"ok": false, "why": "not_there"}),
+            json!({"ok": true})
+        ]
+    );
+    assert_eq!(
+        decision.acts,
+        [
+            Act::new("body", "move", Some("nod".into())),
+            Act::new("skills", "run", Some("dance".into()))
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_act_outside_the_list_is_refused_before_any_ask() {
+    let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "fly"}))
+                .calling(
+                    "run_skill",
+                    json!({"skill": "dance", "args": {"note": "a long free text"}}),
+                )
+                .calling("volume_down", json!({}))
+                .calling("remember", json!({"text": "I take my coffee black"})),
+            Turn::says(&[]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-22", "remember my coffee")).await;
+    assert!(out.is_empty());
+    // Only memory was asked; a thing remembered is words, and no actor's act.
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].0, "memory/remember");
+    assert_eq!(asked[0].2["op"], "remember");
+    assert_eq!(asked[0].2["text"], "I take my coffee black");
+    let told: Vec<String> = model.asked()[1]
+        .messages
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| m["content"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        told,
+        [
+            r#"{"ok":false,"why":"unknown_move"}"#,
+            r#"{"ok":false,"why":"args_not_facts"}"#,
+            r#"{"ok":false,"why":"unknown_function"}"#,
+            r#"{"ok":true}"#,
+        ]
+    );
+    assert!(decision.acts.is_empty());
+    assert_eq!(
+        (decision.said, decision.quiet.as_deref()),
+        (false, Some(quiet::MODEL_EMPTY))
+    );
+    let published = serde_json::to_string(&decision).unwrap();
+    assert!(!published.contains("coffee"), "no words in the decision");
+}
+
+#[tokio::test]
+async fn an_act_with_nothing_said_is_quiet_as_acted_and_the_second_round_never_acts() {
+    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("run_skill", json!({"skill": "dance"})),
+            // Calls in the second round are passed over: it has no functions.
+            Turn::says(&[]).calling("run_skill", json!({"skill": "again"})),
+        ],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-23", "dance")).await;
+    assert_eq!(stage.asked().len(), 1);
+    assert_eq!(model.asked().len(), 2);
+    assert_eq!(decision.quiet.as_deref(), Some(quiet::ACTED));
+    assert_eq!(
+        decision.acts,
+        [Act::new("skills", "run", Some("dance".into()))]
+    );
+}
+
+#[test]
+fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
+    let names = |tools: Vec<Value>| -> Vec<String> {
+        tools
+            .iter()
+            .map(|t| t["function"]["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(names(acts::tools(&[])), ["move", "run_skill", "remember"]);
+    let settings = [
+        volume_down(),
+        json!({"name": "move"}),
+        json!({"description": "no name"}),
+    ];
+    assert_eq!(
+        names(acts::tools(&settings)),
+        ["move", "run_skill", "remember", "volume_down"]
+    );
+    assert_eq!(
+        acts::tools(&[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
+        json!(acts::MOVES)
+    );
+}
+
+#[test]
+fn a_streams_tool_calls_are_read_whole_from_their_fragments() {
+    use crate::model::{Call, Calls, Piece};
+    let mut calls = Calls::default();
+    for data in [
+        r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"move","arguments":"{\"mo"}}]}}]}"#,
+        r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ve\":\"nod\"}"}}]}}]}"#,
+        r#"{"choices":[{"delta":{"tool_calls":[{"index":1,"function":{"name":"remember","arguments":"not json"}}]}}]}"#,
+    ] {
+        calls.read(data);
+    }
+    assert_eq!(
+        calls.take(),
+        Some(Piece::Calls(vec![
+            Call {
+                id: "c1".into(),
+                name: "move".into(),
+                args: json!({"move": "nod"})
+            },
+            Call {
+                id: "call-1".into(),
+                name: "remember".into(),
+                args: json!({})
+            },
+        ]))
+    );
+    assert_eq!(calls.take(), None);
 }

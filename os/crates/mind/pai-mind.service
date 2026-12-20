@@ -21,7 +21,7 @@ User=root
 Slice=pai-parts.slice
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/mind/current/pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config /etc/pai/voice/second.json
+ExecStart=/opt/pai/mind/current/pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config /etc/pai/voice/second.json --actions-tools /run/pai-actions/tools.json
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
@@ -31,7 +31,7 @@ SyslogIdentifier=pai-mind
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/run/pai-bus
-ReadOnlyPaths=/etc/pai/voice
+ReadOnlyPaths=/etc/pai/voice -/run/pai-actions
 ProtectHome=yes
 PrivateTmp=yes
 # Loopback and the model's address alone: no listening address off the lamp.

@@ -15,16 +15,48 @@ use tokio::sync::mpsc;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Piece {
     Text(String),
+    /// Every call the model asked for this round, once it has finished asking; before
+    /// [`Piece::Done`].
+    Calls(Vec<Call>),
     Done,
     /// A short reason, for the journal: never the model's words.
     Failed(String),
 }
 
-/// A model asked once per line, with no tools: the system message and the person's words in, the
-/// answer's text out as it is written.
+/// One function call the model asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Call {
+    pub id: String,
+    pub name: String,
+    /// The arguments object; `{}` when the model sent none or sent no object.
+    pub args: Value,
+}
+
+/// One request to the model: the conversation so far, in the chat wire's own message shape, and
+/// the functions it may call (none: it may only speak).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Ask {
+    pub messages: Vec<Value>,
+    pub tools: Vec<Value>,
+}
+
+impl Ask {
+    /// The first request for a line: the system message and the person's words.
+    pub fn line(system: &str, words: &str, tools: Vec<Value>) -> Self {
+        Self {
+            messages: vec![
+                json!({"role": "system", "content": system}),
+                json!({"role": "user", "content": words}),
+            ],
+            tools,
+        }
+    }
+}
+
+/// The model: asked once a round, the answer's text and calls out as they are written.
 pub trait Model: Send + Sync + 'static {
     /// Starts the ask on the current runtime and gives its pieces.
-    fn ask(&self, system: String, words: String) -> mpsc::Receiver<Piece>;
+    fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece>;
 }
 
 /// The most the first piece of an answer is waited for, the request included. A ceiling, not the
@@ -234,15 +266,15 @@ impl ChatModel {
         )
     }
 
-    /// The request's body: the system message and the person's words, streamed.
-    pub fn body(&self, system: &str, words: &str) -> Value {
+    /// The request's body: the messages and functions, streamed.
+    pub fn body(&self, ask: &Ask) -> Value {
         let mut body = self.route.extra.clone();
         body.insert("model".into(), json!(self.route.model));
         body.insert("stream".into(), json!(true));
-        body.insert(
-            "messages".into(),
-            json!([{"role": "system", "content": system}, {"role": "user", "content": words}]),
-        );
+        body.insert("messages".into(), Value::Array(ask.messages.clone()));
+        if !ask.tools.is_empty() {
+            body.insert("tools".into(), Value::Array(ask.tools.clone()));
+        }
         Value::Object(body)
     }
 }
@@ -261,12 +293,74 @@ pub fn data_piece(data: &str) -> Option<Piece> {
     }
 }
 
+/// Tool calls as a stream gives them: in fragments keyed by `index`, handed out whole at the end.
+#[derive(Default)]
+pub struct Calls {
+    pending: Vec<(String, String, String)>,
+}
+
+impl Calls {
+    /// The most calls one answer may carry.
+    pub const MOST: usize = 8;
+
+    /// Reads one chunk's call fragments, if any.
+    pub fn read(&mut self, data: &str) {
+        let Ok(chunk) = serde_json::from_str::<Value>(data) else {
+            return;
+        };
+        let Some(fragments) = chunk["choices"][0]["delta"]["tool_calls"].as_array() else {
+            return;
+        };
+        for fragment in fragments {
+            let index = fragment["index"].as_u64().unwrap_or(0) as usize;
+            if index >= Self::MOST {
+                continue;
+            }
+            while self.pending.len() <= index {
+                self.pending.push(Default::default());
+            }
+            let (id, name, arguments) = &mut self.pending[index];
+            if let Some(given) = fragment["id"].as_str() {
+                id.push_str(given);
+            }
+            if let Some(given) = fragment["function"]["name"].as_str() {
+                name.push_str(given);
+            }
+            if let Some(given) = fragment["function"]["arguments"].as_str() {
+                arguments.push_str(given);
+            }
+        }
+    }
+
+    /// The calls read, whole, if any.
+    pub fn take(&mut self) -> Option<Piece> {
+        let calls: Vec<Call> = std::mem::take(&mut self.pending)
+            .into_iter()
+            .filter(|(_, name, _)| !name.is_empty())
+            .enumerate()
+            .map(|(at, (id, name, arguments))| Call {
+                id: if id.is_empty() {
+                    format!("call-{at}")
+                } else {
+                    id
+                },
+                name,
+                args: serde_json::from_str::<Value>(&arguments)
+                    .ok()
+                    .filter(Value::is_object)
+                    .unwrap_or_else(|| json!({})),
+            })
+            .collect();
+        (!calls.is_empty()).then_some(Piece::Calls(calls))
+    }
+}
+
 impl Model for ChatModel {
-    fn ask(&self, system: String, words: String) -> mpsc::Receiver<Piece> {
+    fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
         let (tx, rx) = mpsc::channel(64);
         let model = self.clone();
         tokio::spawn(async move {
-            let body = model.body(&system, &words).to_string();
+            let body = model.body(&ask).to_string();
             let request = model
                 .client
                 .post(model.route.url.as_str())
@@ -293,6 +387,7 @@ impl Model for ChatModel {
             let mut partial: Vec<u8> = Vec::new();
             let mut within = FIRST_WITHIN;
             let mut finished = false;
+            let mut calls = Calls::default();
             loop {
                 let chunk = match tokio::time::timeout(within, response.chunk()).await {
                     Ok(Ok(Some(chunk))) => chunk,
@@ -314,8 +409,12 @@ impl Model for ChatModel {
                     let Some(data) = line.trim_end().strip_prefix("data:") else {
                         continue;
                     };
+                    calls.read(data.trim_start());
                     match data_piece(data.trim_start()) {
                         Some(Piece::Done) if data.trim() == "[DONE]" => {
+                            if let Some(asked) = calls.take() {
+                                let _ = tx.send(asked).await;
+                            }
                             let _ = tx.send(Piece::Done).await;
                             return;
                         }
@@ -331,6 +430,9 @@ impl Model for ChatModel {
             }
             // Ended without `[DONE]`: whole only if a chunk said why it stopped.
             let end = if finished {
+                if let Some(asked) = calls.take() {
+                    let _ = tx.send(asked).await;
+                }
                 Piece::Done
             } else {
                 Piece::Failed("cut".into())
@@ -354,6 +456,8 @@ pub enum End {
 #[derive(Debug, Clone)]
 pub struct Turn {
     pub pieces: Vec<String>,
+    /// The calls asked after the pieces.
+    pub calls: Vec<Call>,
     pub every: Duration,
     pub end: End,
 }
@@ -363,12 +467,22 @@ impl Turn {
     pub fn says(pieces: &[&str]) -> Self {
         Self {
             pieces: pieces.iter().map(|piece| (*piece).to_owned()).collect(),
+            calls: Vec::new(),
             every: Duration::ZERO,
             end: End::Done,
         }
     }
     pub fn every(mut self, every: Duration) -> Self {
         self.every = every;
+        self
+    }
+    /// Calls this function with these arguments after its pieces.
+    pub fn calling(mut self, name: &str, args: Value) -> Self {
+        self.calls.push(Call {
+            id: format!("call-{}", self.calls.len()),
+            name: name.to_owned(),
+            args,
+        });
         self
     }
     pub fn ending(mut self, end: End) -> Self {
@@ -380,8 +494,13 @@ impl Turn {
 /// What a scripted model was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked {
+    /// The system message's text.
     pub system: String,
+    /// The last user message's text.
     pub words: String,
+    pub messages: Vec<Value>,
+    /// The functions' names.
+    pub tools: Vec<String>,
 }
 
 /// A model that answers from a script, one turn an ask, in order, and keeps what it was asked.
@@ -408,9 +527,31 @@ impl Scripted {
 }
 
 impl Model for Scripted {
-    fn ask(&self, system: String, words: String) -> mpsc::Receiver<Piece> {
-        if let Ok(mut asked) = self.asked.lock() {
-            asked.push(Asked { system, words });
+    fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
+        let text = |role: &str, last: bool| {
+            let mut found = ask.messages.iter().filter(|m| m["role"] == role);
+            let message = if last {
+                found.next_back()
+            } else {
+                found.next()
+            };
+            message
+                .and_then(|m| m["content"].as_str())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let asked = Asked {
+            system: text("system", false),
+            words: text("user", true),
+            messages: ask.messages.clone(),
+            tools: ask
+                .tools
+                .iter()
+                .filter_map(|tool| tool["function"]["name"].as_str().map(str::to_owned))
+                .collect(),
+        };
+        if let Ok(mut kept) = self.asked.lock() {
+            kept.push(asked);
         }
         let turn = self
             .turns
@@ -429,6 +570,9 @@ impl Model for Scripted {
                     return;
                 }
             }
+            if !turn.calls.is_empty() && tx.send(Piece::Calls(turn.calls)).await.is_err() {
+                return;
+            }
             match turn.end {
                 End::Done => drop(tx.send(Piece::Done).await),
                 End::Failed => drop(tx.send(Piece::Failed("scripted".into())).await),
@@ -444,7 +588,7 @@ impl Model for Scripted {
 pub struct Unset;
 
 impl Model for Unset {
-    fn ask(&self, _system: String, _words: String) -> mpsc::Receiver<Piece> {
+    fn ask(&self, _ask: Ask) -> mpsc::Receiver<Piece> {
         let (tx, rx) = mpsc::channel(1);
         let _ = tx.try_send(Piece::Failed("no model settings".into()));
         rx

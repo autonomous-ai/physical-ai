@@ -15,12 +15,32 @@ One handler, `Mind::hear`, serves two doors:
   said, quiet}`. Streaming back over the bus waits for the voice to move to this ask.
 
 For each line it reads the kept `world/state`, asks `memory/recall` (at most 400 ms, answered
-without it after that), calls the fast model once with no tools, sends the answer out clause by
-clause as each is whole, and publishes `mind/decision`
-(`{id, cause: "line", cause_id, acts: [], said, quiet}`, names and codes only, no words). A newer
-line from either door stops an older answer at its next piece (`quiet: "superseded"`); a caller
-that stops reading cuts it (`"cut"`). On the chat door, an answer that ends whole ends with
-`[DONE]`; a cut one doesn't, and a line with nothing said gets a 502, so the voice knows.
+without it after that), and asks the fast model with a small list of acts. It sends the answer out
+clause by clause as each is whole, asks each act of the actor that owns it, asks the model once
+more, with no functions, to word what the acts came to, and publishes `mind/decision`
+(`{id, cause: "line", cause_id, acts: [{actor, verb, setting}], said, quiet}`: names and closed
+settings, no words; `quiet` only when nothing was said, as the contract has it). A newer line from
+either door stops an older answer at its next piece; a caller that stops reading cuts it. On the
+chat door, an answer that ends whole ends with `[DONE]`; a cut one doesn't, and a line with nothing
+said gets a 502, so the voice knows.
+
+## Acts
+
+At most two model rounds a line: one that may ask acts (at most four), one that only words them.
+
+| Function | Ask | Actor | In the decision |
+|---|---|---|---|
+| `move` (`nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down`) | `body/move` | `pai-body` | `body` · `move` · the move |
+| `run_skill` (a name; arguments numbers, yes or no and short names only) | `skills/run` | `pai-skills` | `skills` · `run` · the skill |
+| each setting `pai-actions` offers now (`--actions-tools`, its `tools.json`: volume, light, timers) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
+| `remember` (the person's words) | `memory/remember` | `pai-memory` | not listed: words, and memory is no actor |
+
+The contract's new asks (`body/move`, `skills/run`) carry `{id, cause, claim}`: the act's id
+(`<decision>-a<n>`), the line's id, and a claim at the person's priority for 10 s on the host's
+monotonic clock. The asks that exist today (`actions/call`, `memory/remember`) keep their shapes.
+An actor that refuses, isn't there or doesn't answer within 1.5 s is told to the model as a short
+code (`not_there`, `no_answer`, `not_allowed`, its own `why`); a function outside the list, a move
+not on it or a skill argument that is free text is refused before any ask.
 
 ## The model
 
@@ -33,7 +53,7 @@ line fails at once, saying so.
 
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--actions-tools FILE]
 
 `pai-mind.service` here is its unit. It stays beside the crate, not in `deploy/product`, until the
 mind joins the product build. `pai-sim run DIR` starts it when the binary is beside pai-sim, with
@@ -43,5 +63,10 @@ mind joins the product build. `pai-sim run DIR` starts it when the binary is bes
 
 - Memory takes `memory/recall` from the voice's unit alone today, so on a lamp the mind's recall is
   refused and it answers without memory until memory names `pai-mind.service`.
-- No tools and no acts: `acts` is empty, and `mind/thread` and `mind/moment` come later.
+- On a lamp, `actions/call` and `memory/remember` take today's callers alone (the voice, control,
+  skills, cloud), so the mind's settings and remembering are refused (`not_allowed`) until those
+  servers name `pai-mind.service`; `body/move` and `skills/run` are served once their pieces land.
+- Agents (`tasks/run`) are not in the list yet: handing work to an agent needs the person's yes
+  first (rule R12), and the tasks' prepare-then-confirm flow.
+- `mind/thread` and `mind/moment` come later.
 - The contract's mind types are local (`Line`, `Decision`) until they are in `pai_msgs`.

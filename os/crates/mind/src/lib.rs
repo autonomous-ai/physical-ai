@@ -8,13 +8,15 @@
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
 //! with the contract's names and shapes, until they are.
+pub mod acts;
 pub mod bus_door;
 pub mod clauses;
 pub mod http;
 pub mod model;
 
+use acts::Actors;
 use clauses::Clauses;
-use model::{Model, Piece};
+use model::{Ask, Call, Model, Piece};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -66,12 +68,23 @@ pub struct Line {
     pub start_us: u64,
 }
 
-/// One act the mind asked of an actor.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// One act the mind asked of an actor: the actor, the verb, and a closed setting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Act {
     pub actor: String,
     pub verb: String,
-    pub setting: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setting: Option<String>,
+}
+
+impl Act {
+    pub fn new(actor: &str, verb: &str, setting: Option<String>) -> Self {
+        Self {
+            actor: actor.to_owned(),
+            verb: verb.to_owned(),
+            setting,
+        }
+    }
 }
 
 /// `mind/decision`: names and closed settings, never words.
@@ -81,12 +94,26 @@ pub struct Decision {
     /// `line`, `moment` or `repair`; this version decides lines only.
     pub cause: String,
     pub cause_id: String,
-    /// Empty in this version: the model is called once, with no tools.
+    /// Every act asked, in order.
     pub acts: Vec<Act>,
     /// At least one clause went out.
     pub said: bool,
-    /// Why it said nothing, or stopped: one of [`quiet`]'s codes.
+    /// Why it said nothing: one of [`quiet`]'s codes, never with `said` (the contract).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
+}
+
+/// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
+/// read to end a whole answer as whole and a cut one as cut.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Heard {
+    pub decision: Decision,
+    pub ended: &'static str,
+}
+
+/// How an answer ended: whole, or one of [`quiet`]'s codes.
+pub mod ended {
+    pub const WHOLE: &str = "whole";
 }
 
 /// Short codes for [`Decision::quiet`].
@@ -101,6 +128,8 @@ pub mod quiet {
     pub const CUT: &str = "cut";
     /// A newer line came before this answer ended.
     pub const SUPERSEDED: &str = "superseded";
+    /// It acted, and had nothing to say about it.
+    pub const ACTED: &str = "acted";
 }
 
 /// What the mind reads of the lamp. Blocking: the mind calls it off its answer's task.
@@ -122,6 +151,7 @@ pub struct Mind {
     model: Arc<dyn Model>,
     senses: Arc<dyn Senses>,
     decisions: Arc<dyn Decisions>,
+    actors: Arc<dyn Actors>,
     /// The newest line's turn: an older answer still running stops at its next piece.
     newest: AtomicU64,
     /// Decisions made, for their ids.
@@ -172,74 +202,176 @@ impl Mind {
         model: Arc<dyn Model>,
         senses: Arc<dyn Senses>,
         decisions: Arc<dyn Decisions>,
+        actors: Arc<dyn Actors>,
     ) -> Arc<Self> {
         Arc::new(Self {
             model,
             senses,
             decisions,
+            actors,
             newest: AtomicU64::new(0),
             made: AtomicU64::new(0),
         })
     }
 
-    /// One line: the moment and memory read, the model asked once, each clause sent to `out` as
-    /// soon as it is whole, and the decision published and returned. A newer line, from either
-    /// door, stops this one at its next piece; a closed `out` stops it too.
-    pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Decision {
+    /// One line: the moment and memory read, the model asked with the acts it may ask, each
+    /// clause sent to `out` as soon as it is whole, each act asked of its actor, the model asked
+    /// once more to word what the acts came to, and the decision published and returned. A newer
+    /// line, from either door, stops this one at its next piece; a closed `out` stops it too.
+    pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        let (said, quiet) = if line.words.trim().is_empty() {
-            (false, Some(quiet::NO_WORDS))
+        let id = format!("d-{}", self.made.fetch_add(1, Ordering::SeqCst) + 1);
+        let mut answer = Answer {
+            out,
+            clauses: Clauses::default(),
+            said: false,
+            acts: Vec::new(),
+        };
+        let ended = if line.words.trim().is_empty() {
+            quiet::NO_WORDS
         } else {
-            self.answer(turn, &line.words, &out).await
+            self.answer(turn, &id, &line, &mut answer).await
+        };
+        let quiet = match ended {
+            _ if answer.said => None,
+            ended::WHOLE if answer.acts.is_empty() => Some(quiet::MODEL_EMPTY),
+            ended::WHOLE => Some(quiet::ACTED),
+            code => Some(code),
         };
         let decision = Decision {
-            id: format!("d-{}", self.made.fetch_add(1, Ordering::SeqCst) + 1),
+            id,
             cause: "line".to_owned(),
             cause_id: line.line,
-            acts: Vec::new(),
-            said,
+            acts: answer.acts,
+            said: answer.said,
             quiet: quiet.map(str::to_owned),
         };
         self.decisions.publish(&decision);
-        decision
+        Heard { decision, ended }
     }
 
-    async fn answer(
+    async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
+        let (world, recalled, settings) =
+            tokio::join!(self.world(), self.recall(&line.words), self.settings());
+        let system = prompt(world.as_ref(), &recalled);
+        let mut ask = Ask::line(&system, &line.words, acts::tools(&settings));
+        // The first round may ask acts; the second only words what they came to.
+        for round in 0..2 {
+            let calls = match self.round(turn, ask.clone(), answer).await {
+                Ok(calls) => calls,
+                Err(code) => return code,
+            };
+            if calls.is_empty() || round == 1 {
+                break;
+            }
+            // What it said before acting is said whole before the acts' words.
+            if let Some(rest) = answer.clauses.finish() {
+                if answer.out.send(rest).await.is_err() {
+                    return quiet::CUT;
+                }
+                answer.said = true;
+            }
+            let calls: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
+            let results = self.act(id, &line.line, &settings, &calls, answer).await;
+            if self.newest.load(Ordering::SeqCst) != turn {
+                return quiet::SUPERSEDED;
+            }
+            ask.messages.push(serde_json::json!({
+                "role": "assistant",
+                "content": Value::Null,
+                "tool_calls": calls.iter().map(|call| serde_json::json!({
+                    "id": call.id, "type": "function",
+                    "function": {"name": call.name, "arguments": call.args.to_string()},
+                })).collect::<Vec<_>>(),
+            }));
+            for (call, result) in calls.iter().zip(results) {
+                ask.messages.push(serde_json::json!({
+                    "role": "tool", "tool_call_id": call.id, "content": result.to_string(),
+                }));
+            }
+            ask.tools.clear();
+        }
+        if let Some(rest) = answer.clauses.finish() {
+            if answer.out.send(rest).await.is_err() {
+                return quiet::CUT;
+            }
+            answer.said = true;
+        }
+        ended::WHOLE
+    }
+
+    /// One round with the model: its clauses sent as they are whole, and the calls it asked.
+    async fn round(
         &self,
         turn: u64,
-        words: &str,
-        out: &mpsc::Sender<String>,
-    ) -> (bool, Option<&'static str>) {
-        let (world, recalled) = tokio::join!(self.world(), self.recall(words));
-        let system = prompt(world.as_ref(), &recalled);
-        let mut pieces = self.model.ask(system, words.to_owned());
-        let mut clauses = Clauses::default();
-        let mut said = false;
+        ask: Ask,
+        answer: &mut Answer,
+    ) -> Result<Vec<Call>, &'static str> {
+        let mut pieces = self.model.ask(ask);
+        let mut calls = Vec::new();
         loop {
             let piece = pieces.recv().await;
             if self.newest.load(Ordering::SeqCst) != turn {
-                return (said, Some(quiet::SUPERSEDED));
+                return Err(quiet::SUPERSEDED);
             }
-            let (ready, end) = match piece {
-                Some(Piece::Text(text)) => (clauses.push(&text), None),
-                Some(Piece::Done) => {
-                    let rest = clauses.finish().into_iter().collect();
-                    (rest, Some(None))
+            match piece {
+                Some(Piece::Text(text)) => {
+                    for clause in answer.clauses.push(&text) {
+                        if answer.out.send(clause).await.is_err() {
+                            return Err(quiet::CUT);
+                        }
+                        answer.said = true;
+                    }
                 }
-                Some(Piece::Failed(_)) | None => (Vec::new(), Some(Some(quiet::MODEL_FAILED))),
-            };
-            for clause in ready {
-                if out.send(clause).await.is_err() {
-                    return (said, Some(quiet::CUT));
-                }
-                said = true;
-            }
-            match end {
-                None => {}
-                Some(None) if !said => return (false, Some(quiet::MODEL_EMPTY)),
-                Some(quiet) => return (said, quiet),
+                Some(Piece::Calls(asked)) => calls.extend(asked),
+                Some(Piece::Done) => return Ok(calls),
+                Some(Piece::Failed(_)) | None => return Err(quiet::MODEL_FAILED),
             }
         }
+    }
+
+    /// Each call asked of its actor, in order, off the answer's task: what the model is told of
+    /// each.
+    async fn act(
+        &self,
+        id: &str,
+        cause: &str,
+        settings: &[Value],
+        calls: &[Call],
+        answer: &mut Answer,
+    ) -> Vec<Value> {
+        let actors = self.actors.clone();
+        let (id, cause, settings, calls) = (
+            id.to_owned(),
+            cause.to_owned(),
+            settings.to_vec(),
+            calls.to_vec(),
+        );
+        let done = tokio::task::spawn_blocking(move || {
+            calls
+                .iter()
+                .enumerate()
+                .map(|(at, call)| {
+                    let ask = format!("{id}-a{}", at + 1);
+                    acts::act(actors.as_ref(), &settings, call, &ask, &cause)
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default();
+        let mut results = Vec::new();
+        for (act, result) in done {
+            answer.acts.extend(act);
+            results.push(result);
+        }
+        results
+    }
+
+    async fn settings(&self) -> Vec<Value> {
+        let actors = self.actors.clone();
+        tokio::task::spawn_blocking(move || actors.settings())
+            .await
+            .unwrap_or_default()
     }
 
     async fn world(&self) -> Option<Value> {
@@ -259,6 +391,14 @@ impl Mind {
             _ => Vec::new(),
         }
     }
+}
+
+/// One answer as it is made: where its clauses go, what is still to be cut, and what it did.
+struct Answer {
+    out: mpsc::Sender<String>,
+    clauses: Clauses,
+    said: bool,
+    acts: Vec<Act>,
 }
 
 #[cfg(test)]

@@ -196,13 +196,13 @@ pub fn serve_hear(
                 }
                 clauses
             };
-            let (decision, clauses) = tokio::join!(mind.hear(line, tx), gather);
+            let (heard, clauses) = tokio::join!(mind.hear(line, tx), gather);
             let reply = json!({
                 "accepted": true,
                 "clauses": clauses,
-                "decision": decision.id,
-                "said": decision.said,
-                "quiet": decision.quiet,
+                "decision": heard.decision.id,
+                "said": heard.decision.said,
+                "ended": heard.ended,
             });
             let _ = done.send((request, Ok(reply)));
         });

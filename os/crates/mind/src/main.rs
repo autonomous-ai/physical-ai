@@ -2,7 +2,9 @@
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`). Without settings it runs, and
-//! every line fails at once, saying so.
+//! every line fails at once, saying so. It acts through the actors' asks; the settings it may
+//! change are those `pai-actions` offers now (`--actions-tools`, its `tools.json`).
+use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{self, BusDecisions, BusSenses};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{Mind, http};
@@ -12,26 +14,28 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str =
-    "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE]";
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE] [--actions-tools FILE]";
 
 #[derive(Debug)]
 struct Args {
     bus_root: PathBuf,
     listen: SocketAddr,
     second_config: Option<PathBuf>,
+    actions_tools: Option<PathBuf>,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut listen = http::DEFAULT_LISTEN.to_owned();
     let mut second_config = None;
+    let mut actions_tools = None;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--listen" => listen = value()?,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
+            "--actions-tools" => actions_tools = Some(PathBuf::from(value()?)),
             _ => return Err(format!("unknown option {arg}")),
         }
     }
@@ -47,6 +51,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         bus_root,
         listen,
         second_config,
+        actions_tools,
     })
 }
 
@@ -89,6 +94,7 @@ fn run(args: Args) -> Result<(), String> {
         model,
         Arc::new(BusSenses::new(bus.clone())),
         Arc::new(decisions),
+        Arc::new(BusActors::new(bus.clone(), args.actions_tools.clone())),
     );
     let listener = runtime
         .block_on(tokio::net::TcpListener::bind(args.listen))

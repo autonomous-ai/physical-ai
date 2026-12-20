@@ -169,7 +169,7 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
     let Some(first) = rx.recv().await else {
         // Nothing said: a status, so the voice knows the mind failed this line.
         let status = match handler.await {
-            Ok(decision) if decision.quiet.as_deref() == Some(quiet::NO_WORDS) => 400,
+            Ok(heard) if heard.ended == quiet::NO_WORDS => 400,
             _ => 502,
         };
         let _ = respond(
@@ -194,8 +194,8 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
             return;
         }
     }
-    if let Ok(decision) = handler.await
-        && decision.quiet.is_none()
+    if let Ok(heard) = handler.await
+        && heard.ended == crate::ended::WHOLE
     {
         let _ = stream.write_all(&finish(&id)).await;
         let _ = stream.write_all(b"data: [DONE]\n\n").await;

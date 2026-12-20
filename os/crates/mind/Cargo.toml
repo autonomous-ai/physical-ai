@@ -11,6 +11,7 @@ publish.workspace = true
 # file, by a small streamed chat client of its own (no dependency on pai-voice).
 [dependencies]
 pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
 serde.workspace = true
 serde_json.workspace = true
 # The versions, features and TLS setup (ring, webpki roots) pai-voice and pai-cloud build, so no new
