@@ -373,6 +373,57 @@ fn recalled_entries_become_lines_for_the_model() {
     assert!(bus_door::recalled_lines(&json!({"ok": false})).is_empty());
 }
 
+/// What memory recalled ahead of the line (its `about_me`): who they are,
+/// then their kept, preference and profile lines.
+#[test]
+fn a_recall_made_ahead_becomes_lines_for_the_model() {
+    let reply = json!({"ok": true, "ahead": "voice-s1-4",
+    "summary": {"text": "Sails on weekends.", "night": "2026-12-19"},
+    "entries": [
+        {"kind": "kept", "id": 9, "at_unix_ms": 1, "text": "likes short answers"},
+        {"kind": "observation", "category": "preference", "id": 7, "at_unix_ms": 1, "text": "prefers tea"}
+    ]});
+    assert_eq!(
+        bus_door::ahead_lines(&reply),
+        [
+            "about them: Sails on weekends.",
+            "kept: likes short answers",
+            "known: prefers tea"
+        ]
+    );
+    assert!(bus_door::ahead_lines(&json!({"ok": true, "entries": []})).is_empty());
+}
+
+/// The mind asks for what was recalled ahead only while memory says it is
+/// ready for the line.
+#[test]
+fn the_recall_made_ahead_is_asked_only_while_memory_says_it_is_ready() {
+    let root = tempfile::Builder::new()
+        .prefix("mah")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert!(!senses.ahead_ready());
+    let mut ahead = bus
+        .publisher_declared(
+            bus_door::AHEAD_TOPIC,
+            &pai_bus::Declaration::new("pai_msgs/MemoryAhead", 1, pai_bus::Kind::Latest),
+            "memory",
+        )
+        .unwrap();
+    for (state, ready) in [("recalling", false), ("ready", true), ("none", false)] {
+        ahead
+            .publish_json(
+                pai_bus::monotonic_us(),
+                &json!({"line": "voice-s1-4", "known": true, "state": state,
+                    "entries": 1, "took_ms": null, "at_us": 1}),
+            )
+            .unwrap();
+        assert_eq!(senses.ahead_ready(), ready, "{state}");
+    }
+}
+
 #[test]
 fn the_chat_door_takes_the_last_user_message_and_loopback_hosts() {
     let body = json!({"messages": [
@@ -1474,8 +1525,8 @@ async fn a_hold_that_begins_between_two_acts_holds_the_second() {
     assert_eq!(told[1], json!({"ok": false, "why": "held"}));
 }
 
-/// A desk with impulses standing.
-struct Desk(Vec<pai_msgs::Impulse>);
+/// A desk with impulses standing, and what the person is doing.
+struct Desk(Vec<pai_msgs::Impulse>, Option<(String, f32)>);
 
 impl Senses for Desk {
     fn world(&self) -> Option<Value> {
@@ -1486,6 +1537,9 @@ impl Senses for Desk {
     }
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         self.0.clone()
+    }
+    fn doing(&self) -> Option<(String, f32)> {
+        self.1.clone()
     }
 }
 
@@ -1518,11 +1572,14 @@ fn welcome_desk(
     let model = Scripted::new(turns);
     let kept = Arc::new(Kept::default());
     let stage = Arc::new(stage);
-    let desk = Desk(vec![
-        impulse("welcome-1", "welcome-back", Moment, true),
-        impulse("reminder-1", "reminders", Owed, true),
-        impulse("glance-1", "glance", Moment, false),
-    ]);
+    let desk = Desk(
+        vec![
+            impulse("welcome-1", "welcome-back", Moment, true),
+            impulse("reminder-1", "reminders", Owed, true),
+            impulse("glance-1", "glance", Moment, false),
+        ],
+        None,
+    );
     let mind = Mind::new(model.clone(), Arc::new(desk), kept.clone(), stage.clone());
     (mind, model, kept, stage)
 }
@@ -1853,6 +1910,58 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
             .iter()
             .any(|d| d.quiet.as_deref() == Some(moment::quiet::SUPERSEDED))
     );
+}
+
+/// What a person is doing holds the lamp's own words on the lamp, and never reaches the model
+/// (contract 0.5): on a call, a moment takes nothing; working, it goes on, with nothing of it in the
+/// prompt.
+#[tokio::test]
+async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model() {
+    use pai_msgs::ImpulseKind::Moment;
+    let desk = |doing: Option<(&str, f32)>| {
+        Desk(
+            vec![impulse("welcome-1", "welcome-back", Moment, true)],
+            doing.map(|(kind, sure)| (kind.to_owned(), sure)),
+        )
+    };
+    for (doing, taken) in [
+        (Some(("on_a_call", 0.8)), false),
+        (Some(("on_a_call", 0.3)), true),
+        (Some(("working", 0.9)), true),
+        (None, true),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Welcome back. "])]);
+        let kept = Arc::new(Kept::default());
+        let stage = Arc::new(Stage::default());
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(desk(doing)),
+            kept.clone(),
+            stage.clone(),
+        );
+        let (tx, rx) = std::sync::mpsc::channel();
+        mind.moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
+            tx.send(taken).unwrap()
+        })
+        .await;
+        let got = rx.recv().unwrap();
+        assert_eq!(got.said, taken, "{doing:?}");
+        if taken {
+            let asked = &model.asked()[0];
+            for word in ["on_a_call", "working", "doing"] {
+                assert!(
+                    !asked.system.contains(word) && !asked.words.contains(word),
+                    "{word} in the prompt"
+                );
+            }
+        } else {
+            assert!(model.asked().is_empty());
+            assert_eq!(
+                kept.all()[0].quiet.as_deref(),
+                Some(moment::quiet::ON_A_CALL)
+            );
+        }
+    }
 }
 
 /// A line with no words (a sound, a touch, an empty message) is answered by staying quiet: a whole

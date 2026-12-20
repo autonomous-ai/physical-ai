@@ -28,6 +28,9 @@ pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 pub const CALLERS: &[Writer] = &[VOICE];
 #[cfg(not(target_os = "linux"))]
 pub const CALLERS: &[Writer] = &[VOICE, Writer::same_user()];
+/// Memory's word that what it knows of the line's speaker is kept, recalled
+/// when the line opened (`docs/memory.md`, "Recall ahead of the turn").
+pub const AHEAD_TOPIC: &str = "memory/ahead";
 /// How long memory has to answer a recall, inside [`crate::RECALL_WITHIN`].
 pub const RECALL_LIMIT: Duration = Duration::from_millis(350);
 /// The most recalled entries the model is told, and their bytes of text.
@@ -92,6 +95,40 @@ pub fn recalled_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
+/// What memory recalled ahead of the line (its `about_me` for the one
+/// known at the lamp) as lines for the model: who they are, then each kept,
+/// preference or profile line.
+pub fn ahead_lines(reply: &Value) -> Vec<String> {
+    let summary = reply["summary"]["text"]
+        .as_str()
+        .filter(|text| !text.is_empty())
+        .map(|text| format!("about them: {text}"));
+    let facts = reply["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["kind"] == "observation")
+        .filter_map(|entry| entry["text"].as_str().map(|text| format!("known: {text}")));
+    summary
+        .into_iter()
+        .chain(recalled_lines(reply))
+        .chain(facts)
+        .collect()
+}
+
+impl BusSenses {
+    /// Whether memory says it holds a recall for the line now ending.
+    pub(crate) fn ahead_ready(&self) -> bool {
+        self.bus
+            .latest(AHEAD_TOPIC)
+            .ok()
+            .flatten()
+            .filter(|message| !message.expired)
+            .and_then(|message| message.json().ok())
+            .is_some_and(|ahead| ahead["state"] == "ready")
+    }
+}
+
 impl Senses for BusSenses {
     fn world(&self) -> Option<Value> {
         let message = self.bus.latest(WORLD_TOPIC).ok()??;
@@ -116,6 +153,16 @@ impl Senses for BusSenses {
             .collect()
     }
 
+    fn doing(&self) -> Option<(String, f32)> {
+        let message = self.bus.latest(pai_msgs::WorldDoing::TOPIC).ok()??;
+        if message.expired {
+            return None;
+        }
+        let doing = message.parse::<pai_msgs::WorldDoing>().ok()?;
+        (doing.check().is_ok() && doing.kind != pai_msgs::WorldDoing::NONE)
+            .then_some((doing.kind, doing.sure))
+    }
+
     fn recall(&self, words: &str) -> Vec<String> {
         let Ok(mut held) = self.recall.lock() else {
             return Vec::new();
@@ -127,6 +174,20 @@ impl Senses for BusSenses {
             return Vec::new();
         };
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
+        // What memory recalled when the line opened, taken at once: no search
+        // on the answer's path. It names no person (the mind holds a slot,
+        // never memory's id); memory keeps it for the one the eyes knew at
+        // the lamp alone when the line opened.
+        let mut lines = Vec::new();
+        if self.ahead_ready()
+            && let Ok(reply) = client.call(
+                &crate::new_id("ahead"),
+                &json!({"op": "recall", "ahead": true}),
+                RECALL_LIMIT,
+            )
+        {
+            lines = ahead_lines(&reply);
+        }
         let id = crate::new_id("recall");
         let ask = json!({
             "op": "recall",
@@ -134,11 +195,14 @@ impl Senses for BusSenses {
             "limit": RECALL_ENTRIES,
             "max_bytes": RECALL_BYTES,
         });
-        // Refused (memory takes the voice alone today), away or late: answered without it.
-        client
-            .call(&id, &ask, RECALL_LIMIT)
-            .map(|reply| recalled_lines(&reply))
-            .unwrap_or_default()
+        // Refused, away or late: answered without it.
+        lines.extend(
+            client
+                .call(&id, &ask, RECALL_LIMIT)
+                .map(|reply| recalled_lines(&reply))
+                .unwrap_or_default(),
+        );
+        lines
     }
 }
 
