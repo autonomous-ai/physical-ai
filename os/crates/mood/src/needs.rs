@@ -217,7 +217,7 @@ impl NeedsState {
         let session = session
             .chars()
             .filter(char::is_ascii_alphanumeric)
-            .take(8)
+            .take(16)
             .collect::<String>()
             .to_ascii_lowercase();
         Self {
