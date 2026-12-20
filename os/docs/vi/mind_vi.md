@@ -92,8 +92,10 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 
 - **Dừng là dừng cả hành động.** Khi câu trả lời bị cắt (giọng nói gác máy: người nói chen, bảo
   dừng, chạm vào đèn) hoặc có câu mới hơn, không hành động nào được nhờ nữa.
-- **Lệnh giữ của cổng.** Hành động có phạm vi bị cổng giữ thì không được nhờ (`move`, `light`,
-  `all`), đọc lại trước mỗi hành động.
+- **Lệnh giữ của cổng.** Mỗi hành động được hỏi cổng như hành động của một người (`GateHold::holds`
+  với `person` và đầu ra của nó), đọc lại trước mỗi hành động. Mọi hành động trả lời một câu đều là
+  của người đó, và không phạm vi nào giữ nó (hợp đồng 0.9, 0.10), nên lượt của một người không bao
+  giờ bị giữ một phần.
 - **Chỉ cài đặt của chính đèn đến được mô hình**: âm lượng, đèn, hẹn giờ và lời nhắc của nó. Mọi thứ
   khác `pai-actions` có (gửi, tác vụ, quên, đổi tên) không được đưa và không được nhờ.
 - **Chỉ giọng nói đưa câu cho nó.** Trên Linux, cửa chat tìm người gọi đúng như kernel gọi tên (socket
