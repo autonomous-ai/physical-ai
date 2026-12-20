@@ -14,7 +14,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from . import client, env_output, environments as data
+from . import client, env_check, env_new, env_output, environments as data
 from .errors import LampError
 
 MARKER = ".pai-env.json"
@@ -35,6 +35,8 @@ def register(commands):
         if name == "test":
             sub.add_argument("--variation", type=int, default=0, help="practice variation, starting at 0")
             sub.add_argument("--speed", type=float, default=1, help="simulation speed, 0.1 to 100")
+    env_new.register(subs)
+    env_check.register(subs)
 
 
 def run(args):

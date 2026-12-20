@@ -46,3 +46,14 @@ checks their SHA-256 hashes and reuses verified files under
 Reopening preserves your program and edited guide. An editable checkout uses
 its own root `environments/`. Developers can set `PAI_ENVIRONMENTS` to an
 absolute directory to try another set of local folders.
+
+### Create an environment
+
+Run `pai env new desk-bell --author "Your name"` in an empty working
+directory, then `pai env check desk-bell --require-score`. The generated
+folder has a starter, two examples, a scene, a card and a room builder.
+The check validates the folder, renders the card, and runs both examples
+with your permissions. Only run it on code you trust. It checks each
+variation and compares local goals. A rubric without a configured judge
+gets playback checks only. Use `--require-score` to reject a missing comparison.
+Rebuild Mirror after adding a new room builder to the root environments folder.
