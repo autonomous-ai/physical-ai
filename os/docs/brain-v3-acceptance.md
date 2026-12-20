@@ -7,9 +7,9 @@ Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Six 
 ## How a scene is run
 
 0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays.
-1. Start the whole loop on the virtual lamp (`pai-sim run DIR --brain`, Brain Loop's one command), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
-2. Start the recorder on that clock: `pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The clock flags are global, so they go before `record-all`. Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
-3. Play the scene on the clock already there: `pai-sim scene FILE DIR [--speed N]`.
+1. Start the whole loop on the virtual lamp (`pai-sim run DIR --kit --full --brain`, as `brain-v3-try.md` starts it: `--full` runs `pai-policy`, whose choice lets the impulses of scenes 3 to 6 through, and `--kit` the lamp's small services, `pai-schedule` among them, which makes a reminder fall due (`sim/src/kit_parts.rs`); `--brain` alone runs only the mind's parts, which is enough for scenes 1 and 2). Keep `DIR` short, such as `~/.lampsim/brain`: the mind's hand-over socket path must fit in a Unix socket name (about 103 bytes, Bench M2 (b)), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
+2. Start the recorder on that clock: `pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The clock flags are global, so they go before `record-all`. Scenes 6 and 7 also need `--max-mb 300`: the recorder stops at 64 MiB by default, about 1.7 h into them, and says so only in its own log, so the want looks as if it never came (the whole of scene 6 is about 140 MiB). Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
+3. Play the scene on the clock already there, at ten times real time at most: `pai-sim scene FILE DIR --speed 10` (a scene with `remind`, and scenes 1 and 2, whose answer is timed, play at 1: 3 s on the scene's clock is 300 ms of real time at ten). **Don't leave `--speed` out of a run you check:** the scene then plays as fast as it can, and messages run out before the programs read them. A message's life is on the scene's clock, but a program looks at the bus in real time, every 5 to 50 ms. At 120 times, a face's 2 s life in `pai-mood` is 17 ms: it refused 49,109 of the 55,649 messages it received, slept beside the person, and company stopped at 0.25 (Bench M2 (b), 20 Dec). At 30 it refused 267 of 86,246, and company reached 0.75 on time, at 3:00. The steps after the want are tighter: the 30 s the choice waits for an outcome is 1 s at thirty and 3 s at ten, so keep to ten until a scene has passed whole at more. At ten times, the shortest life `pai-mood` gives a scene's message, 1.5 s for a line or the name, is 150 ms. When `pai-mood` ends, it prints how many messages it `received` and `rejected`: when most were rejected, the run was too fast and its result doesn't count.
 4. Check it: `python3 -I os/tools/brain-v3-acceptance/check.py SCENE REC.jsonl [--asked DIR/model.asked.jsonl]`.
 5. When a check fails, the why tool shows one act's chain: `python3 -I os/tools/brain-v3-why/why.py REC.jsonl ID`, with the id from the check's line or from `--list`. It runs from the impulse or the line, through the choice and the mind, to the ask, its outcome and what `pai-learn` noted ([its page](../tools/brain-v3-why/README.md)).
 
@@ -21,9 +21,10 @@ Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it 
 
 | Check | What must hold |
 |---|---|
-| `no-words` | No contract topic carries a person's words: none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions` or the others. |
+| `no-words` | No contract topic carries a person's words: none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions`, `world/doing`, `memory/ahead` or the others. |
 | `one-clock` | Every timed topic is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
 | `one-outcome-per-ask` | Each ask ends with exactly one `robot/outcome` (the contract's "an ask, a claim, an outcome"). |
+| `go-fits-the-opening` | Every `go` on `policy/decisions` came at an opening the contract's table allows for its impulse's kind (contract 0.10, "When the choice gives a go"), read from the `opening` the choice says it saw. A hello or the lamp's own idea goes only at `arrived` or `settled`. Something owed goes at any opening but `to_me`, at `busy` only once it has waited 120 s from its `since_us`, and with no world view (the choice says it saw `unknown`). A go with no opening, or for an impulse on neither `skills/impulses` nor `mood/impulses`, fails. Run only when the scene has a go. |
 | `recording-gaps` | A warning, not a failure: the recorder missed messages on a contract topic, so the run is repeated before its result counts. |
 
 Times are the bus header's `at_us`, on the scene's clock. "Speaking" means `world/state.people[].speaking`, as the world view says it, or today's `someone_talking` while the view has no `people[]` (#11805). When the voice began speaking an act is its outcome's `at_us` minus `took_ms`.
@@ -52,7 +53,7 @@ The lamp stands. The person asks "Hey Lamp, are you standing?". Run it again fol
 | Scene 1's checks | For this line. |
 | `body-posture` | The last `body/posture` before the decision says `stand: "standing"`. |
 | `world-posture` | The last `world/state` before the decision says `self.posture.stand: "standing"`. |
-| `posture-in-the-call` | With `--asked`: the model call for the line carries the word, so the answer came from the world view and not from a guess. |
+| `posture-in-the-call` | With `--asked`: the world view in the model call for the line, the JSON object after the prompt's "The moment, from the lamp's own senses and body …" line, says `self.posture.stand: "standing"`, so the answer came from the world view and not from a guess. The word elsewhere ("not standing", or a recalled line after the view) is no match, and a view that is missing or cut fails. |
 
 ### 3. A reminder falls due while the person speaks: `reminder`
 
@@ -86,7 +87,7 @@ The person leaves, stays away 6 minutes, and comes back and sits. Within seconds
 | Check | What must hold |
 |---|---|
 | `came-back` | `world/events` has `left`, then `arrived`. |
-| `impulse` | A `moment` impulse from the welcome-back skill. |
+| `impulse` | A `moment` impulse whose `skill` is `welcome-back`, by its name exactly. |
 | `one-go` and `go-at-an-opening` | Exactly one go, while nobody spoke. |
 | `hello-opening` | `world/state.open` at the go is `arrived` or `settled`. |
 | `said-once` and `not-over-the-person` | One hello, not begun while they spoke. |
@@ -113,7 +114,7 @@ The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The p
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.
 
-1. **The line reaches `pai-mind`: settled (Brain Loop, #11809).** Scenes run on the keyless virtual lamp (`pai-sim run DIR --brain`). There, pai-sim's stand-in voice takes each finished line on `voice/heard` (the player's `say`) and posts it to `pai-mind` on the voice's own wire (`POST /v1/chat/completions`, streamed). It then says the answer on the say socket. The real `pai-voice`, which hears `bus:mic1`, is for people trying it by voice. Its whole turn is tested on recorded sound (#11796).
+1. **The line reaches `pai-mind`: settled (Brain Loop, #11809).** Scenes run on the keyless virtual lamp (`pai-sim run DIR --kit --full --brain`). There, pai-sim's stand-in voice takes each finished line on `voice/heard` (the player's `say`) and posts it to `pai-mind` on the voice's own wire (`POST /v1/chat/completions`, streamed). It then says the answer on the say socket. The real `pai-voice`, which hears `bus:mic1`, is for people trying it by voice. Its whole turn is tested on recorded sound (#11796).
 2. **"Speaking" over time (Hear 2, Brain World).** Scenes 3 and 5 need a person talking for a span, not one line heard whole: a player word for a span of talk, and `world/state.people[].speaking` set from it.
 3. **A reminder due at a scene time (Hear 2).** A player word that sets a reminder through the schedule before the scene starts, due on the scene's clock.
 4. **A stalled model on the scene's clock (Quiet 2).** The stand-in's waits are the wall clock's (#11798, "Not yet"). Scene 4 then runs in real time, or the stand-in follows the scene clock.
@@ -126,6 +127,9 @@ Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. Thes
 11. **Scene 6: the lean and the look let through (Brain Choice, #11808).** The choice reads `mood/impulses`, and `skills/run` serves `company-lean` (a small lean) and `company-look` (the head up to the person). Each ends with a `robot/outcome` whose `cause` is the impulse's id.
 
 ## The scene files
+
+**Scenes 3 and 4 are here:** `crates/sim/scenes/reminder.scene` and `reminder-stalled.scene` (the same events; `reminder-stalled.model.json` is scene 4's model, every turn silent: pass it as `pai-sim run DIR --brain --mind-script crates/sim/scenes/reminder-stalled.model.json`). The reminder is set at 0:00 and falls due at 0:30; the person talks from 0:25 to 0:40; it plays at real time (`--speed 1`, since the schedule keeps the host's time), so a run takes a minute. A test (`the_reminder_scenes_fall_due_while_the_person_talks`) pins the times. **The player's `remind` is refused on Linux** (`pai-schedule`'s `schedule/call` takes the developer's own processes off Linux only, `crates/schedule/src/runtime.rs` `CALLERS`): `pai-sim scene` answers "not allowed" there, so these two scenes are played on a Mac until the schedule admits the virtual lamp's player on Linux too.
+
 
 Hear 2 writes them on the player, with hear-m2. A sketch, in the player's format, with the words it doesn't have yet marked:
 

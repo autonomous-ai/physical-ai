@@ -24,7 +24,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "world/state",
-    "world/events", "learn/notes", "gate/senses", "gate/hold",
+    "world/events", "learn/notes", "gate/senses", "gate/hold", "world/doing", "memory/ahead",
 )
 ANSWER_MS = 3000  # decision 7: never past three seconds
 RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outcome
@@ -33,7 +33,20 @@ RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outc
 # recording must go on after it ends for "one lean" to show a rest.
 OWN_TOPICS = ("mood/impulses", "skills/impulses")
 LOOK_BACK_US = 8_000_000
+# The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
+HELLO_SKILL = "welcome-back"
 RESTS_SHOWN_US = 30 * 60 * 1_000_000
+# When the choice gives a go (contract 0.10, "When the choice gives a go"): the
+# openings each kind of impulse may go at, and how long something owed waits
+# over others' talk (`busy`) before it goes anyway, counted from its `since_us`.
+GO_AT = {
+    "moment": ("arrived", "settled"),
+    "owed": ("away", "arrived", "settled", "paused"),
+    "own": ("arrived", "settled"),
+}
+OWED_WAITS_AT_MOST_US = 120_000_000
+# With no world view the choice says it saw `unknown`; then what is owed goes and the rest waits.
+NO_WORLD = "unknown"
 
 
 class Message:
@@ -141,7 +154,69 @@ def request_text(request):
     return json.dumps(request.get("body", request), ensure_ascii=False).lower()
 
 
+# Where pai-mind's prompt puts the world view (`mind/src/lib.rs`, `prompt()`): this line, then the
+# view as one JSON object. Recalled memory comes after it, under RECALL_IN_PROMPT, and may hold a copy
+# of an old prompt, so the view is looked for only before that header.
+WORLD_IN_PROMPT = "The moment, from the lamp's own senses and body (the world view, counts and states only):\n"
+RECALL_IN_PROMPT = "\n\nWhat memory holds that may bear on this line, oldest first:"
+
+
+def world_in_call(request):
+    """The world view the call carries, decoded from the system message, or None: no view, a cut
+    one, or one that is not JSON fails closed."""
+    for message in (request.get("body", request).get("messages") or []):
+        content = message.get("content")
+        if message.get("role") != "system" or not isinstance(content, str):
+            continue
+        content = content.split(RECALL_IN_PROMPT, 1)[0]
+        if WORLD_IN_PROMPT not in content:
+            continue
+        try:
+            view, _ = json.JSONDecoder().raw_decode(content, content.index(WORLD_IN_PROMPT) + len(WORLD_IN_PROMPT))
+        except ValueError:
+            return None
+        return view if isinstance(view, dict) else None
+    return None
+
+
+def carries_stand(request, stand):
+    """The world view in the call says `self.posture.stand` is `stand`: the word elsewhere
+    ("not standing", or a recalled line after the view) is no match."""
+    value = world_in_call(request)
+    for key in ("self", "posture", "stand"):
+        if not isinstance(value, dict):
+            return False
+        value = value.get(key)
+    return value == stand
+
+
 # The checks every scene shares.
+def goes_fit_the_opening(messages, report):
+    """Every go on `policy/decisions` came at an opening the contract's table allows for its impulse's kind,
+    read from the `opening` the choice says it saw."""
+    goes = [m for m in on(messages, "policy/decisions") if m.payload.get("verdict") == "go"]
+    if not goes:
+        return
+    impulses = {}
+    for m in messages:
+        if m.topic in OWN_TOPICS:
+            for i in m.payload.get("impulses") or []:
+                since = i.get("since_us")
+                impulses.setdefault(i.get("id"), (i.get("kind"), since if isinstance(since, int) else m.at_us))
+    bad = []
+    for go in goes:
+        kind, since = impulses.get(go.payload.get("impulse"), (None, None))
+        opening = go.payload.get("opening")
+        fits = opening in GO_AT.get(kind, ()) or kind == "owed" and (
+            opening == NO_WORLD or opening == "busy" and go.at_us - since >= OWED_WAITS_AT_MOST_US)
+        if not fits:
+            what = f"an impulse of kind {kind}" if kind else "an impulse on neither topic"
+            bad.append(f"n={go.n}: {what}, at {opening}")
+    report.check(not bad, "go-fits-the-opening",
+                 f"each of {len(goes)} go(es) came at an opening its kind may go at (contract 0.10)" if not bad
+                 else "a go the contract's table doesn't allow: " + "; ".join(bad))
+
+
 def common(messages, report):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic == "voice/heard"]
     clocks = {}
@@ -212,8 +287,8 @@ def scene_posture(messages, report, args, requests):
     report.check(stand == args.stand, "world-posture", f"`world/state.self.posture.stand` the mind could read: {stand} (want {args.stand})")
     if requests is not None:
         sent = [r for r in requests if line.payload["text"].lower() in request_text(r)]
-        report.check(any(args.stand in request_text(r) for r in sent), "posture-in-the-call",
-                     f"the model call for the line carries \"{args.stand}\"")
+        report.check(any(carries_stand(r, args.stand) for r in sent), "posture-in-the-call",
+                     f"the model call for the line carries the world view's `stand: {args.stand}`")
 
 
 def says(m):
@@ -294,7 +369,7 @@ def scene_hello(messages, report, args, requests):
     if not report.check(bool(back), "came-back", f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}"):
         return
     got = said_once_at_an_opening(messages, report, "moment",
-                                  lambda i: any(w in (i.get("skill") or "") for w in ("welcome", "hello")), need_wait=False)
+                                  lambda i: i.get("skill") == HELLO_SKILL, need_wait=False)
     if not got:
         return
     _, goes, _ = got
@@ -397,6 +472,7 @@ def main(argv):
     messages = read(args.recording)
     report = Report()
     common(messages, report)
+    goes_fit_the_opening(messages, report)
     globals()["scene_" + args.scene.replace("-", "_")](messages, report, args, asked(args.asked))
     print("FAIL" if report.failed else "PASS", args.scene)
     return 1 if report.failed else 0
