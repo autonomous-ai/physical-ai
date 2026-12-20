@@ -118,6 +118,12 @@ that person set, after their "forget everything about me"; it is an op, not
 a tool, so no model call can name it ([schedule.md](schedule.md), "Whose
 reminders a line hears", #4527's P2).
 
+Any call may also say its `id`, its `cause` and its `claim`, as
+[the contract](brain-v3-contract.md) asks; a schedule call takes them too, and
+refuses any other key (`bad_arguments`). `pai-mind` sends all three with every
+setting: its claim says `person`, so no hold keeps it ("Held by the gate",
+below), and its outcome names the line it came from.
+
 The catalog directs relative requests to `set_timer`, even when the person
 says "remind me": "in two minutes" uses the requested label and `seconds:120`,
 "in ten minutes" uses 600, and "in an hour" uses 3600. `set_reminder` is for

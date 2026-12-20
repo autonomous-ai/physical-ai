@@ -361,10 +361,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         // #10971 synchronized the title across the three schema copies, and #11606
         // names the settings its descriptions give by their new names, with the
-        // gone summary and sooner switches no longer named. Text only.
+        // gone summary and sooner switches no longer named. Text only. Brain v3
+        // (#11922, contract 0.7) adds `brief`, a skill's line for the mind.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "88c0426492d8bd7aada7c8b818d952b17d5164cab3baae064290f3551b887ef3",
+            "27c2417a0931f9afa7f5c1d656c735a8ab07d9f916a245ec583655c861a9c513",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

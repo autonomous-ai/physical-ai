@@ -105,7 +105,9 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: lampOS — clippy, every crate and target (x86 Linux)
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    # Brain v3 changes about 30 crates against main, and their x86 tests alone pass 45 minutes: more on
+    # its branch, and on its pull request into main.
+    timeout-minutes: ${{ (github.ref == 'refs/heads/first/brain-v3' || github.head_ref == 'first/brain-v3') && 90 || 45 }}
     steps:
       - name: system packages
         run: |
