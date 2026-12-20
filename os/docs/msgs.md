@@ -729,8 +729,6 @@ cannot pass for one. A person is a `PersonSlot`, a number, never a name.
 | `MindMomentReply` | `mind/moment/reply` | event | none / none | `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) |
 | `SkillsRunRequest` | `skills/run/request` | event | none / none | The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outcome of its own), `skill`, `impulse`, `args` (facts, never words) |
 | `SkillsRunReply` | `skills/run/reply` | event | none / none | `accepted`, or not with a `why`. How the run went is a `RobotOutcome` |
-| `SkillsBriefRequest` | `skills/brief/request` | event | none / none | The ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), from `pai-mind` alone to `pai-skills`: `skill`. Private, because its reply is words |
-| `SkillsBriefReply` | `skills/brief/reply` | event | none / none | `brief`: the skill's manifest line on how its impulses are worded, one line of 1 to 300 bytes (`brief_ok`), or none (`{}`) for a skill without one |
 | `BodyMoveRequest` | `body/move/request` | event | none / none | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move` |
 | `BodyMoveReply` | `body/move/reply` | event | none / none | `accepted`, or not with a `why`. How the move went is a `RobotOutcome` |
 | `SkillsBriefRequest` | `skills/brief/request` | event | none / none | The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), from `pai-mind` to `pai-skills`: `skill`. Private, as its answer is words |
