@@ -298,7 +298,9 @@ gone) closes the camera on time
   up to 40 ms for its turn instead of 5, well inside its callers' 300 ms.
 - The ten-second line says the turns and how long after its capture each
   frame was read (p50 and p95): `N turns, each frame read p50 X p95 Y ms
-  after its capture`.
+  after its capture`. The line after it says how long after its capture
+  each look's faces were said and the body told
+  ([Said first in the look](#said-first-in-the-look-step-0)).
 
 ### The runtime folder (#10243)
 
@@ -3582,6 +3584,41 @@ process, shows there before any trial waits for it. For each face:
   ([below](#whether-a-face-looks-at-the-lamp-gaze-10529));
 - no pitch estimate.
 
+### Said first in the look (step 0)
+
+Step 0 of [vision-split.md](vision-split.md). A look says its faces on `humans/faces/tracked` as soon as the detector has
+found them, before the look's slower work: the mouth's mesh, the sitter's
+and the check's prints, and the mood's and the activity's offers
+(`bus_out::BusOut::say_faces`). Its readers have a face sooner, and
+pai-attention is to aim the head from it ([brain-v3.md](brain-v3.md), the
+programs table). What each face carries is as before, with one shift:
+
+- **`speaking` comes one look later.** The mouth that judges it is meshed
+  after the faces are said, so each face's `speaking` is its judge's word
+  at the look before: at most 250 ms older at four looks a second, on a
+  verdict that already reads the mouth over the 2 s before it. A face new
+  since that look is `unknown`. The judge itself is unchanged and runs at
+  the same point, after the mesh (`bus_out::BusOut::judge_faces`), and
+  what the eyes do with its word at once is as before: turning to the one
+  it answers, the call cue, whose mouth the known name goes with. Every
+  reader of the field reads it over a line or a moment, not look by look:
+  pai-attention, pai-world (`world/state`'s people), pai-voice's
+  [second route](memory.md#how-the-voice-uses-it), and pai-peek.
+- **`looking` is as before:** the gazes read since the last look, voted in
+  just before the faces are said.
+- **The body is told the look's face at the look's end, as before** (the
+  datagram to `--body-socket`, after the prints and offers), so where the
+  head turns, and when, is unchanged.
+
+Every ten seconds the journal says how long after its frame's capture the
+looks' faces were said and the body was told, p50 and p95, ranked as the
+frames' reads are, beside the ten-second line (`bus_out::SaidAfter`):
+`humans/faces/tracked said p50 X p95 Y ms after the frame's capture, N
+looks; the body told p50 X p95 Y ms after it, N looks, M with a face`. A
+frame with no capture time is counted, not timed (`-` with none timed).
+Not measured on a lamp yet: the A/B kit is lamp-vision-evals
+`data/split-step0-20261220/`.
+
 ### The camera stream: `camera/image` (always on with the bus, #9416)
 
 Any program on the lamp can subscribe to `camera/image` without opening
@@ -5294,7 +5331,9 @@ and it is never said.
 
 Off unless `PAI_EYES_SPEAKING=on` is in the eyes' unit beside `PAI_BUS=on`.
 Off, nothing is computed and `humans/faces/tracked` is byte for byte as
-before. On, each face also has `speaking`:
+before. On, each face also has `speaking` (the judge's word at the look
+before, as the faces are said before the look's mesh:
+[Said first in the look](#said-first-in-the-look-step-0)):
 `{"state":"yes"|"no"|"unknown","score":0.03,"from":"corners"|"mesh"|"heard"}`
 ([`speaking.rs`](../crates/eyes/src/speaking.rs)). It is read from the five
 landmarks YuNet already gives: a few additions a face a look, no new model,

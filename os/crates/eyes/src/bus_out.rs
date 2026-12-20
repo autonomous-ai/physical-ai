@@ -68,6 +68,9 @@ pub fn activity_by(value: Option<&str>) -> Option<ActivityBy> {
 }
 /// The name the eyes publish under.
 pub const SOURCE: &str = "eyes";
+/// The start line of a build whose look says its faces first
+/// ([`BusOut::say_faces`]).
+pub const SAID_FIRST: &str = "each look says humans/faces/tracked first, before its mesh, prints and offers; speaking is its judge's word at the look before";
 /// How long a list of faces means anything.
 pub const LASTS: Duration = Duration::from_secs(2);
 /// A face is the one seen before if its box overlaps that one's by at
@@ -89,11 +92,17 @@ pub struct Ids {
     last: Vec<u32>,
     /// The last look's ids whose mouth read speaking.
     talking: Vec<u32>,
-    /// The last look's message: its faces, and those of them read speaking
-    /// `yes`, whoever's guess (SPAN's from the voice too), as
-    /// `humans/faces/tracked` says them: the activity read's call cue
-    /// (#10529, `crate::activity::CallCue`).
+    /// The last look's faces, and those of them its judge read speaking
+    /// `yes`, whoever's guess (SPAN's from the voice too): the activity
+    /// read's call cue (#10529, `crate::activity::CallCue`). As
+    /// [`message`] says them; the lamp's look says them on
+    /// `humans/faces/tracked` one look later ([`BusOut::judge_faces`]).
     said: (usize, usize),
+    /// The last judged look's word on each face's mouth, by passing id: what
+    /// the next look says first on `humans/faces/tracked`
+    /// ([`BusOut::say_faces`]), as its own mesh is read after the faces are
+    /// said (`docs/vision-split.md`, step 0).
+    judged: Vec<(u32, pai_msgs::Speaking)>,
     /// Whether a new id follows the face it replaced ([`Ids::followed`]):
     /// only with `PAI_FACE_KNOWN_HOLD=on` and `PAI_FACE_REFOUND=on`
     /// ([`follows_from_environment`], #4885).
@@ -303,8 +312,50 @@ fn message_observed(
     filled: (usize, usize),
     ids: &mut Ids,
     now_us: u64,
-    mut diagnostic: Option<&mut Option<MouthObservation>>,
+    diagnostic: Option<&mut Option<MouthObservation>>,
 ) -> Faces {
+    let numbers = track(found, filled, ids, now_us);
+    let judged = judge(found, opens, filled, ids, &numbers, now_us, diagnostic);
+    faces_of(found, filled, ids, &numbers, now_us, |index, _| {
+        judged[index]
+    })
+}
+
+/// A box with no size is not a face in the picture.
+fn sized(edges: &[f32; 4]) -> bool {
+    edges[0] < edges[2] && edges[1] < edges[3]
+}
+
+/// How far a face is turned, in degrees, if that can be measured: a face
+/// too narrow, or with an eye or the nose outside the picture, has none.
+fn turn_of(face: &faces::Face, (width, height): (f32, f32)) -> Option<f32> {
+    let measured =
+        face.width / width >= facing::LEAST_WIDTH && facing::marks_seen(&face.marks, width, height);
+    measured.then(|| facing::yaw_deg(&face.marks)).flatten()
+}
+
+/// This look's passing ids, one for each face found, in the detector's order
+/// ([`Ids::of`]); a track gone takes its gazes with it.
+fn track(found: &[faces::Face], filled: (usize, usize), ids: &mut Ids, now_us: u64) -> Vec<u32> {
+    let boxes: Vec<[f32; 4]> = found.iter().map(|face| edges(face, filled)).collect();
+    let numbers = ids.of(&boxes, now_us);
+    ids.gaze.keep_only(&numbers, now_us);
+    numbers
+}
+
+/// The speaking judge's word on each face of this look (`numbers` its
+/// passing ids), by the detector's index: none for a box with no size, or
+/// with speaking not judged. Sets the ids seen talking and the call cue's
+/// counts ([`Ids::said`]).
+fn judge(
+    found: &[faces::Face],
+    opens: &[Option<f32>],
+    filled: (usize, usize),
+    ids: &mut Ids,
+    numbers: &[u32],
+    now_us: u64,
+    mut diagnostic: Option<&mut Option<MouthObservation>>,
+) -> Vec<Option<pai_msgs::Speaking>> {
     let largest = diagnostic.as_ref().and_then(|_| {
         found
             .iter()
@@ -312,63 +363,84 @@ fn message_observed(
             .max_by(|a, b| a.1.height.total_cmp(&b.1.height))
             .map(|(index, _)| index)
     });
-    let (width, height) = (filled.0.max(1) as f32, filled.1.max(1) as f32);
-    let boxes: Vec<[f32; 4]> = found.iter().map(|face| edges(face, filled)).collect();
-    let numbers = ids.of(&boxes, now_us);
-    // A track gone takes its gazes with it.
-    ids.gaze.keep_only(&numbers, now_us);
+    let size = (filled.0.max(1) as f32, filled.1.max(1) as f32);
     // PAI_EYES_SPEAKING_SPAN and Light-ASD's veto: the one face near enough
     // to be someone at the lamp, if exactly one is.
     if let Some(mouths) = ids.mouths.as_mut() {
-        mouths.set_alone(alone_near(found, &numbers, height));
+        mouths.set_alone(alone_near(found, numbers, size.1));
     }
     ids.talking.clear();
+    let (mut seen, mut yes) = (0, 0);
+    let mut judged = vec![None; found.len()];
+    for (index, (face, &id)) in found.iter().zip(numbers).enumerate() {
+        if !sized(&edges(face, filled)) {
+            continue;
+        }
+        seen += 1;
+        let turn = turn_of(face, size);
+        let speaking = ids.mouths.as_mut().map(|mouths| {
+            let open = opens.get(index).copied().flatten();
+            if largest == Some(index)
+                && let Some(output) = diagnostic.as_deref_mut()
+            {
+                let (result, decision) =
+                    mouths.judge_with_diagnostics(id, &face.marks, turn, open, now_us);
+                *output = Some(MouthObservation {
+                    at_us: now_us,
+                    filled: [filled.0, filled.1],
+                    face_box_px: [face.x, face.y, face.width, face.height],
+                    face_count: found.len(),
+                    decision,
+                });
+                result
+            } else {
+                mouths.judge(id, &face.marks, turn, open, now_us)
+            }
+        });
+        // A face seen talking. SPAN's guess from the voice
+        // (`SpeakingFrom::Heard`) is said on the bus as it is, but never
+        // counts as seen talking: a TV could be speaking instead.
+        if speaking.is_some_and(|speaking| {
+            speaking.state == pai_msgs::SpeakingState::Yes
+                && speaking.from != Some(pai_msgs::SpeakingFrom::Heard)
+        }) {
+            ids.talking.push(id);
+        }
+        yes += usize::from(
+            speaking.is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes),
+        );
+        judged[index] = speaking;
+    }
+    ids.said = (seen, yes);
+    judged
+}
+
+/// The message for this look's faces (`numbers` their passing ids), each
+/// face with a size with the `speaking` that `speaking(index, id)` gives.
+fn faces_of(
+    found: &[faces::Face],
+    filled: (usize, usize),
+    ids: &Ids,
+    numbers: &[u32],
+    now_us: u64,
+    speaking: impl Fn(usize, u32) -> Option<pai_msgs::Speaking>,
+) -> Faces {
+    let size = (filled.0.max(1) as f32, filled.1.max(1) as f32);
     let faces = found
         .iter()
-        .zip(&boxes)
         .zip(numbers)
         .enumerate()
-        // A box with no size is not a face in the picture.
-        .filter(|(_, ((_, edges), _))| edges[0] < edges[2] && edges[1] < edges[3])
-        .map(|(index, ((face, edges), id))| {
-            let width_share = face.width / width;
-            let from_middle = ((face.x + face.width / 2.0) / width * 2.0 - 1.0).abs();
-            let measured = width_share >= facing::LEAST_WIDTH
-                && facing::marks_seen(&face.marks, width, height);
-            let turn = measured.then(|| facing::yaw_deg(&face.marks)).flatten();
+        .map(|(index, (face, &id))| (index, face, id, edges(face, filled)))
+        .filter(|(_, _, _, edges)| sized(edges))
+        .map(|(index, face, id, edges)| {
+            let width_share = face.width / size.0;
+            let from_middle = ((face.x + face.width / 2.0) / size.0 * 2.0 - 1.0).abs();
+            let turn = turn_of(face, size);
             let to_the_right = face.marks[2].0 >= (face.marks[0].0 + face.marks[1].0) / 2.0;
-            let speaking = ids.mouths.as_mut().map(|mouths| {
-                let open = opens.get(index).copied().flatten();
-                if largest == Some(index)
-                    && let Some(output) = diagnostic.as_deref_mut()
-                {
-                    let (result, decision) =
-                        mouths.judge_with_diagnostics(id, &face.marks, turn, open, now_us);
-                    *output = Some(MouthObservation {
-                        at_us: now_us,
-                        filled: [filled.0, filled.1],
-                        face_box_px: [face.x, face.y, face.width, face.height],
-                        face_count: found.len(),
-                        decision,
-                    });
-                    result
-                } else {
-                    mouths.judge(id, &face.marks, turn, open, now_us)
-                }
-            });
-            // A face seen talking. SPAN's guess from the voice
-            // (`SpeakingFrom::Heard`) is said on the bus as it is, but never
-            // counts as seen talking: a TV could be speaking instead.
-            if speaking.is_some_and(|speaking| {
-                speaking.state == pai_msgs::SpeakingState::Yes
-                    && speaking.from != Some(pai_msgs::SpeakingFrom::Heard)
-            }) {
-                ids.talking.push(id);
-            }
             Face {
                 pitch: None,
                 looking: ids.gaze.looking(id, now_us),
-                speaking,
+                speaking: speaking(index, id),
                 follows: ids.followed(id).map(|old| format!("f{old}")),
                 id: format!("f{id}"),
                 xmin: edges[0],
@@ -381,18 +453,7 @@ fn message_observed(
                 facing: turn.map(|degrees| facing::facing(Some(degrees), width_share, from_middle)),
             }
         })
-        .collect::<Vec<Face>>();
-    ids.said = (
-        faces.len(),
-        faces
-            .iter()
-            .filter(|face| {
-                face.speaking
-                    .as_ref()
-                    .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
-            })
-            .count(),
-    );
+        .collect();
     Faces { faces }
 }
 
@@ -548,6 +609,9 @@ impl BusOut {
         // that didn't take from a behaviour that didn't come (#1722, 20 Oct
         // 01:11: a pai-eyes without activity said nothing of it).
         eprintln!("pai-eyes: {}", out.said());
+        // Said once, so a trial can tell this build from one that says the
+        // faces after the look's mesh (`docs/vision-split.md`, step 0).
+        eprintln!("pai-eyes: {SAID_FIRST}");
         Some(out)
     }
 
@@ -870,8 +934,11 @@ impl BusOut {
         self.ids.gazed(reads);
     }
 
-    /// One look: what the detector found in it. Gives the host's monotonic
-    /// time as `humans/faces/tracked` was said, for [`SaidAfter`].
+    /// One look in one call, its faces said first and then its mouths
+    /// judged ([`Self::say_faces`], [`Self::judge_faces`]), for replays and
+    /// tests that have the look's mesh at hand. The lamp's look makes the two
+    /// calls itself, its mesh between them. Gives the time the faces were
+    /// said, as [`Self::say_faces`] does.
     pub fn saw(
         &mut self,
         found: &[faces::Face],
@@ -879,18 +946,64 @@ impl BusOut {
         filled: (usize, usize),
         now_us: u64,
     ) -> u64 {
+        let said_us = self.say_faces(found, filled, now_us);
+        self.judge_faces(found, opens, filled, now_us);
+        said_us
+    }
+
+    /// A look's faces, said on `humans/faces/tracked` at once, before the
+    /// look's slower work (`docs/vision-split.md`, step 0): their passing ids,
+    /// boxes, turns, `looking` (the gazes read since the last look) and
+    /// `follows`. Each face's `speaking` is its judge's word at the look
+    /// before (`Ids::judged`), `unknown` for a face new since: the mouth
+    /// that judges it is meshed after this, so `speaking` comes one look
+    /// later than the look's own mesh ([`Self::judge_faces`]). Gives the
+    /// host's monotonic time as the faces were said, for [`SaidAfter`].
+    pub fn say_faces(&mut self, found: &[faces::Face], filled: (usize, usize), now_us: u64) -> u64 {
+        let numbers = track(found, filled, &mut self.ids, now_us);
+        let ids = &self.ids;
+        let seen = faces_of(found, filled, ids, &numbers, now_us, |_, id| {
+            ids.mouths.as_ref().map(|_| {
+                ids.judged
+                    .iter()
+                    .find(|(judged, _)| *judged == id)
+                    .map_or(speaking::UNKNOWN, |(_, said)| *said)
+            })
+        });
+        self.alive_at_us = now_us;
+        let _ = self.faces.publish_json(now_us, &seen);
+        pai_ipc::monotonic_us()
+    }
+
+    /// The rest of a look's faces, once its mesh has read the mouths
+    /// (`opens`): the speaking judge, the ids seen talking and the call
+    /// cue's counts, as before the faces were said first, kept for the next
+    /// look's [`Self::say_faces`]; whether anyone is at the lamp; and the
+    /// sitter's judge. `found` is the look [`Self::say_faces`] said, whose
+    /// passing ids it gave.
+    pub fn judge_faces(
+        &mut self,
+        found: &[faces::Face],
+        opens: &[Option<f32>],
+        filled: (usize, usize),
+        now_us: u64,
+    ) {
         let mut diagnostic = None;
-        let seen = message_observed(
+        let numbers = self.ids.last.clone();
+        let judged = judge(
             found,
             opens,
             filled,
             &mut self.ids,
+            &numbers,
             now_us,
             self.mouth_diagnostics.then_some(&mut diagnostic),
         );
-        self.alive_at_us = now_us;
-        let _ = self.faces.publish_json(now_us, &seen);
-        let said_us = pai_ipc::monotonic_us();
+        self.ids.judged = numbers
+            .iter()
+            .zip(judged)
+            .filter_map(|(id, said)| Some((*id, said?)))
+            .collect();
         if let Some(presence) = self.presence.as_mut() {
             // The faces published (a box with some size in the picture),
             // each judged sure or near by the detector's own height, not
@@ -932,7 +1045,6 @@ impl BusOut {
         {
             eprintln!("pai-eyes: mouth diagnostic {line}");
         }
-        said_us
     }
 
     /// The passing id the last look gave the face at `index` of what the
@@ -2486,6 +2598,60 @@ mod tests {
         assert_eq!(
             said,
             [read(DoingNow::OnACall, 0.6), read(DoingNow::None, 0.4)]
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Step 0 (`docs/vision-split.md`): a look's faces are on the bus as
+    /// soon as they are said, before its mouths are judged. Each face is as
+    /// [`message`] makes it from the look, but for `speaking`: its judge's
+    /// word at the look before (`unknown` for the face new at the first).
+    /// The look's own judgement, who is seen talking and the call cue's
+    /// counts, is [`message`]'s at once.
+    #[test]
+    fn a_looks_faces_are_said_first_and_speaking_one_look_later() {
+        let root = std::path::PathBuf::from(format!("/tmp/lesf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        out.ids.mouths = Some(speaking::Mouths::heard_for_tests(false));
+        let mut fresh = Ids {
+            mouths: Some(speaking::Mouths::heard_for_tests(false)),
+            ..Ids::default()
+        };
+        let looks = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        let talking = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035];
+        let mut before: Option<Faces> = None;
+        let (mut yes, mut late) = (0, 0);
+        for look in 0..16u64 {
+            let at = 1_000_000 + look * 250_000;
+            let opens = [Some(talking[look as usize % talking.len()])];
+            out.set_line_heard(true);
+            fresh.mouths.as_mut().unwrap().set_line_heard(true);
+            out.say_faces(&looks, PICTURE, at);
+            let said: Faces = bus.latest(Faces::TOPIC).unwrap().unwrap().parse().unwrap();
+            out.judge_faces(&looks, &opens, PICTURE, at);
+            let judged = message(&looks, &opens, PICTURE, &mut fresh, at);
+            let mut as_judged = judged.clone();
+            as_judged.faces[0].speaking = said.faces[0].speaking;
+            assert_eq!(said, as_judged, "look {look}");
+            let was = before
+                .as_ref()
+                .map_or(Some(speaking::UNKNOWN), |before| before.faces[0].speaking);
+            assert_eq!(said.faces[0].speaking, was, "look {look}");
+            late += usize::from(said.faces[0].speaking != judged.faces[0].speaking);
+            assert_eq!(out.talking(), fresh.talking.as_slice(), "look {look}");
+            assert_eq!(out.said_speaking(), fresh.said, "look {look}");
+            yes += usize::from(
+                judged.faces[0]
+                    .speaking
+                    .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes),
+            );
+            before = Some(judged);
+        }
+        assert!(
+            yes > 0 && late > 0,
+            "the mouth read speaking ({yes}), said a look late ({late})"
         );
         std::fs::remove_dir_all(root).unwrap();
     }

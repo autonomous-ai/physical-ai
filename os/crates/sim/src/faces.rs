@@ -4,7 +4,8 @@
 //!
 //! - the faces: the eyes' YuNet detector (CPU, pure Rust ONNX), passing ids, yaw and `facing` from the five marks, as `humans/faces/tracked`
 //!   says them on a lamp (`pai_eyes::bus_out::message`, the same function);
-//! - `mouth` (the default, with the faces): Face Mesh V2 on the largest face, whose inner lips the speaking judge reads (`speaking` on each face);
+//! - `mouth` (the default, with the faces): Face Mesh V2 on the largest face, whose inner lips the speaking judge reads (`speaking` on each face,
+//!   the look's own: a lamp's look says its faces before its mesh, so there `speaking` is the look before's, docs/vision-split.md step 0);
 //! - `seems`: Blendshape V2 on the near face's mesh, said on `humans/seems` at most every 2 s, as the eyes do. Off unless asked for: it reads a person's
 //!   expression, which a lamp reads only on its owner's yes (consent/face-expressions.json); here the yes is the developer's own flag.
 //!

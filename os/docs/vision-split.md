@@ -8,7 +8,7 @@ For the goal "100% of vision detectors run as their own programs", from a survey
 
 The flow is camera → input topics → detectors → result topics → pai-world (D/world.md:1-20), and later the brain's world view.
 
-`pai-eyes.service` stays the faces hub, so it keeps its identities as the npu/look caller (msgs/src/npu_calls.rs:42) and the humans/faces/tracked writer. **It doesn't aim the head.** `body/gaze_command` has one writer, `pai-attention`, "one focus: where it looks" (brain-v3.md:84), which reads humans/faces/tracked. Today pai-eyes still writes it (body/src/targets.rs:24). That moves to pai-attention with Brain v3, and this split builds on that, not on pai-eyes aiming.
+`pai-eyes.service` stays the faces hub, so it keeps its identities as the npu/look caller (msgs/src/npu_calls.rs:42) and the humans/faces/tracked writer. **It doesn't aim the head.** `body/gaze_command` has one writer, `pai-attention`, "one focus: where it looks" (brain-v3.md:84), which reads humans/faces/tracked. Today pai-eyes aims the head itself, by its datagram to pai-body's gaze socket (`--body-socket`, after each look's prints and offers), and `body/gaze_command`'s senders list it (body/src/targets.rs:24) though it publishes nothing there; pai-skills and the bridge do, and pai-attention doesn't yet. The aim moves to pai-attention with Brain v3, and this split builds on that, not on pai-eyes aiming.
 
 New units are named `pai-eyes-*`, because `pai-mood.service` and the `pai-camera` crate already exist. **Bold** marks a new topic, named in the style of D/bus.md:849.
 
@@ -144,6 +144,8 @@ Infrastructure comes first, then the detectors from least coupled to most, then 
 | 9 | who | eyes/who's server, people.json, the known hold, and the sitting judge's print (E/bus_out.rs:670-689); privacy |
 | 10 | speaking | the tightest: 25 fps JPEGs, mic2, and which face the lamp turns to during an answer |
 | 11 | capture | the camera helper's caller (msgs/src/camera_calls.rs:23); readers fix /run/pai-eyes-image (seen/src/image_topic.rs:42), so it keeps its name |
+
+**Step 0, as built** (20 Dec, `scholes/brain-vision-split-step0` on `first/brain-v3`, not on a lamp yet): the look says faces/tracked first, before the mesh, the prints and the mood and activity offers, and judges the mouths after the mesh as before ([eyes.md](eyes.md#said-first-in-the-look-step-0)). It adds no topic, field or switch: `frame` and the capture stamp on the topic come in step 2. `speaking` comes one look later (≤250 ms). pai-attention doesn't write `body/gaze_command` yet, so the eyes' datagram to the body stays where it was, at the look's end, and the new journal line times capture to faces/tracked and to that datagram. The lamp's A/B is lamp-vision-evals `data/split-step0-20261220/`.
 
 **Each detector step is tested for:**
 - **CPU:** a CPU A/B on lamp-9e5f with a face, ABBA. pai-eyes + the new program + pai-npu stay within 0.5 points of before.

@@ -443,7 +443,9 @@ pub enum HeadAtFrame {
     Unknown,
 }
 
-const UNKNOWN: Speaking = Speaking {
+/// Nothing to tell yet: also what `humans/faces/tracked` says first of a
+/// face its judge has not read (`bus_out::BusOut::say_faces`).
+pub(crate) const UNKNOWN: Speaking = Speaking {
     state: SpeakingState::Unknown,
     score: 0.0,
     from: None,

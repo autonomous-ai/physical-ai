@@ -3364,6 +3364,23 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 };
                 faces
                     .map(|faces| {
+                        // The look's faces are said first, before its mesh,
+                        // prints and offers (docs/vision-split.md, step 0),
+                        // so their readers have them as soon as they can:
+                        // pai-attention is to aim from them.
+                        // `looking` is the gazes read since the last look, as
+                        // before; `speaking` is the judge's word at the last
+                        // look, as this look's mouth is meshed below.
+                        if let Some(bus) = bus_out.as_mut() {
+                            // The gazes read beside the looks since the last,
+                            // into their faces' votes.
+                            if let Some(worker) = gaze_worker.as_ref() {
+                                bus.gazed(&worker.reads());
+                            }
+                            let said_us =
+                                bus.say_faces(&faces, picture.filled, pai_ipc::monotonic_us());
+                            said_after.said(frame_us, said_us);
+                        }
                         // How open the largest face's mouth is (#720), how far apart
                         // its eyes, and how long the mesh took, for the journal and,
                         // with PAI_EYES_SPEAKING=on, for that face's `speaking`.
@@ -3486,13 +3503,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             if let Some((moved, age_ms)) = head_at_frame {
                                 bus.set_head_moved(moved, age_ms);
                             }
-                            // The gazes read beside the looks since the last,
-                            // into their faces' votes.
-                            if let Some(worker) = gaze_worker.as_ref() {
-                                bus.gazed(&worker.reads());
-                            }
-                            let said_us = bus.saw(&faces, &opens, picture.filled, now);
-                            said_after.said(frame_us, said_us);
+                            // The mouths judged as before, from this look's
+                            // mesh, for the next look's faces said.
+                            bus.judge_faces(&faces, &opens, picture.filled, now);
                             if gaze_on
                                 && let Some(index) = pai_eyes::mesh::largest_face(&heights)
                                 && let Some(id) = bus.id_at(index)
@@ -4135,8 +4148,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .and_then(|message| message.parse::<pai_msgs::VoiceState>().ok())
                             .map(|state| state.state);
                         // The call cue (#10529): this look's faces and how
-                        // many read speaking, as humans/faces/tracked said
-                        // them, and whether the voice was saying something.
+                        // many its judge read speaking (humans/faces/tracked
+                        // says them at the next look), and whether the voice
+                        // was saying something.
                         if let Some(cue) = doing_now.as_mut().and_then(|doing| doing.cue.as_mut())
                             && let Some(bus) = bus_out.as_ref()
                         {
@@ -4330,6 +4344,51 @@ mod tests {
             "as their heartbeat (#10152).",
             "// With PAI_EYES_NPU, every 10 s"
         ));
+    }
+
+    /// Step 0 of docs/vision-split.md: a look says its faces on
+    /// `humans/faces/tracked` first, once, before its mesh, the sitter's and
+    /// the check's prints, the mood's and the activity's offers, and before
+    /// its mouths are judged; the gazes since the last look are voted in
+    /// before it, for `looking`; and the body is still told the look's face
+    /// after it, at the look's end, as before. The loop runs on Linux only:
+    /// its own text is read, as above.
+    #[test]
+    fn a_look_says_its_faces_first() {
+        let own = include_str!("main.rs");
+        // The program's text, without these tests' own.
+        let own = &own[..own.find("\n#[cfg(test)]\nmod tests {").expect("the tests")];
+        let look = {
+            let start = own
+                .find("let found = decoded.and_then(|picture| {")
+                .expect("the look");
+            let end = start + own[start..].find("spent += look_began.elapsed();").unwrap();
+            &own[start..end]
+        };
+        let said = "bus.say_faces(";
+        assert_eq!(own.matches(said).count(), 1, "one place says the faces");
+        let at = |what: &str| look.find(what).unwrap_or_else(|| panic!("{what}"));
+        for later in [
+            // The mesh, on the CPU and on the NPU.
+            "mesh.landmarks_of(input)",
+            "npu.mesh_landmarks(",
+            // The mouths judged from it.
+            "bus.judge_faces(&faces, &opens, picture.filled, now);",
+            // The sitter's print, then the check's.
+            "bus.activity_wants_print(now)",
+            "Some(prints) => prints",
+            // The mood's offer (Blendshape V2 and the expression model), then
+            // the activity read's.
+            "latest.offer((",
+            "doing.latest.offer((",
+        ] {
+            assert!(at(said) < at(later), "the faces are said before {later}");
+        }
+        assert!(at("bus.gazed(&worker.reads());") < at(said));
+        // The body's datagram stays where it was, after the look.
+        let told = own.find("if tell(Seen { face }) {").expect("the body told");
+        assert!(own.find(said).unwrap() < told);
+        assert!(own.find("spent += look_began.elapsed();").unwrap() < told);
     }
 
     /// A forget lets go who is known in both its answers, before the answer
