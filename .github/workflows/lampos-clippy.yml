@@ -195,6 +195,18 @@ jobs:
         run: |
           cargo clippy --locked -p pai-bus -p pai-sim --all-targets --features pai-bus/sim-paths,pai-sim/sim-paths -- -D warnings
           cargo test --locked -p pai-bus -p pai-sim --lib --features pai-bus/sim-paths,pai-sim/sim-paths -- sim_units units:: on_the_virtual_lamp
+      - name: the crates' tests that read every tool, on a pull request that changes one
+        # They keep what a person is doing, their body's sounds and what the lamp did out of
+        # every file of os/tools. The ARM64 run has them too, but not for the Python tools it leaves out.
+        if: github.event_name == 'pull_request'
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- os/tools; then echo "no tool changed"; exit 0; fi
+          cd os
+          cargo test --locked -p pai-msgs --test doing_now_stays_home --test lamp_did_stays_home
+          cargo test --locked -p pai-ears --test body_sounds_stay_home
       - name: test affected crates on ordinary pull requests
         if: github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch && !startsWith(github.head_ref, 'first/train-')
         # Only direct owners here. ARM64 covers reverse users and shared inputs.
