@@ -29,8 +29,8 @@
 use crate::ring_wire::RingPhase;
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    LineBy, LineSource, LinkFault, Room, RoomState, SaidLine, Speech, TurnVerdict, Voice,
-    VoiceDecision, VoiceLink, VoiceRemarked, VoiceState, VoiceTurn,
+    LineBy, LineSource, Room, RoomState, SaidLine, Speech, TurnVerdict, Voice, VoiceDecision,
+    VoiceState, VoiceTurn,
 };
 use std::{
     io,
@@ -276,35 +276,6 @@ fn keeping_hand_over(handed: &mut Option<VoiceDecision>, decision: VoiceDecision
             }
         }
         _ => decision,
-    }
-}
-
-/// A line held as a remark about the lamp (`voice/remarked`, #4175), for
-/// Expression's small glance: its request's number alone.
-pub struct RemarkOut {
-    remarked: Publisher,
-}
-
-impl RemarkOut {
-    pub fn on(root: &Path) -> io::Result<Self> {
-        let bus = Bus::new(root)?;
-        Ok(Self {
-            remarked: bus.publisher_declared(
-                VoiceRemarked::TOPIC,
-                &VoiceRemarked::declaration(),
-                SOURCE,
-            )?,
-        })
-    }
-
-    /// Says that `request` was held as a remark. A send that fails changes
-    /// nothing for the voice.
-    pub fn tell(&mut self, request: u64, now_us: u64) {
-        crate::bus_out::loud(
-            self.remarked
-                .publish_json(now_us, &VoiceRemarked { request }),
-            self.remarked.topic(),
-        );
     }
 }
 
@@ -1290,30 +1261,6 @@ impl WaitHealth {
     }
 }
 
-/// The link as `voice/link` says it: unavailable only once it has been
-/// down for [`LINK_GRACE_US`], so a session renewing itself is not the
-/// lamp going offline. A refusal (#2231) is said at once with its kind;
-/// any other fault's kind is not known here, so it is said as a failed
-/// connection.
-pub fn link_state(
-    link_up: bool,
-    down_for_us: u64,
-    refusal: Option<crate::provider_worker::Fault>,
-) -> VoiceLink {
-    use crate::provider_worker::Fault;
-    if link_up {
-        return VoiceLink::ready();
-    }
-    match refusal {
-        Some(Fault::Authentication) => VoiceLink::unavailable(LinkFault::Authentication),
-        Some(Fault::QuotaExceeded | Fault::RateLimited) => {
-            VoiceLink::unavailable(LinkFault::Limited)
-        }
-        _ if down_for_us < LINK_GRACE_US => VoiceLink::ready(),
-        _ => VoiceLink::unavailable(LinkFault::Transport),
-    }
-}
-
 /// How long a reply's last piece may stand with no reply playing before it
 /// is told as cut.
 pub const REPLY_STALE_US: u64 = 3_000_000;
@@ -1353,9 +1300,6 @@ pub struct BusOut {
     /// How that is told; replaced in tests.
     owner_alone: fn(Option<std::time::Instant>) -> bool,
     health: Publisher,
-    /// `voice/link`: the signal a watcher of the lamp's reachability uses
-    /// (#830, `robot/online`), published whenever the bus is on.
-    link: Option<Publisher>,
     last: Option<(Voice, u64)>,
     /// When the voice last said how it is, and since when its link to the
     /// speech service has been down.
@@ -1412,7 +1356,7 @@ impl BusOut {
         match Bus::from_environment().and_then(|bus| {
             // What the owner scope of a reply reads, kept in this process.
             crate::said_scope::keep(bus.clone());
-            Self::on(&bus)?.with_link(&bus)?.with_onboarding(
+            Self::on(&bus)?.with_onboarding(
                 &bus,
                 pai_env::var(crate::onboarding::ENVIRONMENT).ok().as_deref() == Some("on"),
             )
@@ -1444,7 +1388,6 @@ impl BusOut {
                 &pai_msgs::Diagnostic::declaration(),
                 SOURCE,
             )?,
-            link: None,
             last: None,
             reported_at_us: None,
             down_since_us: None,
@@ -1496,13 +1439,6 @@ impl BusOut {
     pub fn input_started(&mut self, request: u64) {
         self.heard_in = Some(request);
         self.input_at = Some((request, std::time::Instant::now()));
-    }
-
-    /// Publishes `voice/link` as well.
-    pub fn with_link(mut self, bus: &Bus) -> io::Result<Self> {
-        self.link =
-            Some(bus.publisher_declared(VoiceLink::TOPIC, &VoiceLink::declaration(), SOURCE)?);
-        Ok(self)
     }
 
     /// The phase of the turn that owns the lamp, or none between turns.
@@ -1595,12 +1531,6 @@ impl BusOut {
             self.health.publish_json(now_us, &report),
             self.health.topic(),
         );
-        if let Some(link) = &mut self.link {
-            crate::bus_out::loud(
-                link.publish_json(now_us, &link_state(link_up, down_for, refusal)),
-                link.topic(),
-            );
-        }
     }
 
     /// Since when the session has waited for an audio device gone mid-run,
@@ -2018,7 +1948,7 @@ mod tests {
     const WAIT: Duration = Duration::from_millis(500);
 
     /// #2231: a refusal is said at once and as it is, the key's and the
-    /// quota's apart, on `voice/link` too, and not once the link is up.
+    /// quota's apart, and not once the link is up.
     #[test]
     fn a_refused_key_or_quota_is_said_as_it_is_and_at_once() {
         use crate::provider_worker::Fault;
@@ -2030,10 +1960,6 @@ mod tests {
             key.message
         );
         assert!(!key.message.contains("cannot reach"), "{}", key.message);
-        assert_eq!(
-            link_state(false, 0, Some(Fault::Authentication)),
-            VoiceLink::unavailable(LinkFault::Authentication)
-        );
         let quota = health(false, 0, Some(Fault::QuotaExceeded), None);
         assert!(
             quota.message.contains("allowance is used up"),
@@ -2044,17 +1970,9 @@ mod tests {
         let busy = health(false, 0, Some(Fault::RateLimited), None);
         assert!(busy.message.contains("busy"), "{}", busy.message);
         assert!(!busy.message.contains("allowance"), "{}", busy.message);
-        assert_eq!(
-            link_state(false, 0, Some(Fault::RateLimited)),
-            VoiceLink::unavailable(LinkFault::Limited)
-        );
         // Any other fault is the link down, after its grace, as before.
         let other = health(false, LINK_GRACE_US, Some(Fault::Transport), None);
         assert!(other.message.contains("cannot reach"), "{}", other.message);
-        assert_eq!(
-            link_state(false, 0, Some(Fault::Transport)),
-            VoiceLink::ready()
-        );
         // A link up again is well, whatever was refused before.
         assert_eq!(
             health(true, 0, Some(Fault::Authentication), None).level,
@@ -2432,28 +2350,6 @@ mod tests {
             heard.push(message.parse::<pai_msgs::Diagnostic>().unwrap().message);
         }
         assert_eq!(heard, ["the microphones are off (the privacy switch)", ""]);
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn the_link_is_unavailable_only_after_its_grace() {
-        assert_eq!(link_state(true, 0, None), VoiceLink::ready());
-        assert_eq!(
-            link_state(false, LINK_GRACE_US - 1, None),
-            VoiceLink::ready()
-        );
-        let down = link_state(false, LINK_GRACE_US, None);
-        assert_eq!(down, VoiceLink::unavailable(LinkFault::Transport));
-        assert!(down.check().is_ok());
-        let (bus, root) = bus("link");
-        let mut on = BusOut::on(&bus).unwrap().with_link(&bus).unwrap();
-        on.report(false, None, 0, None);
-        on.report(false, None, LINK_GRACE_US + 1_000_000, None);
-        let latest = bus.latest(VoiceLink::TOPIC).unwrap().unwrap();
-        assert_eq!(
-            latest.parse::<VoiceLink>().unwrap(),
-            VoiceLink::unavailable(LinkFault::Transport)
-        );
         let _ = std::fs::remove_dir_all(root);
     }
 
