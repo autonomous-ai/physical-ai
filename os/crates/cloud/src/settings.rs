@@ -481,10 +481,14 @@ fn say_preview(bus: Option<&pai_bus::Bus>, line: &Value) -> Result<Option<Value>
     };
     let until = Instant::now() + PREVIEW_WAIT;
     while Instant::now() < until {
-        if let Ok(Some(result)) = client.result(Duration::from_millis(50))
-            && result.goal_id == goal
-        {
-            return preview_result(result.body["outcome"].as_str().unwrap_or(""));
+        match client.result(Duration::from_millis(50)) {
+            Ok(Some(result)) if result.goal_id == goal => {
+                return preview_result(result.body["outcome"].as_str().unwrap_or(""));
+            }
+            Ok(_) => {}
+            // A read that fails at once would spin this loop for the whole
+            // wait (hear-m2's P3 on #11787): it waits as a quiet one does.
+            Err(_) => std::thread::sleep(Duration::from_millis(50)),
         }
     }
     Err("the lamp's voice did not answer".into())
