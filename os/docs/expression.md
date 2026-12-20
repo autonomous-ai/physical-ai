@@ -550,6 +550,30 @@ accepted frames and queue observation. The coordinator labels the first write
 publishes keeps that distinction: it is dated from the device's own count of
 what is queued, never from a microphone.
 
+### The person's turn (`hearing/turn`, Brain v3)
+
+Brain v3 replaces `voice/activity` with the voice's turn (`pai_msgs::HearingTurn`,
+[brain-v3-contract.md](brain-v3-contract.md)): `{line, state, since_us}`, said every 100 ms while a line
+is open and once as it ends, kept 500 ms. Expression subscribes to it beside today's inputs
+(`runtime::INPUTS`, stamped from the header's Unix-millisecond age as the older topics are, 500 ms at
+most) and reads it as the person's activity in the voice's current turn
+(`Engine::activity_of_turn`), through the same rules as `voice/activity`:
+
+- `speaking` and `resumed` are speech: they cancel the voice's behaviours, a carried nod included.
+- `pausing` and `ended` are not: after speech in the same turn they start the pause the nod waits on,
+  dated from `since_us` (no earlier than the voice's phase, no later than the turn was said), so the nod
+  waits on the person's real pause and not on when it was said.
+- The session, turn and request are the voice's timing's, as every activity's must be; with no voice
+  timing yet, the turn is refused as an activity would be.
+- Once the voice has said a turn, `voice/activity` is passed over for the rest of the run, so the two
+  sources can never make a pause between them.
+
+Until the voice says it (Brain v3's piece 3), nothing changes: `voice/activity` stays the source. A
+replay recording's `hearing/turn` lines import as `turn` inputs. Tests:
+`engine::the_turn_nods_at_its_pause_and_resumed_speech_cancels_the_nod_as_activity_does` (the same
+conversation and the same nod as the activity's test), `a_paused_turn_dates_the_pause_from_when_it_began`
+and `once_the_voice_says_the_turn_its_activity_is_passed_over`.
+
 ### Held turns: the protocol First must publish
 
 `Catalogue.resumable_voice` defaults to `false`: read `voice/timing` and
