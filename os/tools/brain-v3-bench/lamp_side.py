@@ -230,7 +230,7 @@ def reminder_says(messages, journal, start, end, words):
         if t == "skills/impulses" and start - 5000 <= ms <= end:
             impulses |= {i["id"] for i in pl.get("impulses") or [] if isinstance(i, dict) and i.get("skill") == "reminders" and i.get("id")}
     says = [(ms, pl.get("took_ms") or 0) for ms, t, pl in messages if t == "robot/outcome" and start <= ms <= end
-            and pl.get("cause") in impulses and pl.get("what") == "say" and pl.get("outcome") == "did"]
+            and pl.get("cause") in impulses and is_say(pl.get("what")) and pl.get("outcome") == "did"]
     used, alone = set(), 0
     for ms, took in says:
         match = next((i for i, ev in enumerate(events) if i not in used
@@ -280,8 +280,58 @@ def outcomes_in(messages, start_ms, end_ms):
             if t == "robot/outcome" and start_ms <= ms < end_ms]
 
 
-def look_done(outcomes):
-    return any(o == "did" and "look" in what for _, what, o in outcomes)
+def act_name(what):
+    """An act's name on robot/outcome, by the contract (0.10): the verb, then after a dot what it acted on where
+    it names one: `say`, `say.<skill>`, `move.<move>`, or an action's own name such as `set_reminder`."""
+    verb, _, target = (what or "").partition(".")
+    return verb, target or None
+
+
+def is_say(what):
+    return act_name(what)[0] == "say"
+
+
+# The mind's look moves (mind/src/acts.rs, MOVES), and look_at_face, its "look at me" (#11986).
+LOOKS = {"look_left", "look_right", "look_up", "look_down", "look_at_face"}
+
+
+def line_of(messages, end_ms):
+    """The played line's own id on hearing/line: the first final line within the turn's reach of its end."""
+    for ms, topic, payload in messages:
+        if topic == "hearing/line" and payload.get("final") and end_ms - TAKE_BEFORE_MS <= ms <= end_ms + TAKE_AFTER_MS:
+            return payload.get("line")
+    return None
+
+
+def decisions_on(messages, line, start_ms, end_ms):
+    """The ids of the mind's decisions on this line.
+
+    By id, when the mind was handed the line's hearing/line id (mind/hear). The chat door the voice uses on the
+    B lamp makes a line id of its own (mind/src/http.rs, new_id("h")) that no topic joins to hearing/line, so
+    there it's by time: a decision on a line published in this line's window. One whose cause_id is another
+    line on hearing/line is that line's, whenever it came."""
+    known = {pl.get("line") for _, t, pl in messages if t == "hearing/line"}
+    return {pl["id"] for ms, t, pl in messages if t == "mind/decision" and pl.get("cause") == "line" and pl.get("id")
+            and (pl.get("cause_id") == line if pl.get("cause_id") in known else start_ms <= ms < end_ms)}
+
+
+def look_done(messages, line, heard, start_ms, end_ms):
+    """A look the body did for this line: a `did` from the body for one of LOOKS, whose cause is the line's
+    hearing/line id, or whose ask is an act (`<decision>-a<n>`) of the mind's decision on the line (the HOLDs on
+    #11983). An idle look of the body's own has neither: it stays in the counts. A line never heard has none."""
+    if line is None and not heard:
+        return False
+    decisions = decisions_on(messages, line, start_ms, end_ms)
+    for ms, t, pl in messages:
+        if t != "robot/outcome" or not start_ms <= ms < end_ms:
+            continue
+        verb, target = act_name(pl.get("what"))
+        if pl.get("who") != "body" or verb != "move" or target not in LOOKS or pl.get("outcome") != "did":
+            continue
+        ask = re.fullmatch(r"(.+)-a\d+", pl.get("ask") or "")
+        if (line is not None and pl.get("cause") == line) or (ask and ask.group(1) in decisions):
+            return True
+    return False
 
 
 def light_changed(messages, start_ms, end_ms):
@@ -391,7 +441,8 @@ def analyze(recording_lines, journal_rows, played, spec):
             r["act_done"] = light_changed(messages, p["end_ms"], nxt)
         elif act == "look":
             by_voice = bool(calls & LOOK_CALLS) or any(a in LOOK_CALLS for _, a in done)
-            r["act_done"] = by_voice or look_done(outcomes)
+            r["line"] = line_of(messages, p["end_ms"])
+            r["act_done"] = by_voice or look_done(messages, r["line"], r["request"] is not None, p["end_ms"], nxt)
             r["act_by"] = "voice call" if by_voice else ("robot/outcome" if r["act_done"] else None)
         elif act == "task":
             # A: the voice's calls and its hand-over and news lines. B: pai-tasks' robot/outcome (who: tasks).
