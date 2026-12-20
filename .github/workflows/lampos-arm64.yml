@@ -134,6 +134,10 @@ on:
       - '!os/tools/virtual-lamp/robot/**'
       - '!os/tools/virtual-lamp/smoke.sh'
       - '!os/tools/fleet-health/okr.js'
+      # Brain v3's Python tools: no build has them in it. Their own checks run them, and the
+      # clippy job runs the crates' tests that read every tool (below its clippy).
+      - '!os/tools/no-orphans/**'
+      - '!os/tools/brain-v3-*/**'
       - 'skills/**'
       - 'models/**'
       - 'sdk/bridge/**'
@@ -358,6 +362,7 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets eight minutes, five of them for the lock.
           # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
           # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
           # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
@@ -366,7 +371,7 @@ jobs:
             [ "${s##*/}" = ubuntu.sources ] && continue
             grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
           done
-          if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
+          if ! sudo timeout -k 10 480 apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
             if [ "$(dpkg --print-architecture)" = amd64 ]; then
@@ -601,6 +606,7 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets eight minutes, five of them for the lock.
           # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
           # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
           # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
@@ -609,7 +615,7 @@ jobs:
             [ "${s##*/}" = ubuntu.sources ] && continue
             grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
           done
-          if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
+          if ! sudo timeout -k 10 480 apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
             if [ "$(dpkg --print-architecture)" = amd64 ]; then
@@ -812,6 +818,7 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets eight minutes, five of them for the lock.
           # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
           # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
           # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
@@ -820,7 +827,7 @@ jobs:
             [ "${s##*/}" = ubuntu.sources ] && continue
             grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
           done
-          if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
+          if ! sudo timeout -k 10 480 apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
             if [ "$(dpkg --print-architecture)" = amd64 ]; then
@@ -907,6 +914,7 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets eight minutes, five of them for the lock.
           # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
           # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
           # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
@@ -915,7 +923,7 @@ jobs:
             [ "${s##*/}" = ubuntu.sources ] && continue
             grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
           done
-          if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
+          if ! sudo timeout -k 10 480 apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
             if [ "$(dpkg --print-architecture)" = amd64 ]; then

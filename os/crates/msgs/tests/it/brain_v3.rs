@@ -1413,7 +1413,10 @@ fn the_ring_is_handed_by_a_private_call_to_the_vision_programs_alone() {
     assert_eq!(layout.jpeg_most(), 1 << 20);
     assert_eq!(layout.planes_at(4), 16_846_848 + 3_936_256 + 4096);
     assert_eq!(layout.frame_at(4), layout.planes_at(4) + 245_760);
-    assert_eq!(layout.frame_at(2) + layout.frame.bytes(), layout.bytes);
+    assert_eq!(
+        layout.frame_at(2) + layout.frame.bytes().unwrap(),
+        layout.bytes
+    );
     let closed = CameraRingReply {
         accepted: false,
         why: Some(CameraRingReply::CLOSED.into()),
@@ -1435,6 +1438,14 @@ fn the_ring_is_handed_by_a_private_call_to_the_vision_programs_alone() {
         laid(|l| l.jpegs.stride = 4096),
         laid(|l| l.looks.at = 4096 + 15 * 1_052_672),
         laid(|l| l.looks.stride = u64::MAX),
+        // Sizes so large their sums would wrap round to something small.
+        laid(|l| {
+            l.planes = Pixels {
+                width: u32::MAX,
+                height: u32::MAX,
+            }
+        }),
+        laid(|l| l.jpegs.at = u64::MAX - 4096),
         CameraRingReply {
             layout: None,
             ..read.clone()
