@@ -380,7 +380,7 @@ class NeverKept(unittest.TestCase):
             (root / "crates" / crate / "Cargo.toml").write_text(f'[package]\nname = "{package}"\n')
             (root / "crates" / crate / "src" / ("lib.rs" if crate == "msgs" else "main.rs")).write_text(source)
         out = root / "out.json"
-        status = orphans.main(["--root", str(root), "--json", str(out), "--awaited", "", *more])
+        status = orphans.main(["--root", str(root), "--json", str(out), "--awaited", "", "--sdk-read", "", *more])
         return status, json.loads(out.read_text())
 
     def test_an_events_last_value_is_never_kept(self):
