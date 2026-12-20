@@ -90,7 +90,7 @@ pub struct Seen {
     /// The newest touch, this many ms ago.
     pub touch_ms_ago: Option<u64>,
     pub quiet_hours: bool,
-    /// A hold, the mute or a closed slide.
+    /// A hold, the mute, or a slide not read open.
     pub held: bool,
     /// The ids of acts the kept view says were done: each `ask` and `cause`.
     pub done: Vec<String>,
@@ -124,11 +124,15 @@ impl Seen {
             // No people yet: a face turned to the lamp in view.
             None => world["facing_lamp"].as_u64().is_some_and(|n| n > 0),
         };
+        // A slide closed, or not known (not read lately, or read with a
+        // fault), holds: only a slide read open lets the lamp start its own
+        // act (contract 0.2, the gate starts shut). A view without the field
+        // holds too.
         let held = world["hold"]
             .as_array()
             .is_some_and(|holds| !holds.is_empty())
             || world["muted"] == true
-            || world["privacy"] == "closed";
+            || world["privacy"] != "open";
         let done = world["self"]["last"]
             .as_array()
             .into_iter()
