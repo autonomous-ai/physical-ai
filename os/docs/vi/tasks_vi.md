@@ -51,7 +51,10 @@ Các dịch vụ riêng khác dưới `tasks/` gồm `targets`, `list`, `get_tas
 `observe`, `claim_speech`, `ack_speech`, `told`, `remote_default` và
 `remote_default_clear`. Khi bật socket ứng dụng, pai-cloud có thể gọi
 `app_engine_default` và `app_engine_default_state`. Các đơn vị cập nhật
-chỉ được đọc qua dịch vụ thứ hai. Đăng nhập vẫn dùng socket.
+chỉ được đọc qua dịch vụ thứ hai. lamp-update hỏi nó trên bus trước, và chỉ
+hỏi qua socket ứng dụng khi bus không trả lời (không có bus, hoặc pai-tasks
+cũ hơn một bản dựng chỉ phục vụ socket; `openclaw_install::Tasks`). Đăng
+nhập vẫn dùng socket.
 
 ## Kỹ năng tạo bằng giọng nói (#1685): không qua phần tasks
 

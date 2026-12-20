@@ -1225,8 +1225,9 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
   cho voice trên `apps/remember`; voice thử các id trí nhớ của chủ, id của
   khuôn mặt trước, mỗi id qua `app_fact::whose`, chuyển sang id kế khi gặp
   `not_known`, và gửi `remember_app_fact` với nguồn `app:<name>`. Khi gỡ một
-  app, pai-control gửi `forget_app_facts` cho nguồn của nó trên forget socket
-  (`--forget-socket`, nhận nó cạnh `forget_person`), giữ một dấu chờ và thử lại
+  app, pai-control gửi `forget_app_facts` cho nguồn của nó bằng một lời gọi trên
+  `memory/forget` của bus (chỉ nhận `pai-control.service` cho việc này; trước
+  mục tiêu dữ liệu chương trình qua bus là forget socket), giữ một dấu chờ và thử lại
   mỗi 30 giây cho đến khi trí nhớ trả lời `ok`. `apps.context` ở cửa đã được
   xây ([apps.md](../apps.md)): kiểm cùng quyền và công tắc, lời (`tidy`, tối đa
   120), `for_ms` (1 ms đến 10 phút), công tắc riêng tư và một dòng mỗi giây, rồi

@@ -201,3 +201,91 @@ fn it_says_the_posture_from_the_body_and_stops_cleanly() {
         "{reported:?}"
     );
 }
+
+/// On another clock, as the virtual lamp's scripted desk plays it
+/// (`pai-sim scene-clock`): the body's topics stamped on a clock file under
+/// its boot id reach a pai-posture given `--clock-file` and `--boot-id`
+/// (one on the host's clock passes them over as another boot's), and it says
+/// the posture on that clock, at the file's time.
+#[test]
+fn on_the_scene_clock_it_reads_the_scene_and_says_the_posture_on_its_time() {
+    const BOOT: &str = "pai-sim-scene";
+    const AT_US: u64 = 5_000_000_000;
+    let root = root("psc");
+    let clock = root.path().join("scene-clock");
+    std::fs::write(&clock, format!("{AT_US} 1766000000000\n")).unwrap();
+    let file = clock.clone();
+    let read = move || -> (u64, u64) {
+        let text = std::fs::read_to_string(&file).unwrap();
+        let mut words = text.split_whitespace();
+        (
+            words.next().unwrap().parse().unwrap(),
+            words.next().unwrap().parse().unwrap(),
+        )
+    };
+    let (wall, monotonic) = (read.clone(), read.clone());
+    let bus = Bus::new(root.path().join("bus"))
+        .unwrap()
+        .clocks(move || wall().1, move || monotonic().0)
+        .boot_id(Some(BOOT));
+    let mut said = bus
+        .subscribe_typed(BodyPosture::TOPIC, "test", BodyPosture::TYPE)
+        .unwrap();
+    let mut body_limits = bus
+        .publisher_declared(BodyLimits::TOPIC, &BodyLimits::declaration(), "body")
+        .unwrap();
+    let mut joints = bus
+        .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+        .unwrap();
+    body_limits.stamp_monotonic_clock();
+    joints.stamp_monotonic_clock();
+    body_limits.publish_json(AT_US, &limits()).unwrap();
+    let mut posture = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-posture"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .arg("--clock-file")
+            .arg(&clock)
+            .args(["--boot-id", BOOT])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let first = loop {
+        joints.publish_json(AT_US, &standing()).unwrap();
+        if let Some(message) = said.recv(Duration::from_millis(40)).unwrap() {
+            break message;
+        }
+        if let Some(status) = posture.0.try_wait().unwrap() {
+            panic!(
+                "pai-posture ended at its start, {status}: {}",
+                posture.stderr()
+            );
+        }
+        assert!(Instant::now() < deadline, "no body/posture in 20 s");
+    };
+    assert_eq!(first.header.clock.as_deref(), Some(BOOT));
+    assert_eq!(first.header.at_us, AT_US);
+    let first: BodyPosture = first.parse().unwrap();
+    assert_eq!(
+        (first.stand, first.share, first.at_us),
+        (Stand::Standing, 100, AT_US)
+    );
+}
+
+#[test]
+fn a_clock_file_without_its_boot_id_is_refused() {
+    let status = Command::new(env!("CARGO_BIN_EXE_pai-posture"))
+        .env_clear()
+        .args(["--bus-root", "/tmp", "--clock-file", "/tmp/none"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(2));
+}

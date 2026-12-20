@@ -497,10 +497,21 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
 
 const SERVICE: &str = "schedule/call";
 const TYPE: &str = "pai_msgs/ScheduleCall";
+/// Who may ask `schedule/call`: actions, voice and cloud by their units; off
+/// Linux (the simulator on a developer's machine) also the developer's own
+/// processes, as no kernel names a caller there (`pai-mind`'s `mind/hear` the same).
+#[cfg(target_os = "linux")]
 const CALLERS: &[Writer] = &[
     Writer::new("pai-actions.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
+];
+#[cfg(not(target_os = "linux"))]
+const CALLERS: &[Writer] = &[
+    Writer::new("pai-actions.service", "pai"),
+    Writer::new("pai-voice.service", "root"),
+    Writer::new("pai-cloud.service", "pai"),
+    Writer::same_user(),
 ];
 
 // A request can expire while queued behind a commit. Give the store the

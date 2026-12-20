@@ -2,6 +2,8 @@
 
 Brain v3's mind, first version ([brain-v3.md](../../docs/brain-v3.md), piece 6;
 [the contract](../../docs/brain-v3-contract.md), `mind/hear` and `mind/decision`).
+The page for readers is [docs/mind.md](../../docs/mind.md): what it reads, asks, answers, its rules
+and its times.
 
 One handler, `Mind::hear`, serves two doors:
 
@@ -24,14 +26,45 @@ id) carries a tag of the process's start (contract 0.2), so after a restart no a
 act from the replies it kept. The decision goes out as `pai_msgs::MindDecision`, checked first.
 
 For each line it reads the kept `world/state`, asks `memory/recall` (at most 400 ms, answered
-without it after that), and asks the fast model with a small list of acts. It sends the answer out
-clause by clause as each is whole, asks each act of the actor that owns it, asks the model once
-more, with no functions, to word what the acts came to, and publishes `mind/decision`
-(`{id, cause: "line", cause_id, acts: [{actor, verb, setting}], said, quiet}`: names and closed
-settings, no words; `quiet` only when nothing was said, as the contract has it). A newer line from
-either door stops an older answer at its next piece; a caller that stops reading cuts it. On the
-chat door, an answer that ends whole ends with `[DONE]`; a cut one doesn't, and a line with nothing
-said gets a 502, so the voice knows.
+without it after that), and asks the fast model with a small list of acts. On the chat door it sends
+the model's text on as it comes, piece by piece, so the voice cuts its own first words and its
+first sound waits for a few words, not a clause; the bus door replies with clauses. It asks each act
+of the actor that owns it, asks the model once more, with no functions, to word what the acts came
+to, and publishes `mind/decision` (`{id, cause: "line", cause_id, acts: [{actor, verb, setting}],
+said, quiet}`: names and closed settings, no words; `quiet` only when nothing was said, as the
+contract has it). The decision is said as the first words go, because pai-world gives a reply to the
+decision said before it began; if the mind acts after those words, it is said again, whole, under
+the same id. A line that says nothing is decided at its end. A newer line from either door stops an
+older answer at its next piece; the voice hanging up cuts it, and no act is asked after that. On the
+chat door, an answer that ends whole ends with `[DONE]` (one that only acted, with no words, too); a
+cut one doesn't, and a line with nothing said and nothing done gets a 502, so the voice knows. Each
+line's journal line says how it ended, when its first words went and when it ended, and a model's
+failure by its short code: never the words.
+
+## Moments
+
+`mind/moment` (public, `pai-policy.service` as `pai`; `pai_msgs::MindMomentRequest`): the choice lets
+the impulses with words through at an opening (`{impulses, opening, deadline_ms}`) and asks the mind
+to say them. The mind reads the standing impulses (`skills/impulses` and `mood/impulses`, kept),
+takes the asked ones with words that are a `moment` or the lamp's `own` (the hello, its line for
+company), words them in one model call from their skill, kind and facts (numbers and states only)
+and the world view, and says them through the voice (`voice/say`, `skill: mind`, exact). It answers
+`{taken, said}` as soon as the voice has taken the first clause, inside `deadline_ms` less 150 ms;
+the rest follows once written, unless a person's line or a newer moment has begun (one moment at a
+time). The ask to the voice carries the choice's own deadline, so the voice never starts words it
+was asked too late, and words it took past the mind's deadline are stopped (`cancel`): the choice
+then runs the skill, and the lamp never says a hello twice. Each says carries `start_before_us`
+3 s on, so words for a moment that has passed are never said. Only impulses that pass the contract's
+check and are still in date are taken, and the model is told never to recite the facts' numbers. An `owed` impulse is never taken:
+its words (a reminder's) stay with its skill and never travel on the bus, so the choice runs the
+skill plain. Past the deadline, or with the voice refusing, nothing is said and nothing taken: the
+choice runs the skill itself, and the lamp never says one thing twice. The decision goes out with
+`cause: moment` and the first taken impulse as `cause_id`.
+
+`voice/say` takes the mind only once the voice names `pai-mind.service` (as root) among its callers:
+one line in pai-voice, asked of the Vision lead. What a person is doing (`world/doing`, contract 0.5)
+is not read yet: the choice holds an impulse while the person is busy, and it never reaches the
+model.
 
 ## Acts
 
@@ -61,7 +94,9 @@ talk the mind round them:
   it) or a newer line has come, no act the model asked is asked any more. The model is told
   `cut` or `superseded`.
 - **The gate's hold** (`gate/hold`, as the world view's `hold[]` carries it): `move` holds the
-  body's moves, `light` the light's settings, `all` every act. The model is told `held`. The
+  body's moves, `light` the light's settings, `all` every act. The holds are read afresh before
+  each act, so a hold that begins between two acts of one line holds the second. The model is told
+  `held`. The
   gate's `own` (the lamp's own acts while it sleeps) never holds a person's line.
 - **Only the lamp's own settings** (R11, R12): of `pai-actions`' catalog, the model gets only the
   volume, the light and the six timer and reminder functions. They go through `pai-actions`,
@@ -79,7 +114,12 @@ voice's `second.json`): DeepSeek through the relay, thinking off, at temperature
 settings name the relay; otherwise the configured `llm_*` chat. A small streamed chat client of
 its own (reqwest, rustls with ring): no dependency on pai-voice. Plain `http` only to a loopback
 literal, for the scripted model on the same machine. Without `--second-config` it runs, and every
-line fails at once, saying so.
+line fails at once, saying so. The settings and the key are read as the voice reads its private
+files: not a link, owned by this user or root, written by their owner alone, and small; a file that
+doesn't parse is named by where, never with its contents. An answer's body is read to its end after
+`[DONE]`, so its connection is kept for the next line, and as a talk begins (the world view's `open`
+turns to `arrived`, `to_me` or `paused`) a connection idle 20 s is opened again ahead of the line, as
+the voice warms its chat.
 
 ## Running it
 

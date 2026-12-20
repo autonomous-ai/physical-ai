@@ -14,8 +14,12 @@ use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "posture";
-const USAGE: &str = "usage: pai-posture [--bus-root ABSOLUTE_DIR]\n\
-  --bus-root  the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
+const USAGE: &str = "usage: pai-posture [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+  --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
+  --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted\n\
+                desk does (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): its\n\
+                stamps, its judging of others' and its own time are the file's\n\
+                (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id";
 /// Nothing waiting on either topic: rest this long before looking again.
 /// The joints come 10 to 25 times a second.
 const REST: Duration = Duration::from_millis(20);
@@ -67,8 +71,67 @@ fn limits_of(message: &Message) -> Option<BodyLimits> {
         .filter(|limits| limits.check().is_ok())
 }
 
-fn run(root: PathBuf) -> std::io::Result<()> {
-    let bus = Bus::new(root)?;
+/// Another clock to run on: a file of `MONOTONIC_US WALL_MS`, and its boot id.
+struct Clock {
+    file: PathBuf,
+    boot: String,
+}
+
+impl Clock {
+    fn read(file: &std::path::Path) -> Option<(u64, u64)> {
+        let text = std::fs::read_to_string(file).ok()?;
+        let mut words = text.split_whitespace();
+        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+    }
+}
+
+/// The clock file read at each use, its last good reading kept: a file
+/// gone or half there mid-run (the scene's folder removed) holds the time
+/// where it was, never sends it back to nothing.
+struct Reading {
+    file: PathBuf,
+    last: std::sync::Mutex<(u64, u64)>,
+}
+
+impl Reading {
+    /// `(monotonic_us, wall_ms)` now.
+    fn now(&self) -> (u64, u64) {
+        let Ok(mut last) = self.last.lock() else {
+            return (0, 0);
+        };
+        if let Some(read) = Clock::read(&self.file) {
+            *last = read;
+        }
+        *last
+    }
+}
+
+fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
+    let mut bus = Bus::new(root)?;
+    // This process's time: the host's monotonic clock, or the file's.
+    let now: Box<dyn Fn() -> u64> = match &clock {
+        None => Box::new(monotonic_us),
+        Some(clock) => {
+            let Some(first) = Clock::read(&clock.file) else {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!(
+                        "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
+                        clock.file.display()
+                    ),
+                ));
+            };
+            let reading = Arc::new(Reading {
+                file: clock.file.clone(),
+                last: std::sync::Mutex::new(first),
+            });
+            let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+            bus = bus
+                .clocks(move || wall.now().1, move || monotonic.now().0)
+                .boot_id(Some(&clock.boot));
+            Box::new(move || reading.now().0)
+        }
+    };
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
@@ -78,6 +141,11 @@ fn run(root: PathBuf) -> std::io::Result<()> {
         bus.publisher_declared(BodyPosture::TOPIC, &BodyPosture::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
+    if clock.is_some() {
+        // Its stamps are that clock's, so a reader on it judges them by it.
+        out.stamp_monotonic_clock();
+        diagnostics.stamp_monotonic_clock();
+    }
     let mut posture = Posture::new();
     let mut counts = Counts::default();
     // The body says its limits every 10 s: the kept one, so a posture is
@@ -116,9 +184,9 @@ fn run(root: PathBuf) -> std::io::Result<()> {
             }
         });
         if let Some(state) = newest {
-            posture.joints(&state, monotonic_us());
+            posture.joints(&state, now());
         }
-        let now = monotonic_us();
+        let now = now();
         if let Some(said) = posture.take(now)
             && said.check().is_ok()
         {
@@ -156,7 +224,7 @@ fn run(root: PathBuf) -> std::io::Result<()> {
     }
     // Stopped on purpose: pai-health forgets the part rather than count its
     // silence as a part that stopped working.
-    let _ = diagnostics.publish_json(monotonic_us(), &Diagnostic::stopping(HEALTH_NAME));
+    let _ = diagnostics.publish_json(now(), &Diagnostic::stopping(HEALTH_NAME));
     eprintln!("pai-posture: stopped on purpose");
     Ok(())
 }
@@ -174,10 +242,13 @@ fn main() -> ExitCode {
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
+    let (mut clock_file, mut boot) = (None, None);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
+            ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
+            ("--boot-id", Some(value)) => boot = Some(value),
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -188,7 +259,15 @@ fn main() -> ExitCode {
         eprintln!("pai-posture: --bus-root must be absolute\n{USAGE}");
         return ExitCode::from(2);
     }
-    match run(root) {
+    let clock = match (clock_file, boot) {
+        (None, None) => None,
+        (Some(file), Some(boot)) => Some(Clock { file, boot }),
+        _ => {
+            eprintln!("pai-posture: --clock-file and --boot-id go together\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match run(root, clock) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-posture: stopped: {error}");

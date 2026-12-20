@@ -938,6 +938,7 @@ fn from_outside(clip: &Clip) -> bool {
 /// its eyes saw, and a gesture it was asked to make.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Asked {
+    pub deadlines: crate::claims::Deadlines,
     pub seen: Option<Seen>,
     pub gesture: Option<&'static Clip>,
     /// What the part that plans what the lamp shows asks now
@@ -1062,6 +1063,7 @@ impl Asked {
     pub const PAUSED: Asked = Asked {
         seen: Some(Seen { face: None }),
         gesture: None,
+        deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
         still: true,
@@ -1094,6 +1096,7 @@ impl Asked {
     pub const ASLEEP: Asked = Asked {
         seen: Some(Seen { face: None }),
         gesture: None,
+        deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
         still: true,
@@ -1793,6 +1796,12 @@ pub struct Glimpse {
     /// Correlation only. Never part of the public step or the motor input.
     #[serde(skip)]
     pub gesture_source: Option<Source>,
+    /// A clip ran out of frames. Losing the stand is not completion.
+    #[serde(skip)]
+    pub gesture_finished: bool,
+    /// A name answered with attention, with no glance clip to report it.
+    #[serde(skip)]
+    pub answered_name: bool,
     /// Times so far it let go.
     pub released: u16,
     pub limp: bool,
@@ -2661,6 +2670,8 @@ struct Bus<'a, P, R> {
     /// Moved by a hand while let go at rest and then asked up: the run that
     /// starts again folds it first, and stands it once it has.
     asked_up: bool,
+    // Results survive the restart after a hand moved the resting lamp.
+    deferred: Fates,
     /// The farthest from the last written goal an arm goal is eased toward
     /// (`ARM_EASE_REACH`, more with a move's app reach).
     ease_reach: u16,
@@ -2742,6 +2753,7 @@ impl<'a, P: PortIo, R: Runtime> Bus<'a, P, R> {
             arm_windows: arm_windows(standing),
             after_arm_wait: false,
             asked_up: false,
+            deferred: Fates::default(),
             ease_reach: ARM_EASE_REACH,
             windows: [(0, 4_095); 5],
             ranges: [(0, 4_095); 5],
@@ -4346,6 +4358,8 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         face: None,
         gesture: None,
         gesture_source: None,
+        gesture_finished: false,
+        answered_name: false,
         gesture_fates: Fates::default(),
         handed_over: None,
         ..template
@@ -4711,6 +4725,16 @@ fn let_go<P: PortIo, R: Runtime>(
         let failed = torque_off(bus, report, &mut holding);
         report.steps += 1;
         let read = bus.samples();
+        // Poll unplug on every tick, but retain the outcome across missed reads.
+        if let Some(clip) = asked_now.gesture {
+            bus.deferred.push_told(
+                (clip.name, "dropped: it has let go and lies limp"),
+                Told {
+                    source: asked_source,
+                    by: None,
+                },
+            );
+        }
         if let Ok(now) = &read {
             report.last = Some(*now);
             for (index, joint) in COMMANDED.iter().enumerate() {
@@ -4732,15 +4756,7 @@ fn let_go<P: PortIo, R: Runtime>(
                 }
             }
             let mut glimpse = glimpse_of(template, report.steps, now, template.goals);
-            if let Some(clip) = asked_now.gesture {
-                glimpse.gesture_fates.push_told(
-                    (clip.name, "dropped: it has let go and lies limp"),
-                    Told {
-                        source: asked_source,
-                        by: None,
-                    },
-                );
-            }
+            glimpse.gesture_fates = std::mem::take(&mut bus.deferred);
             watch(&glimpse);
         }
         match (failed, read) {
@@ -5373,7 +5389,7 @@ fn wait_in_range<P: PortIo, R: Runtime>(
                 // Only dequeue when this read can carry the result. A missed
                 // sample must not strand a ticket until shutdown.
                 let (request, _, source) = asked();
-                let mut gesture_fates = Fates::default();
+                let mut gesture_fates = std::mem::take(&mut bus.deferred);
                 if let Some(clip) = request.gesture {
                     gesture_fates.push_told(
                         (clip.name, "dropped: waiting for a hand"),
@@ -5763,6 +5779,7 @@ pub(crate) fn run_looking(
     let asked = move || Asked {
         seen: eyes(),
         gesture: None,
+        deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
         still: false,
@@ -7503,11 +7520,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // without the gesture takes off what was written, not what is now.
     // The gesture waiting stood a folded lamp up; and what to say of a
     // gesture asked from outside, on the next glimpse.
+    // Keep the end until a successful sample reaches the observer.
+    let mut gesture_finished = false;
     let mut pending_woke = false;
     // The awake window from before the gesture waiting was taken, and the
     // one it opened: a pause gives that one back, so the lamp folds.
     let mut pending_window: Option<(Option<Duration>, Option<Duration>)> = None;
-    let mut gesture_fates = Fates::default();
+    let mut gesture_fates = std::mem::take(&mut bus.deferred);
     let mut handed_over = None;
     let mut gesture_now = [0.0f32; 5];
     // When a gesture began over offsets something before it left (a shift at rest asked over), and those offsets: they ease
@@ -7786,7 +7805,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // What its eyes saw and a gesture asked of it, since the last step.
         let (mut asked_now, mut asked_by, mut asked_source) = asked();
-        if crate::claims::expired(asked_source)
+        let deadlines = asked_now.deadlines;
+        if deadlines.expired(asked_source)
             && let Some(clip) = asked_now.gesture.take()
         {
             gesture_fates.push_told(
@@ -8001,7 +8021,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Expired claims release through the same easing path as a cut.
         // The built-in glance and idle shifts do not own the last ask's tag.
         if let Some((clip, _)) = pending.filter(|(c, _)| from_outside(c))
-            && crate::claims::expired(pending_by.1)
+            && deadlines.expired(pending_by.1)
         {
             pending = None;
             gesture_fates.push_told(
@@ -8013,7 +8033,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         if let Some((clip, _)) = playing.filter(|(c, _)| from_outside(c))
-            && crate::claims::expired(playing_by.1)
+            && deadlines.expired(playing_by.1)
         {
             playing = None;
             paused = None;
@@ -8031,6 +8051,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Called by its name, and not speaking: spoken to, for a moment.
         // With nobody in view it also glances, once it stands: as long as
         // rising takes is added to the wait for it.
+        let mut answered_name = false;
         if limits.look_at_name
             && asked_now.called
             && leaving.is_none()
@@ -8046,6 +8067,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             {
                 let rising = standing.map_or(0.0, |up| up.seconds);
                 pending = Some((&clips::CALLED, now + Duration::from_secs_f32(rising)));
+            } else {
+                answered_name = true;
             }
         }
         let by_name = mood == Mood::Resting;
@@ -8592,6 +8615,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     left_as_is = true;
                     report.moved_at_rest = true;
                     bus.asked_up = awake_now;
+                    bus.deferred = gesture_fates;
+                    if let Some(clip) = asked_now.gesture {
+                        bus.deferred.push_told(
+                            (clip.name, "dropped: moved by hand at rest"),
+                            Told {
+                                source: asked_source,
+                                by: None,
+                            },
+                        );
+                    }
                     break Stop::Refused { why };
                 }
                 Err(stop) => break stop,
@@ -8925,7 +8958,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if let Some(clip) = asked_now.gesture {
             // Why it is dropped, if it is, and who holds the body then: a
             // skill or the conversation that named itself, or nobody.
-            let dropped = if crate::claims::expired(asked_source) {
+            let dropped = if deadlines.expired(asked_source) {
                 Some(("dropped: claim expired", None))
             } else if asked_now.paused {
                 Some(("dropped: paused", None))
@@ -8984,7 +9017,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             ))
                 }) && (repeat_now
                     || (asked_by == Priority::Skill && by.0 <= Priority::Skill));
-                if let Some(wins) = crate::claims::wins((asked_by, asked_source), by) {
+                if let Some(wins) = crate::claims::wins(
+                    (asked_by, asked_source),
+                    by,
+                    playing.is_some_and(|(old, _)| from_outside(old)),
+                ) {
                     (!wins).then(|| (crate::moves::busy(by.0), by.1))
                 } else if handing_on
                     || (asked_now.replace && by.0 <= Priority::Skill && asked_by >= by.0)
@@ -9010,7 +9047,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             } else if let Some((old, _)) = pending
                 && from_outside(old)
-                && let Some(wins) = crate::claims::wins((asked_by, asked_source), pending_by)
+                && let Some(wins) = crate::claims::wins((asked_by, asked_source), pending_by, true)
             {
                 (!wins).then(|| (crate::moves::busy(pending_by.0), pending_by.1))
             } else if !limits.arbitration
@@ -9682,6 +9719,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             report.steps, clip.name
                         );
                     }
+                }
+                (None, None) => {
+                    gesture_finished = true;
+                    playing = None;
                 }
                 _ => playing = None,
             }
@@ -11070,6 +11111,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             },
             face,
             gesture: playing.map(|(clip, _)| clip.name),
+            gesture_finished: std::mem::take(&mut gesture_finished),
+            answered_name,
             gesture_source: playing
                 .filter(|(clip, _)| from_outside(clip))
                 .and(playing_by.1),
@@ -11795,6 +11838,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // A hand takes precedence over any other stop on this step.
         if let Some((mut joint, mut load)) = hand_tripped.or(slump_again.take()) {
+            // The wake discards pending playback. Carry the ticket to the
+            // first good limp sample, without delaying torque release.
+            if let Some((clip, _)) = pending
+                && pending_by.1.is_some_and(|s| s.claim.is_some())
+            {
+                bus.deferred.push_told(
+                    (clip.name, "dropped: slump"),
+                    Told {
+                        source: pending_by.1,
+                        by: None,
+                    },
+                );
+            }
             let mut by_hand = true;
             let mut during_rest = || {
                 let next = asked();

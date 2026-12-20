@@ -457,7 +457,8 @@ socket is refused before the eyes forget anything.
   `{"op":"forget_person","person":ID}`, those two keys and an id of the
   shape above, or `{"op":"forget_app_facts","source":"app:<name>"}`, those
   two keys and an installed app's source (pai-control's remove of an app,
-  #7415 C166, [memory-days.md](memory-days.md); another source is
+  #7415 C166, [memory-days.md](memory-days.md), which now asks it on the
+  bus's `memory/forget` instead, with the same checks; another source is
   `bad_source`); it is re-encoded before the store sees it
   (`protocol::narrow`). Anything else (`recall`, `search`, `kept`, `status`,
   `forget_all`, an extra key, non-JSON) is

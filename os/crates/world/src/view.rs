@@ -11,8 +11,8 @@ use crate::contract::{
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, Faces, Health, Level, SpeakingState, TalkingTo, TouchEvent,
-    Voice, WorldState,
+    ActionDone, AirState, BodyGesture, ConsentState, DoingNow, Faces, Health, HumanDoingNow, Level,
+    SpeakingState, TalkingTo, TouchEvent, Voice, WorldDoing, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -33,6 +33,12 @@ pub const NEAR_SHARE: f32 = 0.14;
 /// The lamp's health is said every 5 s and means nothing after 15
 /// (`Health::declaration`).
 pub const HEALTH_US: u64 = 15_000_000;
+/// What the person at the desk is doing is taken this long after the eyes
+/// said it, at most (contract 0.5: fresh, 15 s at most).
+pub const DOING_US: u64 = 15_000_000;
+/// The consents are said each second, each good for three
+/// (`ConsentState::LASTS`): older, the seen-activity yes has lapsed.
+pub const CONSENT_US: u64 = 3_000_000;
 /// At most this many faces' tracks are remembered.
 const TRACKS_KEPT: usize = 16;
 
@@ -70,6 +76,14 @@ pub(crate) struct Grown {
     health: Option<(u64, String)>,
     impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
+    /// The eyes' newest reading of what the person at the desk is doing:
+    /// when, the kind and how sure. Dropped at once when the seen-activity
+    /// yes lapses (contract 0.5).
+    doing_now: Option<(u64, DoingNow, f32)>,
+    /// The kind held, and since when: for `world/doing`'s `since_s`.
+    doing_since: Option<(DoingNow, u64)>,
+    /// The seen-activity yes, as the voice last said it, and when.
+    seen_activity: Option<(u64, bool)>,
     focus: Option<(u64, FocusSeen)>,
 }
 
@@ -97,12 +111,15 @@ impl Grown {
     }
 
     /// An outcome, from the bridge or an actor: one of the last acts. The
-    /// body's own moves at rest, done with no cause, are its life and not
+    /// body's own moves at rest, done or cut without a cause, are its life and not
     /// an act: they would fill the last eight within a minute.
     fn outcome(&mut self, outcome: &RobotOutcome) {
         if outcome.who == crate::contract::Actor::Body
             && outcome.cause.is_none()
-            && outcome.outcome == crate::contract::Went::Did
+            && matches!(
+                outcome.outcome,
+                crate::contract::Went::Did | crate::contract::Went::Cut
+            )
             && outcome
                 .what
                 .strip_prefix("move.")
@@ -221,6 +238,7 @@ impl World {
             return;
         }
         self.grown.touch = Some((at_us, touch.gesture));
+        self.hearing.touch(at_us);
         self.grown.event(WorldEventKind::Touch, at_us, None);
     }
 
@@ -259,6 +277,85 @@ impl World {
     /// `gate/hold`.
     pub fn gate_hold(&mut self, hold: &GateHold, at_us: u64) {
         self.grown.hold = Some((at_us, hold.clone()));
+    }
+
+    /// `humans/doing_now` (contract 0.5, #10529): taken only while the
+    /// seen-activity yes holds. It sets `open` and `world/doing`, and no
+    /// field of `world/state` carries its kind.
+    pub fn doing_now(&mut self, doing: &HumanDoingNow, at_us: u64) {
+        if !self.seen_activity(at_us) || !(0.0..=1.0).contains(&doing.confidence) {
+            self.drop_doing();
+            return;
+        }
+        if self
+            .grown
+            .doing_since
+            .is_none_or(|(kind, _)| kind != doing.doing)
+        {
+            self.grown.doing_since = Some((doing.doing, at_us));
+        }
+        self.grown.doing_now = Some((at_us, doing.doing, doing.confidence));
+    }
+
+    /// `consent/state`, from the voice: a seen-activity yes no longer said
+    /// drops what the person is doing at once.
+    pub fn consent(&mut self, consents: &ConsentState, at_us: u64) {
+        let allowed = consents.allowed(consent::SEEN_ACTIVITY);
+        self.grown.seen_activity = Some((at_us, allowed));
+        if !allowed {
+            self.drop_doing();
+        }
+    }
+
+    /// Whether the seen-activity yes holds at `now_us`: said, yes, and said
+    /// within [`CONSENT_US`].
+    fn seen_activity(&self, now_us: u64) -> bool {
+        self.grown
+            .seen_activity
+            .is_some_and(|(at, allowed)| allowed && now_us.saturating_sub(at) <= CONSENT_US)
+    }
+
+    fn drop_doing(&mut self) {
+        self.grown.doing_now = None;
+        self.grown.doing_since = None;
+    }
+
+    /// What the person at the desk is doing now, how sure and since when:
+    /// only while the yes holds and the reading is fresh, and never `none`.
+    /// A lapsed yes drops the reading for good.
+    fn doing_now_held(&mut self, now_us: u64) -> Option<(DoingNow, f32, u64)> {
+        if !self.seen_activity(now_us) {
+            self.drop_doing();
+            return None;
+        }
+        let (at, kind, sure) = self.grown.doing_now?;
+        let since = self.grown.doing_since.map_or(at, |(_, since)| since);
+        (now_us.saturating_sub(at) <= DOING_US && kind != DoingNow::None)
+            .then_some((kind, sure, since))
+    }
+
+    /// `world/doing` as of `now_us`, for `pai-mind` alone: the kind of the
+    /// nearest person, or cleared.
+    pub fn doing_view(&mut self, now_us: u64) -> WorldDoing {
+        let Some((kind, sure, since)) = self.doing_now_held(now_us) else {
+            return WorldDoing::cleared();
+        };
+        let Some(kind) = crate::contract::wire_name(&kind) else {
+            return WorldDoing::cleared();
+        };
+        let track = self
+            .grown
+            .faces
+            .as_ref()
+            .filter(|(at, _)| now_us.saturating_sub(*at) <= crate::SEEN_US)
+            .and_then(|(_, faces)| faces.first())
+            .map(|face| face.track.clone());
+        WorldDoing {
+            track,
+            kind,
+            sure,
+            since_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000).unwrap_or(u32::MAX),
+        }
     }
 
     /// `attention/focus`, from `pai-attention`.
@@ -342,7 +439,11 @@ impl World {
         let paused = grown.turn.is_some_and(|(at, state)| {
             state == TurnState::Pausing && fresh(at, crate::contract::TURN_US)
         });
-        let open = self.open(&state, paused, now_us);
+        // What the person is doing sets only this: on a call is busy.
+        let on_a_call = self
+            .doing_now_held(now_us)
+            .is_some_and(|(kind, _, _)| kind == DoingNow::OnACall);
+        let open = self.open(&state, paused, on_a_call, now_us);
         let people = self.people(&state, now_us);
         let waiting = self.waiting(now_us);
         let grown = &self.grown;
@@ -502,7 +603,13 @@ impl World {
 
     /// Whether the person is open to a word, from presence and the turn.
     /// Not known with no presence, nobody in view and nobody heard.
-    fn open(&self, state: &WorldState, paused: bool, now_us: u64) -> Option<Opening> {
+    fn open(
+        &self,
+        state: &WorldState,
+        paused: bool,
+        on_a_call: bool,
+        now_us: u64,
+    ) -> Option<Opening> {
         let presence = self
             .presence
             .filter(|(at, _)| now_us.saturating_sub(*at) <= crate::PRESENCE_US)
@@ -517,7 +624,7 @@ impl World {
         if !here {
             return presence.map(|_| Opening::Away);
         }
-        if state.talking_to == TalkingTo::EachOther || state.someone_talking {
+        if state.talking_to == TalkingTo::EachOther || state.someone_talking || on_a_call {
             return Some(Opening::Busy);
         }
         if self
@@ -582,6 +689,33 @@ impl ViewCadence {
         view.state.seq = self.seq;
         self.last = Some((view.clone(), now_us));
         Some(view)
+    }
+}
+
+/// When `world/doing` is said: at once when it changes (a clear above all),
+/// and once a second while it holds. `since_s` alone is no change.
+#[derive(Debug, Default)]
+pub struct DoingCadence {
+    last: Option<(WorldDoing, u64)>,
+}
+
+impl DoingCadence {
+    pub fn take(&mut self, doing: WorldDoing, now_us: u64) -> Option<WorldDoing> {
+        let due = self.last.as_ref().is_none_or(|(last, at)| {
+            let changed = WorldDoing {
+                since_s: 0,
+                ..last.clone()
+            } != WorldDoing {
+                since_s: 0,
+                ..doing.clone()
+            };
+            changed || now_us.saturating_sub(*at) >= crate::HEARTBEAT_US
+        });
+        if !due {
+            return None;
+        }
+        self.last = Some((doing.clone(), now_us));
+        Some(doing)
     }
 }
 
