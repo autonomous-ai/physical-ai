@@ -416,7 +416,11 @@ def cmd_live(args):
     if problem:
         print(problem, file=sys.stderr)
         return 1
-    design = the_design()
+    try:
+        design = the_design()
+    except Exception as e:  # docs the parser can't read cost the counts, never the live test
+        design = None
+        print("the design can't be read, so the passes have no design counts: %s: %s" % (type(e).__name__, str(e)[:200]), file=sys.stderr)
     n = first = passes_kept(args.out, table_path)
     restarts_before = None
     while not args.passes or n - first < args.passes:

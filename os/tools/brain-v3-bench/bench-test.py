@@ -584,6 +584,25 @@ class LivePass(unittest.TestCase):
         self.assertEqual([r[3] for r in rows], ["VOID", "PASS"])
         self.assertIn("KeyError", rows[0][WHY])
 
+    def test_a_design_that_cannot_be_read_costs_the_counts_not_the_pass(self):
+        # Reviewer 1's P3 on #12009: a renamed heading in the docs' tables ended the live test before its first pass.
+        class Free:
+            lost = False
+            def __init__(self, a): pass
+            def take(self): return 0
+            def release(self): pass
+        given = []
+
+        def fake_round(*a, **k):
+            given.append(k["design"])
+            return {"lines": []}
+
+        def unreadable():
+            raise ValueError("no table starting '| Program | Status |'")
+        with mock.patch.object(bench, "the_design", unreadable), mock.patch.object(sys, "stderr"):
+            rows = self.run_live(Free, fake_round, [{"arm": "B", "restarts": 0}], passes=1)
+        self.assertEqual((given, rows[0][3], rows[0][-5:]), ([None], "PASS", [""] * 5))
+
     def test_a_lock_lost_mid_pass_voids_it(self):
         class Lost:
             lost = True
