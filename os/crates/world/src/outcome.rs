@@ -7,8 +7,8 @@
 //! playing now. Only closed names and codes are kept: never a word said.
 use crate::contract::{Actor, RobotOutcome, SelfDoing, Went, code, to_code};
 use pai_msgs::{
-    ActionDone, ActionOutcome, ActionServer, BodyGesture, GestureState, LineSource, SaidLine,
-    Speech, Voice, VoiceState,
+    ActionDone, ActionOutcome, ActionReason, ActionServer, BodyGesture, GestureState, LineSource,
+    SaidLine, Speech, Voice, VoiceState,
 };
 use std::collections::VecDeque;
 
@@ -43,8 +43,10 @@ const ACTION_READS: [&str; 5] = [
     "caps_put",
     "caps_remove",
 ];
-/// The body door's operations whose end the body tells itself on
-/// `robot/outcome` (#11816).
+/// The body door's operations whose busy refusal the body tells itself on
+/// `robot/outcome` (#11816). Any other refusal of them (a malformed move
+/// never reaches the body's choice of a gesture) and a failure are told
+/// here.
 const BODY_TOLD_BY_ITSELF: [&str; 2] = ["gesture", "move"];
 /// Operations of `pai-tasks` that are acts; the rest only read.
 const TASK_ACTS: [&str; 4] = ["work", "cancel", "stop", "confirm"];
@@ -180,7 +182,16 @@ impl Outcomes {
                 self.making = Some((gesture.name.clone(), at_us));
             }
             GestureState::Began => self.making = None,
-            GestureState::Over | GestureState::Dropped => {
+            // Over, or ended for a higher ask after it began. A drop that
+            // never began (a second ask of the same clip, refused while it
+            // plays) leaves the one playing.
+            GestureState::Over | GestureState::Dropped
+                if gesture.state == GestureState::Over
+                    || gesture
+                        .why
+                        .as_deref()
+                        .is_some_and(|why| why.starts_with("ended")) =>
+            {
                 if self
                     .making
                     .as_ref()
@@ -189,6 +200,7 @@ impl Outcomes {
                     self.making = None;
                 }
             }
+            GestureState::Over | GestureState::Dropped => {}
         }
     }
 
@@ -342,7 +354,7 @@ impl Outcomes {
     /// told here whatever their end; the voice's and the tasks' doors, and
     /// the body's for a mood or a gaze, only when they refused or failed,
     /// since their own topics tell how a taken ask went. The body tells its
-    /// gestures and moves itself, refused ones too (#11816).
+    /// gestures and moves itself, and a busy refusal of one (#11816).
     pub fn action(&mut self, done: &ActionDone, at_us: u64) {
         let taken = done.outcome == ActionOutcome::Done;
         let who = match done.server {
@@ -350,7 +362,9 @@ impl Outcomes {
                 Actor::Actions
             }
             ActionServer::BodyMood
-                if !taken && BODY_TOLD_BY_ITSELF.contains(&done.operation.as_str()) =>
+                if done.outcome == ActionOutcome::Refused
+                    && done.reason == Some(ActionReason::Busy)
+                    && BODY_TOLD_BY_ITSELF.contains(&done.operation.as_str()) =>
             {
                 return;
             }

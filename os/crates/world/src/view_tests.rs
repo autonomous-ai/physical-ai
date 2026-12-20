@@ -1183,3 +1183,94 @@ fn a_full_view_passes_the_contracts_own_check() {
     assert_eq!(view.hold[1].scope, "move_now");
     assert_eq!(view.check(), Ok(()));
 }
+
+#[test]
+fn a_refused_second_ask_of_the_clip_playing_leaves_it_doing() {
+    let mut run = Replay::new();
+    run.gesture(
+        T0,
+        json!({ "name": "nod", "state": "began", "source": "person" }),
+    );
+    // The same clip asked again by a skill, refused while the nod plays.
+    run.gesture(
+        T0 + 250 * MS,
+        json!({ "name": "nod", "state": "dropped", "why": "dropped: busy, person",
+                "source": "skill:dance", "by": "person" }),
+    );
+    let doing = run.world.view(T0 + 300 * MS, false).lamp.unwrap().doing;
+    assert_eq!(doing.len(), 1, "{doing:?}");
+    assert_eq!(doing[0].what, "nod");
+    // Ended for a higher ask after it began: no longer playing.
+    run.gesture(
+        T0 + 500 * MS,
+        json!({ "name": "nod", "state": "dropped", "why": "ended: by conversation" }),
+    );
+    assert!(
+        run.world
+            .view(T0 + 600 * MS, false)
+            .lamp
+            .unwrap()
+            .doing
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_body_doors_malformed_move_and_failures_are_told_and_only_its_busy_refusals_left_to_it() {
+    let mut run = Replay::new();
+    let done = |op: &str, outcome: &str, reason: &str, id: u64| {
+        json!({ "server": "body_mood", "caller": "voice", "operation": op,
+                "outcome": outcome, "reason": reason, "elapsed_us": 2_000, "request_id": id })
+    };
+    // A malformed inline move never reaches the body's choice of a gesture.
+    run.feed(
+        Input::Action,
+        "body_mood",
+        T0,
+        done("move", "refused", "bad_request", 42),
+    );
+    run.feed(
+        Input::Action,
+        "body_mood",
+        T0,
+        done("gesture", "failed", "io", 43),
+    );
+    // A busy refusal the body tells itself on robot/outcome.
+    run.feed(
+        Input::Action,
+        "body_mood",
+        T0,
+        done("gesture", "refused", "busy", 44),
+    );
+    run.feed(
+        Input::Action,
+        "body_mood",
+        T0,
+        done("move", "refused", "busy", 45),
+    );
+    let told: Vec<_> = run
+        .world
+        .take_outcomes()
+        .into_iter()
+        .map(|o| (o.ask, o.who, o.what, o.outcome, o.why))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (
+                "body_mood-42".to_string(),
+                Actor::Body,
+                "move".to_string(),
+                Went::Dropped,
+                Some("bad_request".to_string())
+            ),
+            (
+                "body_mood-43".to_string(),
+                Actor::Body,
+                "gesture".to_string(),
+                Went::Failed,
+                Some("io".to_string())
+            ),
+        ]
+    );
+}
