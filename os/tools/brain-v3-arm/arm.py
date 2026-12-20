@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the B arm's switch script for a test lamp from one ARM64 artifact.
 
-    python3 -I os/tools/brain-v3-arm/arm.py ARTIFACT_DIR [--swap ...] [--new ...] [--tools ...] [--out FILE]
+    python3 -I os/tools/brain-v3-arm/arm.py ARTIFACT_DIR [--swap ...] [--new ...] [--stop ...] [--tools ...] [--out FILE]
 
 ARTIFACT_DIR is a downloaded `lampos-arm64-<sha>` artifact (its binaries,
 `SHA256SUMS` and `TREE`). The script switches the named programs to that
@@ -29,10 +29,10 @@ BIN = "/opt/pai-brain-trial/bin"
 # binaries, Brain v3's own parts added, and the recorder carried.
 SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills",
         "pai-voice", "pai-actions", "pai-body", "pai-memory"]
-# A's programs that Brain v3 has removed (#11999: pai-choice says the verdicts now): masked and
-# stopped while B is on, so two writers never say `policy/decisions`; `back` starts them again.
-STOP = ["pai-policy"]
 NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn"]
+# Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
+# only pai-choice says `policy/decisions`.
+STOP = ["pai-policy"]
 TOOLS = ["pai-bus"]
 NAME = re.compile(r"pai-[a-z0-9-]+")
 WORDS = {n: w for n, w in enumerate(
@@ -122,8 +122,8 @@ def make(artifact, root, swap, new, tools, stop=()):
         "@COUNT@": WORDS.get(count, str(count)),
         "@SWAP@": " ".join(swap),
         "@NEW@": " ".join(new),
-        "@TOOLS@": " ".join(tools),
         "@STOP@": " ".join(stop),
+        "@TOOLS@": " ".join(tools),
         "@SUMS@": "\n".join(sums(artifact, names)),
         "@UNITS@": "\n".join(units),
     }
@@ -139,8 +139,8 @@ def main(argv):
     p.add_argument("artifact", help="a downloaded lampos-arm64-<sha> artifact's folder")
     p.add_argument("--swap", nargs="*", default=SWAP, help="today's programs run from B's binaries")
     p.add_argument("--new", nargs="*", default=NEW, help="Brain v3's own parts, added with their units")
+    p.add_argument("--stop", nargs="*", default=STOP, help="today's programs kept down while B is on")
     p.add_argument("--tools", nargs="*", default=TOOLS, help="carried with no unit")
-    p.add_argument("--stop", nargs="*", default=STOP, help="today's programs B has removed, stopped while B is on")
     p.add_argument("--root", default=ROOT, help="the repo at the artifact's commit (default: this one)")
     p.add_argument("--out", help="write here (default: standard output)")
     args = p.parse_args(argv)

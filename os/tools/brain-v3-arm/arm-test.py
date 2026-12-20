@@ -53,8 +53,7 @@ class Fixture:
         with open(os.path.join(self.root, folder, name + ".service"), "w") as f:
             f.write(text if text is not None else UNIT % (name, part, name))
 
-    def make(self, swap=("pai-world", "pai-voice"), new=("pai-mind",), tools=("pai-bus",),
-             stop=("pai-policy",)):
+    def make(self, swap=("pai-world", "pai-voice"), new=("pai-mind",), tools=("pai-bus",), stop=()):
         return arm.make(self.artifact, self.root, list(swap), list(new), list(tools), list(stop))
 
     def close(self):
@@ -73,7 +72,6 @@ class Made(unittest.TestCase):
         self.assertIn('SWAP="pai-world pai-voice"', text)
         self.assertIn('NEW="pai-mind"', text)
         self.assertIn('TOOLS="pai-bus"', text)
-        self.assertIn('STOP="pai-policy"', text)
         self.assertIn("(DIR holds the four binaries from the artifact)", text)
         self.assertIn("from the artifact of tree " + "ab" * 20, text)
         self.assertNotRegex(text, r"@[A-Z]+@")
@@ -150,36 +148,190 @@ class Refused(unittest.TestCase):
     def test_a_program_named_twice(self):
         self.refused("named twice", new=("pai-world",))
 
+    def test_a_program_both_swapped_and_stopped(self):
+        self.refused("named twice", stop=("pai-world",))
 
-class Stopped(unittest.TestCase):
-    """A program Brain v3 removed (#11999) is masked and stopped while B is on, needs no
-    binary or unit here, comes back on `back`, and fails `check` if it runs."""
+
+# A stand-in for systemd, as far as the script asks of it: units in etc/, B's units and drop-ins
+# in run/, drop-ins applied in name order, and a start that does nothing on an unmet condition.
+SYSTEMCTL = r"""#!/usr/bin/env python3
+import os, sys
+lamp = os.environ["LAMP"]
+etc, run, up = (os.path.join(lamp, d) for d in ("etc", "run", "up"))
+bad = []  # the starts refused, as at the start limit
+args = [a for a in sys.argv[1:] if a != "--value"]
+verb, rest = args[0], args[1:]
+def text(name):
+    paths = [p for p in (os.path.join(d, name + ".service") for d in (etc, run)) if os.path.isfile(p)]
+    if not paths:
+        return None
+    drops = {f: os.path.join(d, name + ".service.d", f) for d in (etc, run)
+             if os.path.isdir(os.path.join(d, name + ".service.d"))
+             for f in os.listdir(os.path.join(d, name + ".service.d"))}
+    return "\n".join(open(p).read() for p in paths[:1] + [drops[f] for f in sorted(drops)])
+def flag(name):
+    return os.path.join(up, name)
+def stop(name):
+    if os.path.exists(flag(name)):
+        os.remove(flag(name))
+def start(name):
+    unit = text(name)
+    if unit is None:
+        sys.exit(5)
+    if os.path.exists(os.path.join(lamp, "refuse-" + name)):
+        bad.append(name)
+        return
+    if any(l.startswith("ConditionPathExists=") and not os.path.exists(l.split("=", 1)[1]) for l in unit.splitlines()):
+        return
+    line = [l for l in unit.splitlines() if l.startswith("ExecStart=/")][-1]
+    open(flag(name), "w").write(line[len("ExecStart="):].split()[0])
+if verb == "cat":
+    unit = text(rest[0])
+    sys.exit(1) if unit is None else print(unit)
+elif verb in ("stop", "start", "restart"):
+    for name in rest:
+        if verb != "start":
+            stop(name)
+        if verb != "stop":
+            start(name)
+    sys.exit(1 if bad else 0)
+elif verb == "is-failed":
+    sys.exit(0 if os.path.exists(os.path.join(lamp, "refuse-" + rest[0])) else 1)
+elif verb == "is-active":
+    on = os.path.exists(flag(rest[0]))
+    print("active" if on else "inactive")
+    sys.exit(0 if on else 3)
+elif verb == "show" and rest[1] == "MainPID":
+    print(rest[2] if os.path.exists(flag(rest[2])) else 0)  # the name serves as the pid
+elif verb == "show" and rest[1] == "Environment":
+    print(" ".join(l.split("=", 1)[1] for l in text(rest[2]).splitlines() if l.startswith("Environment=")))
+"""
+STUBS = {
+    "systemctl": SYSTEMCTL,
+    "readlink": '#!/bin/sh\np=${1#/proc/}; cat "$LAMP/up/${p%/exe}"\n',
+    "findmnt": "#!/bin/sh\necho rw,relatime\n",
+    "journalctl": "#!/bin/sh\n",
+    "sha256sum": "#!/bin/sh\nexec python3 -c \"import hashlib,sys\nfor l in sys.stdin:\n h,n=l.split(); assert hashlib.sha256(open(n,'rb').read()).hexdigest()==h\"\n",
+}
+
+
+class OnTheLamp(unittest.TestCase):
+    """The script itself, run whole against the stand-in."""
 
     def setUp(self):
         self.f = Fixture()
+        self.lamp = os.path.join(self.f.dir, "lamp")
+        for d in ("etc", "run", "up", "stubs"):
+            os.makedirs(os.path.join(self.lamp, d))
+        for name, body in STUBS.items():
+            path = os.path.join(self.lamp, "stubs", name)
+            with open(path, "w") as f:
+                f.write(body)
+            os.chmod(path, 0o755)
+        # The lamp runs today's build: two programs B swaps and one it has no use for.
+        for name in ("pai-world", "pai-voice", "pai-policy"):
+            with open(os.path.join(self.lamp, "etc", name + ".service"), "w") as f:
+                f.write(UNIT % (name, name[len("pai-"):], name))
+            self.systemctl("start", name)
 
     def tearDown(self):
         self.f.close()
 
-    def test_a_removed_program_is_stopped_while_b_is_on_and_started_on_back(self):
-        text = self.f.make()
-        on = text[text.index("\non)"):text.index("\nback)")]
-        back = text[text.index("\nback)"):text.index("\ncheck)")]
-        check = text[text.index("\ncheck)"):]
-        self.assertIn('systemctl mask --runtime "$b"; systemctl stop "$b"', on)
-        self.assertLess(on.index("mask --runtime"), on.index("systemctl restart $NEW"))
-        self.assertIn('systemctl unmask --runtime "$b"', back)
-        self.assertIn('systemctl start "$b"', back)
-        self.assertLess(back.index("unmask --runtime"), back.index('systemctl start "$b"'))
-        self.assertIn("for b in $STOP", check)
-        self.assertNotIn("pai-policy", text.split("<<'SUMS'")[1].split("SUMS")[0])
+    def env(self):
+        return dict(os.environ, LAMP=self.lamp, PATH=os.path.join(self.lamp, "stubs") + ":" + os.environ["PATH"])
 
-    def test_a_stopped_program_named_in_the_set_too(self):
-        with self.assertRaisesRegex(arm.Refused, "named twice"):
-            self.f.make(stop=("pai-world",))
+    def systemctl(self, *args):
+        return subprocess.run(["systemctl", *args], env=self.env(), check=False)
 
-    def test_none_stopped(self):
-        self.assertIn('STOP=""', self.f.make(stop=()))
+    def run_script(self, verb, **sets):
+        text = self.f.make(**sets)
+        for line, value in (("BIN=/opt/pai-brain-trial/bin", "BIN=" + os.path.join(self.lamp, "bin")),
+                            ("U=/run/systemd/system", "U=" + os.path.join(self.lamp, "run"))):
+            self.assertEqual(text.count(line + "\n"), 1)
+            text = text.replace(line + "\n", value + "\n")
+        text = text.replace("ExecStart=%s/" % arm.BIN, "ExecStart=%s/" % os.path.join(self.lamp, "bin"))
+        path = os.path.join(self.f.dir, "barm-steps.sh")
+        with open(path, "w") as f:
+            f.write(text)
+        return subprocess.run(["sh", path, verb, self.f.artifact], env=self.env(), capture_output=True, text=True)
+
+    def running(self):
+        up = os.path.join(self.lamp, "up")
+        found = {}
+        for name in sorted(os.listdir(up)):
+            with open(os.path.join(up, name)) as f:
+                found[name] = f.read()
+        return found
+
+    def test_on_swaps_adds_and_stops_and_back_returns_the_lamp(self):
+        before = self.running()
+        done = self.run_script("on", stop=("pai-policy",))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        b = os.path.join(self.lamp, "bin")
+        self.assertEqual(self.running(), {n: os.path.join(b, n) for n in ("pai-mind", "pai-voice", "pai-world")})
+        checked = self.run_script("check", stop=("pai-policy",))
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        done = self.run_script("back", stop=("pai-policy",))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.running(), before)
+        self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+
+    def test_a_stopped_program_stays_down_when_something_starts_it(self):
+        self.run_script("on", stop=("pai-policy",))
+        self.systemctl("restart", "pai-policy")
+        self.assertNotIn("pai-policy", self.running())
+
+    def test_check_fails_when_a_stopped_program_runs(self):
+        self.run_script("on", stop=("pai-policy",))
+        with open(os.path.join(self.lamp, "up", "pai-policy"), "w") as f:
+            f.write("/opt/pai/policy/current/pai-policy")
+        self.assertEqual(self.run_script("check", stop=("pai-policy",)).returncode, 1)
+
+    def test_a_program_the_last_build_swapped_can_be_stopped_by_this_one(self):
+        self.assertEqual(self.run_script("on").returncode, 0)
+        self.assertEqual(self.run_script("on", swap=("pai-voice",), stop=("pai-world",)).returncode, 0)
+        self.assertNotIn("pai-world", self.running())
+
+    def test_a_stopped_program_the_lamp_does_not_have_is_passed_over(self):
+        done = self.run_script("on", stop=("pai-gone",))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("pai-gone: not on this lamp", done.stdout)
+        self.assertIn("pai-gone: not on this lamp", self.run_script("check", stop=("pai-gone",)).stdout)
+        self.assertEqual(self.run_script("back", stop=("pai-gone",)).returncode, 0)
+
+    def test_back_fails_and_names_a_program_that_does_not_start_again(self):
+        for name in ("pai-policy", "pai-world"):  # one stopped, one swapped
+            self.run_script("on", stop=("pai-policy",))
+            refuse = os.path.join(self.lamp, "refuse-" + name)
+            open(refuse, "w").close()
+            done = self.run_script("back", stop=("pai-policy",))
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("did not start: %s\n" % name, done.stderr)
+            self.assertNotIn("A is back", done.stdout)
+            # The rest of A is back all the same, and nothing of B is left.
+            self.assertEqual(self.running()["pai-voice"], "/opt/pai/voice/current/pai-voice")
+            self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+            self.assertFalse(os.path.exists(os.path.join(self.lamp, "bin")))
+            os.remove(refuse)
+
+    def test_a_program_only_the_last_build_names_is_refused_and_back_clears_it(self):
+        before = self.running()
+        last = dict(swap=("pai-world", "pai-voice"), new=("pai-mind", "pai-other"), stop=("pai-policy",))
+        self.f.unit(os.path.join("os", "deploy", "product"), "pai-other")
+        self.assertEqual(self.run_script("on", **last).returncode, 0)
+        during = self.running()
+        this = dict(swap=("pai-voice",), new=("pai-mind",))
+        done = self.run_script("on", **this)
+        self.assertEqual(done.returncode, 1)
+        for name in ("pai-other", "pai-policy", "pai-world"):
+            self.assertIn(name, done.stderr)
+        self.assertEqual(self.running(), during)
+        self.assertEqual(self.run_script("check", **this).returncode, 1)
+        done = self.run_script("back", **this)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.running(), before)
+        self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+        self.assertEqual(self.run_script("on", **this).returncode, 0)
 
 
 class TheRepo(unittest.TestCase):
@@ -189,7 +341,8 @@ class TheRepo(unittest.TestCase):
         for name in arm.SWAP:
             arm.unit_file(arm.ROOT, name)
         for name in arm.STOP:
-            self.assertRaises(arm.Refused, arm.unit_file, arm.ROOT, name)  # removed here
+            # A program Brain v3 removed (#11999) has no unit here any more.
+            self.assertRaises(arm.Refused, arm.unit_file, arm.ROOT, name)
         for name in arm.NEW:
             self.assertIn("ExecStart=%s/%s" % (arm.BIN, name), arm.unit_text(arm.ROOT, name))
 

@@ -855,3 +855,110 @@ fn a_same_user_service_takes_its_own_users_call_and_no_other_does() {
     // answered.
     assert!(task.join().unwrap().is_err());
 }
+
+/// #11774: on the virtual lamp the kernel names a part's pid but no unit.
+/// A checked private call (a server that takes its caller by unit and
+/// user, a client that takes its reply only from its server) is answered
+/// through pai-sim's table while the table names the pid, and refused
+/// while it doesn't: a pid it never named, and one whose row has ended. (Both
+/// ends are this one process here, so an unnamed pid is an unnamed server
+/// too: the client then takes not even the refusal, and gets no answer.)
+#[cfg(feature = "sim-paths")]
+#[test]
+fn on_the_virtual_lamp_a_checked_private_call_is_answered_through_pai_sims_table() {
+    const PART: &[Writer] = &[Writer::new("pai-sim-table-test.service", "pai")];
+    fn unnamed() -> Caller {
+        Caller {
+            pid: std::process::id(),
+            uid: rustix::process::geteuid().as_raw(),
+            unit: None,
+        }
+    }
+    let root = Root::new();
+    fs::create_dir_all(root.0.root()).unwrap();
+    let mut table =
+        crate::sim_units::Table::at(root.0.root().join(crate::sim_units::TABLE_FILE)).unwrap();
+    let mut server =
+        Server::bind_private_for_test(&root.0, NAME, TY, "memory", PART, unnamed()).unwrap();
+    let ask = |id: &'static str, wait: Duration| {
+        let mut client = Client::new_private_from_naming(
+            &root.0,
+            NAME,
+            TY,
+            "voice",
+            PART,
+            Box::new(|_| Some(unnamed())),
+        )
+        .unwrap();
+        thread::spawn(move || client.call(id, &json!("q"), wait))
+    };
+    let short = Duration::from_millis(300);
+    // Not in the table: refused before the server sees it.
+    let refused = ask("before", short);
+    assert!(
+        server.recv(WAIT).unwrap().is_none(),
+        "an unnamed caller taken"
+    );
+    assert!(refused.join().unwrap().is_err());
+    // Named by the table: answered, and the client takes the reply.
+    table
+        .started(std::process::id(), "pai-sim-table-test.service", "pai")
+        .unwrap();
+    let answered = ask("named", WAIT);
+    let request = server.recv(WAIT).unwrap().expect("the named caller's call");
+    server.reply(request, Ok(json!(42))).unwrap();
+    assert_eq!(answered.join().unwrap().unwrap(), json!(42));
+    // Its row ended: refused again.
+    table.ended(std::process::id()).unwrap();
+    let ended = ask("after", short);
+    assert!(server.recv(WAIT).unwrap().is_none(), "an ended part taken");
+    assert!(ended.join().unwrap().is_err());
+}
+
+/// #11774: on the virtual lamp a caller opened before its server's part has
+/// a row in pai-sim's table (the container's entry script writes a part's
+/// row a moment after starting it) is refused, sending nothing, and the same
+/// caller is answered once the row is there: the table is read at each call,
+/// not once when the caller opens, or a pooled caller refused it for good.
+#[cfg(feature = "sim-paths")]
+#[test]
+fn on_the_virtual_lamp_a_caller_opened_before_its_servers_row_is_answered_after_it() {
+    const PART: &[Writer] = &[Writer::new("pai-sim-table-late.service", "pai")];
+    let root = Root::new();
+    fs::create_dir_all(root.0.root()).unwrap();
+    let mut table =
+        crate::sim_units::Table::at(root.0.root().join(crate::sim_units::TABLE_FILE)).unwrap();
+    let mut server = Server::bind_private_for_test(
+        &root.0,
+        NAME,
+        TY,
+        "memory",
+        PART,
+        Caller {
+            pid: std::process::id(),
+            uid: rustix::process::geteuid().as_raw(),
+            unit: None,
+        },
+    )
+    .unwrap();
+    // No stand-in namer: the service socket's owner is checked as a product
+    // build checks it.
+    let mut client = Client::new_private_from(&root.0, NAME, TY, "voice", PART).unwrap();
+    let before = client.call("before", &json!("q"), Duration::from_millis(300));
+    assert_eq!(
+        before.unwrap_err().kind(),
+        io::ErrorKind::PermissionDenied,
+        "a server with no row taken"
+    );
+    assert!(
+        server.recv(Duration::ZERO).unwrap().is_none(),
+        "sent anyway"
+    );
+    table
+        .started(std::process::id(), "pai-sim-table-late.service", "pai")
+        .unwrap();
+    let answered = thread::spawn(move || client.call("after", &json!("q"), WAIT));
+    let request = server.recv(WAIT).unwrap().expect("the same caller's call");
+    server.reply(request, Ok(json!(7))).unwrap();
+    assert_eq!(answered.join().unwrap().unwrap(), json!(7));
+}
