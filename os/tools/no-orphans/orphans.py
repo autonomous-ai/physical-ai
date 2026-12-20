@@ -684,6 +684,26 @@ def mentions(path: Path, crate: str, text: str, consts: Constants, skip: list[tu
     return found
 
 
+ROW_FIELD = re.compile(r"\w+\.(\w+)")
+
+
+def table_rows(expr: str, body: str, crate: str, ctx: Context, texts: list[tuple[Path, str]]) -> list[str]:
+    """The names a call takes from a table of structs: for `spec.topic` in a
+    function that names `INPUTS`, the `topic:` of each row of the crate's
+    `const INPUTS: [InputSpec; N] = [...]`."""
+    field_of = ROW_FIELD.fullmatch(expr.strip().lstrip("&"))
+    if not field_of:
+        return []
+    out = []
+    for const in sorted(set(re.findall(r"\b[A-Z][A-Z0-9_]+\b", body))):
+        for path, text in texts:
+            for m in re.finditer(rf"\bconst\s+{const}\s*:[^=]*=\s*&?\s*\[", text):
+                table = text[m.end() - 1:matching(text, m.end() - 1, "[]")]
+                for row in re.finditer(rf"\b{field_of.group(1)}:\s*([^,}}]+)", table):
+                    out += resolve(row.group(1), crate, ctx, text, m.start(), str(path)) or []
+    return out
+
+
 def scan(files: dict[Path, tuple[str, str]], consts: Constants, root: Path):
     uses: list[Use] = []
     unresolved: list[Unresolved] = []
@@ -709,6 +729,8 @@ def scan(files: dict[Path, tuple[str, str]], consts: Constants, root: Path):
             line = text.count("\n", 0, m.start()) + 1
             where = f"{path.relative_to(root)}:{line}"
             names = resolve(expr, crate, ctx, text, m.start(), str(path))
+            if names is None and (around := enclosing_fn(text, m.start())):
+                names = table_rows(expr, text[around[2]:around[3]], crate, ctx, by_crate[crate]) or None
             if names is None:
                 if kind in ("serve", "call") and not re.search(r"name|service|topic|op|SERVICE|NAME", expr):
                     continue

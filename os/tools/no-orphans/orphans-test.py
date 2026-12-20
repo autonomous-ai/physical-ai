@@ -438,6 +438,23 @@ class NeverKept(unittest.TestCase):
             rows.write_text("room/state\tthe room\n")
             self.assertEqual(self.run_on(root, alone, "--by-hand", str(rows), "--check", str(base))[0], 1)
 
+    def test_a_table_of_rows_is_read_by_its_field(self):
+        voice = """
+            use pai_msgs::{NameHeard, Room};
+            struct Spec { topic: &'static str, age_ms: u64 }
+            pub const INPUTS: [Spec; 2] = [
+                Spec { topic: Room::TOPIC, age_ms: 3_000 },
+                Spec { topic: "name/heard", age_ms: 1_500 },
+            ];
+            fn run(bus: &Bus) {
+                let inputs = INPUTS.iter().map(|spec| bus.subscribe(spec.topic, "voice"));
+            }
+        """
+        with tempfile.TemporaryDirectory() as name:
+            _, report = self.run_on(Path(name), voice)
+            self.assertEqual([f["name"] for f in report["orphans"]], ["name/near"])
+            self.assertEqual(report["unresolved"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
