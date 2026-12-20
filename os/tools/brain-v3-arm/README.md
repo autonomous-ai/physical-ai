@@ -9,7 +9,7 @@ Run it from a checkout at the artifact's commit, since the added parts' units ar
 
 **The set** (`--swap`, `--new` and `--tools` change it):
 - **swapped:** `pai-world`, `pai-mood`, `pai-expression`, `pai-policy`, `pai-skills`, `pai-voice`, `pai-actions`, `pai-body` and `pai-memory`;
-- **added:** `pai-posture`, `pai-gate`, `pai-attention`, `pai-mind` and `pai-learn`;
+- **added:** `pai-posture`, `pai-gate`, `pai-choice`, `pai-attention`, `pai-mind` and `pai-learn`;
 - **carried:** `pai-bus`, the bench's recorder.
 
 **What it checks before it writes:** each binary is in the artifact and matches the artifact's own `SHA256SUMS`, and each added part has a unit here (`os/deploy/product`, else its crate's) that starts it from `/opt/pai/<part>/current/`. Anything else and it refuses. The script is never copied out of a comment by hand.
