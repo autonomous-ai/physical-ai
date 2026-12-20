@@ -24,6 +24,7 @@ def register(subparsers):
     cmd = subparsers.add_parser("check", help="validate a folder and run its good and weak examples locally")
     cmd.add_argument("folder", type=Path, nargs="?", default=Path("."))
     cmd.add_argument("--speed", type=float, default=1, help="practice speed, 0.1 to 100 (default 1)")
+    cmd.add_argument("--require-render", action="store_true", help="fail if Chrome cannot draw the room")
     cmd.add_argument("--require-score", action="store_true", help="fail if no comparison is available")
     cmd.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     cmd.set_defaults(run=run)
@@ -53,14 +54,37 @@ def _picture(folder):
         raise ValueError(f"Cannot render picture.jpg: {exc}") from exc
 
 
-def _validate(folder):
+def _allowed(path, folder):
+    name = folder.name
+    rel = path.as_posix()
+    if rel in {"environment.json", "scene.json", "challenge.json", "room.json", "picture.jpg", "NOTES.md", "AGENTS.md",
+               "starter/main.py", "starter/facts.json", "examples/good.py", "examples/weak.py", f"room/{name}.ts"}:
+        return True
+    if path.parent == Path("room"):
+        if path.suffix == ".ts" and path.name.startswith(name + "-"):
+            # A builder can import a companion module from its own room folder.
+            main = folder / "room" / f"{name}.ts"
+            return (not main.is_symlink() and main.is_file() and
+                    re.search(r"""from\s*['"]\./""" + re.escape(path.stem) + r"""(?:\.ts)?['"]""",
+                              main.read_text(encoding="utf-8")))
+        return path.suffix.lower() in {".glb", ".gltf", ".bin", ".hdr", ".webp", ".jpg", ".jpeg", ".png"}
+    return (len(path.parts) == 4 and path.parts[0] == "voices" and re.fullmatch(r"v[0-9]+", path.parts[2])
+            and (path.name == "manifest.json" or path.suffix.lower() in {".wav", ".mp3", ".ogg"}))
+
+
+def _validate(folder, notes=None):
     name = folder.name
     if not sim_files.valid_id(name):
         raise ValueError("Use lowercase words separated by hyphens for the folder name")
     for path in folder.rglob("*"):
         if path.is_symlink():
             raise ValueError(f"Unexpected symlink: {path}")
+        if not path.is_dir() and (not path.is_file() or not _allowed(path.relative_to(folder), folder)):
+            raise ValueError(f"Unexpected file {path.relative_to(folder)}. Move it outside the environment folder.")
     info = data.read(folder / "environment.json")
+    robot = info.get("robot", "lamp")
+    if robot != "lamp":
+        raise ValueError(f"{name} needs {robot}. This SDK cannot simulate {robot} yet.")
     for key in ("name", "title", "author", "teaser", "version"):
         _text(info, key, "environment.json")
     if info["name"] != name or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?", info["version"]):
@@ -72,13 +96,8 @@ def _validate(folder):
         compile(src, program, "exec")
     if (folder / "starter/facts.json").exists():
         data.read(folder / "starter/facts.json")
-    room = folder / "room" / f"{name}.ts"
-    source = room.read_text(encoding="utf-8")
-    if not re.search(r"(?m)^\s*export\s+(?:async\s+)?(?:function|const)\s+build\b", source):
-        raise ValueError(f"{room.name} must export build(ctx)")
-    for asset in re.findall(r"/mirror/rooms/([\w.-]+\.(?:glb|hdr|webp|jpg|png|bin|gltf))", source):
-        if not (room.parent / asset).is_file():
-            raise ValueError(f"Missing room/{asset}")
+    from . import env_room
+    env_room.validate(folder, notes)
     size = _picture(folder)
     scene = data.read(folder / "scene.json")
     if not isinstance(scene.get("moments"), list) or "place" not in scene or scene.get("name") != name:
@@ -143,7 +162,7 @@ def _play(path, scene, moment, facts, speed):
         testing.FakeAgent(bridge)
         testing.seed_catalog(bridge)
         sim_services.SimServices(bridge)
-        player = sim_senses.room(bridge)
+        player = sim_senses.room(bridge, background=False)
         player.local_practice = True
         player.scene(scene)
         if not any(channel["topic"] == "sim/facts" for channel in bridge.channels.values()):
@@ -193,18 +212,23 @@ def _play(path, scene, moment, facts, speed):
                 time.sleep(0.5)
                 start = player.play({"moment": moment["name"], "speed": speed})
                 deadline = time.monotonic() + moment["lasts"] / speed + 5
+                # One clock driver for headless checks. Aim for a tick every 0.1
+                # simulated seconds, capped at 50 Hz to bound the work at high speed.
+                interval = max(0.02, 0.1 / max(1, speed))
                 while True:
                     if proc.poll() not in (None, 0):
                         log.seek(max(0, log.tell() - 1200))
                         raise ValueError(f"{path.name} exited {proc.returncode}: {log.read().decode(errors='replace')}")
-                    state = bridge.kept["sim/stage"]
+                    # A delayed wakeup must not jump over input events and their
+                    # response windows. Catch up in bounded steps, yielding between them.
+                    state = player.advance(min(time.monotonic(), player.last + interval))
                     if state["run"] != start["run"] or time.monotonic() > deadline:
                         raise ValueError(f"{path.name}: interrupted or timed out")
                     if not state["playing"]:
                         if state["elapsed_s"] + 0.01 < moment["lasts"]:
                             raise ValueError(f"{path.name}: playback ended early")
                         return state["goals"], record
-                    time.sleep(0.05)
+                    time.sleep(max(0.001, player.last + interval - time.monotonic()))
             finally:
                 _stop(proc)
 
@@ -234,8 +258,15 @@ def run(args):
     results = []
     failures = []
     try:
-        size, cases = _validate(folder)
+        from . import env_render
+        notes = []
+        size, cases = _validate(folder, notes)
         if not args.json:
+            for note in notes:
+                print(f"room.json: {note}", flush=True)
+        render = env_render.check(folder, cases, required=args.require_render)
+        if not args.json:
+            print(render["message"], flush=True)
             print(f"{folder.name}: rendered {size[0]}×{size[1]} JPEG. {len(cases)} practice variation(s).")
         for index, (scene, moment, facts, item) in enumerate(cases):
             scores = {}
@@ -260,5 +291,5 @@ def run(args):
     except (OSError, KeyError, TypeError, AttributeError, SyntaxError, ValueError, LampError) as exc:
         raise ValueError(f"{folder}: {exc}") from exc
     if args.json:
-        print(json.dumps(dict(folder=str(folder), picture=size, results=results)))
+        print(json.dumps(dict(folder=str(folder), picture=size, render=render, results=results, room_changes=notes)))
     return 0

@@ -8,6 +8,7 @@ import re
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import urlopen
 
@@ -87,10 +88,20 @@ def _catalog():
 
 def listing(entry):
     info = entry["info"]
-    if "folder" not in entry:
-        return info
-    practice = read(entry["folder"] / "challenge.json")["practice"]
-    return {**info, "scored": any(bool(item.get("rubric")) for item in practice)}
+    rule = info.get("scored_by")
+    if rule is None:
+        scored = info.get("scored", False)
+        if "folder" in entry:
+            practice = read(entry["folder"] / "challenge.json")["practice"]
+            scored = any(bool(item.get("rubric")) for item in practice)
+        rule = "judge" if scored else "goals"
+    return {**info, "robot": info.get("robot", "lamp"), "scored_by": rule, "scored": rule == "judge"}
+
+
+def require_simulator(info):
+    robot = info.get("robot", "lamp")
+    if robot != "lamp":
+        raise ValueError(f"{info['name']} needs {robot}. This SDK cannot simulate {robot} yet.")
 
 
 def _fetch(url: str, path: Path, digest: str):
@@ -100,7 +111,14 @@ def _fetch(url: str, path: Path, digest: str):
     with tempfile.TemporaryDirectory(dir=path.parent) as temp:
         part = Path(temp) / "download"
         check = hashlib.sha256()
-        with urlopen(url, timeout=30) as response, part.open("wb") as out:
+        try:
+            download = urlopen(url, timeout=30)
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+            error.close()
+            raise ValueError(f"Environment file unavailable at the SDK's pinned revision: {url}") from error
+        with download as response, part.open("wb") as out:
             while chunk := response.read(128 * 1024):
                 check.update(chunk)
                 out.write(chunk)
@@ -109,14 +127,15 @@ def _fetch(url: str, path: Path, digest: str):
         part.replace(path)
 
 
-def resolve(name: str):
+def resolve(name: str, *, examples=False):
     index = catalog()
     if not isinstance(name, str) or not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", name) or name not in index["entries"]:
         raise ValueError(f"Unknown environment {name!r}. See pai env ls.")
     entry = index["entries"][name]
-    info = entry["info"]
+    info = listing(entry)
     if info["name"] != name:
         raise ValueError(f"Expected environment named {name}")
+    require_simulator(info)
     if "folder" in entry:
         return info, entry["folder"]
     revision = index["revision"]
@@ -131,7 +150,10 @@ def resolve(name: str):
             raise ValueError(f"Could not download {name}. Check your connection and cache folder, then retry pai env open {name}.") from error
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(fetch, entry["files"].items()))
+        files = dict(entry["files"])
+        if examples:
+            files.update(entry.get("examples", {}))
+        list(pool.map(fetch, files.items()))
     return info, folder
 
 

@@ -7,53 +7,8 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import environments
+from . import env_room, environments
 from .sim_files import PEOPLE, ROOM as ROOM_STEPS, valid_id
-
-ROOM = """// Save edits to refresh the open viewer. See AGENTS.md for the room kit.
-// Keep this .ts file valid JavaScript. Mirror provides Three.js in ctx.THREE.
-export async function build(ctx) {
-  const T = ctx.THREE ?? await import('three');
-  const root = new T.Group();
-  const sky = '#cce4e9';
-  const wood = 0xb77d56;
-  const brass = 0xffb52e;
-
-  function mesh(shape, color, x, y, z) {
-    const part = new T.Mesh(shape, new T.MeshStandardMaterial({ color }));
-    part.position.set(x, y, z);
-    part.castShadow = part.receiveShadow = true;
-    root.add(part);
-    return part;
-  }
-
-  // The lamp stands on the counter at y = 0. All distances are in metres.
-  mesh(new T.BoxGeometry(2.6, 0.08, 1.2), wood, 0, -0.04, 0);
-  mesh(new T.CylinderGeometry(0.1, 0.11, 0.025, 32), 0x263a52, 0.08, 0.013, 0.1);
-  mesh(new T.SphereGeometry(0.09, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), brass, 0.08, 0.025, 0.1);
-  const button = mesh(new T.CylinderGeometry(0.018, 0.012, 0.025, 24), 0x263a52, 0.08, 0.123, 0.1);
-  root.add(new T.HemisphereLight(0xfff4df, 0x768da7, 2));
-  let press = 0;
-  return {
-    root, sky, view: { back: 1.3, up: 0.1 },
-    topics: ['desk/bell'],
-    onTopic(topic, message) {
-      if (topic === 'desk/bell' && message.pressed) press = 0.3;
-    },
-    update(t, dt) {
-      press = Math.max(0, press - dt);
-      button.position.y = 0.123 - 0.015 * Math.sin(Math.PI * press / 0.3);
-    },
-    dispose() {
-      root.traverse(part => {
-        if (!part.isMesh) return;
-        part.geometry.dispose();
-        part.material.dispose();
-      });
-    },
-  };
-}
-"""
 
 GUIDE = """# Build NAME with your agent
 
@@ -63,8 +18,7 @@ and update the starter, both examples, facts and card together. Show what
 the robot actually does. For a working demo, make starter/main.py perform
 the requested behaviour. For a learning exercise, leave a clear task in the
 starter and put the complete solution in examples/good.py.
-Work only in this source folder and a fresh local
-working copy. Use the installed pai command. No SDK checkout or Node needed.
+Work only in this source folder and a fresh local working copy. Use the installed pai command. No SDK checkout or Node needed.
 
 ## Build, check and see it
 
@@ -72,13 +26,14 @@ working copy. Use the installed pai command. No SDK checkout or Node needed.
    interaction the person wants and choose observable inputs and responses.
 2. Run `pai env check . --require-score` here. This runs both Python examples
    with your permissions. Only use trusted code. Fix every failed comparison.
-   Check validates the exported builder name but does not render JavaScript.
+   Check draws the room with Chrome on SDKs with the render check. If listed in
+   `pai env check --help`, add --require-render to fail when Chrome is unavailable.
 3. Leave the source folder. In a fresh empty directory outside it, run
    `pai env open NAME` by name. Keep browser profiles, temporary files and
    virtual environments outside the source too. Check rejects symlinks even
    in subfolders. The SDK remembers this source folder. For automation use `--no-open --json` and
    visit the returned viewer URL in a WebGL browser. Inspect the 3D canvas
-   after the loading card disappears. Check that the lamp and guests are
+   after the loading card disappears. Check that the robot and guests are
    visible, with no error message. A card or successful HTTP request alone
    does not prove the room rendered.
 4. In that directory's new NAME/ working copy run `pai env test`. It runs
@@ -86,7 +41,7 @@ working copy. Use the installed pai command. No SDK checkout or Node needed.
    To see the best behaviour, copy examples/good.py from here to main.py
    in a **fresh disposable copy** and run the test there. Never replace a
    developer's changes. Inspect runs/last.json for what happened.
-5. Saving room/NAME.ts, scene.json or challenge.json updates the viewer
+5. Saving room.json, room/NAME.ts, scene.json or challenge.json updates the viewer
    after any active practice. Reopen for new art or an updated problem sheet.
    Stop a temporary simulator you started with `pai sim stop`. Report the
    scores, what you saw, and any unverified part.
@@ -102,26 +57,84 @@ example to {back: 1.8, up: 0.2}. For a matching card, close the
 panes, wait for people to settle, then save a 960×540 JPEG of the rendered
 scene as picture.jpg. Check again after replacing the card.
 
-## Draw the room
+## Build with room.json first
 
-Keep the .ts module valid browser JavaScript. Mirror supplies Three.js as
-`ctx.THREE`. In `build(ctx)`, change sky, wood or brass first. The mesh helper
-takes geometry, colour and x, y, z in metres. X goes right, Y up, Z toward the
-viewer. Leave room for the lamp at (-0.42, 0, -0.1) on the surface at y = 0.
-For a planter and a ball of leaves, add these calls before the return.
+Run `pai env parts --json` for the full palette and a working example.
+The SDK drops unknown parts and settings and bounds numbers for the preview.
+It reports changes and leaves the original JSON untouched. Fix every reported
+change in the file. Keep the shell and replace the parts list. Use the named kit for every object
+it covers, including signs, furniture and lighting. No code is needed for a
+normal room. Keep the guide and the existing file names. Do not add scripts,
+notes, models outside room/, or alternate scene formats.
+
+Keep the frame in room.json. Use right-handed metres. The origin [0,0,0]
+is the horizontal centre of the room at the reference height y=0. The sample
+worktop meets that height. Moving a robot or changing floor.y never moves
+the origin. +X points right, +Y up, +Z toward the open front. position is
+the bottom centre [x,y,z]. size is the full local [width,height,depth] in
+metres before rotation. turn is degrees around +Y from -360 to 360.
+A +90 turn sends +Z toward +X. Each entry needs part and position. Default settings follow each name.
+Colours are #rrggbb. Place the counter at floor.y so its top reaches y=0.
+The current lamp viewer mounts its robot at [-0.42,0,-0.1]. The optional
+lamp-spot is a visual marker. Other robots need no marker.
+Match floor.y to place.floor in scene.json. The back wall is at -floor.depth/2.
+Keep at most 160 parts. An entry looks like `{"part":"mug","position":[0.3,0,0.1]}`.
+Use a box, sphere or cylinder for a custom shape. Prefer named furniture over
+assemblies of boxes. Use several spheres with different sizes for rounded props.
+For a model put the self-contained GLB 2.0 in room/ and set file to its basename.
+A shelf's bottom and top board surfaces sit at 0.058 and 0.983 times its
+height above its base, with the other boards evenly spaced between them.
+To keep props visible start within x = -1.1 to 0.65 on the counter. Leave
+space for the guest behind it. Reopen after adding art. For parts with a topic use the same name in practice
+events. The panel shows text or state from a message. The bell reads pressed.
+These visuals react to events. Robot behaviour belongs in the Python programs.
+
+### Static geometry
+
+Run `pai env parts --world .` in this folder for the solid shapes and any
+corrections. This describes geometry only. It does not simulate physics.
+Every part has a collision setting independent of its appearance. The
+palette below gives the defaults. Use `"collision":"none"` for decoration.
+The drawing and the solid share one size, position and turn. A box uses
+all three extents. A vertical cylinder uses equal X/Z diameters and Y height.
+A sphere uses three equal diameters. Unequal diameters use a bounding box.
+Only a model can use mesh, fitted from the same GLB to the given size and
+bottom centre. A box around furniture includes its gaps. For open space
+under a table, use a visual-only table and separate solid boards and legs.
+The floor is a 0.04 m solid slab below floor.y. Back and side walls are
+0.06 m thick outside the room. The front and top are open. Lights, camera,
+optional code and a bundled base have no inferred solids. With a base only
+the added parts contribute geometry. The world output flags that base.
+
+KIT_PARTS
+
+### Optional code for a feature the list cannot express
+
+Only if needed, add room/NAME.ts alongside room.json. Keep it browser
+JavaScript. Mirror composes its result with the kit. Use ctx.THREE and
+ctx.kit helpers, no imports. Return a group, dispose(), and optionally
+topics, onTopic(topic, message) and update(t, dt) in seconds. Example:
 
 ```js
-mesh(new T.CylinderGeometry(0.08, 0.06, 0.14, 24), 0xbf6240, 0.55, 0.07, -0.2)
-mesh(new T.SphereGeometry(0.1, 24, 16), 0x497b54, 0.55, 0.21, -0.2)
+export async function build(ctx) {
+  const root = new ctx.THREE.Group()
+  const {box, surface, release} = ctx.kit
+  const flag = box(root, surface('#cb4828'), 0.08, 0.12, 0.01, 0.45, 0.06, 0)
+  return {root, topics: ['desk/bell'],
+    onTopic(topic, msg) { if (msg.pressed) flag.position.y = 0.18 },
+    dispose() { release(root) }}
+}
 ```
 
-Use BoxGeometry for walls and shelves, Group for related parts, PointLight
-for a bulb and HemisphereLight for soft fill. For a model in room/ use
-`root.add((await ctx.loader.loadAsync('/mirror/rooms/porch.glb')).scene)`.
-Return root, sky and dispose(). Release added geometries, textures and
-materials on disposal. Optional return fields include `view: {back: 1.3, up: 0.1}`,
-`update(t, dt)` in seconds, `topics: ['desk/bell']` and `onTopic(topic, message)`
-for a visual response. Geometry alone does not send sensor messages.
+Other ctx.kit helpers include part(parent, geometry, material, x, y, z),
+plant(parent, x, z, floor, height, potColor), counter, shelves, sign and panel.
+All exports from kit, office-kit and counter-kit are available under ctx.kit.
+
+### Remix
+
+`pai env new my-room --from NAME` copies the public practice and assets. Keep
+the remixed_from credit in environment.json. A room.json base names a bundled
+room. Add parts over that room or remove base to replace its walls and floor.
 
 ## Place people in scene.json
 
@@ -164,7 +177,7 @@ overrides of the practice entry. Each base comes before its variants in
 
 A step like `{"at":2,"do":"say","who":"maya","text":"Is it open?","takes":1.5}`
 delivers partial transcripts, then a final voice/heard message at 3.5 seconds
-if Maya is on stage within three metres of the lamp. Wait for finished.
+if Maya is on stage within three metres of the robot. Wait for finished.
 Use an event for a device signal. To handle both, subscribe before blocking
 and process messages in order. This pattern needs both topics in the practice.
 
@@ -231,8 +244,11 @@ with pai.connect(), pai.listen("desk/bell") as rings:
 
 
 def register(subparsers):
+    env_room.register(subparsers)
     cmd = subparsers.add_parser("new", help="create a playable environment folder")
     cmd.add_argument("name", help="lowercase words separated by hyphens")
+    cmd.add_argument("--robot", dest="robot_kind", help="robot folder ID (default: lamp)")
+    cmd.add_argument("--from", dest="source", help="remix a named environment and credit its author")
     cmd.add_argument("--author", default="Local author")
     cmd.add_argument("--directory", type=Path, help="parent folder (default: environments/)")
     cmd.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
@@ -259,16 +275,16 @@ def _card(path):
     image.save(path, quality=92)
 
 
-def _write(folder, name, author):
+def _write(folder, name, author, robot="lamp"):
     title = name.replace("-", " ").title()
     task = "Say welcome when someone rings the desk bell."
-    info = dict(name=name, title=title, teaser=task, version="1.0.0", author=author)
+    info = dict(name=name, title=title, teaser=task, version="1.0.0", author=author, robot=robot, scored_by="goals")
     place = dict(spots={"away": [2.5, -0.90, 270], "visitor": [-0.50, -0.90, 6]},
                  people=[dict(id="maya", name="Maya", at="visitor", pose="stand", role="guest")],
                  props=[], desk="round", floor=-0.75,
-                 room=dict(size=[5, 3, 4], wall="#cce4e9", floor="#b77d56", accent="#ffce65"),
+                 room=dict(size=[6, 3, 4], wall="#cce4e9", floor="#b77d56", accent="#ffce65"),
                  light=dict(luma=110), sound=dict(floor_db=-45, classes={}),
-                 air=dict(room_m3=60, co2_ppm=550, temperature=22, humidity=45))
+                 air=dict(room_m3=72, co2_ppm=550, temperature=22, humidity=45))
     scene = dict(scene=1, name=name, title=title, place=place, moments=[])
     moment = dict(name="welcome", title="Welcome a guest", problem=task, lasts=5,
                   topics=["desk/bell"], picture="picture.jpg",
@@ -280,10 +296,10 @@ def _write(folder, name, author):
         (folder / sub).mkdir()
     for key, value in (("environment", info), ("scene", scene), ("challenge", job), ("starter/facts", {})):
         (folder / f"{key}.json").write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    (folder / "room" / f"{name}.ts").write_text(ROOM, encoding="utf-8")
+    (folder / "room.json").write_text(json.dumps(env_room.TEMPLATE, indent=2) + "\n", encoding="utf-8")
     for path, line in (("starter/main", "Hello!"), ("examples/weak", "Hello!"), ("examples/good", "Welcome!")):
         (folder / f"{path}.py").write_text(PROGRAM.replace("Welcome!", line), encoding="utf-8")
-    guide = GUIDE.replace("NAME", name).replace("PEOPLE_ACTIONS", ", ".join(sorted(PEOPLE)))
+    guide = GUIDE.replace("KIT_PARTS", env_room.guide()).replace("NAME", name).replace("PEOPLE_ACTIONS", ", ".join(sorted(PEOPLE)))
     (folder / "AGENTS.md").write_text(guide.replace("ROOM_ACTIONS", ", ".join(sorted(ROOM_STEPS))), encoding="utf-8")
     _card(folder / "picture.jpg")
 
@@ -291,6 +307,8 @@ def _write(folder, name, author):
 def run(args):
     if args.target or not valid_id(args.name) or not args.author.strip():
         raise ValueError("Use a local name like desk-bell and a nonempty author.")
+    if args.robot_kind is not None and not valid_id(args.robot_kind):
+        raise ValueError("Use a robot folder ID such as lamp or reachy-mini.")
     parent = args.directory or Path("environments")
     target = parent / args.name
     if os.path.lexists(target):
@@ -302,13 +320,20 @@ def run(args):
         with TemporaryDirectory(dir=parent) as temp:
             folder = Path(temp) / args.name
             folder.mkdir()
-            _write(folder, args.name, args.author)
+            _write(folder, args.name, args.author, args.robot_kind or "lamp")
+            if args.source:
+                from .env_remix import copy_public
+                copy_public(args.source, folder, args.robot_kind)
             folder.rename(target)
         environments.remember(target)
     except ImportError as exc:
         raise ValueError("Install Pillow to draw the environment card.") from exc
     except OSError as exc:
         raise ValueError(f"Cannot create {target}: {exc}") from exc
+    layout = "room.json" if (target / "room.json").exists() else f"room/{args.name}.ts"
+    robot = environments.read(target / "environment.json")["robot"]
+    hint = (f"Run pai env open {args.name} to see changes.\nRun pai env check {target}"
+            if robot == "lamp" else f"This SDK cannot simulate {robot} yet.")
     print(json.dumps({"folder": str(target)}) if args.json else
-          f"Created {target}. See {target}/AGENTS.md. Edit {target}/room/{args.name}.ts.\nRun pai env open {args.name} to see changes.\nRun pai env check {target}")
+          f"Created {target}. See {target}/AGENTS.md. Edit {target}/{layout}.\n{hint}")
     return 0

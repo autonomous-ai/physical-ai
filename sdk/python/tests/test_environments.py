@@ -200,7 +200,7 @@ def test_installed_catalog_and_developer_override(tmp_path, monkeypatch, capsys)
     monkeypatch.delenv("PAI_ENVIRONMENTS", raising=False)
     monkeypatch.setattr(environments, "urlopen", lambda *_a, **_kw: pytest.fail("listing must be offline"))
     assert cli.main(["env", "ls", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out) == [info]
+    assert json.loads(capsys.readouterr().out) == [dict(info, robot="lamp", scored_by="judge")]
     monkeypatch.setenv("PAI_ENVIRONMENTS", str(tmp_path))
     assert environments.catalog()["entries"] == {}
     monkeypatch.setenv("PAI_ENVIRONMENTS", "relative")
@@ -233,3 +233,32 @@ def test_local_copy_of_pinned_revision_works_offline_after_first_open(tmp_path, 
     root.rename(tmp_path / "offline")
     assert environments.resolve("sample")[1] == folder
     assert all((folder / rel).read_bytes() == body for rel, body in contents.items())
+
+
+def test_missing_pinned_environment_reports_revision(tmp_path, monkeypatch):
+    from urllib.error import HTTPError
+
+    def missing(url, timeout):
+        raise HTTPError(url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(environments, "urlopen", missing)
+    url = f"{environments.RAW}/abc123/environments/sample/main.py"
+    with pytest.raises(ValueError, match="abc123/environments/sample/main.py"):
+        environments._fetch(url, tmp_path / "main.py", "unused")
+    assert not (tmp_path / "main.py").exists()
+
+def test_robot_filter_and_unsupported_simulator(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("PAI_ENVIRONMENTS", str(tmp_path))
+    for name, robot, rule in (("bell", "lamp", "goals"), ("race", "unitree-go2w", "time")):
+        room = tmp_path / name
+        room.mkdir()
+        (room / "environment.json").write_text(json.dumps(
+            dict(name=name, title=name, teaser="Try", robot=robot, scored_by=rule)))
+    assert cli.main(["env", "ls", "--robot", "lamp"]) == 0
+    output = capsys.readouterr().out
+    assert "lamp" in output and "race" not in output
+    assert cli.main(["env", "ls", "--robot", "unitree-go2w", "--json"]) == 0
+    row, = json.loads(capsys.readouterr().out)
+    assert row["robot"] == "unitree-go2w" and row["scored_by"] == "time"
+    assert cli.main(["env", "open", "race", "--no-open"]) != 0
+    assert "cannot simulate unitree-go2w yet" in capsys.readouterr().err
