@@ -860,6 +860,8 @@ fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
 /// A run of `skill` with `calls` is held by the gate (Brain v3): refused,
 /// and each outcome `dropped` with `by` the gate.
 fn did_held(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
+    // One of the four direct acts: told there, under its own id, once.
+    let ended = impulse_direct_held(skill);
     DID.with(|did| {
         let mut did = did.borrow_mut();
         if did.out.is_none() {
@@ -867,11 +869,13 @@ fn did_held(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
         }
         let at = pai_ipc::monotonic_us();
         let told = did.teller.refused(skill, made, calls, held, at);
+        RUN_TOLD.with(|flag| flag.set(ended));
         did_told_why(
             &mut did,
             told,
             Some((pai_skills::gate::HELD, pai_skills::gate::BY)),
         );
+        RUN_TOLD.with(|flag| flag.set(false));
     });
 }
 
@@ -2141,8 +2145,6 @@ struct ImpulseSide {
     asks: mpsc::Receiver<RunAsk>,
     /// `skills/brief` asks, answered from the skills as loaded now.
     briefs: mpsc::Receiver<BriefAsk>,
-    /// The lamp's bus, for `gate/hold`'s newest value at a direct act.
-    bus: Bus,
     /// This process's start, and the direct acts begun, for their ids.
     tag: String,
     directs: u64,
@@ -2218,7 +2220,6 @@ impl ImpulseSide {
             )?,
             asks,
             briefs,
-            bus: bus.clone(),
             tag: start_tag(),
             directs: 0,
             pending_direct: HashMap::new(),
@@ -2228,10 +2229,11 @@ impl ImpulseSide {
     }
 
     /// A run of one of the four that ask their actor directly (contract
-    /// 0.7), made by its trigger: given its own id; held by `gate/hold` (a
-    /// warning apart), it ends at once, `dropped` `gate_holds`; else it runs
-    /// as before and its end is told on `robot/outcome` with that id as its
-    /// cause. Whether it runs.
+    /// 0.7), made by its trigger: given its own id, pending until its run
+    /// begins; it runs as before and its end is told on `robot/outcome` with
+    /// that id as its cause. `gate/hold` is the run's start's to read (the
+    /// gate's one rule, `pai_skills::gate::holds`): a run it holds ends its
+    /// pending ask there ([`Self::direct_held`]). Whether it runs.
     fn direct_begins(&mut self, run: &Run, direct: pai_skills::impulses::Direct) -> bool {
         self.directs += 1;
         let id = format!("{}-{}-{}", run.skill, self.tag, self.directs);
@@ -2245,27 +2247,6 @@ impl ImpulseSide {
             self.told_dropped(&id, direct.what, "under_way", None);
             return false;
         }
-        // `gate/hold` as pai-world reads it: kept, not lapsed, said by the
-        // gate, and in its shape; anything else holds nothing.
-        let hold = self
-            .bus
-            .latest(pai_msgs::GateHold::TOPIC)
-            .ok()
-            .flatten()
-            .filter(|message| !message.expired && message.header.source == "gate")
-            .and_then(|message| message.parse::<pai_msgs::GateHold>().ok())
-            .filter(|hold| hold.check().is_ok());
-        if hold
-            .as_ref()
-            .is_some_and(|hold| pai_skills::impulses::held_by(hold, &direct))
-        {
-            eprintln!(
-                "pai-skills: {} held by gate/hold, not run ({id})",
-                run.skill
-            );
-            self.told_dropped(&id, direct.what, "gate_holds", Some("pai-gate"));
-            return false;
-        }
         eprintln!(
             "pai-skills: {} asks its actor directly at {} ({id})",
             run.skill, direct.priority
@@ -2274,6 +2255,22 @@ impl ImpulseSide {
         // Policy holds back or never starts leaves no ask open.
         self.pending_direct
             .insert(run.skill.clone(), (id, direct.what));
+        true
+    }
+
+    /// `skill`'s run is held by the gate as it starts: a direct act's
+    /// pending ask ends, `dropped`, `by` the gate, under its own id. Whether
+    /// it was one.
+    fn direct_held(&mut self, skill: &str) -> bool {
+        let Some((id, what)) = self.pending_direct.remove(skill) else {
+            return false;
+        };
+        self.told_dropped(
+            &id,
+            what,
+            pai_skills::gate::HELD,
+            Some(pai_skills::gate::BY),
+        );
         true
     }
 
@@ -2550,6 +2547,17 @@ impl Asked {
 /// `skill`'s run ended: told on `robot/outcome` if the impulse side had an
 /// ask open for it. Whether it was. Never while the side is in use (a run
 /// it is starting now has no ask open yet).
+/// `skill`'s run is held by the gate at its start: a direct act's pending
+/// ask is told `dropped` there. Whether it was one.
+fn impulse_direct_held(skill: &str) -> bool {
+    IMPULSES.with(|slot| {
+        slot.try_borrow_mut()
+            .ok()
+            .and_then(|mut slot| slot.as_mut().map(|side| side.direct_held(skill)))
+            .unwrap_or(false)
+    })
+}
+
 /// `skill`'s run begins (`start()`): a direct act's pending ask is opened.
 fn impulse_run_begun(skill: &str) {
     IMPULSES.with(|slot| {
@@ -12312,6 +12320,103 @@ mod tests {
             let told: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
             assert_ne!(told["why"], "under_way", "{told}");
         }
+        IMPULSES.with(|slot| *slot.borrow_mut() = None);
+    }
+
+    /// A direct act the gate holds at its start (#11902's one rule, in
+    /// `start()`) is told once, `dropped`, `held`, `by` the gate, under its
+    /// own id as ask and cause, and leaves no ask open.
+    #[test]
+    fn a_direct_act_the_gate_holds_is_told_once_under_its_own_id() {
+        let dir = tempfile::Builder::new()
+            .prefix("dh")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let (_woken, waker) = wake_pipe().unwrap();
+        let waker = Arc::new(waker);
+        let (finished, _done) = waking(&waker);
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let runner = Runner {
+            sockets: nowhere(dir.path(), Permissions::default()),
+            finished,
+            bus: Bus::new(dir.path().join("bus")).unwrap(),
+            glows: None,
+            body_requests: false,
+            ends: RefCell::default(),
+            unplug: RefCell::default(),
+            made: RefCell::default(),
+            lively: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
+            energy: Cell::new(1),
+            tasks: RefCell::default(),
+            local_time: None,
+            trust_clock: false,
+            clock_waiting: Cell::new(false),
+            rest_client: None,
+            runs: RefCell::default(),
+            permissions: RefCell::default(),
+            looks: RefCell::default(),
+            watching: RefCell::new(Watching {
+                watches: Watches::default(),
+                marks: HashMap::new(),
+                texts: None,
+                eyes: pai_skills::known::Eyes::at(None),
+                signs: None,
+                retaken: HashMap::new(),
+            }),
+            proposals: None,
+        };
+        IMPULSES.with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &waker).unwrap()));
+        pai_skills::gate::start(&bus);
+        let mut hold = bus
+            .publisher_declared(
+                pai_msgs::GateHold::TOPIC,
+                &pai_msgs::GateHold::declaration(),
+                "gate",
+            )
+            .unwrap();
+        hold.publish_json(
+            pai_ipc::monotonic_us(),
+            &pai_msgs::GateHold {
+                scopes: vec!["own".into()],
+                why: Some("asleep".into()),
+            },
+        )
+        .unwrap();
+        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut out = bus
+            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+            .unwrap();
+        let mut runs = Runs::default();
+        let mut asking = Asking {
+            gate: None,
+            waiting: HashMap::new(),
+            last: 0,
+            holding: Holding::default(),
+        };
+        // One step, so the run reaches its start, where the gate is read.
+        let mut run = pai_skills::Run::made("light-out", vec![], vec![Call::Gesture("nod".into())]);
+        run.from = Some((0, None));
+        dispatch(vec![run], &mut runs, &mut out, &runner, &mut asking);
+        let mut told = Vec::new();
+        while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
+            told.push(serde_json::from_slice::<serde_json::Value>(&message.payload).unwrap());
+        }
+        assert_eq!(told.len(), 1, "{told:?}");
+        let id = told[0]["ask"].as_str().unwrap();
+        assert!(id.starts_with("light-out-"), "{id}");
+        assert_eq!(told[0]["cause"], id);
+        assert_eq!(told[0]["outcome"], "dropped");
+        assert_eq!(told[0]["why"], pai_skills::gate::HELD);
+        assert_eq!(told[0]["by"], pai_skills::gate::BY);
+        assert_eq!(told[0]["what"], "light");
+        IMPULSES.with(|slot| {
+            let slot = slot.borrow();
+            let side = slot.as_ref().unwrap();
+            assert!(!side.running.contains_key("light-out"));
+            assert!(!side.pending_direct.contains_key("light-out"));
+        });
         IMPULSES.with(|slot| *slot.borrow_mut() = None);
     }
 

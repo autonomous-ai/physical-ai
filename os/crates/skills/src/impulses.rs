@@ -105,23 +105,6 @@ pub fn direct(skill: &str) -> Option<Direct> {
     })
 }
 
-/// The output a direct act is held on: a say is `speak`, a move or a look
-/// `move`, the light `light`.
-pub fn output_of(direct: &Direct) -> pai_msgs::Output {
-    match direct.what {
-        "say" => pai_msgs::Output::Speak,
-        "light" => pai_msgs::Output::Light,
-        _ => pai_msgs::Output::Move,
-    }
-}
-
-/// Whether `hold` holds `direct`, as the contract's [`pai_msgs::GateHold::holds`]
-/// reads it for one of the lamp's own acts on its output (a scope it doesn't
-/// know holds nothing). Never a warning.
-pub fn held_by(hold: &pai_msgs::GateHold, direct: &Direct) -> bool {
-    !direct.warning && hold.holds(pai_msgs::ActFor::Own, output_of(direct))
-}
-
 /// The outcome of a direct act that wasn't made (held, or one already
 /// under way): `dropped`, `why`, its own id as ask and cause.
 pub fn dropped_outcome(
@@ -717,46 +700,25 @@ mod tests {
         }
     }
 
-    /// The four that ask their actor directly never raise, carry their
-    /// claim's priority, and are held by `gate/hold` as the choice reads a
-    /// hold, a warning never.
+    /// The four that ask their actor directly never raise, and carry their
+    /// act and their claim's priority; the warning is the gate's warning.
     #[test]
-    fn the_four_direct_acts_never_raise_and_gate_hold_holds_all_but_the_warning() {
+    fn the_four_direct_acts_never_raise_and_carry_their_act_and_priority() {
         for skill in [LAUGH_GLANCE, WATCH_YOU_LEAVE, LIGHT_OUT, SMOKY_AIR] {
             assert!(direct(skill).is_some(), "{skill}");
             assert!(!raises(skill), "{skill}");
         }
         assert_eq!(direct(MUSIC_SWAY), None);
         assert_eq!(direct(REMINDERS), None);
-        let hold = |list: &[&str]| pai_msgs::GateHold {
-            scopes: list.iter().map(|s| s.to_string()).collect(),
-            why: Some("asleep".into()),
-        };
         let watch = direct(WATCH_YOU_LEAVE).unwrap();
         assert_eq!((watch.what, watch.priority), ("move", "skill"));
-        assert!(held_by(&hold(&["move"]), &watch));
-        // A light hold holds the light, not a move or a look.
-        assert!(!held_by(&hold(&["light"]), &watch));
-        assert!(!held_by(&hold(&["light"]), &direct(LAUGH_GLANCE).unwrap()));
-        assert!(held_by(&hold(&["move"]), &direct(LAUGH_GLANCE).unwrap()));
-        let light = direct(LIGHT_OUT).unwrap();
-        assert!(held_by(&hold(&["light"]), &light));
-        assert!(!held_by(&hold(&["move"]), &light));
-        assert!(held_by(&hold(&["own"]), &watch));
-        assert!(held_by(&hold(&["all"]), &watch));
-        // A scope the contract doesn't name holds nothing, alone or beside
-        // one that doesn't hold this act; beside one that does, it holds.
-        assert!(!held_by(&hold(&["sleep"]), &watch));
-        assert!(!held_by(&hold(&["light", "sleep"]), &watch));
-        assert!(held_by(&hold(&["own", "sleep"]), &watch));
-        assert!(!held_by(&hold(&["speak"]), &watch));
-        assert!(!held_by(&hold(&[]), &watch));
+        assert_eq!(direct(LAUGH_GLANCE).unwrap().what, "look");
+        assert_eq!(direct(LIGHT_OUT).unwrap().what, "light");
         let smoke = direct(SMOKY_AIR).unwrap();
         assert_eq!((smoke.what, smoke.priority), ("say", "safety"));
         assert!(smoke.words && smoke.warning);
-        for scope in ["speak", "own", "move", "light", "all"] {
-            assert!(!held_by(&hold(&[scope]), &smoke), "{scope}");
-        }
+        // The gate's own list of warnings names the same one (#11902).
+        assert!(crate::gate::WARNINGS.contains(&SMOKY_AIR));
     }
 
     /// A held or doubled direct act's outcome is the contract's, its id (the
