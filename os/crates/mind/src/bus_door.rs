@@ -116,6 +116,16 @@ impl Senses for BusSenses {
             .collect()
     }
 
+    fn doing(&self) -> Option<(String, f32)> {
+        let message = self.bus.latest(pai_msgs::WorldDoing::TOPIC).ok()??;
+        if message.expired {
+            return None;
+        }
+        let doing = message.parse::<pai_msgs::WorldDoing>().ok()?;
+        (doing.check().is_ok() && doing.kind != pai_msgs::WorldDoing::NONE)
+            .then_some((doing.kind, doing.sure))
+    }
+
     fn recall(&self, words: &str) -> Vec<String> {
         let Ok(mut held) = self.recall.lock() else {
             return Vec::new();

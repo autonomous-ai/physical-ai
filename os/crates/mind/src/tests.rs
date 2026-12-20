@@ -1434,8 +1434,8 @@ async fn a_hold_that_begins_between_two_acts_holds_the_second() {
     assert_eq!(told[1], json!({"ok": false, "why": "held"}));
 }
 
-/// A desk with impulses standing.
-struct Desk(Vec<pai_msgs::Impulse>);
+/// A desk with impulses standing, and what the person is doing.
+struct Desk(Vec<pai_msgs::Impulse>, Option<(String, f32)>);
 
 impl Senses for Desk {
     fn world(&self) -> Option<Value> {
@@ -1446,6 +1446,9 @@ impl Senses for Desk {
     }
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         self.0.clone()
+    }
+    fn doing(&self) -> Option<(String, f32)> {
+        self.1.clone()
     }
 }
 
@@ -1478,11 +1481,14 @@ fn welcome_desk(
     let model = Scripted::new(turns);
     let kept = Arc::new(Kept::default());
     let stage = Arc::new(stage);
-    let desk = Desk(vec![
-        impulse("welcome-1", "welcome-back", Moment, true),
-        impulse("reminder-1", "reminders", Owed, true),
-        impulse("glance-1", "glance", Moment, false),
-    ]);
+    let desk = Desk(
+        vec![
+            impulse("welcome-1", "welcome-back", Moment, true),
+            impulse("reminder-1", "reminders", Owed, true),
+            impulse("glance-1", "glance", Moment, false),
+        ],
+        None,
+    );
     let mind = Mind::new(model.clone(), Arc::new(desk), kept.clone(), stage.clone());
     (mind, model, kept, stage)
 }
@@ -1813,4 +1819,56 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
             .iter()
             .any(|d| d.quiet.as_deref() == Some(moment::quiet::SUPERSEDED))
     );
+}
+
+/// What a person is doing holds the lamp's own words on the lamp, and never reaches the model
+/// (contract 0.5): on a call, a moment takes nothing; working, it goes on, with nothing of it in the
+/// prompt.
+#[tokio::test]
+async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model() {
+    use pai_msgs::ImpulseKind::Moment;
+    let desk = |doing: Option<(&str, f32)>| {
+        Desk(
+            vec![impulse("welcome-1", "welcome-back", Moment, true)],
+            doing.map(|(kind, sure)| (kind.to_owned(), sure)),
+        )
+    };
+    for (doing, taken) in [
+        (Some(("on_a_call", 0.8)), false),
+        (Some(("on_a_call", 0.3)), true),
+        (Some(("working", 0.9)), true),
+        (None, true),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Welcome back. "])]);
+        let kept = Arc::new(Kept::default());
+        let stage = Arc::new(Stage::default());
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(desk(doing)),
+            kept.clone(),
+            stage.clone(),
+        );
+        let (tx, rx) = std::sync::mpsc::channel();
+        mind.moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
+            tx.send(taken).unwrap()
+        })
+        .await;
+        let got = rx.recv().unwrap();
+        assert_eq!(got.said, taken, "{doing:?}");
+        if taken {
+            let asked = &model.asked()[0];
+            for word in ["on_a_call", "working", "doing"] {
+                assert!(
+                    !asked.system.contains(word) && !asked.words.contains(word),
+                    "{word} in the prompt"
+                );
+            }
+        } else {
+            assert!(model.asked().is_empty());
+            assert_eq!(
+                kept.all()[0].quiet.as_deref(),
+                Some(moment::quiet::ON_A_CALL)
+            );
+        }
+    }
 }

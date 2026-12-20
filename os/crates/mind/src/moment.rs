@@ -32,6 +32,10 @@ pub const POLICY: Writer = Writer::new("pai-policy.service", "pai");
 pub const CALLERS: &[Writer] = &[POLICY];
 #[cfg(not(target_os = "linux"))]
 pub const CALLERS: &[Writer] = &[POLICY, Writer::same_user()];
+/// What a person is doing that holds the lamp's own words (`world/doing`'s kind).
+pub const ON_A_CALL: &str = "on_a_call";
+/// How sure the eyes must be before what a person is doing holds a moment.
+pub const SURE_ENOUGH: f32 = 0.5;
 /// Kept back from the choice's deadline for the answer's way back.
 pub const MARGIN: Duration = Duration::from_millis(150);
 
@@ -47,6 +51,8 @@ pub mod quiet {
     pub const MODEL: &str = "model_failed";
     /// A person's line, or a newer moment, came first.
     pub const SUPERSEDED: &str = "superseded";
+    /// The person is on a call (`world/doing`): the lamp's own words wait.
+    pub const ON_A_CALL: &str = "on_a_call";
 }
 
 /// How the lamp words what it has to say at a moment.
@@ -137,6 +143,11 @@ impl Mind {
             let decision = decide(false, Some(quiet::NOTHING_TAKEN));
             self.decisions.publish(&decision);
             return decision;
+        }
+        // What the person is doing, on the lamp only (contract 0.5): on a call, the lamp's own
+        // words wait, as a person would not talk over someone's call. It never reaches the model.
+        if let Some(why) = self.busy().await {
+            return self.quiet(&mut reply, nothing, decide(false, Some(why)));
         }
         let world = self.world().await;
         let system = prompt(world.as_ref(), &[]);
@@ -251,6 +262,16 @@ impl Mind {
         let actors = self.actors.clone();
         let call_id = format!("{id}-s{n}");
         let _ = tokio::task::spawn_blocking(move || actors.unsay(&call_id, &goal)).await;
+    }
+
+    /// Whether what the person is doing holds the moment: on a call, read sure enough.
+    async fn busy(&self) -> Option<&'static str> {
+        let senses = self.senses.clone();
+        let doing = tokio::task::spawn_blocking(move || senses.doing())
+            .await
+            .ok()
+            .flatten()?;
+        (doing.0 == ON_A_CALL && doing.1 >= SURE_ENOUGH).then_some(quiet::ON_A_CALL)
     }
 
     async fn standing(&self) -> Vec<Impulse> {
