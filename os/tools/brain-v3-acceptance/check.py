@@ -82,10 +82,14 @@ def latest_before(messages, topic, at_us):
 
 
 def speaking_spans(messages):
-    """When anyone is speaking, as the world view says it: [(start, end)]."""
+    """When anyone is speaking, as the world view says it: [(start, end)].
+    The contract's `people[].speaking`; today's `someone_talking` while the
+    view has no `people[]` yet."""
     spans, start = [], None
     for m in on(messages, "world/state"):
-        speaking = any(p.get("speaking") for p in m.payload.get("people") or [])
+        people = m.payload.get("people")
+        speaking = (any(p.get("speaking") for p in people) if people is not None
+                    else bool(m.payload.get("someone_talking")))
         if speaking and start is None:
             start = m.at_us
         elif not speaking and start is not None:

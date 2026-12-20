@@ -128,6 +128,13 @@ def main():
     expect("posture: a folded body fails", p.run("posture"), 1, "FAIL body-posture")
 
     expect("reminder: passes", reminder_scene().run("reminder"), 0)
+    r = reminder_scene()
+    for row in r.rows[1:]:
+        if row["header"]["topic"] == "world/state":
+            body = json.loads(base64.b64decode(row["payload_b64"]))
+            body = {"someone_talking": body["people"][0]["speaking"], "open": body["open"]}
+            row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
+    expect("reminder: today's someone_talking passes", r.run("reminder"), 0, "PASS due-while-speaking")
     expect("reminder: said twice fails", reminder_scene(twice=True).run("reminder"), 1, "FAIL said-once")
     expect("reminder: a go while speaking fails", reminder_scene(go_while_speaking=True).run("reminder"), 1, "FAIL go-at-an-opening")
     expect("reminder: said over the person fails", reminder_scene(say_at=4.0).run("reminder"), 1, "FAIL not-over-the-person")
