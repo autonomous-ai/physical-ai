@@ -144,6 +144,14 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
             .unwrap();
         logs
     });
+    // Memory serves once its store is open, which on a busy machine took
+    // longer than one call's wait (it timed out at the base too, #11841).
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
     let mut remember = client(&bus, Operation::Remember);
     let mut recall = client(&bus, Operation::Recall);
     let mut forget = client(&bus, Operation::Forget);
