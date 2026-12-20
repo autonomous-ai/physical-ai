@@ -189,7 +189,8 @@ pub struct Mind {
     offer: std::sync::Mutex<Option<Offer>>,
     /// Bumped, under the offer's lock, by every task start and every plain no, whether or not an
     /// offer was in the slot: a confirm whose run proved nothing ran puts its offer back only if
-    /// no line revoked it meanwhile.
+    /// no line revoked it meanwhile, and `keep()` keeps a fresh offer only if no line revoked it
+    /// since its start.
     revoked: AtomicU64,
     /// The newest line's turn: an older answer still running stops at its next piece.
     newest: AtomicU64,

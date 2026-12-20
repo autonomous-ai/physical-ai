@@ -44,7 +44,7 @@ Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một `robot/outcome` (Br
 #11875): `who` là `tasks`, `what` là `run`, `ask` là `call_id` của yêu
 cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` và `confirm`
 nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
-không đổi việc. pai-mind được gọi `tasks/status`, `tasks/prepare` và
+không đổi việc; một `claim` sai dạng bị từ chối `bad_request`. pai-mind được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
 Yêu cầu bị từ chối là `dropped` kèm mã lý do.
 Yêu cầu được nhận là `did`, `cut` hoặc `failed` tùy việc kết thúc ra sao.
