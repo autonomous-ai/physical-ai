@@ -96,8 +96,46 @@ def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", c
     return r.outcome(404, "a9", "m1", took_ms=1000)
 
 
+def stalled_hello(quiet="late", asked=True, say_at=405.0, twice=False):
+    """Scene 5's hello, the model silent: the mind gives it up as late, and the skill says it plain."""
+    r = Recording()
+    r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
+    r.world(400.5, open_="arrived")
+    hello = {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment", "words": True, "plain": True}]}
+    r.add(401, "skills/impulses", hello)
+    r.add(402, "policy/decisions", {"impulse": "h1", "verdict": "go", "why": "opening", "to": "mind", "opening": "arrived"})
+    if quiet != "none":
+        r.add(403.9, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": quiet is None,
+                                       "quiet": quiet})
+    call = {"body": {"messages": [{"role": "user", "content": "What you have to say:\n- welcome-back (a moment that fits)"}]}}
+    r.files = {"asked.jsonl": json.dumps(call) + "\n" if asked else ""}
+    if twice:
+        r.outcome(say_at + 2, "a10", "m1", took_ms=500)
+    return r.outcome(say_at, "a9", "h1", took_ms=500, who="skills", what="say.welcome-back")
+
+
+def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=False, gate=True, why="gate_holds",
+                 gate_until=411):
+    """Scene 5's events on a lamp asleep: the hello is raised and held, and nothing is done."""
+    r = Recording()
+    r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
+    if gate:
+        for t in range(399, gate_until):
+            held = [] if wakes and t >= 405 else list(scopes)
+            r.add(t, "gate/hold", {"scopes": held, "why": "asleep" if held else None})
+    if raised:
+        r.add(401, "skills/impulses", {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment",
+                                                     "words": True, "plain": None}]})
+        r.add(401.5, "policy/decisions", {"impulse": "h1", "verdict": verdict, "why": why, "to": None, "opening": "arrived"})
+    r.add(410.5, "world/state", {"open": "settled"})
+    if done:
+        r.outcome(403, "a9", "h1", who="skills", what=done)
+    return r
+
+
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
-                  opening="settled", done_in_world=False, lean_go_at="settled"):
+                  opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
+                  said_times=1, moments=1):
     """Scene 6: settled, turned away; a lean at 0:10, a look at 0:13, nobody looks back."""
     r = Recording()
     def world(at_s, facing=False, last=None):
@@ -132,6 +170,18 @@ def company_scene(looked_back=False, line=False, second_lean=False, renewed_afte
     r.add(15.0, "mood/impulses", {"impulses": []})
     if line:
         own(17, "company-ab12-3-line", "company-line", words=True)
+    if answered:
+        # Scene 7: looked back at, so the line goes to the mind, which words it once.
+        r.add(17.2, "policy/decisions", {"impulse": "company-ab12-3-line", "verdict": "go", "why": "open",
+                                         "to": line_to, "opening": "settled"})
+        for k in range(moments):
+            r.add(17.3 + k * 0.1, "mind/decision", {"id": f"m-line-{k}", "cause": "moment",
+                                                    "cause_id": "company-ab12-3-line", "acts": [],
+                                                    "said": True, "quiet": None})
+        for k in range(said_times):
+            r.outcome(19.0 + k * 3, f"voice-{k}", "m-line-0")
+        own(18, "company-ab12-3-line", "company-line", words=True)
+        r.add(20.0, "mood/impulses", {"impulses": []})
     if renewed_after:
         own(30, "company-ab12-2-look", "company-look")
     if second_lean:
@@ -260,6 +310,33 @@ def main():
     expect("hello: another skill whose name has 'hello' is not the hello",
            hello_scene(skill="say-hello-to-the-cat").run("hello"), 1, "FAIL impulse")
 
+    asked = ("--asked", "{dir}/asked.jsonl")
+    expect("reminder-stalled: no model call is looked for", reminder_scene(say_at=7.5, took_ms=500).run("reminder-stalled", *asked), 0)
+    expect("hello-stalled: passes", stalled_hello().run("hello-stalled", *asked), 0, "PASS mind-was-asked")
+    expect("hello-stalled: passes without the asked file", stalled_hello().run("hello-stalled"), 0)
+    expect("hello-stalled: past 3 s fails", stalled_hello(say_at=406.0).run("hello-stalled", *asked), 1, "FAIL plain-in-time")
+    expect("hello-stalled: said by the mind too fails", stalled_hello(twice=True).run("hello-stalled", *asked), 1, "FAIL said-once")
+    expect("hello-stalled: a mind that spoke didn't stall", stalled_hello(quiet=None).run("hello-stalled", *asked), 1, "FAIL mind-was-late")
+    expect("hello-stalled: a model that failed at once didn't stall",
+           stalled_hello(quiet="model_failed").run("hello-stalled", *asked), 1, "FAIL mind-was-late")
+    expect("hello-stalled: no word from the mind fails", stalled_hello(quiet="none").run("hello-stalled", *asked), 1, "FAIL mind-was-late")
+    expect("hello-stalled: a model never asked fails", stalled_hello(asked=False).run("hello-stalled", *asked), 1, "FAIL mind-was-asked")
+
+    expect("hello-asleep: passes", asleep_scene().run("hello-asleep"), 0)
+    expect("hello-asleep: `all` holds it too", asleep_scene(scopes=("all",)).run("hello-asleep"), 0)
+    expect("hello-asleep: a hold of speech alone is not a lamp asleep",
+           asleep_scene(scopes=("speak",)).run("hello-asleep"), 1, "FAIL asleep")
+    expect("hello-asleep: no gate fails the scene", asleep_scene(gate=False).run("hello-asleep"), 1, "FAIL asleep")
+    expect("hello-asleep: a lamp that wakes fails the scene", asleep_scene(wakes=True).run("hello-asleep"), 1, "FAIL asleep")
+    expect("hello-asleep: no hello raised fails", asleep_scene(raised=False).run("hello-asleep"), 1, "FAIL impulse")
+    expect("hello-asleep: a go fails", asleep_scene(verdict="go").run("hello-asleep"), 1, "FAIL no-go")
+    expect("hello-asleep: never decided fails", asleep_scene(verdict="dropped").run("hello-asleep"), 1, "FAIL held")
+    for why in ("talking", "senses_shut", "gate_unheard"):
+        expect(f"hello-asleep: a wait for {why} is not the gate's hold", asleep_scene(why=why).run("hello-asleep"), 1, "FAIL held")
+    expect("hello-asleep: a gate gone silent fails the scene", asleep_scene(gate_until=403).run("hello-asleep"), 1, "FAIL asleep")
+    for what in ("say.welcome-back", "move.welcome-back", "light.warm_glow"):
+        expect(f"hello-asleep: {what} done fails", asleep_scene(done=what).run("hello-asleep"), 1, "FAIL nothing-done")
+
     expect("company-unanswered: passes", company_scene().run("company-unanswered"), 0)
     expect("company-unanswered: the look's did from self.last passes",
            company_scene(done_in_world=True).run("company-unanswered"), 0, "PASS looked")
@@ -283,6 +360,24 @@ def main():
            company_scene(lean_go_at="paused").run("company-unanswered"), 1, "FAIL go-fits-the-opening")
     expect("company-unanswered: the lean raised at paused, let through at settled, passes",
            company_scene(opening="paused", lean_go_at="settled").run("company-unanswered"), 0, "PASS lean-when-settled")
+    answered = lambda **kw: company_scene(looked_back=True, line=True, answered=True, minutes_after=40, **kw)
+    expect("company-answered: passes", answered().run("company-answered"), 0)
+    expect("company-answered: nobody looked back fails the scene",
+           company_scene(line=True, answered=True).run("company-answered"), 1, "FAIL looked-back")
+    expect("company-answered: no line fails", company_scene(looked_back=True).run("company-answered"), 1,
+           "FAIL one-line")
+    expect("company-answered: the line to the skill fails", answered(line_to="skill").run("company-answered"), 1,
+           "FAIL line-to-the-mind")
+    expect("company-answered: said twice fails", answered(said_times=2).run("company-answered"), 1, "FAIL said-once")
+    expect("company-answered: never said fails", answered(said_times=0).run("company-answered"), 1, "FAIL said-once")
+    expect("company-answered: two moments fail", answered(moments=2).run("company-answered"), 1, "FAIL one-moment")
+    expect("company-answered: a lean again after the line fails",
+           answered(second_lean=True).run("company-answered"), 1, "FAIL rests-after-the-line")
+    expect("company-answered: too short to show the rest fails",
+           company_scene(looked_back=True, line=True, answered=True, minutes_after=10).run("company-answered"), 1,
+           "FAIL rests")
+    expect("company-unanswered: the same answered recording fails there",
+           answered().run("company-unanswered"), 1, "FAIL nobody-looked-back")
     expect("company-unanswered: no want at all fails", Recording().world(1.0).run("company-unanswered"), 1, "FAIL want")
 
     print(f"{len(FAILED)} failed")
