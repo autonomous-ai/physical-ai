@@ -1139,7 +1139,8 @@ service, and keeps trying`, with for how long.
 The new `pai-expression` process subscribes to existing context and new
 `voice/timing`, `voice/activity` and `voice/playout` messages. It publishes `expression/state` and
 its `diagnostics`, and only with `--enable` may publish leased
-`expression/body` and `expression/light` requests. It does not publish on
+`expression/body` requests. (`expression/light` is no longer published, Brain
+v3: no program read it.) It does not publish on
 the existing Actions-owned `light/command`. Their types, periods and
 lifespans are in [msgs.md](msgs.md), with the contract in
 [expression.md](expression.md). The voice publishes its three since
