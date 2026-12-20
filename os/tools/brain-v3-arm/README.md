@@ -17,13 +17,14 @@ Run it from a checkout at the artifact's commit, since the added parts' units ar
 
 **On the lamp** (as root, with the binaries and the script in `/opt/pai-brain-trial`):
 - `barm-steps.sh on /opt/pai-brain-trial`:
+  - refuses, changing nothing, while an earlier build's B is on for a program this script doesn't name. Run `back` first;
   - checks the sums, and copies the binaries to `/opt/pai-brain-trial/bin` (a lamp's `/run` is `noexec`);
   - gives each swapped program a drop-in, `zz-b-arm.conf`, that runs the lamp's own start line from B's binary. Its name sorts after the lamp's own drop-ins, so B's is the one systemd applies;
   - keeps each stopped program down with a drop-in whose condition is never met. Their units are in `/etc`, which wins over a mask in `/run`;
   - writes the added units, and the voice's lines that hand a turn to the mind;
   - restarts every swapped and added program.
-- `barm-steps.sh check` exits 1 unless every program runs from B's binary and the voice has the mind's lines. It also fails if a stopped program runs, if the mind is down, or its model can't be reached.
-- `barm-steps.sh back` returns A and keeps `/opt/pai-brain-trial`.
+- `barm-steps.sh check` exits 1 unless every program runs from B's binary and the voice has the mind's lines. It also fails if a stopped program runs, if an earlier build's B is still on for a program this script doesn't name, if the mind is down, or its model can't be reached.
+- `barm-steps.sh back` returns A and keeps `/opt/pai-brain-trial`. It takes off whatever B is on the lamp, an earlier build's too. It exits 1 and names any of A's programs that didn't start.
 
 Units and drop-ins are written under `/run/systemd/system`, so a reboot also returns A.
 

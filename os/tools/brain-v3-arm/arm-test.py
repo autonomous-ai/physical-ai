@@ -158,6 +158,7 @@ SYSTEMCTL = r"""#!/usr/bin/env python3
 import os, sys
 lamp = os.environ["LAMP"]
 etc, run, up = (os.path.join(lamp, d) for d in ("etc", "run", "up"))
+bad = []  # the starts refused, as at the start limit
 args = [a for a in sys.argv[1:] if a != "--value"]
 verb, rest = args[0], args[1:]
 def text(name):
@@ -177,6 +178,9 @@ def start(name):
     unit = text(name)
     if unit is None:
         sys.exit(5)
+    if os.path.exists(os.path.join(lamp, "refuse-" + name)):
+        bad.append(name)
+        return
     if any(l.startswith("ConditionPathExists=") and not os.path.exists(l.split("=", 1)[1]) for l in unit.splitlines()):
         return
     line = [l for l in unit.splitlines() if l.startswith("ExecStart=/")][-1]
@@ -190,6 +194,9 @@ elif verb in ("stop", "start", "restart"):
             stop(name)
         if verb != "stop":
             start(name)
+    sys.exit(1 if bad else 0)
+elif verb == "is-failed":
+    sys.exit(0 if os.path.exists(os.path.join(lamp, "refuse-" + rest[0])) else 1)
 elif verb == "is-active":
     on = os.path.exists(flag(rest[0]))
     print("active" if on else "inactive")
@@ -289,6 +296,42 @@ class OnTheLamp(unittest.TestCase):
         done = self.run_script("on", stop=("pai-gone",))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("pai-gone: not on this lamp", done.stdout)
+        self.assertIn("pai-gone: not on this lamp", self.run_script("check", stop=("pai-gone",)).stdout)
+        self.assertEqual(self.run_script("back", stop=("pai-gone",)).returncode, 0)
+
+    def test_back_fails_and_names_a_program_that_does_not_start_again(self):
+        for name in ("pai-policy", "pai-world"):  # one stopped, one swapped
+            self.run_script("on", stop=("pai-policy",))
+            refuse = os.path.join(self.lamp, "refuse-" + name)
+            open(refuse, "w").close()
+            done = self.run_script("back", stop=("pai-policy",))
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("did not start: %s\n" % name, done.stderr)
+            self.assertNotIn("A is back", done.stdout)
+            # The rest of A is back all the same, and nothing of B is left.
+            self.assertEqual(self.running()["pai-voice"], "/opt/pai/voice/current/pai-voice")
+            self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+            self.assertFalse(os.path.exists(os.path.join(self.lamp, "bin")))
+            os.remove(refuse)
+
+    def test_a_program_only_the_last_build_names_is_refused_and_back_clears_it(self):
+        before = self.running()
+        last = dict(swap=("pai-world", "pai-voice"), new=("pai-mind", "pai-other"), stop=("pai-policy",))
+        self.f.unit(os.path.join("os", "deploy", "product"), "pai-other")
+        self.assertEqual(self.run_script("on", **last).returncode, 0)
+        during = self.running()
+        this = dict(swap=("pai-voice",), new=("pai-mind",))
+        done = self.run_script("on", **this)
+        self.assertEqual(done.returncode, 1)
+        for name in ("pai-other", "pai-policy", "pai-world"):
+            self.assertIn(name, done.stderr)
+        self.assertEqual(self.running(), during)
+        self.assertEqual(self.run_script("check", **this).returncode, 1)
+        done = self.run_script("back", **this)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.running(), before)
+        self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+        self.assertEqual(self.run_script("on", **this).returncode, 0)
 
 
 class TheRepo(unittest.TestCase):
