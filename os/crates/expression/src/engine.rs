@@ -387,7 +387,12 @@ pub struct Engine {
     /// The gate holds the lamp's own acts (`gate/hold`'s `own`, while it
     /// sleeps): no glance at a sound and no rest clip begins, and the idle
     /// layer starts no drift. What is under way ends as it would.
-    own_held: bool,
+    /// The gate holds the lamp's own acts that move (`GateHold::holds`):
+    /// no glance, drift or rest clip of its own begins.
+    own_moves_held: bool,
+    /// The gate holds the lamp's own acts that light: no rest clip of its
+    /// own begins (a rest clip lights as well as moves).
+    own_light_held: bool,
     /// The character's energy level (`pai_body::energy`, #6893), 0 or 1
     /// for today: a pause clip's cooldown is the catalogue's.
     energy: u8,
@@ -488,7 +493,8 @@ impl Engine {
             routine: None,
             routine_paused: false,
             privacy_muted: false,
-            own_held: false,
+            own_moves_held: false,
+            own_light_held: false,
             energy: 0,
             sleep_claim: None,
         })
@@ -939,9 +945,18 @@ impl Engine {
     /// Brain v3): nothing it would start itself begins. A tap, a hand and
     /// a turn are a person's, and are answered as before.
     pub fn set_own_held(&mut self, held: bool) {
-        self.own_held = held;
+        self.set_own_held_by(held, held);
+    }
+
+    /// What the gate holds of the lamp's own acts, by output
+    /// (`GateHold::holds(ActFor::Own, ..)`, contract 0.9): its moves, and its
+    /// light. What a person does (a tap, a hand, a turn) is answered under
+    /// any hold, and nothing already asked of the body or the light is cut.
+    pub fn set_own_held_by(&mut self, moves: bool, light: bool) {
+        self.own_moves_held = moves;
+        self.own_light_held = light;
         if let Some(life) = &mut self.life {
-            life.set_own_held(held);
+            life.set_own_held(moves);
         }
     }
 
@@ -1835,7 +1850,8 @@ impl Engine {
                         runtime.last_completed = Some(started.saturating_add(clip.duration_us()));
                     }
                     if runtime.started.is_none()
-                        && !self.own_held
+                        && !self.own_moves_held
+                        && !self.own_light_held
                         && self
                             .rest_since
                             .is_some_and(|since| now_us.saturating_sub(since) >= clip.delay_us)
@@ -1865,7 +1881,7 @@ impl Engine {
                 Trigger::Sudden => {
                     let runtime = &mut self.clips[index];
                     let seen = runtime.sudden_seen;
-                    if self.own_held {
+                    if self.own_moves_held {
                         // Held by the gate: the sound is let go, not
                         // glanced at once the hold ends.
                         if self.sudden_since.is_some() {
@@ -1906,12 +1922,15 @@ impl Engine {
         // What the lamp feels, in the head (Brain v3, `feeling.rs`): only while
         // it rests or listens, awake, free and not cut in; it gives way to any
         // behaviour of the catalogue shown this tick and never adds to one.
+        // The feeling is an own move of the head: a hold on the lamp's own
+        // moves (`GateHold::holds(Own, Move)`) gives the head back.
         let may_feel = matches!(mode, Voice::Resting | Voice::Listening)
             && !asleep
             && !held
             && !concentrating
             && joints_fresh
-            && self.interruption.is_none();
+            && self.interruption.is_none()
+            && !self.own_moves_held;
         // While it speaks the feeling holds still (`feeling.rs`): no move of
         // the lamp's own under its words that no design names.
         let speaking_still = mode == Voice::Speaking
@@ -1919,7 +1938,8 @@ impl Engine {
             && !held
             && !concentrating
             && joints_fresh
-            && self.interruption.is_none();
+            && self.interruption.is_none()
+            && !self.own_moves_held;
         let behaviour = state.behaviours.len() > before_clips;
         let (feeling, felt) = self
             .feeling
