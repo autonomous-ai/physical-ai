@@ -151,13 +151,19 @@ fn bin_dir() -> Option<PathBuf> {
     Some(bin)
 }
 
-/// A free port on loopback, for the lamp's door.
+/// A free port on loopback, for the lamp's door. `pai-control` takes it only
+/// seconds later, so it is never one the system gives out by itself (from
+/// 32768 on Linux): another test's `127.0.0.1:0` took such a port meanwhile,
+/// and the lamp ended under the test.
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    (0..12_000)
+        .map(|_| {
+            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            20_000 + (std::process::id().wrapping_add(n) % 12_000) as u16
+        })
+        .find(|&port| std::net::TcpListener::bind(("127.0.0.1", port)).is_ok())
+        .expect("a free port from 20000 to 31999")
 }
 
 impl Lamp {
