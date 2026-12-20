@@ -30,7 +30,7 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag.
-pub const SCENE_CLOCK_PARTS: [&str; 7] = [
+pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",
     "pai-attention",
@@ -654,9 +654,14 @@ mod tests {
             ("pai-mind", include_str!("../../mind/src/main.rs")),
             ("pai-choice", include_str!("../../choice/src/main.rs")),
         ];
+        // In any order: each part's change adds its own line to both.
+        let mut checked = sources.map(|(name, _)| name);
+        checked.sort_unstable();
+        let mut listed = SCENE_CLOCK_PARTS.to_vec();
+        listed.sort_unstable();
         assert_eq!(
-            sources.map(|(name, _)| name),
-            SCENE_CLOCK_PARTS,
+            checked.as_slice(),
+            listed,
             "a part was listed without its source checked here"
         );
         for (name, source) in sources {
