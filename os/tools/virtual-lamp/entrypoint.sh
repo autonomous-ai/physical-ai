@@ -220,7 +220,7 @@ if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
   # quiet-hours rules); pai-skills runs with PAI_SKILLS_ASK=skip as on a lamp, so every other skill acts at once. No key, no network.
   if [ -x /usr/local/bin/pai-choice ]; then
     /usr/local/bin/pai-choice --zone system --bus-root "$dir/bus" >> "$PRIV/pai-choice.log" 2>&1 &
-    KITPIDS+=($!)
+    KITPIDS+=($!); part_started "$!" pai-choice
     echo "lamp-container: pai-choice lets Welcome back's hello through by its rules (log: $PRIV/pai-choice.log)" >&2
   else
     echo "lamp-container: this image has no pai-choice: Welcome back's hello is not said" >&2

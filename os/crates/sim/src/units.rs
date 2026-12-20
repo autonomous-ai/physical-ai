@@ -100,6 +100,12 @@ const PARTS: &[(&str, &str)] = &[
         "pai-learn",
         include_str!("../../../deploy/product/pai-learn.service"),
     ),
+    // The choice asks `skills/run` and `mind/moment` privately: named, or
+    // refused (#11999, as `pai-policy` was before it).
+    (
+        "pai-choice",
+        include_str!("../../../deploy/product/pai-choice.service"),
+    ),
     // Brain v3's mind keeps its unit beside its crate until it ships in the
     // product list; the virtual lamp starts it with `--brain`.
     ("pai-mind", include_str!("../../mind/pai-mind.service")),
