@@ -521,6 +521,8 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     };
     // `pose`, asked of pai-npu on the bus's npu/app, only with a bus.
     let npu = bus.as_ref().map(pai_control::npu::Npu::new);
+    // The `volume` op, asked of pai-actions on the bus's actions/call, only with a bus.
+    let volume = bus.as_ref().map(pai_control::parts::actions_calls);
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {
         let lamp = parts::Lamp::new(body, light, say, clock_id, events)
             .watching(watching)
@@ -536,8 +538,8 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             lamp = lamp.telling_motions(gestures);
         }
         lamp = lamp.telling_tasks(tasks_dir, task_news);
-        if let Some(bus) = &bus {
-            lamp = lamp.volume_through(pai_control::parts::actions_calls(bus));
+        if let Some(volume) = volume {
+            lamp = lamp.volume_through(volume);
         }
         if let Some(npu) = npu {
             eprintln!(
