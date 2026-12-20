@@ -96,7 +96,10 @@ export function Room({ room, link, insets, connectRoom, onLamp, onReady, onAway,
       one.load(profile.model).catch((error: unknown) => setFailed(`The robot could not be drawn: ${error instanceof Error ? error.message : error}`));
       lamp.current = one;
     } catch (error) {
-      setFailed(error instanceof Error ? error.message : String(error));
+      const reason = error instanceof Error ? error.message : String(error);
+      setFailed(/webgl/i.test(reason)
+        ? 'WebGL 2 is unavailable. Enable hardware acceleration or run pai env test without the viewer.'
+        : reason);
     }
     return () => { lamp.current = null; paint.current = null; one?.stage.dispose(); };
   }, []);
