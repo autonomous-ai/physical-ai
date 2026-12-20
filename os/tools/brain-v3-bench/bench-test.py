@@ -755,7 +755,8 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
         to_mind, to_policy = ["world/state", "pai-world", "pai-mind", "design", True], ["world/state", "pai-world", "pai-policy", "design", True]
         out = self.judge([to_mind, to_policy], {"world/state": {"lamp_world": 60}}, infos)
         self.assertEqual([x["state"] for x in out["links"]], ["flowing", "no_reader"])
-        self.assertEqual(out["counts"], {"flowing": 1, "silent": 0, "no_publisher": 0, "no_reader": 1, "not_yet": 0, "no_reader_maybe": 1})
+        self.assertEqual(out["counts"], {"flowing": 1, "silent": 0, "no_publisher": 0, "no_reader": 1, "not_yet": 0, "no_reader_maybe": 1,
+                                         "read_when_needed": 0})
         self.assertEqual(self.state([to_mind], {}, infos), "silent")
 
     def test_no_publisher_is_a_writer_not_running_another_in_its_place_or_no_topic(self):
@@ -772,6 +773,20 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
         states = lambda sent: [x["state"] for x in self.judge(links, {"robot/outcome": sent}, infos)["links"]]
         self.assertEqual(states({"body": 2}), ["silent", "flowing"])
         self.assertEqual(states({"body": 2, "world_outcomes": 1}), ["no_publisher", "flowing"])
+
+    def test_a_kept_topic_its_reader_s_code_names_is_read_when_needed(self):
+        infos = {"world/state": ({"lamp_world": 2}, [])}
+        named, not_named = ["world/state", "pai-world", "pai-mind", "design", True, True], ["world/state", "pai-world", "pai-mind", "design", True, False]
+        out = self.judge([named], {"world/state": {"lamp_world": 60}}, infos)
+        self.assertEqual(out["links"][0], {"topic": "world/state", "w": "pai-world", "r": "pai-mind", "state": "flowing", "maybe": False, "when_needed": True})
+        self.assertEqual((out["counts"]["no_reader"], out["counts"]["no_reader_maybe"], out["counts"]["read_when_needed"]), (0, 0, 1))
+        self.assertEqual(self.state([named], {}, infos), "silent")
+        # not named, an event, or the reader not running: still no reader
+        self.assertEqual(self.state([not_named], {"world/state": {"lamp_world": 60}}, infos), "no_reader")
+        self.assertEqual(self.state([named[:4] + [False, True]], {"world/state": {"lamp_world": 60}}, infos), "no_reader")
+        self.assertEqual(self.state([named], {"world/state": {"lamp_world": 60}}, infos, active={"pai-world"}), "no_reader")
+        # an older design's links, without the mark
+        self.assertEqual(self.state([named[:5]], {"world/state": {"lamp_world": 60}}, infos), "no_reader")
 
     def test_a_link_the_design_calls_not_yet_counts_once_it_is_there(self):
         link = ["mood/state", "pai-mind", "pai-policy", "awaited", True]
@@ -791,8 +806,8 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
 
     def test_this_checkout_s_design_goes_to_the_lamp_whole(self):
         d = bench.the_design()
-        self.assertIn(["robot/outcome", "pai-body", "pai-world", "design", False], d["links"])
-        self.assertTrue(all(w in d["programs"] and r in d["programs"] for _, w, r, _, _ in d["links"]))
+        self.assertIn(["robot/outcome", "pai-body", "pai-world", "design", False, False], d["links"])
+        self.assertTrue(all(w in d["programs"] and r in d["programs"] for _, w, r, *_ in d["links"]))
         self.assertNotIn("today", {x[3] for x in d["links"]})
 
     def test_the_row_carries_the_counts_and_a_void_pass_none(self):
