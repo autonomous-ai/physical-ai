@@ -1666,8 +1666,9 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             }
         }
     }
-    // 39 since pai-addons, one of them, was retired (Brain v3, 20 Dec 2026).
-    assert_eq!(gated.len(), 39, "{gated:?}");
+    // 38 since pai-addons and pai-policy, two of them, were retired (Brain v3,
+    // 20 Dec 2026), with pai-choice added.
+    assert_eq!(gated.len(), 38, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -4574,28 +4575,13 @@ fn the_voice_gets_its_service_and_the_lamps_device_key_from_v1s_config() {
             .iter()
             .any(|line| line.contains("V1's key was taken"))
     );
-    // The Policy's judge key is the same device key, as private (#811, 2).
+    // The judge key the old Policy read is the same device key, as private (#811, 2); still written
+    // since `pai-policy` was removed (20 Dec 2026), until setup and install drop it.
     assert_eq!(
         fs::read_to_string(lamp.on(install::JEV_KEY_PATH)).unwrap(),
         KEY
     );
     assert_eq!(private(&lamp, install::JEV_KEY_PATH), 0o600);
-    let policy = section(
-        install::PRODUCT
-            .iter()
-            .find(|(name, _)| *name == "pai-policy.service")
-            .unwrap()
-            .1,
-        "Service",
-    );
-    let exec = policy
-        .iter()
-        .find(|line| line.starts_with("ExecStart="))
-        .unwrap();
-    assert!(
-        exec.contains("--endpoint https://campaign-api.autonomous.ai/api/v1/ai/v1/jev/decisions")
-    );
-    assert!(policy.contains(&"LoadCredential=jev.key:/etc/pai/policy/jev.key"));
     assert!(
         lamp.said.iter().all(|line| !line.contains(KEY)),
         "{:?}",

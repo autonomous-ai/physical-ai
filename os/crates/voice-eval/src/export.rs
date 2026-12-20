@@ -142,6 +142,7 @@ const PARTS: &[&str] = &[
     "pai-body",
     "pai-body-port",
     "pai-bridge",
+    "pai-choice",
     "pai-cloud",
     "pai-control",
     "pai-controls",
@@ -479,11 +480,16 @@ struct Entry {
     voice_invocation: Option<String>,
 }
 
+/// Parts no product unit has now, whose saved journals are still read: a run
+/// of a build that had them (today's product build runs `pai-policy`, removed
+/// on Brain v3 on 20 Dec 2026) exports as before.
+const RETIRED_PARTS: &[&str] = &["pai-policy"];
+
 /// A saved journal can predate the rename. Return only a shipped tag,
 /// never an arbitrary identifier supplied by the journal.
 fn journal_part(tag: &str) -> Option<&'static str> {
     let legacy = tag.strip_prefix("lamp-");
-    PARTS.iter().copied().find(|part| {
+    PARTS.iter().chain(RETIRED_PARTS).copied().find(|part| {
         *part == tag || legacy.is_some_and(|old| part.strip_prefix("pai-") == Some(old))
     })
 }

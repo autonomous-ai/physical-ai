@@ -740,7 +740,11 @@ skills".)
   ends the pass at once.
 - **The ask.** `PAI_SKILLS_ASK` says how a run that a trigger starts is
   allowed (a tool's run is asked for by a person and never is):
-  - `policy`: the Policy's gate (#958, `pai-policy --gate`). The run's
+  - `policy`: the Policy's gate (#958, `pai-policy --gate`). Since
+    `pai-policy` was removed (20 Dec 2026) nothing reads `skills/ask`, so a
+    run asked of the gate is "not asked: nobody is subscribed"; Welcome
+    back, Reminders, Music sway and the seen reactions raise impulses for
+    the choice (`pai-choice`) in place of asking. As it was: the run's
     question goes on `skills/ask` as #958's `pai_msgs::SkillAsk` (written
     as JSON until that type is on `main`): the ask's number (this
     clock in µs, always above the last), the skill, the act (`[ask]

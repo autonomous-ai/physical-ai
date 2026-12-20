@@ -1088,7 +1088,7 @@ fn compare(name: &str, actual: &[u8]) {
 fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Both original updater slices survive alongside the renamed product ones.
     // Brain v3's five new parts on `first/brain-v3` (`added_digest`).
-    assert_eq!(install::PRODUCT.len(), 71);
+    assert_eq!(install::PRODUCT.len(), 69);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1122,7 +1122,7 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
         );
     }
     // With Brain v3's five new parts on `first/brain-v3` (`added_digest`).
-    assert_eq!(build.units.len(), 87);
+    assert_eq!(build.units.len(), 85);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),
