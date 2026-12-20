@@ -285,6 +285,72 @@ impl SkillsRunReply {
     }
 }
 
+/// A skill's brief (`skills/brief`, asked by `pai-mind` alone, served by
+/// `pai-skills`; contract 0.7): the skill's own line on how its impulses
+/// are worded, from its manifest. Private: the reply is words. The mind
+/// keeps it for the skill until the skill changes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsBriefRequest {
+    pub skill: String,
+}
+
+impl SkillsBriefRequest {
+    pub const TYPE: &str = "pai_msgs/SkillsBriefRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "skills/brief";
+    pub const STEM: &str = "pai_msgs/SkillsBrief";
+    pub const TOPIC: &str = "skills/brief/request";
+    /// Its reply carries words.
+    pub const PRIVATE: bool = true;
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_skill(&self.skill)
+    }
+}
+
+/// The skill's brief, or none: a skill with no brief gets one plain line
+/// from the mind.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsBriefReply {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brief: Option<String>,
+}
+
+impl SkillsBriefReply {
+    pub const TYPE: &str = "pai_msgs/SkillsBriefReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/brief/reply";
+    /// The most bytes of a brief.
+    pub const BRIEF_MOST: usize = 300;
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    /// One line of 1 to [`Self::BRIEF_MOST`] bytes, no control characters.
+    pub fn check(&self) -> Result<(), Invalid> {
+        match &self.brief {
+            Some(brief) if !brief_ok(brief) => invalid(format!(
+                "brief: one line of 1 to {} bytes",
+                Self::BRIEF_MOST
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Whether `brief` is one a skill's manifest may give: one line of 1 to
+/// [`SkillsBriefReply::BRIEF_MOST`] bytes, with no control characters.
+pub fn brief_ok(brief: &str) -> bool {
+    !brief.trim().is_empty()
+        && brief.len() <= SkillsBriefReply::BRIEF_MOST
+        && !brief.chars().any(char::is_control)
+}
+
 /// Play a named move (`body/move`, asked by `pai-mind` and `pai-skills`,
 /// served by `pai-body`). Later than the first loop: until then the body's
 /// present entrances stay.
@@ -425,6 +491,8 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
         (MindMomentReply::TOPIC, MindMomentReply::declaration()),
         (SkillsRunRequest::TOPIC, SkillsRunRequest::declaration()),
         (SkillsRunReply::TOPIC, SkillsRunReply::declaration()),
+        (SkillsBriefRequest::TOPIC, SkillsBriefRequest::declaration()),
+        (SkillsBriefReply::TOPIC, SkillsBriefReply::declaration()),
         (BodyMoveRequest::TOPIC, BodyMoveRequest::declaration()),
         (BodyMoveReply::TOPIC, BodyMoveReply::declaration()),
         (SkillsBriefRequest::TOPIC, SkillsBriefRequest::declaration()),

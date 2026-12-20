@@ -726,6 +726,20 @@ fn each_ask_is_declared_as_the_bus_declares_a_service() {
             ),
         ),
         (
+            SkillsBriefRequest::SERVICE,
+            SkillsBriefRequest::STEM,
+            (
+                SkillsBriefRequest::TOPIC,
+                SkillsBriefRequest::TYPE,
+                SkillsBriefRequest::declaration(),
+            ),
+            (
+                SkillsBriefReply::TOPIC,
+                SkillsBriefReply::TYPE,
+                SkillsBriefReply::declaration(),
+            ),
+        ),
+        (
             BodyMoveRequest::SERVICE,
             BodyMoveRequest::STEM,
             (
@@ -762,10 +776,53 @@ fn each_ask_is_declared_as_the_bus_declares_a_service() {
             MindHearRequest::SERVICE,
             MindMomentRequest::SERVICE,
             SkillsRunRequest::SERVICE,
+            SkillsBriefRequest::SERVICE,
             BodyMoveRequest::SERVICE
         ],
-        ["mind/hear", "mind/moment", "skills/run", "body/move"]
+        [
+            "mind/hear",
+            "mind/moment",
+            "skills/run",
+            "skills/brief",
+            "body/move"
+        ]
     );
+}
+
+/// `skills/brief` (contract 0.7): a skill named, its brief one line of at
+/// most 300 bytes or none; private, as its reply is words.
+#[test]
+fn a_skills_brief_is_asked_privately_and_is_one_short_line_or_none() {
+    let ask: SkillsBriefRequest = contract(json!({"skill": "seen-drink"}), &["skill"]);
+    assert_eq!(ask.check(), Ok(()));
+    const { assert!(SkillsBriefRequest::PRIVATE) };
+    assert!(
+        SkillsBriefRequest {
+            skill: "Not A Skill".into()
+        }
+        .check()
+        .is_err()
+    );
+    let some = SkillsBriefReply {
+        brief: Some("One light line about it, at most twenty words.".into()),
+    };
+    assert_eq!(some.check(), Ok(()));
+    assert_eq!(SkillsBriefReply { brief: None }.check(), Ok(()));
+    assert_eq!(
+        serde_json::to_value(SkillsBriefReply { brief: None }).unwrap(),
+        json!({})
+    );
+    for bad in ["", "  ", "two\nlines", &"a".repeat(301)] {
+        assert!(
+            SkillsBriefReply {
+                brief: Some(bad.to_owned())
+            }
+            .check()
+            .is_err(),
+            "{bad:?}"
+        );
+    }
+    assert!(brief_ok(&"a".repeat(300)));
 }
 
 #[test]
