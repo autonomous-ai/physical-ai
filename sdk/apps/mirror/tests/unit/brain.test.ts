@@ -12,7 +12,7 @@ const world = {
     health: 'ok', posture: { stand: 'standing', share: 100 }, waiting: [{ kind: 'reminder', since_us: 5 }],
   },
 };
-const impulses = { impulses: [{ id: 'i1', skill: 'hello', kind: 'own', words: true, plain: null, person: null, since_us: 1, until_us: 9, facts: { people: 1, near: true } }] };
+const impulses = { impulses: [{ id: 'i1', skill: 'hello', kind: 'own', words: true, plain: false, person: null, since_us: 1, until_us: 9, facts: { people: 1, near: true } }] };
 
 function model() {
   const clock = { t: 10_000 };
@@ -150,4 +150,15 @@ test('a lamp that never published impulses is told apart from one that holds non
   assert.equal(brain.view().impulsesHeard, false);
   brain.hear('skills/impulses', { impulses: [] });
   assert.equal(brain.view().impulsesHeard, true);
+});
+
+test('plain is a bool since contract 0.4 (a text from an older feed still counts as true)', () => {
+  const { brain } = model();
+  const row = (plain: unknown) => ({ impulses: [{ id: 'i1', skill: 'reminder', kind: 'owed', words: true, plain, person: null, since_us: 1, until_us: 9, facts: {} }] });
+  brain.hear('skills/impulses', row(true));
+  assert.equal(brain.view().held[0].plain, true);
+  brain.hear('skills/impulses', row(false));
+  assert.equal(brain.view().held[0].plain, false);
+  brain.hear('skills/impulses', row('Your tea is ready.'));
+  assert.equal(brain.view().held[0].plain, true);
 });
