@@ -72,7 +72,7 @@ không từ nào đến được ảnh chụp (`crates/world/src/tests.rs`).
 
 ## Brain v3: phần thêm (chỉ trên first/brain-v3)
 
-Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các trường sau, sau các trường ở trên. Trường nào chưa biết thì bị bỏ ra, nên chương trình đọc `WorldState` hiện nay vẫn đọc tin như cũ. Các kiểu nằm ở `crates/world/src/contract.rs` cho đến khi chuyển vào `pai_msgs`.
+Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các trường sau, sau các trường ở trên. Trường nào chưa biết thì bị bỏ ra, nên chương trình đọc `WorldState` hiện nay vẫn đọc tin như cũ. Các kiểu là của `pai_msgs` (`WorldView`, `crates/msgs/src/brain_world.rs`).
 
 | Trường | Ý nghĩa | Từ |
 |---|---|---|
@@ -80,10 +80,16 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `self.doing[]` | `{who, what, since_us}`: giọng nói đang `listening`, `thinking` hoặc `speaking`, và cử chỉ thân đèn đang làm theo một yêu cầu | `voice/state`, `body/gesture` |
 | `self.last[]` | 8 kết quả mới nhất, cũ nhất trước: `{ask, cause, act, outcome, why}`. Một skill có thể kiểm tra việc nó còn nợ đã được nói chưa, bằng trạng thái được lưu lẫn bằng sự kiện (contract 0.1) | `robot/outcome` |
 | `self.posture` | `{stand, share}`, khi được gửi trong 3 s | `body/posture` |
+| `self.mood` | `{awake, energy, warmth, felt}`, mỗi giá trị từ 0 đến 1, khi `mood/state` còn mới (2,5 s) | `mood/state` |
+| `self.needs` | `{company, rest, curiosity}`, mỗi giá trị từ 0 (đã thoả) đến 1, khi `pai-mood` gửi chúng trong `mood/state`; giá trị ngoài 0 đến 1 thì không nhận | `mood/state` |
+| `self.health` | Một mã ngắn: `ok`, hoặc mức và bộ phận tệ nhất (`warn:body`). Không bao giờ lấy chữ của thông báo. Được gửi trong 15 s | `robot/health` |
+| `self.waiting[]` | `{kind, since_us}`: mỗi impulse đang giữ, gồm loại và skill (`owed:reminders`), khi `skills/impulses` còn được làm mới (3 s); và `answer` khi giọng nói đang nghĩ | `skills/impulses`, `voice/state` |
+| `people[]` | Tối đa 4 người, người gần nhất (khuôn mặt cao nhất) trước: `{track, known, familiar, near, facing, speaking, doing, here_s}`. `track` là id tạm của mắt cho khuôn mặt, đổi thành mã, giữ nguyên khi mắt báo một track mới nối tiếp nó. `known`, `familiar` và `doing` chỉ thuộc về người gần nhất (mắt nhận ra và đọc người ngồi ở đèn). `near` là khuôn mặt cao ít nhất 0,14 chiều cao ảnh, đúng ngưỡng giọng nói dùng cho người đến ngồi. `speaking` là kết quả mắt đọc miệng; khi miệng không được đánh giá, nó đúng khi đang nghe thấy một người và chỉ có một khuôn mặt trong khung hình. `here_s` tính từ khi khuôn mặt xuất hiện. Mất cùng các khuôn mặt sau 5 s | `humans/faces/tracked`, `humans/familiar`, `humans/doing_now`, `voice/heard`, `ears/classes` |
+| `hold[]` | `{scope, why}` cho mỗi phạm vi `gate/hold` đang giữ, khi nó còn được làm mới (3 s) | `gate/hold` |
 | `touch` | `{kind, ms_ago}`: lần chạm mới nhất, giữ 60 s, chỉ khi điều khiển chạm đang bật | `controls/touch` |
 | `air` | `{feel, co2_ppm}`, khi được gửi trong 15 s | `air/state` |
 
-`world/state` vẫn được gửi ngay khi có thay đổi và mỗi giây một lần, nhưng tối đa 10 lần mỗi giây. Riêng `touch.ms_ago` thay đổi thì không tính là thay đổi.
+`world/state` vẫn được gửi ngay khi có thay đổi và mỗi giây một lần, nhưng tối đa 10 lần mỗi giây. Riêng `touch.ms_ago` hay `here_s` của một người thay đổi thì không tính là thay đổi. Mỗi bản được kiểm bằng `WorldView::check` trước khi gửi.
 
 `world/events` là topic sự kiện: `{kind, at_us, ref}`. `kind` là `arrived`, `left` (khi presence đã giữ báo không có ai), `paused`, `touch` hoặc `outcome` (`ref` là id của yêu cầu). Mọi sự kiện cũng có trong `world/state`, nên mất một sự kiện cũng không sao.
 
