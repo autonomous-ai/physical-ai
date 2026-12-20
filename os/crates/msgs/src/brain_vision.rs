@@ -1,4 +1,4 @@
-//! The vision split's names (`docs/brain-v3-contract.md`, contract 0.12;
+//! The vision split's names (`docs/brain-v3-contract.md`, contract 0.13;
 //! the design is `docs/vision-split.md`): the decoded frame's announce
 //! (`camera/decoded`), the private call that hands a reader the frame ring
 //! (`camera/ring`), and the faces' marks, mouths and gazes as their own

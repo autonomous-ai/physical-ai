@@ -102,7 +102,7 @@ pub use brain_vision::*;
 /// and what the person at the desk is doing as the lamp's eyes read it
 /// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
 /// mind (`world/doing`, contract 0.5), and the faces' marks, mouths and
-/// gazes as the vision programs pass them to each other (contract 0.12:
+/// gazes as the vision programs pass them to each other (contract 0.13:
 /// landmarks and where a face looks are for the lamp's own parts).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.

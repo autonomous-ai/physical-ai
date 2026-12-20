@@ -814,6 +814,7 @@ const BUS_TOPICS: &[&str] = &[
     "messages/out",
     "mic2/audio",
     "mic2/sleep_audio",
+    "mood/impulses",
     "mood/nudge",
     "mood/state",
     "name/heard",
