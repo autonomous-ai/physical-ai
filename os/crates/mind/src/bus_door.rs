@@ -154,6 +154,9 @@ impl BusSenses {
 }
 
 impl Senses for BusSenses {
+    fn time(&self) -> Option<String> {
+        crate::time::told_now()
+    }
     fn world(&self) -> Option<Value> {
         let message = self.bus.latest(WORLD_TOPIC).ok()??;
         if message.expired {

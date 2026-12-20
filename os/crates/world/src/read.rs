@@ -9,8 +9,8 @@ use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HumanDoingNow,
     HumanFamiliar, MicrophonePrivacy, MoodState, NameHeard, PersonActivity, RoomPresence,
-    RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceArrival,
-    VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceMute,
+    VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -38,7 +38,6 @@ pub enum Input {
     Privacy,
     Tasks,
     Due,
-    Arrival,
     Sound,
     /// Brain v3: the body's gestures, for the outcome bridge.
     Gesture,
@@ -80,7 +79,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 34] = [
+    pub const ALL: [Input; 33] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -96,7 +95,6 @@ impl Input {
         Input::Privacy,
         Input::Tasks,
         Input::Due,
-        Input::Arrival,
         Input::Sound,
         Input::Gesture,
         Input::Action,
@@ -161,7 +159,6 @@ impl Input {
             Input::Privacy => (MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE),
             Input::Tasks => (TaskStatus::TOPIC, TaskStatus::TYPE),
             Input::Due => (ScheduleDue::TOPIC, ScheduleDue::TYPE),
-            Input::Arrival => (VoiceArrival::TOPIC, VoiceArrival::TYPE),
             Input::Sound => (SoundClasses::TOPIC, SoundClasses::TYPE),
         };
         (topic, Some(type_name))
@@ -257,7 +254,6 @@ pub fn feed(
         Input::Mute => message.parse::<VoiceMute>().map(|v| world.mute(&v, at)),
         Input::Tasks => message.parse::<TaskStatus>().map(|v| world.tasks(&v)),
         Input::Due => message.parse::<ScheduleDue>().map(|v| world.due(&v, at)),
-        Input::Arrival => message.parse::<VoiceArrival>().map(|_| world.arrival(at)),
         Input::Sound => message.parse::<SoundClasses>().map(|v| world.sound(&v, at)),
         Input::Gesture => message
             .parse::<BodyGesture>()

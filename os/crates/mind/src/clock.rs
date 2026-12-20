@@ -79,6 +79,18 @@ pub fn now_us() -> u64 {
         .map_or_else(pai_bus::monotonic_us, |(reading, _)| reading.now().0)
 }
 
+/// Now, in milliseconds since 1970 on this process's clock: the other clock's wall time, else the
+/// host's. None only for a host clock set before 1970.
+pub fn wall_ms() -> Option<u64> {
+    match OTHER.get() {
+        Some((reading, _)) => Some(reading.now().1),
+        None => std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .and_then(|since| u64::try_from(since.as_millis()).ok()),
+    }
+}
+
 /// This process's clock's boot id.
 pub fn boot_id() -> String {
     match OTHER.get() {
