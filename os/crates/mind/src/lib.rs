@@ -12,6 +12,7 @@ pub mod acts;
 pub mod bus_door;
 pub mod caller;
 pub mod clauses;
+pub mod clock;
 pub mod http;
 pub mod model;
 pub mod moment;
