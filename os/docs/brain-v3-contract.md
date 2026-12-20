@@ -23,9 +23,8 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 | `world/events` | event | `pai-world` | `pai-mood`, `pai-skills`, `pai-learn` | `{kind: "arrived" \| "left" \| "paused" \| "touch" \| "outcome", at_us, ref: id \| null}`. Each also shows in the kept state, so a lost event costs nothing |
 | `learn/notes` | event | `pai-learn` | `pai-policy`, `pai-mood` | `{after: outcome ask id, what: "repeated" \| "corrected" \| "cut_in" \| "left" \| "thanked" \| "went_on", within_ms}` |
 | `world/doing` | kept; stays on the lamp, never read by a skill | `pai-world` | `pai-mind` alone | `{track, kind, sure, since_s}`. See "What a person is doing" |
-| `memory/ahead` | kept | `pai-memory` | `pai-mind` | `{line: id \| null, known: bool, state: "recalling" \| "ready" \| "none", entries: how many, took_ms \| null, at_us}`. No words and no person's id: what was recalled is fetched by the private ask `memory/recall {ahead: true}`, which answers at once from what is kept. Only for a known person in view |
+| `memory/ahead` | kept; on change and each second | `pai-memory` | `pai-mind` | `{line: id \| null, known: bool, state: "recalling" \| "ready" \| "none", entries: how many, took_ms \| null, at_us}`. No words and no person's id: what was recalled is fetched by the private ask `memory/recall {ahead: true, person}`, which answers at once from what is kept, and only to the person it was recalled for. Recalled only with one person in view and that person known |
 | `mind/thread` | kept; private to its two readers | `pai-mind` (later) | `pai-memory`, `pai-learn` | The thread of the talk. The one topic here that carries words, so it is private: only those two may read it |
-| `memory/ahead` | kept; on change and each second | `pai-memory` | `pai-mind`, `pai-world` | `{line: id \| null, known: bool, state: "recalling" \| "ready" \| "none", entries, took_ms \| null, at_us}`. No words and no id: the recall stays in pai-memory and is taken by `memory/recall` `{ahead}` |
 | `gate/senses`, `gate/hold` | kept; republished each second | `pai-gate` | every sense; every actor and the choice | `{open: bool, why}`; `{scopes: [..], why}`. **The gate starts shut** and opens only on a reading that says open: a slide not yet read, or read with a fault, is shut, as today's voice stays muted. A lamp built without a slide says open, with `why: "no_slide"`. The gate never says open where today's voice would stay muted |
 
 ## Services
@@ -37,7 +36,7 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 | `skills/run` | `pai-skills` | `pai-policy`, `pai-mind` | `{skill, impulse: id \| null, args}` gives accepted or refused with a short code |
 | `skills/brief` | `pai-skills` | `pai-mind` | `{skill}` gives `{brief}`: the skill's own line on how its impulses are to be worded, from its manifest, at most 300 bytes, or none. Private to the mind, because it is words; the mind keeps it for the skill until the skill changes. A skill with no brief gets one plain line from the mind |
 | `body/move` | `pai-body` | `pai-mind`, `pai-skills` | `{move: name, claim}` gives accepted or refused; how it went is a `robot/outcome`. Later than the first loop: until then the body's present entrances stay |
-| `memory/recall` | `pai-memory` | `pai-voice`, `pai-mind` | as today, and `{ahead: true \| line}` gives the recall kept for the newest line (or that line) at once, or `not_ready` / `none`. Private, as today |
+| `memory/recall` | `pai-memory` | `pai-voice`, `pai-mind` | as today, and `{ahead: true \| line, person}` gives the recall kept for the newest line (or that line) at once, only if it was recalled for that `person`; else `none` (or `not_ready` while recalling). Private, as today |
 | `voice/say`, `actions/call`, `tasks/run`, `eyes/who`, `schedule/call` | as today | as in the table of programs in [brain-v3.md](brain-v3.md) | unchanged |
 
 ## An ask, a claim, an outcome

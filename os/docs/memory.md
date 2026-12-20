@@ -230,9 +230,11 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   starting in a voice turn not seen before (line `voice-<session>-<turn>`).
 - **For whom:** the person the voice last remembered or recalled for, if the
   eyes know them (`p-…`) and it was within 2 minutes, and only while
-  `world/state` counts a known person in view (`known_in_view` above 0). A
-  stranger who speaks after they left is never given their memory, and with
-  no world view nothing is recalled. The id stays in pai-memory.
+  `world/state` counts one person in view and that person known
+  (`people_in_view` and `known_in_view` both 1). With no world view nothing
+  is recalled. The id stays in pai-memory. The eyes' own word on who is at
+  the lamp (`eyes/who` `known`) would be the better source, once pai-memory
+  may ask it.
 - **The recall** is the person's own `about_me` (their summary and newest
   kept, preference and profile lines), sent on memory's own socket, so the
   one loop that owns the store serves it in order with every other request.
@@ -242,11 +244,15 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   `pai_msgs/MemoryAhead`): `{line, known, state: "recalling" | "ready" |
   "none", entries, took_ms, at_us}`. No words and no id: the recall is a
   person's words, and no topic carries those.
-- **Taken** with `memory/recall` and `{"ahead": true}` (the newest line) or
-  `{"ahead": "<line>"}`: the kept `about_me` answer with `"ahead": "<line>"`
-  added, or the error `not_ready` (still recalling), `none` (nothing kept for
-  that line) or `bad_ahead`. The store is not asked. pai-voice and pai-mind
-  may ask.
+- **Taken** with `memory/recall` and `{"ahead": true, "person": "<id>"}`
+  (the newest line) or `{"ahead": "<line>", "person": "<id>"}`, `person`
+  being whose turn it is: the kept `about_me` answer with `"ahead": "<line>"`
+  added, **only if it was recalled for that very person**. Otherwise the
+  error `none` (nothing kept for that line, or for that person, or no person
+  named), `not_ready` (still recalling) or `bad_ahead`. So one known
+  person's memory never goes into another's turn, whoever the voice named
+  last (Reviewer 4 and Brain Mind on #11841). The store is not asked.
+  pai-voice and pai-mind may ask.
 
 ## Forgets told on the bus (`memory/forgot`)
 
