@@ -49,6 +49,10 @@ pub struct Config {
     pub zone: Option<String>,
     pub clock_id: Option<String>,
     pub run_for: Option<Duration>,
+    /// The virtual lamp's scene clock (`pai-sim scene-clock`): its file
+    /// ("MONOTONIC_US WALL_MS") and its boot id, as `pai-bus --clock-file
+    /// --boot-id` takes them. Both, or neither.
+    pub scene_clock: Option<(PathBuf, String)>,
 }
 
 impl Default for Config {
@@ -58,6 +62,7 @@ impl Default for Config {
             zone: None,
             clock_id: None,
             run_for: None,
+            scene_clock: None,
         }
     }
 }
@@ -72,6 +77,85 @@ pub struct Sample {
 pub trait Clock: Send + Sync + 'static {
     fn clock_id(&self) -> &str;
     fn sample(&self) -> io::Result<Sample>;
+    /// The bus at `root`, stamping and judging by this clock.
+    fn bus(&self, root: &Path) -> io::Result<Bus> {
+        Bus::new(root)
+    }
+}
+
+/// The virtual lamp's scene clock (`sim/src/scene.rs`): a file the scene
+/// player moves, "MONOTONIC_US WALL_MS", read at each use, so a desk played
+/// fast moves Mood's time too: company builds over the scene's hours, not the
+/// host's seconds. Its bus stamps and judges by it under the scene's boot id,
+/// as `pai-bus --clock-file --boot-id` does.
+pub struct SceneClock {
+    id: String,
+    path: PathBuf,
+    boot: String,
+    zone: LocalTime,
+}
+
+impl SceneClock {
+    pub fn new(path: &Path, boot: &str, zone: &str, given_id: Option<&str>) -> io::Result<Self> {
+        let id = given_id.unwrap_or(boot).to_owned();
+        ClockStamp {
+            clock_id: id.clone(),
+            at_us: 0,
+            sequence: 0,
+        }
+        .check()
+        .map_err(io::Error::other)?;
+        let clock = Self {
+            id,
+            path: path.to_owned(),
+            boot: boot.to_owned(),
+            zone: LocalTime::zone(zone)?,
+        };
+        clock.read()?;
+        Ok(clock)
+    }
+
+    fn read(&self) -> io::Result<(u64, u64)> {
+        let text = fs::read_to_string(&self.path)?;
+        let mut words = text.split_whitespace();
+        let mut number = || -> io::Result<u64> {
+            words
+                .next()
+                .and_then(|word| word.parse().ok())
+                .ok_or_else(|| invalid("a scene clock is two numbers, MONOTONIC_US WALL_MS"))
+        };
+        Ok((number()?, number()?))
+    }
+}
+
+impl Clock for SceneClock {
+    fn clock_id(&self) -> &str {
+        &self.id
+    }
+
+    fn sample(&self) -> io::Result<Sample> {
+        let (now_us, unix_ms) = self.read()?;
+        Ok(Sample {
+            now_us,
+            unix_ms,
+            local_minute: Some(self.zone.minute_of_day(unix_ms)),
+        })
+    }
+
+    fn bus(&self, root: &Path) -> io::Result<Bus> {
+        let (wall, monotonic) = (self.path.clone(), self.path.clone());
+        let read = |file: &Path| -> Option<(u64, u64)> {
+            let text = fs::read_to_string(file).ok()?;
+            let mut words = text.split_whitespace();
+            Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+        };
+        Ok(Bus::new(root)?
+            .clocks(
+                move || read(&wall).map_or(0, |(_, wall)| wall),
+                move || read(&monotonic).map_or(0, |(monotonic, _)| monotonic),
+            )
+            .boot_id(Some(&self.boot)))
+    }
 }
 
 pub struct SystemClock {
@@ -267,7 +351,7 @@ fn owner_lock(root: &Path) -> io::Result<File> {
 impl<C: Clock> BusTransport<C> {
     fn new(root: &Path, clock: Arc<C>) -> io::Result<Self> {
         let owner = owner_lock(root)?;
-        let bus = Bus::new(root)?;
+        let bus = clock.bus(root)?;
         let output = bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")?;
         // Written only while an impulse stands, and once when the last ends.
         // A set a stopped mood left kept lapses by its own lifespan (3 s).
@@ -624,6 +708,16 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
         .zone
         .as_deref()
         .ok_or_else(|| invalid("--zone is required"))?;
+    if let Some((file, boot)) = &config.scene_clock {
+        let clock = Arc::new(SceneClock::new(
+            file,
+            boot,
+            zone,
+            config.clock_id.as_deref(),
+        )?);
+        let transport = BusTransport::new(&config.bus_root, clock.clone())?;
+        return run(&config, clock, transport, stop);
+    }
     let clock = Arc::new(SystemClock::new(zone, config.clock_id.as_deref())?);
     let transport = BusTransport::new(&config.bus_root, clock.clone())?;
     run(&config, clock, transport, stop)
