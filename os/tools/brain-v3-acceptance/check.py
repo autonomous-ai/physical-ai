@@ -386,6 +386,11 @@ def scene_hello(messages, report, args, requests):
         report.check(opening in ("arrived", "settled"), "hello-opening", f"`world/state.open` at the go: {opening} (want arrived or settled)")
 
 
+# The choice's code for a wait the gate's hold made (`choice/src/lib.rs`, `decide`), and how long a hold lasts.
+GATE_HOLDS = "gate_holds"
+GATE_LASTS_US = 3_000_000
+
+
 def holds_own(hold):
     """Whether a `gate/hold` holds the lamp's own acts on every output (contract 0.9, "What a hold holds")."""
     return hold is not None and bool({"own", "all"} & set(hold.payload.get("scopes") or []))
@@ -406,13 +411,18 @@ def scene_hello_asleep(messages, report, args, requests):
     at_first = latest_before(messages, "gate/hold", first)
     holds = [m for m in [at_first] + [m for m in on(messages, "gate/hold") if m.at_us > first] if m]
     awake = [m for m in holds if not holds_own(m)]
+    # A hold lapses 3 s after it was last said (`GateHold`), so a gate gone silent holds nothing.
+    said = [m.at_us for m in holds] + [max(m.at_us for m in messages)]
+    awake += [m for m, after in zip(holds, said[1:]) if after - m.at_us > GATE_LASTS_US and m not in awake]
     report.check(bool(at_first) and not awake, "asleep",
                  f"`gate/hold` held `own` from the hello to the end ({len(holds)} said)" if at_first and not awake
                  else "the lamp wasn't held asleep, so the scene doesn't make the case: make the clock with --at 23:30 "
                  + (f"({ns(awake)})" if awake else "(no `gate/hold` before the hello)"))
     decisions = [m for m in on(messages, "policy/decisions") if m.payload.get("impulse") in raised]
     waits = [m for m in decisions if m.payload.get("verdict") == "wait"]
-    report.check(bool(waits), "held", f"`policy/decisions` wait for the hello: {len(waits)} ({ns(waits)})")
+    held = [m for m in waits if m.payload.get("why") == GATE_HOLDS]
+    report.check(bool(held), "held", f"`policy/decisions` wait, `{GATE_HOLDS}`, for the hello: {len(held)} ({ns(held)})" if held
+                 else f"the gate never held it: waits for {sorted({m.payload.get('why') or '' for m in waits})} ({ns(waits)})")
     goes = [m for m in decisions if m.payload.get("verdict") == "go"]
     report.check(not goes, "no-go", "the choice let no hello through" if not goes else f"a go for a held hello ({ns(goes)})")
     # `own` holds every output, so a look or a glow for it counts as much as a word.

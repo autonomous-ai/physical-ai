@@ -140,8 +140,8 @@ The audit's C3: no other scene has the gate holding anything ([the contract](bra
 | Check | What must hold |
 |---|---|
 | `came-back`, `impulse` | As scene 5: the person left and came back, and the hello was raised. |
-| `asleep` | `gate/hold` held `own` (or `all`) from the hello to the end. If not, the scene didn't make the case. |
-| `held` | `policy/decisions` says `wait` for the hello. |
+| `asleep` | `gate/hold` held `own` (or `all`) from the hello to the end, never silent for more than 3 s (a hold lapses then). If not, the scene didn't make the case. |
+| `held` | `policy/decisions` says `wait` for the hello because the gate holds it (`gate_holds`). A wait for talk, shut senses or a gate not heard doesn't count. |
 | `no-go` | It never says `go` for it. |
 | `nothing-done` | No `did` outcome has the hello, or a decision made for it, as its cause: no word, move or light. |
 

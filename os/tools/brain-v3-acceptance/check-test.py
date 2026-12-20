@@ -96,18 +96,20 @@ def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", c
     return r.outcome(404, "a9", "m1", took_ms=1000)
 
 
-def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=False, gate=True):
+def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=False, gate=True, why="gate_holds",
+                 gate_until=411):
     """Scene 5's events on a lamp asleep: the hello is raised and held, and nothing is done."""
     r = Recording()
     r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
     if gate:
-        for t in range(399, 411):
+        for t in range(399, gate_until):
             held = [] if wakes and t >= 405 else list(scopes)
             r.add(t, "gate/hold", {"scopes": held, "why": "asleep" if held else None})
     if raised:
         r.add(401, "skills/impulses", {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment",
                                                      "words": True, "plain": None}]})
-        r.add(401.5, "policy/decisions", {"impulse": "h1", "verdict": verdict, "why": "x", "to": None, "opening": "arrived"})
+        r.add(401.5, "policy/decisions", {"impulse": "h1", "verdict": verdict, "why": why, "to": None, "opening": "arrived"})
+    r.add(410.5, "world/state", {"open": "settled"})
     if done:
         r.outcome(403, "a9", "h1", who="skills", what=done)
     return r
@@ -299,6 +301,9 @@ def main():
     expect("hello-asleep: no hello raised fails", asleep_scene(raised=False).run("hello-asleep"), 1, "FAIL impulse")
     expect("hello-asleep: a go fails", asleep_scene(verdict="go").run("hello-asleep"), 1, "FAIL no-go")
     expect("hello-asleep: never decided fails", asleep_scene(verdict="dropped").run("hello-asleep"), 1, "FAIL held")
+    for why in ("talking", "senses_shut", "gate_unheard"):
+        expect(f"hello-asleep: a wait for {why} is not the gate's hold", asleep_scene(why=why).run("hello-asleep"), 1, "FAIL held")
+    expect("hello-asleep: a gate gone silent fails the scene", asleep_scene(gate_until=403).run("hello-asleep"), 1, "FAIL asleep")
     for what in ("say.welcome-back", "move.welcome-back", "light.warm_glow"):
         expect(f"hello-asleep: {what} done fails", asleep_scene(done=what).run("hello-asleep"), 1, "FAIL nothing-done")
 
