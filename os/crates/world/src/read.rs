@@ -3,7 +3,7 @@
 //! only it says.
 use crate::World;
 use crate::contract::{
-    BodyPosture, GateHold, HearingTurn, Impulses, MindDecision, MoodSeen, RobotOutcome,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, MindDecision, MoodSeen, RobotOutcome,
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
@@ -60,10 +60,12 @@ pub enum Input {
     Impulses,
     /// Brain v3: `gate/hold`.
     GateHold,
+    /// Brain v3: `attention/focus`, who the lamp attends to.
+    Focus,
 }
 
 impl Input {
-    pub const ALL: [Input; 29] = [
+    pub const ALL: [Input; 30] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -93,6 +95,7 @@ impl Input {
         Input::Health,
         Input::Impulses,
         Input::GateHold,
+        Input::Focus,
     ];
 
     /// Its topic, and the type it is read as. The contract's topics not yet
@@ -105,6 +108,7 @@ impl Input {
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::Outcome => return (RobotOutcome::TOPIC, None),
             Input::Decision => return (MindDecision::TOPIC, None),
+            Input::Focus => return (FocusSeen::TOPIC, None),
             Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
             Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
@@ -251,6 +255,7 @@ pub fn feed(
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
         Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
+        Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
         Input::Decision => message
             .parse::<MindDecision>()
             .map(|v| world.decision(&v, at)),

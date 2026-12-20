@@ -1,18 +1,20 @@
 //! `robot/outcome` from what the actors already say, with no actor changed
-//! (Brain v3, piece 1's bridge, `docs/brain-v3-contract.md`): the body's
-//! `body/gesture`, the voice's `voice/state`, `voice/said` and `voice/line`,
-//! and the command servers' `actions/done`. Each ask seen ends with exactly
-//! one outcome. When an actor comes to write `robot/outcome` itself, its part
-//! here is deleted. Only closed names and codes are kept: never a word said.
+//! (Brain v3, piece 1's bridge, `docs/brain-v3-contract.md`): the voice's
+//! `voice/state`, `voice/said` and `voice/line`, and the command servers'
+//! `actions/done`. Each ask seen ends with exactly one outcome. When an actor
+//! comes to write `robot/outcome` itself, its part here is deleted: the body
+//! writes its own since #11816, so `body/gesture` only says what it is
+//! playing now. Only closed names and codes are kept: never a word said.
 use crate::contract::{Actor, RobotOutcome, SelfDoing, Went, code, to_code};
 use pai_msgs::{
-    ActionDone, ActionOutcome, ActionServer, BodyGesture, GestureState, LineSource, SaidLine,
-    Speech, Voice, VoiceState,
+    ActionDone, ActionOutcome, ActionReason, ActionServer, BodyGesture, GestureState, LineSource,
+    SaidLine, Speech, Voice, VoiceState,
 };
 use std::collections::VecDeque;
 
 /// The body's own moves at rest (`crates/body/src/idle.rs`, `MOVES`): the
-/// body's life, not an ask, when nobody named asked for one.
+/// body's life, not an ask, when nobody named asked for one. Not an act the
+/// lamp is doing, nor one of its last acts.
 pub const REST_MOVES: [&str; 6] = [
     "idle",
     "tilt_left",
@@ -41,6 +43,11 @@ const ACTION_READS: [&str; 5] = [
     "caps_put",
     "caps_remove",
 ];
+/// The body door's operations whose busy refusal the body tells itself on
+/// `robot/outcome` (#11816). Any other refusal of them (a malformed move
+/// never reaches the body's choice of a gesture) and a failure are told
+/// here.
+const BODY_TOLD_BY_ITSELF: [&str; 2] = ["gesture", "move"];
 /// Operations of `pai-tasks` that are acts; the rest only read.
 const TASK_ACTS: [&str; 4] = ["work", "cancel", "stop", "confirm"];
 
@@ -49,8 +56,8 @@ const TASK_ACTS: [&str; 4] = ["work", "cancel", "stop", "confirm"];
 pub struct Outcomes {
     /// The newest time an id was made of, and how many were made of it.
     given: (u64, u32),
-    /// The body's gesture playing: its ask, name and when it began.
-    making: Option<(String, String, u64)>,
+    /// The body's gesture playing for an ask: its name and when it began.
+    making: Option<(String, u64)>,
     /// The voice's state and since when.
     voice: Option<(Voice, u64)>,
     /// Replies whose words began, by request, with when and their cause.
@@ -98,7 +105,7 @@ impl Outcomes {
                 since_us: since,
             });
         }
-        if let Some((_, name, since)) = &self.making {
+        if let Some((name, since)) = &self.making {
             doing.push(SelfDoing {
                 who: Actor::Body,
                 what: name.clone(),
@@ -166,86 +173,34 @@ impl Outcomes {
         }
     }
 
-    /// `body/gesture`: began, over, or dropped (never began, or ended for
-    /// a higher ask after it began: then cut).
+    /// `body/gesture`: what the body plays now, for [`Self::doing`]. How it
+    /// went is the body's own `robot/outcome` (#11816).
     pub fn gesture(&mut self, gesture: &BodyGesture, at_us: u64) {
         let rest = gesture.source.is_none() && REST_MOVES.contains(&gesture.name.as_str());
-        let name = gesture.name.as_str();
         match gesture.state {
-            GestureState::Began => {
-                // One that began and was never said over ended as this began.
-                if let Some((ask, was, began)) = self.making.take() {
-                    self.end(
-                        ask,
-                        Actor::Body,
-                        &was,
-                        Went::Did,
-                        None,
-                        None,
-                        at_us,
-                        Some(began),
-                    );
-                }
-                if !rest {
-                    let ask = self.ask_of(gesture, at_us);
-                    self.making = Some((ask, name.into(), at_us));
+            GestureState::Began if !rest => {
+                self.making = Some((gesture.name.clone(), at_us));
+            }
+            GestureState::Began => self.making = None,
+            // Over, or ended for a higher ask after it began. A drop that
+            // never began (a second ask of the same clip, refused while it
+            // plays) leaves the one playing.
+            GestureState::Over | GestureState::Dropped
+                if gesture.state == GestureState::Over
+                    || gesture
+                        .why
+                        .as_deref()
+                        .is_some_and(|why| why.starts_with("ended")) =>
+            {
+                if self
+                    .making
+                    .as_ref()
+                    .is_some_and(|(name, _)| *name == gesture.name)
+                {
+                    self.making = None;
                 }
             }
-            GestureState::Over => match self.making.take() {
-                Some((ask, was, began)) if was == name => {
-                    self.end(
-                        ask,
-                        Actor::Body,
-                        name,
-                        Went::Did,
-                        None,
-                        None,
-                        at_us,
-                        Some(began),
-                    );
-                }
-                making => {
-                    self.making = making;
-                    if !rest {
-                        let ask = self.ask_of(gesture, at_us);
-                        self.end(ask, Actor::Body, name, Went::Did, None, None, at_us, None);
-                    }
-                }
-            },
-            GestureState::Dropped => {
-                let why = gesture.why.as_deref().unwrap_or("");
-                let ended = why.starts_with("ended");
-                let by = gesture
-                    .by
-                    .as_deref()
-                    .and_then(to_code)
-                    .or_else(|| why.split_once("by ").and_then(|(_, by)| to_code(by)));
-                let began = match &self.making {
-                    Some((_, was, _)) if ended && was == name => self.making.take(),
-                    _ => None,
-                };
-                if rest && began.is_none() {
-                    return;
-                }
-                let (ask, began_us) = match began {
-                    Some((ask, _, began)) => (ask, Some(began)),
-                    None => (self.ask_of(gesture, at_us), None),
-                };
-                let (outcome, why) = if ended {
-                    (Went::Cut, None)
-                } else {
-                    (Went::Dropped, reason(why, "dropped"))
-                };
-                self.end(ask, Actor::Body, name, outcome, why, by, at_us, began_us);
-            }
-        }
-    }
-
-    /// A gesture's ask: its mark when the body says one, else a new id.
-    fn ask_of(&mut self, gesture: &BodyGesture, at_us: u64) -> String {
-        match gesture.mark.as_deref().and_then(to_code) {
-            Some(mark) if code(&format!("body:{mark}")) => format!("body:{mark}"),
-            _ => self.id("body", at_us),
+            GestureState::Over | GestureState::Dropped => {}
         }
     }
 
@@ -396,14 +351,22 @@ impl Outcomes {
     }
 
     /// `actions/done`: a command server's receipt. `pai-actions`' acts are
-    /// told here whatever their end; the body's, the voice's and the tasks'
-    /// doors only when they refused or failed, since their own topics tell
-    /// how a taken ask went.
+    /// told here whatever their end; the voice's and the tasks' doors, and
+    /// the body's for a mood or a gaze, only when they refused or failed,
+    /// since their own topics tell how a taken ask went. The body tells its
+    /// gestures and moves itself, and a busy refusal of one (#11816).
     pub fn action(&mut self, done: &ActionDone, at_us: u64) {
         let taken = done.outcome == ActionOutcome::Done;
         let who = match done.server {
             ActionServer::Actions if !ACTION_READS.contains(&done.operation.as_str()) => {
                 Actor::Actions
+            }
+            ActionServer::BodyMood
+                if done.outcome == ActionOutcome::Refused
+                    && done.reason == Some(ActionReason::Busy)
+                    && BODY_TOLD_BY_ITSELF.contains(&done.operation.as_str()) =>
+            {
+                return;
             }
             ActionServer::BodyMood | ActionServer::BodyGaze if !taken => Actor::Body,
             ActionServer::Say if !taken => Actor::Voice,
@@ -448,12 +411,4 @@ impl Outcomes {
             self.decision = None;
         }
     }
-}
-
-/// The short code of a body's reason: `dropped: busy, skill` is `busy`.
-fn reason(why: &str, word: &str) -> Option<String> {
-    let rest = why.strip_prefix(word).unwrap_or(why);
-    let rest = rest.trim_start_matches(':').trim();
-    let first = rest.split(',').next().unwrap_or("");
-    to_code(first)
 }

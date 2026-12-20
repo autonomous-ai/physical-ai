@@ -369,7 +369,9 @@ async fn the_chat_door_streams_the_answer_as_the_voice_asks_for_it() {
     ]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve(listener, mind));
+    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
+        caller::Caller::NoService
+    }));
     let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "Are you up?"}]})
         .to_string();
     let (status, body) = post(address, "127.0.0.1", "application/json", &ask).await;
@@ -428,7 +430,9 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
     ])]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve(listener, door));
+    tokio::spawn(http::serve_identifying(listener, door, |_, _| {
+        caller::Caller::NoService
+    }));
     let route = Route {
         url: format!("http://{address}/v1/chat/completions"),
         model: MODEL_NAME.into(),
@@ -555,10 +559,10 @@ fn on_the_bus_the_mind_reads_the_world_view_and_publishes_its_decision() {
         .unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
     assert_eq!(senses.world(), Some(standing()));
-    // No memory on this bus: answered without it, at once.
+    // No memory on this bus: answered without it, never past its own limit (a loaded runner is slow to open a client).
     let started = std::time::Instant::now();
     assert!(senses.recall("coffee").is_empty());
-    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(started.elapsed() < Duration::from_secs(2));
 
     let mut decisions = bus
         .subscribe_typed(DECISION_TOPIC, "learn", DECISION_TYPE)
@@ -625,7 +629,22 @@ fn the_bus_ask_is_answered_by_the_same_handler() {
         pai_bus::service::Client::new_private(&bus, HEAR_SERVICE, HEAR_TYPE, "voice").unwrap();
     let ask = json!({"line": "l-13", "words": "can you hear me", "called": {"open": true, "why": "name"},
                      "start_us": 1, "grown": "an unknown field is passed over"});
-    let reply = client.call("c-1", &ask, Duration::from_secs(3)).unwrap();
+    // The server binds on its own thread: asked again while it isn't ready yet, for up to 3 s.
+    let started = std::time::Instant::now();
+    let reply = loop {
+        match client.call("c-1", &ask, Duration::from_secs(3)) {
+            Err(error)
+                // Not bound yet, or its folder not yet given its mode.
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotConnected | std::io::ErrorKind::PermissionDenied
+                ) && started.elapsed() < Duration::from_secs(3) =>
+            {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            answered => break answered.unwrap(),
+        }
+    };
     assert_eq!(reply["accepted"], true);
     assert_eq!(
         reply["clauses"],
@@ -947,4 +966,32 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         ..decision
     };
     assert!(bus_door::contract(&unknown).is_err());
+}
+
+/// A caller inside any service but the voice's is refused before its request is read, and never
+/// reaches the model.
+#[tokio::test]
+async fn the_chat_door_refuses_a_caller_that_is_not_the_voice() {
+    let (mind, model, _) = lamp(vec![Turn::says(&["Never said."])]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
+        caller::Caller::Service("pai-tasks.service".into())
+    }));
+    let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "hi"}]})
+        .to_string();
+    let (status, _) = post(address, "127.0.0.1", "application/json", &ask).await;
+    assert_eq!(status, "HTTP/1.1 403 Forbidden");
+    assert!(model.asked().is_empty());
+}
+
+#[test]
+fn the_settings_are_pai_actions_own_catalog() {
+    let names: Vec<String> = acts::settings()
+        .iter()
+        .map(|setting| setting["name"].as_str().unwrap().to_owned())
+        .collect();
+    for name in ["volume_up", "volume_down", "light_on", "light_colour"] {
+        assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+    }
 }

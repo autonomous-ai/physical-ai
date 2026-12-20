@@ -12,6 +12,8 @@ publish.workspace = true
 [dependencies]
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
+# pai-actions' catalog of settings, as a library: no other program's file is read.
+pai-actions = { path = "../actions" }
 serde.workspace = true
 serde_json.workspace = true
 # The versions, features and TLS setup (ring, webpki roots) pai-voice and pai-cloud build, so no new
