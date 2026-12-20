@@ -90,9 +90,43 @@ pub trait Clock: Send + Sync + 'static {
 /// as `pai-bus --clock-file --boot-id` does.
 pub struct SceneClock {
     id: String,
-    path: PathBuf,
     boot: String,
     zone: LocalTime,
+    reading: Arc<SceneReading>,
+}
+
+/// The scene clock's file, read at each use, with its last good reading kept:
+/// a file gone or half written mid-run (the scene's folder removed) holds the
+/// time where it was, never sends it back to nothing (as `pai-posture`, #11859).
+struct SceneReading {
+    path: PathBuf,
+    last: Mutex<(u64, u64)>,
+}
+
+impl SceneReading {
+    fn read(path: &Path) -> io::Result<(u64, u64)> {
+        let text = fs::read_to_string(path)?;
+        let mut words = text.split_whitespace();
+        let mut number = || -> io::Result<u64> {
+            words
+                .next()
+                .and_then(|word| word.parse().ok())
+                .ok_or_else(|| invalid("a scene clock is two numbers, MONOTONIC_US WALL_MS"))
+        };
+        Ok((number()?, number()?))
+    }
+
+    /// `(monotonic_us, wall_ms)` now, or the last good reading.
+    fn now(&self) -> (u64, u64) {
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Ok(read) = Self::read(&self.path) {
+            *last = read;
+        }
+        *last
+    }
 }
 
 impl SceneClock {
@@ -105,26 +139,16 @@ impl SceneClock {
         }
         .check()
         .map_err(io::Error::other)?;
-        let clock = Self {
+        let first = SceneReading::read(path)?;
+        Ok(Self {
             id,
-            path: path.to_owned(),
             boot: boot.to_owned(),
             zone: LocalTime::zone(zone)?,
-        };
-        clock.read()?;
-        Ok(clock)
-    }
-
-    fn read(&self) -> io::Result<(u64, u64)> {
-        let text = fs::read_to_string(&self.path)?;
-        let mut words = text.split_whitespace();
-        let mut number = || -> io::Result<u64> {
-            words
-                .next()
-                .and_then(|word| word.parse().ok())
-                .ok_or_else(|| invalid("a scene clock is two numbers, MONOTONIC_US WALL_MS"))
-        };
-        Ok((number()?, number()?))
+            reading: Arc::new(SceneReading {
+                path: path.to_owned(),
+                last: Mutex::new(first),
+            }),
+        })
     }
 }
 
@@ -134,7 +158,7 @@ impl Clock for SceneClock {
     }
 
     fn sample(&self) -> io::Result<Sample> {
-        let (now_us, unix_ms) = self.read()?;
+        let (now_us, unix_ms) = self.reading.now();
         Ok(Sample {
             now_us,
             unix_ms,
@@ -143,17 +167,9 @@ impl Clock for SceneClock {
     }
 
     fn bus(&self, root: &Path) -> io::Result<Bus> {
-        let (wall, monotonic) = (self.path.clone(), self.path.clone());
-        let read = |file: &Path| -> Option<(u64, u64)> {
-            let text = fs::read_to_string(file).ok()?;
-            let mut words = text.split_whitespace();
-            Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
-        };
+        let (wall, monotonic) = (Arc::clone(&self.reading), Arc::clone(&self.reading));
         Ok(Bus::new(root)?
-            .clocks(
-                move || read(&wall).map_or(0, |(_, wall)| wall),
-                move || read(&monotonic).map_or(0, |(monotonic, _)| monotonic),
-            )
+            .clocks(move || wall.now().1, move || monotonic.now().0)
             .boot_id(Some(&self.boot)))
     }
 }
@@ -757,6 +773,26 @@ mod tests {
             .parse()
             .unwrap();
         assert_eq!(retained, state);
+    }
+
+    #[test]
+    fn a_scene_clock_gone_mid_run_keeps_its_last_good_reading() {
+        let root = tempfile::Builder::new()
+            .prefix("mos")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let file = root.path().join("scene-clock");
+        fs::write(&file, "7000000 1766232000000\n").unwrap();
+        let clock = SceneClock::new(&file, "pai-sim-scene", "UTC", None).unwrap();
+        assert_eq!(clock.sample().unwrap().now_us, 7_000_000);
+        fs::write(&file, "9000000 1766232002000\n").unwrap();
+        assert_eq!(clock.sample().unwrap().now_us, 9_000_000);
+        fs::write(&file, "half").unwrap();
+        assert_eq!(clock.sample().unwrap().now_us, 9_000_000);
+        fs::remove_file(&file).unwrap();
+        let held = clock.sample().unwrap();
+        assert_eq!((held.now_us, held.unix_ms), (9_000_000, 1_766_232_002_000));
+        assert_eq!(clock.clock_id(), "pai-sim-scene");
     }
 
     #[test]
