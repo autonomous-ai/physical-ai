@@ -90,12 +90,10 @@ impl Door {
         status: &Arc<Mutex<Publisher>>,
     ) {
         let mut confirm = goal.body.clone();
-        let ask = Ask {
+        // As pai-tasks: a goal refused before its confirm is read names no cause.
+        let mut ask = Ask {
             id: goal.call_id.clone(),
-            cause: confirm["cause"]
-                .as_str()
-                .filter(|cause| pai_msgs::is_id(cause))
-                .map(str::to_owned),
+            cause: None,
             began_us: self.clock.now().monotonic_us,
         };
         let Some(fields) = confirm.as_object_mut() else {
@@ -106,6 +104,10 @@ impl Door {
             self.refuse(goal, &ask, "wrong_operation");
             return;
         }
+        ask.cause = confirm["cause"]
+            .as_str()
+            .filter(|cause| pai_msgs::is_id(cause))
+            .map(str::to_owned);
         let mut started = None;
         let answer = reply(&confirm, true, store, |task, text| {
             started = Some((task, text));

@@ -699,6 +699,10 @@ def scene_company_answered(messages, report, args, requests):
                      f" (at least {RESTS_SHOWN_US // 60_000_000} min, so no lean again shows the rest)")
 
 
+# Scene 11's yes, as `task.scene` says it ("Yes, go ahead."): only that line is the person's consent.
+TASK_YES = "go ahead"
+
+
 def task_acts(decision):
     """The decision's acts of the tasks (`MindAct`, contract 0.6): [verb, setting], the setting `accepted` or the
     refusal's code."""
@@ -706,8 +710,10 @@ def task_acts(decision):
 
 
 def scene_task(messages, report, args, requests):
-    """Scene 11: an agent task is only offered on its ask, and handed over on the person's yes, with the run's one
-    `robot/outcome` from the tasks tied to the yes (its `ask` an act of the yes's decision, its `cause` the yes).
+    """Scene 11: an agent task is only offered on its ask, and handed over on the person's yes. The yes is the line
+    right after the ask, and it holds the scene's words for it (`--yes`, "go ahead"). The ask's and the yes's
+    decisions answer two lines (two cause ids, neither empty). The whole recording has exactly one run ended by the
+    tasks: `did`, after the yes, its `ask` an act of the yes's decision and its `cause` the yes.
     What came on which line is by the recording's order (`n`), not by time, so it holds whichever clock the mind
     stamps its decisions on (`one-clock` judges that)."""
     lines = heard_lines(messages)
@@ -715,10 +721,14 @@ def scene_task(messages, report, args, requests):
     if not report.check(bool(asks), "the-ask", f"heard at n={asks[0].n}" if asks else "no `voice/heard` line"):
         return
     ask = asks[0]
-    yeses = [m for m in lines if m.n > ask.n]
-    if not report.check(bool(yeses), "the-yes", f"heard at n={yeses[0].n}" if yeses else "no line after the ask"):
+    after = [m for m in lines if m.n > ask.n]
+    words = (args.yes or TASK_YES).lower()
+    is_yes = bool(after) and words in after[0].payload["text"].lower()
+    if not report.check(is_yes, "the-yes", f"the line after the ask is the yes, heard at n={after[0].n}" if is_yes
+                        else f"the line after the ask isn't the scene's yes (`{words}`)" if after
+                        else "no line after the ask"):
         return
-    yes = yeses[0]
+    yes = after[0]
     decisions = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line"]
     on_ask = [m for m in decisions if ask.n < m.n < yes.n]
     on_yes = [m for m in decisions if m.n > yes.n]
@@ -726,9 +736,10 @@ def scene_task(messages, report, args, requests):
     report.check(len(offered) == 1, "offered", f"the ask's decision prepared the task, accepted ({ns(offered)})"
                  if len(offered) == 1 else f"{len(offered)} decisions on the ask with an accepted prepare "
                  f"(acts of the tasks: {[task_acts(m) for m in on_ask]})")
-    tasks_ended = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks"]
+    runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks"
+            and (m.payload.get("what") or "").partition(".")[0] == "run"]
     early = [m for m in on_ask if any(verb == "run" for verb, _ in task_acts(m))]
-    early += [m for m in tasks_ended if m.n < yes.n]
+    early += [m for m in runs if m.n < yes.n]
     report.check(not early, "nothing-before-the-yes", "nothing was run before the yes" if not early
                  else f"a run before the yes ({ns(early)})")
     ran = [m for m in on_yes if ("run", "accepted") in task_acts(m)]
@@ -737,14 +748,20 @@ def scene_task(messages, report, args, requests):
                         f"(acts of the tasks: {[task_acts(m) for m in on_yes]})"):
         return
     decision = ran[0].payload
+    yes_line = decision.get("cause_id")
+    if offered:
+        asked_line = offered[0].payload.get("cause_id")
+        two = bool(asked_line) and bool(yes_line) and asked_line != yes_line
+        report.check(two, "two-lines", f"the ask and the yes are two lines ({asked_line}, {yes_line})" if two
+                     else f"the ask's and the yes's decisions don't answer two lines ({asked_line!r}, {yes_line!r})")
     act = re.compile(re.escape(decision.get("id") or "") + r"-a\d+")
-    mine = [m for m in tasks_ended if act.fullmatch(m.payload.get("ask") or "")]
-    did = [m for m in mine if m.payload.get("what") == "run" and m.payload.get("outcome") == "did"
-           and m.payload.get("cause") == decision.get("cause_id")]
-    report.check(len(mine) == 1 and len(did) == 1, "task-did",
-                 f"the run ended `did` from the tasks, its cause the yes ({ns(did)})" if len(mine) == 1 and did
-                 else f"the run's outcomes from the tasks: {[(m.payload.get('what'), m.payload.get('outcome'), m.payload.get('cause')) for m in mine]}"
-                 f" (wanted one `run`, `did`, cause {decision.get('cause_id')})")
+    did = [m for m in runs if m.n > yes.n and m.payload.get("outcome") == "did" and yes_line
+           and m.payload.get("cause") == yes_line and act.fullmatch(m.payload.get("ask") or "")]
+    report.check(len(runs) == 1 and len(did) == 1, "task-did",
+                 f"the recording's one run ended `did` from the tasks, the yes's act, caused by the yes ({ns(did)})"
+                 if len(runs) == 1 and did
+                 else f"the runs the tasks ended: {[(m.n, m.payload.get('ask'), m.payload.get('outcome'), m.payload.get('cause')) for m in runs]}"
+                 f" (wanted exactly one: `did`, an act of {decision.get('id')}, cause {yes_line})")
 
 
 def main(argv):
@@ -754,6 +771,7 @@ def main(argv):
     parser.add_argument("--asked", help="the scripted model's model.asked.jsonl")
     parser.add_argument("--line", help="the line the scene says (default: the first heard)")
     parser.add_argument("--stand", default="standing", help="the posture the posture scene expects")
+    parser.add_argument("--yes", help=f"the words of the task scene's yes (default: {TASK_YES!r})")
     args = parser.parse_args(argv)
     messages = read(args.recording)
     report = Report()

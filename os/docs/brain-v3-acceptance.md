@@ -167,11 +167,12 @@ Long work goes to the lamp's agent only on the person's yes (R12, [the mind's ch
 
 | Check | What must hold |
 |---|---|
-| `the-ask`, `the-yes` | The ask is heard (the first line, or `--line`), and a line after it. |
+| `the-ask`, `the-yes` | The ask is heard (the first line, or `--line`). The line right after it is the yes: it holds the scene's words for it (`--yes`, by default "go ahead"). Any other line there, a "no, cancel it" among them, is no yes, and the scene fails. |
 | `offered` | Exactly one `mind/decision` on the ask has an act of the tasks `prepare`, `accepted`. |
-| `nothing-before-the-yes` | No decision on the ask runs anything, and the tasks end nothing before the yes. |
+| `nothing-before-the-yes` | No decision on the ask runs anything, and the tasks end no run before the yes. |
 | `run-on-the-yes` | Exactly one decision on the yes has an act of the tasks `run`, `accepted`. |
-| `task-did` | The tasks end that decision's act exactly once: `what: run`, `did`, its `ask` the decision's act (`<id>-a<n>`) and its `cause` the yes (the decision's `cause_id`). This is the bench's `task did` on a lamp. |
+| `two-lines` | The ask's and the yes's decisions answer two lines: their `cause_id`s are both there and differ. |
+| `task-did` | The whole recording has exactly one run the tasks ended (`what: run`). It is `did`, after the yes, its `ask` an act of the yes's decision (`<id>-a<n>`) and its `cause` the yes (that decision's `cause_id`). A second run, of the ask's decision or any other, fails it. This is the bench's `task did` on a lamp. |
 
 On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain-v3` at `89dd62897e` with this scene), every one of these passed, and `one-clock` failed: `mind/decision` was on the host's clock until pai-mind takes the scene's (#11992).
 

@@ -235,7 +235,7 @@ FAILED = []
 
 
 def task_scene(offered="accepted", ran="accepted", ended="did", cause="l2", ask="d2-a1", run_early=False, twice=False,
-               told_early=False):
+               told_early=False, yes="Yes, go ahead.", yes_line="l2", run_of_the_ask=False):
     """Scene 11: the ask at 1 s is offered, the yes at 10 s runs it, and the tasks end the run at 14 s."""
     r = Recording().world(0.5).add(1.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes.",
                                                         "finished": True})
@@ -244,14 +244,16 @@ def task_scene(offered="accepted", ran="accepted", ended="did", cause="l2", ask=
                                  + ([{"actor": "tasks", "verb": "run", "setting": "accepted"}] if run_early else [])})
     if told_early:
         r.outcome(5.0, "d1-a1", "l1", took_ms=100, who="tasks", what="run")
-    r.add(10.0, "voice/heard", {"text": "Yes, go ahead.", "finished": True})
+    r.add(10.0, "voice/heard", {"text": yes, "finished": True})
     acts = [{"actor": "tasks", "verb": "run", "setting": ran}]
-    r.add(10.4, "mind/decision", {"id": "d2", "cause": "line", "cause_id": "l2", "acts": acts, "said": True,
+    r.add(10.4, "mind/decision", {"id": "d2", "cause": "line", "cause_id": yes_line, "acts": acts, "said": True,
                                   "quiet": None})
     if ended:
         r.outcome(14.0, ask, cause, took_ms=3500, who="tasks", what="run", outcome=ended)
         if twice:
             r.outcome(14.5, "d2-a2", cause, took_ms=4000, who="tasks", what="run", outcome=ended)
+    if run_of_the_ask:
+        r.outcome(15.0, "d1-a1", "l1", took_ms=14000, who="tasks", what="run")
     return r
 
 
@@ -492,6 +494,14 @@ def main():
     expect("task: the run told twice fails", task_scene(twice=True).run("task"), 1, "FAIL task-did")
     expect("task: a tasks outcome before the yes fails", task_scene(told_early=True).run("task"), 1,
            "FAIL nothing-before-the-yes")
+    # Core Loop's three negatives (c7895689098 on #12071).
+    expect("task: a no after the ask is no yes", task_scene(yes="No, cancel it.").run("task"), 1, "FAIL the-yes")
+    expect("task: a run caused by the ask's line, not the yes, fails",
+           task_scene(cause="l1", yes_line="l1").run("task"), 1, "FAIL two-lines")
+    expect("task: a second run, of the ask's decision, ended after the yes, fails",
+           task_scene(run_of_the_ask=True).run("task"), 1, "FAIL task-did")
+    expect("task: the yes in other words given by --yes passes",
+           task_scene(yes="Sure, do it.").run("task", "--yes", "do it"), 0, "PASS the-yes")
     r = task_scene()
     for row in r.rows:
         if row.get("header", {}).get("topic") == "mind/decision":

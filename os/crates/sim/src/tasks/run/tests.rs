@@ -135,3 +135,62 @@ fn the_minds_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it(
     drop((doors, outcomes, bus));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_goal_that_is_no_confirm_is_dropped_naming_no_cause_as_pai_tasks_drops_it() {
+    let dir = std::path::Path::new("/tmp").join(format!("strun2-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let bus = Bus::new(&dir).unwrap();
+    let mut outcomes = bus
+        .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
+        .unwrap();
+    let mut doors = Doors::bind(
+        &bus,
+        |name, type_name, callers| {
+            service::Server::bind_private_for_test(&bus, name, type_name, "tasks", callers, mind())
+        },
+        |callers| {
+            action::Server::bind_private_for_test(&bus, RUN, RUN_TYPE, "tasks", callers, mind())
+        },
+    );
+    let store = Mutex::new(Store {
+        next: 1,
+        ..Store::default()
+    });
+    let publisher = |topic, declaration| {
+        Arc::new(Mutex::new(
+            bus.publisher_declared(topic, &declaration, "tasks")
+                .unwrap(),
+        ))
+    };
+    let steps = publisher(TaskStep::TOPIC, TaskStep::declaration());
+    let status = publisher(TaskStatus::TOPIC, TaskStatus::declaration());
+    let asking = bus.clone();
+    let client = std::thread::spawn(move || {
+        let mut run = action::Client::new_private(&asking, RUN, RUN_TYPE, "mind").unwrap();
+        run.goal(
+            "d-1-a1",
+            &serde_json::json!({"op": "prepare", "cause": "l-1"}),
+            Duration::from_secs(3),
+        )
+        .unwrap()
+    });
+    while !client.is_finished() {
+        doors.tick(&store, &steps, &status);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(client.join().unwrap(), Err("wrong_operation".to_owned()));
+    let message = outcomes.recv(Duration::from_secs(3)).unwrap().expect("one");
+    let outcome: RobotOutcome = message.parse().unwrap();
+    assert_eq!(
+        (
+            outcome.ask.as_str(),
+            outcome.cause,
+            outcome.outcome,
+            outcome.why.as_deref()
+        ),
+        ("d-1-a1", None, Went::Dropped, Some("wrong_operation"))
+    );
+    drop((doors, outcomes, bus));
+    let _ = std::fs::remove_dir_all(&dir);
+}
