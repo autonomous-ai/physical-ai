@@ -190,7 +190,11 @@ pub trait Decisions: Send + Sync + 'static {
 pub struct Mind {
     model: Arc<dyn Model>,
     senses: Arc<dyn Senses>,
-    decisions: Arc<dyn Decisions>,
+    /// Decisions go out on a thread of their own, in order ([`Mind::publish_soon`],
+    /// [`Mind::publish`]): a bus publish can touch the disk and the journal can wait on its
+    /// reader, and neither may hold the first words or the model's stream (Brain Loop's score,
+    /// 20 Dec: first words at 3.6 to 8.1 s once the decision went before them on this thread).
+    publishing: std::sync::Mutex<std::sync::mpsc::Sender<Publish>>,
     actors: Arc<dyn Actors>,
     /// The newest line's turn: an older answer still running stops at its next piece.
     newest: AtomicU64,
@@ -248,14 +252,53 @@ impl Mind {
         decisions: Arc<dyn Decisions>,
         actors: Arc<dyn Actors>,
     ) -> Arc<Self> {
+        let (publishing, queue) = std::sync::mpsc::channel::<Publish>();
+        let _ = std::thread::Builder::new()
+            .name("mind-decisions".into())
+            .spawn(move || {
+                for (decision, said) in queue {
+                    if let Some(decision) = decision {
+                        decisions.publish(&decision);
+                    }
+                    if let Some(said) = said {
+                        let _ = said.send(());
+                    }
+                }
+            });
         Arc::new(Self {
             model,
             senses,
-            decisions,
+            publishing: std::sync::Mutex::new(publishing),
             actors,
             newest: AtomicU64::new(0),
             moments: AtomicU64::new(0),
         })
+    }
+
+    /// A decision handed to the decisions' thread, not waited for.
+    fn publish_soon(&self, decision: Decision) {
+        if let Ok(publishing) = self.publishing.lock() {
+            let _ = publishing.send((Some(decision), None));
+        }
+    }
+
+    /// A decision handed to the decisions' thread, and awaited without holding this runtime:
+    /// once it returns, it and every decision before it have gone out.
+    async fn publish(&self, decision: Decision) {
+        self.published(Some(decision)).await;
+    }
+
+    /// Every decision handed over so far has gone out, awaited without holding this runtime.
+    async fn published(&self, decision: Option<Decision>) {
+        let (said, gone) = tokio::sync::oneshot::channel();
+        let sent = self
+            .publishing
+            .lock()
+            .map(|publishing| publishing.send((decision, Some(said))).is_ok())
+            .unwrap_or(false);
+        if sent {
+            let _ = gone.await;
+        }
     }
 
     /// One line: the moment and memory read, the model asked with the acts it may ask, each
@@ -310,7 +353,10 @@ impl Mind {
         };
         // Said once its first words went: again, whole, only if it acted after them.
         if answer.told_acts != Some(decision.acts.len()) {
-            self.decisions.publish(&decision);
+            self.publish(decision.clone()).await;
+        } else {
+            // Said only at its first words: gone out before the line is done.
+            self.published(None).await;
         }
         Heard { decision, ended }
     }
@@ -429,7 +475,8 @@ impl Mind {
         if visible && !answer.said {
             answer.said = true;
             answer.told_acts = Some(answer.acts.len());
-            self.decisions.publish(&Decision {
+            // Handed to the decisions' thread, never waited for here: the first words go now.
+            self.publish_soon(Decision {
                 id: answer.id.clone(),
                 cause: "line".to_owned(),
                 cause_id: answer.cause_id.clone(),
@@ -530,6 +577,9 @@ impl Mind {
         }
     }
 }
+
+/// A decision for the decisions' thread, and who waits for it to have gone out.
+type Publish = (Option<Decision>, Option<tokio::sync::oneshot::Sender<()>>);
 
 /// One answer as it is made: where its clauses go, what is still to be cut, and what it did.
 struct Answer {
