@@ -91,14 +91,25 @@ fn read_private(path: &Path, most: u64, refused_mode: u32) -> io::Result<Vec<u8>
             format!("{}: {why}", path.display()),
         )
     };
-    if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
+    // A file that isn't there, or can't be opened, is named: on a lamp with no
+    // account the key file isn't there, and "No such file or directory" alone
+    // took a source read to find (Bench M2 b on #11876). Its path, never its
+    // contents.
+    let named =
+        |error: io::Error| io::Error::new(error.kind(), format!("{}: {error}", path.display()));
+    if std::fs::symlink_metadata(path)
+        .map_err(named)?
+        .file_type()
+        .is_symlink()
+    {
         return Err(refused("a link, not the file itself"));
     }
     // O_NOFOLLOW: a link put in its place between the look and the open is refused too.
     let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-        .open(path)?;
+        .open(path)
+        .map_err(named)?;
     let meta = file.metadata()?;
     let me = rustix::process::geteuid().as_raw();
     if meta.uid() != me && meta.uid() != 0 {
@@ -234,7 +245,13 @@ impl Settings {
 
     /// The key, from its file: the owner's alone, as the voice requires of its settings.
     pub fn key(&self) -> io::Result<String> {
-        let bytes = read_private(&self.llm_credential_file, MOST_KEY_BYTES, 0o077)?;
+        let bytes =
+            read_private(&self.llm_credential_file, MOST_KEY_BYTES, 0o077).map_err(|error| {
+                io::Error::new(
+                    error.kind(),
+                    format!("the model's key file (llm_credential_file in the settings), {error}"),
+                )
+            })?;
         let key = String::from_utf8(bytes)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "the key file is not text"))?;
         let key = key.trim().to_owned();
@@ -327,6 +344,29 @@ impl ChatModel {
     /// Opens the connection ahead of a line, as the voice warms its chat: one `GET` of the
     /// service's `models` beside its chat, its answer read and let go. Its status doesn't
     /// matter; the connection (TLS included) is what is kept.
+    /// Whether the model answers at all, asked once at start the way [`Self::warm`] asks: the
+    /// HTTP status it gave, or why there was none. For the journal and the trial's check: never
+    /// the address or the key.
+    pub async fn reach(&self) -> Result<u16, &'static str> {
+        let url = self
+            .route
+            .url
+            .strip_suffix("/chat/completions")
+            .map(|base| format!("{base}/models"))
+            .ok_or("no address")?;
+        self.used();
+        let request = self
+            .client
+            .get(url)
+            .header("authorization", self.authorization.as_str());
+        match tokio::time::timeout(FIRST_WITHIN, request.send()).await {
+            Err(_) => Err("no answer in time"),
+            Ok(Err(error)) if error.is_connect() => Err("no connection"),
+            Ok(Err(_)) => Err("the request failed"),
+            Ok(Ok(response)) => Ok(response.status().as_u16()),
+        }
+    }
+
     pub async fn warm(&self) {
         let url = self
             .route
