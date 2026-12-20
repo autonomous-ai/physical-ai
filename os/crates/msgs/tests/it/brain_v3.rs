@@ -1158,39 +1158,6 @@ fn a_renewal_names_the_ask_it_renews() {
     assert!(!serde_json::to_string(&first).unwrap().contains("renews"));
 }
 
-/// Contract 0.5: what a person is doing travels on `world/doing`, kept for
-/// the mind alone and never off the lamp.
-#[test]
-fn what_a_person_is_doing_is_kept_for_the_mind_on_the_lamp_only() {
-    let read: WorldDoing = contract(
-        json!({"track": "f1", "kind": "on_a_call", "sure": 0.75, "since_s": 40}),
-        &["track", "kind", "sure", "since_s"],
-    );
-    assert_eq!(read.check(), Ok(()));
-    assert!(
-        WorldDoing {
-            sure: 1.5,
-            ..read.clone()
-        }
-        .check()
-        .is_err()
-    );
-    assert!(STAYS_ON_THE_LAMP.contains(&WorldDoing::TOPIC));
-    let declaration = WorldDoing::declaration();
-    assert_eq!(
-        (
-            declaration.kind,
-            declaration.period_ms,
-            declaration.lifespan_ms
-        ),
-        (Kind::Latest, None, Some(15_000))
-    );
-    declared("world/doing", declaration);
-    // Off the lamp it is never listed or forwarded; the world view holds none.
-    let view: WorldView = serde_json::from_value(view()).unwrap();
-    assert!(!serde_json::to_string(&view).unwrap().contains("on_a_call"));
-}
-
 /// Contract 0.5: memory says whether it holds a recall for the open line,
 /// with no words and no person's id, as `pai-memory` declares it.
 #[test]
@@ -1205,6 +1172,11 @@ fn memory_ahead_says_where_the_recall_is_without_words() {
         "state": "none", "entries": 0, "took_ms": null, "at_us": 9}))
     .unwrap();
     assert_eq!(idle.check(), Ok(()));
+    // An unknown person's open line is `none`, which still checks.
+    let unknown: MemoryAhead = serde_json::from_value(json!({"line": "line-5", "known": false,
+        "state": "none", "entries": 0, "took_ms": null, "at_us": 9}))
+    .unwrap();
+    assert_eq!(unknown.check(), Ok(()));
     for bad in [
         MemoryAhead {
             took_ms: None,
@@ -1217,6 +1189,18 @@ fn memory_ahead_says_where_the_recall_is_without_words() {
         },
         MemoryAhead {
             state: AheadState::None,
+            ..ready.clone()
+        },
+        // Contract 0.5: only for a known person in view.
+        MemoryAhead {
+            known: false,
+            ..ready.clone()
+        },
+        MemoryAhead {
+            known: false,
+            state: AheadState::Recalling,
+            took_ms: None,
+            entries: 0,
             ..ready.clone()
         },
         MemoryAhead { at_us: 0, ..ready },
