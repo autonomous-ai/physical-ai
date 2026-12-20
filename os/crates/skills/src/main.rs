@@ -2212,13 +2212,26 @@ impl ImpulseSide {
     fn direct_begins(&mut self, run: &Run, direct: pai_skills::impulses::Direct) -> bool {
         self.directs += 1;
         let id = format!("{}-{}-{}", run.skill, self.tag, self.directs);
+        // One at a time: a second while the last is open would take its
+        // place and leave the first untold. It isn't run, and says so.
+        if self.running.contains_key(&run.skill) {
+            eprintln!(
+                "pai-skills: {} still under way, not run again ({id})",
+                run.skill
+            );
+            self.told_dropped(&id, direct.what, "under_way", None);
+            return false;
+        }
+        // `gate/hold` as pai-world reads it: kept, not lapsed, said by the
+        // gate, and in its shape; anything else holds nothing.
         let scopes = self
             .bus
             .latest(pai_msgs::GateHold::TOPIC)
             .ok()
             .flatten()
-            .filter(|message| !message.expired)
+            .filter(|message| !message.expired && message.header.source == "gate")
             .and_then(|message| message.parse::<pai_msgs::GateHold>().ok())
+            .filter(|hold| hold.check().is_ok())
             .map(|hold| hold.scopes)
             .unwrap_or_default();
         if pai_skills::impulses::held_by(&scopes, &direct) {
@@ -2226,15 +2239,7 @@ impl ImpulseSide {
                 "pai-skills: {} held by gate/hold, not run ({id})",
                 run.skill
             );
-            let at_us = pai_ipc::monotonic_us();
-            let told = json!({
-                "ask": id, "cause": id, "who": "skills", "what": direct.what,
-                "outcome": "dropped", "why": "gate_holds", "by": null,
-                "at_us": at_us, "took_ms": 0,
-            });
-            if let Err(error) = self.outcomes.publish_json(at_us, &told) {
-                eprintln!("pai-skills: robot/outcome not written: {error}");
-            }
+            self.told_dropped(&id, direct.what, "gate_holds", Some("pai-gate"));
             return false;
         }
         eprintln!(
@@ -2252,6 +2257,20 @@ impl ImpulseSide {
             },
         );
         true
+    }
+
+    /// A direct act that wasn't made, told at once: `dropped`, `why`, its id
+    /// as ask and cause, checked as the contract's `RobotOutcome`.
+    fn told_dropped(&mut self, id: &str, what: &str, why: &str, by: Option<&str>) {
+        let at_us = pai_ipc::monotonic_us().max(1);
+        let told = pai_skills::impulses::dropped_outcome(id, what, why, by, at_us);
+        if let Err(error) = told.check() {
+            eprintln!("pai-skills: robot/outcome not in the contract's shape: {error}");
+            return;
+        }
+        if let Err(error) = self.outcomes.publish_json(at_us, &told) {
+            eprintln!("pai-skills: robot/outcome not written: {error}");
+        }
     }
 
     /// One `skills/run` ask: `{id, cause, claim, skill, impulse, args: {plain,
