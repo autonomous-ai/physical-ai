@@ -183,6 +183,18 @@ def forget(lamp, args, run_dir):
         lamp.side("forget", run_dir)
 
 
+def preflight(lamp, args):
+    """Before anything changes: the trial's script and a pai-bus that runs. None when all is there."""
+    script = "%s/barm-steps.sh" % args.trial
+    rc, _, _ = lamp.sh("sudo -n test -f %s" % shlex.quote(script), timeout=30)
+    if rc != 0:
+        return "no %s on the lamp: copy the trial's binaries and script there first" % script
+    rc, _, _ = lamp.sh("sudo -n test -x %s" % shlex.quote(args.pai_bus), timeout=30)
+    if rc != 0:
+        return "%s isn't there or can't run (an artifact's copy may need chmod 0755)" % args.pai_bus
+    return None
+
+
 def lock_held(args):
     tool = os.path.join(HERE, "..", "lamp-lock.sh")
     p = subprocess.run([tool, args.lamp, "status"], capture_output=True, text=True)
@@ -193,6 +205,10 @@ def cmd_run(args):
     lamp = Lamp(args.ssh)
     if not args.no_lock_check and not lock_held(args):
         print("%s's lock isn't held: run the bench under os/tools/lamp-lock.sh %s run ..." % (args.lamp, args.lamp), file=sys.stderr)
+        return 1
+    problem = preflight(lamp, args)
+    if problem:
+        print(problem, file=sys.stderr)
         return 1
     with open(args.lines) as f:
         doc = json.load(f)

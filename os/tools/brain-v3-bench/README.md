@@ -22,6 +22,7 @@ The output is one table, A against B.
 
 The bench runs on the Mac beside the lamp, and the lines are played from that Mac's speakers with `say`. Each round goes like this:
 
+0. **Before anything changes**, the bench checks that `barm-steps.sh` is in the trial folder (`--trial`, such as `/opt/pai-brain-trial`, holding the build's ten binaries and its script) and that `pai-bus` there can run. An artifact's copy may need `chmod 0755`. The trial folder stays between rounds, since `back` removes only `bin` under it, so remove it by hand after the bench.
 1. **The guards.** In the lamp's nap hour no line is played. Before each round the bench reads `voice/mute` and `voice/privacy` on the lamp. A lamp that is muted, or not permitted to listen, voids the round, and the table says why.
 2. **The switch.** To go to B, the bench runs the trial's own script, `barm-steps.sh on DIR`, then `barm-steps.sh check`. If the check fails, it runs `back`. To go back to A, it runs `barm-steps.sh back`, and a run that stops partway always ends on A. After a switch the bench waits 90 s before the first line: in the first rounds, the first line after a switch was not taken (#11876).
 3. **The recorder.** `pai-bus record-all` runs on the lamp for the round. By default it is the copy in the trial's folder, since the B build carries `pai-bus` as a tool. Its file is under `/var/lib/pai-bench`, which only root can read (0700).
