@@ -1666,7 +1666,8 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             }
         }
     }
-    assert_eq!(gated.len(), 39, "{gated:?}");
+    // 38 since pai-addons, one of them, was retired (Brain v3, 20 Dec 2026).
+    assert_eq!(gated.len(), 38, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
