@@ -19,6 +19,8 @@ use std::{
 /// The mind's service and the skills', with the types they are declared as.
 pub const MIND_MOMENT: (&str, &str) = ("mind/moment", "pai_msgs/MindMoment");
 pub const SKILLS_RUN: (&str, &str) = ("skills/run", "pai_msgs/SkillsRun");
+/// The lamp's own needs' impulses (pai-mood), beside the skills'.
+pub const MOOD_IMPULSES: &str = "mood/impulses";
 /// How this part names itself on the bus.
 const SOURCE: &str = "policy";
 /// A kept topic not renewed in this long is taken as gone.
@@ -69,7 +71,15 @@ pub fn spawn(
 
 /// The loop, until `stop` says so.
 pub fn run(bus: &Bus, note: &dyn Fn(String), stop: &dyn Fn() -> bool) -> io::Result<()> {
-    let mut impulses = bus.subscribe(SkillImpulses::TOPIC, "policy_choice")?;
+    // The skills' impulses and the lamp's own needs' (`mood/impulses`, the
+    // same type): each topic's set replaces only its own.
+    let mut sources = Vec::new();
+    for topic in [SkillImpulses::TOPIC, MOOD_IMPULSES] {
+        sources.push((
+            bus.subscribe(topic, "policy_choice")?,
+            None::<(u64, SkillImpulses)>,
+        ));
+    }
     let mut world = bus.subscribe("world/state", "policy_choice")?;
     let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "policy_choice")?;
     let mut decisions = bus.publisher_declared(
@@ -81,16 +91,30 @@ pub fn run(bus: &Bus, note: &dyn Fn(String), stop: &dyn Fn() -> bool) -> io::Res
     let mind = caller(bus.clone(), answers_in.clone());
     let skills = caller(bus.clone(), answers_in);
     let mut choice = Choice::new();
-    let mut impulses_at = None::<u64>;
     let mut world_at = None::<u64>;
     while !stop() {
         let now = pai_ipc::monotonic_us();
-        if let Some(read) = newest::<SkillImpulses>(&mut impulses, note) {
-            choice.impulses(now, &read);
-            impulses_at = Some(now);
-        } else if impulses_at.is_some_and(|at| now.saturating_sub(at) > STALE_US) {
-            choice.impulses(now, &SkillImpulses::default());
-            impulses_at = None;
+        let mut changed = false;
+        for (subscriber, held) in &mut sources {
+            if let Some(read) = newest::<SkillImpulses>(subscriber, note) {
+                *held = Some((now, read));
+                changed = true;
+            } else if held
+                .as_ref()
+                .is_some_and(|(at, _)| now.saturating_sub(*at) > STALE_US)
+            {
+                *held = None;
+                changed = true;
+            }
+        }
+        if changed {
+            let all = SkillImpulses {
+                impulses: sources
+                    .iter()
+                    .flat_map(|(_, held)| held.iter().flat_map(|(_, set)| set.impulses.clone()))
+                    .collect(),
+            };
+            choice.impulses(now, &all);
         }
         if let Some(read) = newest::<Value>(&mut world, note) {
             choice.world(Opening::from_world(&read));
