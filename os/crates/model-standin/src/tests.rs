@@ -339,3 +339,90 @@ fn a_script_that_cannot_be_played_is_refused_with_why() {
         assert!(error.contains(why), "{text}: {error}");
     }
 }
+
+/// A scene clock's file as part 1's `Clock` writes it: whole, by rename.
+fn set_clock(path: &Path, monotonic_us: u64, wall_ms: u64) {
+    let new = path.with_extension("new");
+    std::fs::write(&new, format!("{monotonic_us} {wall_ms}\n")).unwrap();
+    std::fs::rename(&new, path).unwrap();
+}
+
+fn clock_folder(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("model-standin-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// On a scene played fast, a turn's `first_ms` is the scene's time: five
+/// scene seconds pass in a moment of real time, and the answer comes then,
+/// kept with the scene's time it was asked at.
+#[test]
+fn on_a_scene_clock_a_turn_waits_the_scenes_time_not_real_time() {
+    let dir = clock_folder("fast");
+    let clock = dir.join("scene-clock");
+    set_clock(&clock, 1_000_000, 0);
+    let standin = Standin::start(script(
+        r#"{"turns": [{"first_ms": 5000, "say": "Five scene seconds later."}]}"#,
+    ))
+    .unwrap();
+    standin.follow_clock(clock.clone()).unwrap();
+    let moving = clock.clone();
+    let player = std::thread::spawn(move || {
+        // The player moves the scene on, a look at a time, as fast as it can.
+        for look in 1..=30u64 {
+            std::thread::sleep(Duration::from_millis(5));
+            set_clock(&moving, 1_000_000 + look * 200_000, look * 200);
+        }
+    });
+    let asked_at = Instant::now();
+    let (status, text, _) = post(
+        &standin,
+        "/v1/chat/completions",
+        Some(standin.token()),
+        &user("x", false),
+    );
+    let took = asked_at.elapsed();
+    player.join().unwrap();
+    assert_eq!(status, 200, "{text}");
+    assert!(
+        took < Duration::from_secs(2),
+        "waited {took:?} of real time"
+    );
+    assert!(text.contains("Five scene seconds later."));
+    assert_eq!(standin.asked()[0].scene_us, Some(1_000_000));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A scene that has ended stops its clock: a wait on it is never longer than
+/// the same span of real time, so nothing hangs.
+#[test]
+fn a_stopped_scene_clock_waits_no_longer_than_real_time() {
+    let dir = clock_folder("stopped");
+    let clock = dir.join("scene-clock");
+    set_clock(&clock, 7, 0);
+    let standin =
+        Standin::start(script(r#"{"turns": [{"first_ms": 300, "say": "Ok."}]}"#)).unwrap();
+    standin.follow_clock(clock).unwrap();
+    let asked_at = Instant::now();
+    let (status, _, _) = post(
+        &standin,
+        "/v1/chat/completions",
+        Some(standin.token()),
+        &user("x", false),
+    );
+    let took = asked_at.elapsed();
+    assert_eq!(status, 200);
+    assert!(
+        took >= Duration::from_millis(300) && took < Duration::from_millis(1500),
+        "{took:?}"
+    );
+    let not_a_clock = dir.join("words");
+    std::fs::write(&not_a_clock, "noon\n").unwrap();
+    assert_eq!(
+        standin.follow_clock(not_a_clock).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert!(standin.follow_clock(dir.join("absent")).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
