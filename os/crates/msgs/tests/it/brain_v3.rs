@@ -1172,6 +1172,11 @@ fn memory_ahead_says_where_the_recall_is_without_words() {
         "state": "none", "entries": 0, "took_ms": null, "at_us": 9}))
     .unwrap();
     assert_eq!(idle.check(), Ok(()));
+    // An unknown person's open line is `none`, which still checks.
+    let unknown: MemoryAhead = serde_json::from_value(json!({"line": "line-5", "known": false,
+        "state": "none", "entries": 0, "took_ms": null, "at_us": 9}))
+    .unwrap();
+    assert_eq!(unknown.check(), Ok(()));
     for bad in [
         MemoryAhead {
             took_ms: None,
@@ -1184,6 +1189,18 @@ fn memory_ahead_says_where_the_recall_is_without_words() {
         },
         MemoryAhead {
             state: AheadState::None,
+            ..ready.clone()
+        },
+        // Contract 0.5: only for a known person in view.
+        MemoryAhead {
+            known: false,
+            ..ready.clone()
+        },
+        MemoryAhead {
+            known: false,
+            state: AheadState::Recalling,
+            took_ms: None,
+            entries: 0,
             ..ready.clone()
         },
         MemoryAhead { at_us: 0, ..ready },

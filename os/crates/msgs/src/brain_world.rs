@@ -530,13 +530,17 @@ impl MemoryAhead {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Self::EVERY)
     }
 
-    /// A ready recall has a line, a time and is for a known person; none
-    /// recalled has no entries.
+    /// A recall, under way or ready, is only for a known person in view
+    /// (contract 0.5): an unknown person's line is `none`. A ready recall
+    /// has a line and a time; none recalled has no entries.
     pub fn check(&self) -> Result<(), Invalid> {
         if let Some(line) = &self.line {
             check_id("line", line)?;
         }
         match self.state {
+            AheadState::Ready | AheadState::Recalling if !self.known => {
+                invalid("a recall is only for a known person: an unknown one's is none".into())
+            }
             AheadState::Ready if self.line.is_none() || self.took_ms.is_none() => {
                 invalid("a ready recall names its line and how long it took".into())
             }
