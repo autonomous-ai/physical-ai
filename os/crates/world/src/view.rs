@@ -4,8 +4,8 @@
 //! whether the person is open to a word. Each added part is left out while it
 //! is not known.
 use crate::contract::{
-    Air, BodyPosture, EventKind, HearingTurn, Last, Needs, Open, Posture, RobotOutcome, SelfView,
-    Touch, TouchKind, TurnState, WorldEvent, WorldView,
+    Air, BodyPosture, EventKind, HearingTurn, Last, Open, Posture, RobotOutcome, SelfView, Touch,
+    TouchKind, TurnState, WorldEvent, WorldView,
 };
 use crate::outcome::Outcomes;
 use crate::{World, same};
@@ -33,8 +33,6 @@ pub(crate) struct Grown {
     posture: Option<(u64, BodyPosture)>,
     touch: Option<(u64, TouchKind)>,
     air: Option<(u64, AirState)>,
-    /// The needs, from the newest `mood/state` that had them.
-    needs: Option<(u64, Needs)>,
     /// The newest turn, and when it was said.
     turn: Option<(u64, TurnState)>,
     /// Whether someone was at the lamp, by the newest presence.
@@ -133,14 +131,6 @@ impl World {
         self.grown.air = Some((at_us, *air));
     }
 
-    /// The needs in a `mood/state`, from `pai-mood`. A state without them
-    /// leaves the last ones to go old.
-    pub fn mood(&mut self, needs: Option<Needs>, at_us: u64) {
-        if let Some(needs) = needs {
-            self.grown.needs = Some((at_us, needs));
-        }
-    }
-
     /// `hearing/turn`: a pause begun is news.
     pub fn hearing_turn(&mut self, turn: &HearingTurn, at_us: u64) {
         let was = self.grown.turn.map(|(_, state)| state);
@@ -214,10 +204,6 @@ impl World {
                 feel: air.feel,
                 co2_ppm: air.co2_ppm,
             });
-        let needs = grown
-            .needs
-            .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_STATE_TTL_US))
-            .map(|(_, needs)| needs);
         let paused = grown.turn.is_some_and(|(at, state)| {
             state == TurnState::Pausing && fresh(at, HearingTurn::LASTS_US)
         });
@@ -228,7 +214,6 @@ impl World {
             me: SelfView {
                 doing: self.grown.outcomes.doing(),
                 last: self.grown.last.iter().cloned().collect(),
-                needs,
                 posture,
             },
             touch,

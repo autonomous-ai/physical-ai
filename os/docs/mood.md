@@ -183,7 +183,8 @@ On the Brain v3 branch (`docs/brain-v3.md`, piece 8), Mood also keeps the
 lamp's needs (`crates/mood/src/needs.rs`). `mood/state` carries them as an
 optional field, `needs: {company, rest, curiosity}`. Each is from 0 (met) to 1
 (built up all the way), in hundredths. A reader of today's `MoodState` passes
-over the field. pai-world shows the needs as `world/state`'s `self.needs`.
+over the field. pai-world shows them as `world/state`'s `self.needs` (its
+part 2, #11818).
 
 | Need | Builds | Is met by |
 |---|---|---|

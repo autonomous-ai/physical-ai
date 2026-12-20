@@ -5,9 +5,9 @@ use crate::World;
 use crate::contract::{BodyPosture, HearingTurn, MindDecision, RobotOutcome};
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, Faces, HumanFamiliar, MicrophonePrivacy, MoodState,
-    NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus,
-    TouchEvent, VoiceArrival, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    ActionDone, AirState, BodyGesture, Faces, HumanFamiliar, MicrophonePrivacy, NameHeard,
+    RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent,
+    VoiceArrival, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -50,12 +50,10 @@ pub enum Input {
     Outcome,
     /// Brain v3: `mind/decision`, the cause of the voice's next line.
     Decision,
-    /// Brain v3: `mood/state`, for the needs.
-    Mood,
 }
 
 impl Input {
-    pub const ALL: [Input; 26] = [
+    pub const ALL: [Input; 25] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -81,7 +79,6 @@ impl Input {
         Input::HearingTurn,
         Input::Outcome,
         Input::Decision,
-        Input::Mood,
     ];
 
     /// Its topic, and the type it is read as. The contract's topics not yet
@@ -115,7 +112,6 @@ impl Input {
             Input::Due => (ScheduleDue::TOPIC, ScheduleDue::TYPE),
             Input::Arrival => (VoiceArrival::TOPIC, VoiceArrival::TYPE),
             Input::Sound => (SoundClasses::TOPIC, SoundClasses::TYPE),
-            Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
         };
         (topic, Some(type_name))
     }
@@ -228,9 +224,6 @@ pub fn feed(
         Input::Posture => message
             .parse::<BodyPosture>()
             .map(|v| world.posture(&v, at)),
-        Input::Mood => message
-            .json()
-            .map(|v| world.mood(crate::contract::Needs::from_mood(&v), at)),
         Input::Touch => message.parse::<TouchEvent>().map(|v| world.touch(&v, at)),
         Input::Air => message.parse::<AirState>().map(|v| world.air(&v, at)),
         Input::HearingTurn => message
