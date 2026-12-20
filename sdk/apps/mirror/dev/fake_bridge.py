@@ -360,7 +360,8 @@ class Bridge:
         bridge = self
 
         class Here:  # the bridge the story's Feed plays on, as this one says it
-            kept: dict = {}
+            def __init__(self) -> None:
+                self.kept: dict = {}
 
             def add_topic(self, topic: str, schema: str = "json", **_: object) -> None:
                 bridge.channel(topic, schema)
