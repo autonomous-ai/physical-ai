@@ -53,8 +53,8 @@ class Fixture:
         with open(os.path.join(self.root, folder, name + ".service"), "w") as f:
             f.write(text if text is not None else UNIT % (name, part, name))
 
-    def make(self, swap=("pai-world", "pai-voice"), new=("pai-mind",), tools=("pai-bus",), stop=()):
-        return arm.make(self.artifact, self.root, list(swap), list(new), list(tools), list(stop))
+    def make(self, swap=("pai-world", "pai-voice"), new=("pai-mind",), tools=("pai-bus",), stop=(), hear="door"):
+        return arm.make(self.artifact, self.root, list(swap), list(new), list(tools), list(stop), hear)
 
     def close(self):
         shutil.rmtree(self.dir)
@@ -144,6 +144,9 @@ class Refused(unittest.TestCase):
 
     def test_a_name_that_is_not_a_program(self):
         self.refused("not a program's name", tools=("pai-bus; reboot",))
+
+    def test_the_bus_way_with_the_voice_on_the_lamp(self):
+        self.refused("--hear bus needs pai-voice swapped", swap=("pai-world",), hear="bus")
 
     def test_a_program_named_twice(self):
         self.refused("named twice", new=("pai-world",))
@@ -276,6 +279,17 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(self.running(), before)
         self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
 
+    def test_the_voice_is_given_the_way_the_script_was_made_for(self):
+        for hear, url in (("door", "http://127.0.0.1:18454/v1"), ("bus", "bus:mind/hear")):
+            self.assertEqual(self.run_script("on", hear=hear).returncode, 0)
+            checked = self.run_script("check", hear=hear)
+            self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+            self.assertIn("PAI_SECOND_AGENT_URL=%s\n" % url, checked.stdout)
+            other = {"door": "bus", "bus": "door"}[hear]
+            self.assertEqual(self.run_script("check", hear=other).returncode, 1)
+        self.assertEqual(self.run_script("back", hear="bus").returncode, 0)
+        self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+
     def test_a_stopped_program_stays_down_when_something_starts_it(self):
         self.run_script("on", stop=("pai-policy",))
         self.systemctl("restart", "pai-policy")
@@ -360,6 +374,13 @@ class TheRepo(unittest.TestCase):
                                 takers.add("pai-" + crate)
         self.assertIn("pai-actions", takers, "the search finds today's takers")
         self.assertEqual(sorted(takers - set(arm.SWAP + arm.NEW)), [])
+
+    def test_the_choice_runs_once_in_b(self):
+        """pai-choice is added and today's pai-policy kept down, never swapped: two
+        deciders side by side would each let an impulse through (docs/choice.md)."""
+        self.assertIn("pai-choice", arm.NEW)
+        self.assertIn("pai-policy", arm.STOP)
+        self.assertNotIn("pai-policy", arm.SWAP + arm.NEW)
 
 
 if __name__ == "__main__":

@@ -27,11 +27,11 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/posture`](#topic-body-posture), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/light`](#topic-expression-light), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state), [`mood/impulses`](#topic-mood-impulses), [`mood/nudge`](#topic-mood-nudge), [`mood/state`](#topic-mood-state)
 - **[Senses](#senses)**: [`air/state`](#topic-air-state), [`attention/addressed`](#topic-attention-addressed), [`camera/decoded`](#topic-camera-decoded), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`camera/ring/reply`](#topic-camera-ring-reply), [`camera/ring/request`](#topic-camera-ring-request), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
 - **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
-- **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/arrival`](#topic-voice-arrival), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/permission`](#topic-voice-permission), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/remarked`](#topic-voice-remarked), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_accounting`](#topic-voice-turn_accounting), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
+- **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/arrival`](#topic-voice-arrival), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/permission`](#topic-voice-permission), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
-- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/approvals`](#topic-tasks-approvals), [`tasks/engines`](#topic-tasks-engines), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
+- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/approvals`](#topic-tasks-approvals), [`tasks/engines`](#topic-tasks-engines), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
-- **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/did`](#topic-robot-did), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/outcome`](#topic-robot-outcome), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
+- **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/outcome`](#topic-robot-outcome), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
 - **[Other](#other)**: [`brain/calls`](#topic-brain-calls), [`brain/config`](#topic-brain-config), [`brain/cut`](#topic-brain-cut), [`brain/events`](#topic-brain-events), [`brain/reply`](#topic-brain-reply), [`brain/run`](#topic-brain-run), [`brain/turn`](#topic-brain-turn), [`cloud/model_calls`](#topic-cloud-model_calls), [`consent/state`](#topic-consent-state), [`gate/hold`](#topic-gate-hold), [`gate/senses`](#topic-gate-senses), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`learn/notes`](#topic-learn-notes), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in)
 
 ## Body
@@ -1054,7 +1054,7 @@ No example is kept: a picture of the room may hold a person.
 
 **Type** `pai_msgs/CameraRingReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-`accepted` with `gen` and the ring's `layout` (`RingLayout`: `bytes`; `ring_head_bytes`, the ring's own head at 0; `slot_head_bytes`; `jpegs` and `looks` as `RingSlots {at, count, stride}`, slot `n` at `at + (n mod count) * stride`, 3 look slots; `planes` and `frame` sizes in pixels, three bytes a pixel; `jpeg_at`, `jpeg_most`, `planes_at`, `frame_at` give the offsets; `check` refuses an empty part, a slot inside the ring's head or past `bytes`, overlapping runs and a look slot too small for its pictures), the ring itself the reply's attachment, a memfd sealed for reading; or not, with a `why` (`closed`)
+`accepted` with `gen` and the ring's `layout` (`RingLayout`: `bytes`; `ring_head_bytes`, the ring's own head at 0; `slot_head_bytes`; `jpegs` and `looks` as `RingSlots {at, count, stride}`, slot `n` at `at + (n mod count) * stride`, 3 look slots; `planes` and `frame` sizes in pixels, three bytes a pixel (`Pixels::bytes`, none on an overflow); `jpeg_at`, `jpeg_most`, `planes_at`, `frame_at` give the offsets; `check` refuses an empty part, a slot inside the ring's head or past `bytes`, overlapping runs, a look slot too small for its pictures and any sum that overflows; the offsets saturate, never wrap), the ring itself the reply's attachment, a memfd sealed for reading; or not, with a `why` (`closed`)
 
 Fields of `CameraRingReply` (`crates/msgs/src/brain_vision.rs`):
 
@@ -2542,14 +2542,12 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`voice/playout`](#topic-voice-playout) | `pai_msgs/VoicePlayout` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Committed speaker interval and its level, with cancellation identity |
 | [`voice/privacy`](#topic-voice-privacy) | `pai_msgs/MicrophonePrivacy` | latest | at least every 10 ms; each good for 50 ms | 92 a second | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
 | [`voice/progress`](#topic-voice-progress) | `pai_msgs/VoiceProgress` | latest | at least every 100 ms; each good for 500 ms | 13 a second | Optional complete timing heartbeat with a positive audio generation and explicit resumable hold |
-| [`voice/remarked`](#topic-voice-remarked) | `pai_msgs/VoiceRemarked` | event | as it happens | not seen on the lamp read | The request number of a held remark. |
 | [`voice/said`](#topic-voice-said) | `pai_msgs/Speech` | event | as it happens | none in 4 s | Text, whether it is finished, and the locale and the request's number if known. |
 | [`voice/sound`](#topic-voice-sound) | `pai_msgs/VoiceSound` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Optional committed playout interval belonging to one matching audio generation |
 | [`voice/state`](#topic-voice-state) | `pai_msgs/VoiceState` | latest | at least every 1 s | 1.2 a second | Resting, listening, thinking or speaking |
 | [`voice/timing`](#topic-voice-timing) | `pai_msgs/VoiceTiming` | latest | at least every 100 ms; each good for 500 ms | 13 a second | Explicit voice session/turn/readiness and scheduled/terminal edges |
 | [`voice/tone`](#topic-voice-tone) | `pai_msgs/VoiceTone` | event | as it happens | not seen on the lamp read | A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it. |
 | [`voice/turn`](#topic-voice-turn) | `pai_msgs/VoiceTurn` | event | as it happens | none in 4 s | A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155). |
-| [`voice/turn_accounting`](#topic-voice-turn_accounting) | `pai_msgs/TurnAccounting` | latest | as it happens | not seen on the lamp read | The voice's account of its turn records since its epoch (#8830): turns admitted, finalized, finalized with no admission, open now (a gauge), evicted by the open-turn cap, finished after eviction; r… |
 | [`voice/turn_record`](#topic-voice-turn_record) | `pai_msgs/TurnRecord` | event | as it happens | none in 4 s | One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans… |
 | [`voice/turn_time`](#topic-voice-turn_time) | `pai_msgs/VoiceTurnTime` | event | as it happens | not seen on the lamp read | One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") |
 
@@ -3194,31 +3192,6 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
-<a id="topic-voice-remarked"></a>
-
-### `voice/remarked`
-
-**Type** `pai_msgs/VoiceRemarked` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
-
-The request number of a held remark. Expression ignores it.
-
-- **Published by:** Voice can publish a request number for a held remark.
-- **Listened to by:** No expression response
-
-Fields of `VoiceRemarked` (`crates/msgs/src/lib.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `request` | integer | — | The line's request, as `voice/heard` and `voice/turn` number it. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "request": 1
-}
-```
-
 <a id="topic-voice-said"></a>
 
 ### `voice/said`
@@ -3407,79 +3380,6 @@ Example values (made up from the type, not from a lamp):
 {
   "request": 1,
   "verdict": "answered"
-}
-```
-
-<a id="topic-voice-turn_accounting"></a>
-
-### `voice/turn_accounting`
-
-**Type** `pai_msgs/TurnAccounting` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
-
-The voice's account of its turn records since its epoch (#8830): turns admitted, finalized, finalized with no admission, open now (a gauge), evicted by the open-turn cap, finished after eviction; records told, refused, failed on the bus, lost at the queue, pending (a gauge), the last record's sequence; cases and proofs left out; saturated. Counters never go down inside an epoch; a new epoch is a reset. While not saturated, admitted is finalized plus evicted plus open, and every record is told, refused, lost or pending. Sent every ten minutes while the voice runs, idle or not, and once when it stops in order (`clean_stop`, which never says nothing was lost: open turns stay open and records not told stay pending). Its own topic, so no app is told it as a turn. Published by the voice with `PAI_DOCTOR_TURNS=on` (off in every unit); read by the lamp's recorder (#8830)
-
-- **Published by:** `pai-voice` (serve mode, with `PAI_DOCTOR_TURNS=on`, off in every unit), every ten minutes on the monotonic clock from the ledger's start, idle or not, and once on an in-order stop
-- **Listened to by:** the lamp's recorder (#8830); never an app
-
-Fields of `TurnAccounting` (`crates/msgs/src/doctor.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `epoch` | integer | — | The records' epoch; a new one is a reset, counted from zero. |
-| `seq` | integer | — | +1 for each snapshot in the epoch, from 1. |
-| `prev_seq` | integer | — | The snapshot this one follows in the epoch, 0 for the first; a gap says a snapshot was lost. |
-| `at_min` | integer | — | — |
-| `clock_set` | one of `yes`, `no`, `unknown` | — | — |
-| `clock_jump` | boolean | — | The wall clock moved by over two minutes against the monotonic one since the last snapshot, or went back: its deltas belong to no one bucket. |
-| `build` | integer | — | — |
-| `build_id` | string (may be absent) | — | — |
-| `reason` | one of `periodic`, `stop` | — | — |
-| `clean_stop` | boolean | — | Only on the `stop` snapshot of a voice that stopped in order. |
-| `admitted` | integer | — | Turns admitted. |
-| `finalized` | integer | — | Admitted turns that finished. |
-| `finalized_unadmitted` | integer | — | Records of turns that finished with no admission seen. |
-| `unfinished` | integer | — | Gauge: admitted turns open now. |
-| `evicted` | integer | — | Open turns dropped by the open-turn cap; never finalized. |
-| `late_finish` | integer | — | Finishes of turns already evicted, dropped and counted here only. |
-| `last_seq` | integer | — | The last record's `seq`: the watermark. |
-| `published` | integer | — | Records told on the bus. |
-| `refused` | integer | — | Records refused by their own check, not told. |
-| `bus_failed` | integer | — | Records the bus write failed for after the queue took them. |
-| `lost_queue` | integer | — | Records the queue had no room for, or with its thread gone. |
-| `pending` | integer | — | Gauge: records finalized and not yet told, refused or lost. |
-| `cases_truncated` | integer | — | — |
-| `proofs_truncated` | integer | — | — |
-| `saturated` | boolean | — | A count reached `u32::MAX` and stopped there. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "epoch": 1,
-  "seq": 1,
-  "prev_seq": 1,
-  "at_min": 1,
-  "clock_set": "yes",
-  "clock_jump": true,
-  "build": 1,
-  "build_id": "example",
-  "reason": "periodic",
-  "clean_stop": true,
-  "admitted": 1,
-  "finalized": 1,
-  "finalized_unadmitted": 1,
-  "unfinished": 1,
-  "evicted": 1,
-  "late_finish": 1,
-  "last_seq": 1,
-  "published": 1,
-  "refused": 1,
-  "bus_failed": 1,
-  "lost_queue": 1,
-  "pending": 1,
-  "cases_truncated": 1,
-  "proofs_truncated": 1,
-  "saturated": true
 }
 ```
 
@@ -3961,8 +3861,6 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`apps/context`](#topic-apps-context) | `pai_msgs/AppContext` | event | as it happens | none in 4 s | An installed app's live context line, checked and tidied at the door (`app`, `name`, `line` at most 120 characters, `for_ms` 1 to 600000); a clear is `line` `""`, `name` `""`, `for_ms` 0, sent too… |
 | [`apps/help`](#topic-apps-help) | `pai_msgs/AppHelps` | latest | at least every 10 s; each good for 30 s | 2 in 4 s | The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes,… |
 | [`apps/installed`](#topic-apps-installed) | `pai_msgs/InstalledApps` | latest | at least every 10 s; each good for 30 s | not seen on the lamp read | Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`… |
-| [`apps/remember`](#topic-apps-remember) | `pai_msgs/AppRemember` | event | as it happens | none in 4 s | An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); pai-control to the voice, which keeps it with memory's `remember_ap`… |
-| [`apps/remembered`](#topic-apps-remembered) | `pai_msgs/AppRemembered` | event | as it happens | none in 4 s | How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to pai-control, which answers the app |
 | [`apps/said`](#topic-apps-said) | `pai_msgs/AppSaid` | event | as it happens | not seen on the lamp read | An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato… |
 | [`apps/took`](#topic-apps-took) | `pai_msgs/AppTook` | event | as it happens | none in 4 s | The app took that line (`turn`, `app`): the voice ends the request in code and says nothing; pai-control to the voice (#7415 piece 6) |
 | [`apps/tools`](#topic-apps-tools) | `pai_msgs/AppTools` | latest | at least every 5 s; each good for 30 s | 2 in 4 s | The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset,… |
@@ -4350,62 +4248,6 @@ Example values (made up from the type, not from a lamp):
       "summary": "example"
     }
   ]
-}
-```
-
-<a id="topic-apps-remember"></a>
-
-### `apps/remember`
-
-**Type** `pai_msgs/AppRemember` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
-
-An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); pai-control to the voice, which keeps it with memory's `remember_app_fact` (`pai_msgs::app_fact`, #7415 C166, apps.md)
-
-Fields of `AppRemember` (`crates/msgs/src/app_fact.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `ask` | integer | — | — |
-| `app` | string | — | — |
-| `name` | string | — | — |
-| `text` | string | — | — |
-| `at_unix_ms` | integer | ms since 1970 | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "ask": 1,
-  "app": "example",
-  "name": "example",
-  "text": "example",
-  "at_unix_ms": 1
-}
-```
-
-<a id="topic-apps-remembered"></a>
-
-### `apps/remembered`
-
-**Type** `pai_msgs/AppRemembered` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
-
-How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to pai-control, which answers the app
-
-Fields of `AppRemembered` (`crates/msgs/src/app_fact.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `ask` | integer | — | — |
-| `app` | string | — | — |
-| `outcome` | string | — | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "ask": 1,
-  "app": "example",
-  "outcome": "example"
 }
 ```
 
@@ -5786,7 +5628,6 @@ Health, heat, power, updates and the lamp's own state.
 | [`board/state`](#topic-board-state) | `pai_msgs/BoardState` | latest | at least every 5 s; each good for 15 s | 1 in 4 s | The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked |
 | [`diagnostics`](#topic-diagnostics) | `pai_msgs/Diagnostic` | event | at least every 1 s | 19 a second | — |
 | [`logs`](#topic-logs) | `pai_msgs/Log` | event | as it happens | not seen on the lamp read | — |
-| [`robot/did`](#topic-robot-did) | `pai_msgs/LampDid` | event | as it happens | not seen on the lamp read | Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client is told of this topic. |
 | [`robot/health`](#topic-robot-health) | `pai_msgs/Health` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported |
 | [`robot/online`](#topic-robot-online) | `pai_msgs/Online` | latest | at least every 1 s | 1.2 a second | `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline |
 | [`robot/outcome`](#topic-robot-outcome) | `pai_msgs/RobotOutcome` | event | as it happens | not seen on the lamp read | How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, ``… |
@@ -5959,38 +5800,6 @@ Example values (made up from the type, not from a lamp):
   "message": "example",
   "attempt": 1,
   "created_unix_ms": 1
-}
-```
-
-<a id="topic-robot-did"></a>
-
-### `robot/did`
-
-**Type** `pai_msgs/LampDid` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
-
-Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client is told of this topic. It is for the lamp's own parts.
-
-One outward action the lamp took, with its reason: who decided (the part and the skill or rule), what (spoke, moved, lit, started a task), a short fact in plain words as the reason (at most 120 characters; what the lamp measured or decided, never a word a person said), when and how it went (done, refused, cut); local, no action history kept by the voice (#7757)
-
-Fields of `LampDid` (`crates/msgs/src/lamp_did.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `who` | string | — | The part, and the skill or rule that decided: "pai-skills:sip-of-water". |
-| `what` | one of `spoke`, `moved`, `lit`, `started_task` | — | — |
-| `why` | string | — | A short fact in plain words. |
-| `at_us` | integer | µs | When, on the capture clock, in microseconds (never wall time). |
-| `outcome` | one of `done`, `refused`, `cut` | — | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "who": "example",
-  "what": "spoke",
-  "why": "example",
-  "at_us": 1,
-  "outcome": "done"
 }
 ```
 

@@ -83,6 +83,54 @@ const EASE_STEPS: u16 = 100;
 /// this many steps, a minute.
 const EASES_ALLOWED: usize = 3;
 const EASE_MEMORY_STEPS: u64 = 3_000;
+/// How long a head or base joint keeps a stop it met short of its own goal
+/// ([`ReachStop`]) before it tries past it again: five minutes, as a folded
+/// arm tries its fold again (`KeptStop::AGAIN`).
+const REACH_STOP_STEPS: u64 = 15_000;
+
+/// A head or base joint that met resistance where its own goal left it, no
+/// hand having moved it, twice within a minute at the same place and on the
+/// same side: something it cannot pass. Once could be a hand's short push,
+/// after which the joint must come home. Its way and its goal stay
+/// on this side of where it stopped until it is seen past it, the arm moves,
+/// or [`REACH_STOP_STEPS`] pass. Pushed again two seconds after each stop,
+/// lamp-dbda's head pitch, which lifts no farther than about 1,900 while its
+/// listening and speaking poses ask about 1,870, met resistance every 2.5 s
+/// of each answer (33 times in 18 minutes, 21 Dec), and the voice took the
+/// strain for a person speaking and cut the answer (#11876).
+#[derive(Clone, Copy, Debug)]
+struct ReachStop {
+    /// Where it stopped.
+    at: u16,
+    /// It could not go under `at` (fewer counts); otherwise over it.
+    under: bool,
+    /// The step it stopped on, and how far the arm was up then.
+    since: u64,
+    stand: f32,
+}
+
+impl ReachStop {
+    /// `value` kept on its reachable side.
+    fn keep(&self, value: f32) -> f32 {
+        let at = f32::from(self.at);
+        if self.under {
+            value.max(at)
+        } else {
+            value.min(at)
+        }
+    }
+
+    /// Still kept at step `steps`, the joint at `position`, the arm `stand`
+    /// up: not once seen past it, the arm moved, or its time is out.
+    fn holds(&self, steps: u64, position: u16, stand: f32) -> bool {
+        let past = if self.under {
+            position.saturating_add(STALL_SLACK) < self.at
+        } else {
+            position > self.at.saturating_add(STALL_SLACK)
+        };
+        !past && (stand - self.stand).abs() < 0.01 && steps - self.since < REACH_STOP_STEPS
+    }
+}
 /// At rest on its goal: within `REST_SLACK` of it. The same slack attests a
 /// fold for unplugging: lamp-52e6's elbow rests 13 counts past its folded
 /// goal (2082 against 2069) every time it folds (#1699 trial, 2026-10-20).
@@ -7653,6 +7701,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // and the steps on which any joint last did.
     let mut easing = [0u16; 3];
     let mut eased_at = [0u64; EASES_ALLOWED];
+    // A stop each head or base joint met short of its own goal ([`ReachStop`]).
+    let mut reach_stops: [Option<ReachStop>; 3] = [None; 3];
+    // Where each met resistance short of its own goal last, the side, and
+    // when: met again there within a minute, it is kept as a stop.
+    let mut short_of_goal: [Option<(u16, bool, u64)>; 3] = [None; 3];
     // Under `--give-way`: where each joint last gave way, steps in a row a
     // hand has pushed it since, where it last stood on its track and where
     // its hold began (or a hand last left it), the offset from home a hand
@@ -10424,6 +10477,25 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 high_bound.max(commanded[index]),
             );
             commanded[index] = (commanded[index] + velocity[index] * step).clamp(floor, ceiling);
+            // A stop it met short of its own goal: forgotten once it is seen
+            // past it, the arm has moved or its time is out, and otherwise
+            // its way stops there, as the joint does.
+            if let Some(stop) = reach_stops[index] {
+                let at = report
+                    .last
+                    .map_or(stop.at, |last| last[COMMANDED[index].index()].position);
+                if !stop.holds(report.steps, at, stand) {
+                    // Out of time alone, it is tried again once: met there
+                    // again, it is kept again at once.
+                    if stop.holds(stop.since, at, stand) {
+                        short_of_goal[index] = Some((stop.at, stop.under, report.steps));
+                    }
+                    reach_stops[index] = None;
+                } else if stop.keep(commanded[index]) != commanded[index] {
+                    commanded[index] = stop.keep(commanded[index]);
+                    velocity[index] = 0.0;
+                }
+            }
             let least = if index == 0 {
                 f32::from(limits.pitch_floor)
             } else {
@@ -10510,6 +10582,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     );
                 }
                 sum = cut;
+            }
+            if let Some(stop) = reach_stops[index] {
+                sum = stop.keep(sum);
             }
             goals[index] = sum.round().clamp(least, 4_095.0) as u16;
             if index == 0 && leads != leading {
@@ -11841,6 +11916,33 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // (lamp-06c1's head, 22 Oct, at 1,765 in every sample),
                     // not moved by a hand, which moved it from its goal.
                     let left_by_goal = is.position.abs_diff(on_track_at[index]) <= STALL_SLACK;
+                    // Stopped short of its own goal where the goal left it,
+                    // no hand having moved it: kept as a stop it cannot pass.
+                    let under = written[index] < is.position;
+                    let again = short_of_goal[index].is_some_and(|(at, side, when)| {
+                        at.abs_diff(is.position) <= STALL_SLACK
+                            && side == under
+                            && report.steps - when < EASE_MEMORY_STEPS
+                    });
+                    let short = left_by_goal && written[index].abs_diff(is.position) > STALL_SLACK;
+                    short_of_goal[index] = short.then_some((is.position, under, report.steps));
+                    if short && again {
+                        if reach_stops[index].is_none_or(|stop| stop.at != is.position) {
+                            eprintln!(
+                                "pai-body: step {} {} stops at {} short of its goal {}: kept as how far it goes until it is seen past it, the arm moves or 5 min pass",
+                                report.steps,
+                                joint.name(),
+                                is.position,
+                                written[index]
+                            );
+                        }
+                        reach_stops[index] = Some(ReachStop {
+                            at: is.position,
+                            under,
+                            since: report.steps,
+                            stand,
+                        });
+                    }
                     held_from[index] = if pushed && !left_by_goal {
                         written[index]
                     } else {

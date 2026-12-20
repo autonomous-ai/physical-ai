@@ -240,8 +240,9 @@ over the scene's hours: the acceptance's scene 6, `company-unanswered`
 
 The scenes in `crates/mood/tests/fixtures/needs/*.jsonl` are replayed one
 second at a time (`cargo test -p pai-mood --test it needs::`). The choice
-reading `mood/impulses`, and `skills/run` for the lean and the look, belong
-to the choice's pull request.
+reads `mood/impulses` and asks `skills/run` for the lean and the look: the
+core skills `skills/company-lean` and `skills/company-look`, which nothing
+else starts.
 
 ## Pure engine and clocks
 

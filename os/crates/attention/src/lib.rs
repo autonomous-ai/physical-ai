@@ -22,6 +22,9 @@
 //! **It holds.** The focus moves to another face only for a reason higher in
 //! that order than the focused face has now, or when the focused face has
 //! been out of view for [`GONE_US`]. So it does not flip with every look.
+//! While the lamp speaks, only a call moves it from a face still in view: the
+//! head stays with the one it talks to, and its motor's sound does not cut
+//! the answer.
 //!
 //! It also aims the head (`body/gaze_command`, `pai-body` its reader): after
 //! each look of the eyes, the focused face as a sight when it is in that look
@@ -224,6 +227,8 @@ pub struct Attention {
     /// The newest heard lines a call was taken from ([`Self::line_called`]).
     lines_called: std::collections::VecDeque<String>,
     conversation_open: bool,
+    /// Whether the lamp speaks now ([`Self::lamp_speaks`]).
+    lamp_speaks: bool,
     held: Option<Held>,
     /// Since when nobody is the focus.
     nobody_since: Option<u64>,
@@ -288,7 +293,10 @@ impl Attention {
     /// [`RISING_FRESH_MS`]) is no call, and a call the line already made of
     /// the same face is not cut short.
     pub fn name_rising(&mut self, ago_ms: u32, now_us: u64) {
-        if ago_ms > RISING_FRESH_MS {
+        // While the lamp speaks a first sign makes no glance: a near miss
+        // would swing the head over its own words. A real call still moves
+        // it, by the line's call.
+        if ago_ms > RISING_FRESH_MS || self.lamp_speaks {
             return;
         }
         let Some(caller) = self.caller(now_us) else {
@@ -298,9 +306,9 @@ impl Attention {
         let held = self.called.as_ref().is_some_and(|(track, at)| {
             *track == caller && (self.conversation_open || now_us.saturating_sub(*at) <= CALLED_US)
         });
-        if !held {
-            self.rising = Some((caller, now_us));
-        }
+        // The line's caller picked again ends a glance at another face at
+        // once: the head goes back to them.
+        self.rising = (!held).then_some((caller, now_us));
     }
 
     /// Who calls at `at_us`: the face seen then whose mouth is speaking, else
@@ -344,6 +352,11 @@ impl Attention {
     /// Whether a conversation is open (`world/state`'s `conversation_open`).
     pub fn conversation(&mut self, open: bool) {
         self.conversation_open = open;
+    }
+
+    /// Whether the lamp speaks now (`world/state`'s `self.doing`).
+    pub fn lamp_speaks(&mut self, speaks: bool) {
+        self.lamp_speaks = speaks;
     }
 
     fn in_view(&self, now_us: u64) -> impl Iterator<Item = (&String, &Seen)> {
@@ -406,12 +419,19 @@ impl Attention {
         });
         self.held = match (current, best) {
             // The focused face is still in view: it keeps the focus unless
-            // another face has a better reason than it has now.
+            // another face has a better reason than it has now, and while
+            // the lamp speaks, unless that reason is a call.
             (Some((held, now_why)), best) => {
                 let kept_why = now_why.unwrap_or(held.why);
+                // A face held only by a call that has lapsed (a glance over)
+                // is not the one the lamp talks to: the speaking rule doesn't
+                // keep it.
+                let lapsed_call = held.why == Why::Called && now_why != Some(Why::Called);
                 match best {
                     Some((track, why))
-                        if track != held.track && now_why.is_none_or(|own| why < own) =>
+                        if track != held.track
+                            && now_why.is_none_or(|own| why < own)
+                            && (!self.lamp_speaks || why == Why::Called || lapsed_call) =>
                     {
                         Some(Held {
                             track,
