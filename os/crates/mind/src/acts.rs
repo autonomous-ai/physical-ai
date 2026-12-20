@@ -18,12 +18,13 @@ use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
 use pai_bus::service::Writer;
-use pai_msgs::{Claim, Priority};
+use pai_msgs::{Claim, Priority, RobotOutcome};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::io;
+use std::sync::Arc;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The name the mind's words go to the voice under (`voice/say`'s `skill`).
 pub const SAY_SKILL: &str = "mind";
@@ -94,6 +95,11 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
+    /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
+    /// `until`: none by default, or when it hasn't.
+    fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
+        None
+    }
     /// Now on the host's monotonic clock, and the kernel's boot id, for a claim. Always the host's,
     /// whatever clock the mind runs on: a claim is judged by its actor, on the actor's clock, and
     /// the actors run on the host's (contract, "An ask, a claim, an outcome"; Reviewer 4's HOLD on
@@ -294,6 +300,8 @@ pub struct BusActors {
     /// The voice's say action, kept between asks.
     voice: Mutex<Option<pai_bus::action::Client>>,
     clients: Mutex<HashMap<&'static str, Client>>,
+    /// The actors' outcomes, as `robot/outcome` brings them.
+    outcomes: Arc<crate::outcomes::Kept>,
 }
 
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
@@ -312,11 +320,23 @@ fn servers(service: Service) -> &'static [Writer] {
 }
 
 impl BusActors {
+    /// The actors on `bus`, and their outcomes read from it: without them every act the model
+    /// asks is told as started, never as done.
     pub fn new(bus: Bus) -> Self {
+        let outcomes = Arc::new(crate::outcomes::Kept::default());
+        if let Err(error) = crate::outcomes::read(&bus, Arc::clone(&outcomes)) {
+            eprintln!("pai-mind: robot/outcome not read: {error}");
+        }
+        Self::with_outcomes(bus, outcomes)
+    }
+
+    /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them.
+    pub fn with_outcomes(bus: Bus, outcomes: Arc<crate::outcomes::Kept>) -> Self {
         Self {
             bus,
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
+            outcomes,
         }
     }
 
@@ -423,6 +443,10 @@ impl Actors for BusActors {
         {
             eprintln!("pai-mind: words taken too late not stopped: the voice may say them");
         }
+    }
+
+    fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
+        self.outcomes.wait(ask, until)
     }
 
     fn settings(&self) -> Vec<Value> {

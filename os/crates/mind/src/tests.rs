@@ -2,6 +2,7 @@
 //! out, what it decides, and both doors.
 use super::*;
 use crate::model::{End, Scripted, Turn};
+use pai_msgs::{Actor, RobotOutcome, Went};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -56,6 +57,9 @@ impl Kept {
     }
 }
 
+/// How a played actor's asks end: this long after the ask, as `went`, with `why`.
+type Ending = (Duration, Went, Option<&'static str>);
+
 /// The lamp's actors, played: each ask kept, each answered as scripted by service.
 #[derive(Default)]
 struct Stage {
@@ -72,6 +76,10 @@ struct Stage {
     unsaid: Mutex<Vec<String>>,
     /// The voice takes words past the ask's own deadline (one that broke its rule).
     voice_late: bool,
+    /// How each service's asks end on `robot/outcome`: this long after the ask, so.
+    ends: Mutex<HashMap<&'static str, Ending>>,
+    /// The outcomes told so far, as the mind's reader keeps them.
+    outcomes: Arc<outcomes::Kept>,
 }
 
 impl Stage {
@@ -85,6 +93,20 @@ impl Stage {
     fn asked(&self) -> Vec<(&'static str, String, Value)> {
         self.asked.lock().unwrap().clone()
     }
+    /// Each ask `service` takes ends `after` it, as `went` (with `why`).
+    fn ending(
+        self,
+        service: acts::Service,
+        after: Duration,
+        went: Went,
+        why: Option<&'static str>,
+    ) -> Self {
+        self.ends
+            .lock()
+            .unwrap()
+            .insert(service.name, (after, went, why));
+        self
+    }
 }
 
 impl acts::Actors for Stage {
@@ -93,6 +115,23 @@ impl acts::Actors for Stage {
             .lock()
             .unwrap()
             .push((service.name, call_id.to_owned(), body.clone()));
+        if let Some(&(after, went, why)) = self.ends.lock().unwrap().get(service.name) {
+            let (outcomes, ask) = (Arc::clone(&self.outcomes), call_id.to_owned());
+            std::thread::spawn(move || {
+                std::thread::sleep(after);
+                outcomes.keep(RobotOutcome {
+                    ask,
+                    cause: None,
+                    who: Actor::Body,
+                    what: "act".into(),
+                    outcome: went,
+                    why: why.map(Into::into),
+                    by: None,
+                    at_us: 1,
+                    took_ms: after.as_millis() as u64,
+                });
+            });
+        }
         self.replies
             .lock()
             .unwrap()
@@ -121,6 +160,9 @@ impl acts::Actors for Stage {
     }
     fn unsay(&self, _call_id: &str, goal: &str) {
         self.unsaid.lock().unwrap().push(goal.to_owned());
+    }
+    fn outcome(&self, ask: &str, until: std::time::Instant) -> Option<RobotOutcome> {
+        self.outcomes.wait(ask, until)
     }
     fn clock(&self) -> (u64, String) {
         (1_000_000, "boot-1".into())
@@ -982,6 +1024,12 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     .answering(
         acts::ACTIONS_CALL,
         Ok(json!({"ok": true, "result": {"volume": 40}})),
+    )
+    .ending(
+        acts::ACTIONS_CALL,
+        Duration::from_millis(5),
+        Went::Did,
+        None,
     );
     let (mind, model, kept, stage) = acting(
         vec![
@@ -1032,7 +1080,11 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     assert_eq!(told["role"], "tool");
     assert_eq!(told["tool_call_id"], "call-0");
     let result: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
-    assert_eq!(result, json!({"ok": true, "result": {"volume": 40}}));
+    // Done, as its outcome says.
+    assert_eq!(
+        result,
+        json!({"ok": true, "result": {"volume": 40}, "state": "done"})
+    );
     assert_eq!(
         asked[1].messages[2]["tool_calls"][0]["function"]["name"],
         "volume_down"
@@ -1074,7 +1126,8 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
             ),
         ]
     );
-    // The body isn't there yet: the model is told so, and the act is still the one asked.
+    // The body isn't there yet: the model is told so, and the act is still the one asked. The
+    // dance was taken and hasn't ended: started, not done.
     let told: Vec<Value> = model.asked()[1]
         .messages
         .iter()
@@ -1085,7 +1138,7 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
         told,
         [
             json!({"ok": false, "why": "not_there"}),
-            json!({"ok": true})
+            json!({"ok": true, "state": "started"})
         ]
     );
     assert_eq!(
@@ -2350,4 +2403,102 @@ async fn whether_the_model_answers_is_its_status_or_why_not() {
     drop(closed);
     let chat = ChatModel::new(route(port), "k").unwrap();
     assert_eq!(chat.reach().await, Err("no connection"));
+}
+
+/// What the model was told of each act in its second round.
+fn told_of_acts(model: &Scripted) -> Vec<Value> {
+    model.asked()[1]
+        .messages
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| serde_json::from_str(m["content"].as_str().unwrap()).unwrap())
+        .collect()
+}
+
+/// The mind's checklist, test 35: an act is said to have worked only when its `robot/outcome`
+/// says so, and a failure is said as one. The body took the nod, then could not do it.
+#[tokio::test]
+async fn an_act_the_body_took_and_could_not_do_is_told_as_failed() {
+    let stage = Stage::default()
+        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
+        .ending(
+            acts::BODY_MOVE,
+            Duration::from_millis(50),
+            Went::Failed,
+            Some("stalled"),
+        );
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[]).calling("move", json!({"move": "nod"})),
+            Turn::says(&["I couldn't nod just now."]),
+        ],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-35", "nod")).await;
+    assert_eq!(
+        told_of_acts(&model),
+        [json!({"ok": false, "state": "failed", "why": "stalled"})]
+    );
+    // The act is still the one asked: the decision lists asks, not how they went.
+    assert_eq!(
+        decision.acts,
+        [Act::new("body", "move", Some("nod".into()))]
+    );
+}
+
+/// The words after the acts wait for the outcomes, not for the bound: a nod whose outcome comes
+/// 100 ms on is worded then, as done.
+#[tokio::test]
+async fn an_outcome_that_comes_releases_the_words_at_once() {
+    let stage = Stage::default()
+        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
+        .ending(acts::BODY_MOVE, Duration::from_millis(100), Went::Did, None);
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[]).calling("move", json!({"move": "nod"})),
+            Turn::says(&["There."]),
+        ],
+        stage,
+    );
+    let started = std::time::Instant::now();
+    hear(&mind, line("l-36", "nod")).await;
+    let took = started.elapsed();
+    assert_eq!(told_of_acts(&model), [json!({"ok": true, "state": "done"})]);
+    assert!(
+        took >= Duration::from_millis(100) && took < Duration::from_millis(600),
+        "worded {took:?} after the line, not at the outcome"
+    );
+}
+
+/// Acts still going when the bound ends are told as started, never as done, and a round's acts
+/// wait for their outcomes together: two acts with none wait one bound, not two.
+#[tokio::test]
+async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
+    let stage = Stage::default()
+        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
+        .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "nod"}))
+                .calling("run_skill", json!({"skill": "dance"})),
+            Turn::says(&["Here we go."]),
+        ],
+        stage,
+    );
+    let started = std::time::Instant::now();
+    hear(&mind, line("l-37", "nod and dance")).await;
+    let took = started.elapsed();
+    assert_eq!(
+        told_of_acts(&model),
+        [
+            json!({"ok": true, "state": "started"}),
+            json!({"ok": true, "state": "started"})
+        ]
+    );
+    let bound = outcomes::OUTCOME_WAIT;
+    assert!(
+        took >= bound && took < bound + Duration::from_millis(500),
+        "{took:?} against one bound of {bound:?}"
+    );
 }

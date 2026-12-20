@@ -16,6 +16,7 @@ pub mod clock;
 pub mod http;
 pub mod model;
 pub mod moment;
+pub mod outcomes;
 pub mod rules;
 pub mod time;
 
@@ -461,6 +462,8 @@ impl Mind {
         answer: &mut Answer,
     ) -> Vec<Value> {
         let mut results = Vec::new();
+        // Each act its actor took: where its result is, and its ask's id.
+        let mut awaited = Vec::new();
         for (at, call) in calls.iter().enumerate() {
             let not_asked = if answer.out.is_closed() {
                 Some(rules::why::CUT)
@@ -488,11 +491,27 @@ impl Mind {
             .await;
             match done {
                 Ok((act, result)) => {
+                    // An act its actor took ends with an outcome under the ask's id; one refused
+                    // has none.
+                    if act.is_some() && result["ok"] == true {
+                        awaited.push((results.len(), format!("{id}-a{}", at + 1)));
+                    }
                     answer.acts.extend(act);
                     results.push(result);
                 }
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
             }
+        }
+        // The words after the acts say only what the outcomes say (checklist test 35): waited
+        // for together, so a round's acts wait no longer than one of them.
+        let until = std::time::Instant::now() + outcomes::OUTCOME_WAIT;
+        for (at, ask) in awaited {
+            let actors = self.actors.clone();
+            let outcome = tokio::task::spawn_blocking(move || actors.outcome(&ask, until))
+                .await
+                .ok()
+                .flatten();
+            results[at] = outcomes::told(results[at].take(), outcome.as_ref());
         }
         results
     }
