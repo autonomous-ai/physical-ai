@@ -965,8 +965,9 @@ the old executable; it does not produce a graceful receipt.
 
 ### Inputs and weights
 
-The single data file is [`local-weights.json`](../../models/policy/local-weights.json),
-with licence, SHA-256 and reproduction in its [SOURCE.md](../../models/policy/SOURCE.md).
+The single data file was `models/policy/local-weights.json`, with licence,
+SHA-256 and reproduction in its `SOURCE.md` beside it; both were removed with
+`pai-policy` (20 Dec 2026).
 Each question has an intercept and eight feature coefficients; a separate
 local choice head combines its seven probabilities after subtracting their
 all-unknown priors. Every unknown feature contributes **exactly zero**.
@@ -1286,7 +1287,8 @@ holds a greeting by the same goals.
      or the last day;
   5. `kept_rule`: with `--rules`, as before.
 
-  Then the rule ([`fallback`](../crates/policy/src/moment.rs)) decides. A nudge
+  Then the rule (`fallback`, in `crates/policy/src/moment.rs`, removed with
+  `pai-policy` on 20 Dec 2026) decides. A nudge
   spends the budget only when it is said for real (`say_now`, not shadow), so one
   held while someone talked and said after the pause counts once. Only the nudges
   said in the last day are remembered, at most 255 (the largest budget a day).
