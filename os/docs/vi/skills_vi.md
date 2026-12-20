@@ -8555,3 +8555,10 @@ agent; nghiên cứu dài hoặc viết tài liệu vẫn là task. Không có q
 `[permissions] services`: câu hỏi cho Grok là lần đọc dạng tự do, mà bước
 đọc của kỹ năng không bao giờ làm. Bản tin mỗi sáng chưa được làm: kỹ năng
 hẹn giờ nói lời cố định, còn câu hỏi cho Grok cần mô hình.
+
+## Brain v3: xung lực (Reminders, Welcome back và Music sway)
+
+Reminders, Welcome back và Music sway không còn tự chạy khi điều kiện kích hoạt của chúng đúng. Lần chạy được giữ lại, và một xung lực được nêu thay vào đó trên `skills/impulses` (`pai_msgs/Impulses`; `impulses.rs`). Bộ chọn trong pai-policy cho nó đi vào lúc thích hợp (`skills/run`), giữ lại hoặc bỏ đi. Trên chủ đề chỉ có id, tên, con số và trạng thái, không có lời nào.
+
+- Một lời nhắc đến hạn là **owed** (giữ tới hai giờ, có lời thường của chính kỹ năng khi mind chậm). Lời chào của Welcome back là **moment** (một phút).
+- **Music sway** là ý **own** của đèn: không có lời và không có lời thường, nên bộ chọn giao thẳng cho kỹ năng (`skills/run`), không bao giờ cho mind, và chỉ khi có người vừa đến hoặc đang ngồi ở bàn, không bao giờ chen vào lúc nói chuyện. Nó sống một phút (`SWAY_FOR_US`, đúng `wait = "1m"` của kỹ năng), không kèm dữ kiện nào. Được cho đi một lần là xong; nếu engine nói nó không còn đúng nữa (nhạc đã tắt, có tay đặt lên đèn, một lượt nói đã bắt đầu) thì bị từ chối `no_longer_holds`.
