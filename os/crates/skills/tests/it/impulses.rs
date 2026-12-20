@@ -266,6 +266,21 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
         }
         assert!(Instant::now() < deadline, "still raised: {value}");
     }
+    // Exactly one outcome for the act: the run let through is told by the
+    // impulse side under its ask, and its dids go on `robot/did` but not
+    // again as outcomes of their own (the did teller is on here too), so
+    // every `skills` outcome is counted, whatever its ask.
+    let mut more = Vec::new();
+    let until = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < until {
+        if let Some(message) = outcomes.recv(Duration::from_millis(200)).unwrap() {
+            let told: Value = serde_json::from_slice(&message.payload).unwrap();
+            if told["who"] == "skills" {
+                more.push(told);
+            }
+        }
+    }
+    assert!(more.is_empty(), "a second outcome for the act: {more:?}");
 }
 
 /// `skills/run` asks the gate before it takes an ask: the lamp's own is

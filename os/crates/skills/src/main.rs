@@ -789,20 +789,29 @@ struct Told {
 
 thread_local! {
     static DID: RefCell<Told> = RefCell::new(Told::default());
+    /// The run whose dids are being told was told on `robot/outcome` by the
+    /// impulse side already (`run_ended`: a run with an ask, a `skills/run`
+    /// let through or one of the four direct acts): its dids still go on
+    /// `robot/did`, but not again as outcomes, so each act has exactly one.
+    static RUN_TOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Publish `dids`, journalling a failure only. Each is also this actor's
-/// own `robot/outcome` (Brain v3, piece 1; `did::robot_outcome_of`).
+/// own `robot/outcome` (Brain v3, piece 1; `did::robot_outcome_of`), unless
+/// the impulse side told the run's outcome already ([`RUN_TOLD`]).
 fn did_told(told: &mut Told, dids: Vec<LampDid>) {
     did_told_why(told, dids, None);
 }
 
-/// [`did_told`], each outcome with `why` and `by` (a run the gate held).
+/// [`did_told`], each outcome with `why` and `by` (a run the gate held),
+/// unless the impulse side told the run's outcome already ([`RUN_TOLD`]).
 fn did_told_why(told: &mut Told, dids: Vec<LampDid>, why_by: Option<(&str, &str)>) {
-    for did in &dids {
-        let (what, went) = pai_skills::did::robot_outcome_of(did);
-        let (why, by) = why_by.unzip();
-        pai_ipc::robot_outcome::begin_at(&what, None, None, did.at_us).end(went, why, by);
+    if !RUN_TOLD.with(std::cell::Cell::get) {
+        for did in &dids {
+            let (what, went) = pai_skills::did::robot_outcome_of(did);
+            let (why, by) = why_by.unzip();
+            pai_ipc::robot_outcome::begin_at(&what, None, None, did.at_us).end(went, why, by);
+        }
     }
     let Some(out) = told.out.as_mut() else {
         return;
@@ -830,8 +839,11 @@ fn publish_events(run: &mut pai_skills::Run, out: &mut Publisher) {
     }
 }
 
-/// A run of `skill` with `calls` is refused now.
+/// A run of `skill` with `calls` is refused now. A run the impulse side
+/// had an ask open for (one of the four direct acts) is ended there first,
+/// `dropped`, so its ask isn't left open and it is told once.
 fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
+    let ended = impulse_run_ended(skill, "refused at its start");
     DID.with(|did| {
         let mut did = did.borrow_mut();
         if did.out.is_none() {
@@ -839,7 +851,9 @@ fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
         }
         let at = pai_ipc::monotonic_us();
         let told = did.teller.refused(skill, made, calls, held, at);
+        RUN_TOLD.with(|flag| flag.set(ended));
         did_told(&mut did, told);
+        RUN_TOLD.with(|flag| flag.set(false));
     });
 }
 
@@ -1657,10 +1671,13 @@ fn serve(
         sample_clock(&mut engine, &runner, clock::now_us());
         while let Ok(event) = done.try_recv() {
             let skill = event.skill.clone();
-            impulse_run_ended(&skill, &event.why);
+            let ended = impulse_run_ended(&skill, &event.why);
             let unwritten = pai_skills::service_write::waiting(&event.why);
             let ended_unsaid = pai_skills::ended_unsaid(&event.why);
+            // Told on `robot/outcome` there: its dids aren't told again.
+            RUN_TOLD.with(|flag| flag.set(ended));
             publish_finished(&mut out, event, &runner.hiding);
+            RUN_TOLD.with(|flag| flag.set(false));
             // A write waiting for the owner's yes made nothing: what its
             // start spent is given back (#6066, lamp-9adf 12 Nov).
             if unwritten && engine.unwritten(&skill) {
@@ -2413,9 +2430,10 @@ impl ImpulseSide {
     /// A run `skills/run` let through ended: its outcome, with the ask's id
     /// and cause. A say that was spoken is `did` as `say`, and ends the
     /// owed impulse it said, so it is not raised again.
-    fn run_ended(&mut self, skill: &str, why: &str) {
+    /// Whether an ask was open for it, and so told.
+    fn run_ended(&mut self, skill: &str, why: &str) -> bool {
         let Some(asked) = self.running.remove(skill) else {
-            return;
+            return false;
         };
         let parts = || why.split("; ");
         let spoke = parts().any(|part| part.starts_with("say: spoken"));
@@ -2443,6 +2461,7 @@ impl ImpulseSide {
         if spoke && let Some(impulse) = &asked.impulse {
             self.impulses.said(impulse);
         }
+        true
     }
 }
 
@@ -2500,12 +2519,16 @@ impl Asked {
 }
 
 /// A run ended: if `skills/run` let it through, its outcome is told.
-fn impulse_run_ended(skill: &str, why: &str) {
+/// `skill`'s run ended: told on `robot/outcome` if the impulse side had an
+/// ask open for it. Whether it was. Never while the side is in use (a run
+/// it is starting now has no ask open yet).
+fn impulse_run_ended(skill: &str, why: &str) -> bool {
     IMPULSES.with(|slot| {
-        if let Some(side) = slot.borrow_mut().as_mut() {
-            side.run_ended(skill, why);
-        }
-    });
+        slot.try_borrow_mut()
+            .ok()
+            .and_then(|mut slot| slot.as_mut().map(|side| side.run_ended(skill, why)))
+            .unwrap_or(false)
+    })
 }
 
 /// Who may ask `skills/run`: the choice and the mind, by their units. Off
