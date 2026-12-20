@@ -225,6 +225,13 @@ came), it rests 20 min. The impulse ids are `company-<session>-<n>-<step>`,
 new after a restart. Their only fact is `company`. They carry no words,
 names or person.
 
+On the virtual lamp's scene clock, `pai-mood serve --clock-file FILE
+--boot-id ID` (as `pai-bus` takes them, both or neither) reads Mood's time
+from the scene clock's file, "MONOTONIC_US WALL_MS", and its bus stamps and
+judges by it under that boot id. A desk played fast then builds the needs
+over the scene's hours: the acceptance's scene 6, `company-unanswered`
+([brain-v3-acceptance.md](brain-v3-acceptance.md)).
+
 The scenes in `crates/mood/tests/fixtures/needs/*.jsonl` are replayed one
 second at a time (`cargo test -p pai-mood --test it needs::`). The choice
 reading `mood/impulses`, and `skills/run` for the lean and the look, belong

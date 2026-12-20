@@ -93,6 +93,41 @@ def hello_scene(go_open="arrived", speaking_at_go=False):
     return r.outcome(404, "a9", "m1", took_ms=1000)
 
 
+def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
+                  opening="settled", done_in_world=False):
+    """Scene 6: settled, turned away; a lean at 0:10, a look at 0:13, nobody looks back."""
+    r = Recording()
+    def world(at_s, facing=False, last=None):
+        body = {"people": [{"track": 1, "speaking": False, "facing": facing, "near": True}], "open": opening}
+        if last:
+            body["self"] = {"last": last}
+        r.add(at_s, "world/state", body)
+    world(5.0)
+    def own(at_s, ident, skill, words=False):
+        r.add(at_s, "mood/impulses", {"impulses": [{"id": ident, "skill": skill, "kind": "own", "words": words,
+                                                     "facts": {"company": 0.76}}]})
+    for t in (10, 11):
+        own(t, "company-ab12-1-lean", "company-lean")
+    r.add(10.2, "policy/decisions", {"impulse": "company-ab12-1-lean", "verdict": "go", "why": "open", "to": "skill"})
+    r.outcome(12.0, "skills-run-1", "company-ab12-1-lean", who="skills")
+    own(13, "company-ab12-2-look", "company-look")
+    r.add(13.2, "policy/decisions", {"impulse": "company-ab12-2-look", "verdict": "go", "why": "open", "to": "skill"})
+    if done_in_world:
+        world(14.0, last=[{"ask": "skills-run-2", "cause": "company-ab12-2-look", "act": "look", "outcome": "did"}])
+    else:
+        r.outcome(14.0, "skills-run-2", "company-ab12-2-look", who="skills")
+    world(16.0, facing=looked_back)
+    r.add(15.0, "mood/impulses", {"impulses": []})
+    if line:
+        own(17, "company-ab12-3-line", "company-line", words=True)
+    if renewed_after:
+        own(30, "company-ab12-2-look", "company-look")
+    if second_lean:
+        own(600, "company-ab12-4-lean", "company-lean")
+    world(22.0 + minutes_after * 60)
+    return r
+
+
 FAILED = []
 
 
@@ -151,6 +186,22 @@ def main():
     expect("hello: passes", hello_scene().run("hello"), 0)
     expect("hello: at the wrong opening fails", hello_scene(go_open="busy").run("hello"), 1, "FAIL hello-opening")
     expect("hello: while they speak fails", hello_scene(speaking_at_go=True).run("hello"), 1, "FAIL go-at-an-opening")
+
+    expect("company-unanswered: passes", company_scene().run("company-unanswered"), 0)
+    expect("company-unanswered: the look's did from self.last passes",
+           company_scene(done_in_world=True).run("company-unanswered"), 0, "PASS looked")
+    expect("company-unanswered: looked back fails the scene",
+           company_scene(looked_back=True).run("company-unanswered"), 1, "FAIL nobody-looked-back")
+    expect("company-unanswered: a line fails", company_scene(line=True).run("company-unanswered"), 1, "FAIL no-line")
+    expect("company-unanswered: a second lean fails",
+           company_scene(second_lean=True).run("company-unanswered"), 1, "FAIL one-lean")
+    expect("company-unanswered: still raised after fails",
+           company_scene(renewed_after=True).run("company-unanswered"), 1, "FAIL ends-there")
+    expect("company-unanswered: too short to show the rest fails",
+           company_scene(minutes_after=10).run("company-unanswered"), 1, "FAIL rests")
+    expect("company-unanswered: a lean into talk fails",
+           company_scene(opening="busy").run("company-unanswered"), 1, "FAIL lean-when-settled")
+    expect("company-unanswered: no want at all fails", Recording().world(1.0).run("company-unanswered"), 1, "FAIL want")
 
     print(f"{len(FAILED)} failed")
     return 1 if FAILED else 0
