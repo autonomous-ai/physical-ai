@@ -10890,7 +10890,9 @@ A once-a-day trigger whose watch is reset after it had begun holding says once
 A skill that reads what stays on the lamp, in a trigger or a `[[while]]`, either's
 `sooner` included (`Skill::reads_what_stays_on_the_lamp`: a topic of
 `pai_msgs::STAYS_ON_THE_LAMP` such as `ears/body`, or `mood/state`'s `felt`, as the
-feelings skill's `glad`, `lively` and `low` do; today no other skill does), says its triggers `trigger` in these lines, as one with no
+feelings skill's `glad`, `lively` and `low` do, today the only skill that does; a field
+inside one, or one that holds it, such as `world/state`'s `self.mood` or `self`, counts
+too), says its triggers `trigger` in these lines, as one with no
 name, says `(held by a condition)` for what held one back, and `what it reads stays on
 the lamp` for a watch reset's why: `skills/events` leaves the lamp through the developer
 kit's bridge, and `low chance dropped` would tell a laptop the lamp felt low (#1671).

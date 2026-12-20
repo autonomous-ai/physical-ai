@@ -437,9 +437,12 @@ pub struct Impulse {
     /// It needs words, so a go goes to the mind.
     pub words: bool,
     /// Its skill can say it in its own words if the mind is late (contract
-    /// 0.3): for an owed impulse with words only. The words never travel
-    /// here; the skill keeps them and says them when the choice runs it
-    /// plain. Absent or null reads as false.
+    /// 0.3, 0.8): an owed impulse, and a moment that has a plain way (the
+    /// hello), with words; never the lamp's own. The choice runs it plain
+    /// once when the mind has not begun it within its window or answers
+    /// without taking it. The words never travel here; the skill keeps them
+    /// and says them when the choice runs it plain. Absent or null reads as
+    /// false.
     #[serde(
         default,
         deserialize_with = "null_is_false",
@@ -467,9 +470,9 @@ impl Impulse {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("impulse", &self.id)?;
         check_skill(&self.skill)?;
-        if self.plain && (self.kind != ImpulseKind::Owed || !self.words) {
+        if self.plain && (self.kind == ImpulseKind::Own || !self.words) {
             return invalid(format!(
-                "impulse {}: plain only for an owed impulse with words",
+                "impulse {}: plain only for an owed impulse or a moment, with words",
                 self.id
             ));
         }

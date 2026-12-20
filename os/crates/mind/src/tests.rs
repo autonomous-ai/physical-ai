@@ -1814,3 +1814,30 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
             .any(|d| d.quiet.as_deref() == Some(moment::quiet::SUPERSEDED))
     );
 }
+
+/// A line with no words (a sound, a touch, an empty message) is answered by staying quiet: a whole
+/// answer with no words, never a 400 the voice or the eval would read as not played (#11892).
+#[tokio::test]
+async fn a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door() {
+    let (mind, model, kept) = lamp(vec![]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
+        caller::Caller::NoService
+    }));
+    for content in ["", "   "] {
+        let ask = json!({"model": MODEL_NAME, "stream": true,
+            "messages": [{"role": "user", "content": content}]})
+        .to_string();
+        let (status, body) = post(address, "127.0.0.1", "application/json", &ask).await;
+        assert_eq!(status, "HTTP/1.1 200 OK", "{content:?}");
+        assert!(body.trim_end().ends_with("data: [DONE]"), "{body}");
+        assert!(!body.contains("\"content\""), "{body}");
+    }
+    assert!(model.asked().is_empty(), "no words never reach the model");
+    assert!(
+        kept.all()
+            .iter()
+            .all(|d| d.quiet.as_deref() == Some(quiet::NO_WORDS))
+    );
+}

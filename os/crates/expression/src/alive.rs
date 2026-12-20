@@ -712,6 +712,9 @@ pub(crate) struct Life {
     /// once the voice says it is open (the seventh on #1282).
     voice_muted: bool,
     privacy_muted: bool,
+    /// The gate holds the lamp's own acts (`gate/hold`'s `own`): no drift
+    /// begins. The breath goes on, as a sleeping creature's does.
+    own_held: bool,
     /// The lamp's one breath's phase now, where Mood keeps it (#1670).
     mood_breath: Option<f64>,
     /// How lively the moves are from the lamp's inner state (#1670).
@@ -800,6 +803,7 @@ impl Life {
             voice_slept: false,
             voice_muted: false,
             privacy_muted: false,
+            own_held: false,
             mood_breath: None,
             mood_liveliness: None,
             tapped_muted_us: None,
@@ -1315,6 +1319,10 @@ impl Life {
     }
 
     /// The lamp's one breath's phase now, where Mood keeps it (#1670).
+    pub(crate) fn set_own_held(&mut self, held: bool) {
+        self.own_held = held;
+    }
+
     pub(crate) fn set_mood_breath(&mut self, phase: Option<f64>) {
         self.mood_breath = phase;
     }
@@ -1671,6 +1679,7 @@ impl Life {
             .is_none_or(|at| now_us.saturating_sub(at) >= BODY_QUIET_US);
         if allowed
             && body_quiet
+            && !self.own_held
             && self.drift_started.is_none()
             && self.drift_next.is_some_and(|at| now_us >= at)
         {
