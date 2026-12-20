@@ -43,7 +43,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: pai-sim scene-clock DIR | scene FILE DIR [--speed N] | people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | push DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | pai-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real pai-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for pai and import pai, 127.0.0.1:8765, no pairing)] [--full (with --kit: the real memory and policy beside the lamp, and real faces on its camera)] [--tasks (a stand-in pai-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--models DIR] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--mujoco-world DIR --mujoco-python PATH (pai-sim starts that world itself)] [--real-voice[=second] (the real pai-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | pai-sim code DIR [--grants a,b,...] (default: every grant) | pai-sim forget-faces DIR (removes the prints and names --faces=who kept) | pai-sim kit-who BUS (the kit's eyes/who on that bus root, eyes that know nobody: the virtual lamp's) | pai-sim servo DIR | pai-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | pai-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | pai-sim model DIR --script FILE [--listen 127.0.0.1:PORT] [--scene-clock DIR/scene-clock (waits on a desk played fast)] (Brain v3's scripted model: an OpenAI-compatible /chat/completions answering from the script, for the mind's tests; its token in DIR/model.token, every request in DIR/model.asked.jsonl) | pai-sim voice-keys (which of your voice keys are set, from the environment, a .env or the file; never a value) | pai-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (an older way to put a voice key in your keys file from a hidden prompt, mode 0600; the relay key goes in a .env: PAI_RELAY_KEY=...)";
+const USAGE: &str = "usage: pai-sim scene-clock DIR | scene FILE DIR [--speed N] [--mind] | people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | push DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | pai-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real pai-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for pai and import pai, 127.0.0.1:8765, no pairing)] [--full (with --kit: the real memory and policy beside the lamp, and real faces on its camera)] [--tasks (a stand-in pai-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--models DIR] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--mujoco-world DIR --mujoco-python PATH (pai-sim starts that world itself)] [--real-voice[=second] (the real pai-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | pai-sim code DIR [--grants a,b,...] (default: every grant) | pai-sim forget-faces DIR (removes the prints and names --faces=who kept) | pai-sim kit-who BUS (the kit's eyes/who on that bus root, eyes that know nobody: the virtual lamp's) | pai-sim servo DIR | pai-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | pai-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | pai-sim model DIR --script FILE [--listen 127.0.0.1:PORT] [--scene-clock DIR/scene-clock (waits on a desk played fast)] (Brain v3's scripted model: an OpenAI-compatible /chat/completions answering from the script, for the mind's tests; its token in DIR/model.token, every request in DIR/model.asked.jsonl) | pai-sim voice-keys (which of your voice keys are set, from the environment, a .env or the file; never a value) | pai-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (an older way to put a voice key in your keys file from a hidden prompt, mode 0600; the relay key goes in a .env: PAI_RELAY_KEY=...)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -74,36 +74,52 @@ fn main() {
         return;
     }
     // `scene FILE DIR`: a scripted person played fast as the detectors' topics, on a clock the scene moves (scene.rs).
-    if args.get(1).map(String::as_str) == Some("scene") && (args.len() == 4 || args.len() == 6) {
-        let speed = match args.get(4).map(String::as_str) {
-            None => None,
-            Some("--speed") => match args
-                .get(5)
-                .and_then(|s| s.parse::<f64>().ok())
-                .filter(|s| *s > 0.0)
-            {
-                Some(speed) => Some(speed),
-                None => {
-                    eprintln!("pai-sim: scene: --speed takes a number above 0 (times real time)");
+    if args.get(1).map(String::as_str) == Some("scene") && args.len() >= 4 {
+        let (mut speed, mut mind) = (None, false);
+        let mut rest = args[4..].iter();
+        while let Some(option) = rest.next() {
+            match option.as_str() {
+                "--mind" => mind = true,
+                "--speed" => match rest
+                    .next()
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .filter(|s| *s > 0.0)
+                {
+                    Some(value) => speed = Some(value),
+                    None => {
+                        eprintln!(
+                            "pai-sim: scene: --speed takes a number above 0 (times real time)"
+                        );
+                        std::process::exit(2);
+                    }
+                },
+                other => {
+                    eprintln!(
+                        "pai-sim: scene: unknown option {other}; scene FILE DIR [--speed N] [--mind]"
+                    );
                     std::process::exit(2);
                 }
-            },
-            Some(other) => {
-                eprintln!("pai-sim: scene: unknown option {other}; scene FILE DIR [--speed N]");
-                std::process::exit(2);
             }
-        };
+        }
         let began = std::time::Instant::now();
-        match pai_sim::scene::run(Path::new(&args[2]), Path::new(&args[3]), speed) {
-            Ok(played) => println!(
-                "pai-sim: played {} s of scene in {:.2} s: {} looks, {} lines heard, {} by name, {} stood up",
-                played.length.as_secs(),
-                began.elapsed().as_secs_f64(),
-                played.looks,
-                played.lines,
-                played.names,
-                played.stood
-            ),
+        match pai_sim::scene::run(Path::new(&args[2]), Path::new(&args[3]), speed, mind) {
+            Ok(played) => {
+                println!(
+                    "pai-sim: played {} s of scene in {:.2} s: {} looks, {} lines heard, {} by name, {} stood up",
+                    played.length.as_secs(),
+                    began.elapsed().as_secs_f64(),
+                    played.looks,
+                    played.lines,
+                    played.names,
+                    played.stood
+                );
+                if mind {
+                    println!(
+                        "pai-sim: the mind took {} line(s), was busy for {}, and did not answer {}",
+                        played.mind_taken, played.mind_busy, played.mind_unanswered
+                    );
+                }
+            }
             Err(error) => {
                 eprintln!("pai-sim: scene: {error}");
                 std::process::exit(1);
