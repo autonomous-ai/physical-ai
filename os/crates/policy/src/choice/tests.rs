@@ -18,14 +18,30 @@ fn impulse(id: &str, skill: &str, kind: Kind, words: bool, since_s: u64, until_s
 }
 
 fn hello(since_s: u64) -> Impulse {
-    impulse(
+    plain(impulse(
         "welcome-back-1",
         "welcome-back",
         Kind::Moment,
         true,
         since_s,
         since_s + 60,
+    ))
+}
+
+/// The hello has a plain way: Welcome back's own (contract 0.8).
+fn plain(mut impulse: Impulse) -> Impulse {
+    impulse.plain = true;
+    impulse
+}
+
+fn has_run(acts: &[Act], skill: &str, plain: bool) -> bool {
+    acts.iter().any(
+        |act| matches!(act, Act::RunSkill { skill: s, plain: p, .. } if s == skill && *p == plain),
     )
+}
+
+fn asks_mind(acts: &[Act]) -> bool {
+    acts.iter().any(|act| matches!(act, Act::AskMind { .. }))
 }
 
 fn reminder(since_s: u64) -> Impulse {
@@ -223,9 +239,19 @@ fn a_reminder_the_mind_does_not_begin_in_time_is_said_plain_and_kept_until_said(
     shown(&mut choice, 10, &[reminder(10)]);
     let acts = choice.step(10 * S);
     assert!(matches!(acts.last(), Some(Act::AskMind { .. })));
-    // Nothing more before the deadline.
-    assert!(choice.step(10 * S + MIND_BEGINS_WITHIN - 1).is_empty());
-    let acts = choice.step(10 * S + MIND_BEGINS_WITHIN);
+    // Nothing goes on the choice's own clock, past the deadline too: the
+    // mind's answer comes by its deadline, and decides.
+    assert!(
+        choice
+            .step(10 * S + MIND_BEGINS_WITHIN + 500_000)
+            .is_empty()
+    );
+    // Not begun by its deadline: the mind answers with nothing taken, by it.
+    let acts = choice.mind_answered(
+        10 * S + MIND_BEGINS_WITHIN,
+        &["reminders-1".into()],
+        Some(&[]),
+    );
     // No second go is told: the skill's ask names the impulse as its cause.
     assert!(verdicts(&acts).is_empty());
     assert!(acts.contains(&Act::RunSkill {
@@ -233,7 +259,7 @@ fn a_reminder_the_mind_does_not_begin_in_time_is_said_plain_and_kept_until_said(
         impulse: "reminders-1".into(),
         plain: true,
     }));
-    // Within 3 s of the go (MIND_BEGINS_WITHIN_MS is 2 s).
+    // Within 3 s of the go (the plain way goes on the answer, at 2 s).
     // Under way: renewed, it is not asked again.
     shown(&mut choice, 13, &[reminder(10)]);
     assert!(choice.step(13 * S).is_empty());
@@ -267,10 +293,9 @@ fn a_reminder_whose_say_was_cut_goes_again_at_the_next_opening() {
     assert!(choice.step(14 * S).is_empty());
     choice.world(open(Open::Paused));
     let acts = choice.step(20 * S);
-    assert_eq!(
-        verdicts(&acts),
-        [("reminders-1".into(), "go", "open".into())]
-    );
+    // It goes again, with no second `go` told (one go an impulse).
+    assert!(verdicts(&acts).is_empty(), "{acts:?}");
+    assert!(asks_mind(&acts));
 }
 
 #[test]
@@ -285,25 +310,6 @@ fn a_mind_that_is_not_there_hands_the_reminder_to_its_skill_at_once() {
         impulse: "reminders-1".into(),
         plain: true,
     }));
-}
-
-#[test]
-fn a_hello_the_mind_does_not_take_is_not_said_plain_and_waits() {
-    let mut choice = gated();
-    choice.world(open(Open::Arrived));
-    shown(&mut choice, 10, &[hello(10)]);
-    choice.step(10 * S);
-    let acts = choice.mind_answered(11 * S, &["welcome-back-1".into()], Some(&[]));
-    assert!(acts.is_empty());
-    // Again only after AGAIN_AFTER.
-    assert_eq!(
-        verdicts(&choice.step(12 * S)),
-        [("welcome-back-1".into(), "wait", "again_soon".into())]
-    );
-    assert_eq!(
-        verdicts(&choice.step(11 * S + AGAIN_AFTER)),
-        [("welcome-back-1".into(), "go", "open".into())]
-    );
 }
 
 #[test]
@@ -364,10 +370,34 @@ fn a_skill_that_refuses_is_asked_again_later() {
         verdicts(&choice.step(11 * S)),
         [("stretch-1".into(), "wait", "again_soon".into())]
     );
-    assert_eq!(
-        verdicts(&choice.step(10 * S + AGAIN_AFTER)),
-        [("stretch-1".into(), "go", "open".into())]
-    );
+    let acts = choice.step(10 * S + AGAIN_AFTER);
+    assert!(verdicts(&acts).is_empty(), "no second go told: {acts:?}");
+    assert!(has_run(&acts, "stretch-break", false));
+}
+
+#[test]
+fn each_refusal_doubles_the_wait_up_to_five_minutes() {
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    let a = impulse("stretch-1", "stretch-break", Kind::Own, false, 1, 100_000);
+    shown(&mut choice, 10, std::slice::from_ref(&a));
+    let mut now = 10 * S;
+    choice.step(now);
+    let mut waits = Vec::new();
+    for _ in 0..8 {
+        choice.skill_refused(now, "stretch-1");
+        let mut at = now;
+        loop {
+            at += S;
+            shown(&mut choice, at / S, std::slice::from_ref(&a));
+            if has_run(&choice.step(at), "stretch-break", false) {
+                break;
+            }
+        }
+        waits.push((at - now) / S);
+        now = at;
+    }
+    assert_eq!(waits, [5, 10, 20, 40, 80, 160, 300, 300]);
 }
 
 #[test]
@@ -493,6 +523,38 @@ fn the_gate_starts_shut_and_its_hold_never_holds_what_is_owed() {
 }
 
 #[test]
+fn a_hold_holds_only_its_own_output_and_an_unknown_scope_is_passed_over() {
+    let at = |hold: &[&str]| Opening {
+        open: Some(Open::Settled),
+        gate: Gate {
+            senses_open: Some(true),
+            hold: hold.iter().map(|scope| (*scope).to_owned()).collect(),
+        },
+        ..Opening::default()
+    };
+    let lean = impulse("lean-1", "company-lean", Kind::Own, false, 0, 100);
+    let line = impulse("company-1", "company-line", Kind::Own, true, 0, 100);
+    let go = |impulse: &Impulse, hold: &[&str]| decide(impulse, &at(hold), false, S).0;
+    // A light hold holds no move, a move hold no words, a speak hold no move
+    // (contract 0.9: each scope holds its own output only).
+    assert_eq!(go(&lean, &["light"]), Verdict::Go);
+    assert_eq!(go(&lean, &["move"]), Verdict::Wait);
+    assert_eq!(go(&line, &["move"]), Verdict::Go);
+    assert_eq!(go(&line, &["speak"]), Verdict::Wait);
+    assert_eq!(go(&lean, &["speak"]), Verdict::Go);
+    // A scope this version doesn't know is passed over, and the known ones
+    // beside it still hold.
+    assert_eq!(go(&lean, &["dim"]), Verdict::Go);
+    assert_eq!(go(&lean, &["dim", "own"]), Verdict::Wait);
+    // The world view's holds are asked the same way.
+    let mut held = at(&[]);
+    held.holds = vec![("light".into(), "night".into())];
+    assert_eq!(decide(&lean, &held, false, S).0, Verdict::Go);
+    // Nothing holds what is owed.
+    assert_eq!(go(&reminder(0), &["all", "own", "speak"]), Verdict::Go);
+}
+
+#[test]
 fn a_new_world_view_keeps_what_the_gate_said() {
     let mut choice = gated();
     choice.gate(Gate::open());
@@ -553,9 +615,16 @@ fn a_reminder_held_after_its_go_is_not_said_plain_and_stays_owed() {
     choice.world(open(Open::Settled));
     shown(&mut choice, 10, &[reminder(10)]);
     choice.step(10 * S);
-    // Muted after the go: at the deadline, no plain words.
+    // Muted after the go: on the mind's answer at its deadline, no plain
+    // words.
     choice.world(open(Open::ToMe));
-    let acts = choice.step(10 * S + MIND_BEGINS_WITHIN);
+    let at = 10 * S + MIND_BEGINS_WITHIN;
+    assert!(
+        choice
+            .mind_answered(at, &["reminders-1".into()], Some(&[]))
+            .is_empty()
+    );
+    let acts = choice.step(at);
     assert_eq!(
         verdicts(&acts),
         [("reminders-1".into(), "wait", "talking_to_lamp".into())]
@@ -572,13 +641,11 @@ fn a_reminder_held_after_its_go_is_not_said_plain_and_stays_owed() {
             .mind_answered(11 * S, &["reminders-1".into()], Some(&[]))
             .is_empty()
     );
-    // Free again: it goes, to its plain words, as the mind never answered.
+    // Free again: it goes again, its go told once.
     choice.world(open(Open::Settled));
     let acts = choice.step(20 * S);
-    assert_eq!(
-        verdicts(&acts),
-        [("reminders-1".into(), "go", "mind_away".into())]
-    );
+    assert!(verdicts(&acts).is_empty(), "{acts:?}");
+    assert!(asks_mind(&acts));
 }
 
 #[test]
@@ -589,11 +656,7 @@ fn with_no_mind_the_hello_goes_to_its_skill_to_say_it_its_own_way() {
     choice.step(10 * S);
     let acts = choice.mind_answered(10 * S + 1_000, &["welcome-back-1".into()], None);
     assert!(verdicts(&acts).is_empty());
-    assert!(acts.contains(&Act::RunSkill {
-        skill: "welcome-back".into(),
-        impulse: "welcome-back-1".into(),
-        plain: false,
-    }));
+    assert!(has_run(&acts, "welcome-back", true));
 }
 
 #[test]
@@ -621,43 +684,6 @@ fn the_voices_outcome_of_the_minds_words_is_matched_through_its_decision() {
     );
     choice.step(12 * S);
     assert!(choice.is_idle());
-}
-
-#[test]
-fn a_mind_that_never_answers_is_taken_as_away_and_skipped_for_a_while() {
-    let mut choice = gated();
-    choice.world(open(Open::Arrived));
-    shown(&mut choice, 10, &[hello(10)]);
-    choice.step(10 * S);
-    // No answer by the deadline: the hello goes to its skill.
-    let acts = choice.step(10 * S + MIND_BEGINS_WITHIN);
-    assert!(acts.contains(&Act::RunSkill {
-        skill: "welcome-back".into(),
-        impulse: "welcome-back-1".into(),
-        plain: false,
-    }));
-    // A reminder soon after goes straight to its plain words.
-    choice.outcome(13 * S, &outcome("welcome-back-1", "did"));
-    choice.step(13 * S);
-    shown(&mut choice, 14, &[reminder(14)]);
-    let acts = choice.step(14 * S);
-    assert_eq!(
-        verdicts(&acts),
-        [("reminders-1".into(), "go", "mind_away".into())]
-    );
-    assert!(acts.contains(&Act::RunSkill {
-        skill: "reminders".into(),
-        impulse: "reminders-1".into(),
-        plain: true,
-    }));
-    // Past MIND_AWAY_FOR the mind is asked again.
-    let mut later = reminder(100);
-    later.id = "reminders-2".into();
-    choice.outcome(15 * S, &outcome("reminders-1", "did"));
-    choice.step(15 * S);
-    shown(&mut choice, 100, &[later]);
-    let acts = choice.step(100 * S);
-    assert!(matches!(acts.last(), Some(Act::AskMind { .. })));
 }
 
 #[test]
@@ -881,4 +907,195 @@ fn the_mind_and_the_skills_calls_never_share_an_id() {
     ids.dedup();
     assert_eq!(ids.len(), all);
     assert!(ids.iter().all(|id| id.len() <= 64));
+}
+
+#[test]
+fn a_hello_the_mind_is_late_for_or_leaves_goes_plain_once() {
+    // Late: not begun by the deadline, the mind answers so by it.
+    let mut choice = gated();
+    choice.world(open(Open::Arrived));
+    shown(&mut choice, 10, &[hello(10)]);
+    choice.step(10 * S);
+    let at = 10 * S + MIND_BEGINS_WITHIN;
+    let acts = choice.mind_answered(at, &["welcome-back-1".into()], Some(&[]));
+    assert!(has_run(&acts, "welcome-back", true), "{acts:?}");
+    // The mind is slow, not away: the next moment asks it again.
+    choice.outcome(13 * S, &outcome("welcome-back-1", "did"));
+    choice.step(13 * S);
+    shown(&mut choice, 14, &[reminder(14)]);
+    assert!(asks_mind(&choice.step(14 * S)));
+
+    // Left: the mind answers without taking it.
+    let mut choice = gated();
+    choice.world(open(Open::Arrived));
+    shown(&mut choice, 10, &[hello(10)]);
+    choice.step(10 * S);
+    let acts = choice.mind_answered(11 * S, &["welcome-back-1".into()], Some(&[]));
+    assert!(has_run(&acts, "welcome-back", true), "{acts:?}");
+    // Once: its plain way not said (the voice muted), it is let go.
+    choice.outcome(12 * S, &outcome("welcome-back-1", "dropped"));
+    assert_eq!(
+        verdicts(&choice.step(13 * S)),
+        Vec::<(String, &str, String)>::new()
+    );
+    assert!(choice.is_idle());
+
+    // A moment with no plain way the mind leaves waits for the next opening.
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    let line = impulse("company-1", "company-line", Kind::Own, true, 10, 100);
+    shown(&mut choice, 10, &[line]);
+    choice.step(10 * S);
+    let acts = choice.mind_answered(11 * S, &["company-1".into()], Some(&[]));
+    assert!(acts.is_empty());
+}
+
+#[test]
+fn a_track_its_skill_let_go_is_pruned_once_its_act_ends() {
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    let a = impulse("stretch-1", "stretch-break", Kind::Own, false, 1, 100_000);
+    shown(&mut choice, 10, &[a]);
+    choice.step(10 * S);
+    // The skill lets it go while its run is under way: kept until its end.
+    shown(&mut choice, 11, &[]);
+    assert!(!choice.is_idle());
+    choice.outcome(12 * S, &outcome("stretch-1", "dropped"));
+    choice.step(12 * S);
+    assert!(choice.is_idle(), "pruned, never tried again");
+}
+
+/// How many times the impulse was started: by the mind (an answer that took
+/// it) and by its skill (a run asked).
+fn starts(mind: &[&[String]], acts: &[Act], skill: &str) -> usize {
+    mind.iter().filter(|taken| !taken.is_empty()).count()
+        + acts
+            .iter()
+            .filter(|act| matches!(act, Act::RunSkill { skill: s, .. } if s == skill))
+            .count()
+}
+
+#[test]
+fn a_reply_in_flight_at_the_window_never_makes_two_speakers() {
+    let go = |choice: &mut Choice| {
+        choice.world(open(Open::Settled));
+        shown(choice, 10, &[reminder(10)]);
+        choice.step(10 * S);
+    };
+    let ids = ["reminders-1".to_owned()];
+    // Core Loop's timeline (#11915): the mind began late on its own side
+    // (0.50 s), the voice took its words at 2.30 s on the choice's clock,
+    // and its taken answer came after that. The choice keeps no clock of its
+    // own for the mind: nothing goes at 2.25 s, and the answer is taken.
+    let mut choice = gated();
+    go(&mut choice);
+    let mut acts = choice.step(10 * S + 2_250_000);
+    acts.extend(choice.step(10 * S + 2_300_000));
+    acts.extend(choice.mind_answered(10 * S + 2_350_000, &ids, Some(&ids)));
+    acts.extend(choice.step(10 * S + 2_400_000));
+    acts.extend(choice.step(10 * S + 5 * S));
+    assert_eq!(starts(&[&ids], &acts, "reminders"), 1, "{acts:?}");
+    // Its words said end it.
+    choice.outcome(14 * S, &outcome("reminders-1", "did"));
+    choice.step(14 * S);
+    assert!(choice.is_idle());
+
+    // Empty, arriving late: its plain way, once.
+    let mut choice = gated();
+    go(&mut choice);
+    let mut acts = choice.mind_answered(10 * S + 2_350_000, &ids, Some(&[]));
+    acts.extend(choice.step(10 * S + 2_400_000));
+    acts.extend(choice.step(10 * S + 5 * S));
+    assert_eq!(starts(&[&[]], &acts, "reminders"), 1, "{acts:?}");
+
+    // Lost (no answer, nor when asked again): the mind may have begun it,
+    // so no plain way goes; its outcome through the mind's decision ends it.
+    let mut choice = gated();
+    go(&mut choice);
+    choice.mind_unknown(10 * S + 4 * S, &ids);
+    let mut acts = choice.step(10 * S + 4 * S);
+    acts.extend(choice.step(10 * S + 10 * S));
+    assert_eq!(starts(&[], &acts, "reminders"), 0, "{acts:?}");
+    choice.mind_decided(&json!({"id": "d-1", "cause": "moment", "cause_id": "reminders-1"}));
+    choice.outcome(21 * S, &outcome("d-1", "did"));
+    choice.step(21 * S);
+    assert!(choice.is_idle());
+
+    // Lost, and no outcome in the outcome window: decided again, and it
+    // goes again after its wait.
+    let mut choice = gated();
+    go(&mut choice);
+    choice.mind_unknown(14 * S, &ids);
+    let mut acts = choice.step(14 * S + OUTCOME_WITHIN);
+    assert_eq!(starts(&[], &acts, "reminders"), 0, "{acts:?}");
+    assert_eq!(
+        verdicts(&acts),
+        [("reminders-1".into(), "wait", "no_outcome".into())]
+    );
+    acts = choice.step(14 * S + OUTCOME_WITHIN + AGAIN_AFTER);
+    assert!(
+        has_run(&acts, "reminders", true) || asks_mind(&acts),
+        "{acts:?}"
+    );
+}
+
+#[test]
+fn an_ask_with_no_answer_at_all_is_decided_again_in_the_outcome_window() {
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[reminder(10)]);
+    choice.step(10 * S);
+    // The call never ended: no plain way meanwhile.
+    assert!(choice.step(10 * S + OUTCOME_WITHIN - 1).is_empty());
+    let acts = choice.step(10 * S + OUTCOME_WITHIN);
+    assert_eq!(
+        verdicts(&acts),
+        [("reminders-1".into(), "wait", "no_outcome".into())]
+    );
+    assert!(!acts.iter().any(|act| matches!(act, Act::RunSkill { .. })));
+}
+
+#[test]
+fn a_moment_the_mind_leaves_with_no_plain_way_backs_off() {
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    let line = impulse("company-1", "company-line", Kind::Own, true, 1, 100_000);
+    shown(&mut choice, 10, std::slice::from_ref(&line));
+    let mut now = 10 * S;
+    choice.step(now);
+    let mut waits = Vec::new();
+    for _ in 0..3 {
+        choice.mind_answered(now, &["company-1".into()], Some(&[]));
+        let mut at = now;
+        loop {
+            at += S;
+            shown(&mut choice, at / S, std::slice::from_ref(&line));
+            if asks_mind(&choice.step(at)) {
+                break;
+            }
+        }
+        waits.push((at - now) / S);
+        now = at;
+    }
+    assert_eq!(waits, [5, 10, 20]);
+}
+
+#[test]
+fn every_decision_reads_as_the_contracts_impulse_decision() {
+    let at = open(Open::Settled);
+    let none = Opening {
+        gate: Gate::open(),
+        ..Opening::default()
+    };
+    for (verdict, to, opening) in [
+        (Verdict::Go, Some(To::Mind), &at),
+        (Verdict::Go, Some(To::Skill), &none),
+        (Verdict::Wait, None, &at),
+        (Verdict::Dropped, None, &none),
+    ] {
+        let decision = ChoiceDecision::new(&reminder(0), verdict, "open", to, opening);
+        let read: pai_msgs::ImpulseDecision =
+            serde_json::from_value(serde_json::to_value(&decision).unwrap()).unwrap();
+        read.check().unwrap();
+    }
 }

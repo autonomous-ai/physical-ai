@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Make the B arm's switch script for a test lamp from one ARM64 artifact.
+
+    python3 -I os/tools/brain-v3-arm/arm.py ARTIFACT_DIR [--swap ...] [--new ...] [--tools ...] [--out FILE]
+
+ARTIFACT_DIR is a downloaded `lampos-arm64-<sha>` artifact (its binaries,
+`SHA256SUMS` and `TREE`). The script switches the named programs to that
+build on a lamp and back (barm-steps.sh.in, README.md). Each binary's hash
+is taken from the artifact's own `SHA256SUMS` after the file is checked
+against it, and each added unit is the repo's own, with its start line
+pointed at the trial folder. So the script is never copied out of a
+comment by hand. It refuses rather than guess: a binary absent or not
+matching its sum, an added part with no unit, a unit that doesn't start
+its program from `/opt/pai/<part>/current/`.
+"""
+
+import argparse
+import hashlib
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+TEMPLATE = os.path.join(HERE, "barm-steps.sh.in")
+BIN = "/opt/pai-brain-trial/bin"
+
+# The set the main test lamp runs (#11876): today's programs on B's
+# binaries, Brain v3's own parts added, and the recorder carried.
+SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-policy", "pai-skills",
+        "pai-voice", "pai-actions", "pai-body", "pai-memory"]
+NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn"]
+TOOLS = ["pai-bus"]
+NAME = re.compile(r"pai-[a-z0-9-]+")
+WORDS = {n: w for n, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+    "fifteen sixteen seventeen eighteen nineteen twenty".split())}
+
+
+class Refused(Exception):
+    pass
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def sums(artifact, names):
+    """The artifact's own `SHA256SUMS` lines for names, each checked against its file."""
+    listed = {}
+    with open(os.path.join(artifact, "SHA256SUMS")) as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0]):
+                listed[parts[1].lstrip("*")] = parts[0]
+    lines = []
+    for name in names:
+        if name not in listed:
+            raise Refused("%s is not in the artifact's SHA256SUMS" % name)
+        path = os.path.join(artifact, name)
+        if not os.path.isfile(path):
+            raise Refused("%s is not in the artifact" % name)
+        if sha256(path) != listed[name]:
+            raise Refused("%s does not match its line in SHA256SUMS" % name)
+        lines.append("%s  %s" % (listed[name], name))
+    return lines
+
+
+def unit_file(root, name):
+    """An added part's unit as the repo has it: the product folder, else its crate's own."""
+    product = os.path.join(root, "os", "deploy", "product", name + ".service")
+    if os.path.isfile(product):
+        return product
+    crate = os.path.join(root, "os", "crates", name[len("pai-"):], name + ".service")
+    if os.path.isfile(crate):
+        return crate
+    raise Refused("%s has no unit in os/deploy/product or its crate" % name)
+
+
+def unit_text(root, name):
+    """The unit with its comments dropped and its start line pointed at the trial folder."""
+    with open(unit_file(root, name)) as f:
+        lines = [line.rstrip("\n") for line in f if not line.startswith("#")]
+    start = re.compile(r"^ExecStart=/opt/pai/[a-z0-9-]+/current/%s( |$)" % re.escape(name))
+    hits = [i for i, line in enumerate(lines) if start.match(line)]
+    if len(hits) != 1:
+        raise Refused("%s's unit does not start it from /opt/pai/<part>/current/ exactly once" % name)
+    i = hits[0]
+    lines[i] = re.sub(r"^ExecStart=/opt/pai/[a-z0-9-]+/current/", "ExecStart=%s/" % BIN, lines[i])
+    if any(line == "UNIT" for line in lines):
+        raise Refused("%s's unit has a line the script's here-document would end on" % name)
+    return "\n".join(lines).strip("\n")
+
+
+def make(artifact, root, swap, new, tools):
+    for name in swap + new + tools:
+        if not NAME.fullmatch(name):
+            raise Refused("not a program's name: %r" % name)
+    names = swap + new + tools
+    if len(set(names)) != len(names):
+        raise Refused("a program is named twice")
+    for name in swap:
+        unit_file(root, name)  # a swap reads the lamp's own unit, which the product must have
+    with open(TEMPLATE) as f:
+        text = f.read()
+    tree = ""
+    if os.path.isfile(os.path.join(artifact, "TREE")):
+        with open(os.path.join(artifact, "TREE")) as f:
+            tree = f.read().strip()
+    units = ["  cat > $U/%s.service <<'UNIT'\n%s\nUNIT" % (n, unit_text(root, n)) for n in new]
+    count = len(names)
+    fill = {
+        "@SOURCE@": "the artifact of tree %s" % (tree or "unknown"),
+        "@COUNT@": WORDS.get(count, str(count)),
+        "@SWAP@": " ".join(swap),
+        "@NEW@": " ".join(new),
+        "@TOOLS@": " ".join(tools),
+        "@SUMS@": "\n".join(sums(artifact, names)),
+        "@UNITS@": "\n".join(units),
+    }
+    for key, value in fill.items():
+        if text.count(key) != 1:
+            raise Refused("the template's %s is not there exactly once" % key)
+        text = text.replace(key, value)
+    return text
+
+
+def main(argv):
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("artifact", help="a downloaded lampos-arm64-<sha> artifact's folder")
+    p.add_argument("--swap", nargs="*", default=SWAP, help="today's programs run from B's binaries")
+    p.add_argument("--new", nargs="*", default=NEW, help="Brain v3's own parts, added with their units")
+    p.add_argument("--tools", nargs="*", default=TOOLS, help="carried with no unit")
+    p.add_argument("--root", default=ROOT, help="the repo at the artifact's commit (default: this one)")
+    p.add_argument("--out", help="write here (default: standard output)")
+    args = p.parse_args(argv)
+    try:
+        text = make(args.artifact, args.root, args.swap, args.new, args.tools)
+    except (Refused, OSError) as error:
+        print("arm.py: %s" % error, file=sys.stderr)
+        return 1
+    if args.out:
+        with open(args.out, "w") as f:
+            f.write(text)
+        os.chmod(args.out, 0o755)
+        print("%s  %s" % (hashlib.sha256(text.encode()).hexdigest(), args.out), file=sys.stderr)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
