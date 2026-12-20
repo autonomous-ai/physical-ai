@@ -27,8 +27,10 @@
 //! - `leave`: the face is gone; `room/presence` turns to nobody once
 //!   `RoomPresence::SOMEONE_WITHIN_S` has passed, as the eyes say it.
 //! - `talk UNTIL`: they talk from now until the scene time `UNTIL`, to the
-//!   lamp or to someone: their face's `speaking` is true for the span, as the
-//!   eyes say it (`Face::speaking`).
+//!   lamp or to someone: their face's `speaking` is yes for the span, as the
+//!   eyes say it (`Face::speaking`), and the room's sound scores speech with
+//!   each look, as the ears say it (`ears/classes`, what `pai-world` takes
+//!   for someone talking, its `someone_talking`).
 //! - `lamp stands`, `lamp folds`: the lamp's own body, as `pai-body` says it
 //!   (`body/joint_states`, `body/limits`), at the virtual body's measured
 //!   counts (`servo::FC4B`), for a scene played without the real body: from
@@ -41,8 +43,9 @@
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Activity, BodyLimits, EyesNear, Face, Faces, JointLimits, JointState, NameHeard, RoomActivity,
-    RoomPresence, SeenBy, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
+    Activity, BodyLimits, EyesNear, Face, Faces, JointLimits, JointState, NameHeard,
+    OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow,
+    Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
 };
 use std::fs;
 use std::io;
@@ -256,6 +259,8 @@ struct Out {
     name: Publisher,
     /// The body's, made at the first `lamp` word: `body/joint_states`, `body/limits`.
     body: Option<(Publisher, Publisher)>,
+    /// The ears' room sound, said while someone talks.
+    ears: Publisher,
 }
 
 impl Out {
@@ -276,6 +281,11 @@ impl Out {
             heard: bus.publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")?,
             name: bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")?,
             body: None,
+            ears: bus.publisher_declared(
+                SoundClasses::TOPIC,
+                &SoundClasses::declaration(),
+                "ears",
+            )?,
         })
     }
 }
@@ -363,6 +373,8 @@ pub struct Played {
     pub stood: u64,
     /// Looks with the lamp's pose said.
     pub poses: u64,
+    /// Looks with the ears hearing speech.
+    pub talking: u64,
 }
 
 /// Plays `events` on `bus`, moving `clock` a look at a time. `after_tick`
@@ -507,6 +519,29 @@ pub fn play(
         };
         out.faces.publish_json(now_us, &Faces { faces })?;
         played.looks += 1;
+        // While they talk, the ears hear speech in the window just ended.
+        if person.talking_until_us.is_some_and(|until| now_us < until) {
+            let window = SoundWindow {
+                start_us: now_us.saturating_sub(960_000),
+                end_us: now_us,
+                completed_us: now_us,
+                capture_epoch: 1,
+            };
+            let heard = SoundClasses::Scored {
+                model_id: "pai-sim-scene".to_owned(),
+                window,
+                scores: SoundScores {
+                    speech: 0.9,
+                    music: 0.0,
+                    laughter: 0.0,
+                    door: 0.0,
+                    footsteps: 0.0,
+                },
+                own_voice: OwnVoiceEvidence::Clear,
+            };
+            out.ears.publish_json(now_us, &heard)?;
+            played.talking += 1;
+        }
         // The lamp's own body, with each look once a pose is said; its limits
         // at once and every ten seconds, as `pai-body` says them.
         if let (Some(up), Some((joints, limits_out))) = (stands, out.body.as_mut()) {
@@ -674,6 +709,10 @@ mod tests {
             true
         })
         .unwrap();
+        // The ears hear speech for the span, a look at a time: 0:10 to 0:20.
+        assert_eq!(played.talking, 50);
+        let ears = bus.latest(SoundClasses::TOPIC).unwrap().unwrap();
+        assert!(ears.parse::<SoundClasses>().unwrap().check().is_ok());
         let radians = |c: u16| (f64::from(c) - 2048.0) * std::f64::consts::TAU / 4096.0;
         let up = Some(radians(crate::servo::FC4B.stand[3]));
         let down = Some(radians(crate::servo::FC4B.found[1]));
