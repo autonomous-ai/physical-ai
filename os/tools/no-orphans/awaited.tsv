@@ -13,3 +13,4 @@ gate/senses	reader	every sense (pai-gate's piece)
 mind/hear	caller	pai-voice (the Vision lead)
 mind/moment	caller	pai-policy's choice (Brain Choice)
 skills/run	server	pai-skills
+skills/brief	server	pai-skills (contract 0.7, its brief for the mind)

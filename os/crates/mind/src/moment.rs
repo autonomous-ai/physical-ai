@@ -58,24 +58,32 @@ pub mod quiet {
 /// How the lamp words what it has to say at a moment.
 pub const ASK: &str = "Say now, in one short spoken turn, what you have to say at this moment. \
 It is your own: nobody asked. Keep it to one or two short sentences, warm and natural, and don't \
-ask more than one question. The facts only help you choose your words: never recite their \
-numbers. What you have to say:";
+ask more than one question. Never give advice, and never say anything about the person's health, \
+body or looks. The facts only help you choose your words: never recite their numbers. What you \
+have to say:";
 
 /// The model's ask for these impulses: what each is, by its skill, kind and facts. No words come
 /// with an impulse: only numbers and states.
-pub fn ask_of(impulses: &[Impulse]) -> String {
+pub fn ask_of(impulses: &[(Impulse, Option<String>)]) -> String {
     let mut text = String::from(ASK);
-    for impulse in impulses {
+    for (impulse, brief) in impulses {
         let kind = match impulse.kind {
             ImpulseKind::Moment => "a moment that fits",
             ImpulseKind::Own => "something you want yourself",
             ImpulseKind::Owed => "something owed",
         };
         let facts = serde_json::to_string(&impulse.facts).unwrap_or_default();
-        text.push_str(&format!("\n- {} ({kind}); facts: {facts}", impulse.skill));
+        let brief = brief.as_deref().unwrap_or(PLAIN_BRIEF);
+        text.push_str(&format!(
+            "\n- {} ({kind}); how to word it: {brief}; facts: {facts}",
+            impulse.skill
+        ));
     }
     text
 }
+
+/// The mind's one plain line for a skill with no brief of its own (contract 0.7).
+pub const PLAIN_BRIEF: &str = "one light, friendly line";
 
 /// Which of the asked impulses the mind words: those asked, standing, with words, and not owed.
 pub fn wordable(asked: &[String], standing: &[Impulse]) -> Vec<Impulse> {
@@ -151,9 +159,10 @@ impl Mind {
         }
         let world = self.world().await;
         let system = prompt(world.as_ref(), &[]);
+        let briefed = self.briefed(&taken).await;
         let mut pieces = self
             .model
-            .ask(Ask::line(&system, &ask_of(&taken), Vec::new()));
+            .ask(Ask::line(&system, &ask_of(&briefed), Vec::new()));
         let mut clauses = Clauses::default();
         // The first words: one clause, before the deadline. Any more the same piece completed are
         // kept for after it.
@@ -272,6 +281,23 @@ impl Mind {
             .ok()
             .flatten()?;
         (doing.0 == ON_A_CALL && doing.1 >= SURE_ENOUGH).then_some(quiet::ON_A_CALL)
+    }
+
+    /// Each taken impulse with its skill's brief (`skills/brief`), read off the answer's task.
+    async fn briefed(&self, taken: &[Impulse]) -> Vec<(Impulse, Option<String>)> {
+        let senses = self.senses.clone();
+        let taken = taken.to_vec();
+        tokio::task::spawn_blocking(move || {
+            taken
+                .into_iter()
+                .map(|impulse| {
+                    let brief = senses.brief(&impulse.skill);
+                    (impulse, brief)
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
     }
 
     async fn standing(&self) -> Vec<Impulse> {

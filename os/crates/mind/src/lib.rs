@@ -172,6 +172,11 @@ pub trait Senses: Send + Sync + 'static {
     fn doing(&self) -> Option<(String, f32)> {
         None
     }
+    /// A skill's own line on how its impulses are to be worded (`skills/brief`, contract 0.7):
+    /// none when it has none, or `pai-skills` doesn't answer.
+    fn brief(&self, _skill: &str) -> Option<String> {
+        None
+    }
 }
 
 /// Where decisions go: `mind/decision` on the bus, or a test's list.
