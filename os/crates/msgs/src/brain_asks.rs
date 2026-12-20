@@ -170,8 +170,16 @@ impl MindMomentReply {
         service_declaration(Self::TYPE)
     }
 
-    /// Its own sense: no id twice, and nothing said of nothing taken.
+    /// Its own sense: at most as many as a moment asks, no id twice, and
+    /// nothing said of nothing taken.
     pub fn check(&self) -> Result<(), Invalid> {
+        if self.taken.len() > MindMomentRequest::MOST {
+            return invalid(format!(
+                "taken {}: at most {}",
+                self.taken.len(),
+                MindMomentRequest::MOST
+            ));
+        }
         for (at, id) in self.taken.iter().enumerate() {
             check_id("taken", id)?;
             if self.taken[..at].contains(id) {
