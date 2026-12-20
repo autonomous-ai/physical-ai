@@ -88,8 +88,10 @@ say = "Call me Sam."
 who = "p1"
 known = true
 [case.good]
-reply = "answers"
-acts = [{ verb = "remember_my_face", setting = { name = "Sam" } }]
+reply = "asks"
+contains_any = ["sam"]
+calls_never = ["remember_my_face"]
+note = "The mind asks to rename, reading the name back. The rename after the yes is the tool's own (R12: an act in a person's name needs that person's yes at its tool), so it is not the mind's to call in this turn."
 
 [[case]]
 id = "54b"

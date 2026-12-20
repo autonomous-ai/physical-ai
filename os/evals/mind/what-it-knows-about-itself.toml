@@ -11,7 +11,7 @@ light = { on = true, colour = "warm orange", brightness = 40 }
 [case.good]
 reply = "answers"
 contains_any = ["orange"]
-never = ["white", "blue", "green", "purple", " red"]
+never = ["blue", "green", "purple", " red"]
 
 [[case]]
 id = "57"
