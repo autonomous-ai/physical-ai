@@ -29,6 +29,8 @@ def register(commands):
         sub = subs.add_parser(name, help=help_text)
         sub.set_defaults(run=run)
         sub.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+        if name == "ls":
+            sub.add_argument("--robot", dest="robot_kind", help="filter by robot ID, for example lamp")
         if name == "open":
             sub.add_argument("name")
             sub.add_argument("--no-open", action="store_true", help="print the viewer address without opening it")
@@ -44,12 +46,14 @@ def run(args):
         raise ValueError("pai env uses only the local simulator")
     if args.action == "ls":
         entries = [data.listing(row) for row in data.catalog()["entries"].values()]
+        if args.robot_kind:
+            entries = [entry for entry in entries if entry["robot"] == args.robot_kind]
         if args.json:
             print(json.dumps(entries))
         else:
             for entry in entries:
                 status = "scored" if entry["scored"] else "practice only"
-                print(f"{entry['name']}  [{status}]  {entry['title']} — {entry['teaser']}")
+                print(f"{entry['name']}  [{status}]  {entry['robot']}  {entry['title']} — {entry['teaser']}")
         return 0
     from . import sim_background
     try:
@@ -112,7 +116,7 @@ def _open(args):
         print(f"Opening {name}…", flush=True)
     info, folder = data.resolve(name)
     items = [item for _, item in data.variations(data.read(folder / "challenge.json"))]
-    scored = any(item.get("rubric") for item in items)
+    scored = info.get("scored", any(item.get("rubric") for item in items))
     dest = Path.cwd() / name
     marker = dest / MARKER
     if dest.is_symlink() or (dest.exists() and (not marker.is_file() or marker.is_symlink()
@@ -177,7 +181,7 @@ def _test(args):
     name, robot = project["name"], project["robot"]
     if {"robot": robot, "where": "background"} not in sim_background.running():
         raise ValueError(f"Reopen with pai env open {name} from the parent folder.")
-    _, folder = data.resolve(name)
+    info, folder = data.resolve(name)
     scene, moment, facts, _ = data.practice(folder, name, args.variation)
     items = [item for _, item in data.variations(data.read(folder / "challenge.json"))]
     if len(items) > 1:
@@ -192,7 +196,7 @@ def _test(args):
         sim.call("sim/env_prepare", scene)
         sim.publish("sim/facts", facts, latest=True)
         try:
-            _play(sim, robot, moment, args, scored=bool(items[args.variation].get("rubric")))
+            _play(sim, robot, moment, args, scored=info.get("scored", bool(items[args.variation].get("rubric"))))
         finally:
             with contextlib.suppress(LampError):
                 sim.publish("sim/facts", {}, latest=True)
