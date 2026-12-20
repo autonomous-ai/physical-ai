@@ -173,10 +173,17 @@ def main():
     p = line_scene(text="Hey Lamp, are you standing?")
     p.add(0.4, "body/posture", {"stand": "folded", "share": 0})
     expect("posture: a folded body fails", p.run("posture"), 1, "FAIL body-posture")
-    world = json.dumps({"self": {"posture": {"stand": "standing", "share": 100}}})
+    view = lambda stand: check.WORLD_IN_PROMPT + json.dumps({"self": {"posture": {"stand": stand, "share": 100}}},
+                                                            separators=(",", ":"))
+    recall = "\n\nWhat memory holds that may bear on this line, oldest first:\n- "
     for name, content, status, needle in [
-        ("posture: the world view's stand in the call passes", "The moment:\n" + world, 0, "PASS posture-in-the-call"),
-        ("posture: 'not standing' in words is no stand in the call", "You are not standing, maybe.", 1, "FAIL posture-in-the-call"),
+        ("posture: the world view's stand in the call passes", "You are a lamp.\n\n" + view("standing"), 0,
+         "PASS posture-in-the-call"),
+        ("posture: 'not standing' in words is no stand in the call", "You are not standing, maybe.", 1,
+         "FAIL posture-in-the-call"),
+        ("posture: a recalled stand after a folded view is no stand in the call",
+         view("folded") + recall + '{"stand":"standing"}', 1, "FAIL posture-in-the-call"),
+        ("posture: a cut world view fails closed", view("standing")[:-12] + " (cut)", 1, "FAIL posture-in-the-call"),
     ]:
         p = line_scene(text="Hey Lamp, are you standing?")
         p.add(0.4, "body/posture", {"stand": "standing", "share": 100})

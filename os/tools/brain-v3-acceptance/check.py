@@ -17,7 +17,6 @@ import argparse
 import base64
 import json
 import os
-import re
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered")
@@ -144,22 +143,31 @@ def request_text(request):
     return json.dumps(request.get("body", request), ensure_ascii=False).lower()
 
 
-def strings(value):
-    """Every string in a request, as the model reads it (the world view goes as JSON inside one)."""
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for v in value.values():
-            yield from strings(v)
-    elif isinstance(value, list):
-        for v in value:
-            yield from strings(v)
+# Where pai-mind's prompt puts the world view (`mind/src/lib.rs`, `prompt()`): this line, then the
+# view as one JSON object. Recalled memory may follow it, so only that object is read.
+WORLD_IN_PROMPT = "The moment, from the lamp's own senses and body (the world view, counts and states only):\n"
+
+
+def world_in_call(request):
+    """The world view the call carries, decoded from the system message, or None: no view, a cut
+    one, or one that is not JSON fails closed."""
+    for message in (request.get("body", request).get("messages") or []):
+        content = message.get("content")
+        if message.get("role") != "system" or not isinstance(content, str) or WORLD_IN_PROMPT not in content:
+            continue
+        try:
+            view, _ = json.JSONDecoder().raw_decode(content, content.index(WORLD_IN_PROMPT) + len(WORLD_IN_PROMPT))
+        except ValueError:
+            return None
+        return view if isinstance(view, dict) else None
+    return None
 
 
 def carries_stand(request, stand):
-    """The world view's `stand` field in the call says `stand`: "not standing" in words is no match."""
-    field = re.compile(r'"stand"\s*:\s*"' + re.escape(stand) + '"')
-    return any(field.search(s) for s in strings(request.get("body", request)))
+    """The world view in the call says `self.posture.stand` is `stand`: the word elsewhere
+    ("not standing", or a recalled line after the view) is no match."""
+    view = world_in_call(request)
+    return ((((view or {}).get("self") or {}).get("posture") or {}).get("stand")) == stand
 
 
 # The checks every scene shares.

@@ -52,7 +52,7 @@ The lamp stands. The person asks "Hey Lamp, are you standing?". Run it again fol
 | Scene 1's checks | For this line. |
 | `body-posture` | The last `body/posture` before the decision says `stand: "standing"`. |
 | `world-posture` | The last `world/state` before the decision says `self.posture.stand: "standing"`. |
-| `posture-in-the-call` | With `--asked`: the model call for the line carries the world view's own field, `"stand": "standing"`, so the answer came from the world view and not from a guess. The word elsewhere ("not standing") is no match. |
+| `posture-in-the-call` | With `--asked`: the world view in the model call for the line, the JSON object after the prompt's "The moment, from the lamp's own senses and body …" line, says `self.posture.stand: "standing"`, so the answer came from the world view and not from a guess. The word elsewhere ("not standing", or a recalled line after the view) is no match, and a view that is missing or cut fails. |
 
 ### 3. A reminder falls due while the person speaks: `reminder`
 
