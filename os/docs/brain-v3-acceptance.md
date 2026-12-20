@@ -92,6 +92,7 @@ The person leaves, stays away 6 minutes, and comes back and sits. Within seconds
 | `one-go` and `go-at-an-opening` | Exactly one go, while nobody spoke. |
 | `hello-opening` | `world/state.open` at the go is `arrived` or `settled`. |
 | `said-once` and `not-over-the-person` | One hello, not begun while they spoke. |
+| `mind-worded` and `said-by-the-mind` | The mind worded it: one `mind/decision` for the hello, `said` with no `quiet`, and the hello said is that decision's. A plain hello, from the skill, is scene 9's case. Here it means the mind was never let word it: on a Mac, `mind/moment` was refused to the choice every time until #12053, and the scene still passed. |
 
 ### 6. A lean nobody answers ends there: `company-unanswered`
 

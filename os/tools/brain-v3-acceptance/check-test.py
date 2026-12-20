@@ -96,7 +96,9 @@ def reminder_scene(say_at=6.0, took_ms=1000, twice=False, go_while_speaking=Fals
     return r
 
 
-def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", choice_saw=None):
+def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", choice_saw=None, mind="worded"):
+    """Scene 5's hello. `mind`: `worded` (the mind's words), `refused` (the mind never asked: no decision, and
+    the skill says it plain), `late` (the mind gave it up, and the skill says it plain), or `both`."""
     r = Recording()
     r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
     r.world(400.5, speaking=speaking_at_go, open_=go_open)
@@ -104,7 +106,14 @@ def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", c
     r.add(401, "skills/impulses", hello).add(402, "skills/impulses", hello)
     r.add(402.5, "policy/decisions", {"impulse": "h1", "verdict": "go", "why": "opening", "to": "mind",
                                       "opening": go_open if choice_saw is None else choice_saw})
-    r.add(402.6, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": True, "quiet": None})
+    if mind in ("worded", "both"):
+        r.add(402.6, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": True, "quiet": None})
+    if mind == "late":
+        r.add(404.4, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": False, "quiet": "late"})
+    if mind == "both":
+        r.add(402.7, "mind/decision", {"id": "m2", "cause": "moment", "cause_id": "h1", "acts": [], "said": True, "quiet": None})
+    if mind in ("refused", "late"):
+        return r.outcome(404.5, "a9", "h1", took_ms=500, who="skills", what="say.welcome-back")
     return r.outcome(404, "a9", "m1", took_ms=1000)
 
 
@@ -337,6 +346,12 @@ def main():
            "FAIL go-fits-the-opening")
     expect("hello: a go the choice made at paused fails", hello_scene(choice_saw="paused").run("hello"), 1,
            "FAIL go-fits-the-opening")
+    expect("hello: passes, and the words are the mind's", hello_scene().run("hello"), 0, "PASS said-by-the-mind")
+    expect("hello: a plain hello with the mind never asked fails (#12053)", hello_scene(mind="refused").run("hello"), 1,
+           "FAIL mind-worded")
+    expect("hello: a plain hello after the mind gave it up fails here (scene 9's case)", hello_scene(mind="late").run("hello"), 1,
+           "FAIL said-by-the-mind")
+    expect("hello: two decisions of the mind for it fail", hello_scene(mind="both").run("hello"), 1, "FAIL mind-worded")
     expect("hello: another skill whose name has 'hello' is not the hello",
            hello_scene(skill="say-hello-to-the-cat").run("hello"), 1, "FAIL impulse")
 
