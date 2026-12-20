@@ -85,10 +85,21 @@ fn each_unit_has_only_its_own_operations() {
     );
 }
 
+/// The tests that run a whole server over a Days store take turns: opening
+/// a store is the slow part of their first call, and two at once on a busy
+/// machine pushed one first call past its wait (Reviewer 4 on #11841).
+fn one_store_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static STORES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    STORES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 // The same bus, server loop, SQLite Days and socket protocol used in the
 // application. Only the kernel's unit name is supplied on a non-systemd host.
 #[test]
 fn writes_replay_once_and_both_transports_invalidate_recall() {
+    let _turn = one_store_at_a_time();
     let root = PathBuf::from(format!("/tmp/lms{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let scratch = Scratch(root);
@@ -273,6 +284,7 @@ fn the_mind_recalls_and_never_writes_or_forgets() {
 fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     use crate::ahead::{self, MemoryAhead, State};
     use pai_msgs::{ClockStamp, PersonActivity};
+    let _turn = one_store_at_a_time();
     let root = PathBuf::from(format!("/tmp/lma{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let scratch = Scratch(root);
@@ -317,7 +329,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     );
     assert_eq!(kept["ok"], true, "{kept}");
     let mut recall = client(&bus, Operation::Recall);
-    let ahead = json!({"ahead": true});
+    let ahead = json!({"ahead": true, "person": PERSON});
     assert_eq!(
         recall.call("early", &ahead, WAIT).unwrap_err().to_string(),
         "none"
@@ -348,20 +360,38 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
             )
             .unwrap();
     };
-    // The voice named the person (the remember above), but nobody known is
-    // in view: a line is not recalled for them.
-    line(3);
-    let stranger = loop {
-        let ahead: MemoryAhead = said.recv(WAIT).unwrap().unwrap().parse().unwrap();
-        if ahead.line.is_some() {
-            break ahead;
+    // The voice says its activity every 100 ms while the person speaks; so
+    // does this, until memory has said what is awaited (one message lasts
+    // 300 ms, and a busy machine can pass it over). Never waits forever.
+    fn until_said(
+        said: &mut pai_bus::Subscriber,
+        line: &mut dyn FnMut(u64),
+        turn: u64,
+        done: &dyn Fn(&MemoryAhead) -> bool,
+    ) -> MemoryAhead {
+        let deadline = std::time::Instant::now() + 4 * WAIT;
+        let mut seen = Vec::new();
+        loop {
+            line(turn);
+            while let Some(message) = said.recv(Duration::from_millis(100)).unwrap() {
+                assert!(!String::from_utf8_lossy(&message.payload).contains("tea"));
+                let ahead: MemoryAhead = message.parse().unwrap();
+                if done(&ahead) {
+                    return ahead;
+                }
+                seen.push(ahead);
+            }
+            assert!(std::time::Instant::now() < deadline, "not said: {seen:?}");
         }
-    };
+    }
+    // The voice named the person (the remember above), but no known person
+    // is alone in view: a line is not recalled for them.
+    let stranger = until_said(&mut said, &mut line, 3, &|ahead| ahead.line.is_some());
     assert_eq!(
         (stranger.line.as_deref(), stranger.known, stranger.state),
         (Some("voice-s1-3"), false, State::None)
     );
-    // The world view counts a known person in view.
+    // The world view counts one person in view, and known.
     let mut world = bus
         .publisher_declared(
             pai_msgs::WorldState::TOPIC,
@@ -379,24 +409,28 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     while let Some(message) = said.recv(Duration::ZERO).unwrap() {
         assert_ne!(message.parse::<MemoryAhead>().unwrap().state, State::Ready);
     }
-    line(4);
-    let mut seen = Vec::new();
-    let ready = loop {
-        let message = said.recv(WAIT).unwrap().expect("memory/ahead said");
-        assert!(!String::from_utf8_lossy(&message.payload).contains("tea"));
-        let ahead: MemoryAhead = message.parse().unwrap();
-        if ahead.state == State::Ready {
-            break ahead;
-        }
-        seen.push(ahead);
-        assert!(seen.len() < 8, "never ready: {seen:?}");
-    };
+    let ready = until_said(&mut said, &mut line, 4, &|ahead| {
+        ahead.state == State::Ready
+    });
     assert_eq!(ready.line.as_deref(), Some("voice-s1-4"));
     assert!(ready.known && ready.entries >= 1, "{ready:?}");
     // From the line opening to the recall kept: what the mind no longer waits.
     eprintln!("recall ahead took {:?} ms", ready.took_ms);
     let answer = recall.call("mind1", &ahead, WAIT).unwrap();
     assert_eq!(answer["ahead"], "voice-s1-4");
+    // Another known person's turn, or one naming nobody, gets nothing.
+    for (id, other) in [
+        (
+            "other1",
+            json!({"ahead": true, "person": "p-fedcba9876543210"}),
+        ),
+        ("other2", json!({"ahead": true})),
+    ] {
+        assert_eq!(
+            recall.call(id, &other, WAIT).unwrap_err().to_string(),
+            "none"
+        );
+    }
     assert!(
         answer["entries"].to_string().contains("likes green tea"),
         "{answer}"

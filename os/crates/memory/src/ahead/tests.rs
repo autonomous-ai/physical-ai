@@ -69,7 +69,8 @@ fn only_a_person_the_eyes_know_is_named_and_only_for_a_while() {
     // Still named for the next line, until its time runs out.
     assert_eq!(kept.open("c", true, 300).as_deref(), Some(PERSON));
     assert_eq!(kept.open("d", true, 100 + NAMED_FOR_US), None);
-    // Nobody known in view: nobody is recalled for, though one was named.
+    // Not one known person alone in view: nobody is recalled for, though one
+    // was named.
     assert_eq!(kept.open("f", false, 400), None);
     assert!(!kept.said(400).known);
     // A forget drops who was named too.
@@ -83,10 +84,16 @@ fn only_a_person_the_eyes_know_is_named_and_only_for_a_while() {
 fn a_kept_recall_is_answered_for_its_line_until_the_next_line_or_its_time() {
     let mut kept = Kept::default();
     kept.named(PERSON, 0);
-    assert_eq!(kept.answer(&json!(true)), Err("none".to_owned()));
+    assert_eq!(
+        kept.answer(&json!(true), Some(PERSON)),
+        Err("none".to_owned())
+    );
     assert_eq!(kept.said(5).state, State::None);
     kept.open("a", true, 1_000);
-    assert_eq!(kept.answer(&json!(true)), Err("not_ready".to_owned()));
+    assert_eq!(
+        kept.answer(&json!(true), Some(PERSON)),
+        Err("not_ready".to_owned())
+    );
     assert_eq!(kept.said(5).state, State::Recalling);
     kept.recalled("a", Some(reply(2)), 31_000);
     let said = kept.said(40_000);
@@ -97,12 +104,25 @@ fn a_kept_recall_is_answered_for_its_line_until_the_next_line_or_its_time() {
     // No words and no id on the topic.
     let text = serde_json::to_string(&said).unwrap();
     assert!(!text.contains("tea") && !text.contains(PERSON), "{text}");
-    let answer = kept.answer(&json!(true)).unwrap();
+    let answer = kept.answer(&json!(true), Some(PERSON)).unwrap();
     assert_eq!(answer["entries"].as_array().unwrap().len(), 2);
     assert_eq!(answer["ahead"], "a");
-    assert!(kept.answer(&json!("a")).is_ok());
-    assert_eq!(kept.answer(&json!("b")), Err("none".to_owned()));
-    assert_eq!(kept.answer(&json!(3)), Err("bad_ahead".to_owned()));
+    assert!(kept.answer(&json!("a"), Some(PERSON)).is_ok());
+    // Only for the person it was recalled for: another's turn, or a turn
+    // for nobody named, gets nothing.
+    assert_eq!(
+        kept.answer(&json!(true), Some("p-fedcba9876543210")),
+        Err("none".to_owned())
+    );
+    assert_eq!(kept.answer(&json!(true), None), Err("none".to_owned()));
+    assert_eq!(
+        kept.answer(&json!("b"), Some(PERSON)),
+        Err("none".to_owned())
+    );
+    assert_eq!(
+        kept.answer(&json!(3), Some(PERSON)),
+        Err("bad_ahead".to_owned())
+    );
     // A summary counts as one.
     kept.open("s", true, 2_000);
     kept.recalled(
@@ -117,13 +137,19 @@ fn a_kept_recall_is_answered_for_its_line_until_the_next_line_or_its_time() {
     // A recall of a line no longer the newest is dropped.
     kept.open("b", true, 50_000);
     kept.recalled("a", Some(reply(1)), 60_000);
-    assert_eq!(kept.answer(&json!(true)), Err("not_ready".to_owned()));
+    assert_eq!(
+        kept.answer(&json!(true), Some(PERSON)),
+        Err("not_ready".to_owned())
+    );
     // Nothing found, or the recall failed: nothing to answer.
     kept.recalled("b", Some(reply(0)), 60_000);
     assert_eq!(kept.said(60_000).state, State::None);
     kept.open("c", true, 70_000);
     kept.recalled("c", None, 80_000);
-    assert_eq!(kept.answer(&json!(true)), Err("none".to_owned()));
+    assert_eq!(
+        kept.answer(&json!(true), Some(PERSON)),
+        Err("none".to_owned())
+    );
     // Its time passes: nothing is kept, and who was named stays.
     kept.open("d", true, 100_000);
     kept.recalled("d", Some(reply(1)), 110_000);
@@ -133,5 +159,8 @@ fn a_kept_recall_is_answered_for_its_line_until_the_next_line_or_its_time() {
     assert!(kept.open("e", true, 100_000 + KEPT_FOR_US).is_some());
     kept.recalled("e", Some(reply(1)), 1);
     kept.forget();
-    assert_eq!(kept.answer(&json!(true)), Err("none".to_owned()));
+    assert_eq!(
+        kept.answer(&json!(true), Some(PERSON)),
+        Err("none".to_owned())
+    );
 }

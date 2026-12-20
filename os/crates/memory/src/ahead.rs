@@ -14,11 +14,17 @@
 //!   person's speech starting in a voice turn not seen before.
 //! - **Who:** the known person the voice last remembered or recalled for,
 //!   within [`NAMED_FOR_US`]: the voice names who speaks on each of those.
-//!   Only while the world view counts a known person in view
-//!   (`world/state`'s `known_in_view`), so a stranger who speaks after they
-//!   left is never given their memory; no world view, no recall. Their id
-//!   never leaves this process; the topic says only `known`. No known person:
-//!   nothing is recalled, as memory keeps nothing of a room's own.
+//!   Only while the world view counts one person in view and that person
+//!   known (`world/state`'s `people_in_view` and `known_in_view` both 1); no
+//!   world view, no recall. Their id never leaves this process; the topic says
+//!   only `known`. No known person: nothing is recalled, as memory keeps
+//!   nothing of a room's own.
+//! - **Handed over only for that person:** `memory/recall` with `ahead` must
+//!   name the person its turn is for (`"person"`), and gets what was kept only
+//!   if it is the one it was recalled for; else `none`. So one known person's
+//!   memory never goes into another's turn, whoever the voice named last. The
+//!   eyes' own word on who is at the lamp (`eyes/who` `known`) is the better
+//!   source for whom to recall, once pai-memory may ask it.
 //! - **The recall** is memory's own `about_me` for that person (their summary
 //!   and newest kept, preference and profile lines), one request on its own
 //!   socket, served by the one loop that owns the store, in order with every
@@ -112,14 +118,14 @@ impl Kept {
         }
     }
 
-    /// A line opened at `now_us`, with a known person in view or not: what
-    /// was kept for the line before goes. Who it is recalled for, if anyone
-    /// is known.
-    pub fn open(&mut self, line: &str, known_in_view: bool, now_us: u64) -> Option<String> {
+    /// A line opened at `now_us`, with one known person alone in view or
+    /// not: what was kept for the line before goes. Who it is recalled for,
+    /// if anyone is known.
+    pub fn open(&mut self, line: &str, known_alone: bool, now_us: u64) -> Option<String> {
         let named = self.named.take();
         let who = named
             .as_ref()
-            .filter(|(_, at)| known_in_view && now_us.saturating_sub(*at) < NAMED_FOR_US)
+            .filter(|(_, at)| known_alone && now_us.saturating_sub(*at) < NAMED_FOR_US)
             .map(|(person, _)| person.clone());
         *self = Kept {
             line: Some(line.to_owned()),
@@ -191,14 +197,20 @@ impl Kept {
     }
 
     /// The answer to a recall asked `{"ahead": true}` (the newest line) or
-    /// `{"ahead": LINE}`: what was kept, as memory's own answer, or a code.
-    pub fn answer(&self, ahead: &Value) -> Result<Value, String> {
+    /// `{"ahead": LINE}` for `person`, the one whose turn it is: what was
+    /// kept, as memory's own answer, only if it was recalled for that very
+    /// person; else a code.
+    pub fn answer(&self, ahead: &Value, person: Option<&str>) -> Result<Value, String> {
         let asked = match ahead {
             Value::Bool(true) => None,
             Value::String(line) => Some(line.as_str()),
             _ => return Err("bad_ahead".to_owned()),
         };
         if asked.is_some() && asked != self.line.as_deref() {
+            return Err("none".to_owned());
+        }
+        // Another person's turn, or nobody named: never someone else's memory.
+        if person.is_none() || person != self.who.as_deref() {
             return Err("none".to_owned());
         }
         match (self.state, &self.reply) {
@@ -279,14 +291,17 @@ pub fn watch(
     thread::Builder::new()
         .name("memory-ahead".to_owned())
         .spawn(move || {
-            let known_in_view = || {
+            let known_alone = || {
                 world
                     .latest(WORLD)
                     .ok()
                     .flatten()
                     .filter(|message| !message.expired)
                     .and_then(|message| message.json().ok())
-                    .is_some_and(|state| state["known_in_view"].as_u64().is_some_and(|n| n > 0))
+                    .is_some_and(|state| {
+                        state["people_in_view"].as_u64() == Some(1)
+                            && state["known_in_view"].as_u64() == Some(1)
+                    })
             };
             run(
                 Voice { activity, turn },
@@ -295,7 +310,7 @@ pub fn watch(
                 &kept,
                 &stop,
                 clock,
-                &known_in_view,
+                &known_alone,
             )
         })
 }
@@ -313,7 +328,7 @@ fn run(
     kept: &Shared,
     stop: &AtomicBool,
     clock: fn() -> u64,
-    known_in_view: &dyn Fn() -> bool,
+    known_alone: &dyn Fn() -> bool,
 ) {
     let mut lines = Lines::default();
     let mut said: Option<(MemoryAhead, u64)> = None;
@@ -338,7 +353,7 @@ fn run(
         }
         let now = clock();
         if let Some(line) = opened {
-            let known = known_in_view();
+            let known = known_alone();
             let who = kept
                 .lock()
                 .ok()

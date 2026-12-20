@@ -151,12 +151,18 @@ impl Server {
         if op == Operation::Recall
             && let Some(ahead) = request.body.get("ahead").cloned()
         {
+            // The person whose turn it is: what was kept goes only to them.
+            let person = request.body["person"].as_str().map(str::to_owned);
             let unit = request.caller.unit.as_deref();
             let result = if unit == Some(VOICE.unit) || unit == Some(MIND.unit) {
                 self.ahead
                     .as_ref()
                     .ok_or_else(|| "none".to_owned())
-                    .and_then(|kept| kept.lock().map_err(|_| "none".to_owned())?.answer(&ahead))
+                    .and_then(|kept| {
+                        kept.lock()
+                            .map_err(|_| "none".to_owned())?
+                            .answer(&ahead, person.as_deref())
+                    })
             } else {
                 Err("not allowed".to_owned())
             };
