@@ -52,6 +52,13 @@ once a second.
 Each message is timed by when `pai-attention` reads it, on its own host's
 clock, as `pai-posture` does.
 
+**On the virtual lamp's scene clock** (`pai-sim scene-clock`), it runs as
+`pai-posture` does: `--clock-file DIR/scene-clock --boot-id pai-sim-scene`.
+Its clock is then the file's (`MONOTONIC_US WALL_MS`, read at each use, its
+last good reading kept), so the bus takes the scene's faces and lines as this
+boot's, and `attention/focus` is stamped on the scene's clock. The two go
+together; one alone is refused.
+
 `pai-world` reads it into the world view as `focus: {track, why}`
 (`pai_msgs::WorldFocus`), while said within 3 s, with the track made a code as
 `people[].track` is ([world.md](world.md)).

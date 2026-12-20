@@ -217,9 +217,10 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
     let Some(first) = first else {
         let id = format!("mind-{n}");
         let status = match handler.await {
-            // It acted and had nothing to say: a whole answer with no words, not a failure the
-            // voice would say its failure line for.
-            Ok(heard) if heard.ended == crate::ended::WHOLE => {
+            // It acted and had nothing to say, or chose to say nothing, or the line had no words
+            // to answer (a sound, a touch): a whole answer with no words, which is staying quiet,
+            // not a failure the voice would say its failure line for.
+            Ok(heard) if heard.ended == crate::ended::WHOLE || heard.ended == quiet::NO_WORDS => {
                 let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\nconnection: close\r\n\r\n";
                 let _ = stream.write_all(head.as_bytes()).await;
                 let _ = stream.write_all(&finish(&id)).await;
@@ -227,7 +228,6 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
                 let _ = stream.shutdown().await;
                 return;
             }
-            Ok(heard) if heard.ended == quiet::NO_WORDS => 400,
             // Nothing said: a status, so the voice knows the mind failed this line.
             _ => 502,
         };

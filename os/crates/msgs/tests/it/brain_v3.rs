@@ -288,9 +288,18 @@ fn impulses_are_kept_while_any_stands_and_carry_facts_not_words() {
     for n in 0..=FACTS_MOST {
         many.insert(format!("f{n}"), Fact::Number(1.0));
     }
-    for bad in [
+    // Contract 0.8: a moment with a plain way (the hello) may be plain too.
+    assert_eq!(
         one(Impulse {
             kind: ImpulseKind::Moment,
+            ..owed.clone()
+        })
+        .check(),
+        Ok(())
+    );
+    for bad in [
+        one(Impulse {
+            kind: ImpulseKind::Own,
             ..owed.clone()
         }),
         one(Impulse {
@@ -1207,4 +1216,48 @@ fn memory_ahead_says_where_the_recall_is_without_words() {
             .every(std::time::Duration::from_secs(1))
     );
     declared("memory/ahead", MemoryAhead::declaration());
+}
+
+/// Contract 0.7: a skill's brief for the mind is a private ask, one line of
+/// at most 300 bytes, or none.
+#[test]
+fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
+    let ask: SkillsBriefRequest = contract(json!({"skill": "reminders"}), &["skill"]);
+    assert_eq!(ask.check(), Ok(()));
+    assert!(
+        SkillsBriefRequest {
+            skill: "Reminders!".into()
+        }
+        .check()
+        .is_err()
+    );
+    const { assert!(SkillsBriefRequest::PRIVATE) };
+    let brief: SkillsBriefReply = contract(
+        json!({"brief": "Say the reminder plainly, with its time, in one sentence."}),
+        &[],
+    );
+    assert_eq!(brief.check(), Ok(()));
+    let none: SkillsBriefReply = serde_json::from_value(json!({"brief": null})).unwrap();
+    assert_eq!(none.check(), Ok(()));
+    assert_eq!(
+        serde_json::from_value::<SkillsBriefReply>(json!({})).unwrap(),
+        none
+    );
+    for bad in [" ".to_owned(), "x".repeat(301), "two\nlines".to_owned()] {
+        assert!(
+            SkillsBriefReply { brief: Some(bad) }.check().is_err(),
+            "a bad brief"
+        );
+    }
+    assert_eq!(SkillsBriefRequest::SERVICE, "skills/brief");
+    assert_eq!(
+        SkillsBriefRequest::declaration(),
+        Declaration::new("pai_msgs/SkillsBriefRequest", 1, Kind::Event)
+    );
+    assert_eq!(
+        SkillsBriefReply::declaration(),
+        Declaration::new("pai_msgs/SkillsBriefReply", 1, Kind::Event)
+    );
+    declared("skills/brief/request", SkillsBriefRequest::declaration());
+    declared("skills/brief/reply", SkillsBriefReply::declaration());
 }

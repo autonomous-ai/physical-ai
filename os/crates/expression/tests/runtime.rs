@@ -1282,9 +1282,12 @@ fn without_a_pause_said_expression_asks_exactly_as_before() {
 
 /// What Expression asks of the body and the light while `source` keeps
 /// `gate/hold` holding `scopes` (Brain v3), said now on the bus's clock.
+/// The bus runs on the test's own clocks, which stand still: on the host's,
+/// a loaded machine can take longer than `voice/timing`'s 500 ms between
+/// [`populate`] and the step, and the bus then reads it as expired.
 fn asked_under_hold(source: &str, scopes: &[&str]) -> (bool, bool) {
     let root = Root::new();
-    let bus = Bus::new(&root.0).unwrap();
+    let (bus, _) = bus_on_its_own_clocks(&root.0);
     let wall = populate(&bus, 10_000_000);
     let mut gate = bus
         .publisher_declared(
@@ -1333,7 +1336,11 @@ fn the_gate_holds_the_body_the_light_or_both_and_nothing_else_holds_them() {
 #[test]
 fn a_hold_read_holds_only_while_the_gate_says_it() {
     let root = Root::new();
-    let bus = Bus::new(&root.0).unwrap();
+    // On the test's own clocks: pai-gate stamps no monotonic clock, so a
+    // hold's age is judged by the wall clock it was sent at, and only a hold
+    // sent 10 s ago, by that clock, has lapsed. An old `at_us` alone does not
+    // make one old (the stamp is not what the bus judges it by).
+    let (bus, wall_ms) = bus_on_its_own_clocks(&root.0);
     let latest = || bus.latest(pai_msgs::GateHold::TOPIC).unwrap();
     // Nothing said: nothing held, as on a lamp without the gate.
     assert_eq!(
@@ -1353,8 +1360,10 @@ fn a_hold_read_holds_only_while_the_gate_says_it() {
     };
     // Said 10 s ago and not since: it has lapsed (the gate says it each
     // second, and it lasts 3 s).
-    let old = bus.now().monotonic_us.saturating_sub(10_000_000);
-    gate.publish_json(old, &all).unwrap();
+    let now_ms = wall_ms.load(Ordering::Relaxed);
+    wall_ms.store(now_ms - 10_000, Ordering::Relaxed);
+    gate.publish_json(bus.now().monotonic_us, &all).unwrap();
+    wall_ms.store(now_ms, Ordering::Relaxed);
     assert_eq!(
         runtime::gate_held_in(latest()),
         runtime::GateHeld::default()

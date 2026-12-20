@@ -376,6 +376,27 @@ pub fn look(
     boot: Option<&str>,
     counts: &mut Counts,
 ) -> bool {
+    look_on(world, ears, boot, counts, &|| (monotonic_us(), unix_ms()))
+}
+
+/// [`look`], on the clocks `now` gives, `(monotonic_us, unix_ms)`: the
+/// host's, or the virtual lamp's scripted desk's (`--clock-file`, Brain v3's
+/// rig), so a message stamped on the desk's clock is judged on it.
+pub fn look_on(
+    world: &mut World,
+    ears: &mut [(Input, Subscriber)],
+    boot: Option<&str>,
+    counts: &mut Counts,
+    now: &dyn Fn() -> (u64, u64),
+) -> bool {
+    let clock = |boot| {
+        let (now_us, now_unix_ms) = now();
+        Clock {
+            boot,
+            now_us,
+            now_unix_ms,
+        }
+    };
     let mut any = false;
     for (input, subscriber) in ears.iter_mut() {
         let input = *input;
@@ -389,7 +410,7 @@ pub fn look(
                     if input == Input::Privacy {
                         newest_slide = Some(message);
                     } else {
-                        feed(world, input, &message, Clock::now(boot), counts);
+                        feed(world, input, &message, clock(boot), counts);
                     }
                 }
                 Ok(None) => break,
@@ -400,7 +421,7 @@ pub fn look(
             }
         }
         if let Some(message) = newest_slide {
-            feed(world, input, &message, Clock::now(boot), counts);
+            feed(world, input, &message, clock(boot), counts);
         }
         // Gone now, by the bus's latest word on the source: a gone and a
         // back noticed together are a source that began again, whose new
@@ -412,7 +433,7 @@ pub fn look(
             .find(|notice| matches!(notice, Notice::SourceGone | Notice::SourceBack))
             == Some(Notice::SourceGone);
         if gone_now {
-            gone(world, input, monotonic_us());
+            gone(world, input, now().0);
         }
     }
     any
