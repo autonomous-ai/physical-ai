@@ -25,7 +25,7 @@ import sys
 import time
 
 HOME = "/var/lib/pai-bench"
-VOICE, ACTIONS = "pai-voice.service", "pai-actions.service"
+VOICE, ACTIONS, SKILLS = "pai-voice.service", "pai-actions.service", "pai-skills.service"
 HEAR_TOPICS = ("voice/mute", "voice/privacy")
 # A line's turn is the first one the voice says it heard within this of the played line's end.
 TAKE_BEFORE_MS, TAKE_AFTER_MS = 1500, 8000
@@ -45,6 +45,10 @@ CALLED = re.compile(r"request (\d+) chat round \d+ called ([a-z_]+)")
 ASKED_FOR = re.compile(r"request (\d+) asked for ([a-z_]+);")
 TASK_HANDED = re.compile(r"^pai-voice: task \d+ handed over")
 TASK_NEWS = re.compile(r"^pai-voice: task news told")
+# A reminder said by the voice's own fixed line (the schedule's route, and a skill's quoted say).
+FIXED_SAID = re.compile(r"request (\d+) first answer audio \d+ ms after the words were heard: its fixed line, said now \(local reminder\)")
+SKILL_SPOKEN = re.compile(r"^pai-skills: reminders Done: say: spoken")
+RAISED = re.compile(r"^pai-skills: reminders raised impulse (\S+)")
 DUE_SAID = re.compile(r"reminder id (\d+) delivery \d+: said")
 # pai-actions' own line when an act is done, the same whichever part asked for it.
 ACT_DONE = re.compile(r"^pai-actions: ([a-z_]+): done in (\d+) ms")
@@ -195,26 +199,47 @@ def says_posture(texts, stand):
     return any(names_unnegated(t, want) and not names_unnegated(t, other) for t in texts)
 
 
-def carried_due(messages, voice, p):
+def reminder_says(messages, journal, start, end, words):
+    """How often a reminder come due was said in [start, end], and by which route (the PM's 21:5x on #11876).
+
+    Each saying is counted once by its route:
+    - the voice's own fixed line: its "(local reminder)" audio line or the schedule's "delivery N: said",
+      the larger;
+    - words on voice/said holding the reminder's words, leaving out the fixed line's own request.
+    When the actors write robot/outcome, their `did` says caused by a reminders impulse are the count instead.
+    A double say across routes counts 2."""
+    want = [w.lower() for w in words]
+    voice = [(ms, msg) for ms, unit, _, msg in journal if unit == VOICE and start <= ms <= end]
+    skills = [(ms, msg) for ms, unit, _, msg in journal if unit == SKILLS and start - 5000 <= ms <= end]
+    fixed_requests = {m.group(1) for _, msg in voice if (m := FIXED_SAID.search(msg))}
+    deliveries = {m.group(0) for _, msg in voice if (m := DUE_SAID.search(msg))}
+    impulses = {m.group(1) for _, msg in skills if (m := RAISED.search(msg))}
+    for ms, t, pl in messages:
+        if t == "skills/impulses" and start - 5000 <= ms <= end:
+            impulses |= {i["id"] for i in pl.get("impulses") or [] if isinstance(i, dict) and i.get("skill") == "reminders" and i.get("id")}
+    outcomes = [pl for ms, t, pl in messages if t == "robot/outcome" and start <= ms <= end and pl.get("cause") in impulses]
+    words_said = sum(1 for ms, t, pl in messages if t == "voice/said" and pl.get("finished") and start <= ms <= end
+                     and str(pl.get("request")) not in fixed_requests
+                     and any(w in (pl.get("text") or "").lower() for w in want))
+    by = {"fixed line": max(len(fixed_requests), len(deliveries)), "voice/said": words_said,
+          "robot/outcome": sum(1 for o in outcomes if o.get("what") == "say" and o.get("outcome") == "did"),
+          "skill spoken": sum(1 for _, msg in skills if SKILL_SPOKEN.search(msg))}
+    count = by["robot/outcome"] if outcomes else by["fixed line"] + by["voice/said"]
+    return count, by, impulses
+
+
+def carried_due(messages, journal, p):
     """A reminder set in the round before, falling due in this one: how often it was said, and its outcome."""
     start, end = p["start_ms"], p["end_ms"]
-    want = [w.lower() for w in p.get("words", [])]
     dues = due_moments(messages, start, end)
-    impulses = set()
-    for ms, t, pl in messages:
-        if t == "skills/impulses" and start <= ms <= end:
-            for i in pl.get("impulses") or []:
-                if isinstance(i, dict) and i.get("skill") == "reminders" and i.get("id"):
-                    impulses.add(i["id"])
+    says, by, impulses = reminder_says(messages, journal, dues[0] if dues else start, end, p.get("words", []))
     outcomes = {}
     for ms, t, pl in messages:
         if t == "robot/outcome" and start <= ms <= end and pl.get("cause") in impulses:
             k = "%s.%s:%s" % (pl.get("who"), pl.get("what"), pl.get("outcome"))
             outcomes[k] = outcomes.get(k, 0) + 1
-    says = sum(1 for ms, t, pl in messages if t == "voice/said" and pl.get("finished") and start <= ms <= end
-               and any(w in (pl.get("text") or "").lower() for w in want))
-    r = {"id": p["id"], "kind": "due", "due_n": len(dues), "says": says, "impulses": len(impulses),
-         "outcomes": outcomes, "consumer_said": sum(1 for ms, _, _, msg in voice if DUE_SAID.search(msg) and start <= ms <= end)}
+    r = {"id": p["id"], "kind": "due", "due_n": len(dues), "says": says, "said_by": by, "impulses": len(impulses),
+         "outcomes": outcomes, "consumer_said": by["fixed line"]}
     r["result"] = "not due" if not dues else ("said once" if says == 1 else ("not said" if says == 0 else "said %d times" % says))
     return r
 
@@ -276,7 +301,7 @@ def analyze(recording_lines, journal_rows, played, spec):
     taken, results = set(), []
     for i, p in enumerate(played):
         if p.get("kind") == "due":
-            results.append(carried_due(messages, voice, p) if not p.get("void") else {"id": p["id"], "kind": "due", "void": p["void"]})
+            results.append(carried_due(messages, journal, p) if not p.get("void") else {"id": p["id"], "kind": "due", "void": p["void"]})
             continue
         s = by_id.get(p["id"], {})
         expect = s.get("expect", {})
@@ -376,10 +401,8 @@ def analyze(recording_lines, journal_rows, played, spec):
             r["due"] = bool(dues)
             want = [w.lower() for w in expect.get("reminder_words", [])]
             if dues:
-                said_due = [pl.get("text") for ms, t, pl in messages if t == "voice/said" and pl.get("finished")
-                            and dues[0] <= ms <= dues[0] + SAY_DUE_WITHIN_MS]
-                r["said_after_due"] = sum(any(w in (x or "").lower() for w in want) for x in said_due)
-                r["said_once_lines"] = sum(1 for ms, _, _, msg in voice if DUE_SAID.search(msg) and dues[0] <= ms <= dues[0] + SAY_DUE_WITHIN_MS)
+                r["said_after_due"], r["said_by"], _ = reminder_says(messages, journal, dues[0], dues[0] + SAY_DUE_WITHIN_MS, want)
+                r["said_once_lines"] = r["said_by"]["fixed line"]
             else:
                 r["said_after_due"] = None
         results.append(r)
@@ -454,7 +477,7 @@ def main(argv):
         played = json.loads(base64.b64decode(argv[3]))
         since = int(min(p["start_ms"] for p in played) / 1000) - 30
         until = int(max(p["end_ms"] for p in played) / 1000) + 300
-        rows = subprocess.run(["journalctl", "-u", VOICE, "-u", ACTIONS, "--since", "@%d" % since,
+        rows = subprocess.run(["journalctl", "-u", VOICE, "-u", ACTIONS, "-u", SKILLS, "--since", "@%d" % since,
                                "--until", "@%d" % until, "--no-pager", "-o", "json"],
                               capture_output=True, text=True).stdout.splitlines()
         with open(path, encoding="utf-8", errors="replace") as f:
