@@ -1348,21 +1348,19 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         eprintln!("pai-sim: Brain v3: the gate keeps the senses shut: {line}");
         brain_controls = false;
     }
-    let mut controls: Option<Child> = if pai_sim::controls::wanted(args)
-        || real_voice.is_some()
-        || brain_controls
-    {
-        let launch =
-            pai_sim::controls::launch(&bin, &bus_root, &boot_id).map_err(std::io::Error::other)?;
-        let mut command = watched_group(launch.program);
-        command.args(&launch.args);
-        for (name, value) in &launch.env {
-            command.env(name, value);
-        }
-        Some(command.spawn()?)
-    } else {
-        None
-    };
+    let mut controls: Option<Child> =
+        if pai_sim::controls::wanted(args) || real_voice.is_some() || brain_controls {
+            let launch = pai_sim::controls::launch(&bin, &bus_root, &boot_id)
+                .map_err(std::io::Error::other)?;
+            let mut command = watched_group(launch.program);
+            command.args(&launch.args);
+            for (name, value) in &launch.env {
+                command.env(name, value);
+            }
+            Some(command.spawn()?)
+        } else {
+            None
+        };
     let agent_coming = agent.as_ref().and_then(|plan| plan.coming());
     let mut agent_parts: Vec<Child> = Vec::new();
     if let Some(plan) = agent {
