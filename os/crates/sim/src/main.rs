@@ -775,6 +775,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
+    // `--brain` on a scene's clock (`pai-sim scene-clock DIR` before the start, the acceptance's step 0): the parts that take it,
+    // the stand-in voice's hand-over and the scripted model run on the scene's time (brain.rs `scene_clock`, `SCENE_CLOCK_PARTS`).
+    let scene_clock = mind.and_then(|_| pai_sim::brain::scene_clock(dir));
+    if let Some(clock) = &scene_clock {
+        eprintln!(
+            "pai-sim: Brain v3 on the scene's clock {}: {} take it",
+            clock.display(),
+            pai_sim::brain::SCENE_CLOCK_PARTS.join(", ")
+        );
+    }
     // The eyes' thread and frame live as long as `run` does: any way out of it removes them, and the voice's still (eyes.rs `Eyes`).
     // Started below, before pai-control, whose camera they are.
     let mut _eyes = None;
@@ -953,15 +963,22 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         let own_expression = (kit_port.is_some() || mind.is_some())
             && !pai_sim::real_voice::services_outside(args)
             && bin.join("pai-expression").is_file();
+        // On a scene's clock (`--brain`, brain.rs `scene_clock`) the stand-in voice and its hand-over say what the voice says on
+        // the scene's time, as the parts that read it (pai-world) take it.
+        let voice_bus = match &scene_clock {
+            Some(clock) => pai_sim::scene::Clock::attach(clock)?.bus(&bus_root)?,
+            None => bus.clone(),
+        };
         threads.extend(stand_in_voice(
             real_voice.is_some(),
             own_expression,
             &say,
-            &bus,
+            &voice_bus,
         ));
         // `--brain` with no real voice: the stand-in hands each heard line to pai-mind over the voice's own wire, and says the answer.
         if let Some(mind) = mind.filter(|_| real_voice.is_none()) {
-            let (say, bus) = (say.clone(), bus.clone());
+            let bus = voice_bus.clone();
+            let say = say.clone();
             threads.push(spawn_named("mind hand-over", move || {
                 if let Err(error) = pai_sim::brain::hand_over(&bus, mind, &say) {
                     eprintln!("pai-sim: the hand-over to the mind ended: {error}");
@@ -1418,7 +1435,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // v3's test rig reads (kit_parts.rs `world_view`). Under the container's entrypoint too, which starts pai-sim run.
     match pai_sim::kit_parts::world_view(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1427,7 +1446,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // for the world view (kit_parts.rs `posture`).
     match pai_sim::kit_parts::posture(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1445,7 +1466,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `attention/focus`, which pai-world reads back into the view (kit_parts.rs `attention`).
     match pai_sim::kit_parts::attention(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1467,7 +1490,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             .as_ref()
             .and_then(|launch| pai_sim::brain::voice_second_config(&launch.set));
         let script = pai_sim::brain::script(args);
-        let model = pai_sim::brain::model(dir, voice_config.as_deref(), script.as_deref())?;
+        let model = pai_sim::brain::model(
+            dir,
+            voice_config.as_deref(),
+            script.as_deref(),
+            scene_clock.as_deref(),
+        )?;
         eprintln!("pai-sim: Brain v3: pai-mind's model is {}", model.told);
         let (parts, missing) = pai_sim::brain::parts(&bin, &bus_root, mind, &model.second_config);
         _mind_model = Some(model);
@@ -1486,7 +1514,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // Feelings and needs: the lamp's own lean, look and line for company come from pai-mood's impulses (brain.rs `mood`).
         match pai_sim::brain::mood(&bin, &bus_root, &boot_id) {
             Ok(part) => {
-                let child = watched_group(part.program).args(part.args).spawn()?;
+                let mut args = part.args;
+                pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+                let child = watched_group(part.program).args(args).spawn()?;
                 extras.push((part.name, child));
             }
             Err(line) => eprintln!("pai-sim: {line}"),
