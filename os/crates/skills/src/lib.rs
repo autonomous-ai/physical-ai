@@ -31,7 +31,6 @@ macro_rules! eprintln {
     };
 }
 
-pub mod addon;
 pub mod app_package;
 pub mod app_views;
 pub mod clock;
@@ -75,9 +74,9 @@ pub fn clip_us(name: &str) -> Option<u64> {
 /// body's mood socket says who asks (#940).
 pub const BODY_REQUESTS_ENVIRONMENT: &str = "PAI_BODY_REQUESTS";
 
-/// `PAI_ADDONS=on`: skills of kind `addon` run and write their proposals
-/// on `addon/proposal` (`docs/addons.md`). Off unless set: without it they
-/// are not loaded, and nothing new is published.
+/// `PAI_ADDONS`: no longer read by `pai-skills`. Add-ons don't run on any
+/// lamp since their judge, pai-addons, was removed (Brain v3, 20 Dec 2026).
+/// The cloud's skills page still reads it to say an add-on is off.
 pub const ADDONS_ENVIRONMENT: &str = "PAI_ADDONS";
 
 /// `pai-cloud`'s switch for the app's "needs a part" mark (#9668).
@@ -2038,10 +2037,9 @@ pub enum SkillKind {
     #[default]
     Installable,
     /// A partner's add-on (`docs/addons.md`): installed and removed as an
-    /// installable skill, but it only proposes. It reads the add-on topics
-    /// alone ([`pai_msgs::ADDON_TOPICS`]), its steps are proposals that
-    /// `pai-skills` writes on `addon/proposal` for a judge, and it runs
-    /// only with `PAI_ADDONS=on` ([`ADDONS_ENVIRONMENT`]).
+    /// installable skill, and its steps may only propose
+    /// ([`pai_msgs::ADDON_TOPICS`]). It is never loaded: its judge,
+    /// pai-addons, was removed (Brain v3, 20 Dec 2026).
     Addon,
 }
 

@@ -47,7 +47,14 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
 /// ([`super::graph::Graph::retiring`]); its old drop-ins are parked as found
 /// with the rest. A return puts them back as found. Never started as a part:
 /// it has no new name.
-pub(super) const RETIRED: &[&str] = &["lamp-eyes-camera.socket", "lamp-eyes-camera@.service"];
+/// The add-ons' judge, `lamp-addons.service`, has no new unit either: it was
+/// removed on `first/brain-v3` (it decided nothing, 20 Dec 2026), so a move
+/// retires it as it retires the old camera's.
+pub(super) const RETIRED: &[&str] = &[
+    "lamp-eyes-camera.socket",
+    "lamp-eyes-camera@.service",
+    "lamp-addons.service",
+];
 
 /// Whether an activation link names a [`RETIRED`] unit.
 pub(super) fn retired_link(link: &str) -> bool {

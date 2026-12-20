@@ -191,6 +191,11 @@ impl Host for FakeHost {
         Ok(())
     }
 
+    fn retire(&mut self, unit: &str) -> Result<(), String> {
+        self.calls.push(format!("retire {unit}"));
+        Ok(())
+    }
+
     fn refresh(&mut self, argv: &[&str]) -> Result<(), String> {
         self.calls.push(format!("refresh {}", argv.join(" ")));
         // The transient unit's `rm -f --`, done under the root (#7254).
@@ -1164,7 +1169,7 @@ fn an_edited_setting_or_environment_file_that_turns_a_switch_off_is_named() {
 #[test]
 fn a_failed_exit_note_write_keeps_reload_debt_for_the_next_install() {
     let mut lamp = Lamp::new(188, &[]);
-    let blocked = "/etc/systemd/system/pai-addons.service.d/exit-note.conf";
+    let blocked = "/etc/systemd/system/pai-peek.service.d/exit-note.conf";
     fs::create_dir_all(lamp.on(blocked)).unwrap();
     let why = lamp.install().unwrap_err();
     assert!(why.contains(blocked), "{why}");
@@ -10890,4 +10895,42 @@ fn reject_bad_robot_inputs_before_installing_product_files() {
     assert!(!lamp.on("/etc/pai/ROBOT.md").exists());
     assert!(!lamp.on("/opt/pai/voice/current").exists());
     assert!(!lamp.on("/etc/systemd/system/pai-voice.service").exists());
+}
+
+/// Brain v3, 20 Dec 2026: a lamp installed before `pai-addons` was removed
+/// has its unit, a drop-in and its program's folder. An install stops and
+/// disables it, removes all three, and owes systemd its reload; one that
+/// never had it is not asked to retire anything.
+#[test]
+fn a_retired_unit_is_stopped_disabled_and_removed_with_its_folder() {
+    let mut lamp = Lamp::new(188, &[]);
+    let unit = "/etc/systemd/system/pai-addons.service";
+    let drop_in = "/etc/systemd/system/pai-addons.service.d/exit-note.conf";
+    let program = "/opt/pai/addons/current/pai-addons";
+    for path in [unit, drop_in, program] {
+        fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(path), "old").unwrap();
+    }
+    lamp.install().unwrap();
+    assert!(!lamp.on(unit).exists());
+    assert!(!lamp.on("/etc/systemd/system/pai-addons.service.d").exists());
+    assert!(!lamp.on("/opt/pai/addons").exists());
+    assert!(
+        lamp.host
+            .calls
+            .iter()
+            .any(|call| call == "retire pai-addons.service"),
+        "{:?}",
+        lamp.host.calls
+    );
+    // The next install has nothing left to retire.
+    lamp.host.calls.clear();
+    lamp.install().unwrap();
+    assert!(
+        !lamp
+            .host
+            .calls
+            .iter()
+            .any(|call| call.starts_with("retire "))
+    );
 }
