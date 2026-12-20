@@ -101,23 +101,32 @@ pub struct Row {
     pub only: bool,
 }
 
-/// pai-sim's table of its parts, at `path`: written whole on each change
-/// (a new file renamed over the old one), readable by its user alone.
+/// The virtual lamp's table of its parts, at `path`: written whole on each
+/// change (a new file renamed over the old one), readable by its user alone.
+/// More than one launcher writes it (pai-sim for the parts it starts, the
+/// container's entry script through `pai-sim units started` for the ones it
+/// starts itself), so each change reads the file, changes it and writes it
+/// back holding a lock (`flock` on [`LOCK_FILE`] beside it): no launcher's
+/// row is lost to another's write.
 #[derive(Debug)]
 pub struct Table {
     path: PathBuf,
     rows: Vec<Row>,
 }
 
+/// The lock beside the table that each change holds.
+pub const LOCK_FILE: &str = "sim-units.lock";
+
 impl Table {
-    /// A table at `path`, empty, written now (so a part started before any
-    /// row finds a table that names nobody, not none).
+    /// The table at `path`: made now, empty, when there is none (so a part
+    /// started before any row finds a table that names nobody, not none),
+    /// and kept as it is when another launcher has written it already.
     pub fn at(path: PathBuf) -> io::Result<Self> {
-        let table = Self {
+        let mut table = Self {
             path,
             rows: Vec::new(),
         };
-        table.write()?;
+        table.change(|_| ())?;
         Ok(table)
     }
 
@@ -129,72 +138,97 @@ impl Table {
     /// with its start time read now. A pid that has already ended is not
     /// written (`NotFound`).
     pub fn started(&mut self, pid: u32, unit: &str, user: &str) -> io::Result<()> {
-        let start = process(pid).ok_or(io::ErrorKind::NotFound)?.start;
-        // This pid's old row, and every row whose process has ended (a part
-        // restarted leaves its last one), go.
-        self.rows.retain(|row| {
-            row.pid != pid && process(row.pid).is_some_and(|now| now.start == row.start)
-        });
-        self.rows.push(Row {
-            pid,
-            start,
-            unit: unit.to_owned(),
-            user: user.to_owned(),
-            only: false,
-        });
-        self.write()
+        self.put(pid, unit, user, false)
     }
 
     /// `pid` stands in for the part `unit` run as `user` (pai-sim's own
     /// stand-in for pai-tasks): its row names that process alone, never
     /// its children.
     pub fn standing_in(&mut self, pid: u32, unit: &str, user: &str) -> io::Result<()> {
-        self.started(pid, unit, user)?;
-        if let Some(row) = self.rows.iter_mut().find(|row| row.pid == pid) {
-            row.only = true;
-        }
-        self.write()
+        self.put(pid, unit, user, true)
+    }
+
+    fn put(&mut self, pid: u32, unit: &str, user: &str, only: bool) -> io::Result<()> {
+        let start = process(pid).ok_or(io::ErrorKind::NotFound)?.start;
+        self.change(|rows| {
+            // This pid's old row, and every row whose process has ended (a
+            // part restarted leaves its last one), go.
+            rows.retain(|row| {
+                row.pid != pid && process(row.pid).is_some_and(|now| now.start == row.start)
+            });
+            rows.push(Row {
+                pid,
+                start,
+                unit: unit.to_owned(),
+                user: user.to_owned(),
+                only,
+            });
+        })
     }
 
     /// The part `pid` ended: its row goes.
     pub fn ended(&mut self, pid: u32) -> io::Result<()> {
-        let before = self.rows.len();
-        self.rows.retain(|row| row.pid != pid);
-        if self.rows.len() == before {
-            return Ok(());
-        }
-        self.write()
+        self.change(|rows| rows.retain(|row| row.pid != pid))
     }
 
+    /// The rows as this launcher last wrote or read them.
     pub fn rows(&self) -> &[Row] {
         &self.rows
     }
 
-    fn write(&self) -> io::Result<()> {
-        use std::io::Write as _;
+    /// The table read, changed by `change` and written back, holding the
+    /// lock throughout.
+    fn change(&mut self, change: impl FnOnce(&mut Vec<Row>)) -> io::Result<()> {
         use std::os::unix::fs::OpenOptionsExt as _;
-        let text: String = self
-            .rows
-            .iter()
-            .map(|row| {
-                let only = if row.only { "\tonly" } else { "" };
-                format!(
-                    "{}\t{}\t{}\t{}{only}\n",
-                    row.pid, row.start, row.unit, row.user
-                )
-            })
-            .collect();
-        let new = self.path.with_extension("new");
-        let _ = std::fs::remove_file(&new);
-        let mut file = std::fs::OpenOptions::new()
+        let lock = std::fs::OpenOptions::new()
             .write(true)
-            .create_new(true)
+            .create(true)
+            .truncate(false)
             .mode(0o600)
-            .open(&new)?;
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(&new, &self.path)
+            .open(self.path.with_file_name(LOCK_FILE))?;
+        rustix::fs::flock(&lock, rustix::fs::FlockOperation::LockExclusive)?;
+        let mut rows = match std::fs::File::open(&self.path) {
+            Ok(file) => {
+                let mut text = String::new();
+                std::io::Read::read_to_string(&mut std::io::Read::take(file, 1 << 20), &mut text)?;
+                parse(&text)
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+            Err(error) => return Err(error),
+        };
+        change(&mut rows);
+        write(&self.path, &rows)?;
+        self.rows = rows;
+        // The lock goes with `lock`.
+        Ok(())
     }
+}
+
+/// `rows` written whole at `path`: a new file, the launcher's user's alone,
+/// renamed over the old one.
+fn write(path: &Path, rows: &[Row]) -> io::Result<()> {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let text: String = rows
+        .iter()
+        .map(|row| {
+            let only = if row.only { "\tonly" } else { "" };
+            format!(
+                "{}\t{}\t{}\t{}{only}\n",
+                row.pid, row.start, row.unit, row.user
+            )
+        })
+        .collect();
+    let new = path.with_extension("new");
+    let _ = std::fs::remove_file(&new);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&new)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    std::fs::rename(&new, path)
 }
 
 /// The rows of the table's text; a line that isn't one is passed over.
@@ -434,6 +468,46 @@ mod tests {
                 only: false,
             }]
         );
+    }
+
+    /// Two launchers (pai-sim and the container's entry script) write one
+    /// table: each change reads it under the lock, so neither's row is lost
+    /// to the other's write, and a table already there is kept, not emptied.
+    #[test]
+    fn two_launchers_keep_each_others_rows() {
+        if !cfg!(any(target_os = "linux", target_os = "macos")) {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("sim-units-two-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut sim = Table::at(dir.join(TABLE_FILE)).unwrap();
+        let mut sleeper = std::process::Command::new("sleep")
+            .arg("5")
+            .spawn()
+            .unwrap();
+        sim.started(std::process::id(), "pai-control.service", "pai")
+            .unwrap();
+        // The entry script's, opened after pai-sim's first row.
+        let mut script = Table::at(dir.join(TABLE_FILE)).unwrap();
+        assert_eq!(script.rows().len(), 1, "a table there is kept");
+        script
+            .started(sleeper.id(), "pai-schedule.service", "pai")
+            .unwrap();
+        // pai-sim's next change keeps the script's row.
+        sim.standing_in(std::process::id(), "pai-tasks.service", "pai")
+            .unwrap();
+        let rows = parse(&std::fs::read_to_string(dir.join(TABLE_FILE)).unwrap());
+        let units: Vec<&str> = rows.iter().map(|row| row.unit.as_str()).collect();
+        assert_eq!(
+            units,
+            ["pai-schedule.service", "pai-tasks.service"],
+            "{rows:?}"
+        );
+        assert!(dir.join(LOCK_FILE).is_file());
+        let _ = sleeper.kill();
+        let _ = sleeper.wait();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

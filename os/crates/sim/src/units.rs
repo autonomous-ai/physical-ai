@@ -106,14 +106,41 @@ pub fn part_of(command: &Command) -> Option<(String, &'static str)> {
 static TABLE: Mutex<Option<Table>> = Mutex::new(None);
 
 /// The table in the bus root at `bus_root` ([`TABLE_FILE`]), made now
-/// (empty): every part started from here on with [`SpawnPart::spawn_part`]
-/// is written there. Every part, and pai-sim's own stand-ins, find it by the
-/// bus root they have already: nobody is told where it is.
+/// (empty, as the bus root is new: `run` removes an earlier one first): every
+/// part started from here on with [`SpawnPart::spawn_part`] is written there,
+/// and the container's entry script writes the parts it starts itself
+/// ([`started_outside`]). Every part, and pai-sim's own stand-ins, find it by
+/// the bus root they have already: nobody is told where it is.
 pub fn open(bus_root: &Path) -> io::Result<()> {
     std::fs::create_dir_all(bus_root)?;
     let table = Table::at(bus_root.join(TABLE_FILE))?;
     *TABLE.lock().unwrap_or_else(PoisonError::into_inner) = Some(table);
     Ok(())
+}
+
+/// A part another launcher started itself, `pid` running `program` (the
+/// container's entry script, `pai-sim units started BUS PID PROGRAM`, for
+/// pai-schedule, pai-actions, pai-skills, pai-expression, pai-tasks and
+/// pai-memory): its row in the table in the bus root `bus_root`, with the
+/// unit and user its product unit names, as pai-sim's own parts have.
+pub fn started_outside(bus_root: &Path, pid: u32, program: &str) -> io::Result<()> {
+    if !bus_root.is_absolute() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the bus root must be absolute",
+        ));
+    }
+    let (unit, user) = PARTS
+        .iter()
+        .find(|(part, _)| *part == program)
+        .map(|(part, unit)| (format!("{part}.service"), user_of(unit)))
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{program} is not one of the lamp's parts"),
+            )
+        })?;
+    Table::at(bus_root.join(TABLE_FILE))?.started(pid, &unit, user)
 }
 
 /// pai-sim itself stands in for the part `unit` run as `user` (its
@@ -219,6 +246,44 @@ mod tests {
         let rows =
             pai_bus::sim_units::parse(&std::fs::read_to_string(dir.join(TABLE_FILE)).unwrap());
         assert!(rows.iter().all(|row| row.pid != pid));
+        *TABLE.lock().unwrap() = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A part the container's entry script started itself is written with
+    /// its product unit's unit and user (`pai-sim units started`), beside
+    /// pai-sim's own rows; a program that is no part, or a relative bus
+    /// root, is refused.
+    #[test]
+    fn a_part_started_outside_pai_sim_is_written_as_its_product_unit() {
+        let _hold = HOLD.lock().unwrap_or_else(PoisonError::into_inner);
+        let dir = std::env::temp_dir().join(format!("sim-outside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        open(&dir).unwrap();
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 2", "lamp-part", "pai-control"]);
+        let ours = command.spawn_part().unwrap();
+        let mut theirs = Command::new("sleep").arg("2").spawn().unwrap();
+        started_outside(&dir, theirs.id(), "pai-schedule").unwrap();
+        let rows =
+            pai_bus::sim_units::parse(&std::fs::read_to_string(dir.join(TABLE_FILE)).unwrap());
+        assert!(
+            rows.iter().any(|row| row.pid == theirs.id()
+                && row.unit == "pai-schedule.service"
+                && row.user == "pai"),
+            "{rows:?}"
+        );
+        assert!(rows.iter().any(|row| row.pid == ours.id()), "{rows:?}");
+        assert_eq!(
+            started_outside(&dir, theirs.id(), "bash")
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert!(started_outside(Path::new("b"), theirs.id(), "pai-schedule").is_err());
+        let _ = theirs.kill();
+        let _ = theirs.wait();
+        ours.wait_with_output().unwrap();
         *TABLE.lock().unwrap() = None;
         let _ = std::fs::remove_dir_all(&dir);
     }
