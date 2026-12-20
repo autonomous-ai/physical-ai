@@ -145,3 +145,39 @@ def test_local_problem_guide_stays_out_of_submission(tmp_path):
     (tmp_path / "support.md").write_text("Required by my program")
     with zipfile.ZipFile(io.BytesIO(site.pack(tmp_path))) as files:
         assert sorted(files.namelist()) == ["main.py", "support.md"]
+
+
+@pytest.mark.parametrize("saved", [b"t" * 43, b"bad", b"\xff"])
+def test_local_logout_even_if_revoke_fails(folder, monkeypatch, capsys, saved):
+    path = site.token_path()
+    path.parent.mkdir()
+    path.write_bytes(saved)
+
+    def offline(*args):
+        raise site.LampError("offline")
+
+    monkeypatch.setattr(site, "request", offline)
+    assert cli.main(["logout", "--site"]) == 0
+    assert not path.exists()
+    assert "Could not confirm revocation" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("response", [dict(token="å" * 43, handle="ada"),
+                                      dict(token=None, handle="ada"), dict(token="t" * 43)])
+def test_bad_exchange_preserves_existing_login(folder, monkeypatch, capsys, response):
+    path = site.token_path()
+    path.parent.mkdir()
+    path.write_text("x" * 43)
+    monkeypatch.setattr(site, "request", lambda *args: response)
+    monkeypatch.setattr(site.getpass, "getpass", lambda _: "c" * 20)
+    monkeypatch.setattr(site.webbrowser, "open", lambda _: True)
+    assert cli.main(["login", "--site"]) != 0
+    assert "Invalid site sign-in response" in capsys.readouterr().err
+    assert site.credential() == "x" * 43
+
+
+def test_done_without_optional_fields(folder, monkeypatch, capsys):
+    monkeypatch.setattr(site, "credential", lambda: "t" * 43)
+    monkeypatch.setattr(site, "request", lambda *args: dict(status="done", score=0, run_id="abc"))
+    assert cli.main(["env", "submit"]) == 0
+    assert "Score 0\nRank pending" in capsys.readouterr().out

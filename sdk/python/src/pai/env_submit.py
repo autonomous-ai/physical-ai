@@ -82,7 +82,7 @@ def request(method, path, token, body=None):
 def credential():
     try:
         token = token_path().read_text("ascii").strip()
-    except FileNotFoundError:
+    except (FileNotFoundError, UnicodeError):
         token = ""
     if not re.fullmatch("[A-Za-z0-9_-]{43}", token):
         raise LampError("Run pai login --site first.")
@@ -95,10 +95,14 @@ def sign_in(args, logout):
     path = token_path()
     try:
         if logout:
-            if path.exists():
-                request("DELETE", "/api/cli/token", credential())
-                path.unlink()
             result, message = {"signed_out": True}, f"Signed out of {site()}"
+            if path.exists():
+                try:
+                    request("DELETE", "/api/cli/token", credential())
+                except (LampError, OSError):
+                    result["revocation_confirmed"] = False
+                    message = f"Signed out on this device. Could not confirm revocation at {site()}."
+                path.unlink(missing_ok=True)
         else:
             url = f"{site()}/auth/cli"
             print(f"Get your one-time code at {url}", file=sys.stderr, flush=True)
@@ -108,8 +112,12 @@ def sign_in(args, logout):
                 raise ValueError("Paste the code from the sign-in page.")
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             answer = request("POST", "/api/cli/token", code)
+            token = answer.get("token")
+            if (not isinstance(token, str) or not re.fullmatch("[A-Za-z0-9_-]{43}", token)
+                    or not isinstance(answer.get("handle"), str) or not answer["handle"].strip()):
+                raise LampError("Invalid site sign-in response. Run pai login --site again.")
             with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
-                temp.write(answer["token"].encode("ascii"))
+                temp.write(token.encode("ascii"))
             os.replace(temp.name, path)
             result = {"signed_in": True, "handle": answer["handle"]}
             message = f"Signed in as @{answer['handle']} on {site()}"
@@ -200,9 +208,9 @@ def run(args):
         print(json.dumps(answer))
     elif ok:
         print(f"Score {answer['score']}")
-        for reason in answer["reasons"]:
+        for reason in answer.get("reasons") or []:
             print(f"  {reason}")
-        print(f"Rank {answer['rank'] if answer['rank'] is not None else 'pending'}")
+        print(f"Rank {answer['rank'] if answer.get('rank') is not None else 'pending'}")
     else:
         raise LampError(answer.get("error") or "The run ended without a score.")
     return 0 if ok else 1
