@@ -63,6 +63,61 @@ pub const SWAY_FOR_US: u64 = 60 * 1_000_000;
 /// turn to end (`wait = "3m"`): dropped three minutes after it was seen.
 pub const SEEN_FOR_US: u64 = 3 * 60 * 1_000_000;
 
+/// A skill that never raises an impulse and asks its actor directly
+/// (contract 0.7, "What the choice decides, and what it does not"): a
+/// reflex (Laugh glance), a look or a change made for nobody (Watch you
+/// leave, Light out), and a warning (Smoky air). Each still carries a claim
+/// of its priority, obeys `gate/hold` (a warning apart) and ends with one
+/// `robot/outcome` whose cause is its own id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Direct {
+    /// The act, as `robot/outcome`'s `what` names it.
+    pub what: &'static str,
+    /// Its claim's priority: `skill`, or `safety` for a warning.
+    pub priority: &'static str,
+    /// Whether it speaks: `gate/hold`'s `speak` holds what does, `move` and
+    /// `light` what doesn't, as the choice reads them.
+    pub words: bool,
+    /// A warning: `gate/hold` doesn't hold it (its rule is settled when it
+    /// is calibrated for the product; until then it is as today).
+    pub warning: bool,
+}
+
+pub const LAUGH_GLANCE: &str = "laugh-glance";
+pub const WATCH_YOU_LEAVE: &str = "watch-you-leave";
+pub const LIGHT_OUT: &str = "light-out";
+pub const SMOKY_AIR: &str = "smoky-air";
+
+/// The skill's direct act, if it is one of the four.
+pub fn direct(skill: &str) -> Option<Direct> {
+    let (what, priority, words, warning) = match skill {
+        LAUGH_GLANCE => ("look", "skill", false, false),
+        WATCH_YOU_LEAVE => ("move", "skill", false, false),
+        LIGHT_OUT => ("light", "skill", false, false),
+        SMOKY_AIR => ("say", "safety", true, true),
+        _ => return None,
+    };
+    Some(Direct {
+        what,
+        priority,
+        words,
+        warning,
+    })
+}
+
+/// Whether `gate/hold`'s `scopes` hold `direct`, as the choice reads a hold:
+/// `own` holds the lamp's own acts, `speak` what speaks, `move` and `light`
+/// what doesn't, any other scope everything. Never a warning.
+pub fn held_by(scopes: &[String], direct: &Direct) -> bool {
+    !direct.warning
+        && scopes.iter().any(|scope| match scope.as_str() {
+            "own" => true,
+            "speak" => direct.words,
+            "move" | "light" => !direct.words,
+            _ => true,
+        })
+}
+
 /// Whether `skill` raises an impulse in place of running on its trigger.
 pub fn raises(skill: &str) -> bool {
     skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY || seen_of(skill).is_some()
@@ -614,6 +669,34 @@ mod tests {
         assert_eq!(seen_of(SEEN_TIRED), Some("tired"));
         assert_eq!(seen_of(SEEN_CELEBRATE), Some("celebrate"));
         assert_eq!(seen_of(MUSIC_SWAY), None);
+    }
+
+    /// The four that ask their actor directly never raise, carry their
+    /// claim's priority, and are held by `gate/hold` as the choice reads a
+    /// hold, a warning never.
+    #[test]
+    fn the_four_direct_acts_never_raise_and_gate_hold_holds_all_but_the_warning() {
+        for skill in [LAUGH_GLANCE, WATCH_YOU_LEAVE, LIGHT_OUT, SMOKY_AIR] {
+            assert!(direct(skill).is_some(), "{skill}");
+            assert!(!raises(skill), "{skill}");
+        }
+        assert_eq!(direct(MUSIC_SWAY), None);
+        assert_eq!(direct(REMINDERS), None);
+        let scopes = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let watch = direct(WATCH_YOU_LEAVE).unwrap();
+        assert_eq!((watch.what, watch.priority), ("move", "skill"));
+        assert!(held_by(&scopes(&["move"]), &watch));
+        assert!(held_by(&scopes(&["light"]), &watch));
+        assert!(held_by(&scopes(&["own"]), &watch));
+        assert!(held_by(&scopes(&["sleep"]), &watch));
+        assert!(!held_by(&scopes(&["speak"]), &watch));
+        assert!(!held_by(&[], &watch));
+        let smoke = direct(SMOKY_AIR).unwrap();
+        assert_eq!((smoke.what, smoke.priority), ("say", "safety"));
+        assert!(smoke.words && smoke.warning);
+        for scope in ["speak", "own", "move", "light", "all"] {
+            assert!(!held_by(&scopes(&[scope]), &smoke), "{scope}");
+        }
     }
 
     #[test]
