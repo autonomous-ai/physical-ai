@@ -5,7 +5,6 @@
 # before anything of Brain v3 goes to main.
 #
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
-body/posture	publisher	pai-posture (Brain Posture)
 robot/outcome	reader	pai-policy's choice and pai-mind (Brain Choice, Brain Mind)
 hearing/turn	publisher	pai-voice (the Vision lead)
 hearing/line	publisher	pai-voice (the Vision lead)
