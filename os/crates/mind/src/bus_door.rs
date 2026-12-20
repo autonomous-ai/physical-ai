@@ -152,7 +152,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
             Ok(MindAct {
                 actor,
                 verb: act.verb.clone(),
-                setting: act.setting.clone(),
+                setting: act.setting.clone().map(Into::into),
             })
         })
         .collect::<Result<Vec<_>, String>>()?;

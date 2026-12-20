@@ -32,6 +32,8 @@ Skills được yêu cầu đến mức `skill`. Mind được yêu cầu đến
 Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi hết hạn, động tác đang chờ
 bị bỏ, còn động tác đang chạy thì dừng dần. Các kiểm tra khi có tay giữ,
 tạm dừng, giới hạn tầm với và chống lật vẫn áp dụng.
+Khi đợi người đặt lại tư thế hoặc tạm dừng để rút điện, Body báo
+`dropped` cho động tác nhận được và giải phóng chỗ giữ kết quả.
 
 Phản hồi chấp nhận nghĩa là yêu cầu đã vào hàng đợi. Một luồng riêng nhận
 yêu cầu và gửi `pai_msgs/RobotOutcome` trên `robot/outcome`. Tối đa tám yêu
