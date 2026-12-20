@@ -330,7 +330,7 @@ class FakeBridge:
         self._made: dict[str, str] = {}  # topic a client made -> its kind, latest or event
         self._unpublished: dict[str, float] = {}  # one of those no client publishes on -> since when
         self._closed = threading.Event()
-        self.refused_topics: dict[str, str] = {"robot/did": "private activity stays on the robot"}  # topic -> why the bus won't take a publisher there
+        self.refused_topics: dict[str, str] = {}  # topic -> why the bus won't take a publisher there
         # Who may speak for the room: with ``trust``, a client that does not open with it in TRUST_HEADER is a
         # program's, and may not publish what the simulated robot says (SIM_SAYS), nor, while a moment a trusted
         # client started plays, what the room says (``judged_topics``) or work the simulator's own services.

@@ -34,10 +34,6 @@ export const topics = Object.freeze({
   apps_help: new Topic("apps/help"),
   /** Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`… */
   apps_installed: new Topic("apps/installed"),
-  /** An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); pai-control to the voice, which keeps it with memory's `remember_ap`… */
-  apps_remember: new Topic("apps/remember"),
-  /** How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to pai-control, which answers the app */
-  apps_remembered: new Topic("apps/remembered"),
   /** An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato… */
   apps_said: new Topic("apps/said"),
   /** The app took that line (`turn`, `app`): the voice ends the request in code and says nothing; pai-control to the voice (#7415 piece 6) */
@@ -360,8 +356,6 @@ export const topics = Object.freeze({
   voice_privacy: new Topic("voice/privacy"),
   /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold */
   voice_progress: new Topic("voice/progress"),
-  /** The request number of a held remark. */
-  voice_remarked: new Topic("voice/remarked"),
   /** Text, whether it is finished, and the locale and the request's number if known. */
   voice_said: new Topic("voice/said"),
   /** Optional committed playout interval belonging to one matching audio generation */
@@ -374,8 +368,6 @@ export const topics = Object.freeze({
   voice_tone: new Topic("voice/tone"),
   /** A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155). */
   voice_turn: new Topic("voice/turn"),
-  /** The voice's account of its turn records since its epoch (#8830): turns admitted, finalized, finalized with no admission, open now (a gauge), evicted by the open-turn cap, finished after eviction; r… */
-  voice_turn_accounting: new Topic("voice/turn_accounting"),
   /** One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans… */
   voice_turn_record: new Topic("voice/turn_record"),
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
