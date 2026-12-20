@@ -121,7 +121,7 @@ page with `--page-audio`. `PAI_SIM_SPEAKER=silent` (an unattended run) leaves it
 ## Run it
 
 ```sh
-cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-expression
+cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-expression -p pai-world
 target/debug/pai-sim run ~/.lampsim/b            # the whole lamp, on 127.0.0.1:7731
 target/debug/pai-sim code ~/.lampsim/b           # a pairing code and pin, then pair as for any lamp
 ```
@@ -176,7 +176,7 @@ microphone).
 
 | | |
 |---|---|
-| Real | `pai-control` (pairing, grants, leases, rates, refusals, events), `pai-body` (limits, caps, speeds, gestures, the body lease, `body/joint_states`), the bus |
+| Real | `pai-control` (pairing, grants, leases, rates, refusals, events), `pai-body` (limits, caps, speeds, gestures, the body lease, `body/joint_states`), `pai-world` (`world/state` from the senses' topics, as on a lamp; started with every run when it is in `--bin-dir`, under the container's entrypoint too, and the lamp goes on without it), the bus |
 | `servo` | five simulated STS3215 servos on a pty (`servo.rs`): the packets, registers, a goal followed at the servo's speed; found folded at the body counts' home: lamp-fc4b's measured home, or lamp-75c9's with `PAI_SIM_ARM=75c9` (the default with `--mujoco`) |
 | Ring (`ring.rs`) | light claims by priority, `light/state` and `light/drawn`, the camera and microphone marks drawn and said (`light/mark_drawn`) as the real ring does; the 32 pixels are written to `DIR/ring.json` (whole files, about 25 times a second) for a viewer. A light asked with a pattern moves as pai-voice's ring draws it (`breathe`, `candle`, `pulse`: shapes, periods and bounds from `ring_face.rs` `moving`; the sim plays every pulse, not one a minute) and `ring.json` then also carries `"pattern": "<name>"` and the pixels as drawn at that moment; the pattern ends with its light. The real ring draws a pattern only while its face rests, and after a pulse it shows its slow breath, where the sim shows a steady light and draws the pattern whatever the lamp is doing. A light with none has no `pattern` key and steady pixels, as before. No quiet hours or current cap |
 | Skills manage socket (`manage.rs`) | `DIR/manage.sock`, as systemd's `pai-skills-manage.socket`: one REAL `pai-skills asked` per connection (on the lamp folder's own `skills`, `skills-state`, `skills-dev`, `state/push`), so `skill.push`, `skill.list` and `skill.remove` are checked by the lamp's own code. As on no lamp: it runs as the developer, any peer may ask (`PAI_SKILLS_ANY_ASKER=on`), the Store is off, and a pushed skill is not run by pai-sim. On only when `pai-skills` is beside `pai-sim` |
@@ -213,6 +213,36 @@ pai-sim sat 50 DIR            # someone in view has now sat 50 minutes (room/act
 ```
 
 Each lamp folder has its own lamp name, `virtual-` and six hex digits of the folder's path, so two virtual lamps are two lamps to a computer's key store. A second `pai-sim run` on the same address says so and names `--listen`.
+
+## A desk played fast, on a clock the scene moves (`pai-sim scene`)
+
+Brain v3's rig, part 1 (`docs/brain-v3.md`, "The test rig"). A scene file is a
+scripted person: one event per line, `TIME WORD [TEXT]`, with `TIME` in seconds
+or `M:SS`, and the words `arrive`, `sit`, `say TEXT`, `stand`, `leave` and
+`end`. `scenes/desk-10min.scene` is ten minutes at the desk:
+
+```bash
+pai-sim scene scenes/desk-10min.scene DIR
+# pai-sim: played 600 s of scene in 2.58 s: 3001 looks, 2 lines heard, 1 by name, 1 stood up
+```
+
+- **As the detectors publish it, with no new message.** A look every 200 ms
+  (`humans/faces/tracked`, and `eyes/near` while someone is in view).
+  `room/presence` and `room/activity` once a second and at once on a change,
+  with `room/presence`'s 20 s after the last face, as the eyes say them.
+  `room/stood_up` with the sitting's length. Each line said on `voice/heard`,
+  whole, and `name/heard` too for one that starts "Hey Lamp" or "Lamp".
+- **The clock.** The scene's time is kept in `DIR/scene-clock`. It starts at
+  the real time and moves a look at a time, as fast as it can go. A process
+  of the virtual lamp that attaches to it (`pai_sim::scene::Clock::attach`,
+  then `Clock::bus`) stamps and judges messages by it, with the scene's own
+  boot id. On Linux a reader on real time takes a scene's messages as
+  another boot's, so as expired. Off Linux it judges by the wall time.
+- **Its test** (`scene::tests::ten_minutes_of_a_desk_play_in_a_few_seconds`)
+  plays `desk-10min.scene` and reads it back on a second bus on the same
+  clock. It checks nobody before the arrival, at the desk through the
+  sitting, nobody 20 s after they go, both lines in order, one call by name
+  and one stand after 525 s of sitting.
 
 ## Your own voice keys
 

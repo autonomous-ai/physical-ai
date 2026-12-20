@@ -105,6 +105,33 @@ pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Pa
     Ok((parts, missing))
 }
 
+/// The real pai-world's program name: the world view every lamp runs (`docs/world.md`).
+pub const WORLD_VIEW_PROGRAM: &str = "pai-world";
+
+/// The real pai-world on the lamp's bus, as the product unit starts it (`--zone system --bus-root`), when its binary is in
+/// `bin`; otherwise the line that says the lamp runs without it. Brain v3's test rig reads its `world/state` (#11791,
+/// `docs/brain-v3.md` "The test rig"). It takes no private service and names no caller, so it needs no row in the parts'
+/// table (#11782).
+pub fn world_view(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(WORLD_VIEW_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {WORLD_VIEW_PROGRAM} beside pai-sim: no world/state, the lamp goes on without its world view"
+        ));
+    }
+    Ok(Part {
+        name: WORLD_VIEW_PROGRAM,
+        program,
+        args: words(&[
+            "--zone",
+            "system",
+            "--bus-root",
+            &bus_root.display().to_string(),
+        ]),
+        env: &[],
+    })
+}
+
 /// One program to start: what it is called, its arguments and its switches.
 #[derive(Debug)]
 pub struct Part {
@@ -291,6 +318,35 @@ mod tests {
         // `--controls` or a real voice already runs one.
         let (without, _) = parts(&dir, &dir.join("bus"), &dir, "boot", false).unwrap();
         assert_eq!(without.len(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The world view starts as its product unit starts it, on the lamp's bus, and only when its binary is there. A switch
+    /// the unit gains has to be given to the part here too.
+    #[test]
+    fn the_world_view_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("world");
+        let missing = world_view(&dir, &dir.join("bus")).unwrap_err();
+        assert!(missing.contains("no pai-world beside pai-sim"), "{missing}");
+        std::fs::write(dir.join(WORLD_VIEW_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = world_view(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-world"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--zone", "system", "--bus-root", bus.as_str()]);
+        assert!(part.env.is_empty());
+        let unit = include_str!("../../../deploy/product/pai-world.service");
+        let start = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap();
+        assert!(
+            start.ends_with("pai-world --zone system --bus-root /run/pai-bus"),
+            "the unit starts pai-world otherwise now: {start}"
+        );
+        assert!(
+            switches(unit).is_empty(),
+            "pai-world's unit has a switch now: give it to the part"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
