@@ -2089,6 +2089,11 @@ struct ImpulseSide {
     asks: mpsc::Receiver<RunAsk>,
     /// `skills/brief` asks, answered from the skills as loaded now.
     briefs: mpsc::Receiver<BriefAsk>,
+    /// The lamp's bus, for `gate/hold`'s newest value at a direct act.
+    bus: Bus,
+    /// This process's start, and the direct acts begun, for their ids.
+    tag: String,
+    directs: u64,
     /// Runs raised where the engine isn't at hand ([`dispatch`]), made
     /// impulses at the loop's next turn ([`impulse_turn`]).
     pending: Vec<Run>,
@@ -2156,9 +2161,62 @@ impl ImpulseSide {
             )?,
             asks,
             briefs,
+            bus: bus.clone(),
+            tag: start_tag(),
+            directs: 0,
             pending: Vec::new(),
             running: HashMap::new(),
         })
+    }
+
+    /// A run of one of the four that ask their actor directly (contract
+    /// 0.7), made by its trigger: given its own id; held by `gate/hold` (a
+    /// warning apart), it ends at once, `dropped` `gate_holds`; else it runs
+    /// as before and its end is told on `robot/outcome` with that id as its
+    /// cause. Whether it runs.
+    fn direct_begins(&mut self, run: &Run, direct: pai_skills::impulses::Direct) -> bool {
+        self.directs += 1;
+        let id = format!("{}-{}-{}", run.skill, self.tag, self.directs);
+        let scopes = self
+            .bus
+            .latest(pai_msgs::GateHold::TOPIC)
+            .ok()
+            .flatten()
+            .filter(|message| !message.expired)
+            .and_then(|message| message.parse::<pai_msgs::GateHold>().ok())
+            .map(|hold| hold.scopes)
+            .unwrap_or_default();
+        if pai_skills::impulses::held_by(&scopes, &direct) {
+            eprintln!(
+                "pai-skills: {} held by gate/hold, not run ({id})",
+                run.skill
+            );
+            let at_us = pai_ipc::monotonic_us();
+            let told = json!({
+                "ask": id, "cause": id, "who": "skills", "what": direct.what,
+                "outcome": "dropped", "why": "gate_holds", "by": null,
+                "at_us": at_us, "took_ms": 0,
+            });
+            if let Err(error) = self.outcomes.publish_json(at_us, &told) {
+                eprintln!("pai-skills: robot/outcome not written: {error}");
+            }
+            return false;
+        }
+        eprintln!(
+            "pai-skills: {} asks its actor directly at {} ({id})",
+            run.skill, direct.priority
+        );
+        self.running.insert(
+            run.skill.clone(),
+            Asked {
+                ask: id.clone(),
+                cause: Some(id),
+                impulse: None,
+                since: Instant::now(),
+                what: Some(direct.what),
+            },
+        );
+        true
     }
 
     /// One `skills/run` ask: `{id, cause, claim, skill, impulse, args: {plain,
@@ -2316,7 +2374,7 @@ impl ImpulseSide {
             "ask": asked.ask,
             "cause": asked.cause,
             "who": "skills",
-            "what": if has_say { "say" } else { "run" },
+            "what": asked.what.unwrap_or(if has_say { "say" } else { "run" }),
             "outcome": outcome,
             "why": code,
             "by": null,
@@ -2340,6 +2398,8 @@ struct Asked {
     cause: Option<String>,
     impulse: Option<String>,
     since: Instant,
+    /// A direct act's name for `robot/outcome`'s `what` (contract 0.7).
+    what: Option<&'static str>,
 }
 
 impl Asked {
@@ -2356,6 +2416,7 @@ impl Asked {
             cause: text("cause").or_else(|| impulse.map(str::to_owned)),
             impulse: impulse.map(str::to_owned),
             since: Instant::now(),
+            what: None,
         }
     }
 }
@@ -2686,6 +2747,18 @@ fn dispatch(
             && IMPULSES.with(|side| side.borrow().is_some())
         {
             raise_impulse(run);
+            continue;
+        }
+        // Brain v3 (contract 0.7): the four that ask their actor directly
+        // run as before, with their own id, unless `gate/hold` holds them.
+        if let Some(direct) = pai_skills::impulses::direct(&run.skill)
+            && run.from.is_some()
+            && !IMPULSES.with(|side| {
+                side.borrow_mut()
+                    .as_mut()
+                    .is_none_or(|side| side.direct_begins(&run, direct))
+            })
+        {
             continue;
         }
         if let (Some(mut question), Some((asks, _))) = (run.ask.take(), &mut asking.gate) {
