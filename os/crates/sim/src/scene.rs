@@ -947,7 +947,7 @@ mod tests {
     use std::time::Instant;
 
     fn folder(tag: &str) -> PathBuf {
-        let dir = PathBuf::from(format!("/tmp/scene-{tag}-{}", std::process::id()));
+        let dir = crate::test_root().join(format!("scene-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("bus")).unwrap();
         dir

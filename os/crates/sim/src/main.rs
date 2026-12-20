@@ -5,6 +5,7 @@
 //!     folder): the simulated servo bus, the real pai-body on it, the ring,
 //!     the voice and the volume, and the real pai-control; prints a pairing
 //!     code on demand with `pai-sim code DIR`.
+use pai_sim::units::SpawnPart as _;
 use pai_sim::{
     camera::{Camera, Warp},
     mic,
@@ -43,7 +44,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: pai-sim scene-clock DIR [--at HH:MM (the scene's hour of the day, in the system's zone)] | scene FILE DIR [--speed N] [--mind] | people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | push DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | pai-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real pai-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for pai and import pai, 127.0.0.1:8765, no pairing)] [--full (with --kit: the real memory and policy beside the lamp, and real faces on its camera)] [--tasks (a stand-in pai-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--models DIR] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--mujoco-world DIR --mujoco-python PATH (pai-sim starts that world itself)] [--real-voice[=second] (the real pai-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] [--brain [--mind-listen 127.0.0.1:PORT] [--mind-script FILE] (Brain v3: pai-mind beside the lamp, and the voice's hand-over to it; docs/brain-v3-try.md)] | pai-sim code DIR [--grants a,b,...] (default: every grant) | pai-sim forget-faces DIR (removes the prints and names --faces=who kept) | pai-sim kit-who BUS (the kit's eyes/who on that bus root, eyes that know nobody: the virtual lamp's) | pai-sim servo DIR | pai-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | pai-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | pai-sim model DIR --script FILE [--listen 127.0.0.1:PORT] [--scene-clock DIR/scene-clock (waits on a desk played fast)] (Brain v3's scripted model: an OpenAI-compatible /chat/completions answering from the script, for the mind's tests; its token in DIR/model.token, every request in DIR/model.asked.jsonl) | pai-sim voice-keys (which of your voice keys are set, from the environment, a .env or the file; never a value) | pai-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (an older way to put a voice key in your keys file from a hidden prompt, mode 0600; the relay key goes in a .env: PAI_RELAY_KEY=...)";
+const USAGE: &str = "usage: pai-sim scene-clock DIR [--at HH:MM (the scene's hour of the day, in the system's zone)] | scene FILE DIR [--speed N] [--mind] | people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | push DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | pai-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real pai-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for pai and import pai, 127.0.0.1:8765, no pairing)] [--full (with --kit: the real memory and policy beside the lamp, and real faces on its camera)] [--tasks (a stand-in pai-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--models DIR] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--mujoco-world DIR --mujoco-python PATH (pai-sim starts that world itself)] [--real-voice[=second] (the real pai-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] [--brain [--mind-listen 127.0.0.1:PORT] [--mind-script FILE] (Brain v3: pai-mind beside the lamp, and the voice's hand-over to it; docs/brain-v3-try.md)] | pai-sim code DIR [--grants a,b,...] (default: every grant) | pai-sim forget-faces DIR (removes the prints and names --faces=who kept) | pai-sim kit-who BUS (the kit's eyes/who on that bus root, eyes that know nobody: the virtual lamp's) | pai-sim units started BUS PID PROGRAM (a part another launcher started, pai-schedule say, written in the parts' table in that bus root with its product unit's unit and user: the container's entry script) | pai-sim servo DIR | pai-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | pai-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | pai-sim model DIR --script FILE [--listen 127.0.0.1:PORT] [--scene-clock DIR/scene-clock (waits on a desk played fast)] (Brain v3's scripted model: an OpenAI-compatible /chat/completions answering from the script, for the mind's tests; its token in DIR/model.token, every request in DIR/model.asked.jsonl) | pai-sim voice-keys (which of your voice keys are set, from the environment, a .env or the file; never a value) | pai-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (an older way to put a voice key in your keys file from a hidden prompt, mode 0600; the relay key goes in a .env: PAI_RELAY_KEY=...)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -195,6 +196,23 @@ fn main() {
         std::process::exit(code);
     }
     if let Some(done) = stimulus(&args) {
+        if let Err(error) = done {
+            eprintln!("pai-sim: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    // A part the container's entry script started itself, written in the parts' table (#11774).
+    if args.get(1).map(String::as_str) == Some("units") {
+        let done = match &args[2..] {
+            [verb, bus_root, pid, program] if verb == "started" => pid
+                .parse()
+                .map_err(|_| std::io::Error::other("units started: PID is a number"))
+                .and_then(|pid| pai_sim::units::started_outside(Path::new(bus_root), pid, program)),
+            _ => Err(std::io::Error::other(
+                "usage: pai-sim units started BUS PID PROGRAM",
+            )),
+        };
         if let Err(error) = done {
             eprintln!("pai-sim: {error}");
             std::process::exit(1);
@@ -679,6 +697,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     // One absolute folder for the whole lamp: the real voice's files and bus root must be absolute paths.
     let dir = &dir.canonicalize()?;
+    // Before anything starts: a socket path past the limit was not refused by any part, and a line never reached the mind.
+    if let Some(problem) = pai_sim::socket_path_problem(dir) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            problem,
+        ));
+    }
     // Say it here, not as five silent body restarts: the real pai-body refuses
     // a lock folder under a folder others can write to.
     if let Some((folder, mode, why)) = writable_ancestor(dir) {
@@ -759,6 +784,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let _ = std::fs::remove_dir_all(&bus_root);
     let _ = std::fs::create_dir_all(bus_root.parent().unwrap_or(dir));
     let _bus_guard = pai_sim::real_voice::BusGuard::new(&bus_root);
+    // The parts' table in the bus root (#11774): opened before anything starts, the `--tasks` stand-in included, so every
+    // part, and pai-sim standing in for one, is written there with the lamp unit and user it stands for, and a `sim-paths`
+    // build of pai-bus names its callers as a lamp's kernel would.
+    pai_sim::units::open(&bus_root)?;
     // `--real-voice`: the real pai-voice on the Live route with the developer's Gemini key (real_voice.rs). Said
     // before anything starts when it cannot be; with no key, one line and the stand-in voice as always. The key
     // is read into its file here and dropped (zeroed) at once.
@@ -800,6 +829,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
+    // `--brain` on a scene's clock (`pai-sim scene-clock DIR` before the start, the acceptance's step 0): the parts that take it,
+    // the stand-in voice's hand-over and the scripted model run on the scene's time (brain.rs `scene_clock`, `SCENE_CLOCK_PARTS`).
+    let scene_clock = mind.and_then(|_| pai_sim::brain::scene_clock(dir));
+    if let Some(clock) = &scene_clock {
+        eprintln!(
+            "pai-sim: Brain v3 on the scene's clock {}: {} take it",
+            clock.display(),
+            pai_sim::brain::SCENE_CLOCK_PARTS.join(", ")
+        );
+    }
     // The eyes' thread and frame live as long as `run` does: any way out of it removes them, and the voice's still (eyes.rs `Eyes`).
     // Started below, before pai-control, whose camera they are.
     let mut _eyes = None;
@@ -978,15 +1017,22 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         let own_expression = (kit_port.is_some() || mind.is_some())
             && !pai_sim::real_voice::services_outside(args)
             && bin.join("pai-expression").is_file();
+        // On a scene's clock (`--brain`, brain.rs `scene_clock`) the stand-in voice and its hand-over say what the voice says on
+        // the scene's time, as the parts that read it (pai-world) take it.
+        let voice_bus = match &scene_clock {
+            Some(clock) => pai_sim::scene::Clock::attach(clock)?.bus(&bus_root)?,
+            None => bus.clone(),
+        };
         threads.extend(stand_in_voice(
             real_voice.is_some(),
             own_expression,
             &say,
-            &bus,
+            &voice_bus,
         ));
         // `--brain` with no real voice: the stand-in hands each heard line to pai-mind over the voice's own wire, and says the answer.
         if let Some(mind) = mind.filter(|_| real_voice.is_none()) {
-            let (say, bus) = (say.clone(), bus.clone());
+            let bus = voice_bus.clone();
+            let say = say.clone();
             threads.push(spawn_named("mind hand-over", move || {
                 if let Err(error) = pai_sim::brain::hand_over(&bus, mind, &say) {
                     eprintln!("pai-sim: the hand-over to the mind ended: {error}");
@@ -1056,6 +1102,17 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // Beside the real voice, or the real ears, the microphone is real: no `ears/level` is made up.
     if real_voice.is_some() || sounds {
         senses = senses.beside_real_voice();
+    }
+    // On a scene's clock the scene is the eyes (`scene.rs`): it says the faces, `room/presence`, `eyes/near`,
+    // `room/activity` and `room/stood_up` as the person arrives, sits, leaves and comes back. The stand-in's one face
+    // from `DIR/people` would be said beside it, as fresh at `--speed 1`, and every reader would see someone there
+    // throughout (scene 5, `hello`).
+    let scene_says_people = scene_clock.is_some();
+    if scene_says_people {
+        senses = senses.scene_says_people();
+        eprintln!(
+            "pai-sim: on the scene's clock the scene says who is here; the stand-in eyes say nothing"
+        );
     }
     let view = dir.join("ring.json");
     let sight = dir.join("sight.jpg");
@@ -1301,7 +1358,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
                 None => camera.step(host_open),
             }
-            if tick.is_multiple_of(5) {
+            if tick.is_multiple_of(5) && !scene_says_people {
                 let _ = people.say();
                 let _ = people.say_presence();
             }
@@ -1323,7 +1380,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let expression = (kit_port.is_some() || mind.is_some())
         && !pai_sim::real_voice::services_outside(args)
         && bin.join(pai_sim::kit_parts::EXPRESSION_PROGRAM).is_file();
-    let mut body = body_command(&bin, dir, &bus_root, expression, sounds)?.spawn()?;
+    let mut body = body_command(&bin, dir, &bus_root, expression, sounds)?.spawn_part()?;
     thread::sleep(Duration::from_secs(1));
     // `--controls`: the real pai-controls, which publishes `controls/state` for a real voice (controls.rs);
     // off unless asked. It ends with the lamp, as the others do.
@@ -1335,7 +1392,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         for (name, value) in &launch.env {
             command.env(name, value);
         }
-        Some(command.spawn()?)
+        Some(command.spawn_part()?)
     } else {
         None
     };
@@ -1364,7 +1421,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         ] {
             let mut command = watched_group(launch.program.clone());
             pai_sim::sounds::apply(&launch, &mut command);
-            children.push(command.spawn()?);
+            children.push(command.spawn_part()?);
         }
         eprintln!("{}", pai_sim::sounds::TOLD);
     }
@@ -1433,7 +1490,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             .args(["--speaker", "on"])
             .env("PAI_BUS_AUDIO", "on")
             .process_group(0)
-            .spawn()?,
+            .spawn_part()?,
     );
     // The kit's door, under the same watcher; "up" is said once it takes a connection.
     let mut kit: Option<Child> = None;
@@ -1443,7 +1500,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // v3's test rig reads (kit_parts.rs `world_view`). Under the container's entrypoint too, which starts pai-sim run.
     match pai_sim::kit_parts::world_view(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1452,7 +1511,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // for the world view (kit_parts.rs `posture`).
     match pai_sim::kit_parts::posture(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1461,7 +1522,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // says `gate/senses` and `gate/hold`, which nothing obeys yet (kit_parts.rs `gate`).
     match pai_sim::kit_parts::gate(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1470,7 +1533,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `attention/focus`, which pai-world reads back into the view (kit_parts.rs `attention`).
     match pai_sim::kit_parts::attention(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1479,7 +1544,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // says on `learn/notes` what the person did next (kit_parts.rs `learn`).
     match pai_sim::kit_parts::learn(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let child = watched_group(part.program).args(part.args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1492,7 +1557,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             .as_ref()
             .and_then(|launch| pai_sim::brain::voice_second_config(&launch.set));
         let script = pai_sim::brain::script(args);
-        let model = pai_sim::brain::model(dir, voice_config.as_deref(), script.as_deref())?;
+        let model = pai_sim::brain::model(
+            dir,
+            voice_config.as_deref(),
+            script.as_deref(),
+            scene_clock.as_deref(),
+        )?;
         eprintln!("pai-sim: Brain v3: pai-mind's model is {}", model.told);
         let (parts, missing) = pai_sim::brain::parts(&bin, &bus_root, mind, &model.second_config);
         _mind_model = Some(model);
@@ -1500,7 +1570,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("pai-sim: {line}");
         }
         for part in parts {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let child = watched_group(part.program).args(part.args).spawn_part()?;
             extras.push((part.name, child));
         }
         eprintln!(
@@ -1511,7 +1581,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // Feelings and needs: the lamp's own lean, look and line for company come from pai-mood's impulses (brain.rs `mood`).
         match pai_sim::brain::mood(&bin, &bus_root, &boot_id) {
             Ok(part) => {
-                let child = watched_group(part.program).args(part.args).spawn()?;
+                let mut args = part.args;
+                pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+                let child = watched_group(part.program).args(args).spawn_part()?;
                 extras.push((part.name, child));
             }
             Err(line) => eprintln!("pai-sim: {line}"),
@@ -1527,7 +1599,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                             .args(given)
                             .stdout(log.try_clone()?)
                             .stderr(log)
-                            .spawn()?,
+                            .spawn_part()?,
                     );
                 }
                 None => eprintln!(
@@ -1550,7 +1622,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 let child = watched_group(part.program)
                     .args(part.args)
                     .envs(part.env.iter().copied())
-                    .spawn()?;
+                    .spawn_part()?;
                 extras.push((part.name, child));
             }
         }
@@ -1563,7 +1635,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 let child = watched_group(part.program)
                     .args(part.args)
                     .envs(part.env.iter().copied())
-                    .spawn()?;
+                    .spawn_part()?;
                 extras.push((part.name, child));
             }
         }
@@ -1575,7 +1647,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     watched_group(program)
                         .args(given)
                         .envs(pai_sim::kit_parts::actions_environment(&bin, dir))
-                        .spawn()?,
+                        .spawn_part()?,
                 ),
                 None => eprintln!(
                     "pai-sim: no pai-actions beside pai-sim: light_colour and the other actions are off"
@@ -1591,7 +1663,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                             .args(given)
                             .stdout(log.try_clone()?)
                             .stderr(log)
-                            .spawn()?,
+                            .spawn_part()?,
                     );
                 }
                 None => eprintln!(
@@ -1613,7 +1685,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                             )
                             .stdout(log.try_clone()?)
                             .stderr(log)
-                            .spawn()?,
+                            .spawn_part()?,
                     );
                 }
                 None => eprintln!("pai-sim: no built-in skills beside pai-sim"),
@@ -1656,7 +1728,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 )
                 .envs(kit_push.iter().flat_map(|push| push.bridge.clone()))
                 .process_group(0)
-                .spawn()?,
+                .spawn_part()?,
         );
         if pai_sim::kit::listening(port, Duration::from_secs(5)) {
             eprintln!(
@@ -1735,7 +1807,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     },
                     launch.session.display()
                 );
-                command.spawn()
+                command.spawn_part()
             })?;
             Some(started)
         }
@@ -1781,7 +1853,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             } else {
                 restarts.push(std::time::Instant::now());
                 match body_command(&bin, dir, &bus_root, expression, sounds)
-                    .and_then(|mut c| c.spawn())
+                    .and_then(|mut c| c.spawn_part())
                 {
                     Ok(next) => {
                         body = next;

@@ -284,14 +284,16 @@ fn the_mind_recalls_and_never_writes_or_forgets() {
 }
 
 /// Recall ahead of the turn, through the application's own server loop,
-/// Days store, socket and bus: the voice having named a known person, their
-/// speech opening a voice turn is recalled at once and said ready on `memory/ahead` with no words; the
-/// mind's `memory/recall` with `ahead` takes what was kept; a forget drops
-/// it.
+/// Days store, socket and bus: a line the voice places on the one known
+/// person alone in view is recalled at once and said ready on
+/// `memory/ahead` with no words; the mind's `memory/recall` with that line
+/// takes what was kept, and nothing else does; a forget drops it, and so
+/// does another person at the lamp.
 #[test]
 fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     use crate::ahead::{self, MemoryAhead, State};
-    use pai_msgs::{ClockStamp, PersonActivity};
+    use pai_msgs::{Called, HearingLine};
+    use std::sync::{Arc, Mutex};
     let _turn = one_store_at_a_time();
     let root = PathBuf::from(format!("/tmp/lma{}", std::process::id()));
     fs::create_dir(&root).unwrap();
@@ -337,51 +339,90 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     );
     assert_eq!(kept["ok"], true, "{kept}");
     let mut recall = client(&bus, Operation::Recall);
-    // As the mind asks: it holds a slot, never memory's id.
-    let ahead = json!({"ahead": true});
+    let ahead = |line: &str| json!({"ahead": line});
     assert_eq!(
-        recall.call("early", &ahead, WAIT).unwrap_err().to_string(),
+        recall
+            .call("early", &ahead("l-1"), WAIT)
+            .unwrap_err()
+            .to_string(),
         "none"
     );
 
-    let mut voice = bus
+    // The world view counts one person in view, and known, at slot 0, said
+    // every 100 ms as pai-world says it (a message lasts 3 s, and a busy
+    // runner can pass one over), until the test ends.
+    let mut world = bus
         .publisher_declared(
-            PersonActivity::TOPIC,
-            &PersonActivity::declaration(),
-            "voice",
+            pai_msgs::WorldState::TOPIC,
+            &pai_msgs::WorldState::declaration(),
+            "lamp_world",
         )
         .unwrap();
-    let mut line = |turn: u64| {
+    let world_on = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let world_said = {
+        let world_on = Arc::clone(&world_on);
+        thread::spawn(move || {
+            while world_on.load(std::sync::atomic::Ordering::SeqCst) {
+                world
+                    .publish_json(
+                        pai_ipc::monotonic_us(),
+                        &json!({"people_in_view":1,"known_in_view":1,"people":[{"known":true}]}),
+                    )
+                    .unwrap();
+                thread::sleep(Duration::from_millis(100));
+            }
+        })
+    };
+    // The eyes know that person at the lamp, until `at_lamp` changes; every
+    // ask is kept to look at.
+    let at_lamp = Arc::new(Mutex::new(Some(PERSON.to_owned())));
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let _eyes = {
+        let (at_lamp, asked) = (Arc::clone(&at_lamp), Arc::clone(&asked));
+        pai_ipc::eyes_who::fake_eyes_by(&bus_root, "pai-memory.service", usize::MAX, move |body| {
+            asked.lock().unwrap().push(body.clone());
+            let who = at_lamp.lock().unwrap().clone();
+            Some(who.map_or(
+                json!({"known": false}),
+                |id| json!({"name": "Generated Person", "id": id, "names_rev": 1, "rev": 1}),
+            ))
+        })
+    };
+
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut line = |id: &str, who: Option<u8>| {
         voice
             .publish_json(
                 pai_ipc::monotonic_us(),
-                &PersonActivity {
-                    stamp: ClockStamp {
-                        clock_id: "ahead-test".into(),
-                        at_us: 1,
-                        sequence: turn,
+                &HearingLine {
+                    line: id.into(),
+                    r#final: false,
+                    called: Called {
+                        open: false,
+                        why: None,
                     },
-                    session_id: "s1".into(),
-                    turn,
-                    request: turn,
-                    speaking: true,
+                    who,
+                    start_us: 1,
                 },
             )
             .unwrap();
     };
-    // The voice says its activity every 100 ms while the person speaks; so
-    // does this, until memory has said what is awaited (one message lasts
-    // 300 ms, and a busy machine can pass it over). Never waits forever.
+    // The voice says the line again while the person speaks; so does this,
+    // until memory has said what is awaited (a busy machine can pass one
+    // over). Never waits forever.
     fn until_said(
         said: &mut pai_bus::Subscriber,
-        line: &mut dyn FnMut(u64),
-        turn: u64,
+        line: &mut dyn FnMut(&str, Option<u8>),
+        id: &str,
+        who: Option<u8>,
         done: &dyn Fn(&MemoryAhead) -> bool,
     ) -> MemoryAhead {
         let deadline = std::time::Instant::now() + 4 * WAIT;
         let mut seen = Vec::new();
         loop {
-            line(turn);
+            line(id, who);
             while let Some(message) = said.recv(Duration::from_millis(100)).unwrap() {
                 assert!(!String::from_utf8_lossy(&message.payload).contains("tea"));
                 let ahead: MemoryAhead = message.parse().unwrap();
@@ -393,69 +434,68 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
             assert!(std::time::Instant::now() < deadline, "not said: {seen:?}");
         }
     }
-    // The voice named the person (the remember above), but no known person
-    // is alone in view: a line is not recalled for them.
-    let stranger = until_said(&mut said, &mut line, 3, &|ahead| ahead.line.is_some());
+    // A line the voice places on nobody (someone off camera speaks while the
+    // known person sits there): nothing is recalled, and the eyes are not
+    // asked.
+    let unplaced = until_said(&mut said, &mut line, "l-3", None, &|ahead| {
+        ahead.line.as_deref() == Some("l-3")
+    });
+    assert_eq!((unplaced.known, unplaced.state), (false, State::None));
+    assert!(asked.lock().unwrap().is_empty());
     assert_eq!(
-        (stranger.line.as_deref(), stranger.known, stranger.state),
-        (Some("voice-s1-3"), false, State::None)
+        recall
+            .call("off", &ahead("l-3"), WAIT)
+            .unwrap_err()
+            .to_string(),
+        "none"
     );
-    // The world view counts one person in view, and known.
-    let mut world = bus
-        .publisher_declared(
-            pai_msgs::WorldState::TOPIC,
-            &pai_msgs::WorldState::declaration(),
-            "lamp_world",
-        )
-        .unwrap();
-    world
-        .publish_json(
-            pai_ipc::monotonic_us(),
-            &json!({"people_in_view":1,"known_in_view":1}),
-        )
-        .unwrap();
-    // The eyes know the person at the lamp: memory asks them once, as
-    // pai-memory, when the line opens.
-    let eyes = pai_ipc::eyes_who::fake_eyes(
-        &bus_root,
-        "pai-memory.service",
-        vec![json!({"name": "Generated Person", "id": PERSON, "names_rev": 1, "rev": 1})],
-    );
-    // What was said before this line: nothing kept.
-    while let Some(message) = said.recv(Duration::ZERO).unwrap() {
-        assert_ne!(message.parse::<MemoryAhead>().unwrap().state, State::Ready);
-    }
-    let ready = until_said(&mut said, &mut line, 4, &|ahead| {
+
+    // A line placed on the known person alone in view.
+    let ready = until_said(&mut said, &mut line, "l-4", Some(0), &|ahead| {
         ahead.state == State::Ready
     });
-    assert_eq!(ready.line.as_deref(), Some("voice-s1-4"));
+    assert_eq!(ready.line.as_deref(), Some("l-4"));
     assert!(ready.known && ready.entries >= 1, "{ready:?}");
     // From the line opening to the recall kept: what the mind no longer waits.
     eprintln!("recall ahead took {:?} ms", ready.took_ms);
-    let answer = recall.call("mind1", &ahead, WAIT).unwrap();
-    assert_eq!(answer["ahead"], "voice-s1-4");
-    // Recalled for the one the eyes knew, asked once as `{"known":true}`.
-    assert_eq!(eyes.join().unwrap(), [json!({"known": true})]);
+    let answer = recall.call("mind1", &ahead("l-4"), WAIT).unwrap();
+    assert_eq!(answer["ahead"], "l-4");
+    assert!(
+        answer["entries"].to_string().contains("likes green tea"),
+        "{answer}"
+    );
+    // Asked only as `{"known":true}`.
+    assert!(
+        asked
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|body| *body == json!({"known": true}))
+    );
+    // Another line's id, or the newest line, gets nothing.
+    for wrong in [ahead("l-3"), json!({"ahead": true})] {
+        assert_eq!(
+            recall.call("wrong", &wrong, WAIT).unwrap_err().to_string(),
+            "none",
+            "{wrong}"
+        );
+    }
     // A caller naming that person gets it too; one naming another known
     // person's turn gets nothing.
     let theirs = recall
-        .call("voice1", &json!({"ahead": true, "person": PERSON}), WAIT)
+        .call("voice1", &json!({"ahead": "l-4", "person": PERSON}), WAIT)
         .unwrap();
-    assert_eq!(theirs["ahead"], "voice-s1-4");
+    assert_eq!(theirs["ahead"], "l-4");
     assert_eq!(
         recall
             .call(
                 "other1",
-                &json!({"ahead": true, "person": "p-fedcba9876543210"}),
+                &json!({"ahead": "l-4", "person": "p-fedcba9876543210"}),
                 WAIT
             )
             .unwrap_err()
             .to_string(),
         "none"
-    );
-    assert!(
-        answer["entries"].to_string().contains("likes green tea"),
-        "{answer}"
     );
     // The mind's own words recall still goes to the store.
     let found = recall
@@ -465,13 +505,44 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
         found["entries"].to_string().contains("green tea"),
         "{found}"
     );
-
+    // A forget drops what was kept.
     let gone = socket(&path, json!({"op":"forget_all"}));
     assert_eq!(gone["ok"], true, "{gone}");
     assert_eq!(
-        recall.call("mind3", &ahead, WAIT).unwrap_err().to_string(),
+        recall
+            .call("mind3", &ahead("l-4"), WAIT)
+            .unwrap_err()
+            .to_string(),
         "none"
     );
+
+    // Kept again for the next line; then the person leaves and another
+    // known person sits down within the same line: what was kept goes.
+    let kept = socket(
+        &path,
+        json!({"op":"remember","person":PERSON,"text":"likes green tea","at_unix_ms":NOW}),
+    );
+    assert_eq!(kept["ok"], true, "{kept}");
+    until_said(&mut said, &mut line, "l-5", Some(0), &|ahead| {
+        ahead.state == State::Ready
+    });
+    assert!(recall.call("mind4", &ahead("l-5"), WAIT).is_ok());
+    *at_lamp.lock().unwrap() = Some("p-fedcba9876543210".to_owned());
+    // The world view still shows one known person there: the eyes alone
+    // tell that it is someone else.
+    let dropped = until_said(&mut said, &mut line, "l-5", Some(0), &|ahead| {
+        ahead.line.as_deref() == Some("l-5") && ahead.state == State::None
+    });
+    assert!(!dropped.known, "{dropped:?}");
+    assert_eq!(
+        recall
+            .call("mind5", &ahead("l-5"), WAIT)
+            .unwrap_err()
+            .to_string(),
+        "none"
+    );
+    world_on.store(false, std::sync::atomic::Ordering::SeqCst);
+    world_said.join().unwrap();
     stop.stop();
     worker.join().unwrap();
 }
