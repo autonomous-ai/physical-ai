@@ -42,7 +42,9 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
 1. **A GitHub issue for everything.** Asks, results, decisions, READ-OKs,
    HOLDs and status go on the work's own issue, or on the Queue
    ([#11258](https://github.com/autonomous-ai/physical-ai/issues/11258), continued from #10592) for
-   cross-team asks. Builders talk to each other there, directly.
+   cross-team asks. Builders talk to each other there, directly. Brain v3's
+   claims, READ ASKs and HOLDs go on its own channel,
+   [#11876](https://github.com/autonomous-ai/physical-ai/issues/11876).
 2. **No agent-to-agent messages (Harness `send`) unless it is very critical:**
    stopping a lamp now, a blocked lamp queue, or a wrong build about to run.
    **To the PM, only when one of those is at stake within 30 minutes:** the
@@ -184,8 +186,9 @@ The agent then, in this order:
    issues: answers come there. A Swarm builder's task is given to it in the
    Swarm, with its issue linked.
 
-The current Queue is **#6811**, continued from #6059 on 13 November after
-GitHub stopped accepting comments there (an issue takes 2,500). The
+The current Queue is **#11258**, continued from #10592 when GitHub
+stopped accepting comments there (an issue takes 2,500); the earlier ones
+are listed in order in `COORD_QUEUE_ISSUES`. The
 newest open Queue is always the last entry of `COORD_QUEUE_ISSUES` in
 `.github/tools/coordination/lib.sh` (the train bot posts there, and reads a
 Queue `HOLD` on every entry): when the number here and that entry
@@ -630,7 +633,7 @@ another builder's branch.
 ## Talking with the first builder
 
 Since 21 October this is done in comments on the Queue issue (currently
-#6811, continued from #6059), and since the 4 November cutover the one
+#11258, continued from #10592), and since the 4 November cutover the one
 answering is the PM, as
 [AGENTS.md](../AGENTS.md)'s "How builders work together" says: a post starts
 `<Name>, HH:MM, to **<who>**:`, has content, and is in plain sentences. The
