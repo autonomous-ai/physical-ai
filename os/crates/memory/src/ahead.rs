@@ -7,24 +7,23 @@
 //! carries those (`docs/brain-v3-contract.md`), so it stays in this process:
 //! `memory/ahead` says only that it is ready, and `memory/recall` with
 //! `{"ahead": true}` (the newest line) or `{"ahead": LINE}` gives what was
-//! kept, privately, as any recall.
+//! kept, privately, as any recall: to pai-voice and pai-mind alone.
 //!
 //! - **A line opens** on `hearing/turn` (`speaking` with a line not seen
 //!   before), once the voice says it; until then on `voice/activity`, the
 //!   person's speech starting in a voice turn not seen before.
-//! - **Who:** the known person the voice last remembered or recalled for,
-//!   within [`NAMED_FOR_US`]: the voice names who speaks on each of those.
-//!   Only while the world view counts one person in view and that person
-//!   known (`world/state`'s `people_in_view` and `known_in_view` both 1); no
-//!   world view, no recall. Their id never leaves this process; the topic says
-//!   only `known`. No known person: nothing is recalled, as memory keeps
-//!   nothing of a room's own.
-//! - **Handed over only for that person:** `memory/recall` with `ahead` must
-//!   name the person its turn is for (`"person"`), and gets what was kept only
-//!   if it is the one it was recalled for; else `none`. So one known person's
-//!   memory never goes into another's turn, whoever the voice named last. The
-//!   eyes' own word on who is at the lamp (`eyes/who` `known`) is the better
-//!   source for whom to recall, once pai-memory may ask it.
+//! - **Who:** the one the eyes know at the lamp when the line opens
+//!   (`eyes/who` `{"known": true}`; their memory id, or the id of their name
+//!   as the voice keys it), and only while the world view counts one person
+//!   in view and that person known (`world/state`'s `people_in_view` and
+//!   `known_in_view` both 1). So the line's speaker is the one recalled for,
+//!   never someone who spoke before. No world view, no eyes' answer, or
+//!   nobody known: nothing is recalled, as memory keeps nothing of a room's
+//!   own. Their id never leaves this process; the topic says only `known`.
+//! - **Handed over for that line:** a caller that names the person whose
+//!   turn it is (`"person"`) gets what was kept only if it is that same
+//!   person; one that names nobody (the mind, which holds a slot, never
+//!   memory's id) gets it for the line it was recalled for.
 //! - **The recall** is memory's own `about_me` for that person (their summary
 //!   and newest kept, preference and profile lines), one request on its own
 //!   socket, served by the one loop that owns the store, in order with every
@@ -50,8 +49,9 @@ pub const TYPE: &str = "pai_msgs/MemoryAhead";
 pub const HEARING_TURN: &str = "hearing/turn";
 /// What one line's recall is kept for, at most.
 pub const KEPT_FOR_US: u64 = 60_000_000;
-/// The person the voice last named is taken as who speaks for this long.
-pub const NAMED_FOR_US: u64 = 2 * 60_000_000;
+/// The eyes are waited for this long when a line opens: one ask, answered
+/// from what they keep.
+pub const EYES_WITHIN: Duration = Duration::from_millis(300);
 /// The world view, read when a line opens.
 pub const WORLD: &str = "world/state";
 /// Said again this often when nothing changes.
@@ -98,8 +98,6 @@ impl MemoryAhead {
 pub struct Kept {
     line: Option<String>,
     who: Option<String>,
-    /// The known person the voice last named, and when.
-    named: Option<(String, u64)>,
     opened_us: u64,
     state: Option<State>,
     reply: Option<Value>,
@@ -110,27 +108,16 @@ pub struct Kept {
 pub type Shared = Arc<Mutex<Kept>>;
 
 impl Kept {
-    /// The voice asked about `person` at `now_us`: a person the eyes know is
-    /// taken as who speaks.
-    pub fn named(&mut self, person: &str, now_us: u64) {
-        if pai_msgs::known::is_person_id(person) {
-            self.named = Some((person.to_owned(), now_us));
-        }
-    }
-
-    /// A line opened at `now_us`, with one known person alone in view or
-    /// not: what was kept for the line before goes. Who it is recalled for,
-    /// if anyone is known.
-    pub fn open(&mut self, line: &str, known_alone: bool, now_us: u64) -> Option<String> {
-        let named = self.named.take();
-        let who = named
-            .as_ref()
-            .filter(|(_, at)| known_alone && now_us.saturating_sub(*at) < NAMED_FOR_US)
-            .map(|(person, _)| person.clone());
+    /// A line opened at `now_us`, said by `who` (the one known at the lamp
+    /// alone, or nobody known): what was kept for the line before goes. A
+    /// `who` that is no person id the eyes give is nobody.
+    pub fn open(&mut self, line: &str, who: Option<&str>, now_us: u64) -> Option<String> {
+        let who = who
+            .filter(|who| pai_msgs::known::is_person_id(who))
+            .map(str::to_owned);
         *self = Kept {
             line: Some(line.to_owned()),
             who: who.clone(),
-            named,
             opened_us: now_us,
             state: Some(if who.is_some() {
                 State::Recalling
@@ -169,17 +156,13 @@ impl Kept {
     /// Past [`KEPT_FOR_US`], nothing is kept. True if that changed anything.
     pub fn expire(&mut self, now_us: u64) -> bool {
         if self.line.is_some() && now_us.saturating_sub(self.opened_us) >= KEPT_FOR_US {
-            *self = Kept {
-                named: self.named.take(),
-                ..Kept::default()
-            };
+            *self = Kept::default();
             return true;
         }
         false
     }
 
-    /// A forget: what was recalled may hold what was just forgotten, and the
-    /// person forgotten may be the one named.
+    /// A forget: what was recalled may hold what was just forgotten.
     pub fn forget(&mut self) {
         *self = Kept::default();
     }
@@ -197,9 +180,9 @@ impl Kept {
     }
 
     /// The answer to a recall asked `{"ahead": true}` (the newest line) or
-    /// `{"ahead": LINE}` for `person`, the one whose turn it is: what was
-    /// kept, as memory's own answer, only if it was recalled for that very
-    /// person; else a code.
+    /// `{"ahead": LINE}`: what was kept, as memory's own answer, or a code.
+    /// A caller that names `person`, the one whose turn it is, gets it only
+    /// if it was recalled for that very person.
     pub fn answer(&self, ahead: &Value, person: Option<&str>) -> Result<Value, String> {
         let asked = match ahead {
             Value::Bool(true) => None,
@@ -209,8 +192,8 @@ impl Kept {
         if asked.is_some() && asked != self.line.as_deref() {
             return Err("none".to_owned());
         }
-        // Another person's turn, or nobody named: never someone else's memory.
-        if person.is_none() || person != self.who.as_deref() {
+        // Another person's turn: never someone else's memory.
+        if person.is_some() && person != self.who.as_deref() {
             return Err("none".to_owned());
         }
         match (self.state, &self.reply) {
@@ -259,6 +242,18 @@ impl Lines {
     }
 }
 
+/// The one the eyes know at the lamp now, as memory keys a person: their
+/// memory id, or the id of their name as the voice keys it
+/// (`pai_msgs::known::person_id`). The name is read here and never kept or
+/// said. Nobody known, or no answer within [`EYES_WITHIN`]: none.
+pub fn known_here(root: &Path) -> Option<String> {
+    let answer = pai_ipc::eyes_who::ask(root, NAME, &json!({"known": true}), EYES_WITHIN).ok()?;
+    let known = pai_msgs::known::known_answer(&answer.to_string())?;
+    known
+        .id
+        .or_else(|| known.name.as_deref().map(pai_msgs::known::person_id))
+}
+
 /// What memory knows of `who`, on its own socket: its `about_me`.
 pub fn recall(socket: &Path, who: &str) -> io::Result<Value> {
     let ask = json!({"op": "about_me", "person": who});
@@ -285,14 +280,17 @@ pub fn watch(
 ) -> io::Result<thread::JoinHandle<()>> {
     let bus = Bus::new(root)?;
     let world = bus.clone();
+    let eyes = root.to_owned();
     let activity = bus.subscribe_typed(PersonActivity::TOPIC, NAME, PersonActivity::TYPE)?;
     let turn = bus.subscribe(HEARING_TURN, NAME)?;
     let out = bus.publisher_declared(TOPIC, &MemoryAhead::declaration(), NAME)?;
     thread::Builder::new()
         .name("memory-ahead".to_owned())
         .spawn(move || {
-            let known_alone = || {
-                world
+            // Who says the line: the one known at the lamp, while they are
+            // alone in view, as the eyes know them.
+            let speaker = || {
+                let known_alone = world
                     .latest(WORLD)
                     .ok()
                     .flatten()
@@ -301,7 +299,8 @@ pub fn watch(
                     .is_some_and(|state| {
                         state["people_in_view"].as_u64() == Some(1)
                             && state["known_in_view"].as_u64() == Some(1)
-                    })
+                    });
+                known_alone.then(|| known_here(&eyes)).flatten()
             };
             run(
                 Voice { activity, turn },
@@ -310,7 +309,7 @@ pub fn watch(
                 &kept,
                 &stop,
                 clock,
-                &known_alone,
+                &speaker,
             )
         })
 }
@@ -328,7 +327,7 @@ fn run(
     kept: &Shared,
     stop: &AtomicBool,
     clock: fn() -> u64,
-    known_alone: &dyn Fn() -> bool,
+    speaker: &dyn Fn() -> Option<String>,
 ) {
     let mut lines = Lines::default();
     let mut said: Option<(MemoryAhead, u64)> = None;
@@ -353,11 +352,11 @@ fn run(
         }
         let now = clock();
         if let Some(line) = opened {
-            let known = known_alone();
+            let speaker = speaker();
             let who = kept
                 .lock()
                 .ok()
-                .and_then(|mut kept| kept.open(&line, known, now));
+                .and_then(|mut kept| kept.open(&line, speaker.as_deref(), now));
             say(&mut out, kept, &mut said, clock(), true);
             if let Some(who) = who {
                 let reply = recall(socket, &who).ok();

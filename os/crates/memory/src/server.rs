@@ -548,23 +548,16 @@ impl Server {
         clock: &mut dyn FnMut() -> u64,
         health: Option<&crate::health::State>,
     ) -> protocol::Answer {
-        // Recall ahead (`crate::ahead`): who the voice asks about, and a
-        // forget, which may remove what was recalled.
+        // Recall ahead (`crate::ahead`): a forget may remove what was
+        // recalled, so what was kept goes.
         if let Some(kept) = self.ahead.as_ref()
             && let Ok(request) = serde_json::from_slice::<serde_json::Value>(line)
+            && request["op"]
+                .as_str()
+                .is_some_and(|op| op.starts_with("forget"))
             && let Ok(mut kept) = kept.lock()
         {
-            match request["op"].as_str() {
-                Some(op) if op.starts_with("forget") => kept.forget(),
-                // The voice's own, never the watcher's about_me, which
-                // would name the person again at each line.
-                Some("remember" | "recall") => {
-                    if let Some(person) = request["person"].as_str() {
-                        kept.named(person, pai_ipc::monotonic_us());
-                    }
-                }
-                _ => {}
-            }
+            kept.forget();
         }
         if let Some(health) = health {
             let ticket = health.begin(line);

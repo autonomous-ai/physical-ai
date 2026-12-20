@@ -337,7 +337,8 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     );
     assert_eq!(kept["ok"], true, "{kept}");
     let mut recall = client(&bus, Operation::Recall);
-    let ahead = json!({"ahead": true, "person": PERSON});
+    // As the mind asks: it holds a slot, never memory's id.
+    let ahead = json!({"ahead": true});
     assert_eq!(
         recall.call("early", &ahead, WAIT).unwrap_err().to_string(),
         "none"
@@ -413,6 +414,13 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
             &json!({"people_in_view":1,"known_in_view":1}),
         )
         .unwrap();
+    // The eyes know the person at the lamp: memory asks them once, as
+    // pai-memory, when the line opens.
+    let eyes = pai_ipc::eyes_who::fake_eyes(
+        &bus_root,
+        "pai-memory.service",
+        vec![json!({"name": "Generated Person", "id": PERSON, "names_rev": 1, "rev": 1})],
+    );
     // What was said before this line: nothing kept.
     while let Some(message) = said.recv(Duration::ZERO).unwrap() {
         assert_ne!(message.parse::<MemoryAhead>().unwrap().state, State::Ready);
@@ -426,19 +434,25 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     eprintln!("recall ahead took {:?} ms", ready.took_ms);
     let answer = recall.call("mind1", &ahead, WAIT).unwrap();
     assert_eq!(answer["ahead"], "voice-s1-4");
-    // Another known person's turn, or one naming nobody, gets nothing.
-    for (id, other) in [
-        (
-            "other1",
-            json!({"ahead": true, "person": "p-fedcba9876543210"}),
-        ),
-        ("other2", json!({"ahead": true})),
-    ] {
-        assert_eq!(
-            recall.call(id, &other, WAIT).unwrap_err().to_string(),
-            "none"
-        );
-    }
+    // Recalled for the one the eyes knew, asked once as `{"known":true}`.
+    assert_eq!(eyes.join().unwrap(), [json!({"known": true})]);
+    // A caller naming that person gets it too; one naming another known
+    // person's turn gets nothing.
+    let theirs = recall
+        .call("voice1", &json!({"ahead": true, "person": PERSON}), WAIT)
+        .unwrap();
+    assert_eq!(theirs["ahead"], "voice-s1-4");
+    assert_eq!(
+        recall
+            .call(
+                "other1",
+                &json!({"ahead": true, "person": "p-fedcba9876543210"}),
+                WAIT
+            )
+            .unwrap_err()
+            .to_string(),
+        "none"
+    );
     assert!(
         answer["entries"].to_string().contains("likes green tea"),
         "{answer}"
