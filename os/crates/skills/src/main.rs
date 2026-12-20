@@ -1453,6 +1453,13 @@ fn serve(
             bus.subscribe(Decision::TOPIC, "skills")?,
         ));
     }
+    // Brain v3's impulses: always on, as the choice in pai-policy is.
+    match ImpulseSide::open(&bus) {
+        Ok(side) => IMPULSES.with(|slot| *slot.borrow_mut() = Some(side)),
+        Err(error) => eprintln!(
+            "pai-skills: impulses not raised, Reminders and Welcome back run on their own: {error}"
+        ),
+    }
     // Runs waiting for the Policy's answer, by the ask's number.
     let mut asking = Asking {
         gate,
@@ -1968,6 +1975,7 @@ fn serve(
         for run in engine.tick(now_us) {
             handle(run, &mut runs, &mut out, &runner);
         }
+        impulse_turn(&mut engine, &mut runs, &mut out, &runner);
         // One wait for any topic's message, the Policy's answer, or a call,
         // a skip or a run's end (the wake), not each topic in its turn: a
         // tool call waited out the turn of whichever topic the loop was on
@@ -2044,6 +2052,297 @@ fn serve(
         engine.keep_holds(clock::now_us());
         watch_look(&mut out, &runner);
     }
+}
+
+thread_local! {
+    /// Brain v3's impulses (`pai_skills::impulses`), set by the program at
+    /// its start. A test's runner without it runs every skill as before.
+    static IMPULSES: RefCell<Option<ImpulseSide>> = const { RefCell::new(None) };
+}
+
+/// Schedule's private socket, read for a reminder's own words when its
+/// plain words are said, as the voice and the actions part reach it.
+const SCHEDULE_SOCKET_ENVIRONMENT: &str = "PAI_SCHEDULE_SOCKET";
+const SCHEDULE_SOCKET: &str = "/run/pai-schedule/call.sock";
+const SCHEDULE_WAIT: Duration = Duration::from_secs(2);
+/// `skills/run`: the choice's go (and the mind's), answered at once.
+const SKILLS_RUN: &str = "skills/run";
+const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
+/// `robot/outcome`, in pai-world's type (Brain v3 contract).
+const ROBOT_OUTCOME: &str = "robot/outcome";
+const ROBOT_OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
+
+/// How a plain say ended, from its thread.
+struct Plain {
+    impulse: String,
+    said: String,
+    at_us: u64,
+    took_ms: u64,
+}
+
+/// The program's side of the impulses: what is raised, where it is said,
+/// and the `skills/run` it answers.
+struct ImpulseSide {
+    impulses: pai_skills::impulses::Impulses,
+    topic: Publisher,
+    outcomes: Publisher,
+    server: pai_bus::service::Server,
+    plain_to: mpsc::Sender<Plain>,
+    plain: mpsc::Receiver<Plain>,
+    /// Runs raised where the engine isn't at hand ([`dispatch`]), made
+    /// impulses at the loop's next turn ([`impulse_turn`]).
+    pending: Vec<Run>,
+}
+
+impl ImpulseSide {
+    fn open(bus: &Bus) -> io::Result<Self> {
+        let (plain_to, plain) = mpsc::channel();
+        Ok(Self {
+            impulses: pai_skills::impulses::Impulses::new(),
+            topic: bus.publisher_declared(
+                pai_skills::impulses::TOPIC,
+                &Declaration::new(pai_skills::impulses::TYPE, 1, Kind::Latest),
+                "skills",
+            )?,
+            outcomes: bus.publisher_declared(
+                ROBOT_OUTCOME,
+                &Declaration::new(ROBOT_OUTCOME_TYPE, 1, Kind::Event),
+                "skills",
+            )?,
+            server: pai_bus::service::Server::bind(
+                bus,
+                SKILLS_RUN,
+                SKILLS_RUN_TYPE,
+                "skills",
+                &[
+                    pai_bus::Writer::new("pai-policy.service", "pai"),
+                    pai_bus::Writer::new("pai-mind.service", "pai"),
+                ],
+            )?,
+            plain_to,
+            plain,
+            pending: Vec::new(),
+        })
+    }
+
+    /// One `skills/run` ask: `{skill, impulse, args: {plain, say}}`.
+    fn run(
+        &mut self,
+        body: &serde_json::Value,
+        engine: &mut Engine,
+        runs: &mut Runs,
+        out: &mut Publisher,
+        runner: &Runner,
+    ) -> serde_json::Value {
+        use pai_skills::impulses::Kind as ImpulseKind;
+        let refuse = |why: &str| json!({"accepted": false, "why": why});
+        let Some(id) = body["impulse"].as_str() else {
+            return refuse("no_impulse");
+        };
+        let Some(raised) = self.impulses.get(id) else {
+            return refuse("gone");
+        };
+        if body["skill"].as_str() != Some(raised.impulse.skill.as_str()) {
+            return refuse("another_skill");
+        }
+        let owed = raised.impulse.kind == ImpulseKind::Owed;
+        if body["args"]["plain"] == true {
+            let (Some(framing), Some(due)) = (raised.impulse.plain.clone(), raised.due.clone())
+            else {
+                return refuse("no_plain_words");
+            };
+            let (id, say, back) = (
+                id.to_owned(),
+                runner.sockets.say.clone(),
+                self.plain_to.clone(),
+            );
+            let spawned = std::thread::Builder::new()
+                .name("plain-say".into())
+                .spawn(move || say_plain(id, framing, due, &say, &back));
+            return match spawned {
+                Ok(_) => json!({"accepted": true}),
+                Err(_) => refuse("no_thread"),
+            };
+        }
+        let Some(run) = self.impulses.take_run(id) else {
+            return refuse("under_way");
+        };
+        let calls = engine
+            .still(&run, clock::now_us())
+            .or_else(|| owed.then(|| run.calls.clone()));
+        let Some(mut calls) = calls else {
+            return refuse("no_longer_holds");
+        };
+        // The mind words it itself: the look and the light, without the say.
+        if body["args"]["say"] == false {
+            calls.retain(|call| {
+                !matches!(
+                    call,
+                    Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
+                )
+            });
+        }
+        engine.made(&run.skill, clock::now_us());
+        start_or_queue(run, calls, runs, out, runner);
+        json!({"accepted": true})
+    }
+
+    /// A plain say ended: its outcome on `robot/outcome`, with the impulse
+    /// as its cause, and a said one let go.
+    fn plain_ended(&mut self, plain: Plain) {
+        let (outcome, why) = pai_skills::impulses::outcome_of_say(&plain.said);
+        eprintln!(
+            "pai-skills: reminders' plain words for {}: {outcome}",
+            plain.impulse
+        );
+        let told = json!({
+            "ask": format!("say-{}", plain.impulse),
+            "cause": plain.impulse,
+            "who": "skills",
+            "what": "say",
+            "outcome": outcome,
+            "why": why,
+            "by": null,
+            "at_us": plain.at_us,
+            "took_ms": plain.took_ms,
+        });
+        if let Err(error) = self.outcomes.publish_json(plain.at_us, &told) {
+            eprintln!("pai-skills: robot/outcome not written: {error}");
+        }
+        if outcome == "did" {
+            self.impulses.said(&plain.impulse);
+        }
+    }
+}
+
+/// A run of a skill that raises impulses, from [`dispatch`].
+fn raise_impulse(run: Run) {
+    IMPULSES.with(|slot| {
+        if let Some(side) = slot.borrow_mut().as_mut() {
+            side.pending.push(run);
+        }
+    });
+}
+
+/// The impulses' turn of the loop: raise what came, let go what passed,
+/// end what was said, answer `skills/run`, and say the impulses.
+fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
+    IMPULSES.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(side) = slot.as_mut() else { return };
+        let now = pai_ipc::monotonic_us();
+        let schedule = engine.newest("schedule/due").cloned();
+        for run in std::mem::take(&mut side.pending) {
+            let skill = run.skill.clone();
+            if let Some(id) = side.impulses.raise(run, now, schedule.as_ref()) {
+                eprintln!("pai-skills: {skill} raised impulse {id}");
+            }
+        }
+        side.impulses.expire(now, schedule.as_ref());
+        // A hello whose trigger no longer holds (they left, or the room
+        // talks) is let go.
+        for (skill, id) in side.impulses.moments() {
+            let holds = side
+                .impulses
+                .run_of(&skill)
+                .is_some_and(|run| engine.still(run, clock::now_us()).is_some());
+            if !holds {
+                eprintln!("pai-skills: {skill}'s impulse {id} let go: its trigger no longer holds");
+                side.impulses.withdraw(&skill);
+            }
+        }
+        while let Ok(plain) = side.plain.try_recv() {
+            side.plain_ended(plain);
+        }
+        while let Ok(Some(request)) = side.server.recv(Duration::ZERO) {
+            let answer = side.run(&request.body, engine, runs, out, runner);
+            if answer["accepted"] != true {
+                eprintln!(
+                    "pai-skills: skills/run refused for {}: {}",
+                    request.body["impulse"].as_str().unwrap_or("?"),
+                    answer["why"].as_str().unwrap_or("?")
+                );
+            }
+            if let Err(error) = side.server.reply(request, Ok(answer)) {
+                eprintln!("pai-skills: skills/run not answered: {error}");
+            }
+        }
+        if let Some(message) = side.impulses.due_message(now)
+            && let Err(error) = side.topic.publish_json(now, &message)
+        {
+            eprintln!("pai-skills: skills/impulses not written: {error}");
+        }
+    });
+}
+
+/// A due reminder said in its plain words: its own text read from Schedule
+/// for that delivery, said exactly as written at the say's top priority,
+/// and acknowledged to Schedule once spoken. The text is never published.
+fn say_plain(
+    impulse: String,
+    framing: String,
+    due: pai_skills::impulses::Due,
+    say_socket: &Path,
+    back: &mpsc::Sender<Plain>,
+) {
+    let began = Instant::now();
+    let socket = pai_env::var_os(SCHEDULE_SOCKET_ENVIRONMENT)
+        .map_or_else(|| PathBuf::from(SCHEDULE_SOCKET), PathBuf::from);
+    let exchange = |request: &serde_json::Value| {
+        pai_schedule::client::exchange(&socket, request, Instant::now() + SCHEDULE_WAIT).ok()
+    };
+    let text = exchange(&json!({"op": "get", "id": due.id}))
+        .filter(|reply| reply["item"]["delivery"].as_u64() == Some(due.delivery))
+        .and_then(|reply| reply["item"]["text"].as_str().map(str::to_owned));
+    let said = match text {
+        None => "say: failed (no text from schedule)".to_owned(),
+        Some(text) => {
+            let asking = json!({
+                "text": pai_skills::impulses::plain_words(&framing, &text),
+                "exact": true,
+                "priority": pai_skills::MOST_SAY_PRIORITY,
+            });
+            say(
+                say_socket,
+                "say",
+                pai_skills::impulses::REMINDERS,
+                asking,
+                &[],
+                || {},
+            )
+        }
+    };
+    if said == "say: spoken" {
+        // Only confirmed completion is acknowledged (Schedule's rule).
+        let acked = exchange(&json!({"op": "status"})).and_then(|status| {
+            exchange(&json!({
+                "op": "ack",
+                "guard": {
+                    "store_id": status["store_id"],
+                    "revision": status["revision"],
+                    "request_id": format!("skills-plain-{}-{}", due.id, due.delivery),
+                },
+                "id": due.id,
+                "delivery": due.delivery,
+            }))
+        });
+        if acked.as_ref().is_none_or(|reply| reply["ok"] != true) {
+            eprintln!(
+                "pai-skills: reminder {} said in plain words, not acknowledged to Schedule: {}",
+                due.id,
+                acked
+                    .as_ref()
+                    .and_then(|reply| reply["error"].as_str())
+                    .unwrap_or("not reached")
+            );
+        }
+    }
+    let _ = back.send(Plain {
+        impulse,
+        said,
+        at_us: pai_ipc::monotonic_us(),
+        took_ms: u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
+    });
 }
 
 /// The Policy's gate, when it is asked: where the asks go and its answers
@@ -2182,6 +2481,15 @@ fn dispatch(
 ) {
     for mut run in made {
         publish_events(&mut run, out);
+        // Brain v3: Reminders and Welcome back raise an impulse in place of
+        // running (or asking `skills/ask`): the choice lets it through.
+        if pai_skills::impulses::raises(&run.skill)
+            && run.from.is_some()
+            && IMPULSES.with(|side| side.borrow().is_some())
+        {
+            raise_impulse(run);
+            continue;
+        }
         if let (Some(mut question), Some((asks, _))) = (run.ask.take(), &mut asking.gate) {
             // A hello is asked for whom it is, as the memory knows them, so
             // that the Policy holds one an hour to each person (the first

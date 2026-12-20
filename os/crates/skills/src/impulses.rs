@@ -1,0 +1,468 @@
+//! Impulses (Brain v3, piece 4, `docs/brain-v3.md`): a skill that would
+//! start something by itself does not act the moment its trigger holds. It
+//! raises an impulse on `skills/impulses`, and the choice in pai-policy lets
+//! it through at an opening (`skills/run`), holds it or drops it.
+//!
+//! Two skills raise impulses in the first loop: Reminders, whose due
+//! reminder is **owed** (kept until it is said, with plain words for when
+//! the mind is late), and Welcome back, whose hello is a **moment** (it
+//! lives as long as its say would, a minute). Their runs no longer start
+//! on their own timers. Every other skill runs as before.
+//!
+//! This module holds the impulses and says what each is; the program
+//! publishes them, answers `skills/run` and says the plain words. Ids,
+//! names, numbers and states only go on the topic: a reminder's own words
+//! are read from Schedule only when they are said, into the framing
+//! [`PLAIN_REMINDER`] carries.
+use crate::Run;
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+
+/// `skills/impulses`: kept, renewed each second while any is raised.
+pub const TOPIC: &str = "skills/impulses";
+pub const TYPE: &str = "pai_msgs/SkillImpulses";
+/// How often the impulses are said again while any is raised.
+pub const RENEW_US: u64 = 1_000_000;
+/// The skills that raise impulses in place of running on their own.
+pub const REMINDERS: &str = "reminders";
+pub const WELCOME_BACK: &str = "welcome-back";
+/// The plain words of a due reminder, said exactly as written if the mind
+/// is late: `{reminder}` is the reminder's own text, filled in only as it
+/// is said, never on a topic.
+pub const PLAIN_REMINDER: &str = "You asked me to remind you: {reminder}";
+/// The slot in [`PLAIN_REMINDER`].
+pub const SLOT: &str = "{reminder}";
+/// A due reminder is owed for as long as Schedule keeps it: two hours.
+pub const OWED_FOR_US: u64 = 2 * 3_600 * 1_000_000;
+/// The hello lives as long as its say would (`expires = "60s"`).
+pub const MOMENT_FOR_US: u64 = 60 * 1_000_000;
+
+/// Whether `skill` raises an impulse in place of running on its trigger.
+pub fn raises(skill: &str) -> bool {
+    skill == REMINDERS || skill == WELCOME_BACK
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Owed,
+    Moment,
+    Own,
+}
+
+/// One impulse as the topic says it (the contract's shape).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Impulse {
+    pub id: String,
+    pub skill: String,
+    pub kind: Kind,
+    pub words: bool,
+    pub plain: Option<String>,
+    pub person: Option<String>,
+    pub since_us: u64,
+    pub until_us: u64,
+    pub facts: Map<String, Value>,
+}
+
+/// The reminder an owed impulse is for, as Schedule names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Due {
+    pub store_id: String,
+    pub id: u64,
+    pub delivery: u64,
+}
+
+impl Due {
+    /// The oldest due reminder in a `schedule/due` value, if one is offered.
+    pub fn oldest(schedule: &Value) -> Option<Due> {
+        let oldest = &schedule["oldest"];
+        Some(Due {
+            store_id: schedule["store_id"].as_str()?.to_owned(),
+            id: oldest["id"].as_u64()?,
+            delivery: oldest["delivery"].as_u64()?,
+        })
+    }
+}
+
+/// One impulse held: what is said of it, the run it lets through, and for
+/// a reminder, which one.
+#[derive(Debug)]
+pub struct Raised {
+    pub impulse: Impulse,
+    /// Taken when the run is let through; an owed impulse stays raised
+    /// until it is said.
+    pub run: Option<Run>,
+    pub due: Option<Due>,
+}
+
+/// Every impulse raised, at most one a skill.
+#[derive(Debug, Default)]
+pub struct Impulses {
+    held: BTreeMap<String, Raised>,
+    count: u64,
+    /// The reminders said, so a renewed `schedule/due` raises none again
+    /// before Schedule moves on.
+    said: Vec<Due>,
+    /// The last time they were said, and whether they changed since.
+    told_us: Option<u64>,
+    changed: bool,
+}
+
+impl Impulses {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A run of a skill that raises impulses, made by its trigger at
+    /// `now_us`: an impulse in its place, taking the place of that skill's
+    /// last. `schedule` is `schedule/due`'s newest value, for a reminder.
+    /// None if nothing is raised (a reminder already said).
+    pub fn raise(&mut self, run: Run, now_us: u64, schedule: Option<&Value>) -> Option<String> {
+        let skill = run.skill.clone();
+        let (kind, plain, until_us, due, facts, person) = if skill == REMINDERS {
+            let due = schedule.and_then(Due::oldest);
+            if due.as_ref().is_some_and(|due| self.said.contains(due)) {
+                return None;
+            }
+            // The same reminder raised again (a renewed queue): kept as it is.
+            if let Some(held) = self.held.get(&skill)
+                && held.due.is_some()
+                && held.due == due
+            {
+                return Some(held.impulse.id.clone());
+            }
+            let oldest = schedule.map(|value| &value["oldest"]);
+            let mut facts = Map::new();
+            facts.insert(
+                "pending".into(),
+                json!(
+                    schedule
+                        .and_then(|value| value["pending"].as_u64())
+                        .unwrap_or(0)
+                ),
+            );
+            facts.insert(
+                "late".into(),
+                json!(
+                    oldest
+                        .and_then(|value| value["late"].as_bool())
+                        .unwrap_or(false)
+                ),
+            );
+            if let Some(late_by) = oldest.and_then(|value| value["late_by_ms"].as_u64()) {
+                facts.insert("late_by_s".into(), json!(late_by / 1_000));
+            }
+            (
+                Kind::Owed,
+                due.is_some().then(|| PLAIN_REMINDER.to_owned()),
+                now_us + OWED_FOR_US,
+                due,
+                facts,
+                None,
+            )
+        } else {
+            let question = run.ask.as_ref();
+            let mut facts = Map::new();
+            for fact in ["away_min", "there_s"] {
+                if let Some(value) = question.and_then(|question| question[fact].as_u64()) {
+                    facts.insert(fact.into(), json!(value));
+                }
+            }
+            let person = question
+                .and_then(|question| question["person"].as_str())
+                .map(str::to_owned);
+            (
+                Kind::Moment,
+                None,
+                now_us + MOMENT_FOR_US,
+                None,
+                facts,
+                person,
+            )
+        };
+        self.count += 1;
+        let id = format!("{skill}-{now_us}-{}", self.count);
+        self.held.insert(
+            skill.clone(),
+            Raised {
+                impulse: Impulse {
+                    id: id.clone(),
+                    skill,
+                    kind,
+                    words: true,
+                    plain,
+                    person,
+                    since_us: now_us,
+                    until_us,
+                    facts,
+                },
+                run: Some(run),
+                due,
+            },
+        );
+        self.changed = true;
+        Some(id)
+    }
+
+    /// The impulse `id`, if it is raised.
+    pub fn get(&self, id: &str) -> Option<&Raised> {
+        self.held.values().find(|raised| raised.impulse.id == id)
+    }
+
+    /// Its run, to be let through: taken once.
+    pub fn take_run(&mut self, id: &str) -> Option<Run> {
+        let raised = self
+            .held
+            .values_mut()
+            .find(|raised| raised.impulse.id == id)?;
+        let run = raised.run.take();
+        // A moment let through is over; an owed one waits to be said.
+        if raised.impulse.kind != Kind::Owed {
+            let skill = raised.impulse.skill.clone();
+            self.held.remove(&skill);
+            self.changed = true;
+        }
+        run
+    }
+
+    /// The impulse `id` was said: it is let go, and its reminder is not
+    /// raised again.
+    pub fn said(&mut self, id: &str) {
+        if let Some(skill) = self.skill_of(id) {
+            if let Some(raised) = self.held.remove(&skill)
+                && let Some(due) = raised.due
+            {
+                self.said.push(due);
+                if self.said.len() > 64 {
+                    self.said.remove(0);
+                }
+            }
+            self.changed = true;
+        }
+    }
+
+    /// Let go of `skill`'s impulse, if it has one.
+    pub fn withdraw(&mut self, skill: &str) {
+        if self.held.remove(skill).is_some() {
+            self.changed = true;
+        }
+    }
+
+    /// Past their time: let go. Also an owed reminder Schedule no longer
+    /// offers as its oldest (said another way, or cut by Schedule).
+    pub fn expire(&mut self, now_us: u64, schedule: Option<&Value>) {
+        let offered = schedule.and_then(Due::oldest);
+        let before = self.held.len();
+        self.held.retain(|_, raised| {
+            raised.impulse.until_us > now_us && (raised.due.is_none() || raised.due == offered)
+        });
+        // Schedule moved past a reminder said: forget it.
+        if let Some(offered) = &offered {
+            self.said
+                .retain(|due| due.store_id == offered.store_id && due.id >= offered.id);
+        }
+        if self.held.len() != before {
+            self.changed = true;
+        }
+    }
+
+    /// The skills whose impulse is a moment, with its id: the program lets
+    /// one go when its trigger no longer holds.
+    pub fn moments(&self) -> Vec<(String, String)> {
+        self.held
+            .values()
+            .filter(|raised| raised.impulse.kind == Kind::Moment)
+            .map(|raised| (raised.impulse.skill.clone(), raised.impulse.id.clone()))
+            .collect()
+    }
+
+    /// The run held for a moment, to ask the engine whether it still holds.
+    pub fn run_of(&self, skill: &str) -> Option<&Run> {
+        self.held.get(skill).and_then(|raised| raised.run.as_ref())
+    }
+
+    /// The message to publish now, if it is time: at a change, and each
+    /// second while any is raised (one empty message when the last goes).
+    pub fn due_message(&mut self, now_us: u64) -> Option<Value> {
+        let renew = !self.held.is_empty()
+            && self
+                .told_us
+                .is_none_or(|told| now_us.saturating_sub(told) >= RENEW_US);
+        if !(self.changed || renew) {
+            return None;
+        }
+        self.changed = false;
+        self.told_us = Some(now_us);
+        Some(self.message())
+    }
+
+    pub fn message(&self) -> Value {
+        let mut impulses: Vec<&Impulse> =
+            self.held.values().map(|raised| &raised.impulse).collect();
+        impulses.sort_by_key(|impulse| impulse.since_us);
+        json!({ "impulses": impulses })
+    }
+
+    fn skill_of(&self, id: &str) -> Option<String> {
+        self.get(id).map(|raised| raised.impulse.skill.clone())
+    }
+}
+
+/// The plain words with the reminder's own text in its slot.
+pub fn plain_words(framing: &str, text: &str) -> String {
+    framing.replace(SLOT, text.trim())
+}
+
+/// `robot/outcome`'s `outcome` for what pai-skills' say returned
+/// (`say: spoken`, `say: refused (…)`, …): `did` only when it was spoken.
+pub fn outcome_of_say(said: &str) -> (&'static str, Option<String>) {
+    let said = said.strip_prefix("say: ").unwrap_or(said);
+    let (word, why) = match said.split_once(" (") {
+        Some((word, why)) => (word, Some(why.trim_end_matches(')'))),
+        None => (said, None),
+    };
+    let code = |text: &str| -> String {
+        text.chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '_'
+                }
+            })
+            .take(64)
+            .collect()
+    };
+    match word {
+        "spoken" => ("did", None),
+        "cut" | "interrupted" | "stopped" => ("cut", why.map(code)),
+        "refused" | "expired" | "dropped" | "unsaid" => ("dropped", Some(code(word))),
+        _ => ("failed", Some(code(word))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Call, Run};
+
+    const S: u64 = 1_000_000;
+
+    fn due(id: u64, delivery: u64) -> Value {
+        json!({"store_id": "0123456789abcdef0123456789abcdef", "revision": 3, "enabled": true,
+               "ready": true, "pending": 1, "waiting_for_clock": 0,
+               "oldest": {"id": id, "delivery": delivery, "due_unix_ms": 0, "late": false}})
+    }
+
+    fn reminder_run() -> Run {
+        Run::made(REMINDERS, vec![], vec![Call::Say("x".into())])
+    }
+
+    fn hello_run() -> Run {
+        let mut run = Run::made(WELCOME_BACK, vec![], vec![Call::Say("hello".into())]);
+        run.ask =
+            Some(json!({"act": "hello", "skill": WELCOME_BACK, "away_min": 12, "there_s": 3}));
+        run
+    }
+
+    #[test]
+    fn a_due_reminder_is_owed_with_plain_words_and_no_text_of_its_own() {
+        let mut impulses = Impulses::new();
+        let schedule = due(7, 1);
+        let id = impulses
+            .raise(reminder_run(), 10 * S, Some(&schedule))
+            .unwrap();
+        let message = impulses.due_message(10 * S).unwrap();
+        let impulse = &message["impulses"][0];
+        assert_eq!(impulse["id"], id);
+        assert_eq!(impulse["kind"], "owed");
+        assert_eq!(impulse["words"], true);
+        assert_eq!(impulse["plain"], PLAIN_REMINDER);
+        assert_eq!(impulse["until_us"], 10 * S + OWED_FOR_US);
+        assert_eq!(impulse["facts"]["pending"], 1);
+        // Renewed each second, not between.
+        assert!(impulses.due_message(10 * S + 500_000).is_none());
+        assert!(impulses.due_message(11 * S).is_some());
+        // The same reminder raised again keeps its impulse.
+        assert_eq!(
+            impulses.raise(reminder_run(), 12 * S, Some(&schedule)),
+            Some(id.clone())
+        );
+        // Let through without its plain words, it stays until said.
+        assert!(impulses.take_run(&id).is_some());
+        assert!(impulses.get(&id).is_some());
+        impulses.said(&id);
+        assert!(impulses.get(&id).is_none());
+        assert_eq!(impulses.due_message(13 * S).unwrap()["impulses"], json!([]));
+        // Said: Schedule's same reminder raises nothing again.
+        assert!(
+            impulses
+                .raise(reminder_run(), 14 * S, Some(&schedule))
+                .is_none()
+        );
+        // Its next delivery (a snooze) is owed anew.
+        assert!(
+            impulses
+                .raise(reminder_run(), 15 * S, Some(&due(7, 2)))
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_reminder_schedule_no_longer_offers_is_let_go() {
+        let mut impulses = Impulses::new();
+        let id = impulses
+            .raise(reminder_run(), 10 * S, Some(&due(7, 1)))
+            .unwrap();
+        impulses.expire(11 * S, Some(&due(7, 1)));
+        assert!(impulses.get(&id).is_some());
+        impulses.expire(
+            12 * S,
+            Some(&json!({"store_id": "0123456789abcdef0123456789abcdef", "pending": 0})),
+        );
+        assert!(impulses.get(&id).is_none());
+    }
+
+    #[test]
+    fn the_hello_is_a_moment_for_a_minute_with_its_facts() {
+        let mut impulses = Impulses::new();
+        let id = impulses.raise(hello_run(), 10 * S, None).unwrap();
+        let raised = impulses.get(&id).unwrap();
+        assert_eq!(raised.impulse.kind, Kind::Moment);
+        assert_eq!(raised.impulse.plain, None);
+        assert_eq!(raised.impulse.facts["away_min"], 12);
+        assert_eq!(impulses.moments(), [(WELCOME_BACK.to_owned(), id.clone())]);
+        impulses.expire(10 * S + MOMENT_FOR_US, None);
+        assert!(impulses.get(&id).is_none());
+        // Let through, a moment is over.
+        let id = impulses.raise(hello_run(), 100 * S, None).unwrap();
+        assert!(impulses.take_run(&id).is_some());
+        assert!(impulses.get(&id).is_none());
+    }
+
+    #[test]
+    fn only_reminders_and_welcome_back_raise() {
+        assert!(raises("reminders"));
+        assert!(raises("welcome-back"));
+        assert!(!raises("stretch-break"));
+    }
+
+    #[test]
+    fn the_plain_words_and_the_says_outcome() {
+        assert_eq!(
+            plain_words(PLAIN_REMINDER, " stretch "),
+            "You asked me to remind you: stretch"
+        );
+        assert_eq!(outcome_of_say("say: spoken"), ("did", None));
+        assert_eq!(
+            outcome_of_say("say: refused (the lamp is muted)"),
+            ("dropped", Some("refused".into()))
+        );
+        assert_eq!(outcome_of_say("say: cut (someone talked)").0, "cut");
+        assert_eq!(
+            outcome_of_say("say: the voice's say service was not reached (x)").0,
+            "failed"
+        );
+    }
+}
