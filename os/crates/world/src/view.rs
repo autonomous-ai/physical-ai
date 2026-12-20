@@ -95,8 +95,20 @@ impl Grown {
         self.event(WorldEventKind::Arrived, at_us, None);
     }
 
-    /// An outcome, from the bridge or an actor: one of the last acts.
+    /// An outcome, from the bridge or an actor: one of the last acts. The
+    /// body's own moves at rest, done with no cause, are its life and not
+    /// an act: they would fill the last eight within a minute.
     fn outcome(&mut self, outcome: &RobotOutcome) {
+        if outcome.who == crate::contract::Actor::Body
+            && outcome.cause.is_none()
+            && outcome.outcome == crate::contract::Went::Did
+            && outcome
+                .what
+                .strip_prefix("move.")
+                .is_some_and(|name| crate::outcome::REST_MOVES.contains(&name))
+        {
+            return;
+        }
         self.last.push_back(LastAct {
             ask: outcome.ask.clone(),
             cause: outcome.cause.clone(),
