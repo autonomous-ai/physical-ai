@@ -133,6 +133,10 @@ pub struct Raised {
 
 /// One hello an hour to each person, as the old gate held it.
 pub const HELLO_EVERY_US: u64 = 3_600_000_000;
+/// The one person every hello to a face the memory doesn't know shares, as
+/// the old gate's `SOMEONE` did: such a hello goes once an hour too, never
+/// at every arrival (Reviewer 1 on #11791). A memory's id is never this.
+pub const SOMEONE: &str = "someone";
 
 /// Every impulse raised, at most one a skill.
 #[derive(Debug, Default)]
@@ -185,7 +189,8 @@ impl Impulses {
         greets: Option<String>,
     ) -> Option<String> {
         let skill = run.skill.clone();
-        let greets = greets.filter(|_| skill_greets(&skill));
+        // A hello to a face not known greets `SOMEONE`, so its hour holds.
+        let greets = skill_greets(&skill).then(|| greets.unwrap_or_else(|| SOMEONE.to_owned()));
         if skill == WELCOME_BACK
             && let Some(person) = &greets
             && self
@@ -769,6 +774,41 @@ mod tests {
         // The topic still reads as the contract's (0.8: a plain moment).
         let read: pai_msgs::Impulses = serde_json::from_value(impulses.message()).unwrap();
         read.check().unwrap();
+    }
+
+    #[test]
+    fn a_hello_to_a_face_not_known_goes_once_an_hour_too() {
+        let mut impulses = Impulses::new();
+        let id = impulses.raise_for(hello_run(), 10 * S, None, None).unwrap();
+        assert!(impulses.take_run(&id).is_some());
+        impulses.said(&id, 12 * S);
+        // Another face not known within the hour: no hello.
+        assert!(
+            impulses
+                .raise_for(hello_run(), 600 * S, None, None)
+                .is_none()
+        );
+        // A person the memory knows is still greeted.
+        assert!(
+            impulses
+                .raise_for(
+                    hello_run(),
+                    600 * S,
+                    None,
+                    Some("p-0123456789abcdef".into())
+                )
+                .is_some()
+        );
+        // An hour on, a face not known is greeted again.
+        let mut impulses = Impulses::new();
+        let id = impulses.raise_for(hello_run(), 10 * S, None, None).unwrap();
+        assert!(impulses.take_run(&id).is_some());
+        impulses.said(&id, 12 * S);
+        assert!(
+            impulses
+                .raise_for(hello_run(), 12 * S + HELLO_EVERY_US, None, None)
+                .is_some()
+        );
     }
 
     #[test]
