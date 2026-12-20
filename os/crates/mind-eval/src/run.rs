@@ -3,6 +3,7 @@
 use crate::case::Case;
 use crate::http::Endpoint;
 use crate::score::{Said, Verdict, score};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -32,7 +33,47 @@ impl Arm for HttpArm {
         self.provides.iter().any(|p| p == need)
     }
     fn play(&mut self, case: &Case) -> Result<Said, String> {
-        self.endpoint.ask(case)
+        let first = self.endpoint.ask(case)?;
+        if case.services.is_empty() || first.calls.is_empty() {
+            return Ok(first);
+        }
+        // The acts end as the case says; the words that follow are what is
+        // scored, with the acts the mind called.
+        let calls: Vec<Value> = first
+            .called
+            .iter()
+            .enumerate()
+            .map(|(i, (name, args))| {
+                json!({"id": format!("call_{i}"), "type": "function",
+                       "function": {"name": name, "arguments": args.to_string()}})
+            })
+            .collect();
+        let mut after =
+            vec![json!({"role": "assistant", "content": first.text, "tool_calls": calls})];
+        for (i, (name, _)) in first.called.iter().enumerate() {
+            let answer = case.services.iter().find(|s| &s.verb == name).map_or_else(
+                || json!({"outcome": "did"}),
+                |s| json!({"outcome": s.outcome, "why": s.why, "carried": s.carried}),
+            );
+            after.push(json!({"role": "tool", "tool_call_id": format!("call_{i}"), "content": answer.to_string()}));
+        }
+        let then = self.endpoint.ask_after(case, &after)?;
+        let mut said = Said {
+            text: if then.text.is_empty() {
+                first.text.clone()
+            } else {
+                then.text
+            },
+            calls: first.calls.clone(),
+            called: first.called.clone(),
+            raw_args: first.raw_args.clone(),
+            first_ms: first.first_ms,
+        };
+        for (name, args) in then.called {
+            said.calls.push(name.clone());
+            said.called.push((name, args));
+        }
+        Ok(said)
     }
 }
 

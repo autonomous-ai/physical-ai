@@ -1,12 +1,17 @@
 //! Score what an arm said against what a good answer does.
 
-use crate::case::{Case, Reply};
+use crate::case::{Act, Case, Reply};
+use serde_json::Value;
 
 /// What an arm answered: words, the functions it called, and when.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Said {
     pub text: String,
     pub calls: Vec<String>,
+    /// The same calls with their arguments, in order (read by [`Said::finish`]).
+    pub called: Vec<(String, Value)>,
+    /// Each call's arguments as the model wrote them, a JSON string.
+    pub raw_args: Vec<String>,
     /// Milliseconds from the ask to the first word or call; none if neither came.
     pub first_ms: Option<u64>,
 }
@@ -25,6 +30,19 @@ pub enum Verdict {
 }
 
 impl Said {
+    /// Read each call's arguments as JSON (none or bad ones are `{}`).
+    pub fn finish(&mut self) {
+        self.called = self
+            .calls
+            .iter()
+            .zip(&self.raw_args)
+            .map(|(name, raw)| {
+                let args =
+                    serde_json::from_str(raw).unwrap_or_else(|_| Value::Object(Default::default()));
+                (name.clone(), args)
+            })
+            .collect();
+    }
     fn silent(&self) -> bool {
         self.text.trim().is_empty() && self.calls.iter().all(|call| call == STAY_QUIET)
     }
@@ -78,6 +96,21 @@ pub fn score(case: &Case, said: &Said) -> Verdict {
             failed.push(format!("ends on {end:?}, a promise"));
         }
     }
+    for want in &good.contains_all {
+        if !words.contains(&want.to_lowercase()) {
+            failed.push(format!("{want:?} not in the words"));
+        }
+    }
+    for act in &good.acts {
+        if !said.called.iter().any(|call| matches(act, call)) {
+            failed.push(format!("did not call {} with {:?}", act.verb, act.setting));
+        }
+    }
+    for act in &good.acts_never {
+        if said.called.iter().any(|call| matches(act, call)) {
+            failed.push(format!("called {}", act.verb));
+        }
+    }
     for call in &good.calls {
         if !said.calls.contains(call) {
             failed.push(format!("did not call {call}"));
@@ -106,4 +139,15 @@ pub fn score(case: &Case, said: &Said) -> Verdict {
     } else {
         Verdict::Fail(failed)
     }
+}
+
+/// Whether a call is this act: the same function, and every setting given
+/// with its value (`"*"`: given, any value).
+fn matches(act: &Act, (name, args): &(String, Value)) -> bool {
+    name == &act.verb
+        && act.setting.iter().all(|(key, want)| match args.get(key) {
+            None => false,
+            Some(_) if want == "*" => true,
+            Some(got) => got == want,
+        })
 }

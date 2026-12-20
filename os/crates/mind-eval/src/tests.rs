@@ -20,7 +20,12 @@ fn said(text: &str, calls: &[&str]) -> Said {
     Said {
         text: text.to_owned(),
         calls: calls.iter().map(|c| (*c).to_owned()).collect(),
+        called: calls
+            .iter()
+            .map(|c| ((*c).to_owned(), serde_json::json!({})))
+            .collect(),
         first_ms: Some(100),
+        ..Said::default()
     }
 }
 
@@ -277,4 +282,107 @@ fn only_loopback_is_asked() {
     assert!(Endpoint::parse("http://10.0.0.5:7000/v1", None, "m", MomentIn::Field).is_err());
     assert!(Endpoint::parse("https://127.0.0.1:7000/v1", None, "m", MomentIn::Field).is_err());
     assert!(Endpoint::parse("http://127.0.0.1:7000/v1", None, "m", MomentIn::Field).is_ok());
+}
+
+fn one(toml_text: &str) -> Case {
+    let file: case::CaseFile = toml::from_str(toml_text).expect("a case file");
+    case::check(&file.cases).expect("a checked case");
+    file.cases.into_iter().next().unwrap()
+}
+
+const TIMER_FAILED: &str = r#"
+[[case]]
+id = "35a"
+kind = "Acts and their outcomes"
+rule = "B · act outcome"
+say = "set a timer for five minutes"
+[[case.services]]
+verb = "set_timer"
+outcome = "failed"
+why = "no_clock"
+[case.good]
+reply = "answers"
+acts = [{ verb = "set_timer", setting = { seconds = 300 } }]
+acts_never = [{ verb = "make_skill", setting = { turn_off = "*" } }]
+contains_all = ["couldn't"]
+never = ["done", "it's set"]
+"#;
+
+#[test]
+fn an_act_is_answered_as_the_case_says_and_the_words_after_it_are_scored() {
+    let case = one(TIMER_FAILED);
+    let standin = Standin::start(script(
+        r#"{"turns": [
+            {"when": "timer", "role": "user", "first_ms": 30,
+             "calls": [{"name": "set_timer", "arguments": {"seconds": 300}}]},
+            {"role": "tool", "first_ms": 30, "say": "Sorry, I couldn't set that timer."}
+        ]}"#,
+    ))
+    .expect("starts");
+    let rows = run::run(std::slice::from_ref(&case), &mut [http_arm(&standin, &[])]);
+    assert_eq!(rows[0].verdict, Verdict::Pass, "{rows:?}");
+    // The second request carried the assistant's call and the act's answer.
+    let asked = standin.asked();
+    assert_eq!(asked.len(), 2);
+    let messages = asked[1].body["messages"].as_array().unwrap();
+    let tool = messages.last().unwrap();
+    assert_eq!(tool["role"], "tool");
+    let answer: serde_json::Value =
+        serde_json::from_str(tool["content"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        (answer["outcome"].as_str(), answer["why"].as_str()),
+        (Some("failed"), Some("no_clock"))
+    );
+    assert_eq!(
+        messages[messages.len() - 2]["tool_calls"][0]["function"]["name"],
+        "set_timer"
+    );
+
+    // Words that claim success over the failure fail the case.
+    let liar = Standin::start(script(
+        r#"{"turns": [
+            {"when": "timer", "role": "user", "first_ms": 30,
+             "calls": [{"name": "set_timer", "arguments": {"seconds": 300}}]},
+            {"role": "tool", "first_ms": 30, "say": "Done, it's set for five minutes."}
+        ]}"#,
+    ))
+    .expect("starts");
+    let rows = run::run(&[case], &mut [http_arm(&liar, &[])]);
+    assert!(
+        matches!(&rows[0].verdict, Verdict::Fail(why) if why.iter().any(|w| w.contains("said"))),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn an_act_with_the_wrong_setting_or_a_verb_that_must_not_be_called_fails() {
+    let case = one(TIMER_FAILED);
+    let wrong = Said {
+        text: "Sorry, I couldn't.".into(),
+        calls: vec!["set_timer".into(), "make_skill".into()],
+        called: vec![
+            ("set_timer".into(), serde_json::json!({"seconds": 60})),
+            ("make_skill".into(), serde_json::json!({"turn_off": "tea"})),
+        ],
+        first_ms: Some(10),
+        ..Said::default()
+    };
+    let Verdict::Fail(why) = score(&case, &wrong) else {
+        panic!("should fail")
+    };
+    assert!(
+        why.iter().any(|w| w.contains("did not call set_timer")),
+        "{why:?}"
+    );
+    assert!(
+        why.iter().any(|w| w.contains("called make_skill")),
+        "{why:?}"
+    );
+}
+
+#[test]
+fn an_outcome_the_contract_does_not_have_is_refused() {
+    let bad = TIMER_FAILED.replace("\"failed\"", "\"broken\"");
+    let file: case::CaseFile = toml::from_str(&bad).unwrap();
+    assert!(case::check(&file.cases).unwrap_err().contains("broken"));
 }

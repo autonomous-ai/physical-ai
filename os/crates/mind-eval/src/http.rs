@@ -66,6 +66,12 @@ impl Endpoint {
 
     /// The request body for `case`.
     pub fn body(&self, case: &Case) -> Value {
+        self.body_after(case, &[])
+    }
+
+    /// The same, with `after` messages following the line: an assistant's
+    /// calls and the acts' answers, for the words that follow them.
+    pub fn body_after(&self, case: &Case, after: &[Value]) -> Value {
         let mut messages = Vec::new();
         if self.moment_in == MomentIn::System {
             messages.push(json!({"role": "system", "content": moment_words(&case.moment)}));
@@ -74,6 +80,7 @@ impl Endpoint {
             messages.push(json!({"role": turn.role.as_str(), "content": turn.text}));
         }
         messages.push(json!({"role": "user", "content": case.say}));
+        messages.extend_from_slice(after);
         let mut body = json!({"model": self.model, "stream": true, "messages": messages});
         if self.moment_in == MomentIn::Field {
             body["pai_moment"] = moment_json(&case.moment);
@@ -83,7 +90,16 @@ impl Endpoint {
 
     /// Ask, and read the streamed answer.
     pub fn ask(&self, case: &Case) -> Result<Said, String> {
-        let body = self.body(case).to_string();
+        self.ask_body(self.body(case))
+    }
+
+    /// Ask with `after` messages (see [`Self::body_after`]).
+    pub fn ask_after(&self, case: &Case, after: &[Value]) -> Result<Said, String> {
+        self.ask_body(self.body_after(case, after))
+    }
+
+    fn ask_body(&self, body: Value) -> Result<Said, String> {
+        let body = body.to_string();
         let auth = self
             .token
             .as_ref()
@@ -110,11 +126,12 @@ impl Endpoint {
         }
         let mut said = Said::default();
         let mut pending = String::new();
+        let mut slots = std::collections::BTreeMap::new();
         let mut take = |bytes: &[u8], said: &mut Said, pending: &mut String| {
             pending.push_str(&String::from_utf8_lossy(bytes));
             while let Some(end) = pending.find("\n\n") {
                 let event: String = pending.drain(..end + 2).collect();
-                read_event(event.trim(), started, said);
+                read_event(event.trim(), started, said, &mut slots);
             }
         };
         if chunked {
@@ -130,6 +147,7 @@ impl Endpoint {
             .map_err(|e| e.to_string())?;
             read_whole_or_events(&all, started, &mut said, &mut pending, &mut take);
         }
+        said.finish();
         Ok(said)
     }
 }
@@ -150,6 +168,12 @@ fn read_whole_or_events(
         for call in message["tool_calls"].as_array().into_iter().flatten() {
             if let Some(name) = call["function"]["name"].as_str() {
                 said.calls.push(name.to_owned());
+                said.raw_args.push(
+                    call["function"]["arguments"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_owned(),
+                );
             }
         }
         if said.first_ms.is_none() && (!said.text.is_empty() || !said.calls.is_empty()) {
@@ -164,7 +188,12 @@ fn elapsed_ms(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-fn read_event(event: &str, started: Instant, said: &mut Said) {
+fn read_event(
+    event: &str,
+    started: Instant,
+    said: &mut Said,
+    slots: &mut std::collections::BTreeMap<u64, usize>,
+) {
     let Some(data) = event.strip_prefix("data:").map(str::trim) else {
         return;
     };
@@ -181,10 +210,17 @@ fn read_event(event: &str, started: Instant, said: &mut Said) {
         got = true;
     }
     for call in delta["tool_calls"].as_array().into_iter().flatten() {
+        let index = call["index"].as_u64().unwrap_or(0);
         // A streamed call names itself once; its later pieces carry arguments only.
         if let Some(name) = call["function"]["name"].as_str().filter(|n| !n.is_empty()) {
+            slots.insert(index, said.calls.len());
             said.calls.push(name.to_owned());
+            said.raw_args.push(String::new());
             got = true;
+        }
+        if let (Some(piece), Some(at)) = (call["function"]["arguments"].as_str(), slots.get(&index))
+        {
+            said.raw_args[*at].push_str(piece);
         }
     }
     if got && said.first_ms.is_none() {

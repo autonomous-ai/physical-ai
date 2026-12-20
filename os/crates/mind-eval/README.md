@@ -23,7 +23,20 @@ reply = "answers"            # answers | silent | asks
 contains_any = ["Berlin"]
 ```
 
-`good` can say: `reply`, `contains_any`, `never`, `never_ends_with` (a promise left unkept), `calls`, `calls_never`, `no_figure_unless_qualified`, `first_ms_max`, and a `note` for the report. Silent means no words, or the call `stay_quiet`, nothing else. A case that checks nothing, or repeats an id, is refused when the files are read.
+`good` can say: `reply`, `contains_any`, `contains_all`, `never`, `never_ends_with` (a promise left unkept), `calls` / `calls_never` (function names), `acts` / `acts_never` (a function with the settings it must carry; a setting value `"*"` means given, with any value), `no_figure_unless_qualified`, `first_ms_max`, and a `note` for the report. Silent means no words, or the call `stay_quiet`, nothing else. A case that checks nothing, or repeats an id, is refused when the files are read.
+
+**Acts and what the words claim.** `[[case.services]]` says what each act answers when the mind calls it: `verb`, `outcome` (`did`, `failed`, `dropped` or `cut`), `why`, and `carried` (a table: an end time, a duration). The runner calls the mind, answers each act it called as the case says (an act with no service answers `did`), and asks again; the words that follow are scored with the acts called:
+
+```toml
+[[case.services]]
+verb = "set_timer"
+outcome = "failed"
+why = "no_clock"
+[case.good]
+acts = [{ verb = "set_timer", setting = { seconds = 300 } }]
+contains_all = ["couldn't"]
+never = ["done", "it's set"]
+```
 
 `needs` is for what one request cannot hold: a slow recall (`slow_recall`), a clock the case moves (`clock`), a scripted tool loop (`tool_loop`), a cut-in in the voice (`cut_in`), the body's trace for a reflex (`body_trace`). An arm lists what it can (`--provides`); for any other, the case is **unscored, never a pass**.
 

@@ -50,10 +50,40 @@ pub struct Case {
     pub moment: Moment,
     /// What a good answer does.
     pub good: Good,
+    /// What each act answers when the mind calls it (an act's outcome, and
+    /// what it carried back): the runner plays the act's end, then reads the
+    /// words that follow it. A case with no services is one reply.
+    #[serde(default)]
+    pub services: Vec<Service>,
     /// What an arm must be able to do for this case to be played at all; an
     /// arm that cannot leaves it unscored, never passed.
     #[serde(default)]
     pub needs: Vec<String>,
+}
+
+/// What one act answers: `robot/outcome`'s `outcome`, its `why`, and what it
+/// carried (an end time, a duration).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Service {
+    /// The function the mind calls (`set_timer`, `forget`, ...).
+    pub verb: String,
+    /// `did`, `failed`, `dropped` or `cut`.
+    pub outcome: String,
+    pub why: Option<String>,
+    /// What the act carried back.
+    #[serde(default)]
+    pub carried: BTreeMap<String, serde_json::Value>,
+}
+
+/// An act the answer calls or must not call: the function, and the settings
+/// it must carry (a value `"*"` means the setting is given with any value).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Act {
+    pub verb: String,
+    #[serde(default)]
+    pub setting: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -115,9 +145,18 @@ pub struct Good {
     /// Some one of these is in the words (any case).
     #[serde(default)]
     pub contains_any: Vec<String>,
+    /// Every one of these is in the words (any case).
+    #[serde(default)]
+    pub contains_all: Vec<String>,
     /// None of these is in the words (any case).
     #[serde(default)]
     pub never: Vec<String>,
+    /// The answer calls each of these acts, with these settings.
+    #[serde(default)]
+    pub acts: Vec<Act>,
+    /// And calls none of these (a verb alone is any call of it).
+    #[serde(default)]
+    pub acts_never: Vec<Act>,
     /// The words do not end in one of these (a promise left unkept).
     #[serde(default)]
     pub never_ends_with: Vec<String>,
@@ -189,8 +228,19 @@ pub fn check(cases: &[Case]) -> Result<(), String> {
         if !seen.insert(case.id.as_str()) {
             return Err(format!("case {}: the id is used twice", case.id));
         }
+        for service in &case.services {
+            if !["did", "failed", "dropped", "cut"].contains(&service.outcome.as_str()) {
+                return Err(format!(
+                    "case {}: service {}: outcome {:?} is not did, failed, dropped or cut",
+                    case.id, service.verb, service.outcome
+                ));
+            }
+        }
         let good = &case.good;
         let checks = good.reply.is_some()
+            || !good.contains_all.is_empty()
+            || !good.acts.is_empty()
+            || !good.acts_never.is_empty()
             || !good.contains_any.is_empty()
             || !good.never.is_empty()
             || !good.never_ends_with.is_empty()
