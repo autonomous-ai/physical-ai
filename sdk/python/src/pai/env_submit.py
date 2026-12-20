@@ -9,7 +9,6 @@ import json
 import os
 import re
 import sys
-import tempfile
 import time
 import webbrowser
 import zipfile
@@ -17,7 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .errors import LampError
-from .store.client import home
+from .store import client as store
 
 DEFAULT_SITE = "https://robot.autonomous.ai"
 LIMIT = 5_000_000
@@ -35,13 +34,10 @@ def site():
     raise ValueError("PAI_SITE_URL must be https://robot.autonomous.ai or a loopback URL such as http://127.0.0.1:8800")
 
 
-def token_path():
+def site_account():
+    # Separate the two credentials even if a custom Store uses the same origin.
     origin = site()
-    if origin == DEFAULT_SITE:
-        return home() / "environment.token"
-    from hashlib import sha256
-
-    return home() / ("environment-" + sha256(origin.encode()).hexdigest() + ".token")
+    return store.Endpoints(account="site:" + origin, store=origin)
 
 
 def register(subparsers):
@@ -80,11 +76,8 @@ def request(method, path, token, body=None):
 
 
 def credential():
-    try:
-        token = token_path().read_text("ascii").strip()
-    except (FileNotFoundError, UnicodeError):
-        token = ""
-    if not re.fullmatch("[A-Za-z0-9_-]{43}", token):
+    token, _ = store.saved_token(site_account())
+    if not token or not re.fullmatch("[A-Za-z0-9_-]{43}", token):
         raise LampError("Run pai login --site first.")
     return token
 
@@ -92,17 +85,18 @@ def credential():
 def sign_in(args, logout):
     if any(getattr(args, key, None) for key in ("token", "code", "email", "account", "store", "staging")):
         raise ValueError("Use --site by itself for environment submissions.")
-    path = token_path()
+    where = site_account()
     try:
         if logout:
             result, message = {"signed_out": True}, f"Signed out of {site()}"
-            if path.exists():
+            if store.saved_token(where)[0] is not None:
                 try:
                     request("DELETE", "/api/cli/token", credential())
                 except (LampError, OSError):
                     result["revocation_confirmed"] = False
                     message = f"Signed out on this device. Could not confirm revocation at {site()}."
-                path.unlink(missing_ok=True)
+                finally:
+                    store.forget_token(where)
         else:
             url = f"{site()}/auth/cli"
             print(f"Get your one-time code at {url}", file=sys.stderr, flush=True)
@@ -110,15 +104,12 @@ def sign_in(args, logout):
             code = getpass.getpass("Paste the code here: ").strip()
             if not re.fullmatch("[A-Za-z0-9_-]{20}", code):
                 raise ValueError("Paste the code from the sign-in page.")
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             answer = request("POST", "/api/cli/token", code)
             token = answer.get("token")
             if (not isinstance(token, str) or not re.fullmatch("[A-Za-z0-9_-]{43}", token)
                     or not isinstance(answer.get("handle"), str) or not answer["handle"].strip()):
                 raise LampError("Invalid site sign-in response. Run pai login --site again.")
-            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
-                temp.write(token.encode("ascii"))
-            os.replace(temp.name, path)
+            store.save_token(token, where)
             result = {"signed_in": True, "handle": answer["handle"]}
             message = f"Signed in as @{answer['handle']} on {site()}"
     except (OSError, EOFError, KeyError) as error:

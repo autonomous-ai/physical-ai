@@ -42,7 +42,7 @@ def test_submit(folder, monkeypatch, capsys):
     monkeypatch.setattr(site.getpass, "getpass", lambda _: "c" * 20)
     monkeypatch.setattr(site.webbrowser, "open", lambda _: True)
     assert cli.main(["login", "--site"]) == 0
-    assert (folder / ".config/environment.token").stat().st_mode & 0o077 == 0
+    assert (folder / ".config/store.json").stat().st_mode & 0o077 == 0
     assert cli.main(["env", "submit"]) == 0
     out, err = capsys.readouterr()
     assert "Score 0" in out and "Try again" in out and "Rank 2" in out
@@ -51,7 +51,7 @@ def test_submit(folder, monkeypatch, capsys):
     assert cli.main(["env", "submit", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["score"] == 0
     assert cli.main(["logout", "--site"]) == 0
-    assert not (folder / ".config/environment.token").exists()
+    assert not (folder / ".config/store.json").exists()
 
 
 def test_no_upload(folder, monkeypatch):
@@ -86,15 +86,13 @@ def test_site_refuses_non_local_overrides(monkeypatch, url):
 def test_local_site_isolation(folder, monkeypatch):
     monkeypatch.delenv("PAI_SITE_URL", raising=False)
     assert site.site() == "https://robot.autonomous.ai"
-    production = site.token_path()
-    production.parent.mkdir()
-    production.write_text("t" * 43)
+    site.store.save_token("t" * 43, site.site_account())
     for url in ["http://127.0.0.1:8800", "http://localhost:8800", "https://[::1]:8800"]:
         monkeypatch.setenv("PAI_SITE_URL", url + "/")
         assert site.site() == url
         with pytest.raises(site.LampError):
             site.credential()
-        site.token_path().write_text("u" * 43)
+        site.store.save_token("u" * 43, site.site_account())
     monkeypatch.delenv("PAI_SITE_URL")
     assert site.credential() == "t" * 43
 
@@ -149,25 +147,21 @@ def test_local_problem_guide_stays_out_of_submission(tmp_path):
 
 @pytest.mark.parametrize("saved", [b"t" * 43, b"bad", b"\xff"])
 def test_local_logout_even_if_revoke_fails(folder, monkeypatch, capsys, saved):
-    path = site.token_path()
-    path.parent.mkdir()
-    path.write_bytes(saved)
+    site.store.save_token(saved.decode("latin1"), site.site_account())
 
     def offline(*args):
         raise site.LampError("offline")
 
     monkeypatch.setattr(site, "request", offline)
     assert cli.main(["logout", "--site"]) == 0
-    assert not path.exists()
+    assert site.store.saved_token(site.site_account())[0] is None
     assert "Could not confirm revocation" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("response", [dict(token="å" * 43, handle="ada"),
                                       dict(token=None, handle="ada"), dict(token="t" * 43)])
 def test_bad_exchange_preserves_existing_login(folder, monkeypatch, capsys, response):
-    path = site.token_path()
-    path.parent.mkdir()
-    path.write_text("x" * 43)
+    site.store.save_token("x" * 43, site.site_account())
     monkeypatch.setattr(site, "request", lambda *args: response)
     monkeypatch.setattr(site.getpass, "getpass", lambda _: "c" * 20)
     monkeypatch.setattr(site.webbrowser, "open", lambda _: True)
@@ -181,3 +175,30 @@ def test_done_without_optional_fields(folder, monkeypatch, capsys):
     monkeypatch.setattr(site, "request", lambda *args: dict(status="done", score=0, run_id="abc"))
     assert cli.main(["env", "submit"]) == 0
     assert "Score 0\nRank pending" in capsys.readouterr().out
+
+
+def test_site_and_store_do_not_share_credentials(folder, monkeypatch):
+    where = site.store.Endpoints(account=site.site(), store=site.site())
+    site.store.save_token("a" * 43, where)
+    monkeypatch.setenv("PAI_STORE_TOKEN", "b" * 43)
+    with pytest.raises(site.LampError):
+        site.credential()
+    site.store.save_token("c" * 43, site.site_account())
+    assert site.credential() == "c" * 43
+    monkeypatch.setattr(site, "request", lambda *args: {})
+    assert cli.main(["logout", "--site"]) == 0
+    assert site.store.saved_token(where)[0] == "a" * 43
+    assert site.store.kept_token(where)[0] == "b" * 43
+
+
+def test_failed_replace_cleans_up_new_credential(folder, monkeypatch):
+    site.store.save_token("x" * 43, site.site_account())
+
+    def fail(*args):
+        raise OSError("write failed")
+
+    monkeypatch.setattr(site.store.os, "replace", fail)
+    with pytest.raises(OSError):
+        site.store.save_token("y" * 43, site.site_account())
+    assert site.credential() == "x" * 43
+    assert [p.name for p in (folder / ".config").iterdir()] == ["store.json"]
