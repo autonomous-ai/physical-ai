@@ -121,7 +121,9 @@ fn a_call_with_nobody_in_view_names_nobody() {
 #[test]
 fn the_caller_keeps_the_focus_while_the_conversation_is_open() {
     let mut attention = Attention::new();
-    let caller = || face("caller", 0.2, 0.2);
+    // A little larger than the other, so the call is its by size: two faces of
+    // one size tie only up to f32 rounding, which would pick by noise.
+    let caller = || face("caller", 0.2, 0.25);
     let other = || face("other", 0.8, 0.2);
     look(&mut attention, T0, vec![caller(), other()]);
     attention.name_heard(T0);
@@ -138,7 +140,9 @@ fn the_caller_keeps_the_focus_while_the_conversation_is_open() {
 #[test]
 fn a_call_carries_for_a_while_with_no_conversation() {
     let mut attention = Attention::new();
-    let caller = || face("caller", 0.2, 0.2);
+    // A little larger than the other, so the call is its by size: two faces of
+    // one size tie only up to f32 rounding, which would pick by noise.
+    let caller = || face("caller", 0.2, 0.25);
     let other = || face("other", 0.8, 0.2);
     look(&mut attention, T0, vec![caller(), other()]);
     attention.name_heard(T0);
@@ -171,7 +175,9 @@ fn it_holds_its_face_against_an_equal_reason() {
 #[test]
 fn a_lapsed_call_is_not_said_as_called_but_as_the_reason_it_has_now() {
     let mut attention = Attention::new();
-    let caller = || face("caller", 0.2, 0.2);
+    // A little larger than the other, so the call is its by size: two faces of
+    // one size tie only up to f32 rounding, which would pick by noise.
+    let caller = || face("caller", 0.2, 0.25);
     let other = || face("other", 0.8, 0.2);
     look(&mut attention, T0, vec![caller(), other()]);
     attention.name_heard(T0);
