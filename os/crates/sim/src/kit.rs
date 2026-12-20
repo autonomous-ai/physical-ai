@@ -32,9 +32,6 @@ const LINKS: [(&str, &str); 7] = [
 /// The eyes' folder for `camera/image`'s file under the bridge's `/run`, as a lamp's (`pai_eyes::camera_image::PATH`'s folder): a link to the
 /// stand-in eyes' (eyes.rs `image_folder`), so the bridge's `camera/jpeg`, which takes a frame only from this folder, reads their frames.
 const IMAGE_FOLDER: &str = "pai-eyes-image";
-/// The eyes' own runtime folder under the bridge's `/run`, where the stand-in's old who socket is kept for an older bridge
-/// (kit_stand_ins.rs `who`); the kit's `eyes/who` is asked on the bus (#10152).
-const EYES_FOLDER: &str = "pai-eyes";
 
 /// The port `--kit` (8765) or `--kit=PORT` asks for; `None` without the flag.
 pub fn wanted(args: &[String]) -> Result<Option<u16>, String> {
@@ -91,7 +88,6 @@ pub fn run_folder(dir: &Path) -> io::Result<PathBuf> {
         }
         symlink(dir.join(to), at)?;
     }
-    private.create(run.join(EYES_FOLDER))?;
     symlink(crate::eyes::image_folder(dir), run.join(IMAGE_FOLDER))?;
     // The stand-in brain's folder, or the real pai-tasks' (`--tasks-outside`): `tasks/call`.
     symlink(crate::tasks::folder(dir), run.join("pai-tasks"))?;
@@ -243,7 +239,7 @@ mod tests {
             assert_eq!(std::fs::read_link(run.join(at)).unwrap(), dir.join(to));
         }
         // The bridge's camera is the stand-in eyes' `camera/image`, in the folder a lamp's eyes keep its file in,
-        // and no picture file of its own; their own folder is there for `eyes/who`.
+        // and no picture file of its own; no eyes' folder, as `eyes/who` is asked on the bus (#10152).
         assert_eq!(
             Path::new("/run").join(IMAGE_FOLDER),
             Path::new(pai_eyes::camera_image::PATH).parent().unwrap()
@@ -252,8 +248,7 @@ mod tests {
             std::fs::read_link(run.join(IMAGE_FOLDER)).unwrap(),
             crate::eyes::image_folder(&dir)
         );
-        assert!(run.join(EYES_FOLDER).is_dir());
-        assert_eq!(std::fs::read_dir(run.join(EYES_FOLDER)).unwrap().count(), 0);
+        assert!(!run.join("pai-eyes").exists());
         // Once the stand-in eyes made their folder, the link leads to it, as the bridge reads it.
         crate::eyes::run_folder(&dir).unwrap();
         assert_eq!(
