@@ -1,9 +1,11 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`). Without settings it runs, and
 //! every line fails at once, saying so. It acts through the actors' asks; the settings it may
-//! change are those `pai-actions`' catalog names.
+//! change are those `pai-actions`' catalog names. On a lamp only the voice's service hands it a
+//! line; `--login-callers` opens the door to a caller in no service too, for a test on a host
+//! systemd runs (`pai_mind::caller::login_callers`).
 use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{self, BusDecisions, BusSenses};
 use pai_mind::model::{ChatModel, Model, Unset};
@@ -14,26 +16,35 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str =
-    "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE]";
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+  --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
+                (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
 
 #[derive(Debug)]
 struct Args {
     bus_root: PathBuf,
     listen: SocketAddr,
     second_config: Option<PathBuf>,
+    /// Another clock to run on: its file and its boot id.
+    clock: Option<(PathBuf, String)>,
+    login_callers: bool,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut listen = http::DEFAULT_LISTEN.to_owned();
     let mut second_config = None;
+    let (mut clock_file, mut boot_id) = (None, None);
+    let mut login_callers = false;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--listen" => listen = value()?,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
+            "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
+            "--boot-id" => boot_id = Some(value()?),
+            "--login-callers" => login_callers = true,
             _ => return Err(format!("unknown option {arg}")),
         }
     }
@@ -45,10 +56,17 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         .parse::<SocketAddr>()
         .map_err(|_| format!("--listen {listen}: not an address and port"))?;
     let listen = http::check_listen(listen)?;
+    let clock = match (clock_file, boot_id) {
+        (None, None) => None,
+        (Some(file), Some(boot)) if !boot.is_empty() => Some((file, boot)),
+        _ => return Err("--clock-file and --boot-id go together".into()),
+    };
     Ok(Args {
         bus_root,
         listen,
         second_config,
+        clock,
+        login_callers,
     })
 }
 
@@ -87,13 +105,40 @@ fn run(args: Args) -> Result<(), String> {
             Arc::new(Unset)
         }
     };
-    let bus = pai_bus::Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
-    let decisions = BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?;
+    let mut bus = pai_bus::Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
+    // Asks, as caller and as server, and claims stay on the host's clock, the one every actor
+    // runs on: a server judges a request's time on its own clock, and drops one stamped on
+    // another boot's unseen (`pai_bus::service`). Only the topics follow another clock.
+    let asks = bus.clone();
+    // On another clock the bus takes the scene's messages as this boot's, and the mind's own
+    // times are that clock's (`pai_mind::clock`).
+    if let Some((file, boot)) = &args.clock {
+        let reading =
+            pai_mind::clock::Reading::attach(file).map_err(|error| format!("clock: {error}"))?;
+        let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+        bus = bus
+            .clocks(move || wall.now().1, move || monotonic.now().0)
+            .boot_id(Some(boot));
+        pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
+        eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
+    }
+    let decisions =
+        Arc::new(BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?);
+    {
+        let decisions = Arc::clone(&decisions);
+        std::thread::Builder::new()
+            .name("mind-alive".into())
+            // A third of the lease the mind's bus keeps (the default), so it stays listed.
+            .spawn(move || {
+                decisions.keep_alive(pai_bus::DEFAULT_LEASE / 3, &AtomicBool::new(false))
+            })
+            .map_err(|error| format!("mind/decision thread: {error}"))?;
+    }
     let mind = Mind::new(
         model,
-        Arc::new(BusSenses::new(bus.clone())),
-        Arc::new(decisions),
-        Arc::new(BusActors::new(bus.clone())),
+        Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
+        decisions,
+        Arc::new(BusActors::new(asks.clone())),
     );
     if let Some(chat) = warmed {
         runtime.spawn(warm_ahead(bus.clone(), chat));
@@ -101,17 +146,23 @@ fn run(args: Args) -> Result<(), String> {
     let listener = runtime
         .block_on(tokio::net::TcpListener::bind(args.listen))
         .map_err(|error| format!("listen on {}: {error}", args.listen))?;
+    let login_callers = pai_mind::caller::login_callers(args.login_callers);
     eprintln!(
-        "pai-mind: the chat door on {}, mind/hear on the bus",
-        args.listen
+        "pai-mind: the chat door on {}, mind/hear on the bus; {}",
+        args.listen,
+        if login_callers {
+            "a caller in no service is taken too"
+        } else {
+            "the voice's service only"
+        }
     );
     {
-        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        let (mind, handle, asks) = (mind.clone(), runtime.handle().clone(), asks.clone());
         std::thread::Builder::new()
             .name("mind-moment".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                if let Err(error) = pai_mind::moment::serve(&bus, mind, handle, &stop) {
+                if let Err(error) = pai_mind::moment::serve(&asks, mind, handle, &stop) {
                     eprintln!("pai-mind: mind/moment stopped: {error}");
                 }
             })
@@ -123,13 +174,13 @@ fn run(args: Args) -> Result<(), String> {
             .name("mind-hear".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                bus_door::serve_hear(&bus, mind, handle, &stop)
+                bus_door::serve_hear(&asks, mind, handle, &stop)
             })
             .map_err(|error| format!("mind/hear thread: {error}"))?
     };
     runtime.block_on(async {
         tokio::select! {
-            served = http::serve(listener, mind) => served.map_err(|error| format!("chat door: {error}")),
+            served = http::serve(listener, mind, login_callers) => served.map_err(|error| format!("chat door: {error}")),
             ended = tokio::task::spawn_blocking(move || hear.join()) => match ended {
                 Ok(Ok(Ok(()))) => Ok(()),
                 Ok(Ok(Err(error))) => Err(format!("mind/hear: {error}")),
@@ -184,6 +235,13 @@ mod tests {
         let args = given(&["--bus-root", "/run/pai-bus"]).unwrap();
         assert_eq!(args.listen.to_string(), http::DEFAULT_LISTEN);
         assert!(args.second_config.is_none());
+        // The door is the voice's alone unless opened by hand.
+        assert!(!args.login_callers);
+        assert!(
+            given(&["--bus-root", "/b", "--login-callers"])
+                .unwrap()
+                .login_callers
+        );
         assert!(given(&[]).unwrap_err().contains("--bus-root"));
         assert!(
             given(&["--bus-root", "rel"])
@@ -198,6 +256,30 @@ mod tests {
                 .unwrap_err()
                 .contains("unknown")
         );
+        let scene = given(&[
+            "--bus-root",
+            "/b",
+            "--clock-file",
+            "/d/scene-clock",
+            "--boot-id",
+            "pai-sim-scene",
+        ])
+        .unwrap();
+        assert_eq!(
+            scene.clock,
+            Some((PathBuf::from("/d/scene-clock"), "pai-sim-scene".to_owned()))
+        );
+        assert!(
+            given(&["--bus-root", "/b", "--clock-file", "/d/c"])
+                .unwrap_err()
+                .contains("together")
+        );
+        assert!(
+            given(&["--bus-root", "/b", "--boot-id", "x"])
+                .unwrap_err()
+                .contains("together")
+        );
+        assert!(given(&["--bus-root", "/b"]).unwrap().clock.is_none());
         let v6 = given(&["--bus-root", "/b", "--listen", "[::1]:7"]).unwrap();
         assert_eq!(v6.listen.port(), 7);
     }

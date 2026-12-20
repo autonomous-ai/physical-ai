@@ -2970,7 +2970,14 @@ fn owner<C: Clock>(
                                 }
                                 said
                             }
-                            Err(code) => format!("Harness's machines not read: {code}"),
+                            Err(code) => {
+                                // Not answered (the daemon starting again
+                                // after an install): read at the next look,
+                                // not five looks on, so the lamp's own target
+                                // is not gone for five minutes.
+                                machines_due = Instant::now() + later.every;
+                                format!("Harness's machines not read: {code}")
+                            }
                         };
                         if said != machines_said {
                             eprintln!("tasks: {said}");
@@ -5564,6 +5571,12 @@ fn stop_in_flight(mut body: Value) -> Value {
     body
 }
 
+/// The requests that are acts (Brain v3: each ends with one
+/// `robot/outcome`): starting work, confirming it, cancelling and stopping a
+/// task. The outcome is the ask's own: a `work` that was taken is `did`;
+/// how the task itself goes is its news on `tasks/status`.
+pub const TASK_ACTS: [&str; 4] = ["work", "confirm", "cancel", "stop"];
+
 fn serve_client(
     mut stream: UnixStream,
     accepted: Instant,
@@ -5578,10 +5591,14 @@ fn serve_client(
     }
     // The reply's write bound: past a `stop`'s longer wait too.
     let mut write_by = accepted + CLIENT_DEADLINE;
+    let mut act = None;
     let reply = match read_line(&mut stream, MAX_LINE_BYTES, accepted + READ_DEADLINE) {
         Ok(line) => match Request::parse(&line) {
             Ok(request) => {
                 call.operation(request.name());
+                if TASK_ACTS.contains(&request.name()) {
+                    act = Some(pai_ipc::robot_outcome::begin(request.name(), None, None));
+                }
                 // A person's stop may wait 32 s for its engine: its reply
                 // is awaited on a thread of its own, so this worker serves
                 // the next client at once (the Reviewer-lead's P2 on #8996).
@@ -5611,7 +5628,7 @@ fn serve_client(
                                     .name("tasks-stop-reply".into())
                                     .spawn(move || {
                                         let reply = awaited(&rx, deadline);
-                                        write_reply(&mut stream, &reply, write_by, call);
+                                        write_reply(&mut stream, &reply, write_by, call, act);
                                         drop(slot);
                                     });
                                 return;
@@ -5642,7 +5659,7 @@ fn serve_client(
             "A complete request did not arrive within 300 ms.",
         ),
     };
-    write_reply(&mut stream, &reply, write_by, call);
+    write_reply(&mut stream, &reply, write_by, call, act);
 }
 
 /// The owner's answer on `rx`, waited for until `deadline`.
@@ -5658,8 +5675,15 @@ fn awaited(rx: &mpsc::Receiver<Result<Value, EngineError>>, deadline: Instant) -
 }
 
 /// Writes `reply` on `stream` as one bounded line, by `write_by`, and
-/// finishes `call` with its outcome.
-fn write_reply(stream: &mut UnixStream, reply: &Value, write_by: Instant, call: Call) {
+/// finishes `call` with its outcome, and `act`, if the request was one,
+/// with its `robot/outcome`.
+fn write_reply(
+    stream: &mut UnixStream,
+    reply: &Value,
+    write_by: Instant,
+    call: Call,
+    act: Option<pai_ipc::robot_outcome::Act>,
+) {
     let (mut outcome, mut reason) = action_result(reply);
     if let Ok(mut bytes) = serde_json::to_vec(reply) {
         if bytes.len() > MAX_REPLY_BYTES {
@@ -5675,6 +5699,17 @@ fn write_reply(stream: &mut UnixStream, reply: &Value, write_by: Instant, call: 
     } else {
         outcome = ActionOutcome::Failed;
         reason = Some(ActionReason::Internal);
+    }
+    if let Some(act) = act {
+        let went = match outcome {
+            ActionOutcome::Done => pai_msgs::Went::Did,
+            ActionOutcome::Refused => pai_msgs::Went::Dropped,
+            ActionOutcome::Failed => pai_msgs::Went::Failed,
+        };
+        let why = reason
+            .and_then(|reason| serde_json::to_value(reason).ok())
+            .and_then(|value| value.as_str().map(str::to_owned));
+        act.end(went, why.as_deref(), None);
     }
     call.finish(outcome, reason);
 }
@@ -6454,6 +6489,11 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None => None,
     };
     let bus = Bus::new(&config.bus_root)?;
+    // Brain v3: each act asked of the tasks ends with this actor's own
+    // robot/outcome (`serve_client`, `TASK_ACTS`).
+    if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Tasks, "tasks") {
+        eprintln!("tasks: robot/outcome is not said: {error}");
+    }
     // The brain's hops mirrored on the bus (#10724 step 3), off every
     // turn's path: a failure here leaves them off, never the part.
     if let Err(error) = crate::brain_bus::start(&bus, &config.dir) {

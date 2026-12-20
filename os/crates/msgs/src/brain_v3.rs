@@ -53,6 +53,18 @@ pub fn is_name(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-./:".contains(&b))
 }
 
+/// An act's name on `robot/outcome` (contract 0.10): a name ([`is_name`])
+/// that is the verb, then, where it names what it acted on, a dot and that:
+/// `say`, `say.<skill>`, `move.<move>`, or an action's own name such as
+/// `set_reminder`. Neither the verb nor what follows its dot is empty.
+pub fn is_act_name(name: &str) -> bool {
+    is_name(name)
+        && match name.split_once('.') {
+            Some((verb, on)) => !verb.is_empty() && !on.is_empty(),
+            None => true,
+        }
+}
+
 /// A skill's name, as `skills/events` holds it: 1 to 64 lowercase ASCII
 /// letters, digits or hyphens.
 pub fn is_skill(skill: &str) -> bool {
@@ -221,7 +233,10 @@ pub struct RobotOutcome {
     #[serde(default)]
     pub cause: Option<String>,
     pub who: Actor,
-    /// The act, by name (`say`, `move.nod`, `light.glow`).
+    /// The act, by name ([`is_act_name`], contract 0.10): the verb, then
+    /// after a dot what it acted on where it names one (`say`,
+    /// `say.<skill>`, `move.nod`, `set_reminder`). [`RobotOutcome::act`]
+    /// makes one.
     pub what: String,
     pub outcome: Went,
     /// Why, as a short code. Always given for `failed`.
@@ -241,9 +256,37 @@ impl RobotOutcome {
     pub const TYPE: &str = "pai_msgs/RobotOutcome";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "robot/outcome";
+    /// The verb of a line the voice says, for the mind or for itself; and
+    /// of a skill's say, as `say.<skill>`.
+    pub const SAY: &str = "say";
+    /// The verb of a body move, as `move.<move>`.
+    pub const MOVE: &str = "move";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    /// An act's name (contract 0.10): `verb`, then `.on` where it names
+    /// what it acted on. None when that is no act's name, so a writer
+    /// chooses its own stand-in (`move.custom`) rather than send a bad one.
+    pub fn act(verb: &str, on: Option<&str>) -> Option<String> {
+        let name = match on {
+            Some(on) => format!("{verb}.{on}"),
+            None => verb.to_owned(),
+        };
+        (!verb.contains('.') && is_act_name(&name)).then_some(name)
+    }
+
+    /// The act's verb: its name up to the first dot.
+    pub fn verb(&self) -> &str {
+        self.what
+            .split_once('.')
+            .map_or(&self.what, |(verb, _)| verb)
+    }
+
+    /// What the act acted on, where its name says: after the first dot.
+    pub fn acted_on(&self) -> Option<&str> {
+        self.what.split_once('.').map(|(_, on)| on)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -252,6 +295,12 @@ impl RobotOutcome {
             check_id("cause", cause)?;
         }
         check_name("what", &self.what)?;
+        if !is_act_name(&self.what) {
+            return invalid(format!(
+                "{:?} is no act's name: a verb, then a dot and what it acted on",
+                self.what
+            ));
+        }
         if let Some(why) = &self.why {
             check_code("why", why)?;
         }
@@ -486,8 +535,11 @@ impl Impulse {
     }
 }
 
-/// Every impulse a skill holds now (`skills/impulses`). Written by
-/// `pai-skills` (later `pai-mood` too), read by `pai-policy`.
+/// Every impulse a skill holds now (`skills/impulses`), written by
+/// `pai-skills`; and in the same shape the lamp's own needs' impulses
+/// (`mood/impulses`, [`Impulses::MOOD_TOPIC`], contract 0.10), written by
+/// `pai-mood` on its own topic so two writers never replace each other's
+/// kept set. `pai-policy` reads both.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Impulses {
     pub impulses: Vec<Impulse>,
@@ -497,6 +549,9 @@ impl Impulses {
     pub const TYPE: &str = "pai_msgs/Impulses";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "skills/impulses";
+    /// The lamp's own needs' impulses (company's lean, look and line),
+    /// written by `pai-mood`: the same type, kind and lifespan.
+    pub const MOOD_TOPIC: &str = "mood/impulses";
     /// Renewed once a second while any impulse stands, and once, empty,
     /// when the last ends. Not a promise when none stands, so the
     /// declaration names no period.
@@ -549,6 +604,63 @@ pub enum Opening {
     Paused,
     /// Someone is turned to the lamp or talking with it.
     ToMe,
+}
+
+impl Impulse {
+    /// Past its `until_us` at `now_us`: the choice drops it (`expired`)
+    /// before anything else.
+    pub fn lapsed(&self, now_us: u64) -> bool {
+        self.until_us <= now_us
+    }
+
+    /// The choice's verdict, with its why code, for this impulse once it
+    /// has not lapsed and nothing holds it (contract 0.10, "When the choice
+    /// gives a go"): by its kind and the `opening`, or with no world view
+    /// (`None`) what is owed goes and the rest waits. A go while another
+    /// of the choice's is under way (`busy`) waits (`one_at_a_time`). The
+    /// holds come first and are the caller's: the gate unheard, a hold of
+    /// its scope ([`crate::GateHold::holds`]) or a person's kept rule means wait,
+    /// for anything not owed.
+    pub fn verdict(
+        &self,
+        opening: Option<Opening>,
+        busy: bool,
+        now_us: u64,
+    ) -> (ImpulseVerdict, &'static str) {
+        use ImpulseKind::{Moment, Owed, Own};
+        use ImpulseVerdict::{Dropped, Go, Wait};
+        use Opening::{Arrived, Away, Busy, Paused, Settled, ToMe};
+        let waited = Duration::from_micros(now_us.saturating_sub(self.since_us));
+        let verdict = match (self.kind, opening) {
+            (Owed, None) => (Go, "owed"),
+            (Moment | Own, None) => (Wait, "no_world"),
+            // The hello: when they come and sit down, never into talk, and
+            // gone with them.
+            (Moment, Some(Away)) => (Dropped, "left"),
+            (Moment, Some(Arrived | Settled)) => (Go, "open"),
+            (Moment, Some(Paused)) => (Wait, "pausing"),
+            (Moment, Some(Busy | ToMe)) => (Wait, "talking"),
+            // What a person asked for: at any quiet, never over them
+            // talking to the lamp, and over others' talk only once it has
+            // waited long.
+            (Owed, Some(Away)) => (Go, "owed"),
+            (Owed, Some(Arrived | Settled | Paused)) => (Go, "open"),
+            (Owed, Some(Busy)) if waited >= ImpulseDecision::OWED_WAITS_AT_MOST => {
+                (Go, "waited_long")
+            }
+            (Owed, Some(Busy)) => (Wait, "talking"),
+            (Owed, Some(ToMe)) => (Wait, "talking_to_lamp"),
+            // The lamp's own idea: only to someone at the desk and at rest.
+            (Own, Some(Away)) => (Wait, "nobody"),
+            (Own, Some(Arrived | Settled)) => (Go, "open"),
+            (Own, Some(Paused)) => (Wait, "pausing"),
+            (Own, Some(Busy | ToMe)) => (Wait, "talking"),
+        };
+        if verdict.0 == Go && busy {
+            return (Wait, ImpulseDecision::ONE_AT_A_TIME);
+        }
+        verdict
+    }
 }
 
 /// The choice's verdict on an impulse.
@@ -614,6 +726,33 @@ impl ImpulseDecision {
     pub const ABOUT: &str = "impulse";
     /// The most questions a decision model answered for one verdict.
     pub const ANSWERS_MOST: usize = 16;
+    /// The why of a go held back because another is under way.
+    pub const ONE_AT_A_TIME: &str = "one_at_a_time";
+    /// The why of an impulse dropped past its `until_us`.
+    pub const EXPIRED: &str = "expired";
+
+    // The times (contract 0.10, "When the choice gives a go").
+    /// An owed impulse held only because people are talking with each
+    /// other goes once it has waited this long.
+    pub const OWED_WAITS_AT_MOST: Duration = Duration::from_secs(120);
+    /// From a go to the mind, how long it has to begin an impulse with a
+    /// plain way before its skill says it plain once.
+    pub const MIND_BEGINS_WITHIN: Duration = Duration::from_secs(2);
+    /// The lamp's first words for something owed begin within this of the
+    /// go: the first loop's bar.
+    pub const FIRST_WORDS_WITHIN: Duration = Duration::from_secs(3);
+    /// How long past a moment's deadline the choice waits for the mind's
+    /// answer before taking it as lost.
+    pub const MIND_ANSWER_GRACE: Duration = Duration::from_millis(1_500);
+    /// When the mind didn't answer, how long the choice goes straight to
+    /// the skills.
+    pub const MIND_AWAY_FOR: Duration = Duration::from_secs(30);
+    /// After a refusal or a failure, the soonest the same impulse goes
+    /// again, doubling each time up to [`Self::AGAIN_AT_MOST`].
+    pub const AGAIN_AFTER: Duration = Duration::from_secs(5);
+    pub const AGAIN_AT_MOST: Duration = Duration::from_secs(300);
+    /// A begun act with no outcome after this long is decided again.
+    pub const OUTCOME_WITHIN: Duration = Duration::from_secs(30);
 
     pub fn declaration() -> Declaration {
         Decision::declaration()
@@ -793,6 +932,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
+        (Impulses::MOOD_TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
     ];
     topics.extend(crate::brain_world_topics());

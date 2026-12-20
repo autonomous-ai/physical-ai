@@ -7,12 +7,15 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, ConsentState, Faces, Health, HumanDoingNow, HumanFamiliar,
-    MicrophonePrivacy, MoodState, NameHeard, PersonActivity, RoomPresence, RoomState, SaidLine,
-    ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceArrival, VoiceMute,
-    VoicePlayout, VoiceState, VoiceTurn,
+    ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HumanDoingNow,
+    HumanFamiliar, MicrophonePrivacy, MoodState, NameHeard, PersonActivity, RoomPresence,
+    RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceArrival,
+    VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// The body's name on the bus, the only sender of `body/hand` taken.
+pub const BODY: &str = "body";
 
 /// At most this many messages are taken from one topic in one look.
 pub const MOST_AT_ONCE: usize = 64;
@@ -71,10 +74,13 @@ pub enum Input {
     /// `consent/state`, from its one writer only: the seen-activity yes that
     /// [`Input::DoingNow`] is read under.
     Consent,
+    /// Brain v3: `body/hand`, a hand on the body, from the body alone
+    /// (contract 0.10).
+    Hand,
 }
 
 impl Input {
-    pub const ALL: [Input; 33] = [
+    pub const ALL: [Input; 34] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -108,6 +114,7 @@ impl Input {
         Input::Activity,
         Input::DoingNow,
         Input::Consent,
+        Input::Hand,
     ];
 
     /// The only senders a topic is taken from, when it names them: the
@@ -138,6 +145,7 @@ impl Input {
             Input::Action => (ActionDone::TOPIC, ActionDone::TYPE),
             Input::Touch => (TouchEvent::TOPIC, TouchEvent::TYPE),
             Input::Air => (AirState::TOPIC, AirState::TYPE),
+            Input::Hand => (Hand::TOPIC, Hand::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
@@ -269,6 +277,13 @@ pub fn feed(
             .map(|v| world.posture(&v, at)),
         Input::Touch => message.parse::<TouchEvent>().map(|v| world.touch(&v, at)),
         Input::Air => message.parse::<AirState>().map(|v| world.air(&v, at)),
+        // The body alone says where a hand is, as pai-controls reads it
+        // (`touch_runtime::pushed_now`): anyone else's is passed over.
+        Input::Hand if message.header.source != BODY => {
+            counts.unreadable += 1;
+            return;
+        }
+        Input::Hand => message.parse::<Hand>().map(|v| world.hand(&v, at)),
         Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
             // One said under any name but the bridge's is the voice's own:
             // the bridge goes quiet, and the view reads the voice's.

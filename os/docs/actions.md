@@ -37,13 +37,16 @@ is refused while the first answers. It cannot catch a signal; killed, it
 leaves the call it was in unanswered, and the voice tells its model so.
 
 With `--bus-root`, the same executive also answers the private bus service
-`actions/call` (`pai_msgs/ActionsCall`). Voice (root), control, skills and
-cloud (pai) can send the JSON object they would write to `call.sock`.
+`actions/call` (`pai_msgs/ActionsCall`). Voice and the mind (root), control,
+skills and cloud (pai) can send the JSON object they would write to
+`call.sock`. The mind is every actor's caller in Brain v3
+([brain-v3-contract.md](brain-v3-contract.md), 0.4), so its settings asks
+(volume, light) are taken. Any other unit is refused.
 The reply body is the same object, including `ok: false` on refusal. Both
 paths take turns on one executive, with one mixer and the same output caps.
 Reuse the same `call_id` when retrying a bus call. Only the receipt on
-`actions/call/done` is public. `pai-cloud`'s volume calls use it; the
-other callers still use the socket.
+`actions/call/done` is public. `pai-cloud`'s and `pai-control`'s volume
+calls use it; the voice and `pai-skills` still use the socket.
 
 The units keep its folder, `/run/pai-actions`, across a restart: a
 crash's, an update's or `systemctl restart`
@@ -326,7 +329,8 @@ them for any caller on its socket, which only `pai` may open. The journal
 says their names and whether they were done, as for every call.
 
 A paired computer's `volume` op (pai-control, [control.md](control.md))
-uses two more on the same socket, also in `APP_CALLS` on both sides:
+asks the same way, on `actions/call`, and uses two more, also in
+`APP_CALLS` on both sides:
 `volume_step` with `{"step": "up" | "down"}` and `volume_muted` with
 `{"muted": true | false}`. Each is the voice's own change (`volume_up`,
 `volume_down`, `volume_mute`, `volume_unmute`: the same step, floor and
@@ -339,6 +343,22 @@ once it starts, from one read, and after any call or check that read a
 different level: the voice's, the app's or a computer's (`volume_out.rs`).
 Nothing is read for it; it says what the last call read. pai-control makes
 `volume.changed` from it, so a computer hears the person's own changes.
+
+## Held by the gate (Brain v3)
+
+`pai-actions` obeys `gate/hold` ([the contract](brain-v3-contract.md)): an act the gate holds is not started. Its caller is answered `{"ok": false, "code": "held"}`, its receipt says refused (`not_allowed`), and its `robot/outcome` is `dropped`, with `why: "held"` and `by: "pai-gate"`. What a person asked for is never held (`src/gate.rs`).
+
+| Scope | What it holds here |
+|---|---|
+| `all` | Every act of the lamp's |
+| `light` | The light's acts (`light_*`) |
+| `own` | The lamp's own acts while it sleeps: an ask whose claim says `idle`. An owed ask (an alarm, a reminder) is never `own`, so it still rings |
+
+**A person's ask** comes from a unit that speaks for a person: `pai-voice` (a person's line), `pai-cloud` (the app), `pai-control`, `pai-tasks` (an agent's task the person said yes to), `pai-setup`, or a root shell at the lamp. Or its claim says `person`, from `pai-mind` or `pai-controls`, the parts [the contract](brain-v3-contract.md) lets say it. Every other caller's ask is the lamp's.
+
+**A live warning is never held**, by any scope, `all` included: an ask from `pai-skills` (whose Smoky air warns) whose claim says `safety`, checks, and holds now on this boot's clock (`gate::live_warning`). The contract keeps a warning as it is today until its rule is calibrated for the product. Any other `safety` claim is held as any ask is: expired, on another clock, incomplete, or from another caller.
+
+The hold is read from the bus at each call. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it. The caller's unit is looked up only while something is held, so with nothing held a call costs one read of a kept topic and no more. Reads and the caps' own bookkeeping are no acts, and are never held.
 
 ## What was taken from V1, and what was not
 

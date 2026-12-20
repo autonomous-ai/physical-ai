@@ -94,7 +94,10 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
-    /// Now on the host's monotonic clock, and that clock's id, for a claim.
+    /// Now on the host's monotonic clock, and the kernel's boot id, for a claim. Always the host's,
+    /// whatever clock the mind runs on: a claim is judged by its actor, on the actor's clock, and
+    /// the actors run on the host's (contract, "An ask, a claim, an outcome"; Reviewer 4's HOLD on
+    /// #11948: on a scene, a claim on the scene's clock was refused by `pai-body`).
     fn clock(&self) -> (u64, String) {
         let id = pai_bus::kernel_boot_id().unwrap_or("host").to_owned();
         (pai_bus::monotonic_us(), id)
@@ -119,7 +122,8 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
         ),
         function(
             "run_skill",
-            "Start one of your skills by its name, when the person asks for it.",
+            "Start one of your skills by its name, when the person asks for it. Not for timers, \
+             reminders, the volume or the light: those have their own functions.",
             json!({"type": "object", "properties": {
                 "skill": {"type": "string"},
                 "args": {"type": "object", "description": "numbers, states and yes or no only"}},
@@ -387,6 +391,8 @@ impl Actors for BusActors {
         }
         let client = voice.as_mut().ok_or("busy")?;
         // Begun soon or not at all: words for a moment that has passed read as a machine's.
+        // On the voice's own host clock, which the voice judges it by, whatever clock the mind
+        // runs on.
         let start_before_us = pai_bus::monotonic_us().saturating_add(SAY_START_WITHIN_US);
         let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true,
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us});
@@ -423,7 +429,13 @@ impl Actors for BusActors {
 
 /// `pai-actions`' whole catalog in its `tools.json` shape: the volume's and the light's functions.
 pub fn settings() -> Vec<Value> {
-    let catalog = pai_actions::catalog_file(&pai_actions::catalog(true, true));
+    // The volume's and the light's, then the timers' and reminders', as a lamp's pai-actions
+    // offers them (its unit sets `PAI_SCHEDULE_TOOLS=on`): the same functions today's voice reads
+    // from pai-actions' list, so a timer goes by `actions/call` to Schedule, as the light goes to
+    // the ring, never as a skill (the main test lamp's A/B, 20 Dec).
+    let mut functions = pai_actions::catalog(true, true);
+    functions.extend(pai_actions::schedule::catalog());
+    let catalog = pai_actions::catalog_file(&functions);
     serde_json::from_str::<Value>(&catalog)
         .ok()
         .and_then(|catalog| catalog["tools"].as_array().cloned())
