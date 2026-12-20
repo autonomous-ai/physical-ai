@@ -354,15 +354,13 @@ Nothing is read for it; it says what the last call read. pai-control makes
 
 `pai-actions` obeys `gate/hold` ([the contract](brain-v3-contract.md)): an act the gate holds is not started. Its caller is answered `{"ok": false, "code": "held"}`, its receipt says refused (`not_allowed`), and its `robot/outcome` is `dropped`, with `why: "held"` and `by: "pai-gate"`. What a person asked for is never held (`src/gate.rs`).
 
-| Scope | What it holds here |
-|---|---|
-| `all` | Every act of the lamp's |
-| `light` | The light's acts (`light_*`) |
-| `own` | The lamp's own acts while it sleeps: an ask whose claim says `idle`. An owed ask (an alarm, a reminder) is never `own`, so it still rings |
+What a hold holds is `GateHold::holds`' to say, by [the contract's table](brain-v3-contract.md); this part never weighs the scopes. It says only whose the ask is, and its output: `light_*` is the light, and everything else here is the lamp's sound (its volume, and the timers and reminders that ring).
 
-**A person's ask** comes from a unit that speaks for a person: `pai-voice` (a person's line), `pai-cloud` (the app), `pai-control`, `pai-tasks` (an agent's task the person said yes to), `pai-setup`, or a root shell at the lamp. Or its claim says `person`, from `pai-mind` or `pai-controls`, the parts [the contract](brain-v3-contract.md) lets say it. Every other caller's ask is the lamp's.
-
-**A live warning is never held**, by any scope, `all` included: an ask from `pai-skills` (whose Smoky air warns) whose claim says `safety`, checks, and holds now on this boot's clock (`gate::live_warning`). The contract keeps a warning as it is today until its rule is calibrated for the product. Any other `safety` claim is held as any ask is: expired, on another clock, incomplete, or from another caller.
+| Whose ask | Who | Held? |
+|---|---|---|
+| A person's | a unit that speaks for a person: `pai-voice` (a person's line), `pai-cloud` (the app), `pai-control`, `pai-tasks` (an agent's task the person said yes to), `pai-setup`, or a root shell at the lamp. Or one whose claim says `person`, from `pai-mind` or `pai-controls`, the parts the contract lets say it | never |
+| A skill's run | `pai-skills` | not here: it weighs each run before it begins ([skills.md](skills.md), "Held by the gate"), and a run it let begin may be a reminder's or a warning's, which its asks here don't say |
+| The lamp's own | every other caller | by `own`, `all`, or its output's own scope |
 
 The hold is read from the bus at each call. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it. The caller's unit is looked up only while something is held, so with nothing held a call costs one read of a kept topic and no more. Reads and the caps' own bookkeeping are no acts, and are never held.
 
