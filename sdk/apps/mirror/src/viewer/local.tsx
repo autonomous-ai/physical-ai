@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Room, type RoomReady } from './Room';
 import * as THREE from 'three';
+import { buildLayout, kit } from './roomKit';
 import { registerEnvironment, roomOf, type Room as Environment } from './rooms';
 import { RoomLive } from './panes/Pane';
 import { See } from './panes/See';
@@ -77,7 +78,12 @@ function watchRoom(local: HTMLMetaElement) {
         warning.textContent = state.error + ' Save to retry.';
         document.body.appendChild(warning);
       } else {
-        warning.remove();
+        if (state.changes?.length) {
+          warning.textContent = state.changes.join(' · ');
+          warning.style.maxHeight = '18vh';
+          warning.style.overflow = 'auto';
+          if (!warning.isConnected) document.body.appendChild(warning);
+        } else warning.remove();
         if (state.room !== local.dataset.revision) {
           if (!localLamp || document.querySelector('.viewer-error, .pg-room-state.is-failed')) {
             location.reload();
@@ -107,17 +113,18 @@ export function mount(id: string) {
           try {
             const path = '/local-room-' + local.content + '.js?v=' + encodeURIComponent(local.dataset.revision!);
             const room = await import(/* @vite-ignore */ path);
+            if (room.paiLayout && !room.paiHasCode) return await buildLayout(room.paiLayout, ctx);
             if (typeof room.build !== 'function') throw new Error('Expected export function build(ctx)');
-            const view = await room.build({ ...ctx, THREE });
+            const view = await room.build({ ...ctx, THREE, kit });
             if (!view?.root?.isObject3D || typeof view.dispose !== 'function') {
               throw new Error('Return a Three.js root and a dispose function');
             }
-            return view;
+            return room.paiLayout ? await buildLayout(room.paiLayout, ctx, view) : view;
           } catch (error) {
             const alert = document.createElement('p');
             alert.className = 'viewer-error';
             alert.setAttribute('role', 'alert');
-            alert.textContent = `Check room/${id}.ts and save to retry. ${error}`;
+            alert.textContent = `Check room.json or room/${id}.ts and save to retry. ${error}`;
             document.body.replaceChildren(alert);
             throw error;
           }
