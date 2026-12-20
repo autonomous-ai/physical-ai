@@ -212,5 +212,6 @@ class Room:
             "room": "busy" if busy else "quiet",
             "another_voice": any(p != owner for p in speakers),
         }
+        world.update(getattr(r, "brain_world", None) or {})  # pai sim --brain-demo: open and self, beside the room's own
         r.keep("world/state", world)
         r.keep("room/state", dict(world, state=world["room"]))

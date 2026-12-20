@@ -1,0 +1,405 @@
+//! pai-attention: one focus, who the lamp attends to (Brain v3,
+//! `docs/brain-v3.md`, `docs/attention-focus.md`).
+//!
+//! It reads the eyes' faces (`humans/faces/tracked`), the heard line
+//! (`hearing/line`: called by its name) and whether a conversation is open
+//! (`world/state`), and
+//! says one focus on `attention/focus`, kept: the face the lamp attends to
+//! and why. In order:
+//!
+//! 1. **called**: the one who called the lamp by its name. On the first
+//!    `hearing/line` of a line called by the name, as it is read,
+//!    the face in view whose mouth is speaking, else the one looking at the
+//!    lamp, else the largest. Kept while a conversation is open, or for
+//!    [`CALLED_US`] after the call, while that face is in view.
+//! 2. **speaking**: a face whose mouth the eyes judge speaking.
+//! 3. **facing**: a face looking at the lamp (`looking`, else `facing`).
+//! 4. **arrived**: the newest face to come into view.
+//!
+//! **It holds.** The focus moves to another face only for a reason higher in
+//! that order than the focused face has now, or when the focused face has
+//! been out of view for [`GONE_US`]. So it does not flip with every look.
+//!
+//! First version: it only publishes. Nothing obeys it yet, and the eyes' own
+//! fast path to the body is unchanged. A face is the eyes' passing id: the
+//! focus never carries a name.
+use pai_bus::{Declaration, Kind};
+use pai_msgs::{Face, Faces, SpeakingState};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+/// The bus name pai-attention publishes under.
+pub const PUBLISHER: &str = "attention";
+/// The bus name it reads under.
+pub const SUBSCRIBER: &str = "attention";
+/// Every name pai-attention publishes under.
+pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
+/// Every name it subscribes under.
+pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
+
+/// A face not seen for this long is out of view.
+pub const GONE_US: u64 = 1_000_000;
+/// Who called stays the focus this long after the call, with no
+/// conversation open: as a call carries for 15 s in the voice
+/// (`CALL_CARRIES_FOR`).
+pub const CALLED_US: u64 = 15_000_000;
+/// A call is matched to the faces seen this close to it.
+pub const CALL_LOOK_US: u64 = 500_000;
+/// How many heard lines' calls are remembered, so a line said again takes
+/// nothing more ([`Attention::line_called`]).
+pub const LINES_CALLED_KEPT: usize = 16;
+/// A face out of view this long is forgotten.
+const FORGET_US: u64 = 10 * GONE_US;
+/// Said again this often when nothing changes.
+pub const HEARTBEAT_US: u64 = 1_000_000;
+/// A change is said at most this often.
+pub const LEAST_GAP_US: u64 = 100_000;
+
+/// Why the lamp attends to a face, in the order that wins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Why {
+    Called,
+    Speaking,
+    Facing,
+    Arrived,
+}
+
+/// The middle of the face's box, each 0 to 1 of the picture, (0, 0) the
+/// top left, as the eyes give the box.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Aim {
+    pub x: f32,
+    pub y: f32,
+}
+
+/// The focus (`attention/focus`). Kept here until the contract's types are
+/// in `pai_msgs`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Focus {
+    /// The eyes' passing face id, or none when nobody is in view.
+    pub track: Option<String>,
+    /// Why this face; none with no face.
+    pub why: Option<Why>,
+    /// Since when this face is the focus (or nobody is).
+    pub since_us: u64,
+    /// Where that face is in the picture.
+    pub aim: Option<Aim>,
+    /// When it was said, on the host's monotonic clock.
+    pub at_us: u64,
+}
+
+impl Focus {
+    pub const TYPE: &str = "pai_msgs/AttentionFocus";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "attention/focus";
+
+    /// The newest replaces the last; said on change and each second.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Duration::from_secs(1))
+    }
+
+    /// A face with a reason, or neither; an aim inside the picture.
+    pub fn check(&self) -> Result<(), String> {
+        if self.track.is_some() != self.why.is_some() {
+            return Err("a track needs its why, and a why its track".to_owned());
+        }
+        if let Some(aim) = self.aim
+            && !((0.0..=1.0).contains(&aim.x) && (0.0..=1.0).contains(&aim.y))
+        {
+            return Err(format!("aim ({}, {}) is outside the picture", aim.x, aim.y));
+        }
+        Ok(())
+    }
+}
+
+/// A face as last seen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Seen {
+    aim: Aim,
+    area: f32,
+    speaking: bool,
+    facing: bool,
+    first_us: u64,
+    last_us: u64,
+}
+
+impl Seen {
+    fn of(face: &Face, first_us: u64, at_us: u64) -> Self {
+        let clamp = |v: f32| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.5
+            }
+        };
+        let (xmin, xmax) = (clamp(face.xmin), clamp(face.xmax));
+        let (ymin, ymax) = (clamp(face.ymin), clamp(face.ymax));
+        Self {
+            aim: Aim {
+                x: (xmin + xmax) / 2.0,
+                y: (ymin + ymax) / 2.0,
+            },
+            area: (xmax - xmin).max(0.0) * (ymax - ymin).max(0.0),
+            speaking: face
+                .speaking
+                .as_ref()
+                .is_some_and(|speaking| speaking.state == SpeakingState::Yes),
+            facing: face.looking.or(face.facing).unwrap_or(false),
+            first_us,
+            last_us: at_us,
+        }
+    }
+}
+
+/// The focus as it is worked out: the face, why, since when.
+#[derive(Clone, Debug, PartialEq)]
+struct Held {
+    track: String,
+    why: Why,
+    since_us: u64,
+}
+
+/// What pai-attention knows, and the focus it holds.
+#[derive(Debug, Default)]
+pub struct Attention {
+    seen: BTreeMap<String, Seen>,
+    /// Who called, and when.
+    called: Option<(String, u64)>,
+    /// The newest heard lines a call was taken from ([`Self::line_called`]).
+    lines_called: std::collections::VecDeque<String>,
+    conversation_open: bool,
+    held: Option<Held>,
+    /// Since when nobody is the focus.
+    nobody_since: Option<u64>,
+    /// The last focus said, and when.
+    said: Option<(Option<String>, Option<Why>, u64)>,
+}
+
+impl Attention {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A look of the eyes at `at_us`: every face in it is seen now. A face
+    /// that follows an earlier track (`follows`) keeps that track's first
+    /// sight, and the focus and the caller move to it.
+    pub fn faces(&mut self, faces: &Faces, at_us: u64) {
+        for face in &faces.faces {
+            if face.id.is_empty() {
+                continue;
+            }
+            let mut first = self.seen.get(&face.id).map(|seen| seen.first_us);
+            if let Some(old) = face.follows.as_deref().filter(|old| *old != face.id) {
+                if let Some(was) = self.seen.remove(old) {
+                    first = Some(first.map_or(was.first_us, |f| f.min(was.first_us)));
+                }
+                if let Some(held) = self.held.as_mut()
+                    && held.track == old
+                {
+                    held.track = face.id.clone();
+                }
+                if let Some((caller, _)) = self.called.as_mut()
+                    && caller == old
+                {
+                    *caller = face.id.clone();
+                }
+            }
+            let seen = Seen::of(face, first.unwrap_or(at_us), at_us);
+            self.seen.insert(face.id.clone(), seen);
+        }
+    }
+
+    /// The lamp's name heard at `at_us`: who called is the face seen then
+    /// whose mouth is speaking, else the one looking at the lamp, else the
+    /// largest. Nobody in view: no caller.
+    pub fn name_heard(&mut self, at_us: u64) {
+        let near = |seen: &Seen| {
+            seen.last_us.abs_diff(at_us) <= CALL_LOOK_US
+                || (seen.last_us <= at_us && at_us - seen.last_us <= GONE_US)
+        };
+        let caller = self
+            .seen
+            .iter()
+            .filter(|(_, seen)| near(seen))
+            .max_by(|(a_id, a), (b_id, b)| {
+                (a.speaking, a.facing)
+                    .cmp(&(b.speaking, b.facing))
+                    .then(same_area(a.area).cmp(&same_area(b.area)))
+                    .then(b_id.cmp(a_id))
+            })
+            .map(|(id, _)| id.clone());
+        if let Some(caller) = caller {
+            self.called = Some((caller, at_us));
+        }
+    }
+
+    /// A heard line called by the lamp's name (`hearing/line`), read at
+    /// `now_us` on this part's own clock: who called is the face seen as it
+    /// is read, as [`Self::name_heard`] takes it. Once per line: the same
+    /// line said again (at the name, and as it ends) takes nothing more, so
+    /// the final say can't pick the caller again seconds later. The line's
+    /// own `start_us` is not used: it is the voice's clock, and faces are
+    /// only kept as last seen, so a name heard over half a second into the
+    /// line would find no face near its start.
+    pub fn line_called(&mut self, line: &str, now_us: u64) {
+        if self.lines_called.iter().any(|called| called == line) {
+            return;
+        }
+        self.lines_called.push_back(line.to_owned());
+        while self.lines_called.len() > LINES_CALLED_KEPT {
+            self.lines_called.pop_front();
+        }
+        self.name_heard(now_us);
+    }
+
+    /// Whether a conversation is open (`world/state`'s `conversation_open`).
+    pub fn conversation(&mut self, open: bool) {
+        self.conversation_open = open;
+    }
+
+    fn in_view(&self, now_us: u64) -> impl Iterator<Item = (&String, &Seen)> {
+        self.seen
+            .iter()
+            .filter(move |(_, seen)| now_us.saturating_sub(seen.last_us) < GONE_US)
+    }
+
+    /// The best reason `track` has now, if any.
+    fn reason(&self, track: &str, seen: &Seen, now_us: u64) -> Option<Why> {
+        let called = self.called.as_ref().is_some_and(|(caller, at)| {
+            caller == track && (self.conversation_open || now_us.saturating_sub(*at) <= CALLED_US)
+        });
+        let newest = self
+            .in_view(now_us)
+            .max_by(|(a_id, a), (b_id, b)| a.first_us.cmp(&b.first_us).then(b_id.cmp(a_id)))
+            .is_some_and(|(id, _)| id == track);
+        if called {
+            Some(Why::Called)
+        } else if seen.speaking {
+            Some(Why::Speaking)
+        } else if seen.facing {
+            Some(Why::Facing)
+        } else if newest {
+            Some(Why::Arrived)
+        } else {
+            None
+        }
+    }
+
+    /// The face with the best reason now: of equals, the largest.
+    fn best(&self, now_us: u64) -> Option<(String, Why)> {
+        self.in_view(now_us)
+            .filter_map(|(id, seen)| self.reason(id, seen, now_us).map(|why| (id, seen, why)))
+            .min_by(|(a_id, a, a_why), (b_id, b, b_why)| {
+                a_why
+                    .cmp(b_why)
+                    .then(same_area(b.area).cmp(&same_area(a.area)))
+                    .then(a_id.cmp(b_id))
+            })
+            .map(|(id, _, why)| (id.clone(), why))
+    }
+
+    /// Works the focus out at `now_us`, and forgets faces long gone.
+    fn settle(&mut self, now_us: u64) {
+        let best = self.best(now_us);
+        let current = self.held.as_ref().and_then(|held| {
+            let seen = self.seen.get(&held.track)?;
+            (now_us.saturating_sub(seen.last_us) < GONE_US)
+                .then(|| (held.clone(), self.reason(&held.track, seen, now_us)))
+        });
+        self.held = match (current, best) {
+            // The focused face is still in view: it keeps the focus unless
+            // another face has a better reason than it has now.
+            (Some((held, now_why)), best) => {
+                let kept_why = now_why.unwrap_or(held.why);
+                match best {
+                    Some((track, why))
+                        if track != held.track && now_why.is_none_or(|own| why < own) =>
+                    {
+                        Some(Held {
+                            track,
+                            why,
+                            since_us: now_us,
+                        })
+                    }
+                    _ => Some(Held {
+                        why: kept_why,
+                        ..held
+                    }),
+                }
+            }
+            (None, Some((track, why))) => Some(Held {
+                track,
+                why,
+                since_us: now_us,
+            }),
+            (None, None) => None,
+        };
+        if self.held.is_none() {
+            self.nobody_since.get_or_insert(now_us);
+        } else {
+            self.nobody_since = None;
+        }
+        self.seen
+            .retain(|_, seen| now_us.saturating_sub(seen.last_us) < FORGET_US);
+        let caller_gone = self
+            .called
+            .as_ref()
+            .is_some_and(|(caller, _)| !self.seen.contains_key(caller));
+        if caller_gone {
+            self.called = None;
+        }
+    }
+
+    /// The focus as of `now_us`, whatever was said before.
+    pub fn focus(&mut self, now_us: u64) -> Focus {
+        self.settle(now_us);
+        match &self.held {
+            Some(held) => Focus {
+                track: Some(held.track.clone()),
+                why: Some(held.why),
+                since_us: held.since_us,
+                aim: self.seen.get(&held.track).map(|seen| seen.aim),
+                at_us: now_us,
+            },
+            None => Focus {
+                track: None,
+                why: None,
+                since_us: self.nobody_since.unwrap_or(now_us),
+                aim: None,
+                at_us: now_us,
+            },
+        }
+    }
+
+    /// The focus, if it is to be said at `now_us`: at once when the face or
+    /// the reason changes (at most each [`LEAST_GAP_US`]), and each
+    /// [`HEARTBEAT_US`] when nothing does.
+    pub fn take(&mut self, now_us: u64) -> Option<Focus> {
+        let focus = self.focus(now_us);
+        let due = match &self.said {
+            None => true,
+            Some((track, why, at)) => {
+                let since = now_us.saturating_sub(*at);
+                since >= HEARTBEAT_US
+                    || (since >= LEAST_GAP_US && (*track != focus.track || *why != focus.why))
+            }
+        };
+        if !due {
+            return None;
+        }
+        self.said = Some((focus.track.clone(), focus.why, now_us));
+        Some(focus)
+    }
+}
+
+/// A face's area as a whole number of ten-thousandths of the picture, so two
+/// faces of one size compare equal whatever the box's float rounding (0.9 -
+/// 0.7 is not 0.3 - 0.1 in `f32`), and the tie goes to the next rule.
+fn same_area(area: f32) -> u32 {
+    (area * 10_000.0).round() as u32
+}
+
+#[cfg(test)]
+mod tests;

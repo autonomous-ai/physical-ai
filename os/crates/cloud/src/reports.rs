@@ -121,6 +121,7 @@ pub const UNITS: &[&str] = &[
     "pai-apps-folders.service",
     "pai-apps-manage@.service",
     "pai-apps-start.service",
+    "pai-attention.service",
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",

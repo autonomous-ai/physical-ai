@@ -121,7 +121,7 @@ page with `--page-audio`. `PAI_SIM_SPEAKER=silent` (an unattended run) leaves it
 ## Run it
 
 ```sh
-cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-expression -p pai-world -p pai-posture -p pai-gate
+cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-attention
 target/debug/pai-sim run ~/.lampsim/b            # the whole lamp, on 127.0.0.1:7731
 target/debug/pai-sim code ~/.lampsim/b           # a pairing code and pin, then pair as for any lamp
 ```
@@ -245,8 +245,13 @@ pai-sim scene scenes/desk-10min.scene DIR
   ```bash
   pai-sim scene-clock DIR
   pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl &
+  pai-posture --bus-root BUS --clock-file DIR/scene-clock --boot-id pai-sim-scene &
   pai-sim scene scenes/hello.scene DIR [--speed N]
   ```
+
+  A program of the loop that reads the scene takes the same pair: one on the
+  host's clock passes every scene-stamped message over as another boot's.
+  `pai-posture` takes it (`body/posture` from `lamp stands` / `lamp folds`).
 
   `pai-sim scene` declares every topic it will say, then waits 2 s before
   the first look, so a recorder that finds topics as they come is already

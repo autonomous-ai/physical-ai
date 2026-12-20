@@ -66,12 +66,54 @@ pub const FIRST_WITHIN: Duration = Duration::from_secs(8);
 pub const NEXT_WITHIN: Duration = Duration::from_secs(10);
 /// The temperature a reply to a person is asked at, as the voice's reply chats ask it.
 pub const REPLY_TEMPERATURE: f64 = 0.3;
+/// The most an answer's body is read past its `[DONE]`, for its connection to be kept.
+pub const BODY_END_WITHIN: Duration = Duration::from_secs(2);
+/// A connection idle this long is opened again ahead of a line ([`ChatModel::warm`]): the
+/// client keeps an idle one 25 s.
+pub const WARM_AFTER: Duration = Duration::from_secs(20);
+/// The most bytes of a settings file, as the voice reads it.
+const MOST_SETTINGS_BYTES: u64 = 16_384;
 /// The model DeepSeek's route asks when the settings name none, as the voice's.
 pub const DEEPSEEK_MODEL: &str = "deepseek-flash";
 /// The company relay's host: its `.../ai` base takes `/v1`, and DeepSeek is reached under it.
 const RELAY_HOST: &str = "campaign-api.autonomous.ai";
 /// The most bytes of a key file.
 const MOST_KEY_BYTES: u64 = 4_096;
+
+/// A private file's bytes: refused if it is a link, owned by another user than this process's
+/// or root, has any of `refused_mode`'s bits, or is past `most` bytes.
+fn read_private(path: &Path, most: u64, refused_mode: u32) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let refused = |why: &str| {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{}: {why}", path.display()),
+        )
+    };
+    if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
+        return Err(refused("a link, not the file itself"));
+    }
+    // O_NOFOLLOW: a link put in its place between the look and the open is refused too.
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(path)?;
+    let meta = file.metadata()?;
+    let me = rustix::process::geteuid().as_raw();
+    if meta.uid() != me && meta.uid() != 0 {
+        return Err(refused("owned by another user"));
+    }
+    if meta.mode() & refused_mode != 0 {
+        return Err(refused("open to others: chmod 600"));
+    }
+    if !meta.is_file() || meta.len() > most {
+        return Err(refused("not a small file"));
+    }
+    let mut bytes = Vec::new();
+    file.take(most).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
 
 /// The fields of the second route's settings file (`docs/second-voice.md`, "The configuration")
 /// the mind reads. The others are the voice's and are passed over.
@@ -133,12 +175,20 @@ pub fn allowed_url(url: &str) -> bool {
 }
 
 impl Settings {
+    /// Read as the voice reads its private files: not a link, its owner this process's user or
+    /// root, written by its owner alone, and small. A file that doesn't parse is refused by
+    /// where, never with serde's words, which can quote a value.
     pub fn read(path: &Path) -> io::Result<Self> {
-        let text = std::fs::read(path)?;
+        let text = read_private(path, MOST_SETTINGS_BYTES, 0o022)?;
         serde_json::from_slice(&text).map_err(|error| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("{}: {error}", path.display()),
+                format!(
+                    "{}: not the second route's settings (line {}, column {})",
+                    path.display(),
+                    error.line(),
+                    error.column()
+                ),
             )
         })
     }
@@ -184,18 +234,9 @@ impl Settings {
 
     /// The key, from its file: the owner's alone, as the voice requires of its settings.
     pub fn key(&self) -> io::Result<String> {
-        use std::io::Read;
-        use std::os::unix::fs::PermissionsExt;
-        let file = std::fs::File::open(&self.llm_credential_file)?;
-        let meta = file.metadata()?;
-        if meta.permissions().mode() & 0o077 != 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "the key file can be read by others: chmod 600",
-            ));
-        }
-        let mut key = String::new();
-        file.take(MOST_KEY_BYTES).read_to_string(&mut key)?;
+        let bytes = read_private(&self.llm_credential_file, MOST_KEY_BYTES, 0o077)?;
+        let key = String::from_utf8(bytes)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "the key file is not text"))?;
         let key = key.trim().to_owned();
         if key.is_empty() {
             return Err(io::Error::new(
@@ -214,6 +255,8 @@ pub struct ChatModel {
     client: reqwest::Client,
     route: Arc<Route>,
     authorization: Arc<String>,
+    /// When the connection was last used, by an answer or a warm.
+    last_used: Arc<Mutex<Option<std::time::Instant>>>,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -250,6 +293,7 @@ impl ChatModel {
             client,
             route: Arc::new(route),
             authorization: Arc::new(format!("Bearer {key}")),
+            last_used: Arc::default(),
         })
     }
 
@@ -264,6 +308,45 @@ impl ChatModel {
                 "llm"
             }
         )
+    }
+
+    fn used(&self) {
+        if let Ok(mut last) = self.last_used.lock() {
+            *last = Some(std::time::Instant::now());
+        }
+    }
+
+    /// Whether the connection has been idle past [`WARM_AFTER`], or never opened.
+    pub fn cold(&self) -> bool {
+        self.last_used
+            .lock()
+            .map(|last| last.is_none_or(|at| at.elapsed() >= WARM_AFTER))
+            .unwrap_or(true)
+    }
+
+    /// Opens the connection ahead of a line, as the voice warms its chat: one `GET` of the
+    /// service's `models` beside its chat, its answer read and let go. Its status doesn't
+    /// matter; the connection (TLS included) is what is kept.
+    pub async fn warm(&self) {
+        let url = self
+            .route
+            .url
+            .strip_suffix("/chat/completions")
+            .map(|base| format!("{base}/models"));
+        let Some(url) = url else {
+            return;
+        };
+        self.used();
+        let request = self
+            .client
+            .get(url)
+            .header("authorization", self.authorization.as_str());
+        if let Ok(Ok(mut response)) = tokio::time::timeout(FIRST_WITHIN, request.send()).await {
+            let _ = tokio::time::timeout(BODY_END_WITHIN, async {
+                while let Ok(Some(_)) = response.chunk().await {}
+            })
+            .await;
+        }
     }
 
     /// The request's body: the messages and functions, streamed.
@@ -374,7 +457,10 @@ impl Model for ChatModel {
                 .header("authorization", model.authorization.as_str())
                 .body(body);
             let response = match tokio::time::timeout(FIRST_WITHIN, request.send()).await {
-                Ok(Ok(response)) if response.status().is_success() => response,
+                Ok(Ok(response)) if response.status().is_success() => {
+                    model.used();
+                    response
+                }
                 Ok(Ok(response)) => {
                     let why = format!("status {}", response.status().as_u16());
                     let _ = tx.send(Piece::Failed(why)).await;
@@ -424,6 +510,13 @@ impl Model for ChatModel {
                                 let _ = tx.send(asked).await;
                             }
                             let _ = tx.send(Piece::Done).await;
+                            // The body read to its end, after the answer is handed on: only
+                            // then does the connection go back to the pool for the next line.
+                            let _ = tokio::time::timeout(BODY_END_WITHIN, async {
+                                while let Ok(Some(_)) = response.chunk().await {}
+                            })
+                            .await;
+                            model.used();
                             return;
                         }
                         Some(Piece::Done) => finished = true,

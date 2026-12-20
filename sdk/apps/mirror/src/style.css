@@ -341,3 +341,17 @@ body:not(.robot-link):not([data-place=live]) #devices [data-device]:not([data-de
 #sim-hello form .done:hover, #sim-hello form .done:focus-visible { color: #151b2e; }
 #sim-hello form .skip { display: block; flex: none; margin: 10px auto 0; padding: 8px 16px; font-size: 0.95rem; font-weight: 400; background: none; border: 0; opacity: 0.75; }
 #sim-hello form p { margin: 12px 0 0; color: #ff9a8a; }
+
+/* Brain: why the lamp did what it did */
+#brain-body { padding: 8px 12px; display: grid; gap: 6px; font-size: 13px; max-height: 70vh; overflow-y: auto; }
+#brain-body .brain-head { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+#brain-body .brain-title { margin: 6px 0 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+#brain-body dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; }
+#brain-body dt { color: var(--muted); }
+#brain-body dd { margin: 0; }
+#brain-body ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+#brain-body .brain-verdict { margin-right: 2px; }
+#brain-body .brain-go, #brain-body .brain-did, #brain-body .brain-said { border-color: #6fcf97; }
+#brain-body .brain-wait, #brain-body .brain-quiet, #brain-body .brain-cut { border-color: #f2c94c; }
+#brain-body .brain-dropped, #brain-body .brain-failed { border-color: #eb5757; }
+#brain-body .brain-followed { padding-left: 14px; }

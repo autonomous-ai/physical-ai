@@ -36,8 +36,8 @@ class Recording:
         return self.add(at_s, "world/state", {"people": [{"track": 1, "speaking": speaking}], "open": open_,
                                               "self": {"posture": {"stand": stand, "share": 100}}})
 
-    def outcome(self, at_s, ask, cause, took_ms=800, who="voice", outcome="did"):
-        return self.add(at_s, "robot/outcome", {"ask": ask, "cause": cause, "who": who, "what": "say",
+    def outcome(self, at_s, ask, cause, took_ms=800, who="voice", outcome="did", what="say"):
+        return self.add(at_s, "robot/outcome", {"ask": ask, "cause": cause, "who": who, "what": what,
                                                 "outcome": outcome, "why": None, "by": None,
                                                 "at_us": int(at_s * S), "took_ms": took_ms})
 
@@ -176,6 +176,16 @@ def main():
     r.outcome(7.0, "voice-line-6000000", None, took_ms=1000)
     r.outcome(7.1, "plain-i1", "i1", took_ms=1100, who="skills")
     expect("reminder: plain words owned by the skill's outcome pass", r.run("reminder"), 0, "PASS said-once")
+    r = reminder_scene()
+    r.rows = [row for row in r.rows if row.get("header", {}).get("topic") != "robot/outcome"]
+    r.outcome(7.1, "plain-i1", "i1", took_ms=1100, who="skills", what="say.reminders")
+    expect("reminder: the skill's say.<skill> outcome is the saying", r.run("reminder"), 0, "PASS said-once")
+    r = reminder_scene()
+    causes = [json.loads(base64.b64decode(row["payload_b64"]))["cause"] for row in r.rows[1:]
+              if row["header"]["topic"] == "robot/outcome"]
+    r.outcome(6.05, "glow-1", causes[0], took_ms=100, who="light", what="glow")
+    r.outcome(6.1, "nod-1", causes[0], took_ms=300, who="body", what="nod")
+    expect("reminder: a glow and a nod beside the words are no second saying", r.run("reminder"), 0, "PASS said-once")
     expect("reminder: a go while speaking fails", reminder_scene(go_while_speaking=True).run("reminder"), 1, "FAIL go-at-an-opening")
     expect("reminder: said over the person fails", reminder_scene(say_at=4.0).run("reminder"), 1, "FAIL not-over-the-person")
     expect("reminder: kept after it was said fails", reminder_scene(renewed_after=True).run("reminder"), 1, "FAIL not-kept-after")

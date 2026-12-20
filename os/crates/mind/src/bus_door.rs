@@ -152,7 +152,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
             Ok(MindAct {
                 actor,
                 verb: act.verb.clone(),
-                setting: act.setting.clone(),
+                setting: act.setting.clone().map(Into::into),
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -219,28 +219,51 @@ pub fn serve_hear(
     let (done_tx, done_rx) = std::sync::mpsc::channel::<(Request, Result<Value, String>)>();
     while !stop.load(Ordering::SeqCst) {
         while let Ok((request, outcome)) = done_rx.try_recv() {
-            server.reply(request, outcome)?;
+            // A caller gone before its answer is its own loss: the door, and the chat door
+            // beside it, go on.
+            if let Err(error) = server.reply(request, outcome) {
+                eprintln!(
+                    "pai-mind: mind/hear: an answer not delivered: {}",
+                    error.kind()
+                );
+            }
         }
-        let Some(request) = server.recv(Duration::from_millis(20))? else {
+        let request = match server.recv(Duration::from_millis(20)) {
+            Ok(request) => request,
+            Err(error) => {
+                eprintln!("pai-mind: mind/hear: a request not read: {}", error.kind());
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
+            }
+        };
+        let Some(request) = request else {
             continue;
         };
         let asked = serde_json::from_value::<pai_msgs::MindHearRequest>(request.body.clone());
         let line = match asked {
             Ok(asked) if asked.check().is_ok() => Line::from(asked),
             _ => {
-                server.reply(request, Err("bad_request".into()))?;
+                if let Err(error) = server.reply(request, Err("bad_request".into())) {
+                    eprintln!(
+                        "pai-mind: mind/hear: a refusal not delivered: {}",
+                        error.kind()
+                    );
+                }
                 continue;
             }
         };
         let mind = mind.clone();
         let done = done_tx.clone();
         runtime.spawn(async move {
-            let (tx, mut rx) = mpsc::channel(16);
+            let (tx, mut rx) = mpsc::channel::<String>(16);
+            // The handler sends the model's text as it comes; this door replies with clauses.
             let gather = async move {
+                let mut cutter = crate::clauses::Clauses::default();
                 let mut clauses = Vec::new();
-                while let Some(clause) = rx.recv().await {
-                    clauses.push(clause);
+                while let Some(piece) = rx.recv().await {
+                    clauses.extend(cutter.push(piece.as_str()));
                 }
+                clauses.extend(cutter.finish());
                 clauses
             };
             let (heard, clauses) = tokio::join!(mind.hear(line, tx), gather);

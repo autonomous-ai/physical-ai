@@ -29,9 +29,27 @@ Khi bật bus, `body/move` nhận tên động tác song song với socket hiệ
 dịch vụ gửi, đồng hồ của lần khởi động này và thời hạn tối đa 30 giây.
 Skills được yêu cầu đến mức `skill`. Mind được yêu cầu đến mức
 `conversation`, hoặc `person` nếu có nguyên nhân. Mức cao hơn được ưu tiên.
-Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi hết hạn, động tác đang chờ
+Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi so với yêu cầu có quyền,
+Body giới hạn mức ưu tiên chưa xác minh từ socket ở `skill`. Hai cử chỉ từ
+socket vẫn dùng quy tắc cũ. Nếu phải dừng, gập lại hoặc ngồi xuống để bảo vệ
+khớp giữa chừng, Body báo `cut`. Chỉ khi chạy hết các khung mới có thể báo
+`did`. Khi hết hạn, động tác đang chờ
 bị bỏ, còn động tác đang chạy thì dừng dần. Các kiểm tra khi có tay giữ,
 tạm dừng, giới hạn tầm với và chống lật vẫn áp dụng.
+Khi đợi người đặt lại tư thế hoặc tạm dừng để rút điện, Body báo
+`dropped` cho động tác nhận được và giải phóng chỗ giữ kết quả.
+
+Đèn ảo Linux không có trình quản lý dịch vụ. Chỉ trong container của bộ
+công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số trong
+`/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
+của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
+Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
+
+Để gia hạn động tác còn hiệu lực, dùng mã mới cho lời gọi và yêu cầu,
+đặt `renews` bằng mã ban đầu. Giữ nguyên bên gọi, nguồn, nguyên nhân, mức
+ưu tiên, phiên khởi động và động tác. Hạn mới phải muộn hơn nhưng không
+quá 30 giây kể từ lúc gọi. Body đọc tám hạn mỗi bước. Gia hạn dùng lại chỗ
+ban đầu kể cả khi cả tám chỗ đã đầy, không chạy lại và không thêm kết quả.
 
 Phản hồi chấp nhận nghĩa là yêu cầu đã vào hàng đợi. Một luồng riêng nhận
 yêu cầu và gửi `pai_msgs/RobotOutcome` trên `robot/outcome`. Tối đa tám yêu

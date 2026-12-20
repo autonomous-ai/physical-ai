@@ -2995,6 +2995,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-attention"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "signal-hook",
+]
+
+[[package]]
 name = "pai-audio"
 version = "0.1.0"
 dependencies = [
@@ -3366,9 +3378,11 @@ dependencies = [
 name = "pai-mind"
 version = "0.1.0"
 dependencies = [
+ "pai-actions",
  "pai-bus",
  "pai-msgs",
  "reqwest",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

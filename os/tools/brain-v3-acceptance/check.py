@@ -211,8 +211,16 @@ def scene_posture(messages, report, args, requests):
                      f"the model call for the line carries \"{args.stand}\"")
 
 
+def says(m):
+    """Whether an outcome is the lamp speaking: the voice's own, or one whose act is a say (the plain words'
+    outcome, which the choice or the skill writes). A glow or a nod for the same decision is no saying.
+    The act leads its name (`say`, `say.reminders` as pai-skills names it, `move.nod`, `light.glow`)."""
+    act = (m.payload.get("what") or "").split(".")[0]
+    return m.payload.get("who") == "voice" or act == "say"
+
+
 def owed_said(messages, report, kind, pick):
-    """The impulse `pick` chooses, its decisions, and the voice's outcomes it caused."""
+    """The impulse `pick` chooses, its decisions, and the speaking it caused."""
     impulses = {}
     for m in on(messages, "skills/impulses"):
         for i in m.payload.get("impulses") or []:
@@ -225,9 +233,10 @@ def owed_said(messages, report, kind, pick):
     decisions = [m for m in on(messages, "policy/decisions") if m.payload.get("impulse") == ident]
     moments = {m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("cause_id") == ident}
     # Said by any actor: the voice's outcome (its cause the mind's decision),
-    # or the one the choice or the skill writes for its plain words.
+    # or the one the choice or the skill writes for its plain words. Only
+    # speaking counts: the decision's glow or nod is not a second saying.
     caused = [m for m in on(messages, "robot/outcome")
-              if m.payload.get("outcome") == "did" and m.payload.get("cause") in ({ident} | moments)]
+              if m.payload.get("outcome") == "did" and m.payload.get("cause") in ({ident} | moments) and says(m)]
     return ident, first, impulses[ident], decisions, caused
 
 
@@ -247,7 +256,7 @@ def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     report.check(len(goes) == 1, "one-go", f"`policy/decisions` go: {len(goes)} ({ns(goes)})")
     bad = [m for m in goes if inside(spans, m.at_us)]
     report.check(not bad, "go-at-an-opening", "every go came while nobody spoke" if not bad else f"a go while the person spoke ({ns(bad)})")
-    report.check(len(caused) == 1, "said-once", f"`did` outcomes caused by it: {len(caused)} ({ns(caused)})")
+    report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by it: {len(caused)} ({ns(caused)})")
     over = [m for m in caused if inside(spans, started(m))]
     report.check(not over, "not-over-the-person", "not said over the person" if not over else f"said while the person spoke ({ns(over)})")
     if caused:

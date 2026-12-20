@@ -37,15 +37,29 @@ pub fn check_listen(address: SocketAddr) -> Result<SocketAddr, String> {
     Ok(address)
 }
 
-/// Serves the door until the listener fails. A caller not on loopback is closed unanswered.
+/// Who a caller is, from its address and the door's: [`crate::caller::of`] on a lamp.
+pub type Identify = fn(SocketAddr, SocketAddr) -> crate::caller::Caller;
+
+/// Serves the door until the listener fails. A caller not on loopback is closed unanswered, and
+/// one that is not the voice is refused ([`crate::caller`]).
 pub async fn serve(listener: TcpListener, mind: Arc<Mind>) -> io::Result<()> {
+    serve_identifying(listener, mind, crate::caller::of).await
+}
+
+/// [`serve`], with callers named by `identify`: the tests' seam, since a test that runs inside a
+/// systemd service (a CI runner's) would be refused as not the voice.
+pub async fn serve_identifying(
+    listener: TcpListener,
+    mind: Arc<Mind>,
+    identify: Identify,
+) -> io::Result<()> {
     let lines = Arc::new(AtomicU64::new(0));
     loop {
         let (stream, peer) = listener.accept().await?;
         if !peer.ip().is_loopback() {
             continue;
         }
-        tokio::spawn(checked(stream, peer, mind.clone(), lines.clone()));
+        tokio::spawn(checked(stream, peer, identify, mind.clone(), lines.clone()));
     }
 }
 
@@ -59,11 +73,17 @@ struct Request {
 
 /// A connection taken only from the voice ([`crate::caller`]): any other service is refused with
 /// a 403 before its request is read.
-async fn checked(mut stream: TcpStream, peer: SocketAddr, mind: Arc<Mind>, lines: Arc<AtomicU64>) {
+async fn checked(
+    mut stream: TcpStream,
+    peer: SocketAddr,
+    identify: Identify,
+    mind: Arc<Mind>,
+    lines: Arc<AtomicU64>,
+) {
     let Ok(local) = stream.local_addr() else {
         return;
     };
-    let caller = tokio::task::spawn_blocking(move || crate::caller::of(peer, local))
+    let caller = tokio::task::spawn_blocking(move || identify(peer, local))
         .await
         .unwrap_or(crate::caller::Caller::Unknown);
     if !crate::caller::allowed(&caller) {
@@ -71,6 +91,8 @@ async fn checked(mut stream: TcpStream, peer: SocketAddr, mind: Arc<Mind>, lines
             "pai-mind: a line refused from {caller:?}: only {} hands the mind a line",
             crate::caller::VOICE_UNIT
         );
+        // Its request is read (and never used) first, so the refusal reaches it whole.
+        let _ = tokio::time::timeout(REQUEST_WITHIN, read_request(&mut stream)).await;
         let _ = respond(
             &mut stream,
             403,
@@ -186,10 +208,27 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
     };
     let (tx, mut rx) = mpsc::channel(16);
     let handler = tokio::spawn(async move { mind.hear(line, tx).await });
-    let Some(first) = rx.recv().await else {
-        // Nothing said: a status, so the voice knows the mind failed this line.
+    // The voice hanging up is a cut (it was talked over, told to stop, or touched), even before a
+    // word is written: dropping `rx` closes the answer, and the mind asks no act after that.
+    let first = tokio::select! {
+        first = rx.recv() => first,
+        () = hung_up(&mut stream) => return,
+    };
+    let Some(first) = first else {
+        let id = format!("mind-{n}");
         let status = match handler.await {
+            // It acted and had nothing to say: a whole answer with no words, not a failure the
+            // voice would say its failure line for.
+            Ok(heard) if heard.ended == crate::ended::WHOLE => {
+                let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\nconnection: close\r\n\r\n";
+                let _ = stream.write_all(head.as_bytes()).await;
+                let _ = stream.write_all(&finish(&id)).await;
+                let _ = stream.write_all(b"data: [DONE]\n\n").await;
+                let _ = stream.shutdown().await;
+                return;
+            }
             Ok(heard) if heard.ended == quiet::NO_WORDS => 400,
+            // Nothing said: a status, so the voice knows the mind failed this line.
             _ => 502,
         };
         let _ = respond(
@@ -207,10 +246,15 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
     {
         return;
     }
-    while let Some(clause) = rx.recv().await {
-        let piece = format!(" {clause}");
+    loop {
+        // Each piece as the model wrote it: the voice cuts its own clauses and first words.
+        let piece = tokio::select! {
+            piece = rx.recv() => piece,
+            () = hung_up(&mut stream) => return,
+        };
+        let Some(piece) = piece else { break };
         if stream.write_all(&event(&id, &piece)).await.is_err() {
-            // The voice stopped reading (a cut-in): the handler stops at its next clause.
+            // The voice stopped reading (a cut-in): the handler stops at its next piece.
             return;
         }
     }
@@ -224,6 +268,18 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
 }
 
 /// One chunk of the answer, in the chat-completions stream's shape.
+/// Waits until the caller hangs up: its side of the connection ends, or fails. Anything more it
+/// sends after its one request is passed over. Cancel-safe (`TcpStream::read`), for a `select!`.
+async fn hung_up(stream: &mut TcpStream) {
+    let mut passed_over = [0u8; 256];
+    loop {
+        match stream.read(&mut passed_over).await {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+    }
+}
+
 pub fn event(id: &str, text: &str) -> Vec<u8> {
     let chunk = json!({
         "id": id,

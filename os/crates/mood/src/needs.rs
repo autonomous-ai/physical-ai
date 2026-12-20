@@ -441,7 +441,7 @@ impl NeedsState {
                 skill: skill.into(),
                 kind: ImpulseKind::Own,
                 words,
-                plain: None,
+                plain: false,
                 person: None,
                 since_us,
                 until_us: since_us + lasts,
