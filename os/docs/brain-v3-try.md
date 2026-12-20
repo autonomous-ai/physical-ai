@@ -12,7 +12,7 @@ From the repository root, on a Mac (Docker Desktop) or a Linux computer:
 os/tools/virtual-lamp-docker.sh --build --brain
 ```
 
-`--build` builds the image from this checkout (20 to 25 minutes the first time, a few minutes after that). `--brain` starts the Brain v3 programs beside the lamp. Open the page it prints. To speak to the lamp with the real voice, set the team's relay key once before you start: `os/tools/virtual-lamp-docker.sh keys set relay`. Wear headphones the first time.
+`--build` builds the image from this checkout (20 to 25 minutes the first time, a few minutes after that). `--brain` starts `pai-mind` beside the lamp and hands it the voice's lines. The rest of Brain v3 runs on every virtual lamp. Open the page it prints. To speak to the lamp with the real voice, set the team's relay key once before you start: `os/tools/virtual-lamp-docker.sh keys set relay`. Wear headphones the first time.
 
 Without Docker, on a computer with Rust (Linux or macOS):
 
@@ -24,34 +24,36 @@ mkdir -p -m 700 ~/.lampsim
 target/debug/pai-sim run ~/.lampsim/brain --kit --full --brain
 ```
 
-### What `--brain` starts
+### What runs
 
 | Program | What it does in the loop | How it is started |
 |---|---|---|
 | `pai-world` | The world view. It now holds the lamp itself: its posture, what it is doing and how its last act went | On every virtual lamp, `--brain` or not |
-| `pai-posture` | Turns the body's joint angles into folded or standing (`body/posture`) | `--zone system --bus-root BUS`, as its unit does |
-| `pai-mind` | Takes a heard line, reads the world view and memory, makes one model call and streams the answer back | `--listen 127.0.0.1:7736` on loopback, as the voice's hand-over requires |
-| `pai-policy`, the choice | Lets a skill's impulse (a due reminder, the hello) through at an opening | Today's line, plus `--choice` |
+| `pai-posture` | Turns the body's joint angles into folded or standing (`body/posture`) | On every virtual lamp, as its unit does |
+| `pai-policy`, the choice | Lets a skill's impulse (a due reminder, the hello) through at an opening | Always on inside `pai-policy` (`--full`, or the container's own) |
+| `pai-mind` | Takes a heard line, reads the world view and memory, makes one model call and streams the answer back | Only with `--brain`: `--bus-root BUS --listen 127.0.0.1:18454 --second-config FILE`, as its unit does |
 
 Each program starts only if its binary is beside `pai-sim`. If one is missing, the start says so in one line and the lamp runs without it.
 
+**The mind's model.** With the relay key, it is the voice's own fast model: `pai-mind` reads the voice's second-route settings and the voice's private copy of the key. With no key, it is the scripted model, so the answers come from a script and not from a real model. Use `--mind-script FILE` for a script of your own (the format is in `os/crates/model-standin/README.md`). Every request the mind made is in `DIR/brain/model.asked.jsonl`.
+
 ### How a line reaches the mind
 
-- **With the relay key** (the real voice, `--real-voice=second`, which the container always asks for): the voice hears you through the page's microphone, and its chat route is the hand-over: `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=http://127.0.0.1:7736/v1`. Each final line goes to `pai-mind`, and its answer streams back to the voice, which speaks it. Speech to text and text to speech stay the relay's. Nothing in `pai-voice` changed: the hand-over was already there.
+- **With the relay key** (the real voice, `--real-voice=second`, which the container always asks for): the voice hears you through the page's microphone, and its chat route is the hand-over: `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`. Each final line goes to `pai-mind`, and its answer streams back to the voice, which speaks it. Speech to text and text to speech stay the relay's. Nothing in `pai-voice` changed: the hand-over was already there.
 - **With no key** (the stand-in voice): each finished line on `voice/heard` goes to `pai-mind` over the same wire. That covers `sim hear "..."`, a scene's `say` and the page's phrase box. The answer is spoken once it is whole. The start log gives the time to its first piece and to the whole.
 - **On your own keys** (DeepSeek, Deepgram and a voice of your own), the voice keeps its own chat, because it refuses a local agent beside them. The start says so. Use the relay key to try the mind with the real voice.
 
 The start prints one line with the mind's address and the bus to watch:
 
 ```
-pai-sim: Brain v3: the voice's hand-over goes to pai-mind at http://127.0.0.1:7736/v1; watch it with `pai-bus tap world/state --root BUS`
+pai-sim: Brain v3: the voice's hand-over goes to pai-mind at http://127.0.0.1:18454/v1; watch it with `pai-bus tap world/state --root BUS`
 ```
 
 In the container, watch with `docker exec lampos-virtual pai-bus tap world/state --root BUS`, using the BUS from that line.
 
 ## Five minutes: what to try
 
-With the relay key, say each line to the page and start it with "Hey Lamp". With no key, send the same words with `os/tools/virtual-lamp-docker.sh sim hear "..."`, or `pai-sim hear "..." ~/.lampsim/brain` without Docker.
+With the relay key, say each line to the page and start it with "Hey Lamp". With no key, send the same words with `os/tools/virtual-lamp-docker.sh sim hear "..."`, or `pai-sim hear "..." ~/.lampsim/brain` without Docker. With no key the answers come from the script, so for steps 1 and 2 check the bus and `DIR/brain/model.asked.jsonl`: whether the world view reached the mind's request, not whether the words are true.
 
 1. **A line, answered by the new mind (1 min).** Ask anything: "Hey Lamp, what's a good name for a cat?"
    *Look for:* an answer. `pai-mind`'s log shows the line it took and the model call. One `mind/decision` is on the bus, then one `robot/outcome` from the voice whose `cause` is that decision. A sign of listening comes within half a second, the first word at about two seconds, and never later than three.
