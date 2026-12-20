@@ -95,7 +95,7 @@ voice/sound voice/state voice/timing voice/turn voice/turn_accounting voice/turn
 PRIVATE_TOPICS = frozenset("""
 body/gaze_command body/mood_command brain/events memory/forget_calls skills/holds skills/tools
 addon/proposal apps/call apps/called apps/context apps/remember apps/said apps/trigger attachments/arrived consent/state
-attention/addressed camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
+attention/addressed camera/decoded camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
 humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/gestures humans/hands/tracked
 humans/hands/wanted humans/posture memory/forgot memory/rules messages/out mic1/audio
 mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity room/stood_up schedule/due seen/opt_in
@@ -103,9 +103,9 @@ skills/ask skills/tasks speaker/audio speaker1/play tasks/engines tasks/status t
 voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
 body/move/reply body/move/request body/posture brain/calls brain/config brain/cut brain/reply brain/run
 brain/turn cloud/model_calls gate/hold gate/senses hearing/line hearing/turn learn/notes memory/ahead
-mind/decision mind/hear/reply mind/hear/request mind/moment/reply mind/moment/request mood/impulses
-robot/outcome skills/brief/reply skills/brief/request skills/impulses skills/run/reply skills/run/request
-tasks/approvals world/doing world/events
+mind/decision mind/moment/reply mind/moment/request mood/impulses
+robot/outcome skills/impulses skills/run/reply skills/run/request
+tasks/approvals world/events
 """.split())
 
 # Publishing on these grants or takes away what the robot may see and hear.

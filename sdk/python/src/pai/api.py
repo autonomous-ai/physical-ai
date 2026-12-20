@@ -98,6 +98,8 @@ class topics:
     """A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`…"""
     brain_turn = Topic("brain/turn")
     """A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t…"""
+    camera_decoded = Topic("camera/decoded")
+    """The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1…"""
     camera_image = Topic("camera/image")
     """The absolute path of the newest frame's file, its width, height and encoding, and when it was captured."""
     camera_jpeg = Topic("camera/jpeg")
@@ -228,10 +230,6 @@ class topics:
     """Legacy audio topic."""
     mind_decision = Topic("mind/decision")
     """What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says ``…"""
-    mind_hear_reply = Topic("mind/hear/reply")
-    """`accepted`, or not with `why` `busy`"""
-    mind_hear_request = Topic("mind/hear/request")
-    """The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes), `who`, `called`, `start_us`."""
     mind_moment_reply = Topic("mind/moment/reply")
     """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken)"""
     mind_moment_request = Topic("mind/moment/request")
@@ -303,10 +301,6 @@ class topics:
     """pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md)"""
     skills_ask = Topic("skills/ask")
     """A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`…"""
-    skills_brief_reply = Topic("skills/brief/reply")
-    """`brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own)"""
-    skills_brief_request = Topic("skills/brief/request")
-    """The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), from `pai-mind` to `pai-skills`: `skill`."""
     skills_events = Topic("skills/events")
     """One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`…"""
     skills_holds = Topic("skills/holds")
@@ -393,8 +387,6 @@ class topics:
     """One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans…"""
     voice_turn_time = Topic("voice/turn_time")
     """One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, 'Report counters')"""
-    world_doing = Topic("world/doing")
-    """What the person at the lamp is doing, for `pai-mind` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when c…"""
     world_events = Topic("world/events")
     """`kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`), `at_us`, `ref` (null when none)."""
     world_state = Topic("world/state")

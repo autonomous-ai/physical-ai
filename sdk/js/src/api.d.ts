@@ -91,6 +91,8 @@ export declare const topics: {
   readonly brain_run: Topic<"brain/run", BrainRun>;
   /** A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t… */
   readonly brain_turn: Topic<"brain/turn", BrainTurn>;
+  /** The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1… */
+  readonly camera_decoded: Topic<"camera/decoded", CameraDecoded>;
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
   readonly camera_image: Topic<"camera/image", ImageRef>;
   /** The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). */
@@ -221,10 +223,6 @@ export declare const topics: {
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
   /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says ``… */
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
-  /** `accepted`, or not with `why` `busy` */
-  readonly mind_hear_reply: Topic<"mind/hear/reply", MindHearReply>;
-  /** The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes), `who`, `called`, `start_us`. */
-  readonly mind_hear_request: Topic<"mind/hear/request", MindHearRequest>;
   /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` */
@@ -296,10 +294,6 @@ export declare const topics: {
   readonly selftest_speaker_request: Topic<"selftest/speaker/request", SpeakerCheckRequest>;
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
   readonly skills_ask: Topic<"skills/ask", SkillAsk>;
-  /** `brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own) */
-  readonly skills_brief_reply: Topic<"skills/brief/reply", SkillsBriefReply>;
-  /** The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), from `pai-mind` to `pai-skills`: `skill`. */
-  readonly skills_brief_request: Topic<"skills/brief/request", SkillsBriefRequest>;
   /** One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`… */
   readonly skills_events: Topic<"skills/events", SkillEvent>;
   /** `pai-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no hol… */
@@ -386,8 +380,6 @@ export declare const topics: {
   readonly voice_turn_record: Topic<"voice/turn_record", TurnRecord>;
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   readonly voice_turn_time: Topic<"voice/turn_time", VoiceTurnTime>;
-  /** What the person at the lamp is doing, for `pai-mind` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when c… */
-  readonly world_doing: Topic<"world/doing", WorldDoing>;
   /** `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`), `at_us`, `ref` (null when none). */
   readonly world_events: Topic<"world/events", WorldEvent>;
   /** One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… */
@@ -636,6 +628,9 @@ export type CalledWhy = "name" | "window" | "touch" | "computer";
 
 /** The eyes' receipt that the camera was closed for one close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): sent once the camera is shut, never while it is open. */
 export type CameraClosed = { close: number; released: boolean };
+
+/** The decoded look the ring holds now (`camera/decoded`), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs (faces, speaking, gaze, who, hands, bodies,… */
+export type CameraDecoded = { gen: number; frame: number; look: number; at_us: number; at_unix_ms: number; width: number; height: number; filled: number; closed: boolean };
 
 /** Whether the camera may be open: the voice's grant to the eyes (`voice/camera_permit`, #10152; until then the datagrams on the eyes' `permit.sock`). */
 export type CameraPermit = { allowed: boolean; close_receipt?: number | null };
@@ -982,12 +977,6 @@ export type MindCause = "line" | "moment" | "repair";
 /** What the mind decided (`mind/decision`): names and closed settings, no words. */
 export type MindDecision = { id: string; cause: MindCause; cause_id: string; acts?: Array<MindAct>; said: boolean; quiet?: string | null };
 
-/** The mind's answer to a line: taken, or `busy`. */
-export type MindHearReply = { accepted: boolean; why?: string | null };
-
-/** A person's line, handed to the mind (`mind/hear`, asked by `pai-voice`, served by `pai-mind`). */
-export type MindHearRequest = { line: string; words: string; who?: unknown | null; called: Called; start_us: number };
-
 /** What the mind took of a moment, and whether it said anything. */
 export type MindMomentReply = { taken: Array<string>; said: boolean };
 
@@ -1172,12 +1161,6 @@ export type SkillTaskStage = "started" | "ran" | "failed" | "held" | "told" | "d
 
 /** Where `pai-skills` keeps its tool catalog for the voice (`skills/tools`, #10709): the path of its `tools.json`, never the file, which may be larger than the bus's 60,000-byte cap (the voice reads u… */
 export type SkillTools = { file: string };
-
-/** The skill's brief, or none: a skill with no brief gets one plain line from the mind. */
-export type SkillsBriefReply = { brief?: string | null };
-
-/** A skill's brief for the mind (`skills/brief`, contract 0.7, asked by `pai-mind`, served by `pai-skills`): the skill's own line on how its impulses are to be worded, from its manifest. */
-export type SkillsBriefRequest = { skill: string };
 
 /** Taken, or refused with a short code. */
 export type SkillsRunReply = { accepted: boolean; why?: string | null };
@@ -1373,9 +1356,6 @@ export type VoiceTurnTime = { after_ms: number };
 
 /** How an act ended. */
 export type Went = "did" | "dropped" | "failed" | "cut";
-
-/** What the person at the lamp is doing (`world/doing`, contract 0.5, the vision owner's rule on #10529): the kind the eyes read on `humans/doing_now`, passed on by `pai-world` for `pai-mind` alone. */
-export type WorldDoing = { track?: string | null; kind: string; sure: number; since_s: number };
 
 /** Something that happened (`world/events`). */
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null };

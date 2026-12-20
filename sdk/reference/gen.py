@@ -723,12 +723,45 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
 # field of theirs, and the bridge is not one, so the bridge's test leaves
 # their examples out; these are the guards' own names. gen.py still reads
 # each one back as its type before it writes the pages (`check_examples`).
-STAYS_HOME = (
-    "lamp/did", "robot/did", "LampDid", "did_history", "DidHistory",
-    "ears/body", "BodySound", "BodyClass", "BodyScores", "throat_clear",
-    "humans/seems", "HumanSeems", "SeemsKind", "SeemsReader", "SeemsMood",
-    "humans/doing_now", "HumanDoingNow", "DoingNow",
-)
+# The topics themselves are not written here: `lamp_only()` reads them from
+# `pai_msgs::STAYS_ON_THE_LAMP`, the list the bridge itself obeys, and adds
+# them (and each one's type) to this list before any page is made.
+STAYS_HOME = [
+    "lamp/did", "LampDid", "did_history", "DidHistory",
+    "BodySound", "BodyClass", "BodyScores", "throat_clear",
+    "HumanSeems", "SeemsKind", "SeemsReader", "SeemsMood",
+    "HumanDoingNow", "DoingNow",
+]
+# The topics of an ask between two programs that carries a person's words
+# (a request whose type says `PRIVATE`, and its reply): pages document them,
+# but no app reaches them, so the libraries and catalogs leave them out.
+# Filled by `lamp_only()`.
+TWO_PROGRAM_ONLY: list[str] = []
+
+
+def lamp_only(rust: Rust, found: list[dict]) -> None:
+    """What no app may reach, as pai-msgs itself says: the topics of
+    `pai_msgs::STAYS_ON_THE_LAMP`, and the asks whose request type has
+    `PRIVATE` true. Read by a program built against pai-msgs, so a list
+    here can't drift from the bridge's."""
+    asks = []
+    for path in sorted(MSGS.rglob("*.rs")):
+        text = without_tests(path.read_text())
+        for m in re.finditer(r"\nimpl (\w+) \{\n(.*?)\n\}", text, re.S):
+            if "pub const PRIVATE: bool" in m.group(2) and "pub const SERVICE: &str" in m.group(2):
+                found_type = rust.find(m.group(1), rust._module_of(path))
+                call = rust.rust_path(found_type) if found_type else None
+                need(call, f"{rel(path)}: {m.group(1)} is private but not reachable from outside pai-msgs")
+                asks.append(call)
+    lines = ["fn main() {", "    let mut private: Vec<&str> = Vec::new();"]
+    lines += [f"    if {call}::PRIVATE {{ private.push({call}::SERVICE); }}" for call in asks]
+    lines += ['    println!("{}", serde_json::json!({"stays": pai_msgs::STAYS_ON_THE_LAMP, "private": private}));', "}"]
+    out = json.loads(rust_program("lamp_only", lines))
+    need(out["stays"], "pai_msgs::STAYS_ON_THE_LAMP is empty")
+    types = {each["topic"]: each["declaration"].get("type", "") for each in found}
+    for topic in out["stays"]:
+        STAYS_HOME.extend(name for name in (topic, types.get(topic, "").split("/")[-1]) if name and name not in STAYS_HOME)
+    TWO_PROGRAM_ONLY[:] = sorted(f"{service}/{end}" for service in out["private"] for end in ("request", "reply"))
 
 
 def reference_test(checks: list[tuple[str, str, object]]) -> str:
@@ -1813,7 +1846,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                     made_up = {"audio": made_up, "pcm_b64": "AAA="}
                 lines += ["", "Example values (made up from the type, not from a lamp):", "", "```json",
                           json.dumps(made_up, indent=2, ensure_ascii=False), "```"]
-            if topic not in STAYS_HOME:
+            if topic not in STAYS_HOME and topic not in TWO_PROGRAM_ONLY:
                 example = None
                 if s and s.get("example") is not None and real_kept(topic):
                     example = s["example"]
@@ -1855,7 +1888,8 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     for entry in catalog["topics"].values():
         entry["type"] = public_type(entry["type"])
     catalog_json = json.dumps(
-        {**catalog, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME])},
+        {**catalog, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME]),
+         "two_program_only": len([t for t in topics if t in TWO_PROGRAM_ONLY])},
         ensure_ascii=False, separators=(",", ":"), sort_keys=True,
     ) + "\n"
     return {
@@ -2500,6 +2534,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
 def generate() -> dict[str, str]:
     rust = Rust()
     found = declarations(rust)
+    lamp_only(rust, found)
     examples = json.loads(EXAMPLES.read_text()) if EXAMPLES.exists() else {}
     kept = sorted(
         topic for topic, seen in examples.get("topics", {}).items()
