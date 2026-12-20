@@ -177,6 +177,54 @@ acting on expired state. The ring's reader takes only a checked state from
 source `mood` whose stamp is no later than now and no older than the 2.5 s
 lifespan, on the ring's own monotonic clock; anything else is the plain pace.
 
+## Needs and the lamp's own impulse (Brain v3, first/brain-v3 only)
+
+On the Brain v3 branch (`docs/brain-v3.md`, piece 8), Mood also keeps the
+lamp's needs (`crates/mood/src/needs.rs`). `mood/state` carries them as an
+optional field, `needs: {company, rest, curiosity}`. Each is from 0 (met) to 1
+(built up all the way), in hundredths. A reader of today's `MoodState` passes
+over the field. pai-world shows them as `world/state`'s `self.needs` (its
+part 2, #11818).
+
+| Need | Builds | Is met by |
+|---|---|---|
+| `company` | from 0 to 1 over 4 waking hours | a talk with the lamp (`open` = `to_me`): all of it, while the talk lasts. A touch: 0.3 |
+| `rest` | from 0 to 1 over 16 waking hours | sleep: it halves each hour asleep |
+| `curiosity` | from 0 to 1 over 2 waking hours | someone arriving: 0.5. A touch: 0.3. A talk starting: 0.6 |
+
+Company and curiosity don't build while the lamp sleeps. Mood reads
+`world/state` (`open`, `people[]`, `touch`, `hold[]`, `muted`, `privacy`,
+`quiet_hours` and `self.last[]`) and `robot/outcome`. A world view from before
+`open` is read from today's fields, the way the choice reads it.
+
+**The lamp's own impulse for company.** When company is at least 0.75 and
+the person has been `settled` or `paused` at the desk for 30 s, Mood raises
+an impulse of kind `own` on `mood/impulses`. That topic has the same type as
+`skills/impulses`, `pai_msgs/Impulses`. It is kept, renewed each second,
+and set to empty when no impulse is raised. A hold, the mute, a closed slide,
+quiet hours or sleep keep any impulse from being raised. Each step goes out
+on its own, and the next step waits for a `robot/outcome` with `did` that
+names the step's id (as `ask` or `cause`), or for the same id in
+`self.last[]`.
+
+1. `company-lean`, no words, held 60 s: a small lean.
+2. `company-look`, no words, held 30 s: the head turns up to the person.
+3. Mood waits up to 8 s to be looked back at: someone in `people[]` facing
+   the lamp and near (before `people[]`, a face turned to the lamp).
+4. `company-line`, with words, held 20 s: the mind words one line.
+
+A lean and a look nobody answers end the want. It then rests 2 h. After a
+line, or when the person speaks first once looked back at, it rests 3 h. If
+a step never goes (the moment passed, they left or began to talk, or a hold
+came), it rests 20 min. The impulse ids are `company-<session>-<n>-<step>`,
+new after a restart. Their only fact is `company`. They carry no words,
+names or person.
+
+The scenes in `crates/mood/tests/fixtures/needs/*.jsonl` are replayed one
+second at a time (`cargo test -p pai-mood --test it needs::`). The choice
+reading `mood/impulses`, and `skills/run` for the lean and the look, belong
+to the choice's pull request.
+
 ## Pure engine and clocks
 
 The engine starts with `Engine::new(clock_id, now_us, local_minute)`, returning
