@@ -37,13 +37,16 @@ is refused while the first answers. It cannot catch a signal; killed, it
 leaves the call it was in unanswered, and the voice tells its model so.
 
 With `--bus-root`, the same executive also answers the private bus service
-`actions/call` (`pai_msgs/ActionsCall`). Voice (root), control, skills and
-cloud (pai) can send the JSON object they would write to `call.sock`.
+`actions/call` (`pai_msgs/ActionsCall`). Voice and the mind (root), control,
+skills and cloud (pai) can send the JSON object they would write to
+`call.sock`. The mind is every actor's caller in Brain v3
+([brain-v3-contract.md](brain-v3-contract.md), 0.4), so its settings asks
+(volume, light) are taken. Any other unit is refused.
 The reply body is the same object, including `ok: false` on refusal. Both
 paths take turns on one executive, with one mixer and the same output caps.
 Reuse the same `call_id` when retrying a bus call. Only the receipt on
-`actions/call/done` is public. `pai-cloud`'s volume calls use it; the
-other callers still use the socket.
+`actions/call/done` is public. `pai-cloud`'s and `pai-control`'s volume
+calls use it; the voice and `pai-skills` still use the socket.
 
 The units keep its folder, `/run/pai-actions`, across a restart: a
 crash's, an update's or `systemctl restart`
@@ -326,7 +329,8 @@ them for any caller on its socket, which only `pai` may open. The journal
 says their names and whether they were done, as for every call.
 
 A paired computer's `volume` op (pai-control, [control.md](control.md))
-uses two more on the same socket, also in `APP_CALLS` on both sides:
+asks the same way, on `actions/call`, and uses two more, also in
+`APP_CALLS` on both sides:
 `volume_step` with `{"step": "up" | "down"}` and `volume_muted` with
 `{"muted": true | false}`. Each is the voice's own change (`volume_up`,
 `volume_down`, `volume_mute`, `volume_unmute`: the same step, floor and

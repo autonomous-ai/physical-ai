@@ -98,7 +98,8 @@ pub use brain_asks::*;
 /// (#7685), what the lamp did and why (#7757), how the near face seems
 /// (`humans/seems`, #1671: a mood is read on the lamp and never sent out),
 /// and what the person at the desk is doing as the lamp's eyes read it
-/// (`humans/doing_now`, #10529).
+/// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
+/// mind (`world/doing`, contract 0.5).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -106,6 +107,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     LampDid::TOPIC,
     HumanSeems::TOPIC,
     HumanDoingNow::TOPIC,
+    WorldDoing::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -113,7 +115,8 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// low beside someone low). A part that carries the bus off the lamp sends
 /// each such message as [`leaving_the_lamp`] makes it.
 /// A field inside another is named by its dotted path: Brain v3's world
-/// view holds the feeling as `self.mood.felt`.
+/// view holds the feeling as `self.mood.felt`. A path walks into every item
+/// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (MoodState::TOPIC, MoodState::FELT),
     (WorldView::TOPIC, WorldView::FELT),
@@ -148,14 +151,25 @@ pub fn leaving_the_lamp<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<
     }
     Cow::Owned(serde_json::to_vec(&object).unwrap_or_else(|_| b"{}".to_vec()))
 }
-/// Take the field at the dotted `path` out of `object`: whether there was one.
+/// Take the field at the dotted `path` out of `object`, from every item of
+/// each list on the way: whether there was one.
 fn remove_path(object: &mut serde_json::Map<String, serde_json::Value>, path: &str) -> bool {
     match path.split_once('.') {
         None => object.remove(path).is_some(),
-        Some((head, rest)) => match object.get_mut(head) {
-            Some(serde_json::Value::Object(inner)) => remove_path(inner, rest),
-            _ => false,
-        },
+        Some((head, rest)) => object
+            .get_mut(head)
+            .is_some_and(|inner| remove_inside(inner, rest)),
+    }
+}
+/// [`remove_path`] inside `value`: an object's field, or the field of each
+/// item of a list (lists in lists too).
+fn remove_inside(value: &mut serde_json::Value, path: &str) -> bool {
+    match value {
+        serde_json::Value::Object(inner) => remove_path(inner, path),
+        serde_json::Value::Array(items) => items
+            .iter_mut()
+            .fold(false, |had, item| remove_inside(item, path) | had),
+        _ => false,
     }
 }
 mod sound_classes;
@@ -1268,6 +1282,12 @@ pub struct SaidLine {
     /// may be told (pai-control's `lamp.said`). Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<LineScope>,
+    /// The Brain v3 ask this line says, when the voice took it as one
+    /// (`voice/say`'s call id, asked with a claim; contract 0.4): the voice
+    /// ends that ask with its own `robot/outcome`, so no reader tells
+    /// another for the line. An id ([`is_id`]); absent for every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
 }
 
 /// Whose a line is ([`SaidLine::scope`]).
@@ -3265,11 +3285,13 @@ mod tests {
                 super::BodySound::TOPIC,
                 super::LampDid::TOPIC,
                 super::HumanSeems::TOPIC,
-                super::HumanDoingNow::TOPIC
+                super::HumanDoingNow::TOPIC,
+                super::WorldDoing::TOPIC
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
         assert_eq!(super::HumanDoingNow::TOPIC, "humans/doing_now");
+        assert_eq!(super::WorldDoing::TOPIC, "world/doing");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state
@@ -3292,6 +3314,35 @@ mod tests {
         for odd in [&b"not json"[..], b"[1,2]", br#""felt""#] {
             assert_eq!(&*super::leaving_the_lamp("mood/state", odd), b"{}");
         }
+    }
+
+    /// A path reaches into lists (the PM's reader's P2, 20 Dec): the field
+    /// leaves every item that has it, lists in lists too, and a path that
+    /// meets a value with no fields takes nothing.
+    #[test]
+    fn a_path_that_stays_reaches_into_every_item_of_a_list() {
+        let mut view = json!({
+            "people": [
+                {"track": "t1", "felt": "glad"},
+                {"track": "t2"},
+                [{"track": "t3", "felt": "low"}],
+                "not an object"
+            ],
+            "self": {"mood": {"felt": "low", "energy": 0.5}}
+        });
+        let object = view.as_object_mut().unwrap();
+        assert!(super::remove_path(object, "people.felt"));
+        assert!(super::remove_path(object, "self.mood.felt"));
+        assert!(!super::remove_path(object, "people.felt"));
+        assert!(!super::remove_path(object, "self.mood.energy.felt"));
+        assert!(!super::remove_path(object, "people.track.felt"));
+        assert_eq!(
+            view,
+            json!({
+                "people": [{"track": "t1"}, {"track": "t2"}, [{"track": "t3"}], "not an object"],
+                "self": {"mood": {"energy": 0.5}}
+            })
+        );
     }
 
     use super::*;
@@ -3869,6 +3920,7 @@ mod tests {
                 request: Some(7),
                 cut: false,
                 scope: None,
+                ask: None,
             },
             "{\"text\":\"Good morning.\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":7}",
         );
@@ -3881,6 +3933,7 @@ mod tests {
                 request: Some(8),
                 cut: true,
                 scope: None,
+                ask: None,
             },
             "{\"text\":\"It is a long\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":8,\"cut\":true}",
         );
@@ -3893,8 +3946,23 @@ mod tests {
                 request: None,
                 cut: false,
                 scope: None,
+                ask: None,
             },
             "{\"text\":\"Build passed.\",\"by\":\"computer\",\"source\":\"exact\",\"app\":\"desk-wave\"}",
+        );
+        // A line that says a Brain v3 ask names it (#11909).
+        round_trip(
+            &SaidLine {
+                text: "Tea's ready.".into(),
+                by: LineBy::Lamp,
+                source: LineSource::Exact,
+                app: None,
+                request: None,
+                cut: false,
+                scope: None,
+                ask: Some("say-b0-1".into()),
+            },
+            "{\"text\":\"Tea's ready.\",\"by\":\"lamp\",\"source\":\"exact\",\"ask\":\"say-b0-1\"}",
         );
         for (source, word) in [
             (LineSource::Reply, "reply"),
@@ -3911,6 +3979,7 @@ mod tests {
                     request: None,
                     cut: false,
                     scope: None,
+                    ask: None,
                 },
                 &format!(
                     "{{\"text\":\"x\",\"by\":\"skill\",\"source\":\"{word}\",\"app\":\"reminder\"}}"

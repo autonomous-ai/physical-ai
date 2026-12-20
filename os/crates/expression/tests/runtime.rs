@@ -1280,6 +1280,112 @@ fn without_a_pause_said_expression_asks_exactly_as_before() {
     assert_eq!(asked(None), asked(Some(false)));
 }
 
+/// What Expression asks of the body and the light while `source` keeps
+/// `gate/hold` holding `scopes` (Brain v3), said now on the bus's clock.
+/// The bus runs on the test's own clocks, which stand still: on the host's,
+/// a loaded machine can take longer than `voice/timing`'s 500 ms between
+/// [`populate`] and the step, and the bus then reads it as expired.
+fn asked_under_hold(source: &str, scopes: &[&str]) -> (bool, bool) {
+    let root = Root::new();
+    let (bus, _) = bus_on_its_own_clocks(&root.0);
+    let wall = populate(&bus, 10_000_000);
+    let mut gate = bus
+        .publisher_declared(
+            pai_msgs::GateHold::TOPIC,
+            &pai_msgs::GateHold::declaration(),
+            source,
+        )
+        .unwrap();
+    let hold = pai_msgs::GateHold {
+        scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+        why: (!scopes.is_empty()).then(|| "asleep".to_owned()),
+    };
+    gate.publish_json(bus.now().monotonic_us, &hold).unwrap();
+    let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test")
+        .unwrap()
+        .with_gate(&bus);
+    let output = service.step(|| 10_000_000, wall);
+    (output.body.is_some(), output.light.is_some())
+}
+
+#[test]
+fn the_gate_holds_the_body_the_light_or_both_and_nothing_else_holds_them() {
+    assert_eq!(asked_under_hold(runtime::GATE_SOURCE, &[]), (true, true));
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["move"]),
+        (false, true)
+    );
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["light"]),
+        (true, false)
+    );
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["all"]),
+        (false, false)
+    );
+    // `own` holds only what the lamp would start itself: a resting lamp's
+    // requests go on.
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["own"]),
+        (true, true)
+    );
+    // A hold said by another program is not the gate's.
+    assert_eq!(asked_under_hold("voice", &["all"]), (true, true));
+}
+
+#[test]
+fn a_hold_read_holds_only_while_the_gate_says_it() {
+    let root = Root::new();
+    // On the test's own clocks: pai-gate stamps no monotonic clock, so a
+    // hold's age is judged by the wall clock it was sent at, and only a hold
+    // sent 10 s ago, by that clock, has lapsed. An old `at_us` alone does not
+    // make one old (the stamp is not what the bus judges it by).
+    let (bus, wall_ms) = bus_on_its_own_clocks(&root.0);
+    let latest = || bus.latest(pai_msgs::GateHold::TOPIC).unwrap();
+    // Nothing said: nothing held, as on a lamp without the gate.
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld::default()
+    );
+    let mut gate = bus
+        .publisher_declared(
+            pai_msgs::GateHold::TOPIC,
+            &pai_msgs::GateHold::declaration(),
+            runtime::GATE_SOURCE,
+        )
+        .unwrap();
+    let all = pai_msgs::GateHold {
+        scopes: vec!["all".into()],
+        why: Some("asleep".into()),
+    };
+    // Said 10 s ago and not since: it has lapsed (the gate says it each
+    // second, and it lasts 3 s).
+    let now_ms = wall_ms.load(Ordering::Relaxed);
+    wall_ms.store(now_ms - 10_000, Ordering::Relaxed);
+    gate.publish_json(bus.now().monotonic_us, &all).unwrap();
+    wall_ms.store(now_ms, Ordering::Relaxed);
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld::default()
+    );
+    gate.publish_json(bus.now().monotonic_us, &all).unwrap();
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld {
+            own: true,
+            body: true,
+            light: true,
+        }
+    );
+    // A hold that can't be read holds nothing.
+    gate.publish_json(bus.now().monotonic_us, &serde_json::json!({"scopes": 7}))
+        .unwrap();
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld::default()
+    );
+}
+
 /// #711: with `--head-touch`, a request from the head is weighed with the
 /// last `voice/privacy` said: closed, unknown or invalid counts as closed
 /// however late (no sender's trouble reads as open, the reviewer on #1282

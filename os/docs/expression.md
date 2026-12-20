@@ -230,7 +230,12 @@ reads for the breath (`runtime::felt_in`), whatever the catalogue.
 - It comes in over 1.5 s, eased, and goes over 2 s when Mood's hold ends. A new feeling starts only
   once the old one has gone, so the head is never glad and low at once.
 - It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
-  work and not cut in. Thinking, speaking, a held turn or sleep give the head back over 2 s.
+  work and not cut in. Thinking, a held turn or sleep give the head back over 2 s.
+- **While the lamp speaks it holds still** (the PM's finding on #11876, 20 Dec: on the main test lamp
+  the lamp's own movement cut two of its own answers). The feeling neither goes nor comes in under the
+  lamp's words: the head keeps the share it had when they began, and the feeling goes on as before once
+  they end. Giving the head back over 2 s as the words began moved it for the first two seconds of every
+  answer, which no design names. A behaviour of the catalogue still takes the head, as below.
 - Any behaviour of the catalogue shown that tick (the nod, the thinking glance, a sudden-sound glance)
   takes the head: the feeling gives way within 250 ms and never adds to it, so a nod is the nod as
   authored. It comes back slowly, from nothing, after.
@@ -240,9 +245,10 @@ reads for the breath (`runtime::felt_in`), whatever the catalogue.
   and inside the catalogue's limits, which clamp the sum as for every layer. Authored, not yet looked at
   on a lamp: that is the lamp check for this piece.
 
-Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time) and
-`alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests` and
-`the_feeling_gives_the_head_back_while_the_lamp_thinks`, through the planner beside the same lamp
+Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time, still
+while it speaks) and `alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests`,
+`the_feeling_gives_the_head_back_while_the_lamp_thinks` and
+`the_feeling_holds_the_head_still_while_the_lamp_speaks`, through the planner beside the same lamp
 feeling nothing.
 
 ## Optional idle layer, sleep and waking
@@ -538,6 +544,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
 | `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
+| `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second. `own` holds what the lamp would start itself, `move` the body, `light` the light, `all` both (below) |
 | `expression/rest_request`, `expression/sleep_claim` | A part's rest asked for, and the `night-sleep` skill's claim on the night (#940) |
 | `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 
@@ -873,6 +880,25 @@ pause"), the service publishes neither `expression/body` nor
 The planner still takes its inputs and says its state, and what it sent
 before runs out with its lease. Nothing kept on the topic, or a bus it
 cannot reach, is not paused.
+
+**Held by the gate (Brain v3).** The service reads `gate/hold`
+([the contract](brain-v3-contract.md)) at most ten times a second, so a hold
+on the body is followed within a tenth of a second:
+
+- **`own`** (the lamp asleep, `mood/state`): nothing the lamp would start
+  itself begins. No glance at a sudden sound (the sound is let go, and the
+  hold ending brings no late glance), no rest clip, and no drift in the idle
+  layer. What is under way ends as it would. The breath goes on, as a
+  sleeping creature's does. A tap, a hand on the head and a person's turn
+  are a person's, and are answered as before.
+- **`move`**: no `expression/body`. **`light`**: no `expression/light`.
+  **`all`**: neither. As with the keeper's pause, what was sent runs out with
+  its lease.
+
+A hold that has lapsed (the gate says it each second, and it lasts 3 s, by
+the clock its header names), can't be read, or wasn't said by `pai-gate`
+holds nothing, as `pai-world` reads it. A lamp without the gate is held as
+before. Each change is said once in the journal: `the gate holds own`.
 
 The planner publishes light before body, but the bus promises no cross-topic
 ordering. Compare requested apply times and actual ring/joint observations;

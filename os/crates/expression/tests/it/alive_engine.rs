@@ -550,6 +550,29 @@ fn a_drift_comes_now_and_then_within_its_bounds_and_never_as_a_twitch() {
 }
 
 #[test]
+fn held_by_the_gate_no_drift_begins_and_the_breath_goes_on() {
+    // `gate/hold`'s `own` (the lamp asleep, Brain v3): a drift is the
+    // lamp's own act, so none begins while it holds. The breath is not
+    // started, it goes on, as a sleeping creature's does.
+    let mut lamp = Lamp::new(catalogue());
+    lamp.run(SECOND, |_, _| {});
+    lamp.engine.set_own_held(true);
+    let (mut drifted, mut breathed) = (false, false);
+    lamp.run(5 * MINUTE, |output, _| {
+        drifted |= named(output, "drifting");
+        breathed |= named(output, "breathing");
+    });
+    assert!(!drifted && breathed, "{drifted} {breathed}");
+    // Let go, it drifts again within the longest wait, 90 s.
+    lamp.engine.set_own_held(false);
+    let mut drifted = false;
+    lamp.run(95 * SECOND, |output, _| {
+        drifted |= named(output, "drifting")
+    });
+    assert!(drifted);
+}
+
+#[test]
 fn where_the_ring_jumps_on_the_hour_the_head_does_not() {
     let mut lamp = Lamp::at(catalogue(), 3_590 * SECOND);
     lamp.run(2 * SECOND, |_, _| {});
@@ -2299,4 +2322,44 @@ fn the_feeling_gives_the_head_back_while_the_lamp_thinks() {
     };
     assert_eq!(thinking_with(true), thinking_with(false));
     assert!(!thinking_with(true).1);
+}
+
+/// While the lamp speaks the feeling holds the head still (the PM's
+/// finding on #11876, 20 Dec): beside the same lamp feeling nothing, the
+/// glad lamp's head differs by `feeling::GLAD` at every tick of its first
+/// three seconds of speech, so nothing the feeling does moves the head
+/// under its words.
+#[test]
+fn the_feeling_holds_the_head_still_while_the_lamp_speaks() {
+    use pai_expression::feeling;
+    let speaking_with = |glad: bool| {
+        let mut lamp = Lamp::new(catalogue());
+        lamp.run(SECOND, |_, _| {});
+        lamp.engine.set_mood_breath(Some(0.5));
+        if glad {
+            let until_us = lamp.now + MINUTE;
+            lamp.engine.set_mood_felt(Some(pai_msgs::Felt {
+                kind: pai_msgs::FeltKind::Glad,
+                until_us,
+            }));
+        }
+        lamp.run(3 * SECOND, |_, _| {});
+        lamp.voice(Voice::Speaking);
+        let mut heads = Vec::new();
+        lamp.run(3 * SECOND, |output, _| {
+            let head = asked(output);
+            heads.push((head.head_pitch, head.head_roll));
+        });
+        heads
+    };
+    let plain = speaking_with(false);
+    let glad = speaking_with(true);
+    assert_eq!(plain.len(), glad.len());
+    for (at, (plain, glad)) in plain.iter().zip(&glad).enumerate() {
+        assert!(
+            (glad.0 - plain.0 - feeling::GLAD.head_pitch).abs() < 1e-9
+                && (glad.1 - plain.1 - feeling::GLAD.head_roll).abs() < 1e-9,
+            "tick {at}: glad {glad:?} beside plain {plain:?}"
+        );
+    }
 }

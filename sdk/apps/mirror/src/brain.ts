@@ -29,7 +29,7 @@ export type Self = {
   health?: string; waiting: string[]; last: LastAct[];
 };
 export type LastAct = { ask: string; cause?: string; act: string; outcome: string; why?: string };
-export type Held = { current: boolean; id: string; skill: string; kind: string; words: boolean; plain?: string; heldMs: number; facts: string };
+export type Held = { current: boolean; id: string; skill: string; kind: string; words: boolean; plain: boolean; heldMs: number; facts: string };
 export type Entry = {
   at: number; kind: 'decision' | 'mind' | 'outcome'; label: string; verdict: string; why?: string;
   /** The ask or impulse this is about: an outcome whose `cause` names it is joined here. */
@@ -182,7 +182,7 @@ export class BrainModel {
         const row = obj(item);
         const id = text(row?.id), skill = text(row?.skill);
         if (!row || !id || !skill) return [];
-        return [{ current, id, skill, kind: text(row.kind) ?? 'own', words: row.words === true, plain: text(row.plain),
+        return [{ current, id, skill, kind: text(row.kind) ?? 'own', words: row.words === true, plain: row.plain === true || text(row.plain) !== undefined,
           heldMs: Math.max(0, now - (impulses!.seen.get(id) ?? impulses!.at)), facts: plainFacts(row.facts) }];
       }),
       trace: this.entries.map(entry => ({ ...entry, followed: [...entry.followed] })),
@@ -239,7 +239,7 @@ export function renderBrain(root: HTMLElement, view: View): void {
     for (const item of held) {
       const li = make('li', '', item.skill + ' · ' + item.kind + (item.words ? ' · needs words' : '') + ' · held ' + seconds(item.heldMs));
       if (item.facts) li.append(make('span', 'muted', ' · ' + item.facts));
-      if (item.plain) li.append(make('span', 'muted', ' · if the mind is late: “' + item.plain + '”'));
+      if (item.plain) li.append(make('span', 'muted', ' · its skill can say it plainly if the mind is late'));
       ul.append(li);
     }
     out.push(ul);

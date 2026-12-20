@@ -1,0 +1,154 @@
+# The mind (`pai-mind`)
+
+Brain v3's mind ([brain-v3.md](brain-v3.md), piece 6; [the contract](brain-v3-contract.md)): a
+line said to the lamp in, one fast model, the answer out, and acts asked of the parts that own them.
+It hears and speaks nothing itself: `pai-voice` hears the line and says the words. The code is
+`os/crates/mind`; [its README](../crates/mind/README.md) has the module-level detail.
+
+This page says what is on `first/brain-v3`. Drafts that change it are named where they apply.
+
+## What it reads
+
+| What | From | When | Into the prompt? |
+|---|---|---|---|
+| The person's line | the voice: the loopback chat door, or `mind/hear` | each line | yes: the user message |
+| The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names) |
+| What memory recalls for the line's words | `memory/recall` (private) | each line, at most 400 ms, then answered without it | yes, at most 6 entries, 1,500 bytes |
+| What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | each line, when it says `ready` for a known person: `memory/recall {ahead: true}` (branch `brain-mind/ahead`, opened once #11841 lands) | yes |
+| The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
+| The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
+| What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
+
+## What it asks
+
+| Ask | Of | For | Carries |
+|---|---|---|---|
+| `body/move` | `pai-body` | a named move: `nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down` | `{id, cause, claim, move}` |
+| `actions/call` (private) | `pai-actions` | the lamp's own settings: its volume, its light, its timers and reminders | `{op: call, name, args}` |
+| `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only | `{id, cause, claim, skill, args}` |
+| `memory/remember` (private) | `pai-memory` | something the person asked it to keep | `{op: remember, at_unix_ms, text}` |
+| `memory/recall` (private) | `pai-memory` | above | |
+| `voice/say` (private action) | `pai-voice` | a moment's words | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s}` |
+| the fast model | the relay | one round to answer and act, one more to word what the acts came to | see "The model" |
+
+Every ask to an actor carries the act's id (`<decision>-a<n>`), its cause (the line) and a claim at
+the person's priority for 10 s on the host's monotonic clock. An actor that refuses, isn't there or
+doesn't answer within 1.5 s is told to the model as a short code (`not_there`, `no_answer`,
+`not_allowed`, its own `why`), and the model words that.
+
+Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do; `pai-actions`
+doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only (#11841). Agents
+(`tasks/run`, the person's later yes first) are #11875's, not in the mind's list.
+
+## What it answers
+
+- **The chat door** (`--listen`, default `127.0.0.1:18454`; the voice's `PAI_SECOND_CHAT=agent` and
+  `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`): `POST /v1/chat/completions`, model `lamp-mind`,
+  streamed. The model's text goes on piece by piece as written, so the voice cuts its own first
+  words. A whole answer ends with `[DONE]` (one that only acted, with no words, too); a cut one
+  doesn't; a line with nothing said and nothing done gets a 502.
+- **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. This version
+  replies once, when the answer has ended, with its clauses.
+- **`mind/moment`** (public, `pai-policy.service` as `pai`): `{impulses, opening, deadline_ms}` gives
+  `{taken, said}`. See "Moments".
+- **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
+  `MindDecision`, checked before it goes out. Names and closed settings, never words. The mind
+  is listed as its publisher from its start, between decisions too: it shows it is alive every
+  third of the bus's lease, so `pai-bus info` names it and its readers aren't told it left.
+
+## A line, step by step
+
+1. The line comes on either door. A newer line from either door stops an older answer at its next
+   piece.
+2. The world view, memory's recall and the settings on offer are read together.
+3. The model is asked with the persona, the moment and what memory recalled, and the acts it may
+   ask.
+4. Its text goes out as it comes. Before the first words, the decision is published (`said: true`),
+   because pai-world gives a reply to the decision said before it began.
+5. The acts it asked (at most 4) are asked of their actors, one by one, each checked against the
+   rules first.
+6. If it acted, the model is asked once more, with no functions, to word what the acts came to. The
+   first words after the acts are spaced from those before; every other piece stays as written.
+7. If it acted after its first words, the decision is published again, whole, under the same id. A
+   line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
+   `model_failed`, `model_empty`, `cut`, `superseded`, `acted`).
+
+## Moments
+
+The choice (`pai-policy`) lets the impulses with words through at an opening and asks
+`mind/moment`. The mind takes the asked ones that are a `moment` or its `own` (the hello, its line
+for company), words them in one model call (no tools; the model is told never to recite the facts'
+numbers), and says the first clause through `voice/say`. It answers `{taken, said: true}` as soon
+as the voice has taken those words, inside `deadline_ms` less 150 ms, and says the rest once
+written. One moment at a time: a newer one, or a person's line, stops the rest.
+
+It never takes an **owed** impulse: a reminder's words stay with its skill and never travel on the
+bus, so the choice runs the skill plain. **Past the deadline nothing is said**: the voice ask
+carries the choice's own deadline, so the voice never starts words asked too late, and words the
+voice took after the mind's deadline are stopped (`cancel`). The lamp never says a hello twice.
+
+## Its rules
+
+Checked in code, before any ask, never left to the prompt ([the twelve rules](brain-v3-rules-in-code.md)):
+
+- **A stop ends the acts too.** Once the answer is cut (the voice hung up: a person talked over the
+  lamp, said stop, touched it) or a newer line came, no act is asked.
+- **The gate's hold.** An act whose scope the gate holds is not asked (`move`, `light`, `all`),
+  read again before each act.
+- **Only the lamp's own settings reach the model**: its volume, its light, its timers and
+  reminders. Anything else `pai-actions` offers (a send, a task, a forget, a rename) is neither
+  given nor asked.
+- **Only the voice hands it a line.** On Linux the chat door finds its caller as the kernel names
+  it (the socket in `/proc/net/tcp`, the process holding it, its cgroup). A caller inside any other
+  systemd service gets a 403. So does a caller in no service (a login session) where systemd runs
+  the host, as on a lamp. It is taken only where no systemd runs (the simulator's container, a
+  developer's machine) or with `--login-callers`, which a test on a systemd host passes and the
+  lamp's unit never does. `mind/hear` and `mind/moment` take their units by the bus's writer lists.
+- **No words leave it but the answer.** The decision, the journal and every topic carry ids,
+  codes, counts and times only. A model's failure is logged by the client's short code.
+- **Every id is new across restarts** (contract 0.2): `<kind>-<start tag>-<n>`, the start tag the
+  wall clock's milliseconds and the pid. A bus server answers a repeated call id from what it kept.
+- **A skill's arguments are facts only**: numbers, yes or no, short names. A thing remembered is
+  words and no actor's act, so it never appears in the decision.
+
+## Its times
+
+| What | Time |
+|---|---|
+| Memory's recall on the answer's path | at most 400 ms (the bus call 350 ms), then answered without it |
+| The model's first piece | at most 8 s, the request included (a ceiling: the target is a first word at about 2 s, decision 7) |
+| Each later piece | at most 10 s |
+| An actor's answer to an ask | at most 1.5 s |
+| A claim | holds 10 s |
+| A moment's first words taken by the voice | inside `deadline_ms` less 150 ms (the choice sends 2,000 ms) |
+| A moment's words begin | within 3 s (`start_before_us`), kept by the voice at most 10 s |
+| The model connection | read to its end after `[DONE]` (at most 2 s) so it is kept; opened again ahead of a line when the world view's `open` turns to `arrived`, `to_me` or `paused` after 20 s idle |
+| A request on the chat door | whole within 5 s, head at most 16 KiB, body at most 256 KiB |
+
+Each line's journal line says how it ended, when its first words went and when it ended, in ms.
+
+## The model
+
+The fast model the voice's second route asks, from the same settings file (`--second-config`, the
+voice's `second.json`): DeepSeek through the relay, thinking off, at temperature 0.3, when the
+settings name the relay; otherwise the configured `llm_*` chat. A small streamed chat client of its
+own (reqwest, rustls with ring); no dependency on pai-voice. The settings and the key are read as
+the voice reads its private files (not a link, owned by this user or root, not open to others,
+small); a file that doesn't parse is named by line and column, never with its contents. Plain
+`http` only to a loopback address, for the scripted model.
+
+## Running it
+
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+
+Its unit, `crates/mind/pai-mind.service`, runs it as root (it reads `/etc/pai/voice`, like the
+voice), and stays beside the crate until the mind joins the product build. `pai-sim run DIR --brain`
+starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
+
+## Not yet
+
+- `memory/ahead` (waits for #11841) and `world/doing` (waits for #11858; on the lamp only).
+- `mind/hear` replies once with the whole answer; streaming over the bus waits for the voice to move
+  to it.
+- `mind/thread` (memory's side of the talk) and `repair` decisions.
+- Settings need `pai-actions` to take the mind; remembering needs memory's owner to let it write.

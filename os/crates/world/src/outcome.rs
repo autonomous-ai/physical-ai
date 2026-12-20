@@ -277,7 +277,10 @@ impl Outcomes {
     }
 
     /// `voice/line`: a reply when it played to its end or was cut; any
-    /// other line as it begins.
+    /// other line as it begins. A line that says a Brain v3 ask (its `ask`)
+    /// is the voice's to end with its own outcome (#11909), so it is not
+    /// begun here, though the line before it still ends as it begins; it
+    /// takes no decision of the mind's as its cause.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         if line.source == LineSource::Reply {
             let Some(request) = line.request else {
@@ -289,6 +292,7 @@ impl Outcomes {
                 .position(|(held, _, _)| *held == request)
                 .and_then(|at| self.replies.remove(at))
                 .map_or((None, None), |(_, began, cause)| (Some(began), cause));
+            let cause = cause.or_else(|| began.and_then(|began| self.cause_after(began)));
             let outcome = if line.cut { Went::Cut } else { Went::Did };
             let ask = format!("voice-{request}");
             self.end_caused(
@@ -318,6 +322,13 @@ impl Outcomes {
                 Some(began),
             );
         }
+        if line.ask.as_deref().is_some_and(pai_msgs::is_id) {
+            // Its cause is the voice's outcome's, from the ask. A pending
+            // decision of the mind's is left alone: `voice/line` can't say
+            // whose a claimed line is, and a skill's would take the cause
+            // of the mind's answer (Reviewer 4's P2 on #11928).
+            return;
+        }
         let kind = match line.source {
             LineSource::Exact => "exact",
             LineSource::Cached => "cached",
@@ -339,6 +350,23 @@ impl Outcomes {
         if said && pai_msgs::is_id(id) && !known {
             self.decision = Some((id.into(), at_us));
         }
+    }
+
+    /// The cause of a reply that began at `began` and ends with none: the
+    /// mind's decision, still held, that went out after its words had
+    /// begun, within [`DECISION_US`]. The mind hands its first words over
+    /// before its decision is published (#11952), so in a stall the voice
+    /// speaks first. Asked at the reply's end, so a decision the next reply
+    /// takes as it begins stays that reply's.
+    fn cause_after(&mut self, began: u64) -> Option<String> {
+        let (id, _) = self
+            .decision
+            .take_if(|(_, at)| *at >= began && *at - began <= DECISION_US)?;
+        self.decided.push_back(id.clone());
+        while self.decided.len() > DECIDED_KEPT {
+            self.decided.pop_front();
+        }
+        Some(id)
     }
 
     /// The cause of a line beginning at `at_us`: the mind's newest decision

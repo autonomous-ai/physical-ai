@@ -341,6 +341,71 @@ fn a_fixed_line_ends_when_the_voice_stops_speaking_or_the_next_line_begins() {
     );
 }
 
+/// A line that says a Brain v3 ask (`voice/line`'s `ask`, #11909) is the
+/// voice's to end with its own `robot/outcome`: the bridge tells none for
+/// it, so "spoken" is counted once. The line before it still ends as it
+/// begins, a line whose `ask` is no id is told as before, and a claimed
+/// line takes no decision of the mind's: a skill's, between the decision
+/// and the mind's answer, leaves the answer its cause (Reviewer 4's P2).
+#[test]
+fn a_line_that_says_an_ask_is_left_to_the_voices_own_outcome() {
+    let mut run = Replay::new();
+    let exact =
+        json!({ "text": "Time to drink.", "by": "skill", "source": "exact", "app": "water" });
+    let claimed = json!({ "text": "Smoke.", "by": "skill", "source": "exact",
+                          "app": "smoky-air", "ask": "say-b0-1" });
+    run.voice(T0, "speaking");
+    run.feed(Input::Line, "voice", T0, exact.clone());
+    run.feed(
+        Input::Decision,
+        "mind",
+        T0 + S,
+        json!({ "id": "dec-1", "cause": "line", "cause_id": "line-1",
+                "acts": [{ "actor": "voice", "verb": "say", "setting": null }],
+                "said": true, "quiet": null }),
+    );
+    run.feed(Input::Line, "voice", T0 + 2 * S, claimed);
+    run.voice(T0 + 3 * S, "resting");
+    let outcomes = run.world.take_outcomes();
+    assert_eq!(outcomes.len(), 1, "only the line before: {outcomes:?}");
+    assert_eq!(
+        (outcomes[0].what.as_str(), outcomes[0].took_ms),
+        ("exact", 2_000)
+    );
+    // The mind's answer, after the skill's claimed line, keeps its cause.
+    run.feed(
+        Input::Said,
+        "voice",
+        T0 + 3 * S,
+        json!({ "text": "a", "finished": true, "request": 9 }),
+    );
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 4 * S,
+        json!({ "text": "a", "by": "lamp", "source": "reply", "request": 9 }),
+    );
+    let odd = json!({ "text": "x", "by": "lamp", "source": "cached", "ask": "no id" });
+    run.voice(T0 + 5 * S, "speaking");
+    run.feed(Input::Line, "voice", T0 + 5 * S, odd);
+    run.voice(T0 + 6 * S, "resting");
+    let outcomes = run.world.take_outcomes();
+    assert_eq!(
+        outcomes
+            .iter()
+            .map(|o| (o.ask.as_str(), o.what.as_str(), o.cause.as_deref()))
+            .collect::<Vec<_>>(),
+        [
+            ("voice-9", "reply", Some("dec-1")),
+            (
+                format!("voice-line-{}", T0 + 5 * S).as_str(),
+                "cached",
+                None
+            )
+        ]
+    );
+}
+
 #[test]
 fn a_voice_gone_mid_line_fails_what_it_had_begun() {
     let mut run = Replay::new();
@@ -1298,6 +1363,60 @@ fn the_body_doors_malformed_move_and_failures_are_told_and_only_its_busy_refusal
     );
 }
 
+/// A decision that goes out after its reply's words began (#11952: the
+/// first words are handed over before the decision is published) is still
+/// that reply's cause, once, within [`DECISION_US`]. A reply begun longer
+/// before, or one that has a cause, keeps what it has, and a skill's fixed
+/// line just before is not taken as the mind's.
+#[test]
+fn a_decision_that_lands_after_its_reply_began_is_still_its_cause() {
+    let mut run = Replay::new();
+    let decision = |id: &str| {
+        json!({ "id": id, "cause": "line", "cause_id": "line-1",
+                "acts": [{ "actor": "voice", "verb": "say", "setting": null }],
+                "said": true, "quiet": null })
+    };
+    let said = |request: u64| json!({ "text": "a", "finished": true, "request": request });
+    let line =
+        |request: u64| json!({ "text": "a", "by": "lamp", "source": "reply", "request": request });
+    // The words first, the decision 2 s after, the line's end after both.
+    run.feed(Input::Said, "voice", T0, said(9));
+    run.feed(Input::Decision, "mind", T0 + 2 * S, decision("dec-1"));
+    run.feed(Input::Line, "voice", T0 + 3 * S, line(9));
+    // A skill's fixed line, then a decision 1 s on with no reply begun: the
+    // decision waits for the mind's reply instead of taking the skill's.
+    run.voice(T0 + 10 * S, "speaking");
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 10 * S,
+        json!({ "text": "Time to drink.", "by": "skill", "source": "exact", "app": "water" }),
+    );
+    run.feed(Input::Decision, "mind", T0 + 11 * S, decision("dec-2"));
+    run.voice(T0 + 12 * S, "resting");
+    run.feed(Input::Said, "voice", T0 + 12 * S, said(10));
+    run.feed(Input::Line, "voice", T0 + 13 * S, line(10));
+    // A reply begun more than DECISION_US before the decision keeps none.
+    run.feed(Input::Said, "voice", T0 + 20 * S, said(11));
+    run.feed(Input::Decision, "mind", T0 + 26 * S, decision("dec-3"));
+    run.feed(Input::Line, "voice", T0 + 27 * S, line(11));
+    let causes: Vec<_> = run
+        .world
+        .take_outcomes()
+        .into_iter()
+        .map(|o| (o.what, o.cause))
+        .collect();
+    assert_eq!(
+        causes,
+        [
+            ("reply".to_string(), Some("dec-1".to_string())),
+            ("exact".to_string(), None),
+            ("reply".to_string(), Some("dec-2".to_string())),
+            ("reply".to_string(), None),
+        ]
+    );
+}
+
 #[test]
 fn a_decision_said_again_under_its_id_is_the_cause_of_one_line_only() {
     let mut run = Replay::new();
@@ -1348,5 +1467,170 @@ fn a_decision_said_again_under_its_id_is_the_cause_of_one_line_only() {
             ("voice-2".to_string(), None),
             ("voice-3".to_string(), Some("d-7F3A-a2".to_string())),
         ]
+    );
+}
+
+/// The consents as the voice says them, the seen-activity yes as `yes`.
+fn consents(yes: bool) -> Value {
+    json!({ "face_expressions": { "allowed": false }, "room_sounds": { "allowed": false },
+            "seen_activity": { "allowed": yes } })
+}
+
+fn doing(kind: &str, sure: f32) -> Value {
+    json!({ "doing": kind, "confidence": sure })
+}
+
+/// A desk with one person sitting at it, the seen-activity yes said at `at`.
+fn desk(run: &mut Replay, at: u64, yes: bool) {
+    run.presence(at, true, 0);
+    run.feed(
+        Input::Faces,
+        "eyes",
+        at,
+        json!({ "faces": [face_json("f1", 0.22, true, None)] }),
+    );
+    run.feed(Input::Consent, "voice", at, consents(yes));
+}
+
+#[test]
+fn on_a_call_sets_open_busy_and_world_state_carries_no_activity_kind() {
+    let mut run = Replay::new();
+    desk(&mut run, T0, true);
+    desk(&mut run, T0 + 11 * S, true);
+    assert_eq!(
+        run.world.view(T0 + 11 * S, false).open,
+        Some(Opening::Settled)
+    );
+    let at = T0 + 12 * S;
+    desk(&mut run, at, true);
+    run.feed(Input::DoingNow, "eyes", at, doing("on_a_call", 0.8));
+    let view = run.world.view(at, false);
+    assert_eq!(view.open, Some(Opening::Busy));
+    let json = serde_json::to_string(&view).unwrap();
+    assert!(
+        !json.contains("on_a_call") && !json.contains("\"doing\":\""),
+        "{json}"
+    );
+    // Another kind is no reason to be busy.
+    run.feed(Input::DoingNow, "eyes", at + S, doing("reading", 0.9));
+    assert_eq!(run.world.view(at + S, false).open, Some(Opening::Settled));
+}
+
+#[test]
+fn world_doing_carries_the_kind_of_the_nearest_person_and_how_long_it_has_held() {
+    let mut run = Replay::new();
+    desk(&mut run, T0, true);
+    run.feed(Input::DoingNow, "eyes", T0, doing("working", 0.7));
+    for n in 1..=4u64 {
+        desk(&mut run, T0 + n * 2 * S, true);
+        run.feed(
+            Input::DoingNow,
+            "eyes",
+            T0 + n * 2 * S,
+            doing("working", 0.75),
+        );
+    }
+    let now = T0 + 8 * S;
+    let mind = run.world.doing_view(now);
+    assert_eq!(mind.track.as_deref(), Some("f1"));
+    assert_eq!(
+        (mind.kind.as_str(), mind.sure, mind.since_s),
+        ("working", 0.75, 8)
+    );
+    assert_eq!(mind.check(), Ok(()));
+    // A new kind starts its own time.
+    run.feed(Input::DoingNow, "eyes", now + S, doing("drinking", 0.9));
+    let mind = run.world.doing_view(now + 2 * S);
+    assert_eq!((mind.kind.as_str(), mind.since_s), ("drinking", 1));
+    // `none` is nothing to pass on.
+    run.feed(Input::DoingNow, "eyes", now + 2 * S, doing("none", 0.4));
+    assert_eq!(run.world.doing_view(now + 2 * S), WorldDoing::cleared());
+}
+
+#[test]
+fn a_reading_older_than_fifteen_seconds_is_dropped() {
+    let mut run = Replay::new();
+    desk(&mut run, T0, true);
+    run.feed(Input::DoingNow, "eyes", T0, doing("on_a_call", 0.8));
+    for n in 1..=16u64 {
+        run.feed(Input::Consent, "voice", T0 + n * S, consents(true));
+    }
+    run.presence(T0 + 15 * S, true, 0);
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0 + 15 * S,
+        json!({ "faces": [face_json("f1", 0.22, true, None)] }),
+    );
+    assert_eq!(run.world.view(T0 + 15 * S, false).open, Some(Opening::Busy));
+    assert_eq!(run.world.doing_view(T0 + 15 * S).kind, "on_a_call");
+    run.presence(T0 + 16 * S, true, 0);
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0 + 16 * S,
+        json!({ "faces": [face_json("f1", 0.22, true, None)] }),
+    );
+    assert_eq!(
+        run.world.view(T0 + 16 * S, false).open,
+        Some(Opening::Settled)
+    );
+    assert_eq!(run.world.doing_view(T0 + 16 * S), WorldDoing::cleared());
+}
+
+#[test]
+fn a_lapsed_seen_activity_yes_drops_the_reading_at_once_and_for_good() {
+    // No yes said: the reading is never taken.
+    let mut run = Replay::new();
+    desk(&mut run, T0, false);
+    run.feed(Input::DoingNow, "eyes", T0, doing("on_a_call", 0.8));
+    assert_eq!(run.world.doing_view(T0), WorldDoing::cleared());
+    assert_ne!(run.world.view(T0, false).open, Some(Opening::Busy));
+
+    // A yes, then a no: cleared at once.
+    let mut run = Replay::new();
+    desk(&mut run, T0, true);
+    run.feed(Input::DoingNow, "eyes", T0, doing("on_a_call", 0.8));
+    assert_eq!(run.world.doing_view(T0).kind, "on_a_call");
+    run.feed(Input::Consent, "voice", T0 + S, consents(false));
+    assert_eq!(run.world.doing_view(T0 + S), WorldDoing::cleared());
+    assert_ne!(run.world.view(T0 + S, false).open, Some(Opening::Busy));
+    // A yes said again does not bring back the reading from before.
+    run.feed(Input::Consent, "voice", T0 + 2 * S, consents(true));
+    assert_eq!(run.world.doing_view(T0 + 2 * S), WorldDoing::cleared());
+
+    // The yes no longer said (the voice stopped): lapsed after 3 s.
+    let mut run = Replay::new();
+    desk(&mut run, T0, true);
+    run.feed(Input::DoingNow, "eyes", T0, doing("reading", 0.8));
+    assert_eq!(run.world.doing_view(T0 + 3 * S).kind, "reading");
+    assert_eq!(run.world.doing_view(T0 + 3 * S + MS), WorldDoing::cleared());
+    run.feed(Input::Consent, "voice", T0 + 4 * S, consents(true));
+    assert_eq!(
+        run.world.doing_view(T0 + 4 * S),
+        WorldDoing::cleared(),
+        "dropped for good"
+    );
+}
+
+#[test]
+fn world_doing_is_said_at_once_on_a_change_and_each_second_but_not_for_its_age() {
+    let mut cadence = DoingCadence::default();
+    let held = |since_s| WorldDoing {
+        track: Some("f1".into()),
+        kind: "working".into(),
+        sure: 0.7,
+        since_s,
+    };
+    assert!(cadence.take(held(0), T0).is_some());
+    assert!(cadence.take(held(0), T0 + 500 * MS).is_none());
+    assert!(
+        cadence.take(held(1), T0 + 900 * MS).is_none(),
+        "its age alone"
+    );
+    assert!(cadence.take(held(1), T0 + S).is_some(), "each second");
+    assert!(
+        cadence.take(WorldDoing::cleared(), T0 + S + MS).is_some(),
+        "a clear at once"
     );
 }

@@ -40,6 +40,7 @@ pub mod daily;
 pub mod did;
 pub mod glow;
 pub mod holds;
+pub mod impulses;
 pub mod journal;
 pub mod knowledge;
 pub mod known;
@@ -149,8 +150,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// how the near face seems is read on the lamp for Mood, and a skill can send
 /// what it reads off the lamp. `humans/doing_now` is the sixteenth (#10529), for
 /// the same reason: what the person at the desk is doing, as the lamp's own
-/// eyes read it, stays on the lamp.
-pub const NEVER_READ: [&str; 16] = [
+/// eyes read it, stays on the lamp. `world/doing` is the seventeenth, the same
+/// kind as Brain v3's world passes it to the mind alone (contract 0.5).
+pub const NEVER_READ: [&str; 17] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -167,6 +169,7 @@ pub const NEVER_READ: [&str; 16] = [
     pai_msgs::BrainConfig::TOPIC,
     "humans/seems",
     "humans/doing_now",
+    pai_msgs::WorldDoing::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
@@ -3468,8 +3471,9 @@ pub struct Rise {
 
 /// Whether reading `paths` of `topic` reads what stays on the lamp (#1671): a
 /// topic of `pai_msgs::STAYS_ON_THE_LAMP`, or a field of
-/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP` or one inside it (`mood/state`'s
-/// `felt.kind`).
+/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`mood/state`'s
+/// `felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
+/// Reviewer 4's P3 on #11811).
 fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -> bool {
     if pai_msgs::STAYS_ON_THE_LAMP.contains(&topic) {
         return true;
@@ -3481,7 +3485,7 @@ fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -
     paths.any(|path| {
         pai_msgs::FIELDS_STAY_ON_THE_LAMP
             .iter()
-            .any(|(of, field)| *of == topic && inside(path, field))
+            .any(|(of, field)| *of == topic && (inside(path, field) || inside(field, path)))
     })
 }
 
@@ -10520,6 +10524,12 @@ impl Engine {
             })
     }
 
+    /// The newest value of `topic` the engine holds, if any (Brain v3's
+    /// impulses read `schedule/due` from it).
+    pub fn newest(&self, topic: &str) -> Option<&Value> {
+        self.latest.get(topic).map(|(value, _, _)| value)
+    }
+
     /// A run asked of the Policy, when its answer comes: its calls made
     /// again at `now_us` (a look at where the face is now), if one of its
     /// triggers still holds on its topic's newest value that lasts and its
@@ -13802,6 +13812,26 @@ pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A path that holds a field that stays reads it too (Reviewer 4's P3
+    /// on #11811): `self.mood` or `self` on `world/state` reads
+    /// `self.mood.felt`, as `felt.kind` inside `mood/state`'s `felt` does.
+    /// A field beside it, or a name that only starts the same, does not.
+    #[test]
+    fn a_path_that_holds_what_stays_reads_it() {
+        let reads = |topic: &str, path: &str| reads_what_stays(topic, std::iter::once(path));
+        for path in ["self", "self.mood", "self.mood.felt", "self.mood.felt.kind"] {
+            assert!(reads("world/state", path), "{path}");
+        }
+        for path in ["felt", "felt.kind"] {
+            assert!(reads("mood/state", path), "{path}");
+        }
+        for path in ["self.mood.energy", "self.moods", "sel", "people", "open"] {
+            assert!(!reads("world/state", path), "{path}");
+        }
+        assert!(!reads("mood/state", "energy"));
+        assert!(!reads("voice/state", "self.mood"));
+    }
 
     /// A names file is read as a regular file within its bound: no file is
     /// none, and a link, a FIFO (at once) and one over the bound are each an

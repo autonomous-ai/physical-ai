@@ -1,0 +1,152 @@
+# Bộ óc (`pai-mind`)
+
+Bộ óc của Brain v3 ([brain-v3.md](../brain-v3.md), phần 6; [hợp đồng](../brain-v3-contract.md)):
+nhận một câu người nói với đèn, gọi một mô hình nhanh, đưa câu trả lời ra, và nhờ các phần sở hữu
+hành động làm việc đó. Bản thân nó không nghe cũng không nói: `pai-voice` nghe câu và nói lời. Mã
+nằm ở `os/crates/mind`; [README của nó](../../crates/mind/README.md) có chi tiết từng mô-đun.
+
+Trang này mô tả những gì đang có trên `first/brain-v3`. Các bản nháp thay đổi nó được ghi tên ở
+chỗ liên quan.
+
+## Nó đọc gì
+
+| Cái gì | Từ đâu | Khi nào | Vào lời nhắc (prompt)? |
+|---|---|---|---|
+| Câu của người | giọng nói: cửa chat loopback, hoặc `mind/hear` | mỗi câu | có: tin nhắn của người dùng |
+| Góc nhìn thế giới (`world/state`, giữ lại) | `pai-world` | mỗi câu và mỗi khoảnh khắc; bản cũ coi như không có | có, dạng JSON, tối đa 3.000 byte (chỉ số đếm và trạng thái: không lời, không tên) |
+| Điều bộ nhớ gợi lại theo lời của câu | `memory/recall` (riêng tư) | mỗi câu, tối đa 400 ms, quá thì trả lời không có nó | có, tối đa 6 mục, 1.500 byte |
+| Điều bộ nhớ gợi lại trước lượt (`memory/ahead`) | `pai-memory` (#11841) | mỗi câu, khi nó báo `ready` cho một người quen: `memory/recall {ahead: true}` (nhánh `brain-mind/ahead`, mở bản nháp khi #11841 được gộp) | có |
+| Các xung động đang chờ (`skills/impulses`, `mood/impulses`, giữ lại) | `pai-skills`, `pai-mood` | mỗi khoảnh khắc; chỉ các tập qua được kiểm tra của hợp đồng, chỉ xung động còn hạn | kỹ năng, loại và dữ kiện của các xung động được nhận (chỉ số và trạng thái) |
+| Lệnh giữ của cổng (`hold[]` trong góc nhìn thế giới) | `pai-gate` qua `pai-world` | trước mỗi hành động | không: kiểm tra trong mã |
+| Người đang làm gì (`world/doing`) | `pai-world` (#11858) | chưa đọc. Hợp đồng 0.5: chỉ dùng trên đèn, để giữ hay để yên, **không bao giờ vào prompt** cho đến khi chủ sản phẩm quyết định | không bao giờ |
+
+## Nó nhờ gì
+
+| Yêu cầu | Nhờ ai | Để làm gì | Mang theo |
+|---|---|---|---|
+| `body/move` | `pai-body` | một động tác có tên: `nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down` | `{id, cause, claim, move}` |
+| `actions/call` (riêng tư) | `pai-actions` | cài đặt của chính đèn: âm lượng, đèn, hẹn giờ và lời nhắc | `{op: call, name, args}` |
+| `skills/run` (riêng tư) | `pai-skills` | một kỹ năng theo tên; đối số chỉ là số, có hay không, và tên ngắn | `{id, cause, claim, skill, args}` |
+| `memory/remember` (riêng tư) | `pai-memory` | điều người nhờ nó nhớ | `{op: remember, at_unix_ms, text}` |
+| `memory/recall` (riêng tư) | `pai-memory` | như trên | |
+| `voice/say` (action riêng tư) | `pai-voice` | lời của một khoảnh khắc | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: bây giờ + 3 s}` |
+| mô hình nhanh | relay | một vòng để trả lời và hành động, thêm một vòng để nói hành động ra sao | xem "Mô hình" |
+
+Mỗi yêu cầu gửi một bên hành động mang id của hành động (`<decision>-a<n>`), nguyên nhân của nó
+(câu) và một claim ở mức ưu tiên của người, giữ 10 s trên đồng hồ đơn điệu của máy. Bên hành động
+từ chối, không có mặt hoặc không trả lời trong 1,5 s thì mô hình được báo bằng một mã ngắn
+(`not_there`, `no_answer`, `not_allowed`, hoặc `why` của nó), và mô hình nói ra điều đó.
+
+Bên nào đang nhận bộ óc hôm nay được ghi trên #11876: `pai-body` và `pai-voice` có; `pai-actions`
+chưa; `pai-skills` có trong #11808; `pai-memory` chỉ cho gợi lại (#11841). Tác tử (`tasks/run`, cần
+người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách của bộ óc.
+
+## Nó trả lời gì
+
+- **Cửa chat** (`--listen`, mặc định `127.0.0.1:18454`; ở giọng nói là `PAI_SECOND_CHAT=agent` và
+  `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`): `POST /v1/chat/completions`, mô hình
+  `lamp-mind`, dạng luồng. Chữ của mô hình được gửi tiếp từng mảnh đúng như viết, nên giọng nói tự
+  cắt những từ đầu. Câu trả lời trọn vẹn kết thúc bằng `[DONE]` (kể cả câu chỉ hành động, không có
+  lời); câu bị cắt thì không; câu không nói gì và không làm gì nhận 502.
+- **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Bản này
+  trả lời một lần, khi câu trả lời xong, kèm các mệnh đề của nó.
+- **`mind/moment`** (công khai, `pai-policy.service` với user `pai`): `{impulses, opening,
+  deadline_ms}` trả về `{taken, said}`. Xem "Khoảnh khắc".
+- **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
+  `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
+  giờ có lời.
+
+## Một câu, từng bước
+
+1. Câu đến từ một trong hai cửa. Câu mới hơn từ cửa nào cũng dừng câu trả lời cũ ở mảnh kế tiếp.
+2. Góc nhìn thế giới, điều bộ nhớ gợi lại và các cài đặt đang có được đọc cùng lúc.
+3. Mô hình được hỏi với nhân cách, khoảnh khắc, điều bộ nhớ gợi lại, và các hành động nó được nhờ.
+4. Chữ của nó được gửi đi ngay khi đến. Trước những lời đầu tiên, quyết định được phát
+   (`said: true`), vì pai-world gán một câu trả lời cho quyết định được nói trước khi câu đó bắt đầu.
+5. Các hành động nó yêu cầu (tối đa 4) được nhờ các bên hành động, từng cái một, mỗi cái kiểm tra
+   theo luật trước.
+6. Nếu đã hành động, mô hình được hỏi thêm một lần, không có hàm nào, để nói hành động ra sao.
+   Những lời đầu tiên sau hành động được cách với lời trước đó; mọi mảnh khác giữ nguyên như viết.
+7. Nếu hành động sau những lời đầu tiên, quyết định được phát lại, đầy đủ, cùng id. Câu không nói gì
+   được quyết định ở cuối, với `quiet` cho biết lý do (`no_words`, `model_failed`, `model_empty`,
+   `cut`, `superseded`, `acted`).
+
+## Khoảnh khắc
+
+Bộ chọn (`pai-policy`) cho các xung động có lời đi qua ở một khoảng trống và hỏi `mind/moment`. Bộ
+óc nhận những cái được hỏi thuộc loại `moment` hoặc `own` của nó (lời chào, câu của nó khi muốn có
+bạn), diễn đạt chúng trong một lần gọi mô hình (không công cụ; mô hình được dặn không bao giờ đọc
+to các con số trong dữ kiện), và nói mệnh đề đầu qua `voice/say`. Nó trả lời `{taken, said: true}`
+ngay khi giọng nói đã nhận những lời đó, trong `deadline_ms` trừ 150 ms, rồi nói phần còn lại khi
+đã viết xong. Mỗi lần một khoảnh khắc: khoảnh khắc mới hơn, hoặc câu của người, dừng phần còn lại.
+
+Nó không bao giờ nhận xung động **owed**: lời của lời nhắc ở lại với kỹ năng của nó và không bao
+giờ đi trên bus, nên bộ chọn cho kỹ năng tự nói. **Quá hạn thì không nói gì**: yêu cầu gửi giọng
+nói mang hạn của chính bộ chọn, nên giọng nói không bao giờ bắt đầu lời được nhờ quá muộn, và lời
+giọng nói nhận sau hạn của bộ óc thì bị dừng (`cancel`). Đèn không bao giờ chào hai lần.
+
+## Luật của nó
+
+Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prompt
+([mười hai luật](../brain-v3-rules-in-code.md)):
+
+- **Dừng là dừng cả hành động.** Khi câu trả lời bị cắt (giọng nói gác máy: người nói chen, bảo
+  dừng, chạm vào đèn) hoặc có câu mới hơn, không hành động nào được nhờ nữa.
+- **Lệnh giữ của cổng.** Hành động có phạm vi bị cổng giữ thì không được nhờ (`move`, `light`,
+  `all`), đọc lại trước mỗi hành động.
+- **Chỉ cài đặt của chính đèn đến được mô hình**: âm lượng, đèn, hẹn giờ và lời nhắc của nó. Mọi thứ
+  khác `pai-actions` có (gửi, tác vụ, quên, đổi tên) không được đưa và không được nhờ.
+- **Chỉ giọng nói đưa câu cho nó.** Trên Linux, cửa chat tìm người gọi đúng như kernel gọi tên (socket
+  trong `/proc/net/tcp`, tiến trình giữ nó, cgroup của nó). Người gọi trong bất kỳ dịch vụ systemd
+  nào khác nhận 403. Người gọi không thuộc dịch vụ nào (một phiên đăng nhập) cũng nhận 403 ở nơi
+  systemd chạy máy, như trên đèn. Nó chỉ được nhận ở nơi không có systemd (container của trình mô
+  phỏng, máy của lập trình viên) hoặc với `--login-callers`, cờ mà một bài kiểm thử trên máy có
+  systemd truyền vào và unit của đèn không bao giờ truyền. `mind/hear` và `mind/moment` nhận unit theo danh sách người ghi của bus.
+- **Không lời nào rời nó ngoài câu trả lời.** Quyết định, nhật ký và mọi topic chỉ mang id, mã, số
+  đếm và thời gian. Lỗi của mô hình được ghi bằng mã ngắn của client.
+- **Mọi id đều mới qua các lần khởi động lại** (hợp đồng 0.2): `<kind>-<start tag>-<n>`, start tag
+  là mili giây đồng hồ thực và pid. Máy chủ bus trả lời call id lặp lại bằng điều nó đã giữ.
+- **Đối số của kỹ năng chỉ là dữ kiện**: số, có hay không, tên ngắn. Điều được nhớ là lời chứ không
+  phải hành động của bên nào, nên không bao giờ xuất hiện trong quyết định.
+
+## Thời gian của nó
+
+| Cái gì | Thời gian |
+|---|---|
+| Gợi lại của bộ nhớ trên đường trả lời | tối đa 400 ms (lời gọi bus 350 ms), quá thì trả lời không có nó |
+| Mảnh đầu tiên của mô hình | tối đa 8 s, kể cả yêu cầu (mức trần: mục tiêu là lời đầu khoảng 2 s, quyết định 7) |
+| Mỗi mảnh sau | tối đa 10 s |
+| Bên hành động trả lời một yêu cầu | tối đa 1,5 s |
+| Một claim | giữ 10 s |
+| Lời đầu của khoảnh khắc được giọng nói nhận | trong `deadline_ms` trừ 150 ms (bộ chọn gửi 2.000 ms) |
+| Lời của khoảnh khắc bắt đầu | trong 3 s (`start_before_us`), giọng nói giữ tối đa 10 s |
+| Kết nối mô hình | đọc đến hết sau `[DONE]` (tối đa 2 s) để được giữ lại; mở lại trước một câu khi `open` của góc nhìn thế giới chuyển sang `arrived`, `to_me` hoặc `paused` sau 20 s nhàn rỗi |
+| Một yêu cầu ở cửa chat | trọn vẹn trong 5 s, phần đầu tối đa 16 KiB, thân tối đa 256 KiB |
+
+Dòng nhật ký của mỗi câu cho biết nó kết thúc thế nào, lời đầu đi lúc nào và kết thúc lúc nào, tính
+bằng ms.
+
+## Mô hình
+
+Mô hình nhanh mà tuyến thứ hai của giọng nói dùng, lấy từ cùng tệp cài đặt (`--second-config`,
+`second.json` của giọng nói): DeepSeek qua relay, tắt suy nghĩ, nhiệt độ 0,3, khi cài đặt chỉ đến
+relay; nếu không thì là chat `llm_*` đã cấu hình. Một client chat dạng luồng nhỏ của riêng nó
+(reqwest, rustls với ring); không phụ thuộc pai-voice. Cài đặt và khóa được đọc như giọng nói đọc
+các tệp riêng của nó (không phải liên kết, thuộc user này hoặc root, không mở cho người khác, nhỏ);
+tệp không phân tích được thì được gọi tên theo dòng và cột, không bao giờ kèm nội dung. `http` thường
+chỉ đến địa chỉ loopback, cho mô hình theo kịch bản.
+
+## Chạy nó
+
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+
+Unit của nó, `crates/mind/pai-mind.service`, chạy với root (nó đọc `/etc/pai/voice`, như giọng nói),
+và nằm cạnh crate cho đến khi bộ óc vào bản dựng sản phẩm. `pai-sim run DIR --brain` khởi động nó
+trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
+
+## Chưa có
+
+- `memory/ahead` (chờ #11841) và `world/doing` (chờ #11858; chỉ trên đèn).
+- `mind/hear` trả lời một lần với cả câu trả lời; luồng qua bus chờ giọng nói chuyển sang nó.
+- `mind/thread` (phía bộ nhớ của cuộc trò chuyện) và các quyết định `repair`.
+- Cài đặt cần `pai-actions` nhận bộ óc; việc nhớ cần chủ bộ nhớ cho phép nó ghi.

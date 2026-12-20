@@ -2,6 +2,8 @@
 
 Brain v3's mind, first version ([brain-v3.md](../../docs/brain-v3.md), piece 6;
 [the contract](../../docs/brain-v3-contract.md), `mind/hear` and `mind/decision`).
+The page for readers is [docs/mind.md](../../docs/mind.md): what it reads, asks, answers, its rules
+and its times.
 
 One handler, `Mind::hear`, serves two doors:
 
@@ -12,8 +14,9 @@ One handler, `Mind::hear`, serves two doors:
   `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`. It takes a line from
   the voice alone: on Linux a caller inside any other systemd service (an agent's task, an app) gets
   a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
-  cgroup), because the mind acts at the person's priority. A caller in no service (a person's own
-  login session, the simulator's container) is taken; off Linux every loopback caller is.
+  cgroup), because the mind acts at the person's priority. A caller in no service (a login
+  session) is refused too where systemd runs the host, as on a lamp; it is taken only where no
+  systemd runs (the simulator's container, off Linux) or with `--login-callers` (a test's).
 - **The bus ask `mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. In
   this version the reply comes once, when the answer has ended: `{accepted, clauses: [..],
   decision, said, ended}` (read as `MindHearReply`). Streaming back over the bus waits for the voice
@@ -129,8 +132,9 @@ mind joins the product build. `pai-sim run DIR` starts it when the binary is bes
 
 ## Not yet
 
-- Memory takes `memory/recall` from the voice's unit alone today, so on a lamp the mind's recall is
-  refused and it answers without memory until memory names `pai-mind.service`.
+- Memory takes `memory/recall` from `pai-mind.service` once #11841 lands (recall only). The mind
+  then also reads `memory/ahead`: while it says `ready`, it takes `{"ahead": true}` (what memory
+  recalled when the line opened, for the one the eyes knew at the lamp) before its words recall.
 - On a lamp, `actions/call` and `memory/remember` take today's callers alone (the voice, control,
   skills, cloud), so the mind's settings and remembering are refused (`not_allowed`) until those
   servers name `pai-mind.service`; `body/move` and `skills/run` are served once their pieces land.
