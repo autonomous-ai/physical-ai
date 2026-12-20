@@ -441,8 +441,11 @@ fn a_voice_gone_mid_line_fails_what_it_had_begun() {
     );
 }
 
+/// The body's door is told here for a mood it refused, and the tasks' door
+/// for an act it refused (until #11888); `pai-actions`' receipts are not:
+/// it says its own `robot/outcome`.
 #[test]
-fn the_actions_acts_are_told_and_their_reads_are_not() {
+fn a_doors_refusal_is_told_and_the_actions_say_their_own() {
     let mut run = Replay::new();
     let done = |server: &str, op: &str, outcome: &str, reason: Option<&str>, id: u64| {
         let mut value = json!({ "server": server, "caller": "voice", "operation": op,
@@ -489,6 +492,12 @@ fn the_actions_acts_are_told_and_their_reads_are_not() {
         T0,
         done("actions", "set_timer", "failed", Some("io"), 5),
     );
+    run.feed(
+        Input::Action,
+        "tasks",
+        T0,
+        done("tasks", "work", "refused", Some("busy"), 8),
+    );
     // A receipt whose sender is not its server is not read.
     run.feed(
         Input::Action,
@@ -513,7 +522,6 @@ fn the_actions_acts_are_told_and_their_reads_are_not() {
     assert_eq!(
         told,
         [
-            ("actions-1", Actor::Actions, "light_on", Went::Did, None),
             (
                 "body_mood-7",
                 Actor::Body,
@@ -521,13 +529,7 @@ fn the_actions_acts_are_told_and_their_reads_are_not() {
                 Went::Dropped,
                 Some("busy")
             ),
-            (
-                "actions-5",
-                Actor::Actions,
-                "set_timer",
-                Went::Failed,
-                Some("io")
-            ),
+            ("tasks-8", Actor::Tasks, "work", Went::Dropped, Some("busy")),
         ]
     );
     assert!(outcomes.iter().all(|o| o.took_ms == 40));

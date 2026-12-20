@@ -155,6 +155,10 @@ fn answer<S: Mixer, L: Light>(
         ),
     };
     let started = Instant::now();
+    let began_us = pai_bus::monotonic_us();
+    // The ask's id and cause, when the ask carried them (Brain v3's
+    // contract); taken only as the contract's ids, never as words.
+    let mut asked: (Option<String>, Option<String>) = (None, None);
     let served = (|| -> io::Result<(String, Value, Option<Outcome>)> {
         let mut line = Vec::new();
         match &mut incoming {
@@ -175,6 +179,16 @@ fn answer<S: Mixer, L: Light>(
             .ends_with(b"\n")
             .then(|| serde_json::from_slice(&line).ok())
             .flatten();
+        if let Some(request) = request.as_ref() {
+            let id = |key: &str| {
+                request
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .filter(|id| pai_msgs::is_id(id))
+                    .map(str::to_owned)
+            };
+            asked = (id("id"), id("cause"));
+        }
         let call = request.as_ref().and_then(|request| {
             (request.get("op")?.as_str()? == "call").then_some(())?;
             Some((
@@ -316,6 +330,24 @@ fn answer<S: Mixer, L: Light>(
         Err(_) => (State::Failed, Some(Reason::Io)),
     };
     receipt.finish(state, reason);
+    // Brain v3: every act ends with one robot/outcome; reads and the caps'
+    // own bookkeeping are no acts.
+    let act = match &served {
+        Ok((name, ..)) => operation_code(name),
+        Err(_) => "unknown",
+    };
+    if !OUTCOME_READS.contains(&act) {
+        let went = match state {
+            State::Done => pai_msgs::Went::Did,
+            State::Refused => pai_msgs::Went::Dropped,
+            State::Failed => pai_msgs::Went::Failed,
+        };
+        let why = reason
+            .and_then(|reason| serde_json::to_value(reason).ok())
+            .and_then(|value| value.as_str().map(str::to_owned));
+        pai_ipc::robot_outcome::begin_at(act, asked.0.as_deref(), asked.1.as_deref(), began_us)
+            .end(went, why.as_deref(), None);
+    }
     let took = started.elapsed().as_millis();
     match served {
         Ok((name, _, Some(Outcome::Done(_) | Outcome::Already(_)))) => {
@@ -355,6 +387,16 @@ fn answer<S: Mixer, L: Light>(
 static CAPS_UNREAD: AtomicBool = AtomicBool::new(false);
 
 /// Only names implemented here, never an arbitrary tool or caller's words.
+/// Operations that only read, or keep the caps' own books: no act, so no
+/// `robot/outcome` (as `pai-world`'s bridge had it).
+const OUTCOME_READS: [&str; 5] = [
+    "volume_level",
+    "list_reminders",
+    "caps_get",
+    "caps_put",
+    "caps_remove",
+];
+
 fn operation_code(name: &str) -> &'static str {
     pai_msgs::ActionServer::Actions
         .operation(name)

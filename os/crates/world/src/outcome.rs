@@ -4,7 +4,10 @@
 //! `actions/done`. Each ask seen ends with exactly one outcome. When an actor
 //! comes to write `robot/outcome` itself, its part here is deleted: the body
 //! writes its own since #11816, so `body/gesture` only says what it is
-//! playing now. Only closed names and codes are kept: never a word said.
+//! playing now, and `pai-actions` and `pai-skills` write theirs
+//! (`pai_ipc::robot_outcome`), so their receipts are not turned into one
+//! here. `pai-tasks`' refusals and failures are still told here until it
+//! writes its own (#11888). Only closed names and codes are kept: never a word said.
 use crate::contract::{Actor, RobotOutcome, SelfDoing, Went, to_code};
 use pai_msgs::{
     ActionDone, ActionOutcome, ActionReason, ActionServer, BodyGesture, GestureState, LineSource,
@@ -37,20 +40,14 @@ pub const DECIDED_KEPT: usize = 16;
 /// At most this many replies waiting for their line.
 pub const REPLIES_KEPT: usize = 16;
 
-/// Operations of `pai-actions` that only read: not acts.
-const ACTION_READS: [&str; 5] = [
-    "volume_level",
-    "list_reminders",
-    "caps_get",
-    "caps_put",
-    "caps_remove",
-];
 /// The body door's operations whose busy refusal the body tells itself on
 /// `robot/outcome` (#11816). Any other refusal of them (a malformed move
 /// never reaches the body's choice of a gesture) and a failure are told
 /// here.
 const BODY_TOLD_BY_ITSELF: [&str; 2] = ["gesture", "move"];
-/// Operations of `pai-tasks` that are acts; the rest only read.
+/// Operations of `pai-tasks` that are acts; the rest only read. Its refusals
+/// and failures are told here until `pai-tasks` says its own outcomes
+/// (#11888).
 const TASK_ACTS: [&str; 4] = ["work", "cancel", "stop", "confirm"];
 
 /// The bridge's state: what began and has not ended.
@@ -372,17 +369,16 @@ impl Outcomes {
         Some(id)
     }
 
-    /// `actions/done`: a command server's receipt. `pai-actions`' acts are
-    /// told here whatever their end; the voice's and the tasks' doors, and
-    /// the body's for a mood or a gaze, only when they refused or failed,
-    /// since their own topics tell how a taken ask went. The body tells its
-    /// gestures and moves itself, and a busy refusal of one (#11816).
+    /// `actions/done`: a command server's receipt. The voice's door, and the
+    /// body's for a mood or a gaze, are told here only when they refused or
+    /// failed, since their own topics tell how a taken ask went. The body
+    /// tells its gestures and moves itself, and a busy refusal of one
+    /// (#11816); `pai-actions` tells every act of its own
+    /// (`pai_ipc::robot_outcome`), so its receipts give none. The tasks'
+    /// door is told when it refused or failed, until #11888.
     pub fn action(&mut self, done: &ActionDone, at_us: u64) {
         let taken = done.outcome == ActionOutcome::Done;
         let who = match done.server {
-            ActionServer::Actions if !ACTION_READS.contains(&done.operation.as_str()) => {
-                Actor::Actions
-            }
             ActionServer::BodyMood
                 if done.outcome == ActionOutcome::Refused
                     && done.reason == Some(ActionReason::Busy)

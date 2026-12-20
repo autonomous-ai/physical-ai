@@ -791,8 +791,13 @@ thread_local! {
     static DID: RefCell<Told> = RefCell::new(Told::default());
 }
 
-/// Publish `dids`, journalling a failure only.
+/// Publish `dids`, journalling a failure only. Each is also this actor's
+/// own `robot/outcome` (Brain v3, piece 1; `did::robot_outcome_of`).
 fn did_told(told: &mut Told, dids: Vec<LampDid>) {
+    for did in &dids {
+        let (what, went) = pai_skills::did::robot_outcome_of(did);
+        pai_ipc::robot_outcome::begin_at(&what, None, None, did.at_us).end(went, None, None);
+    }
     let Some(out) = told.out.as_mut() else {
         return;
     };
@@ -1575,6 +1580,10 @@ fn serve(
             .inspect_err(|error| eprintln!("pai-skills: robot/did not declared: {error}"))
             .ok();
         DID.with(|did| did.borrow_mut().out = out);
+        // Brain v3: and each is this actor's own robot/outcome.
+        if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Skills, "skills") {
+            eprintln!("pai-skills: robot/outcome is not said: {error}");
+        }
     }
     let mut subscribers: Vec<Subscriber> = Vec::new();
     let mut seen = None;
