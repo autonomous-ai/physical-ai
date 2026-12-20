@@ -265,11 +265,16 @@ fn answer<S: Mixer, L: Light>(
                     // The voice names its line's caller beside the call
                     // (#4527's P2); a call without one is nobody's.
                     let fields = request.as_ref().and_then(Value::as_object);
+                    // Any ask may say its id, its cause and its claim (Brain
+                    // v3's contract), as the light's and the volume's do.
                     let exact = fields.is_some_and(|r| {
-                        (3..=4).contains(&r.len())
-                            && r.contains_key("args")
-                            && r.keys()
-                                .all(|k| matches!(k.as_str(), "op" | "name" | "args" | "caller"))
+                        r.contains_key("args")
+                            && r.keys().all(|k| {
+                                matches!(
+                                    k.as_str(),
+                                    "op" | "name" | "args" | "caller" | "id" | "cause" | "claim"
+                                )
+                            })
                     });
                     let caller = fields
                         .and_then(|r| r.get("caller"))

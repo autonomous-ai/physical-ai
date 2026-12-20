@@ -14,8 +14,9 @@ chỗ liên quan.
 |---|---|---|---|
 | Câu của người | giọng nói: cửa chat loopback, hoặc `mind/hear` | mỗi câu | có: tin nhắn của người dùng |
 | Góc nhìn thế giới (`world/state`, giữ lại) | `pai-world` | mỗi câu và mỗi khoảnh khắc; bản cũ coi như không có | có, dạng JSON, tối đa 3.000 byte (chỉ số đếm và trạng thái: không lời, không tên) |
+| Giờ và ngày tại chỗ của đèn | múi giờ của hệ thống (`pai_local_time`) và đồng hồ thực mà mind chạy theo: của máy, hoặc của cảnh trên đồng hồ cảnh của đèn ảo (`--clock-file`); kernel cho biết đồng hồ của máy đã được đặt chưa | mỗi câu và mỗi khoảnh khắc, lúc được hỏi | có: giờ chính xác, ngày và cách nói giờ đó, như giọng nói hôm nay báo cho tuyến thứ hai (`time.rs`); đồng hồ chưa đặt thì được báo như vậy, không bao giờ đưa một giờ. Nên "mấy giờ rồi?" được trả lời mà không cần một vòng gọi công cụ. Lời gọi của một câu có `list_reminders` còn được dặn gọi nó trước cho hẹn giờ và lời nhắc của chính người đó; lời gọi của một khoảnh khắc không có công cụ nào nên không được dặn |
 | Điều bộ nhớ gợi lại theo lời của câu | `memory/recall` (riêng tư) | mỗi câu, tối đa 400 ms, quá thì trả lời không có nó | có, tối đa 6 mục, 1.500 byte |
-| Điều bộ nhớ gợi lại trước lượt (`memory/ahead`) | `pai-memory` (#11841) | mỗi câu, khi nó báo `ready` cho một người quen: `memory/recall {ahead: true}` (nhánh `brain-mind/ahead`, mở bản nháp khi #11841 được gộp) | có |
+| Điều bộ nhớ gợi lại trước lượt (`memory/ahead`) | `pai-memory` (#11841) | được hỏi theo chính id của câu, `memory/recall {ahead: LINE}`, không bao giờ theo câu mới nhất | **chưa**: để ngoài lời gọi (`AHEAD_IN_THE_CALL`) cho đến khi bộ nhớ xác nhận lúc trao rằng câu đó là của chính người ấy; phần gợi lại theo lời vẫn vào như trước |
 | Các xung động đang chờ (`skills/impulses`, `mood/impulses`, giữ lại) | `pai-skills`, `pai-mood` | mỗi khoảnh khắc; chỉ các tập qua được kiểm tra của hợp đồng, chỉ xung động còn hạn | kỹ năng, loại và dữ kiện của các xung động được nhận (chỉ số và trạng thái) |
 | Lệnh giữ của cổng (`hold[]` trong góc nhìn thế giới) | `pai-gate` qua `pai-world` | trước mỗi hành động | không: kiểm tra trong mã |
 | Người đang làm gì (`world/doing`) | `pai-world` (#11858) | chưa đọc. Hợp đồng 0.5: chỉ dùng trên đèn, để giữ hay để yên, **không bao giờ vào prompt** cho đến khi chủ sản phẩm quyết định | không bao giờ |
@@ -77,13 +78,17 @@ Bộ chọn (`pai-policy`) cho các xung động có lời đi qua ở một kho
 óc nhận những cái được hỏi thuộc loại `moment` hoặc `own` của nó (lời chào, câu của nó khi muốn có
 bạn), diễn đạt chúng trong một lần gọi mô hình (không công cụ; mô hình được dặn không bao giờ đọc
 to các con số trong dữ kiện), và nói mệnh đề đầu qua `voice/say`. Nó trả lời `{taken, said: true}`
-ngay khi giọng nói đã nhận những lời đó, trong `deadline_ms` trừ 150 ms, rồi nói phần còn lại khi
-đã viết xong. Mỗi lần một khoảnh khắc: khoảnh khắc mới hơn, hoặc câu của người, dừng phần còn lại.
+ngay khi giọng nói đã nhận những lời đó, rồi nói phần còn lại khi đã viết xong. **Hạn là của bộ
+chọn:** `deadline_ms` tính từ dấu thời gian bus đóng lên yêu cầu khi bộ chọn gửi đi, không phải từ
+lúc bộ óc đọc nó, nên một khoảnh khắc được đọc hay bắt đầu muộn không bao giờ có nhiều thời gian hơn
+bộ chọn đã cho. Lời đầu phải sẵn trong hạn đó trừ 150 ms, và giọng nói nhận chúng trong hạn đó. Mỗi lần một khoảnh khắc: khoảnh khắc mới hơn, hoặc câu của người, dừng phần còn lại.
 
 Nó không bao giờ nhận xung động **owed**: lời của lời nhắc ở lại với kỹ năng của nó và không bao
 giờ đi trên bus, nên bộ chọn cho kỹ năng tự nói. **Quá hạn thì không nói gì**: yêu cầu gửi giọng
-nói mang hạn của chính bộ chọn, nên giọng nói không bao giờ bắt đầu lời được nhờ quá muộn, và lời
-giọng nói nhận sau hạn của bộ óc thì bị dừng (`cancel`). Đèn không bao giờ chào hai lần.
+nói hết hạn cùng hạn của bộ chọn, nên giọng nói không bao giờ bắt đầu lời được nhờ quá muộn. Bộ chọn
+chỉ cho kỹ năng tự nói khi có câu trả lời này, không bao giờ theo đồng hồ riêng của nó, nên lời giọng
+nói nhận trong hạn được tính là đã nhận, còn lời nhận sau hạn thì bị dừng (`cancel`). Đèn không bao
+giờ chào hai lần.
 
 ## Luật của nó
 
@@ -120,7 +125,7 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 | Mỗi mảnh sau | tối đa 10 s |
 | Bên hành động trả lời một yêu cầu | tối đa 1,5 s |
 | Một claim | giữ 10 s |
-| Lời đầu của khoảnh khắc được giọng nói nhận | trong `deadline_ms` trừ 150 ms (bộ chọn gửi 2.000 ms) |
+| Lời đầu của khoảnh khắc | sẵn trong `deadline_ms` trừ 150 ms và được giọng nói nhận trong `deadline_ms`, cả hai tính từ dấu thời gian của yêu cầu trên bus (bộ chọn gửi 2.000 ms, trừ thời gian yêu cầu đã chờ trong hàng của nó) |
 | Lời của khoảnh khắc bắt đầu | trong 3 s (`start_before_us`), giọng nói giữ tối đa 10 s |
 | Kết nối mô hình | đọc đến hết sau `[DONE]` (tối đa 2 s) để được giữ lại; mở lại trước một câu khi `open` của góc nhìn thế giới chuyển sang `arrived`, `to_me` hoặc `paused` sau 20 s nhàn rỗi |
 | Một yêu cầu ở cửa chat | trọn vẹn trong 5 s, phần đầu tối đa 16 KiB, thân tối đa 256 KiB |
@@ -148,7 +153,7 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 
 ## Chưa có
 
-- `memory/ahead` (chờ #11841) và `world/doing` (chờ #11858; chỉ trên đèn).
+- `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao) và `world/doing` (chờ #11858; chỉ trên đèn).
 - `mind/hear` trả lời một lần với cả câu trả lời; luồng qua bus chờ giọng nói chuyển sang nó.
 - `mind/thread` (phía bộ nhớ của cuộc trò chuyện) và các quyết định `repair`.
 - Cài đặt cần `pai-actions` nhận bộ óc; việc nhớ cần chủ bộ nhớ cho phép nó ghi.

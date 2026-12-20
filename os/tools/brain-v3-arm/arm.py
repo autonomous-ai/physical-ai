@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the B arm's switch script for a test lamp from one ARM64 artifact.
 
-    python3 -I os/tools/brain-v3-arm/arm.py ARTIFACT_DIR [--swap ...] [--new ...] [--tools ...] [--out FILE]
+    python3 -I os/tools/brain-v3-arm/arm.py ARTIFACT_DIR [--swap ...] [--new ...] [--stop ...] [--tools ...] [--out FILE]
 
 ARTIFACT_DIR is a downloaded `lampos-arm64-<sha>` artifact (its binaries,
 `SHA256SUMS` and `TREE`). The script switches the named programs to that
@@ -32,6 +32,8 @@ BIN = "/opt/pai-brain-trial/bin"
 SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-policy", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory"]
 NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn"]
+# Today's programs kept down while B is on: none yet.
+STOP = []
 TOOLS = ["pai-bus"]
 NAME = re.compile(r"pai-[a-z0-9-]+")
 WORDS = {n: w for n, w in enumerate(
@@ -98,12 +100,13 @@ def unit_text(root, name):
     return "\n".join(lines).strip("\n")
 
 
-def make(artifact, root, swap, new, tools):
-    for name in swap + new + tools:
+def make(artifact, root, swap, new, tools, stop=()):
+    stop = list(stop)
+    for name in swap + new + tools + stop:
         if not NAME.fullmatch(name):
             raise Refused("not a program's name: %r" % name)
     names = swap + new + tools
-    if len(set(names)) != len(names):
+    if len(set(names + stop)) != len(names + stop):
         raise Refused("a program is named twice")
     for name in swap:
         unit_file(root, name)  # a swap reads the lamp's own unit, which the product must have
@@ -120,6 +123,7 @@ def make(artifact, root, swap, new, tools):
         "@COUNT@": WORDS.get(count, str(count)),
         "@SWAP@": " ".join(swap),
         "@NEW@": " ".join(new),
+        "@STOP@": " ".join(stop),
         "@TOOLS@": " ".join(tools),
         "@SUMS@": "\n".join(sums(artifact, names)),
         "@UNITS@": "\n".join(units),
@@ -136,12 +140,13 @@ def main(argv):
     p.add_argument("artifact", help="a downloaded lampos-arm64-<sha> artifact's folder")
     p.add_argument("--swap", nargs="*", default=SWAP, help="today's programs run from B's binaries")
     p.add_argument("--new", nargs="*", default=NEW, help="Brain v3's own parts, added with their units")
+    p.add_argument("--stop", nargs="*", default=STOP, help="today's programs kept down while B is on")
     p.add_argument("--tools", nargs="*", default=TOOLS, help="carried with no unit")
     p.add_argument("--root", default=ROOT, help="the repo at the artifact's commit (default: this one)")
     p.add_argument("--out", help="write here (default: standard output)")
     args = p.parse_args(argv)
     try:
-        text = make(args.artifact, args.root, args.swap, args.new, args.tools)
+        text = make(args.artifact, args.root, args.swap, args.new, args.tools, args.stop)
     except (Refused, OSError) as error:
         print("arm.py: %s" % error, file=sys.stderr)
         return 1

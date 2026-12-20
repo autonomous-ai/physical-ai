@@ -2,7 +2,9 @@ name: lampOS robots beyond the lamp
 
 on:
   pull_request:
-    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    # Brain v3's drafts too: a light check, so a break shows there and not at the merge to main.
+    branches: [main, first/brain-v3]
     paths:
       - '.github/workflows/lampos-virtual-robot.yml'
       - 'robots/**/robot.toml'
@@ -27,6 +29,7 @@ concurrency:
 
 jobs:
   voice-ears:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: Virtual robot (voice and ears only)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
