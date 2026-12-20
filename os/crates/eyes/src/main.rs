@@ -1722,11 +1722,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let permits = pai_eyes::permit::subscribe(&pai_bus::Bus::from_environment()?)?;
     let out = UnixDatagram::unbound()?;
     out.set_nonblocking(true)?;
+    // Whether the body was sent it: a body that is absent or slow changes
+    // nothing here.
     let tell = |seen: Seen| {
-        if let Ok(text) = serde_json::to_vec(&seen) {
-            // A body that is absent or slow changes nothing here.
-            let _ = out.send_to(&text, &arguments.body_socket);
-        }
+        serde_json::to_vec(&seen)
+            .is_ok_and(|text| out.send_to(&text, &arguments.body_socket).is_ok())
     };
 
     let source = SourceId::new("pai-eyes").map_err(|error| format!("{error:?}"))?;
@@ -2069,6 +2069,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // ten-second line.
     let mut turns = 0u32;
     let mut read_after_us: Vec<u64> = Vec::new();
+    // How long after its frame's capture each look's faces were said on
+    // `humans/faces/tracked` and the body told, for its line beside the
+    // ten-second one (`bus_out::SaidAfter`, docs/vision-split.md step 0).
+    let mut said_after = pai_eyes::bus_out::SaidAfter::default();
     // The looks' face regions decoded at the frame's size, and whole frames
     // decoded for want of one (`look_decode`), said in the ten-second line.
     let (mut regions_decoded, mut wholes_decoded) = (0u32, 0u32);
@@ -3487,7 +3491,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             if let Some(worker) = gaze_worker.as_ref() {
                                 bus.gazed(&worker.reads());
                             }
-                            bus.saw(&faces, &opens, picture.filled, now);
+                            let said_us = bus.saw(&faces, &opens, picture.filled, now);
+                            said_after.said(frame_us, said_us);
                             if gaze_on
                                 && let Some(index) = pai_eyes::mesh::largest_face(&heights)
                                 && let Some(id) = bus.id_at(index)
@@ -4188,7 +4193,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                     }
                     if !quiet {
-                        tell(Seen { face });
+                        let with_face = face.is_some();
+                        if tell(Seen { face }) {
+                            said_after.told(frame_us, pai_ipc::monotonic_us(), with_face);
+                        }
                     }
                     // Only now, the look said and told: the gaze's work runs
                     // beside the next wait, never before the body's datagram.
@@ -4261,6 +4269,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             (regions_decoded, wholes_decoded) = (0, 0);
             spent = Duration::ZERO;
             look_times.clear();
+            if let Some(line) = said_after.line() {
+                eprintln!("pai-eyes: {line}");
+            }
             if let Some(line) = gaze_worker
                 .as_mut()
                 .and_then(|worker| worker.report(Instant::now()))

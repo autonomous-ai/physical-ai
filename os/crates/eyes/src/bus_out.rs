@@ -870,14 +870,15 @@ impl BusOut {
         self.ids.gazed(reads);
     }
 
-    /// One look: what the detector found in it.
+    /// One look: what the detector found in it. Gives the host's monotonic
+    /// time as `humans/faces/tracked` was said, for [`SaidAfter`].
     pub fn saw(
         &mut self,
         found: &[faces::Face],
         opens: &[Option<f32>],
         filled: (usize, usize),
         now_us: u64,
-    ) {
+    ) -> u64 {
         let mut diagnostic = None;
         let seen = message_observed(
             found,
@@ -889,6 +890,7 @@ impl BusOut {
         );
         self.alive_at_us = now_us;
         let _ = self.faces.publish_json(now_us, &seen);
+        let said_us = pai_ipc::monotonic_us();
         if let Some(presence) = self.presence.as_mut() {
             // The faces published (a box with some size in the picture),
             // each judged sure or near by the detector's own height, not
@@ -930,6 +932,7 @@ impl BusOut {
         {
             eprintln!("pai-eyes: mouth diagnostic {line}");
         }
+        said_us
     }
 
     /// The passing id the last look gave the face at `index` of what the
@@ -1093,6 +1096,70 @@ impl BusOut {
         let _ = self
             .health
             .publish_json(now_us, &health(camera, set_aside, resets));
+    }
+}
+
+/// At most this many times a window, as the frames' reads keep.
+const SAID_AFTER_MOST: usize = 4_096;
+
+/// How long after its frame's capture each look's faces were said on
+/// `humans/faces/tracked`, and the body was told the look's face (the
+/// datagram to `--body-socket`), for the journal's line every ten seconds
+/// (`docs/vision-split.md`, step 0). Times on the host's monotonic clock; a
+/// frame with no capture time (0) is counted but not timed.
+#[derive(Debug, Default)]
+pub struct SaidAfter {
+    said: Vec<u64>,
+    looks: u32,
+    told: Vec<u64>,
+    told_looks: u32,
+    told_face: u32,
+}
+
+impl SaidAfter {
+    /// A look's faces were said at `said_us`, its frame captured at
+    /// `frame_us`.
+    pub fn said(&mut self, frame_us: u64, said_us: u64) {
+        self.looks += 1;
+        if frame_us > 0 && self.said.len() < SAID_AFTER_MOST {
+            self.said.push(said_us.saturating_sub(frame_us));
+        }
+    }
+
+    /// The body was told a look's face (`face`), or that none is in view,
+    /// at `told_us`, the look's frame captured at `frame_us`.
+    pub fn told(&mut self, frame_us: u64, told_us: u64, face: bool) {
+        self.told_looks += 1;
+        self.told_face += u32::from(face);
+        if frame_us > 0 && self.told.len() < SAID_AFTER_MOST {
+            self.told.push(told_us.saturating_sub(frame_us));
+        }
+    }
+
+    /// The window's line, p50 and p95 ranked as the frames' reads are
+    /// (`-` with none timed); then a new window. None while no look's
+    /// faces were said.
+    pub fn line(&mut self) -> Option<String> {
+        let at = |times: &mut Vec<u64>, share: f64| {
+            times.sort_unstable();
+            times
+                .get((times.len().saturating_sub(1) as f64 * share) as usize)
+                .map_or_else(|| "-".to_owned(), |us| format!("{:.1}", *us as f64 / 1e3))
+        };
+        let line = (self.looks > 0).then(|| {
+            format!(
+                "humans/faces/tracked said p50 {} p95 {} ms after the frame's capture, {} looks; the body told p50 {} p95 {} ms after it, {} looks, {} with a face",
+                at(&mut self.said, 0.5),
+                at(&mut self.said, 0.95),
+                self.looks,
+                at(&mut self.told, 0.5),
+                at(&mut self.told, 0.95),
+                self.told_looks,
+                self.told_face,
+            )
+        });
+        *self = Self::default();
+        line
     }
 }
 
@@ -2421,5 +2488,38 @@ mod tests {
             [read(DoingNow::OnACall, 0.6), read(DoingNow::None, 0.4)]
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Step 0's line (`docs/vision-split.md`): capture to the faces said and
+    /// to the body told, p50 and p95 ranked as the frames' reads are, the
+    /// looks counted, a frame with no capture time not timed; then a new
+    /// window, and no line for a window with no look.
+    #[test]
+    fn the_latency_line_says_capture_to_the_faces_said_and_the_body_told() {
+        let mut after = SaidAfter::default();
+        assert_eq!(after.line(), None);
+        let frame = 10_000_000;
+        for (look, said_ms) in [40u64, 61, 48, 52, 90].into_iter().enumerate() {
+            after.said(frame, frame + said_ms * 1_000);
+            after.told(frame, frame + (said_ms + 20) * 1_000, look != 2);
+        }
+        // No capture time: counted, not timed.
+        after.said(0, frame);
+        assert_eq!(
+            after.line().as_deref(),
+            Some(
+                "humans/faces/tracked said p50 52.0 p95 61.0 ms after the frame's capture, 6 looks; \
+                 the body told p50 72.0 p95 81.0 ms after it, 5 looks, 4 with a face"
+            )
+        );
+        assert_eq!(after.line(), None, "a new window");
+        after.said(0, frame);
+        assert_eq!(
+            after.line().as_deref(),
+            Some(
+                "humans/faces/tracked said p50 - p95 - ms after the frame's capture, 1 looks; \
+                 the body told p50 - p95 - ms after it, 0 looks, 0 with a face"
+            )
+        );
     }
 }
