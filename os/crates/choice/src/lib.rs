@@ -1,4 +1,6 @@
-//! The choice (Brain v3, pieces 4 and 5, `docs/brain-v3.md`): what the lamp
+//! pai-choice: the choice (Brain v3, pieces 4 and 5, `docs/brain-v3.md`,
+//! `docs/choice.md`), its own program since the owner split it out of
+//! pai-policy (20 Dec 2026). What the lamp
 //! would start by itself is raised as an impulse (`skills/impulses`), and
 //! this one function lets each through at an opening, holds it or drops it.
 //!
@@ -19,6 +21,7 @@
 //! The shapes are the contract's (`docs/brain-v3-contract.md`), written
 //! here until they are in `pai_msgs`.
 
+pub mod rules;
 pub mod run;
 #[cfg(test)]
 mod tests;
@@ -32,11 +35,28 @@ use std::collections::{BTreeMap, HashMap};
 /// 3 s of the go (the first loop's bar, and decision 7's "never past 3").
 pub const MIND_BEGINS_WITHIN_MS: u64 = 2_000;
 pub const MIND_BEGINS_WITHIN: u64 = MIND_BEGINS_WITHIN_MS * 1_000;
+/// The mind's window is one deadline for the choice, the mind and the voice
+/// alike (the contract's `mind/moment` row): it counts from the ask as the bus stamped it, less
+/// any time the ask waited in the choice's own queue, and the mind's words
+/// begin inside it or never (its ask of the voice expires with it). So the
+/// plain way never goes on the choice's own clock: only on the mind's answer,
+/// which comes by the deadline, or on what an answer lost turns out to be.
+/// How long past its deadline the mind's answer is still waited for before
+/// it is taken as lost: the mind answers by its deadline, so only a reply
+/// lost on the way, or a mind stuck, comes this late.
+pub const MIND_ANSWER_GRACE_MS: u64 = 1_500;
+/// A lost answer is asked again under the same call id, for this long: the
+/// bus gives back the answer it kept, or the one still to come.
+pub const MIND_ASK_AGAIN_MS: u64 = 500;
 /// How long a begun act may go without its outcome before the impulse is
 /// decided again: an outcome is an event and may be lost.
 pub const OUTCOME_WITHIN: u64 = 30_000_000;
 /// After a refusal or a failure, the soonest the same impulse goes again.
 pub const AGAIN_AFTER: u64 = 5_000_000;
+/// The longest wait between tries: each refusal or failure doubles the
+/// wait from [`AGAIN_AFTER`] up to this, so a muted voice is not asked every
+/// 5 s for two hours.
+pub const AGAIN_AT_MOST: u64 = 300_000_000;
 /// After the mind was not there (no answer by its deadline, or a failed
 /// call), how long the choice goes straight to the skills without asking it.
 pub const MIND_AWAY_FOR: u64 = 30_000_000;
@@ -206,8 +226,10 @@ impl Opening {
         }
     }
 
+    /// The opening as the contract names it. With no world view nobody is
+    /// seen: `away` (the decision's why says `no_world`).
     fn name(&self) -> &'static str {
-        self.open.map_or("unknown", Open::name)
+        self.open.map_or("away", Open::name)
     }
 }
 
@@ -251,10 +273,10 @@ pub fn decide(
             Some(false) if impulse.words => return (Wait, "senses_shut"),
             _ => {}
         }
-        if opening.gate.hold.iter().any(|scope| holds(scope, impulse)) {
+        if holds(opening.gate.hold.iter(), impulse) {
             return (Wait, "gate_holds");
         }
-        if opening.holds.iter().any(|(scope, _)| holds(scope, impulse)) {
+        if holds(opening.holds.iter().map(|(scope, _)| scope), impulse) {
             return (Wait, "held");
         }
         let ruled = match impulse.kind {
@@ -305,17 +327,34 @@ pub fn decide(
     verdict
 }
 
-/// Whether a hold of `scope` holds `impulse` (never one owed, which the
-/// caller has passed already): `own`, the lamp's own acts and the hello;
-/// `speak`, what needs words; `move` or `light`, what needs none; any other
-/// scope, all of the lamp's own.
-fn holds(scope: &str, impulse: &Impulse) -> bool {
-    match scope {
-        "own" => matches!(impulse.kind, Kind::Own | Kind::Moment),
-        "speak" => impulse.words,
-        "move" | "light" => !impulse.words,
-        _ => true,
+/// Whether a hold of these scopes holds `impulse`, by the contract's "What
+/// a hold holds" (0.9): asked of `pai_msgs::GateHold::holds`, never weighed
+/// here. The impulse is the act [`act_of`] says.
+fn holds<'a>(scopes: impl Iterator<Item = &'a String>, impulse: &Impulse) -> bool {
+    let (act, output) = act_of(impulse);
+    pai_msgs::GateHold {
+        scopes: scopes.cloned().collect(),
+        why: None,
     }
+    .holds(act, output)
+}
+
+/// What a hold sees of an impulse: something owed is `Owed` (never held);
+/// the lamp's own and the hello are `Own`. Its output is `speak` when it has
+/// words, and a move when it has none (music sway, a seen reaction's turn,
+/// the mood's lean and stretch): its skill's own light and moves beside the
+/// words each obey `gate/hold` at their actor.
+fn act_of(impulse: &Impulse) -> (pai_msgs::ActFor, pai_msgs::Output) {
+    let act = match impulse.kind {
+        Kind::Owed => pai_msgs::ActFor::Owed,
+        Kind::Own | Kind::Moment => pai_msgs::ActFor::Own,
+    };
+    let output = if impulse.words {
+        pai_msgs::Output::Speak
+    } else {
+        pai_msgs::Output::Move
+    };
+    (act, output)
 }
 
 /// One thing the choice decided, on `policy/decisions`. It is today's
@@ -334,12 +373,20 @@ pub struct ChoiceDecision {
     pub impulse: String,
     pub verdict: Verdict,
     pub why: String,
+    /// Where a go goes: only for a go, and always for one
+    /// (`pai_msgs::ImpulseDecision::check`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<To>,
     pub opening: String,
-    pub deadline_ms: u64,
+    /// How long the go's taker has: only for a go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline_ms: Option<u64>,
     /// The impulse's skill, so the why tool needs nothing else to name it.
     pub skill: String,
 }
+
+/// How long a skill has to take a go: `skills/run`'s answer.
+pub const SKILL_TAKES_WITHIN_MS: u64 = 2_000;
 
 impl ChoiceDecision {
     pub const TOPIC: &str = "policy/decisions";
@@ -361,7 +408,7 @@ impl ChoiceDecision {
         ChoiceDecision {
             about: Self::ABOUT.into(),
             choice: choice.into(),
-            probability: 1.0,
+            probability: if verdict == Verdict::Go { 1.0 } else { 0.0 },
             answers: BTreeMap::new(),
             by: "rule".into(),
             took_ms: 0,
@@ -371,11 +418,10 @@ impl ChoiceDecision {
             why: why.into(),
             to,
             opening: opening.name().into(),
-            deadline_ms: if to == Some(To::Mind) {
-                MIND_BEGINS_WITHIN_MS
-            } else {
-                0
-            },
+            deadline_ms: to.map(|to| match to {
+                To::Mind => MIND_BEGINS_WITHIN_MS,
+                To::Skill => SKILL_TAKES_WITHIN_MS,
+            }),
             skill: impulse.skill.clone(),
         }
     }
@@ -474,8 +520,57 @@ struct Track {
     /// words them all, so its words said end them all.
     moment: Vec<String>,
     /// It went, and the mind left it to its skill, which waited its turn:
-    /// its next turn goes to the skill, with no second `go` told.
+    /// its next turn goes to the skill.
     to_skill: bool,
+    /// In the newest set its skill raised.
+    raised: bool,
+    /// Its `go` was told: a later try is no second `go` (the acceptance's
+    /// one-go; the skill's ask names the impulse as its cause).
+    went: bool,
+    /// Tries that ended without it said, for the wait before the next.
+    misses: u32,
+    /// Its plain way was tried: a moment's is tried once (contract 0.8).
+    plain_tried: bool,
+}
+
+impl Track {
+    fn new(impulse: Impulse) -> Self {
+        Track {
+            impulse,
+            phase: Phase::Waiting { again_at: 0 },
+            told: None,
+            moment: Vec::new(),
+            to_skill: false,
+            raised: true,
+            went: false,
+            misses: 0,
+            plain_tried: false,
+        }
+    }
+
+    /// Back to waiting after a try that didn't say it, the wait doubling. A
+    /// moment whose plain way was tried is over instead (contract 0.8: once).
+    fn missed(&mut self, now_us: u64) {
+        if self.impulse.kind == Kind::Moment && self.plain_tried {
+            self.phase = Phase::Dropped;
+            self.told = Some((Verdict::Dropped, "plain_once"));
+            return;
+        }
+        let wait = AGAIN_AFTER
+            .saturating_mul(1u64 << self.misses.min(16))
+            .min(AGAIN_AT_MOST);
+        self.misses += 1;
+        self.phase = Phase::Waiting {
+            again_at: now_us + wait,
+        };
+        self.told = None;
+    }
+
+    /// It has a plain way its skill can take (contract 0.8: an owed
+    /// impulse, or a moment that has one, such as the hello).
+    fn has_plain(&self) -> bool {
+        self.impulse.plain && matches!(self.impulse.kind, Kind::Owed | Kind::Moment)
+    }
 }
 
 /// The choice's state: every impulse it was shown, what each became, and
@@ -517,8 +612,8 @@ impl Choice {
         // way: a gap in renewals (a skills restart, a stale topic) never
         // makes a second go for it; its outcome ends it.
         self.tracks.retain(|id, track| {
-            impulses.impulses.iter().any(|impulse| &impulse.id == id)
-                || matches!(track.phase, Phase::AtMind { .. } | Phase::AtSkill { .. })
+            track.raised = impulses.impulses.iter().any(|impulse| &impulse.id == id);
+            track.raised || matches!(track.phase, Phase::AtMind { .. } | Phase::AtSkill { .. })
         });
         for impulse in &impulses.impulses {
             if self.done.contains_key(&impulse.id) {
@@ -527,16 +622,8 @@ impl Choice {
             match self.tracks.get_mut(&impulse.id) {
                 Some(track) => track.impulse = impulse.clone(),
                 None => {
-                    self.tracks.insert(
-                        impulse.id.clone(),
-                        Track {
-                            impulse: impulse.clone(),
-                            phase: Phase::Waiting { again_at: 0 },
-                            told: None,
-                            moment: Vec::new(),
-                            to_skill: false,
-                        },
-                    );
+                    self.tracks
+                        .insert(impulse.id.clone(), Track::new(impulse.clone()));
                 }
             }
         }
@@ -613,10 +700,10 @@ impl Choice {
             }
             self.done.insert(id, now_us);
         } else {
-            track.phase = Phase::Waiting {
-                again_at: now_us + AGAIN_AFTER,
-            };
-            track.told = None;
+            track.missed(now_us);
+            if track.phase == Phase::Dropped {
+                self.done.insert(id, now_us);
+            }
         }
     }
 
@@ -639,7 +726,9 @@ impl Choice {
     }
 
     /// The mind's answer to `mind/moment` for these impulses: `taken` is
-    /// begun. `None` is no answer: the call failed or ran out.
+    /// begun. `None` is a mind not there: the ask was never sent, or was
+    /// refused unread, so nothing of it was begun. An answer lost on its way
+    /// is [`Self::mind_unknown`].
     pub fn mind_answered(
         &mut self,
         now_us: u64,
@@ -684,6 +773,28 @@ impl Choice {
         acts
     }
 
+    /// The mind's answer for these impulses was lost: no reply by the
+    /// deadline and its grace, nor when asked again under the same call id.
+    /// The mind may have begun the words (they begin inside the deadline or
+    /// never), so no plain way goes: each impulse is taken as begun, alone,
+    /// until its own outcome ends it (through the mind's decision, or its
+    /// skill's), or the outcome window decides it again. The mind is then
+    /// skipped a while, as one that is not there.
+    pub fn mind_unknown(&mut self, now_us: u64, asked: &[String]) {
+        for id in asked {
+            if let Some(track) = self.tracks.get_mut(id)
+                && matches!(track.phase, Phase::AtMind { begun: false, .. })
+            {
+                track.phase = Phase::AtMind {
+                    asked: now_us,
+                    begun: true,
+                };
+                track.moment.clear();
+            }
+        }
+        self.mind_away_until = now_us + MIND_AWAY_FOR;
+    }
+
     /// Whether a run is with a skill now: a fallback waits for it to end,
     /// one at a time.
     fn handed_to_skill(&self) -> bool {
@@ -719,11 +830,11 @@ impl Choice {
             track.phase = Phase::Waiting { again_at: now_us };
             return Vec::new();
         }
-        let plain = track.impulse.kind == Kind::Owed && track.impulse.plain;
+        let plain = track.has_plain() && !(track.impulse.kind == Kind::Moment && track.plain_tried);
         if !plain && !absent {
-            track.phase = Phase::Waiting {
-                again_at: now_us + AGAIN_AFTER,
-            };
+            // Left by the mind, with no plain way: the next opening, after a
+            // wait that doubles each time.
+            track.missed(now_us);
             return Vec::new();
         }
         if *handed {
@@ -733,6 +844,7 @@ impl Choice {
         }
         *handed = true;
         track.phase = Phase::AtSkill { asked: now_us };
+        track.plain_tried |= plain;
         vec![Act::RunSkill {
             skill: track.impulse.skill.clone(),
             impulse: track.impulse.id.clone(),
@@ -745,36 +857,32 @@ impl Choice {
         if let Some(track) = self.tracks.get_mut(impulse)
             && matches!(track.phase, Phase::AtSkill { .. })
         {
-            track.phase = Phase::Waiting {
-                again_at: now_us + AGAIN_AFTER,
-            };
-            track.told = None;
+            track.missed(now_us);
+            if track.phase == Phase::Dropped {
+                self.done.insert(impulse.to_owned(), now_us);
+            }
         }
     }
 
     /// What to do now: deadlines first, then each impulse decided.
     pub fn step(&mut self, now_us: u64) -> Vec<Act> {
         let mut acts = Vec::new();
-        let mut away = false;
-        let mut handed = self.handed_to_skill();
-        // The mind's deadline, and outcomes that never came.
+        let mut dropped = Vec::new();
+        // Outcomes that never came. The mind's deadline is not kept here: an
+        // impulse at the mind waits for its answer, which always comes (the
+        // call has its own limit), so a reply late on its way is never passed
+        // over for a plain way already gone. One with no answer at all in the
+        // outcome window (its call never ended) is decided again, as begun.
         for track in self.tracks.values_mut() {
             match track.phase {
-                Phase::AtMind {
-                    asked,
-                    begun: false,
-                } if now_us >= asked + MIND_BEGINS_WITHIN => {
-                    // No answer by the deadline: the mind may not begin it
-                    // now (the contract's deadline), so it is as if away.
-                    acts.extend(Self::late(track, now_us, &self.opening, true, &mut handed));
-                    away = true;
-                }
-                Phase::AtMind { asked, begun: true } | Phase::AtSkill { asked }
+                Phase::AtMind { asked, .. } | Phase::AtSkill { asked }
                     if now_us >= asked + OUTCOME_WITHIN =>
                 {
-                    track.phase = Phase::Waiting {
-                        again_at: now_us + AGAIN_AFTER,
-                    };
+                    track.missed(now_us);
+                    if track.phase == Phase::Dropped {
+                        dropped.push(track.impulse.id.clone());
+                        continue;
+                    }
                     track.told = Some((Verdict::Wait, "no_outcome"));
                     acts.push(Act::Decided(ChoiceDecision::new(
                         &track.impulse,
@@ -787,8 +895,8 @@ impl Choice {
                 _ => {}
             }
         }
-        if away {
-            self.mind_away_until = now_us + MIND_AWAY_FOR;
+        for id in dropped {
+            self.done.insert(id, now_us);
         }
         let mind_away = now_us < self.mind_away_until;
         let mut busy = self
@@ -855,11 +963,13 @@ impl Choice {
                     } else {
                         why
                     };
-                    let plain = track.impulse.words
-                        && track.impulse.kind == Kind::Owed
-                        && track.impulse.plain;
-                    // Its go was told already: the mind left it to its skill.
-                    if !std::mem::take(&mut track.to_skill) {
+                    let plain = track.has_plain()
+                        && !(track.impulse.kind == Kind::Moment && track.plain_tried);
+                    // One `go` an impulse: a later try (after a cut, a
+                    // refusal, the mind leaving it to its skill) is not told
+                    // again; the skill's ask names the impulse as its cause.
+                    track.to_skill = false;
+                    if !std::mem::replace(&mut track.went, true) {
                         acts.push(Act::Decided(ChoiceDecision::new(
                             &track.impulse,
                             Verdict::Go,
@@ -878,6 +988,7 @@ impl Choice {
                         to_mind.push(id.clone());
                     } else {
                         track.phase = Phase::AtSkill { asked: now_us };
+                        track.plain_tried |= plain;
                         acts.push(Act::RunSkill {
                             skill: track.impulse.skill.clone(),
                             impulse: id.clone(),
@@ -913,8 +1024,11 @@ impl Choice {
                 deadline_ms: MIND_BEGINS_WITHIN_MS,
             });
         }
-        self.tracks
-            .retain(|_, track| !matches!(track.phase, Phase::Said | Phase::Dropped));
+        // Said, dropped, or let go by its skill and no longer under way.
+        self.tracks.retain(|_, track| {
+            !matches!(track.phase, Phase::Said | Phase::Dropped)
+                && (track.raised || !matches!(track.phase, Phase::Waiting { .. }))
+        });
         acts
     }
 

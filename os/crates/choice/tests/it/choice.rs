@@ -1,11 +1,11 @@
-//! The choice on a bus, replayed (`pai_policy::choice::run`): each scene in
+//! The choice on a bus, replayed (`pai_choice::run`): each scene in
 //! `tests/fixtures/choice` is played on a fresh bus at its own times, with
 //! a stand-in for pai-skills' `skills/run` and no mind, and what the choice
 //! decided on `policy/decisions` and asked of the skill must be what each
 //! test says.
 
 use pai_bus::{Bus, Declaration, Kind, Writer, caller::Caller, service::Server};
-use pai_policy::choice::{self, RobotOutcome, SkillImpulses, run::SKILLS_RUN};
+use pai_choice::{self as choice, RobotOutcome, SkillImpulses, run::SKILLS_RUN};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -60,6 +60,14 @@ fn play(scene: &str) -> Played {
             SkillImpulses::TOPIC,
             &Declaration::new(SkillImpulses::TYPE, 0, Kind::Latest),
             "skills",
+        )
+        .unwrap();
+    // The lamp's own needs, from pai-mood, as `skills/impulses`' type.
+    let mut moods = bus
+        .publisher_declared(
+            choice::run::MOOD_IMPULSES,
+            &Declaration::new(SkillImpulses::TYPE, 0, Kind::Latest),
+            "mood",
         )
         .unwrap();
     let mut world = bus
@@ -153,13 +161,17 @@ fn play(scene: &str) -> Played {
         let mut payload = line["payload"].clone();
         let now = pai_ipc::monotonic_us();
         match line["topic"].as_str().unwrap() {
-            "skills/impulses" => {
+            topic @ ("skills/impulses" | "mood/impulses") => {
                 for impulse in payload["impulses"].as_array_mut().unwrap() {
                     for field in ["since_us", "until_us"] {
                         impulse[field] = json!(start_us + impulse[field].as_u64().unwrap());
                     }
                 }
-                impulses.publish_json(now, &payload).unwrap();
+                if topic == "mood/impulses" {
+                    moods.publish_json(now, &payload).unwrap();
+                } else {
+                    impulses.publish_json(now, &payload).unwrap();
+                }
             }
             "world/state" => {
                 world.publish_json(now, &payload).unwrap();
@@ -269,5 +281,22 @@ fn at_an_arrival_with_no_mind_the_hello_goes_to_its_skill_and_the_reminder_waits
     assert_eq!(
         played.runs,
         [("welcome-back".into(), "welcome-back-h1".into(), false)]
+    );
+}
+
+/// The lamp's own needs come on `mood/impulses` (pai-mood), not only the
+/// skills' (contract 0.10: the choice reads both). Company's lean, raised
+/// there alone, goes to its skill at a settled opening, and an empty set of
+/// the skills' own never takes it away.
+#[test]
+fn the_lamps_own_need_on_mood_impulses_reaches_a_go_and_its_skills_run() {
+    let played = play("mood-lean-at-settled");
+    assert_eq!(
+        played.decisions[..1],
+        [row("mood-lean-1", "go", "open", Some("skill"))]
+    );
+    assert_eq!(
+        played.runs,
+        [("company-lean".into(), "mood-lean-1".into(), false)]
     );
 }
