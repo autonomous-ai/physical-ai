@@ -743,10 +743,22 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--region CN`: the voice reads a region file; this one says mainland China (said before anything starts when it cannot be).
     let region = pai_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // `--brain`: Brain v3's programs beside the lamp, and the voice's hand-over pointed at pai-mind (brain.rs).
-    let mind = pai_sim::brain::wanted(args)
-        .then(|| pai_sim::brain::mind_address(args))
-        .transpose()
-        .map_err(std::io::Error::other)?;
+    // Its address is claimed now, before the voice is told it: `--mind-listen`'s if free, else a free loopback port of this lamp's own,
+    // so two lamps on one computer never share a mind. A given address that is taken starts no mind and no hand-over.
+    let mind = if pai_sim::brain::wanted(args) {
+        let given = pai_sim::brain::mind_address(args).map_err(std::io::Error::other)?;
+        match pai_sim::brain::claim(given) {
+            Ok(address) => Some(address),
+            Err(error) => {
+                eprintln!(
+                    "pai-sim: Brain v3: {error}: no pai-mind and no hand-over on this lamp (give another --mind-listen, or none for a free port)"
+                );
+                None
+            }
+        }
+    } else {
+        None
+    };
     // The eyes' thread and frame live as long as `run` does: any way out of it removes them, and the voice's still (eyes.rs `Eyes`).
     // Started below, before pai-control, whose camera they are.
     let mut _eyes = None;
