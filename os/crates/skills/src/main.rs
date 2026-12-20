@@ -2346,26 +2346,20 @@ fn impulse_run_ended(skill: &str, why: &str) {
     });
 }
 
-/// A developer's switch for the virtual lamp, whose parts no unit names:
-/// `same-user` also takes `skills/run` from this program's own user.
-/// Honoured off Linux, and on Linux only in the container
-/// (`LAMPOS_CONTAINER=1`), as pai-tasks' `PAI_TASKS_SKILL_CALLER`; no
-/// product unit sets it.
-const SKILLS_RUN_CALLER: &str = "PAI_SKILLS_RUN_CALLER";
-
-/// Who may ask `skills/run`: the choice and the mind, by their units.
+/// Who may ask `skills/run`: the choice and the mind, by their units. Off
+/// Linux no kernel names a caller, and the virtual lamp's container
+/// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
+/// no unit: there this program's own user is taken too, as pai-mind takes
+/// `mind/hear` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     let mut callers = vec![
         pai_bus::Writer::new("pai-policy.service", "pai"),
         // The mind runs as root, as the voice does (its unit, #11810).
         pai_bus::Writer::new("pai-mind.service", "root"),
     ];
-    let container = cfg!(not(target_os = "linux"))
-        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1");
-    if container && pai_env::var_os(SKILLS_RUN_CALLER).is_some_and(|value| value == "same-user") {
-        eprintln!(
-            "pai-skills: skills/run also takes this program's own user ({SKILLS_RUN_CALLER}=same-user)"
-        );
+    if cfg!(not(target_os = "linux"))
+        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
+    {
         callers.push(pai_bus::Writer::same_user());
     }
     callers
