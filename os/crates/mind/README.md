@@ -9,10 +9,19 @@ One handler, `Mind::hear`, serves two doors:
   mind"): a loopback chat-completions endpoint, `POST /v1/chat/completions` on `--listen`
   (default `127.0.0.1:18454`). The voice sends the final line as one user message with model
   `lamp-mind`, streaming on, and speaks the answer as it streams back. Point the voice at it with
-  `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`.
-- **The bus ask `mind/hear`** (private): `{line, words, who, called{open, why}, start_us}`. In this
-  version the reply comes once, when the answer has ended: `{accepted, clauses: [..], decision,
-  said, quiet}`. Streaming back over the bus waits for the voice to move to this ask.
+  `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`. It takes a line from
+  the voice alone: on Linux a caller inside any other systemd service (an agent's task, an app) gets
+  a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
+  cgroup), because the mind acts at the person's priority. A caller in no service (a person's own
+  login session, the simulator's container) is taken; off Linux every loopback caller is.
+- **The bus ask `mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. In
+  this version the reply comes once, when the answer has ended: `{accepted, clauses: [..],
+  decision, said, ended}` (read as `MindHearReply`). Streaming back over the bus waits for the voice
+  to move to this ask.
+
+Every id the mind makes (a decision `d-…`, an act `d-…-a<n>`, a chat line `h-…`, a recall's call
+id) carries a tag of the process's start (contract 0.2), so after a restart no actor answers a new
+act from the replies it kept. The decision goes out as `pai_msgs::MindDecision`, checked first.
 
 For each line it reads the kept `world/state`, asks `memory/recall` (at most 400 ms, answered
 without it after that), and asks the fast model with a small list of acts. It sends the answer out
@@ -69,4 +78,3 @@ mind joins the product build. `pai-sim run DIR` starts it when the binary is bes
 - Agents (`tasks/run`) are not in the list yet: handing work to an agent needs the person's yes
   first (rule R12), and the tasks' prepare-then-confirm flow.
 - `mind/thread` and `mind/moment` come later.
-- The contract's mind types are local (`Line`, `Decision`) until they are in `pai_msgs`.
