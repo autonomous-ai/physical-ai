@@ -31,3 +31,5 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-bench/bench-test.py
       - name: the why tool
         run: python3 -B -I os/tools/brain-v3-why/why-test.py
+      - name: the B arm's switch script
+        run: python3 -B -I os/tools/brain-v3-arm/arm-test.py

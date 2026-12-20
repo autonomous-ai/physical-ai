@@ -20,6 +20,9 @@ use std::collections::VecDeque;
 pub const ARRIVED_US: u64 = 10_000_000;
 /// A touch is told this long after it.
 pub const TOUCH_US: u64 = 60_000_000;
+/// The body says `body/hand` at least every 100 ms: ten periods old, a hand
+/// is not known, and `self.hand` is null.
+pub const HAND_US: u64 = 1_000_000;
 /// The air is said every 5 s: three periods old, it is not known.
 pub const AIR_US: u64 = 15_000_000;
 /// `world/state` is said at most 10 times a second.
@@ -59,6 +62,9 @@ pub(crate) struct Grown {
     /// Outcomes made by the bridge, for the program to publish.
     made: Vec<RobotOutcome>,
     posture: Option<(u64, BodyPosture)>,
+    /// The body's newest `body/hand`: when it was heard, whether pushed, and
+    /// since when it has been so.
+    hand: Option<(u64, bool, u64)>,
     touch: Option<(u64, pai_msgs::TouchGesture)>,
     air: Option<(u64, AirState)>,
     /// The newest turn, and when it was said.
@@ -229,6 +235,27 @@ impl World {
     /// `body/posture`, from `pai-posture`.
     pub fn posture(&mut self, posture: &BodyPosture, at_us: u64) {
         self.grown.posture = Some((at_us, *posture));
+    }
+
+    /// `body/hand`, from the body: whether a hand pushes it. A change seen
+    /// against a fresh reading is a `hand_on` or `hand_off` event; after a
+    /// silence the first reading starts again, and only a push is told.
+    pub fn hand(&mut self, hand: &pai_msgs::Hand, at_us: u64) {
+        let was = self
+            .grown
+            .hand
+            .filter(|(heard, _, _)| at_us.saturating_sub(*heard) <= HAND_US)
+            .map(|(_, pushed, since)| (pushed, since));
+        let since = match was {
+            Some((pushed, since)) if pushed == hand.pushed => since,
+            _ => at_us,
+        };
+        match (was.map(|(pushed, _)| pushed), hand.pushed) {
+            (Some(false) | None, true) => self.grown.event(WorldEventKind::HandOn, at_us, None),
+            (Some(true), false) => self.grown.event(WorldEventKind::HandOff, at_us, None),
+            _ => {}
+        }
+        self.grown.hand = Some((at_us, hand.pushed, since));
     }
 
     /// A touch the controls recognised (`controls/touch`). One with touch
@@ -422,6 +449,10 @@ impl World {
                 stand: posture.stand,
                 share: posture.share.min(100),
             });
+        let hand = grown
+            .hand
+            .filter(|(at, _, _)| fresh(*at, HAND_US))
+            .map(|(_, pushed, since_us)| pai_msgs::SelfHand { pushed, since_us });
         let touch = grown
             .touch
             .filter(|(at, _)| fresh(*at, TOUCH_US))
@@ -512,6 +543,7 @@ impl World {
                 health,
                 posture,
                 waiting,
+                hand,
             }),
             touch,
             air,
