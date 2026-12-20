@@ -1323,3 +1323,148 @@ fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
     assert_eq!(asleep.check(), Ok(()));
     assert_eq!(asleep.scope_list(), vec![GateScope::Own]);
 }
+
+#[test]
+fn an_acts_name_is_its_verb_then_what_it_acted_on() {
+    // Contract 0.10: the verb, then after a dot what it acted on where it
+    // names one.
+    for (verb, on, name) in [
+        (RobotOutcome::SAY, None, "say"),
+        (RobotOutcome::SAY, Some("sip-of-water"), "say.sip-of-water"),
+        (RobotOutcome::MOVE, Some("nod"), "move.nod"),
+        ("set_reminder", None, "set_reminder"),
+    ] {
+        assert_eq!(RobotOutcome::act(verb, on).as_deref(), Some(name));
+        let did = RobotOutcome {
+            what: name.into(),
+            ..serde_json::from_value(outcome()).unwrap()
+        };
+        assert_eq!(did.check(), Ok(()), "{name}");
+        assert_eq!((did.verb(), did.acted_on()), (verb, on));
+    }
+    // What it acted on may itself hold a dot: the verb ends at the first.
+    let dotted = RobotOutcome::act("move", Some("curious.2")).unwrap();
+    assert!(is_act_name(&dotted));
+    // A verb with a dot, an empty part or words is no act's name.
+    for (verb, on) in [
+        ("move.nod", None),
+        ("move.nod", Some("again")),
+        ("", Some("nod")),
+        ("move", Some("")),
+        ("say", Some("Hello there")),
+        ("Say", None),
+    ] {
+        assert_eq!(RobotOutcome::act(verb, on), None, "{verb:?} {on:?}");
+    }
+    for bad in ["move.", ".nod", ".", "Move.nod", "say hello"] {
+        assert!(!is_act_name(bad), "{bad}");
+        let sent = RobotOutcome {
+            what: bad.into(),
+            ..serde_json::from_value(outcome()).unwrap()
+        };
+        assert!(sent.check().is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn the_lamps_own_needs_are_impulses_on_moods_own_topic() {
+    // Contract 0.10: pai-mood writes the same shape on its own kept topic,
+    // so it never replaces the skills' set.
+    assert_ne!(Impulses::MOOD_TOPIC, Impulses::TOPIC);
+    declared("mood/impulses", Impulses::declaration());
+    declared("skills/impulses", Impulses::declaration());
+    let company: Impulses = contract(
+        json!({"impulses": [{"id": "mood-1", "skill": "company", "kind": "own",
+                             "words": false, "since_us": 10, "until_us": 90}]}),
+        &["impulses"],
+    );
+    assert_eq!(company.check(), Ok(()));
+}
+
+#[test]
+fn the_choice_gives_a_go_by_kind_and_opening_as_the_contract_tables_it() {
+    use ImpulseKind::{Moment, Owed, Own};
+    use ImpulseVerdict::{Dropped, Go, Wait};
+    use Opening::{Arrived, Away, Busy, Paused, Settled, ToMe};
+    let impulse = |kind| Impulse {
+        id: "imp-1".into(),
+        skill: "reminders".into(),
+        kind,
+        words: true,
+        plain: false,
+        person: None,
+        since_us: 1_000_000,
+        until_us: 900_000_000,
+        facts: BTreeMap::new(),
+    };
+    // "When the choice gives a go", row by row: moment, owed, own.
+    let table = [
+        (Away, [Dropped, Go, Wait]),
+        (Arrived, [Go, Go, Go]),
+        (Settled, [Go, Go, Go]),
+        (Paused, [Wait, Go, Wait]),
+        (Busy, [Wait, Wait, Wait]),
+        (ToMe, [Wait, Wait, Wait]),
+    ];
+    let now = 2_000_000;
+    for (opening, verdicts) in table {
+        for (kind, verdict) in [Moment, Owed, Own].into_iter().zip(verdicts) {
+            let (got, why) = impulse(kind).verdict(Some(opening), false, now);
+            assert_eq!(got, verdict, "{kind:?} at {opening:?}");
+            assert!(is_code(why));
+            // One go at a time: while one is under way, another go waits.
+            let busy = impulse(kind).verdict(Some(opening), true, now);
+            if verdict == Go {
+                assert_eq!(busy, (Wait, ImpulseDecision::ONE_AT_A_TIME));
+            } else {
+                assert_eq!(busy, (got, why));
+            }
+        }
+    }
+    // Owed, over others' talk: a go once it has waited 120 s, not before.
+    let owed = impulse(Owed);
+    let at_most = ImpulseDecision::OWED_WAITS_AT_MOST.as_micros() as u64;
+    assert_eq!(
+        owed.verdict(Some(Busy), false, owed.since_us + at_most - 1)
+            .0,
+        Wait
+    );
+    assert_eq!(
+        owed.verdict(Some(Busy), false, owed.since_us + at_most),
+        (Go, "waited_long")
+    );
+    // Never over the person talking to the lamp, however long.
+    assert_eq!(
+        owed.verdict(Some(ToMe), false, owed.since_us + 10 * at_most)
+            .0,
+        Wait
+    );
+    // No world view: what is owed goes, the rest waits.
+    assert_eq!(owed.verdict(None, false, now), (Go, "owed"));
+    assert_eq!(
+        owed.verdict(None, true, now),
+        (Wait, ImpulseDecision::ONE_AT_A_TIME)
+    );
+    for kind in [Moment, Own] {
+        assert_eq!(impulse(kind).verdict(None, false, now), (Wait, "no_world"));
+    }
+    // Past its until_us it has lapsed.
+    assert!(!owed.lapsed(owed.until_us - 1));
+    assert!(owed.lapsed(owed.until_us));
+    // The times, as the page gives them.
+    use std::time::Duration;
+    assert_eq!(ImpulseDecision::MIND_BEGINS_WITHIN, Duration::from_secs(2));
+    assert_eq!(ImpulseDecision::FIRST_WORDS_WITHIN, Duration::from_secs(3));
+    assert_eq!(
+        ImpulseDecision::MIND_ANSWER_GRACE,
+        Duration::from_millis(1_500)
+    );
+    assert_eq!(ImpulseDecision::MIND_AWAY_FOR, Duration::from_secs(30));
+    assert_eq!(ImpulseDecision::AGAIN_AFTER, Duration::from_secs(5));
+    assert_eq!(ImpulseDecision::AGAIN_AT_MOST, Duration::from_secs(300));
+    assert_eq!(ImpulseDecision::OUTCOME_WITHIN, Duration::from_secs(30));
+    assert_eq!(
+        ImpulseDecision::OWED_WAITS_AT_MOST,
+        Duration::from_secs(120)
+    );
+}
