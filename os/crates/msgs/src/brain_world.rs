@@ -474,43 +474,6 @@ impl GateHold {
     }
 }
 
-/// What the person at the desk is doing (`world/doing`, contract 0.5, the
-/// vision owner's rule): kept, for `pai-mind` alone, on the lamp only. It is
-/// in `STAYS_ON_THE_LAMP`, so no bridge carries it and no skill reads it, and
-/// `world/state` never holds it. Written by `pai-world` from
-/// `humans/doing_now` while the seen-activity yes holds, and cleared at once
-/// when it lapses. It stays out of the model's prompt until the product
-/// owner rules.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct WorldDoing {
-    /// The face's track, as `world/state`'s `people` names it.
-    pub track: String,
-    pub kind: crate::DoingNow,
-    /// How sure the eyes' read is, from 0 to 1.
-    pub sure: f32,
-    /// How long it has been the kind, in seconds.
-    pub since_s: u32,
-}
-
-impl WorldDoing {
-    pub const TYPE: &str = "pai_msgs/WorldDoing";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "world/doing";
-    /// A read older than this is not known (`humans/doing_now` is said
-    /// every 5 s; three periods).
-    pub const LASTS: Duration = Duration::from_secs(15);
-
-    /// Kept, good for 15 s: a writer that stops leaves nothing standing.
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).lasting(Self::LASTS)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        check_id("track", &self.track)?;
-        check_unit("sure", self.sure)
-    }
-}
-
 /// The world's, the learning's and the gate's Brain v3 topics. `world/state`
 /// is not among them: it is declared once, as [`WorldState`]'s.
 pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
@@ -519,7 +482,6 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
         (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
-        (WorldDoing::TOPIC, WorldDoing::declaration()),
         (MemoryAhead::TOPIC, MemoryAhead::declaration()),
     ]
 }
