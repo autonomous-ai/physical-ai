@@ -1284,6 +1284,15 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut kit: Option<Child> = None;
     // Parts the lamp goes on without (kit_parts.rs).
     let mut extras: Vec<(&str, Child)> = Vec::new();
+    // The real pai-world, as every lamp runs it, kit or not: it reads the senses' topics and says `world/state`, which Brain
+    // v3's test rig reads (kit_parts.rs `world_view`). Under the container's entrypoint too, which starts pai-sim run.
+    match pai_sim::kit_parts::world_view(&bin, &bus_root) {
+        Ok(part) => {
+            let child = watched_group(part.program).args(part.args).spawn()?;
+            extras.push((part.name, child));
+        }
+        Err(line) => eprintln!("pai-sim: {line}"),
+    }
     if let Some(port) = kit_port {
         let run = pai_sim::kit::run_folder(dir)?;
         // The lamp's own schedule, expression and controls, where they are beside pai-sim (kit_parts.rs): before pai-actions,
