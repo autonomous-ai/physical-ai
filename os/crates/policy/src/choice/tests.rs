@@ -872,7 +872,10 @@ fn the_mind_and_the_skills_calls_never_share_an_id() {
     let threads: Vec<_> = (0..2)
         .map(|_| std::thread::spawn(|| (0..50).map(|_| run::call_id()).collect::<Vec<_>>()))
         .collect();
-    let mut ids: Vec<String> = threads.into_iter().flat_map(|t| t.join().unwrap()).collect();
+    let mut ids: Vec<String> = threads
+        .into_iter()
+        .flat_map(|t| t.join().unwrap())
+        .collect();
     let all = ids.len();
     ids.sort();
     ids.dedup();
