@@ -1,12 +1,11 @@
-//! Brain v3's first loop on the virtual lamp (`--brain`, `docs/brain-v3-mvp.md`, `docs/brain-v3-try.md`): the Brain v3
-//! programs beside the lamp, as their product units start them, and the voice's hand-over pointed at `pai-mind`.
+//! Brain v3's first loop on the virtual lamp (`--brain`, `docs/brain-v3-mvp.md`, `docs/brain-v3-try.md`): `pai-mind` beside
+//! the lamp, and the voice's hand-over pointed at it.
 //!
-//! - `pai-posture` turns the body's joints into folded or standing (`body/posture`).
 //! - `pai-mind` takes a heard line and answers it. It serves the voice's existing hand-over: `POST /v1/chat/completions`,
 //!   streamed, on loopback (the voice's `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL`).
-//! - The grown `pai-world` already runs on every virtual lamp (`kit_parts::world_view`).
-//! - The choice is `pai-policy`: pai-sim starts it with `--full`, the container's entrypoint otherwise; `--brain` adds the
-//!   choice's switch to that line ([`CHOICE_SWITCHES`]).
+//! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
+//!   `pai-posture` (#11807), and the choice, which is always on inside `pai-policy` (started by `--full`, or by the
+//!   container's entrypoint).
 //!
 //! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
 //! key, the stand-in voice does the same over the same wire ([`hand_over`]), so `pai-sim hear TEXT DIR` reaches the mind and
@@ -25,15 +24,16 @@ use std::{
 /// The switch that starts the Brain v3 programs beside the lamp.
 pub const FLAG: &str = "--brain";
 /// Where `pai-mind` listens unless `--mind-listen ADDR` names another loopback address.
-pub const MIND_ADDRESS: &str = "127.0.0.1:7736";
+pub const MIND_ADDRESS: &str = "127.0.0.1:18454";
 /// The voice's chat route that hands a final line to a local agent (pai-voice's `PAI_SECOND_CHAT`).
 pub const CHAT_ENVIRONMENT: &str = "PAI_SECOND_CHAT";
 /// The local agent's address the voice posts to (pai-voice's `PAI_SECOND_AGENT_URL`, loopback `/v1` only).
 pub const AGENT_URL_ENVIRONMENT: &str = "PAI_SECOND_AGENT_URL";
-pub const POSTURE_PROGRAM: &str = "pai-posture";
 pub const MIND_PROGRAM: &str = "pai-mind";
-/// The switches `--brain` adds to `pai-policy`'s line, so that it is the choice (impulses in, a go at an opening).
-pub const CHOICE_SWITCHES: &[&str] = &["--choice"];
+/// The voice's setting that names its second route's settings file, which the mind reads for its model (`--second-config`).
+pub const VOICE_SECOND_CONFIG: &str = "PAI_VOICE_SECOND_CONFIG";
+/// The scripted model the mind is given with no voice key, unless `--mind-script FILE` names another.
+const DEFAULT_SCRIPT: &str = include_str!("../../model-standin/scripts/desk.json");
 /// How long the stand-in voice waits for the mind's whole answer (the design's "never past three" is the first word's bound;
 /// this one only stops a stuck mind from holding the hand-over).
 const ANSWER_WAIT: Duration = Duration::from_secs(20);
@@ -95,69 +95,129 @@ pub struct Part {
     pub args: Vec<String>,
 }
 
-/// The Brain v3 programs whose binaries are in `bin`, on the lamp's bus, as their product units start them; and a line for each
-/// one that is not there. The mind keeps what it needs in `DIR/brain/mind` (0700).
+/// `pai-mind` on the lamp's bus, listening on `mind`, its model from `second_config` (the second route's settings file), as
+/// its product unit starts it, when its binary is in `bin`; else nothing and the line that says so.
 pub fn parts(
     bin: &Path,
     bus_root: &Path,
-    dir: &Path,
     mind: SocketAddr,
-) -> io::Result<(Vec<Part>, Vec<String>)> {
-    let bus = bus_root.display().to_string();
-    let (mut parts, mut missing) = (Vec::new(), Vec::new());
-    let posture = bin.join(POSTURE_PROGRAM);
-    if posture.is_file() {
-        parts.push(Part {
-            name: POSTURE_PROGRAM,
-            program: posture,
-            args: words(&["--zone", "system", "--bus-root", &bus]),
-        });
-    } else {
-        missing.push(format!(
-            "no {POSTURE_PROGRAM} beside pai-sim: no body/posture, the world view does not know folded from standing"
-        ));
-    }
+    second_config: &Path,
+) -> (Vec<Part>, Vec<String>) {
     let program = bin.join(MIND_PROGRAM);
-    if program.is_file() {
-        let folder = dir.join("brain/mind");
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&folder)?;
-        parts.push(Part {
+    if !program.is_file() {
+        return (
+            Vec::new(),
+            vec![format!(
+                "no {MIND_PROGRAM} beside pai-sim: a heard line is answered as before, not by the new mind"
+            )],
+        );
+    }
+    let args = words(&[
+        "--bus-root",
+        &bus_root.display().to_string(),
+        "--listen",
+        &mind.to_string(),
+        "--second-config",
+        &second_config.display().to_string(),
+    ]);
+    (
+        vec![Part {
             name: MIND_PROGRAM,
             program,
-            args: words(&[
-                "--zone",
-                "system",
-                "--bus-root",
-                &bus,
-                "--listen",
-                &mind.to_string(),
-                "--dir",
-                &folder.display().to_string(),
-            ]),
-        });
-    } else {
-        missing.push(format!(
-            "no {MIND_PROGRAM} beside pai-sim: a heard line is answered as before, not by the new mind"
-        ));
-    }
-    Ok((parts, missing))
+            args,
+        }],
+        Vec::new(),
+    )
 }
 
-/// `pai-policy`'s arguments with the choice's switches added once, before `--bus-root` (the product unit's order).
-pub fn with_choice(mut args: Vec<String>) -> Vec<String> {
-    let at = args
-        .iter()
-        .position(|arg| arg == "--bus-root")
-        .unwrap_or(args.len());
-    for switch in CHOICE_SWITCHES.iter().rev() {
-        if !args.iter().any(|arg| arg == switch) {
-            args.insert(at, (*switch).to_owned());
-        }
+/// The mind's model: the settings file it is given, and the scripted stand-in behind it when there is one (kept running while
+/// this is held).
+pub struct Model {
+    pub second_config: PathBuf,
+    pub told: String,
+    _standin: Option<pai_model_standin::Standin>,
+}
+
+/// The mind's model. With a real voice, the voice's own second-route settings (`voice_second_config`: the relay's chat and the
+/// voice's private copy of the key), so the mind asks what the voice would have asked. With none, the scripted model on a free
+/// loopback port (`script`, else the stand-in's desk script), with its token in `DIR/brain/model.token` (0600), every request
+/// in `DIR/brain/model.asked.jsonl`, and a settings file for it in `DIR/brain/second.json`.
+pub fn model(
+    dir: &Path,
+    voice_second_config: Option<&Path>,
+    script: Option<&Path>,
+) -> io::Result<Model> {
+    if let Some(path) = voice_second_config {
+        return Ok(Model {
+            second_config: path.to_owned(),
+            told: "the voice's own fast model, on the team's relay key".to_owned(),
+            _standin: None,
+        });
     }
-    args
+    let script = match script {
+        Some(path) => pai_model_standin::Script::read(path),
+        None => pai_model_standin::Script::parse(DEFAULT_SCRIPT),
+    }
+    .map_err(io::Error::other)?;
+    let folder = dir.join("brain");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&folder)?;
+    let token = pai_model_standin::fresh_token()?;
+    let token_file = write_private(&folder.join("model.token"), &token)?;
+    let record = folder.join("model.asked.jsonl");
+    let _ = std::fs::remove_file(&record);
+    let turns = script.turns.len();
+    let standin = pai_model_standin::Standin::start_at(
+        script,
+        SocketAddr::from(([127, 0, 0, 1], 0)),
+        token,
+        Some(record.clone()),
+    )?;
+    let settings = json!({
+        "llm_base_url": standin.base_url(),
+        "llm_model": "lamp-mind",
+        "llm_credential_file": token_file,
+    });
+    let second_config = write_private(&folder.join("second.json"), &settings.to_string())?;
+    Ok(Model {
+        second_config,
+        told: format!(
+            "the scripted model ({turns} turns) on {}, its requests in {}",
+            standin.base_url(),
+            record.display()
+        ),
+        _standin: Some(standin),
+    })
+}
+
+/// The voice's second-route settings file, from its prepared settings.
+pub fn voice_second_config(set: &[(String, String)]) -> Option<PathBuf> {
+    set.iter()
+        .find(|(name, _)| name == VOICE_SECOND_CONFIG)
+        .map(|(_, value)| PathBuf::from(value))
+}
+
+/// `--mind-script FILE`: the scripted model's script for a lamp with no voice key.
+pub fn script(args: &[String]) -> Option<PathBuf> {
+    args.iter()
+        .position(|arg| arg == "--mind-script")
+        .and_then(|at| args.get(at + 1))
+        .map(PathBuf::from)
+}
+
+/// Writes `text` to `path`, readable by its owner only (0600), replacing what was there.
+fn write_private(path: &Path, text: &str) -> io::Result<PathBuf> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let _ = std::fs::remove_file(path);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
+    file.write_all(text.as_bytes())?;
+    Ok(path.to_owned())
 }
 
 fn words(list: &[&str]) -> Vec<String> {
@@ -400,7 +460,7 @@ mod tests {
             .filter(|(n, _)| n == AGENT_URL_ENVIRONMENT)
             .collect();
         assert_eq!(url.len(), 1);
-        assert_eq!(url[0].1, "http://127.0.0.1:7736/v1");
+        assert_eq!(url[0].1, "http://127.0.0.1:18454/v1");
         assert!(
             set.iter()
                 .any(|(n, v)| n == "PAI_VOICE_ROUTE" && v == "second")
@@ -408,65 +468,109 @@ mod tests {
     }
 
     #[test]
-    fn each_program_starts_on_the_lamps_bus_only_when_its_binary_is_there() {
+    fn the_mind_starts_as_its_unit_does_only_when_its_binary_is_there() {
         let dir = folder("parts");
         let address = mind_address(&[]).unwrap();
-        let (parts, missing) = parts(&dir, &dir.join("bus"), &dir, address).unwrap();
+        let config = dir.join("second.json");
+        let (parts, missing) = parts(&dir, &dir.join("bus"), address, &config);
         assert!(parts.is_empty());
-        assert_eq!(missing.len(), 2);
-        assert!(missing[0].contains("no pai-posture beside pai-sim"));
-        assert!(missing[1].contains("no pai-mind beside pai-sim"));
-        for name in [POSTURE_PROGRAM, MIND_PROGRAM] {
-            std::fs::write(dir.join(name), "#!/bin/sh\n").unwrap();
-        }
-        let (parts, missing) = super::parts(&dir, &dir.join("bus"), &dir, address).unwrap();
+        assert_eq!(missing.len(), 1);
+        assert!(missing[0].contains("no pai-mind beside pai-sim"));
+        std::fs::write(dir.join(MIND_PROGRAM), "#!/bin/sh\n").unwrap();
+        let (parts, missing) = super::parts(&dir, &dir.join("bus"), address, &config);
         assert!(missing.is_empty());
         let bus = dir.join("bus").display().to_string();
-        assert_eq!(parts[0].name, POSTURE_PROGRAM);
+        let config = config.display().to_string();
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].name, MIND_PROGRAM);
         assert_eq!(
             parts[0].args,
-            ["--zone", "system", "--bus-root", bus.as_str()]
-        );
-        assert_eq!(parts[1].name, MIND_PROGRAM);
-        let mind = dir.join("brain/mind").display().to_string();
-        assert_eq!(
-            parts[1].args,
             [
-                "--zone",
-                "system",
                 "--bus-root",
                 bus.as_str(),
                 "--listen",
-                "127.0.0.1:7736",
-                "--dir",
-                mind.as_str()
+                "127.0.0.1:18454",
+                "--second-config",
+                config.as_str()
             ]
         );
-        let mode = std::os::unix::fs::PermissionsExt::mode(
-            &std::fs::metadata(dir.join("brain/mind"))
-                .unwrap()
-                .permissions(),
-        );
-        assert_eq!(mode & 0o777, 0o700);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn the_choice_switch_goes_in_once_before_the_bus_root() {
-        let line = with_choice(args(&["--zone", "system", "--hello", "--bus-root", "/b"]));
-        assert_eq!(
-            line,
-            [
-                "--zone",
-                "system",
-                "--hello",
-                "--choice",
-                "--bus-root",
-                "/b"
-            ]
+    fn with_a_real_voice_the_mind_reads_the_voices_own_settings() {
+        let set = vec![
+            ("PAI_VOICE_ROUTE".to_owned(), "second".to_owned()),
+            (VOICE_SECOND_CONFIG.to_owned(), "/k/second.json".to_owned()),
+        ];
+        let path = voice_second_config(&set).unwrap();
+        let dir = folder("voice-model");
+        let model = model(&dir, Some(&path), None).unwrap();
+        assert_eq!(model.second_config, Path::new("/k/second.json"));
+        assert!(!dir.join("brain").exists(), "no stand-in, no files");
+        assert!(voice_second_config(&set[..1]).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn with_no_key_the_mind_is_given_the_scripted_model_on_loopback_and_its_token_privately() {
+        let dir = folder("scripted-model");
+        let model = model(&dir, None, None).unwrap();
+        assert_eq!(model.second_config, dir.join("brain/second.json"));
+        let settings: Value =
+            serde_json::from_slice(&std::fs::read(&model.second_config).unwrap()).unwrap();
+        let base = settings["llm_base_url"].as_str().unwrap();
+        assert!(
+            base.starts_with("http://127.0.0.1:") && base.ends_with("/v1"),
+            "{base}"
         );
-        assert_eq!(with_choice(line.clone()), line);
-        assert_eq!(with_choice(args(&["--zone"])), ["--zone", "--choice"]);
+        assert_eq!(settings["llm_model"], "lamp-mind");
+        let token = settings["llm_credential_file"].as_str().unwrap();
+        assert_eq!(Path::new(token), dir.join("brain/model.token"));
+        for file in ["brain/second.json", "brain/model.token"] {
+            let mode = std::os::unix::fs::PermissionsExt::mode(
+                &std::fs::metadata(dir.join(file)).unwrap().permissions(),
+            );
+            assert_eq!(mode & 0o777, 0o600, "{file}");
+        }
+        let folder_mode = std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(dir.join("brain")).unwrap().permissions(),
+        );
+        assert_eq!(folder_mode & 0o777, 0o700);
+        // The stand-in answers on that address, to that token, as the mind will ask it.
+        let address: SocketAddr = base
+            .trim_start_matches("http://")
+            .trim_end_matches("/v1")
+            .parse()
+            .unwrap();
+        let key = std::fs::read_to_string(dir.join("brain/model.token")).unwrap();
+        let body = json!({"model": "lamp-mind", "stream": false, "messages": [{"role": "user", "content": "hello"}]}).to_string();
+        let mut stream = TcpStream::connect(address).unwrap();
+        write!(
+            stream,
+            "POST /v1/chat/completions HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {key}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        assert!(
+            std::fs::read_to_string(dir.join("brain/model.asked.jsonl"))
+                .unwrap()
+                .contains("hello")
+        );
+        drop(model);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_script_of_ones_own_is_taken_by_name() {
+        assert_eq!(
+            script(&args(&["--brain", "--mind-script", "/s.json"])),
+            Some(PathBuf::from("/s.json"))
+        );
+        assert_eq!(script(&args(&["--brain"])), None);
     }
 
     #[test]
