@@ -33,6 +33,8 @@ struct Teller {
     send: SyncSender<RobotOutcome>,
     next: AtomicU64,
     dropped: AtomicU64,
+    /// Outcomes the contract's check refused: never sent.
+    refused: AtomicU64,
 }
 
 static TELLER: OnceLock<Teller> = OnceLock::new();
@@ -62,6 +64,7 @@ pub fn start(bus: &Bus, who: Actor, source: &str) -> io::Result<()> {
         send,
         next: AtomicU64::new(0),
         dropped: AtomicU64::new(0),
+        refused: AtomicU64::new(0),
     };
     TELLER.set(teller).map_err(|_| already())
 }
@@ -112,6 +115,22 @@ pub fn dropped() -> u64 {
     TELLER
         .get()
         .map_or(0, |teller| teller.dropped.load(Ordering::Relaxed))
+}
+
+/// Outcomes the contract's check refused, never sent.
+pub fn refused() -> u64 {
+    TELLER
+        .get()
+        .map_or(0, |teller| teller.refused.load(Ordering::Relaxed))
+}
+
+/// Counts one outcome lost, and says so in the journal the first time
+/// (sim-2's P3 on #11829: each act ends with exactly one outcome, so a lost
+/// one is never silent).
+fn lost(count: &AtomicU64, why: &str) {
+    if count.fetch_add(1, Ordering::Relaxed) == 0 {
+        eprintln!("robot/outcome: an outcome was not said ({why}); counted from here");
+    }
 }
 
 fn name_of(who: Actor) -> &'static str {
@@ -199,10 +218,11 @@ impl Act {
             took_ms: at_us.saturating_sub(self.began_us) / 1_000,
         };
         if outcome.check().is_err() {
+            lost(&teller.refused, "the contract's check refused it");
             return;
         }
         if teller.send.try_send(outcome).is_err() {
-            teller.dropped.fetch_add(1, Ordering::Relaxed);
+            lost(&teller.dropped, "its queue was full");
         }
     }
 }
