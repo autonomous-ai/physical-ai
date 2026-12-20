@@ -18,7 +18,17 @@ const BAD: &str = "unverified product unit inventory";
 /// ([`super::graph::Graph::adding_unit`]): its file and its link into the
 /// target, both withdrawn by a return. 21233's camera socket and template
 /// have no new unit: the move retires them ([`RETIRED`]).
-pub(super) const ADDED: &[&str] = &["lamp-eyes-camera-helper.service"];
+/// Brain v3's new parts on `first/brain-v3` (#11807 `pai-posture`, the gate's
+/// unit `pai-gate`) are added the same way: no lamp has either
+/// ([`BRAIN_V3_ADDED`]).
+pub(super) const ADDED: &[&str] = &[
+    "lamp-eyes-camera-helper.service",
+    "lamp-posture.service",
+    "lamp-gate.service",
+];
+/// Of [`ADDED`], Brain v3's parts: the old names of units no build before
+/// the brain branch has.
+pub(super) const BRAIN_V3_ADDED: &[&str] = &["lamp-posture.service", "lamp-gate.service"];
 /// 21233's units no build carries now (#10152: the eyes' camera socket and
 /// its template, whose helper answers the bus). Left as found they would
 /// fail at every boot after the move, because the socket's
