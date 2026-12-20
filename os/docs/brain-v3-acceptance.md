@@ -92,7 +92,7 @@ The person leaves, stays away 6 minutes, and comes back and sits. Within seconds
 
 ### 6. A lean nobody answers ends there: `company-unanswered`
 
-The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The person sits and works, turned from the lamp, and never talks. Company builds over three waking hours with no talk. Then the lamp leans, then looks, and nobody looks back, so it ends there. The scene is `crates/sim/scenes/company-unanswered.scene`: 3 h 30 min of desk, played fast.
+The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The person sits and works, turned from the lamp, and never talks. Company builds over three waking hours with no talk. Then the lamp leans, then looks, and nobody looks back, so it ends there. The scene is `crates/sim/scenes/company-unanswered.scene`: 3 h 45 min of desk, played fast. Company starts at nothing when pai-mood starts and reaches 0.75 after three hours, so the want ends a little after 3:00, leaving about 44 min to show the rest.
 
 | Check | What must hold |
 |---|---|
@@ -104,7 +104,7 @@ The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The p
 | `then-a-look` | One `company-look` raised after the lean was done. |
 | `looked` | A `did` names the look. |
 | `nobody-looked-back` | Nobody near faced the lamp in the 8 s after the look. If someone did, the scene didn't make the case, and that is a failure of the scene. |
-| `no-line` | No `company-line` impulse, no `mind/decision` caused by any of the want's impulses, and no voice outcome caused by them. |
+| `no-line` | No `company-line` impulse, no `mind/decision` caused by any of the want's impulses, and nothing said that they caused: the voice's own outcome, or any `say` an actor or a skill writes (`say.<skill>`). |
 | `ends-there` | No impulse of the want is raised more than 2 s after the 8 s wait. |
 | `rests` | The recording goes on at least 30 min after the want ended, so `one-lean` shows the rest. |
 

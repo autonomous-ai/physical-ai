@@ -366,7 +366,9 @@ def scene_company_unanswered(messages, report, args, requests):
     lines = own_impulses(messages, "company-line")
     moments = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") in ids | set(lines)]
     caused = {m.payload.get("id") for m in moments} | ids | set(lines)
-    spoken = [m for m in voice_did(messages) if m.payload.get("cause") in caused]
+    # Any speaking: the voice's own, or a say an actor or a skill writes (`say.<skill>`).
+    spoken = [m for m in on(messages, "robot/outcome")
+              if m.payload.get("outcome") == "did" and says(m) and m.payload.get("cause") in caused]
     report.check(not lines and not moments and not spoken, "no-line",
                  "no `company-line`, no moment for the mind and nothing said" if not (lines or moments or spoken)
                  else f"a line came: impulses {sorted(lines)}, decisions {ns(moments)}, spoken {ns(spoken)}")

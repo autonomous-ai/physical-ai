@@ -109,13 +109,20 @@ def company_scene(looked_back=False, line=False, second_lean=False, renewed_afte
     for t in (10, 11):
         own(t, "company-ab12-1-lean", "company-lean")
     r.add(10.2, "policy/decisions", {"impulse": "company-ab12-1-lean", "verdict": "go", "why": "open", "to": "skill"})
+    def act(what):
+        # The lean and the look are moves (pai-skills names an act `move.<skill>`), never a say.
+        row = r.rows[-1]
+        row["payload_b64"] = base64.b64encode(json.dumps(
+            {**json.loads(base64.b64decode(row["payload_b64"])), "what": what}).encode()).decode()
     r.outcome(12.0, "skills-run-1", "company-ab12-1-lean", who="skills")
+    act("move.company-lean")
     own(13, "company-ab12-2-look", "company-look")
     r.add(13.2, "policy/decisions", {"impulse": "company-ab12-2-look", "verdict": "go", "why": "open", "to": "skill"})
     if done_in_world:
         world(14.0, last=[{"ask": "skills-run-2", "cause": "company-ab12-2-look", "act": "look", "outcome": "did"}])
     else:
         r.outcome(14.0, "skills-run-2", "company-ab12-2-look", who="skills")
+        act("move.company-look")
     world(16.0, facing=looked_back)
     r.add(15.0, "mood/impulses", {"impulses": []})
     if line:
@@ -203,6 +210,11 @@ def main():
     expect("company-unanswered: looked back fails the scene",
            company_scene(looked_back=True).run("company-unanswered"), 1, "FAIL nobody-looked-back")
     expect("company-unanswered: a line fails", company_scene(line=True).run("company-unanswered"), 1, "FAIL no-line")
+    r = company_scene()
+    r.outcome(17.0, "skills-run-9", "company-ab12-2-look", who="skills")
+    r.rows[-1]["payload_b64"] = base64.b64encode(json.dumps(
+        {**json.loads(base64.b64decode(r.rows[-1]["payload_b64"])), "what": "say.company"}).encode()).decode()
+    expect("company-unanswered: a skill's say for the want fails", r.run("company-unanswered"), 1, "FAIL no-line")
     expect("company-unanswered: a second lean fails",
            company_scene(second_lean=True).run("company-unanswered"), 1, "FAIL one-lean")
     expect("company-unanswered: still raised after fails",
