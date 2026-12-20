@@ -166,7 +166,12 @@ fn admitted(
     {
         return None;
     }
-    let clip = clips::named(&ask.r#move).or_else(|| moves.named(&ask.r#move))?;
+    let clip = clips::LOOKS
+        .iter()
+        .find(|clip| clip.name == ask.r#move)
+        .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
+        .or_else(|| clips::named(&ask.r#move))
+        .or_else(|| moves.named(&ask.r#move))?;
     if crate::idle::is_move(clip) || clip.name == clips::CALLED.name {
         return None;
     }
@@ -194,7 +199,9 @@ struct End {
 }
 
 fn reason(why: &str) -> &'static str {
-    if why == "dropped: waiting for a hand" {
+    if why == "dropped: no face in view" {
+        "no_face"
+    } else if why == "dropped: waiting for a hand" {
         "waiting"
     } else if why.contains("would tip") {
         "anti_tip"
