@@ -285,7 +285,9 @@ impl Outcomes {
     }
 
     /// `voice/line`: a reply when it played to its end or was cut; any
-    /// other line as it begins.
+    /// other line as it begins. A line that says a Brain v3 ask (its `ask`)
+    /// is the voice's to end with its own outcome (#11909), so it is not
+    /// begun here, though the line before it still ends as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         if line.source == LineSource::Reply {
             let Some(request) = line.request else {
@@ -325,6 +327,12 @@ impl Outcomes {
                 at_us,
                 Some(began),
             );
+        }
+        if line.ask.as_deref().is_some_and(pai_msgs::is_id) {
+            // The mind's decision it says is its ask's cause, carried by the
+            // voice's own outcome: spent here, so no later line takes it.
+            let _ = self.cause(at_us);
+            return;
         }
         let kind = match line.source {
             LineSource::Exact => "exact",

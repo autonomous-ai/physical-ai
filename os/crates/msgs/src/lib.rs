@@ -1270,6 +1270,12 @@ pub struct SaidLine {
     /// may be told (pai-control's `lamp.said`). Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<LineScope>,
+    /// The Brain v3 ask this line says, when the voice took it as one
+    /// (`voice/say`'s call id, asked with a claim; contract 0.4): the voice
+    /// ends that ask with its own `robot/outcome`, so no reader tells
+    /// another for the line. An id ([`is_id`]); absent for every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
 }
 
 /// Whose a line is ([`SaidLine::scope`]).
@@ -3873,6 +3879,7 @@ mod tests {
                 request: Some(7),
                 cut: false,
                 scope: None,
+                ask: None,
             },
             "{\"text\":\"Good morning.\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":7}",
         );
@@ -3885,6 +3892,7 @@ mod tests {
                 request: Some(8),
                 cut: true,
                 scope: None,
+                ask: None,
             },
             "{\"text\":\"It is a long\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":8,\"cut\":true}",
         );
@@ -3897,8 +3905,23 @@ mod tests {
                 request: None,
                 cut: false,
                 scope: None,
+                ask: None,
             },
             "{\"text\":\"Build passed.\",\"by\":\"computer\",\"source\":\"exact\",\"app\":\"desk-wave\"}",
+        );
+        // A line that says a Brain v3 ask names it (#11909).
+        round_trip(
+            &SaidLine {
+                text: "Tea's ready.".into(),
+                by: LineBy::Lamp,
+                source: LineSource::Exact,
+                app: None,
+                request: None,
+                cut: false,
+                scope: None,
+                ask: Some("say-b0-1".into()),
+            },
+            "{\"text\":\"Tea's ready.\",\"by\":\"lamp\",\"source\":\"exact\",\"ask\":\"say-b0-1\"}",
         );
         for (source, word) in [
             (LineSource::Reply, "reply"),
@@ -3915,6 +3938,7 @@ mod tests {
                     request: None,
                     cut: false,
                     scope: None,
+                    ask: None,
                 },
                 &format!(
                     "{{\"text\":\"x\",\"by\":\"skill\",\"source\":\"{word}\",\"app\":\"reminder\"}}"
