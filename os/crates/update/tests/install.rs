@@ -1655,7 +1655,7 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             }
         }
     }
-    assert_eq!(gated.len(), 36, "{gated:?}");
+    assert_eq!(gated.len(), 37, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
