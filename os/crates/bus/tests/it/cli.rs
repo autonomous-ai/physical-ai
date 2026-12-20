@@ -1379,10 +1379,29 @@ fn record_all_keeps_every_topic_in_one_file_in_the_order_they_came() {
     let mut body = bus
         .publisher_declared("body/joint_states", &joints, "body")
         .unwrap();
+    // The scripted desk's clock (`pai-sim scene`'s `DIR/scene-clock`): ten
+    // minutes ahead of this host's, moved on by the scene. The recorder runs
+    // on it, as the desk's parts do: a message stamped by another boot is
+    // passed over by the bus as expired.
+    let clock = kept.0.join("scene-clock");
+    let ahead = 600_000_000;
+    let set = |monotonic_us: u64| {
+        fs::write(&clock, format!("{monotonic_us} 1800000000000\n")).unwrap();
+    };
+    set(pai_bus::monotonic_us() + ahead);
     // Before the recorder: its subscriber is found by the first look.
     let recorder = Running::start(
         &root,
-        &["record-all", file.to_str().unwrap(), "--seconds", "20"],
+        &[
+            "record-all",
+            file.to_str().unwrap(),
+            "--seconds",
+            "20",
+            "--clock-file",
+            clock.to_str().unwrap(),
+            "--boot-id",
+            "pai-sim-scene",
+        ],
     );
     until("the recorder on body/joint_states", || {
         root.sockets("body/joint_states").len() == 1
@@ -1399,20 +1418,55 @@ fn record_all_keeps_every_topic_in_one_file_in_the_order_they_came() {
     until("the recorder on the later topics", || {
         root.sockets("voice/heard").len() == 1 && root.sockets("mic1/audio").len() == 1
     });
-    // Interleaved, each stamped later than the one before.
-    for step in 0..3u64 {
-        let at = 1_000 + step * 100;
-        body.publish_json(at, &json!({"step": step})).unwrap();
-        voice.publish_json(at + 50, &json!({"text": step})).unwrap();
-    }
-    mic.publish_bytes(2_000, "pcm_s16le_16000_mono", &sound())
+    // A publisher on the desk's clock, as the scene's are (`sim/src/scene.rs`).
+    let reading = clock.clone();
+    let scene_bus = Bus::new(&root.0)
+        .unwrap()
+        .clocks(
+            || 1_800_000_000_000,
+            move || {
+                fs::read_to_string(&reading)
+                    .unwrap()
+                    .split_whitespace()
+                    .next()
+                    .unwrap()
+                    .parse()
+                    .unwrap()
+            },
+        )
+        .boot_id(Some("pai-sim-scene"));
+    let mut seen = scene_bus
+        .publisher_declared("humans/faces/tracked", &speech, "eyes")
         .unwrap();
-    until("seven messages", || {
+    assert!(seen.stamp_monotonic_clock());
+    until("the recorder on the scene's topic", || {
+        root.sockets("humans/faces/tracked").len() == 1
+    });
+    // Interleaved, a look apart, each sent after the one before: the body and
+    // the voice stamped on this host's clock and saying none, the scene's face
+    // on the desk's. Each is recorded, where it came.
+    let gap = Duration::from_millis(40);
+    for step in 0..3u64 {
+        body.publish_json(pai_bus::monotonic_us(), &json!({"step": step}))
+            .unwrap();
+        thread::sleep(gap);
+        set(pai_bus::monotonic_us() + ahead);
+        seen.publish_json(scene_bus.now().monotonic_us, &json!({"face": step}))
+            .unwrap();
+        thread::sleep(gap);
+        voice
+            .publish_json(pai_bus::monotonic_us(), &json!({"text": step}))
+            .unwrap();
+        thread::sleep(gap);
+    }
+    mic.publish_bytes(pai_bus::monotonic_us(), "pcm_s16le_16000_mono", &sound())
+        .unwrap();
+    until("ten messages", || {
         lines(&file)
             .iter()
             .filter(|line| line.get("header").is_some())
             .count()
-            >= 7
+            >= 10
     });
     recorder.kill();
     let recorded = lines(&file);
@@ -1421,7 +1475,7 @@ fn record_all_keeps_every_topic_in_one_file_in_the_order_they_came() {
     assert_eq!(made["format"], 1);
     assert!(made["recv_us"].as_u64().unwrap() > 0);
     assert!(made["recv_unix_ms"].as_u64().unwrap() > 1_700_000_000_000);
-    assert_eq!(made["boot"].as_str(), pai_bus::kernel_boot_id());
+    assert_eq!(made["boot"], "pai-sim-scene");
     let numbered: Vec<&Value> = recorded
         .iter()
         .filter(|line| line.get("n").is_some())
@@ -1431,27 +1485,26 @@ fn record_all_keeps_every_topic_in_one_file_in_the_order_they_came() {
         assert_eq!(line["n"], index as u64 + 1, "{line}");
         assert!(line["recv_us"].as_u64().unwrap() > 0);
     }
-    // The messages of both topics, in the order they were sent.
-    let sent: Vec<(String, u64)> = numbered
+    // The three topics' messages, in the order they were sent, the scene's
+    // among them though its stamps are ten minutes ahead.
+    let sent: Vec<&str> = numbered
         .iter()
         .filter(|line| line.get("header").is_some())
-        .map(|line| {
-            (
-                line["header"]["topic"].as_str().unwrap().to_owned(),
-                line["header"]["at_us"].as_u64().unwrap(),
-            )
-        })
-        .filter(|(topic, _)| topic != "mic1/audio")
+        .map(|line| line["header"]["topic"].as_str().unwrap())
+        .filter(|topic| *topic != "mic1/audio")
         .collect();
     assert_eq!(
         sent,
         [
-            ("body/joint_states".to_owned(), 1_000),
-            ("voice/heard".to_owned(), 1_050),
-            ("body/joint_states".to_owned(), 1_100),
-            ("voice/heard".to_owned(), 1_150),
-            ("body/joint_states".to_owned(), 1_200),
-            ("voice/heard".to_owned(), 1_250),
+            "body/joint_states",
+            "humans/faces/tracked",
+            "voice/heard",
+            "body/joint_states",
+            "humans/faces/tracked",
+            "voice/heard",
+            "body/joint_states",
+            "humans/faces/tracked",
+            "voice/heard",
         ]
     );
     // Each topic's declaration comes before its first message.

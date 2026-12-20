@@ -91,13 +91,64 @@ usage: pai-bus [--root PATH] COMMAND ...
       each topic declared as the recording says it was.
 
 The root is --root, else $PAI_BUS_ROOT, else /run/pai-bus.
+With --clock-file FILE and --boot-id ID, every command runs on another
+clock, as the virtual lamp's scripted desk does (pai-sim scene: DIR/scene-clock
+and pai-sim-scene): its stamps, and its judging of others', are the file's
+time (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id.
 ";
 
 /// Every option takes one value.
-const OPTIONS: [&str; 14] = [
-    "root", "name", "count", "seconds", "max-mb", "speed", "at-us", "type", "part", "level",
-    "file-kb", "files", "private", "media",
+const OPTIONS: [&str; 16] = [
+    "root",
+    "name",
+    "count",
+    "seconds",
+    "max-mb",
+    "speed",
+    "at-us",
+    "type",
+    "part",
+    "level",
+    "file-kb",
+    "files",
+    "private",
+    "media",
+    "clock-file",
+    "boot-id",
 ];
+
+/// `bus` on the clock in `file` under `boot`, as the scripted desk's processes run (`sim/src/scene.rs`): both, or neither.
+fn on_clock(bus: Bus, file: Option<PathBuf>, boot: Option<String>) -> Result<Bus, Failure> {
+    let (file, boot) = match (file, boot) {
+        (None, None) => return Ok(bus),
+        (Some(file), Some(boot)) => (file, boot),
+        _ => {
+            return Err(Failure::Usage(
+                "--clock-file and --boot-id go together".into(),
+            ));
+        }
+    };
+    let read = |file: &Path| -> Option<(u64, u64)> {
+        let text = fs::read_to_string(file).ok()?;
+        let mut words = text.split_whitespace();
+        let monotonic = words.next()?.parse().ok()?;
+        let wall = words.next()?.parse().ok()?;
+        Some((monotonic, wall))
+    };
+    if read(&file).is_none() {
+        return Err(Failure::Failed(format!(
+            "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
+            file.display()
+        )));
+    }
+    let (wall_file, monotonic_file) = (file.clone(), file);
+    Ok(bus
+        .clocks(
+            move || read(&wall_file).map_or(0, |(_, wall)| wall),
+            move || read(&monotonic_file).map_or(0, |(monotonic, _)| monotonic),
+        )
+        .boot_id(Some(&boot)))
+}
 
 /// A wait is cut into pieces this long: an empty one is when a subscriber
 /// looks at the topic's kept value.
@@ -228,6 +279,11 @@ fn run(given: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
+    let bus = on_clock(
+        bus,
+        arguments.option::<PathBuf>("clock-file", "a path")?,
+        arguments.option::<String>("boot-id", "an id")?,
+    )?;
     let Some(command) = arguments.words.first().cloned() else {
         return Err(Failure::Usage("no command".into()));
     };
