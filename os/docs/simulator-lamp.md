@@ -340,6 +340,36 @@ The container also runs `pai-expression` as its unit does, with the body's `PAI_
 
 **The public image (8 Dec).** `ghcr.io/autonomous-ai/lampos-virtual-lamp`, `:stable` (lite) and `:stable-full`, is built at 22:00 GMT+7 only from the commit of the build on the stable feed, smoke-tested and checked for keys (`.github/workflows/lampos-virtual-image-public.yml`). The launcher pulls `:stable` unless you built your own image or name one in `LAMPOS_VIRTUAL_IMAGE`. Until a build with the two images is promoted, and until the package is public, the pull fails: use `--build`.
 
+### Who starts each part
+
+The virtual lamp has two launchers: `pai-sim run DIR` on a desktop, and the container's
+`tools/virtual-lamp/entrypoint.sh`, which starts `pai-sim run` itself (through `try.js`) and some of the lamp's
+parts beside it. A part the entrypoint starts is not pai-sim's child. A part pai-sim starts is a child of
+`pai-sim run` with the same user, never a systemd unit, in either launcher. So a check that names a caller by its unit
+(a private service's callers, [bus.md](bus.md) "Private calls") sees neither launcher's parts as a lamp does. Read a
+caller's move against both columns: a part that moves must still answer under `pai-sim run` and in the container.
+
+| Part | `pai-sim run` (desktop) | The container's entrypoint |
+|---|---|---|
+| `pai-body`, `pai-control` (the door) | always (`main.rs`) | through `pai-sim run` |
+| `pai-controls` | with `--controls` or `--real-voice` (`controls.rs`); also as a `--kit` part | through `pai-sim run` |
+| `pai-voice`, the real voice | with `--real-voice` (`real_voice.rs`) | through `pai-sim run` |
+| `pai-ears`, `pai-name` | with the microphone on and the weights there (`sounds.rs`) | through `pai-sim run` |
+| `pai-schedule` | with `--kit`, unless `--services-outside` (`kit_parts.rs`) | itself (`:172`), when the binary is in the image |
+| `pai-expression` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:181`), when the body's `PAI_EXPRESSION_BODY` is on |
+| `pai-actions` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:191`) |
+| `pai-skills` | with `--kit`, unless `--services-outside` (`kit_skills.rs`) | itself (`:212`; a second one for run steps at `:319` when the first is missing) |
+| `pai-memory`, `pai-policy` | with `--kit --full`, unless `--services-outside` (`kit_parts.rs`) | itself: `pai-memory` when a memory folder is mounted (`:334`), `pai-policy` beside `pai-skills` when the binary is there (`:223`) |
+| `pai-tasks`, the real one | with `--agent` and the developer's relay key (`agent.rs`) | itself, with `--tasks-outside` (the full image and a relay key, `:299`) or with no key for a skill's run steps (`:314`) |
+| `pai-tasks`, the stand-in | with `--tasks`: a thread of pai-sim itself, no process (`tasks.rs`) | never |
+| `pai-bridge`, the kit's door | with `--kit` (`kit.rs`) | itself, with the kit on (`:375`) |
+| `pai-phonon` | with `--kit`, unless the run is silent (`phonon_run.rs`) | itself, with no relay key and no silent run (`:125`) |
+| Stand-ins: think fast, `eyes/who` | in pai-sim with `--kit` (`kit_stand_ins.rs`) | `think-standin.mjs` and `pai-sim kit-who` (`:325`, `:360`) |
+
+The entrypoint passes `--services-outside` when `pai-skills`, `pai-actions`, `pai-schedule` and the built-in skills are
+in the image (`:75`), and `--tasks-outside` when the full image has OpenClaw and a relay key (`:80`). It never passes
+`--kit`. The line numbers are main's on 20 Dec (`87324dc266`).
+
 ### The panel and the reach map
 The virtual lamp's page reads the same reach map its body does (the run folder's `reach-map.json`, given to the page as `--reach-map`). Each Joints row
 says the map's "allowed here" beside the body's "the lamp reaches": the pitch at this arm, the shoulder and the elbow at this head, and the yaw and the roll
