@@ -3993,31 +3993,10 @@ after a take-over, but now for every turn:
   people talking to each other after a reminder: about 40 to 60 tokens more
   in each turn's request. With no bus the message is as before,
   byte for byte.
-- **Goals set by voice** (`PAI_VOICE_GOALS=on`, off unless set;
-  `policy_goals`, the core loop's step 6, #9152): the model gets one
-  function more, `lamp_goal`, for what the person wants of the lamp from
-  now on: quiet hours ("be quiet after 10 pm"), a focus window ("help me
-  focus from 9 to 12") or fewer nudges ("fewer reminders": one an hour and
-  three a day when no number is said). The voice sends it as a `GoalSet` on
-  `goals/set` by `person`. The policy writes the goals to its file, only
-  then puts them on `goals/state`, and holds what the lamp would start
-  itself by them (`pai-policy --gate --gate-by-rule`,
-  [policy.md](policy.md)); a reminder the person set still comes. A goal
-  is kept only when `goals/state` holds it, and only goals a live policy
-  is saying count (`live_goals`): there, readable, not expired, and said
-  by a publisher still alive on the bus, the same instance. Missing,
-  unreadable, expired, or from a publisher gone or restarted, they are
-  never "already". A goal live goals hold already is said so and asked of
-  nobody. Otherwise the voice asks and waits at most 500 ms
-  (`CONFIRM_WITHIN`) for live goals said after the ask that hold it, and
-  the model is told it is kept, with the goals as they are. With none (no
-  policy, a refusal, no word in time) it is told it asked but can't
-  confirm it, and promises nothing. Only a key left out is none: a budget
-  there but no whole number from 0 to 255, or a window's end there but no
-  time (a number, null, empty), is refused, so a malformed clear never
-  becomes "clear every focus window". Times and counts only. Off,
-  the model is offered nothing more, and the name `lamp_goal` is any
-  skill's.
+- **Goals set by voice** (`PAI_VOICE_GOALS`, #9152): removed with `pai-policy` (the owner's split, 20 Dec
+  2026). The goals lived in the policy's file and on its `goals/state`, so with the policy gone the
+  voice no longer offers `lamp_goal` or writes `goals/set`, and `PAI_VOICE_GOALS` does nothing. It was
+  never on in the product.
 - **A line let out only as the conversation going on** (with
   `PAI_SPOKEN_TO` and `not_for_me` offered, `PAI_TOOLS=on`): no name,
   nobody turned to the lamp, not said close to it, no answer to its own

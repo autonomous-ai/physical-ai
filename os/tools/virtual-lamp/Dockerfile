@@ -56,8 +56,6 @@ COPY os/deploy ./deploy
 COPY skills /src/skills
 COPY os/docs/lamp.model.json os/docs/skill-format.md ./docs/
 COPY os/crates ./crates
-# pai-policy includes its checked-in local weights (include_bytes!).
-COPY models/policy/local-weights.json /src/models/policy/local-weights.json
 # The developer kit's bridge (sdk/bridge, a workspace member), and what its build.rs puts into it: the Mirror page, and the lamp's Python library for the
 # programs deployed to the lamp (without the library a deploy is refused).
 COPY sdk/bridge /src/sdk/bridge
@@ -117,14 +115,14 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     fi \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-attention -p pai-mind -p pai-mood -p pai-learn --features pai-voice/sim-paths \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-cloud --example forwarder \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice -p pai-policy \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice -p pai-choice \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
  && for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-memory pai-tasks pai-actions pai-schedule pai-bridge pai-expression pai-world pai-posture pai-gate pai-attention pai-mind pai-mood pai-learn; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder \
  && install -m 0755 target/release/pai-phonon /out/pai-phonon \
  && install -m 0755 target/release/pai-same-voice /out/pai-same-voice \
- && install -m 0755 target/release/pai-policy /out/pai-policy \
+ && install -m 0755 target/release/pai-choice /out/pai-choice \
  && strip /out/*
 
 # TWO IMAGES (8 Dec): `lite`, the default, and `full` (--target full). Both start from `common`.

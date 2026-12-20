@@ -4,8 +4,8 @@
 //! - `pai-mind` takes a heard line and answers it. It serves the voice's existing hand-over: `POST /v1/chat/completions`,
 //!   streamed, on loopback (the voice's `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL`).
 //! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
-//!   `pai-posture` (#11807), and the choice, which is always on inside `pai-policy` (started by `--full`, or by the
-//!   container's entrypoint).
+//!   `pai-posture` (#11807), and the choice, `pai-choice` (started by `--full`, or by the container's entrypoint; it was
+//!   inside the old `pai-policy` until the owner's split).
 //!
 //! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
 //! key, the stand-in voice does the same over the same wire ([`hand_over`]), so `pai-sim hear TEXT DIR` reaches the mind and

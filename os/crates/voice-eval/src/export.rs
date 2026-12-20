@@ -160,7 +160,6 @@ const PARTS: &[&str] = &[
     "pai-peek",
     "pai-phonon",
     "pai-play",
-    "pai-policy",
     "pai-posture",
     "pai-records",
     "pai-region",

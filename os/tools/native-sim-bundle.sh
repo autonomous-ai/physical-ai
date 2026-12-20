@@ -49,7 +49,7 @@ pack() {
 }
 platform=${name#lamp-sim-}
 pack voice "$platform" pai-voice pai-same-voice
-pack full "$platform" pai-memory pai-policy
+pack full "$platform" pai-memory pai-choice
 
 # The bundle as a developer gets it: unpacked elsewhere, nothing from the build beside it. (Silent: nobody listens here, and no voice model is fetched.)
 mkdir "$work/run"; tar -C "$work/run" -xzf "$out/$name.tar.gz"

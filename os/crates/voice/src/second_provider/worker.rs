@@ -7028,9 +7028,8 @@ pub(crate) struct Heeding {
     /// (`PAI_FIRST_SECONDS_QUIET`), it still reads the eyes once they are
     /// (the reviewer-lead's P3 on #3801).
     levels_looks: Arc<std::sync::OnceLock<std::sync::Weak<Mutex<crate::addressed::Looks>>>>,
-    /// With `--addressed`: the eyes' looks, sampled beside the levels, and
-    /// where each request's judgement is published, if the bus can be used.
-    addressed: Option<(Looked, Option<crate::addressed::AddressedOut>)>,
+    /// With `--addressed`: the eyes' looks, sampled beside the levels.
+    addressed: Option<Looked>,
     /// The request the rule judged last, the session it is judged in, which
     /// a request going on from it keeps, the words it was judged with,
     /// which are stripped from the front of that request's, and the whole
@@ -10119,20 +10118,14 @@ impl Heeding {
     }
 
     /// Judge whether each spoken line was said to the lamp from close to it
-    /// (`--addressed`, [`crate::addressed`]), as the Live worker does, and
-    /// publish it on `attention/addressed` under the bus at `root`. In a
-    /// busy room it lets a line out ([`crate::attention::ADDRESSED`]).
+    /// (`--addressed`, [`crate::addressed`]), as the Live worker does. In a
+    /// busy room it lets a line out ([`crate::attention::ADDRESSED`]). It was
+    /// published on `attention/addressed` too, for the old decision model,
+    /// which nothing reads since `pai-policy` was removed (20 Dec 2026).
     pub(crate) fn judging_addressed(&mut self, root: &Path) {
-        let out = crate::addressed::AddressedOut::on(root)
-            .inspect_err(|error| {
-                eprintln!(
-                    "pai-voice second: whether a request was said to the lamp is not published on the bus: {error}"
-                );
-            })
-            .ok();
         let looks = Looked::default();
         let _ = self.levels_looks.set(Arc::downgrade(&looks));
-        self.addressed = Some((looks, out));
+        self.addressed = Some(looks);
         self.hear_levels(root, false);
     }
 
@@ -10987,7 +10980,7 @@ impl Heeding {
         }
         // Said to the lamp from close to it, over the line's sound, judged
         // once as the Live worker judges it as the sound ends.
-        if let Some((looks, out)) = self.addressed.as_mut()
+        if let Some(looks) = self.addressed.as_mut()
             && let Some(in_hand) = attention.in_hand()
         {
             let now = monotonic_us();
@@ -11013,13 +11006,6 @@ impl Heeding {
             attention.set_addressed(said.addressed);
             if said.addressed {
                 eprintln!("pai-voice second: request {request}: said to the lamp from close to it");
-            }
-            if let Some(out) = out.as_mut()
-                && let Err(error) = out.tell(&said, now)
-            {
-                eprintln!(
-                    "pai-voice second: request {request}: whether it was said to the lamp was not published: {error}"
-                );
             }
         }
         // The night's bars, as the Live worker reads them before each
@@ -27237,7 +27223,7 @@ mod tests {
                 std::thread::sleep(LEVEL_EVERY);
             }
             std::thread::sleep(LEVEL_EVERY * 2);
-            let (looks, _) = heeding.addressed.as_ref().unwrap();
+            let looks = heeding.addressed.as_ref().unwrap();
             looks.lock().unwrap().between(began, monotonic_us()).looks
         };
         assert!(looked(true) > 0, "the levels started first");
