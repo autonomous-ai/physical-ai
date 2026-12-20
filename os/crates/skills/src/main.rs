@@ -2492,6 +2492,18 @@ impl ImpulseSide {
         }) {
             return refuse("needs_owner");
         }
+        // What a function's call is refused before it is a run (`tool_call`) is refused here
+        // too, whichever way the skill is run.
+        if let Some(why) = refused_before_a_run(
+            engine,
+            &runner.sockets_for(skill).may,
+            skill,
+            &run.calls,
+            pai_body::unplug::enabled(),
+        ) {
+            eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
+            return refuse(why);
+        }
         // Whose it is, by the whole run: what is owed stays owed with its say
         // left out for the mind.
         let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
@@ -2717,6 +2729,36 @@ fn skills_brief_callers() -> Vec<pai_bus::Writer> {
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
 /// no unit: there this program's own user is taken too, as pai-mind takes
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
+/// What `tool_call` refuses before a call is a run, for a run `skills/run` makes: a skill that
+/// hands the model the camera's picture while its owner hasn't said yes to it
+/// (`camera_not_allowed`), and preparing to unplug that the skill may not ask
+/// (`not_permitted`) or that the lamp hasn't enabled (`unplug_not_enabled`). Codes, as
+/// `skills/run` answers.
+fn refused_before_a_run(
+    engine: &Engine,
+    may: &May,
+    skill: &str,
+    calls: &[Call],
+    unplug_enabled: bool,
+) -> Option<&'static str> {
+    let looks = engine
+        .skills()
+        .iter()
+        .any(|loaded| loaded.name == skill && loaded.looks());
+    if looks && engine.picture_refused(skill).is_some() {
+        return Some("camera_not_allowed");
+    }
+    if calls.contains(&Call::PrepareUnplug) {
+        if may.refuses(&Call::PrepareUnplug).is_some() {
+            return Some("not_permitted");
+        }
+        if !unplug_enabled {
+            return Some("unplug_not_enabled");
+        }
+    }
+    None
+}
+
 /// The run `skills/run` makes of `skill` (contract 0.15). A person's ask through the mind
 /// (`impulse: null`) of a skill that has a function runs as that function would, with `args` as
 /// its arguments, checked as it checks them: a person's stand is Pose's `{pose}`. Any other is
@@ -14045,5 +14087,51 @@ mod tests {
             assert!(!by_function);
             assert!(stands(&run).is_empty());
         }
+    }
+
+    /// A run `skills/run` makes is refused what a function's call is
+    /// refused before it is a run. A skill that looks, with no yes to its camera; preparing to
+    /// unplug that the skill may not ask, or that the lamp hasn't enabled.
+    #[test]
+    fn a_run_for_skills_run_is_refused_what_a_function_call_is() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let (looks, unplug, pose) = (
+            load("look-for-things"),
+            load("prepare-unplug"),
+            load("pose"),
+        );
+        let granted = May {
+            skill: unplug.name.clone(),
+            permissions: unplug.permissions.clone(),
+            ..May::default()
+        };
+        let engine = Engine::new(vec![looks.clone(), unplug.clone(), pose.clone()], true);
+        let nothing = May::default();
+        // An installable skill that looks: the owner hasn't said yes to its camera.
+        assert!(looks.looks());
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &looks.name, &[Call::Look], true),
+            Some("camera_not_allowed")
+        );
+        // Preparing to unplug: not granted, then granted and not enabled, then both.
+        let prepare = [Call::PrepareUnplug];
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &unplug.name, &prepare, true),
+            Some("not_permitted")
+        );
+        assert_eq!(
+            refused_before_a_run(&engine, &granted, &unplug.name, &prepare, false),
+            Some("unplug_not_enabled")
+        );
+        assert_eq!(
+            refused_before_a_run(&engine, &granted, &unplug.name, &prepare, true),
+            None
+        );
+        // A core skill that neither looks nor unplugs runs.
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &pose.name, &[Call::Stand(30)], false),
+            None
+        );
     }
 }
