@@ -1,4 +1,6 @@
-# Program a simulated lamp
+# Robot environments
+
+Start with a simulated lamp in a photo booth.
 
 Use Python 3.10 or newer in a fresh virtual environment and an SDK release that includes `pai env`.
 
@@ -52,7 +54,9 @@ digits and single hyphens between words. Use UTF-8 throughout.
 
 | Path | Contents |
 | --- | --- |
-| [environment.json](photo-booth/environment.json) | Five strings. `name` matches the folder, `title` labels it, `teaser` describes the task, `author` credits its creator and `version` is a semantic version. |
+| [environment.json](photo-booth/environment.json) | `name` matches the folder, `title` labels it, `teaser` describes the task, `author` credits its creator and `version` is a semantic version. |
+| `environment.json` → `robot` | Folder ID under [`robots/`](../robots/). All current environments use `"lamp"`, the first robot supported by the simulator. The field lets future environments target other robots. |
+| `environment.json` → `scored_by` | Use `"judge"` for official scoring against a rubric or `"goals"` for local practice goals. The format leaves room for future rules such as fastest time. |
 | [scene.json](photo-booth/scene.json) | Complete `pai sim` scene with `scene` set to 1, matching `name`, a `title`, the full `place` and an array of public `moments` (usually empty). Include all people, spots and place overrides here. |
 | [challenge.json](photo-booth/challenge.json) | One job with `room` equal to the slug, `starter` set to `starter/`, default `facts` and an ordered `practice` array. Each entry contains a problem, a simulator moment and public scoring criteria (`name`, `say`, `points`) or local practice goals. |
 | [room/](photo-booth/room/) | `<name>.ts` exports `build(ctx)` using the viewer's shared `./index` types and `./kit`. Keep art alongside it and prefix asset names with the slug. Use `/mirror/rooms/<filename>` in the viewer. |
