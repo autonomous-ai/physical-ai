@@ -12,7 +12,7 @@
 //!
 //! The player steps one second at a time, so a scene of hours runs as the
 //! lamp would live it, on a clock the test moves.
-use pai_mood::needs::{Ended, Impulses, NeedsState, Seen};
+use pai_mood::needs::{Ended, ImpulseKind, Impulses, NeedsState, Seen};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -103,7 +103,11 @@ fn play(name: &str) {
         needs.decide();
         let impulses = needs.impulses();
         for impulse in &impulses.impulses {
-            assert_eq!(impulse.kind, "own", "{name}: the lamp's own impulse");
+            assert_eq!(
+                impulse.kind,
+                ImpulseKind::Own,
+                "{name}: the lamp's own impulse"
+            );
             assert!(impulse.plain.is_none() && impulse.person.is_none());
             assert!(impulse.until_us > impulse.since_us);
             if seen_ids.insert(impulse.id.clone()) {

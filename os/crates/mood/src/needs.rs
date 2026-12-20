@@ -14,8 +14,10 @@
 //! Deterministic: time and what the world view says are supplied by the
 //! caller. No I/O, no words, no names: numbers, states and ids only.
 use crate::engine::{MINUTE_US, SECOND_US};
+pub use pai_msgs::{Fact, Impulse, ImpulseKind, Impulses, Needs};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::Value;
+use std::collections::BTreeMap;
 
 pub const HOUR_US: u64 = 60 * MINUTE_US;
 /// Company builds from met to full over four waking hours without a talk.
@@ -57,25 +59,14 @@ pub const REST_AFTER_UNANSWERED_US: u64 = 2 * HOUR_US;
 pub const REST_AFTER_PASSED_US: u64 = 20 * MINUTE_US;
 
 /// The skill names the three steps carry (`skills/run` and `mind/moment`).
-pub const LEAN: &str = "company_lean";
-pub const LOOK: &str = "company_look";
-pub const LINE: &str = "company_line";
+pub const LEAN: &str = "company-lean";
+pub const LOOK: &str = "company-look";
+pub const LINE: &str = "company-line";
 
-/// The topic the lamp's own impulses go on: the type of `skills/impulses`,
-/// on a topic of pai-mood's own, so two writers never replace each other's
-/// kept set.
+/// The topic the lamp's own impulses go on: the type of `skills/impulses`
+/// (`pai_msgs::Impulses`), on a topic of pai-mood's own, so two writers
+/// never replace each other's kept set.
 pub const IMPULSES_TOPIC: &str = "mood/impulses";
-pub const IMPULSES_TYPE: &str = "pai_msgs/SkillImpulses";
-pub const IMPULSES_VERSION: u32 = 1;
-
-/// The lamp's needs, each from 0 (met) to 1 (built up all the way): the
-/// contract's `self.needs` (`pai_msgs::brain_world::Needs` once merged).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Needs {
-    pub company: f32,
-    pub rest: f32,
-    pub curiosity: f32,
-}
 
 /// Whether the person is open to a word: `world/state`'s `open`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,26 +151,6 @@ impl Seen {
     fn settled(&self) -> bool {
         matches!(self.open, Some(Open::Settled | Open::Paused))
     }
-}
-
-/// One impulse, in the contract's shape (`skills/impulses`' items).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Impulse {
-    pub id: String,
-    pub skill: String,
-    pub kind: String,
-    pub words: bool,
-    pub plain: Option<String>,
-    pub person: Option<String>,
-    pub since_us: u64,
-    pub until_us: u64,
-    pub facts: Map<String, Value>,
-}
-
-/// `mood/impulses`: every impulse of the lamp's own true now.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Impulses {
-    pub impulses: Vec<Impulse>,
 }
 
 /// Where the lamp's want for company is.
@@ -454,15 +425,17 @@ impl NeedsState {
                 since_us,
                 done: false,
             } => (id, LINE, true, *since_us, LINE_FOR_US),
-            _ => return Impulses::default(),
+            _ => return Impulses { impulses: vec![] },
         };
-        let mut facts = Map::new();
-        facts.insert("company".into(), json!(round(self.company)));
+        let facts = BTreeMap::from([(
+            "company".to_owned(),
+            Fact::Number(f64::from(round(self.company))),
+        )]);
         Impulses {
             impulses: vec![Impulse {
                 id: id.clone(),
                 skill: skill.into(),
-                kind: "own".into(),
+                kind: ImpulseKind::Own,
                 words,
                 plain: None,
                 person: None,

@@ -3,10 +3,10 @@
 use crate::{
     engine::{Engine, Event},
     input::{INPUTS, InputAdapter},
-    needs::{IMPULSES_TOPIC, IMPULSES_TYPE, IMPULSES_VERSION, Impulses, Needs, NeedsState, Seen},
+    needs::{IMPULSES_TOPIC, Impulses, Needs, NeedsState, Seen},
 };
 use jiff::Timestamp;
-use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
+use pai_bus::{Bus, Publisher, Subscriber};
 use pai_local_time::LocalTime;
 use pai_msgs::{ClockStamp, Diagnostic, Level, MoodState};
 use serde::Serialize;
@@ -264,13 +264,7 @@ impl<C: Clock> BusTransport<C> {
         let owner = owner_lock(root)?;
         let bus = Bus::new(root)?;
         let output = bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")?;
-        let impulses = bus.publisher_declared(
-            IMPULSES_TOPIC,
-            &Declaration::new(IMPULSES_TYPE, IMPULSES_VERSION, Kind::Latest)
-                .every(Duration::from_secs(1))
-                .lasting(Duration::from_secs(3)),
-            "mood",
-        )?;
+        let impulses = bus.publisher_declared(IMPULSES_TOPIC, &Impulses::declaration(), "mood")?;
         let world = bus.subscribe_typed(WORLD_TOPIC, "mood", WORLD_TYPE)?;
         let outcomes = bus.subscribe_typed(OUTCOME_TOPIC, "mood", OUTCOME_TYPE)?;
         let diagnostic =
@@ -413,6 +407,7 @@ impl<C: Clock> Transport for BusTransport<C> {
                 needs: &out.needs,
             },
         )?;
+        out.impulses.check().map_err(io::Error::other)?;
         self.impulses
             .publish_json(state.stamp.at_us, &out.impulses)?;
         self.diagnose(state, counts);
@@ -558,7 +553,7 @@ pub fn run<C: Clock, T: Transport>(
         ..Report::default()
     };
     let mut last: Option<MoodState> = None;
-    let mut last_impulses = Impulses::default();
+    let mut last_impulses = Impulses { impulses: vec![] };
     let mut sequence = 0u64;
     let mut failure = None;
     let loop_result = (|| -> io::Result<()> {
@@ -655,6 +650,7 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_bus::{Declaration, Kind};
 
     #[test]
     fn diagnostic_failure_does_not_reclassify_a_successful_mood_publication() {

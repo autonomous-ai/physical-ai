@@ -3,4 +3,4 @@
 {"at_s":600,"world":{"open":"to_me","people":[{"facing":true,"near":true}]}}
 {"at_s":600,"expect":{"company_max":0.0,"curiosity_max":0.39}}
 {"at_s":660,"world":{"open":"settled","people":[{"facing":false,"near":true}]}}
-{"at_s":4200,"expect":{"raised":null,"company_max":0.26,"counts":{"company_lean":0}}}
+{"at_s":4200,"expect":{"raised":null,"company_max":0.26,"counts":{"company-lean":0}}}

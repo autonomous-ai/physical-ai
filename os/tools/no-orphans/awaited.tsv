@@ -29,3 +29,4 @@ skills/run	server	pai-skills
 skills/run	caller	pai-policy and pai-mind
 body/move	server	pai-body (Core Loop)
 body/move	caller	pai-mind and pai-skills
+mood/impulses	reader	pai-policy's choice (Brain Choice)

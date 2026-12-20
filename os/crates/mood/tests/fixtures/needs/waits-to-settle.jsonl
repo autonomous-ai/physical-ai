@@ -3,9 +3,9 @@
 {"at_s":20,"world":{"open":"busy","people":[{"facing":false,"near":true}]}}
 {"at_s":60,"world":{"open":"paused","people":[{"facing":false,"near":true}]}}
 {"at_s":89,"expect":{"raised":null}}
-{"at_s":90,"expect":{"raised":"company_lean"}}
+{"at_s":90,"expect":{"raised":"company-lean"}}
 {"at_s":91,"world":{"open":"settled","quiet_hours":true,"people":[{"facing":false,"near":true}]}}
 {"at_s":91,"expect":{"raised":null,"ended":"passed"}}
 {"at_s":3000,"expect":{"raised":null}}
 {"at_s":3001,"world":{"open":"settled","muted":true,"people":[{"facing":false,"near":true}]}}
-{"at_s":3100,"expect":{"raised":null,"counts":{"company_lean":1}}}
+{"at_s":3100,"expect":{"raised":null,"counts":{"company-lean":1}}}

@@ -199,18 +199,18 @@ Company and curiosity don't build while the lamp sleeps. Mood reads
 **The lamp's own impulse for company.** When company is at least 0.75 and
 the person has been `settled` or `paused` at the desk for 30 s, Mood raises
 an impulse of kind `own` on `mood/impulses`. That topic has the same type as
-`skills/impulses`, `pai_msgs/SkillImpulses`. It is kept, renewed each second,
+`skills/impulses`, `pai_msgs/Impulses`. It is kept, renewed each second,
 and set to empty when no impulse is raised. A hold, the mute, a closed slide,
 quiet hours or sleep keep any impulse from being raised. Each step goes out
 on its own, and the next step waits for a `robot/outcome` with `did` that
 names the step's id (as `ask` or `cause`), or for the same id in
 `self.last[]`.
 
-1. `company_lean`, no words, held 60 s: a small lean.
-2. `company_look`, no words, held 30 s: the head turns up to the person.
+1. `company-lean`, no words, held 60 s: a small lean.
+2. `company-look`, no words, held 30 s: the head turns up to the person.
 3. Mood waits up to 8 s to be looked back at: someone in `people[]` facing
    the lamp and near (before `people[]`, a face turned to the lamp).
-4. `company_line`, with words, held 20 s: the mind words one line.
+4. `company-line`, with words, held 20 s: the mind words one line.
 
 A lean and a look nobody answers end the want. It then rests 2 h. After a
 line, or when the person speaks first once looked back at, it rests 3 h. If
