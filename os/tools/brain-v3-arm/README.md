@@ -1,0 +1,28 @@
+# The B arm's switch script
+
+Part of [Brain v3](../../docs/brain-v3.md)'s test rig. The A/B bench ([`brain-v3-bench`](../brain-v3-bench/README.md)) switches a test lamp from A, the lamp as it runs, to B: today's programs run from a Brain v3 build's binaries, and Brain v3's own parts are added. `arm.py` makes the script that does it, `barm-steps.sh`, from one downloaded ARM64 artifact:
+
+    gh run download RUN -n lampos-arm64-SHA -D ART
+    python3 -I os/tools/brain-v3-arm/arm.py ART --out barm-steps.sh
+
+Run it from a checkout at the artifact's commit, since the added parts' units are read from it. It prints the script's SHA-256, the one to post with the build.
+
+**The set** (`--swap`, `--new` and `--tools` change it):
+- **swapped:** `pai-world`, `pai-mood`, `pai-expression`, `pai-policy`, `pai-skills`, `pai-voice`, `pai-actions`, `pai-body` and `pai-memory`;
+- **added:** `pai-posture`, `pai-gate`, `pai-attention`, `pai-mind` and `pai-learn`;
+- **carried:** `pai-bus`, the bench's recorder.
+
+**What it checks before it writes:** each binary is in the artifact and matches the artifact's own `SHA256SUMS`, and each added part has a unit here (`os/deploy/product`, else its crate's) that starts it from `/opt/pai/<part>/current/`. Anything else and it refuses. The script is never copied out of a comment by hand.
+
+**On the lamp** (as root, with the binaries and the script in `/opt/pai-brain-trial`):
+- `barm-steps.sh on /opt/pai-brain-trial`:
+  - checks the sums, and copies the binaries to `/opt/pai-brain-trial/bin` (a lamp's `/run` is `noexec`);
+  - gives each swapped program a drop-in, `zz-b-arm.conf`, that runs the lamp's own start line from B's binary. Its name sorts after the lamp's own drop-ins, so B's is the one systemd applies;
+  - writes the added units, and the voice's lines that hand a turn to the mind;
+  - restarts every swapped and added program.
+- `barm-steps.sh check` exits 1 unless every program runs from B's binary and the voice has the mind's lines. It also fails if the mind is down or its model can't be reached.
+- `barm-steps.sh back` returns A and keeps `/opt/pai-brain-trial`.
+
+Units and drop-ins are written under `/run/systemd/system`, so a reboot also returns A.
+
+**Its tests:** `python3 -B -I os/tools/brain-v3-arm/arm-test.py`, run by the brain v3 tools workflow on each pull request that changes the tool.

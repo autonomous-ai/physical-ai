@@ -2363,3 +2363,40 @@ fn the_feeling_holds_the_head_still_while_the_lamp_speaks() {
         );
     }
 }
+
+/// A hold on the lamp's own moves (`gate/hold` `move`, asked of
+/// `GateHold::holds`) gives the head back: the feeling is an own move, so
+/// the glad lamp's head is the plain lamp's; a hold on its own light alone
+/// keeps the feeling (voice-removals-b's P3 on #11977).
+#[test]
+fn a_hold_on_the_lamps_own_moves_gives_the_feeling_back() {
+    use pai_expression::feeling;
+    let resting_with = |glad: bool, moves: bool, light: bool| {
+        let mut lamp = Lamp::new(catalogue());
+        lamp.run(SECOND, |_, _| {});
+        lamp.engine.set_mood_breath(Some(0.5));
+        lamp.engine.set_own_held_by(moves, light);
+        if glad {
+            let until_us = lamp.now + MINUTE;
+            lamp.engine.set_mood_felt(Some(pai_msgs::Felt {
+                kind: pai_msgs::FeltKind::Glad,
+                until_us,
+            }));
+        }
+        lamp.run(4 * SECOND, |_, _| {});
+        let mut last = (BodyOffsets::ZERO, false);
+        lamp.run(SECOND, |output, _| {
+            last = (asked(output), named(output, feeling::GLAD_NAME));
+        });
+        last
+    };
+    assert_eq!(
+        resting_with(true, true, false),
+        resting_with(false, true, false)
+    );
+    assert!(!resting_with(true, true, false).1);
+    let (lit, named_lit) = resting_with(true, false, true);
+    let (plain, _) = resting_with(false, false, true);
+    assert!(named_lit);
+    assert!((lit.head_pitch - plain.head_pitch - feeling::GLAD.head_pitch).abs() < 1e-9);
+}

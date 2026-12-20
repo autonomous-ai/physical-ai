@@ -147,7 +147,8 @@ impl Server {
                 return;
             }
         };
-        // A recall asked `ahead`: what was kept for the line, never the store.
+        // A recall asked `ahead`: what was kept for the line, never the store,
+        // on the watcher's own clock (`crate::ahead::watch`).
         if op == Operation::Recall
             && let Some(ahead) = request.body.get("ahead").cloned()
         {
@@ -159,9 +160,11 @@ impl Server {
                     .as_ref()
                     .ok_or_else(|| "none".to_owned())
                     .and_then(|kept| {
-                        kept.lock()
-                            .map_err(|_| "none".to_owned())?
-                            .answer(&ahead, person.as_deref())
+                        kept.lock().map_err(|_| "none".to_owned())?.answer(
+                            &ahead,
+                            person.as_deref(),
+                            pai_ipc::monotonic_us(),
+                        )
                     })
             } else {
                 Err("not allowed".to_owned())
