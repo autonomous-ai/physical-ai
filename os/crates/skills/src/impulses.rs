@@ -105,17 +105,41 @@ pub fn direct(skill: &str) -> Option<Direct> {
     })
 }
 
-/// Whether `gate/hold`'s `scopes` hold `direct`, as the choice reads a hold:
-/// `own` holds the lamp's own acts, `speak` what speaks, `move` and `light`
-/// what doesn't, any other scope everything. Never a warning.
+/// Whether `gate/hold`'s `scopes` hold `direct`, by its act, as Expression
+/// and pai-skills' runs read a hold: `own` holds the lamp's own acts,
+/// `speak` what speaks, `move` a move or a look, `light` the light, any
+/// other scope (`all`) everything. Never a warning.
 pub fn held_by(scopes: &[String], direct: &Direct) -> bool {
     !direct.warning
         && scopes.iter().any(|scope| match scope.as_str() {
             "own" => true,
             "speak" => direct.words,
-            "move" | "light" => !direct.words,
+            "move" => matches!(direct.what, "move" | "look"),
+            "light" => direct.what == "light",
             _ => true,
         })
+}
+
+/// The outcome of a direct act that wasn't made (held, or one already
+/// under way): `dropped`, `why`, its own id as ask and cause.
+pub fn dropped_outcome(
+    id: &str,
+    what: &str,
+    why: &str,
+    by: Option<&str>,
+    at_us: u64,
+) -> pai_msgs::RobotOutcome {
+    pai_msgs::RobotOutcome {
+        ask: id.to_owned(),
+        cause: Some(id.to_owned()),
+        who: pai_msgs::Actor::Skills,
+        what: what.to_owned(),
+        outcome: pai_msgs::Went::Dropped,
+        why: Some(why.to_owned()),
+        by: by.map(str::to_owned),
+        at_us,
+        took_ms: 0,
+    }
 }
 
 /// Whether `skill` raises an impulse in place of running on its trigger.
@@ -693,7 +717,16 @@ mod tests {
         let watch = direct(WATCH_YOU_LEAVE).unwrap();
         assert_eq!((watch.what, watch.priority), ("move", "skill"));
         assert!(held_by(&scopes(&["move"]), &watch));
-        assert!(held_by(&scopes(&["light"]), &watch));
+        // A light hold holds the light, not a move or a look.
+        assert!(!held_by(&scopes(&["light"]), &watch));
+        assert!(!held_by(
+            &scopes(&["light"]),
+            &direct(LAUGH_GLANCE).unwrap()
+        ));
+        assert!(held_by(&scopes(&["move"]), &direct(LAUGH_GLANCE).unwrap()));
+        let light = direct(LIGHT_OUT).unwrap();
+        assert!(held_by(&scopes(&["light"]), &light));
+        assert!(!held_by(&scopes(&["move"]), &light));
         assert!(held_by(&scopes(&["own"]), &watch));
         assert!(held_by(&scopes(&["sleep"]), &watch));
         assert!(!held_by(&scopes(&["speak"]), &watch));
@@ -717,6 +750,19 @@ mod tests {
             let id = impulses.raise(run, 10 * S, None).unwrap();
             assert_eq!(impulses.get(&id).unwrap().impulse.facts["seen"], seen);
         }
+    }
+
+    /// A held or doubled direct act's outcome is the contract's, its id (the
+    /// longest skill's, with a start tag and a count) as ask and cause.
+    #[test]
+    fn a_direct_act_not_made_is_told_in_the_contracts_shape() {
+        let id = format!("{WATCH_YOU_LEAVE}-18f2a3b4c5d-1f2-4294967295");
+        let held = dropped_outcome(&id, "move", "gate_holds", Some("pai-gate"), 5);
+        assert_eq!(held.check(), Ok(()));
+        assert_eq!(held.cause.as_deref(), Some(id.as_str()));
+        assert_eq!(held.outcome, pai_msgs::Went::Dropped);
+        let doubled = dropped_outcome(&id, "move", "under_way", None, 5);
+        assert_eq!(doubled.check(), Ok(()));
     }
 
     #[test]
