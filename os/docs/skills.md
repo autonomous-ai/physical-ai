@@ -10824,11 +10824,12 @@ where it goes:
 Built-in gestures (the nod on "yes") use the same move and expression
 library as skills.
 
-## Brain v3: impulses (Reminders and Welcome back)
+## Brain v3: impulses (Reminders, Welcome back and Music sway)
 
 Reminders and Welcome back no longer run when their triggers hold: their run is kept and an impulse is raised in its place on `skills/impulses` (`pai_msgs/Impulses`, kept, renewed each second while any is raised, one empty set when the last goes; `impulses.rs`), and the choice in pai-policy lets it through (`docs/policy.md`, "Brain v3: the choice"). Every other skill runs as before. No flag.
 
 - A due reminder is **owed** (two hours, its facts `pending`, `late`, `late_by_s`), raised once a reminder of Schedule, let go once Schedule no longer offers it (the voice said it and told Schedule). The hello is a **moment** (a minute, `away_min`, `there_s`), let go when its trigger no longer holds.
+- **Music sway** (`music-sway`) raises the lamp's **own** idea: no words and no plain words, so the choice lets it through to the skill itself (`skills/run`), never to the mind, and only to someone settled at the desk, never into talk. It lives a minute (`SWAY_FOR_US`, the skill's own `wait = "1m"`) and no facts go with it. Let through once, it's over; a sway the engine says no longer holds (the music stopped, a hand on the lamp, a turn begun) is refused `no_longer_holds`.
 - **`skills/run`** (private; from `pai-policy.service` as pai and `pai-mind.service` as root, and off Linux or in the virtual lamp's container from pai-skills' own user): `{id, cause, claim, skill, impulse, args}`. Its claim is checked first (`impulses::claim_refused`). A held run is let through, its steps made again where the face is now: a reminder's is its look and `from = "schedule"`, so the voice says it, and stays raised until said. `args.say: false` leaves out the say for the mind. An ask with no impulse, or another part's impulse, runs that loaded skill once, never one with a task, a write or a read (they wait for the owner's yes). One run a skill: a second ask while one is under way is refused `under_way`. The ask wakes the main loop at once (5 to 8 ms in the program test).
 - Each run it lets through ends with a `robot/outcome`: the ask's id, its cause, `who: skills`, `what: say` when the run had a say (`did` only when spoken), and ends the impulse it said.
 

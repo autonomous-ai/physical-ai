@@ -3,11 +3,14 @@
 //! raises an impulse on `skills/impulses`, and the choice in pai-policy lets
 //! it through at an opening (`skills/run`), holds it or drops it.
 //!
-//! Two skills raise impulses in the first loop: Reminders, whose due
-//! reminder is **owed** (kept until it is said, with plain words for when
-//! the mind is late), and Welcome back, whose hello is a **moment** (it
-//! lives as long as its say would, a minute). Their runs no longer start
-//! on their own timers. Every other skill runs as before.
+//! Three skills raise impulses: Reminders, whose due reminder is **owed**
+//! (kept until it is said, with plain words for when the mind is late),
+//! Welcome back, whose hello is a **moment** (it lives as long as its say
+//! would, a minute), and Music sway, whose sway is the lamp's **own** idea
+//! (no words, so the choice lets it through to the skill itself, never the
+//! mind; it lives as long as the skill kept a sway for a turn, a minute).
+//! Their runs no longer start on their own timers. Every other skill runs
+//! as before.
 //!
 //! This module holds the impulses and says what each is; the program
 //! publishes them, answers `skills/run` and says the plain words. Ids,
@@ -27,14 +30,18 @@ pub const RENEW_US: u64 = 1_000_000;
 /// The skills that raise impulses in place of running on their own.
 pub const REMINDERS: &str = "reminders";
 pub const WELCOME_BACK: &str = "welcome-back";
+pub const MUSIC_SWAY: &str = "music-sway";
 /// A due reminder is owed for as long as Schedule keeps it: two hours.
 pub const OWED_FOR_US: u64 = 2 * 3_600 * 1_000_000;
 /// The hello lives as long as its say would (`expires = "60s"`).
 pub const MOMENT_FOR_US: u64 = 60 * 1_000_000;
+/// A sway lives as long as the skill kept one for a turn to end
+/// (`wait = "1m"`): the music may have stopped after that.
+pub const SWAY_FOR_US: u64 = 60 * 1_000_000;
 
 /// Whether `skill` raises an impulse in place of running on its trigger.
 pub fn raises(skill: &str) -> bool {
-    skill == REMINDERS || skill == WELCOME_BACK
+    skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -132,7 +139,21 @@ impl Impulses {
     /// None if nothing is raised (a reminder already said).
     pub fn raise(&mut self, run: Run, now_us: u64, schedule: Option<&Value>) -> Option<String> {
         let skill = run.skill.clone();
-        let (kind, plain, until_us, due, facts, person) = if skill == REMINDERS {
+        let mut words = true;
+        let (kind, plain, until_us, due, facts, person) = if skill == MUSIC_SWAY {
+            // A small sway, no words: the choice asks the skill itself
+            // (`skills/run`), only to someone settled at the desk and
+            // never into talk. No plain words: nothing is owed.
+            words = false;
+            (
+                Kind::Own,
+                false,
+                now_us + SWAY_FOR_US,
+                None,
+                Map::new(),
+                None,
+            )
+        } else if skill == REMINDERS {
             let due = schedule.and_then(Due::oldest);
             if due.as_ref().is_some_and(|due| self.said.contains(due)) {
                 return None;
@@ -201,7 +222,7 @@ impl Impulses {
                     id: id.clone(),
                     skill,
                     kind,
-                    words: true,
+                    words,
                     plain,
                     person,
                     since_us: now_us,
@@ -517,10 +538,45 @@ mod tests {
     }
 
     #[test]
-    fn only_reminders_and_welcome_back_raise() {
+    fn only_reminders_welcome_back_and_music_sway_raise() {
         assert!(raises("reminders"));
         assert!(raises("welcome-back"));
+        assert!(raises("music-sway"));
         assert!(!raises("stretch-break"));
+        assert!(!raises("watch-you-leave"));
+    }
+
+    /// Music sway: the lamp's own idea, with no words and no plain words,
+    /// for a minute; let through once, then over.
+    #[test]
+    fn the_sway_is_the_lamps_own_idea_with_no_words_for_a_minute() {
+        let mut impulses = Impulses::tagged("t1");
+        let sway = || Run::made(MUSIC_SWAY, vec![], vec![]);
+        let id = impulses.raise(sway(), 10 * S, None).unwrap();
+        let message = impulses.due_message(10 * S).unwrap();
+        let impulse = &message["impulses"][0];
+        assert_eq!(impulse["id"], id);
+        assert_eq!(impulse["skill"], MUSIC_SWAY);
+        assert_eq!(impulse["kind"], "own");
+        assert_eq!(impulse["words"], false);
+        assert!(impulse.get("plain").is_none(), "{impulse}");
+        assert_eq!(impulse["until_us"], 10 * S + SWAY_FOR_US);
+        assert_eq!(impulse["facts"], json!({}));
+        let read: pai_msgs::Impulses = serde_json::from_value(message).unwrap();
+        read.check().unwrap();
+        // Not a moment: the program doesn't withdraw it as the hello's is.
+        assert!(impulses.moments().is_empty());
+        // Raised again, it takes the place of the last.
+        let again = impulses.raise(sway(), 11 * S, None).unwrap();
+        assert_ne!(again, id);
+        assert!(impulses.get(&id).is_none());
+        // Let through once, it is over.
+        assert!(impulses.take_run(&again).is_some());
+        assert!(impulses.get(&again).is_none());
+        // Never let through, it lapses after its minute.
+        let late = impulses.raise(sway(), 100 * S, None).unwrap();
+        impulses.expire(100 * S + SWAY_FOR_US, None);
+        assert!(impulses.get(&late).is_none());
     }
 
     #[test]
