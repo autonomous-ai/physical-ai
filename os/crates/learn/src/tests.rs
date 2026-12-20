@@ -10,7 +10,7 @@ fn outcome(ask: &str, went: Went, at_us: u64, took_ms: u64) -> RobotOutcome {
         who: Actor::Voice,
         what: "say".into(),
         outcome: went,
-        why: None,
+        why: (went == Went::Failed).then(|| "refused".into()),
         by: (went != Went::Did).then(|| "voice".into()),
         at_us,
         took_ms,
@@ -221,5 +221,26 @@ fn every_note_checks() {
     assert_eq!(all.len(), 2);
     for note in all {
         assert_eq!(note.check(), Ok(()), "{note:?}");
+    }
+}
+
+#[test]
+fn an_outcome_told_twice_is_noted_once() {
+    let mut learn = Learn::new();
+    learn.outcome(&outcome("a1", Went::Did, 100 * S, 2_000), 100 * S);
+    learn.outcome(&outcome("a1", Went::Did, 100 * S, 2_000), 101 * S);
+    assert_eq!(learn.watching(), 1);
+    learn.tick(110 * S);
+    assert_eq!(
+        notes(&mut learn),
+        [("a1".to_string(), NoteWhat::WentOn, 10_000)]
+    );
+}
+
+#[test]
+fn every_outcome_the_tests_make_checks() {
+    for went in [Went::Did, Went::Dropped, Went::Failed, Went::Cut] {
+        let made = outcome("a1", went, 100 * S, 2_000);
+        assert_eq!(made.check(), Ok(()), "{made:?}");
     }
 }

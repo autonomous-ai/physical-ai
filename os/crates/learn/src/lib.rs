@@ -100,7 +100,8 @@ impl Learn {
 
     /// An act's outcome, taken at `taken_us` by pai-learn's clock.
     pub fn outcome(&mut self, outcome: &RobotOutcome, taken_us: u64) {
-        if !watched(outcome) {
+        // An outcome told again while its act is watched is the same act.
+        if !watched(outcome) || self.watched.iter().any(|act| act.ask == outcome.ask) {
             return;
         }
         let ended_us = outcome.at_us;

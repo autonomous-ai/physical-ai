@@ -19,7 +19,8 @@ carries no words, and `pai-learn` reads none.
 | `went_on` | None of these in the 10 s after `pai-learn` took the outcome | 10000 |
 | `corrected`, `thanked` | Not said yet: they need the words, which come with `mind/thread` | |
 
-Each act is noted once, by the first of these to happen. Some acts are not
+Each act is noted once, by the first of these to happen. An outcome told again while
+its act is watched is the same act. Some acts are not
 watched: an act with no `cause` by `pai-body` or `pai-light` (a reflex nobody
 asked for). A line counts only when `called.open` is true (said to the lamp),
 and only once, by its id. A line counts for every act it answers.
