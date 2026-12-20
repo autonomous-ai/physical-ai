@@ -35,6 +35,12 @@
 //!   (`body/joint_states`, `body/limits`), at the virtual body's measured
 //!   counts (`servo::FC4B`), for a scene played without the real body: from
 //!   then on, its pose with each look. No pose is said before the first.
+//! - `remind AT TEXT`: a reminder of `TEXT`, set in the real `pai-schedule`
+//!   at this event's time (`schedule/call`, `{"op":"set"}`, due in `AT` less
+//!   now), so it falls due at the scene time `AT`. The schedule keeps the
+//!   host's time, and it refuses a request stamped on another clock, so it is
+//!   asked on a bus on real time, and a scene with a `remind` plays at real
+//!   time (`--speed 1`, never faster).
 //! - `end`: the scene ends here (else at its last event).
 //!
 //! **The mind (`--mind`).** In a fast scene the real voice can't hear a line:
@@ -57,6 +63,7 @@ use pai_msgs::{
     SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech,
     StoodUp,
 };
+use serde_json::{Value, json};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -169,6 +176,8 @@ pub enum Act {
     Leave,
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
+    /// A reminder due at that scene time, of that text.
+    Remind(Duration, String),
     End,
 }
 
@@ -200,6 +209,19 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 Some(until) if until > at => Act::Talk(until),
                 _ => return Err(bad("talk takes the time the talk ends, after its own")),
             },
+            ("remind", rest) => {
+                let (due, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                match (time_of(due), text.trim()) {
+                    (Some(due), text) if due > at && !text.is_empty() => {
+                        Act::Remind(due, text.to_owned())
+                    }
+                    _ => {
+                        return Err(bad(
+                            "remind takes the time it falls due, after its own, and its text",
+                        ));
+                    }
+                }
+            }
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
             ("stand", "") => Act::Stand,
@@ -207,7 +229,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, sit, say TEXT, talk UNTIL, stand, leave, lamp stands, lamp folds and end",
+                    "the words are arrive, sit, say TEXT, talk UNTIL, stand, leave, lamp stands, lamp folds, remind AT TEXT and end",
                 ));
             }
         };
@@ -425,6 +447,8 @@ pub struct Played {
     pub poses: u64,
     /// Looks with the ears hearing speech.
     pub talking: u64,
+    /// Reminders set in the schedule.
+    pub reminders: u64,
     /// Lines asked of the mind (`--mind`): taken, busy, or not answered.
     pub mind_taken: u64,
     pub mind_busy: u64,
@@ -461,19 +485,22 @@ pub fn play_after(
         bus,
         &Options {
             warmup,
-            mind: false,
+            ..Options::default()
         },
         after_tick,
     )
 }
 
 /// How a scene is played.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Options {
     /// Real time between declaring every topic and the first look.
     pub warmup: Duration,
     /// Each `say` also asked of `pai-mind` (`mind/hear`).
     pub mind: bool,
+    /// The bus root `pai-schedule` serves on, asked on real time for a
+    /// `remind`; none, and a `remind` fails the scene.
+    pub schedule_root: Option<PathBuf>,
 }
 
 /// How long the mind has to take or refuse a line, in real time: the
@@ -490,6 +517,43 @@ fn ask_mind(client: &mut pai_bus::service::Client, request: &MindHearRequest) ->
     let reply = client.call(&request.line, &body, MIND_ANSWERS_WITHIN)?;
     let reply: MindHearReply = serde_json::from_value(reply).map_err(io::Error::other)?;
     Ok(reply.accepted)
+}
+
+/// How long the schedule has to answer, in real time.
+const SCHEDULE_ANSWERS_WITHIN: Duration = Duration::from_secs(3);
+
+/// A reminder of `text` set in the real `pai-schedule` on the bus at `root`,
+/// due in `after`: its store's guard read first (`{"op":"status"}`), then
+/// `{"op":"set"}` with `when: after`, as `pai-actions` sets one. On a bus on
+/// real time, never the scene's, since the schedule refuses another clock's
+/// stamps. The reminder's id, as the schedule answers it.
+fn set_reminder(root: &Path, text: &str, after: Duration, request: &str) -> io::Result<Value> {
+    let bus = Bus::new(root)?;
+    let mut client = pai_bus::service::Client::new_private(
+        &bus,
+        "schedule/call",
+        "pai_msgs/ScheduleCall",
+        "voice",
+    )?;
+    let status = client.call(
+        &format!("{request}-status"),
+        &json!({"op": "status"}),
+        SCHEDULE_ANSWERS_WITHIN,
+    )?;
+    let set = json!({
+        "op": "set",
+        "guard": {"store_id": status["store_id"], "revision": status["revision"], "request_id": request},
+        "text": text,
+        "when": {"kind": "after", "seconds": after.as_secs().max(1)},
+    });
+    let reply = client.call(request, &set, SCHEDULE_ANSWERS_WITHIN)?;
+    if reply["ok"] != true {
+        return Err(io::Error::other(format!(
+            "the schedule refused the reminder: {}",
+            reply["error"]
+        )));
+    }
+    Ok(reply)
 }
 
 /// [`play`] with `options`.
@@ -609,6 +673,18 @@ pub fn play_with(
                 }
                 Act::Talk(until) => {
                     person.talking_until_us = Some(start_us + until.as_micros() as u64);
+                }
+                Act::Remind(due, text) => {
+                    let root = options.schedule_root.as_deref().ok_or_else(|| {
+                        io::Error::other(
+                            "remind needs the schedule's bus: run the scene with `pai-sim scene`",
+                        )
+                    })?;
+                    let after = due.saturating_sub(elapsed);
+                    let request =
+                        format!("scene-remind-{}-{}", std::process::id(), played.reminders);
+                    set_reminder(root, text, after, &request)?;
+                    played.reminders += 1;
                 }
                 Act::LampStands(up) => {
                     if out.body.is_none() {
@@ -777,9 +853,24 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
     };
     let bus = clock.bus(&root)?;
     let began = std::time::Instant::now() + WARMUP;
+    // The schedule keeps the host's time: a scene that sets a reminder plays
+    // at real time, never faster.
+    let reminds = events
+        .iter()
+        .any(|event| matches!(event.act, Act::Remind(..)));
+    let speed = match speed {
+        Some(speed) if reminds && speed > 1.0 => {
+            return Err(io::Error::other(
+                "a scene with remind plays at real time: --speed 1 at most (the schedule keeps the host's time)",
+            ));
+        }
+        None if reminds => Some(1.0),
+        speed => speed,
+    };
     let options = Options {
         warmup: WARMUP,
         mind,
+        schedule_root: Some(root.clone()),
     };
     play_with(&events, &clock, &bus, &options, |at| {
         // At most `speed` times real time: a recorder reading every topic
@@ -916,8 +1007,8 @@ mod tests {
                 asked
             });
             let options = Options {
-                warmup: Duration::ZERO,
                 mind: true,
+                ..Options::default()
             };
             let played = play_with(&events, &clock, &bus, &options, |_| true).unwrap();
             let asked = server.join().unwrap();
@@ -952,6 +1043,74 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// `remind AT TEXT`: the real schedule is asked on real time, its status
+    /// for the guard, then a set due in `AT` less the event's own time.
+    #[test]
+    fn a_reminder_is_set_in_the_schedule_due_at_its_scene_time() {
+        use pai_bus::service::{Caller, Server, Writer};
+        let dir = folder("remind");
+        let events = parse("0:05 remind 0:30 Time for the call.\n0:06 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        // The schedule on real time, as it runs.
+        let real = Bus::new(dir.join("bus")).unwrap();
+        let mut schedule = Server::bind_private_for_test(
+            &real,
+            "schedule/call",
+            "pai_msgs/ScheduleCall",
+            "schedule",
+            // The product's callers are pai-actions, pai-voice and pai-cloud;
+            // `root` is a user every test machine has.
+            &[Writer::new("pai-voice.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-voice.service".into()),
+            },
+        )
+        .unwrap();
+        let played = std::thread::scope(|scope| {
+            let server = scope.spawn(move || {
+                let status = schedule
+                    .recv(Duration::from_secs(10))
+                    .unwrap()
+                    .expect("status");
+                let asked_status = status.body.clone();
+                let store = "0123456789abcdef0123456789abcdef";
+                schedule
+                    .reply(
+                        status,
+                        Ok(json!({"ok": true, "store_id": store, "revision": 7, "items": 0})),
+                    )
+                    .unwrap();
+                let set = schedule
+                    .recv(Duration::from_secs(10))
+                    .unwrap()
+                    .expect("set");
+                let asked_set = set.body.clone();
+                schedule
+                    .reply(set, Ok(json!({"ok": true, "id": 1})))
+                    .unwrap();
+                (asked_status, asked_set)
+            });
+            let options = Options {
+                schedule_root: Some(dir.join("bus")),
+                ..Options::default()
+            };
+            let played = play_with(&events, &clock, &bus, &options, |_| true).unwrap();
+            let (status, set) = server.join().unwrap();
+            assert_eq!(status, json!({"op": "status"}));
+            assert_eq!(set["op"], "set");
+            assert_eq!(set["text"], "Time for the call.");
+            assert_eq!(set["when"], json!({"kind": "after", "seconds": 25}));
+            assert_eq!(set["guard"]["store_id"], "0123456789abcdef0123456789abcdef");
+            assert_eq!(set["guard"]["revision"], 7);
+            played
+        });
+        assert_eq!(played.reminders, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn talk_and_the_lamps_pose_read_as_words() {
         let events =
@@ -962,6 +1121,13 @@ mod tests {
         assert!(parse("0:10 talk 0:05").unwrap_err().contains("line 1"));
         assert!(parse("0:10 talk").is_err());
         assert!(parse("0:10 lamp dances").is_err());
+        let events = parse("0 remind 0:30 Time for the call.\n").unwrap();
+        assert_eq!(
+            events[0].act,
+            Act::Remind(Duration::from_secs(30), "Time for the call.".to_owned())
+        );
+        assert!(parse("0:40 remind 0:30 too late").is_err());
+        assert!(parse("0 remind 0:30").is_err());
     }
 
     /// A span of talk is the face's `speaking`, yes for the span and no after;

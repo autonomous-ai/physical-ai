@@ -254,6 +254,12 @@ pai-sim scene scenes/desk-10min.scene DIR
   hear a line, because its microphone and capture go at real time, so this
   is how a played line reaches the mind. `voice/heard` is said as well.
 
+  **`remind AT TEXT`** sets a reminder of `TEXT` in the real `pai-schedule`
+  (`schedule/call`, as `pai-actions` sets one), due at the scene time `AT`.
+  The schedule keeps the host's time and refuses requests stamped on another
+  clock, so it's asked on real time, and a scene with a `remind` plays at
+  real time: `--speed 1`, never faster.
+
   `pai-sim scene` declares every topic it will say, then waits 2 s before
   the first look, so a recorder that finds topics as they come is already
   reading all of them. On Mac 3, `hello.scene` (450 s) recorded 3,555
