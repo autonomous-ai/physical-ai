@@ -3,13 +3,14 @@
 //! raises an impulse on `skills/impulses`, and the choice in pai-policy lets
 //! it through at an opening (`skills/run`), holds it or drops it.
 //!
-//! Four skills raise impulses: Reminders, whose due reminder is **owed**
+//! Five skills raise impulses: Reminders, whose due reminder is **owed**
 //! (kept until it is said, with plain words for when the mind is late),
 //! Welcome back, whose hello is a **moment** (it lives as long as its say
 //! would, a minute), and Music sway, whose sway is the lamp's **own** idea
 //! (no words, so the choice lets it through to the skill itself, never the
 //! mind; it lives as long as the skill kept a sway for a turn, a minute),
-//! and Seen drink, whose remark is also the lamp's **own** idea, with words:
+//! and Seen drink and Seen eat, whose remarks are also the lamp's **own**
+//! idea, with words:
 //! the mind words it (the skill only turns to the face), with what was seen
 //! as its one fact, for as long as the skill kept a rise, three minutes.
 //! Their runs no longer start on their own timers. Every other skill runs
@@ -35,6 +36,17 @@ pub const REMINDERS: &str = "reminders";
 pub const WELCOME_BACK: &str = "welcome-back";
 pub const MUSIC_SWAY: &str = "music-sway";
 pub const SEEN_DRINK: &str = "seen-drink";
+pub const SEEN_EAT: &str = "seen-eat";
+
+/// What a seen reaction saw, by its skill: the impulse's one fact, a
+/// closed name. None for any other skill.
+pub fn seen_of(skill: &str) -> Option<&'static str> {
+    match skill {
+        SEEN_DRINK => Some("drink"),
+        SEEN_EAT => Some("eat"),
+        _ => None,
+    }
+}
 /// A due reminder is owed for as long as Schedule keeps it: two hours.
 pub const OWED_FOR_US: u64 = 2 * 3_600 * 1_000_000;
 /// The hello lives as long as its say would (`expires = "60s"`).
@@ -48,7 +60,7 @@ pub const SEEN_FOR_US: u64 = 3 * 60 * 1_000_000;
 
 /// Whether `skill` raises an impulse in place of running on its trigger.
 pub fn raises(skill: &str) -> bool {
-    skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY || skill == SEEN_DRINK
+    skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY || seen_of(skill).is_some()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -160,14 +172,14 @@ impl Impulses {
                 Map::new(),
                 None,
             )
-        } else if skill == SEEN_DRINK {
-            // One light line about a drink seen at the desk: the lamp's own
+        } else if let Some(seen) = seen_of(&skill) {
+            // One light line about what was seen at the desk: the lamp's own
             // idea, with words, so the choice asks the mind to word it at an
             // opening and the skill only turns to the face. What was seen is
             // its one fact, a closed name; no count (the skill's own rule).
             // No plain words: nothing is owed, and the mind late is silence.
             let mut facts = Map::new();
-            facts.insert("seen".into(), json!("drink"));
+            facts.insert("seen".into(), json!(seen));
             (Kind::Own, false, now_us + SEEN_FOR_US, None, facts, None)
         } else if skill == REMINDERS {
             let due = schedule.and_then(Due::oldest);
@@ -581,12 +593,30 @@ mod tests {
         assert!(impulses.get(&late).is_none());
     }
 
+    /// Seen eat: as Seen drink, its fact `eat`.
+    #[test]
+    fn eating_seen_is_raised_as_a_drink_is_with_its_own_fact() {
+        let mut impulses = Impulses::tagged("t1");
+        let id = impulses
+            .raise(Run::made(SEEN_EAT, vec![], vec![]), 10 * S, None)
+            .unwrap();
+        let raised = impulses.get(&id).unwrap();
+        assert_eq!(raised.impulse.kind, Kind::Own);
+        assert!(raised.impulse.words && !raised.impulse.plain);
+        assert_eq!(raised.impulse.until_us, 10 * S + SEEN_FOR_US);
+        assert_eq!(raised.impulse.facts["seen"], "eat");
+        assert_eq!(seen_of(SEEN_DRINK), Some("drink"));
+        assert_eq!(seen_of(MUSIC_SWAY), None);
+    }
+
     #[test]
     fn only_the_skills_moved_to_impulses_raise() {
         assert!(raises("reminders"));
         assert!(raises("welcome-back"));
         assert!(raises("music-sway"));
         assert!(raises("seen-drink"));
+        assert!(raises("seen-eat"));
+        assert!(!raises("seen-tired"));
         assert!(!raises("stretch-break"));
         assert!(!raises("watch-you-leave"));
     }
