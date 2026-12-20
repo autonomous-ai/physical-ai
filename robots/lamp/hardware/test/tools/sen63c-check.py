@@ -49,7 +49,7 @@ def judge(values, status, source):
 
 # The air part first: a running one owns the sensor. The renamed build has
 # pai-air and /run/pai-bus, today's stable build lamp-air and /run/lampos-bus.
-RENAMED = os.path.exists("/opt/pai/body/current")
+RENAMED = (os.path.isfile("/etc/systemd/system/pai.target") and not os.path.islink("/etc/systemd/system/pai.target"))
 LATEST = ("/run/pai-bus" if RENAMED else "/run/lampos-bus") + "/air/state/latest"
 if subprocess.run(["systemctl", "is-active", "-q", "pai-air" if RENAMED else "lamp-air"]).returncode == 0:
     end = time.time() + 45; last = None

@@ -45,9 +45,11 @@ MODE=${1:-}; ID=${2:-}
 DIR=/var/lib/lamp-test; HOME_DIR=/home/orangepi
 REC=$DIR/factory.env; LOG=$DIR/factory-run.log; STATUS=$DIR/factory-run.status
 GAZE=${GAZE:-755,555}; NUDGE_TARGET=${NUDGE_TARGET:-2010}
-# The installed names: the renamed build has /opt/pai, today's stable build
-# /opt/lampOS. The updater's own names are the same on both.
-if [[ -e /opt/pai/body/current ]]; then
+# The installed names: the renamed build's when pai.target is a unit file, the
+# updater's own test (a legacy release refuses to install beside one, while a
+# returned lamp can keep /opt/pai); else today's stable build's. The updater
+# keeps its names on both.
+if [[ -f /etc/systemd/system/pai.target && ! -L /etc/systemd/system/pai.target ]]; then
   P=pai; OPT=/opt/pai; ETC=/etc/pai; SETUP_DONE=/var/lib/pai-setup/done
   SELFTEST_DIR=/var/lib/pai/selftest; TARGET=pai.target; BODY_USER=pai; LOCKS=/run/pai-locks/motor
 else

@@ -1,9 +1,11 @@
 #!/bin/bash
 # Read-only lamp check (as root).
-# The installed names: the renamed build has /opt/pai, today's stable build
-# /opt/lampOS; the updater keeps its names on both. The speaker's unit is
+# The installed names: the renamed build's when pai.target is a unit file, the
+# updater's own test (a legacy release refuses to install beside one, while a
+# returned lamp can keep /opt/pai); else today's stable build's. The updater
+# keeps its names on both. The speaker's unit is
 # whichever this lamp has: an earlier factory image keeps lamp-cmedia-speaker.
-if [ -e /opt/pai/body/current ]; then P=pai; ETC=/etc/pai; SETUP_DONE=/var/lib/pai-setup/done
+if [ -f /etc/systemd/system/pai.target ] && [ ! -L /etc/systemd/system/pai.target ]; then P=pai; ETC=/etc/pai; SETUP_DONE=/var/lib/pai-setup/done
 else P=lamp; ETC=/etc/lampOS; SETUP_DONE=/var/lib/lampos-setup/done; fi
 SPK=$P-cmedia-speaker; systemctl cat $SPK >/dev/null 2>&1 || SPK=lamp-cmedia-speaker
 echo "build: $(jq -r .installed.sequence /var/lib/lampos-update/state.json)  updater: $(readlink /opt/lampOS/update/current | cut -c1-12)  up: $(cut -d. -f1 /proc/uptime)s"

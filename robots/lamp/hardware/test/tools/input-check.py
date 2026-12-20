@@ -262,7 +262,7 @@ def first_touch(inputs, seconds, every=0.01):
 
 
 # The installed names: the renamed build's, or today's stable build's.
-P, ETC = ("pai", "/etc/pai") if os.path.exists("/opt/pai/body/current") else ("lamp", "/etc/lampOS")
+P, ETC = ("pai", "/etc/pai") if (os.path.isfile("/etc/systemd/system/pai.target") and not os.path.islink("/etc/systemd/system/pai.target")) else ("lamp", "/etc/lampOS")
 
 
 def main():

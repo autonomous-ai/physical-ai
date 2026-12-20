@@ -39,7 +39,7 @@ LIMITED = (1, 4, 5)
 MIN_MOVE = {1: 1800, 4: 1800, 5: 1200}
 REST_SPREAD = 30
 # The installed names: the renamed build's, or today's stable build's.
-P, ETC = ("pai", "/etc/pai") if os.path.exists("/opt/pai/body/current") else ("lamp", "/etc/lampOS")
+P, ETC = ("pai", "/etc/pai") if (os.path.isfile("/etc/systemd/system/pai.target") and not os.path.islink("/etc/systemd/system/pai.target")) else ("lamp", "/etc/lampOS")
 PINS = os.environ.get("PINS", f"{ETC}/controls/controls-pins.json")
 # The presses counted while calibrating, as input-check.py --touch-from reads them.
 TOUCH_FILE = os.environ.get("CAL_TOUCH_FILE", "/var/lib/lamp-test/cal-touch.json")

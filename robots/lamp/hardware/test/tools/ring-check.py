@@ -93,7 +93,7 @@ def main():
     ap = argparse.ArgumentParser(description="The ring's ten colours, each drawn within 4 s (see the header).")
     ap.add_argument("--within", type=float, default=4.0, help="seconds a colour may take to be drawn (4)")
     ap.add_argument("--root", default=os.environ.get("PAI_BUS_ROOT", os.environ.get(
-        "LAMP_BUS_ROOT", "/run/pai-bus" if os.path.exists("/opt/pai/body/current") else "/run/lampos-bus")))
+        "LAMP_BUS_ROOT", "/run/pai-bus" if (os.path.isfile("/etc/systemd/system/pai.target") and not os.path.islink("/etc/systemd/system/pai.target")) else "/run/lampos-bus")))
     args = ap.parse_args()
     if not os.path.isdir(os.path.join(args.root, "light")):
         print(f"ring-check: no light topics under {args.root}: is the lamp set up and lamp-voice running?", file=sys.stderr)
