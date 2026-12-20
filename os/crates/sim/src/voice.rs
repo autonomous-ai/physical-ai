@@ -6,7 +6,8 @@
 //! answered `dropped`. A word-for-word `say` is also told on `voice/line` as
 //! it begins, as the real voice does, so `lamp.said` reaches a computer
 //! holding `speech`. `voice/state` and the `voice/privacy` lease (not private)
-//! are said all the time (`standing`).
+//! are said all the time (`standing`). The same lines are asked on the bus
+//! too, on `voice/say` ([`say_action`]), as the real voice serves it.
 use crate::scene::{Clock, Slide};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
@@ -27,6 +28,8 @@ use std::{
     thread,
     time::Duration,
 };
+
+mod say_action;
 
 /// The most a line is spoken for when the host has no speech engine.
 const SILENT_MAX: Duration = Duration::from_secs(30);
@@ -300,6 +303,20 @@ pub fn serve_say_in(
     let state = standing(bus, for_expression, scene)?;
     // Phonon speaks the lines when the container asked for it (`PAI_SIM_PHONON_SOCKET`, phonon_say.rs); else as ever.
     let phonon = crate::phonon_say::Phonon::from_environment(bus).map(Arc::new);
+    // `voice/say` on the bus, beside the socket: the mind's words have no other way.
+    {
+        let (bus, lines, state, phonon) = (
+            bus.clone(),
+            Arc::clone(&lines),
+            Arc::clone(&state),
+            phonon.clone(),
+        );
+        thread::spawn(move || {
+            if let Err(error) = say_action::serve(&bus, lines, state, phonon) {
+                eprintln!("pai-sim: the stand-in voice's voice/say ended: {error}");
+            }
+        });
+    }
     let _ = std::fs::remove_file(path);
     let listener = UnixListener::bind(path)?;
     for stream in listener.incoming().flatten() {
@@ -317,8 +334,9 @@ pub fn serve_say_in(
 /// `by` `computer` with the computer's id as `app` for pai-control's say, or
 /// `by` `skill` with the skill's name (`pai say` is `bridge`). Nothing else is
 /// told: pai-control's line without `by` is a written turn for the model
-/// (there is none here), a cue has no words, and an empty line is none.
-fn tell(lines: &Mutex<Publisher>, asked: &Value, at_us: u64) {
+/// (there is none here), a cue has no words, and an empty line is none. A
+/// line said for a Brain v3 ask on `voice/say` names that ask (`ask`).
+fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) {
     if asked["exact"] != true {
         return;
     }
@@ -342,7 +360,7 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, at_us: u64) {
         request: None,
         cut: false,
         scope: None,
-        ask: None,
+        ask: ask.map(str::to_owned),
     };
     let mut lines = locked(lines);
     let _ = lines.publish_json(at_us, &line);
@@ -620,32 +638,9 @@ fn say(
         "{}",
         json!({"event": "begun", "at_us": pai_ipc::monotonic_us(), "id": 1})
     )?;
-    tell(lines, &asked, bus.now().monotonic_us);
+    tell(lines, &asked, None, bus.now().monotonic_us);
     locked(state).say(Voice::Speaking);
-    match (asked["text"].as_str(), asked["clip"].as_str()) {
-        // Phonon first when it is up and heard; not up, or failing before a sound: the page's voice, else the host's engine or the silent
-        // wait as before.
-        (Some(text), _) => {
-            let phonon = heard_phonon(
-                phonon,
-                crate::page::is_this_lamps(),
-                crate::page::has_speaker(),
-            );
-            if !phonon.is_some_and(|phonon| phonon.say(text, &cancelled))
-                && !crate::page::say(text, &cancelled, silent_time(text))
-            {
-                speak(text, &cancelled);
-            }
-        }
-        // A computer's clip, played by the host: the door gives the path of a clip it checked.
-        (None, Some(clip)) => {
-            if !(playable(clip) && crate::page::clip(clip, &cancelled)) {
-                play(clip, &cancelled);
-            }
-        }
-        // The lamp's own hum: a short while of sound.
-        (None, None) => wait(Duration::from_millis(600), &cancelled),
-    }
+    utter(&asked, &cancelled, phonon);
     locked(state).say(Voice::Resting);
     if cancelled.load(Ordering::SeqCst) {
         writeln!(
@@ -657,6 +652,34 @@ fn say(
         writeln!(stream, "{}", json!({"outcome": "spoken"}))?;
     }
     Ok(())
+}
+
+/// Says `asked` now: its text, its clip, or the lamp's own hum, until done or `cancelled`.
+fn utter(asked: &Value, cancelled: &AtomicBool, phonon: Option<&crate::phonon_say::Phonon>) {
+    match (asked["text"].as_str(), asked["clip"].as_str()) {
+        // Phonon first when it is up and heard; not up, or failing before a sound: the page's voice, else the host's engine or the silent
+        // wait as before.
+        (Some(text), _) => {
+            let phonon = heard_phonon(
+                phonon,
+                crate::page::is_this_lamps(),
+                crate::page::has_speaker(),
+            );
+            if !phonon.is_some_and(|phonon| phonon.say(text, cancelled))
+                && !crate::page::say(text, cancelled, silent_time(text))
+            {
+                speak(text, cancelled);
+            }
+        }
+        // A computer's clip, played by the host: the door gives the path of a clip it checked.
+        (None, Some(clip)) => {
+            if !(playable(clip) && crate::page::clip(clip, cancelled)) {
+                play(clip, cancelled);
+            }
+        }
+        // The lamp's own hum: a short while of sound.
+        (None, None) => wait(Duration::from_millis(600), cancelled),
+    }
 }
 
 /// Waits `long`, or until `cancelled`.
@@ -1077,27 +1100,32 @@ mod tests {
         tell(
             &lines,
             &json!({"skill": "control", "text": " Hello there. ", "exact": true, "by": "c_7"}),
+            None,
             bus.now().monotonic_us,
         );
         // Not told: a written turn for the model (no `by`), a cue, an empty one.
         tell(
             &lines,
             &json!({"skill": "control", "text": "no by"}),
+            None,
             bus.now().monotonic_us,
         );
         tell(
             &lines,
             &json!({"skill": "control", "text": "no by", "exact": true}),
+            None,
             bus.now().monotonic_us,
         );
         tell(
             &lines,
             &json!({"skill": "control", "cue": "hum"}),
+            None,
             bus.now().monotonic_us,
         );
         tell(
             &lines,
             &json!({"skill": "control", "text": "  ", "exact": true, "by": "c_7"}),
+            None,
             bus.now().monotonic_us,
         );
         let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
@@ -1120,6 +1148,7 @@ mod tests {
         tell(
             &lines,
             &json!({"skill": "bridge", "text": "From a program.", "exact": true}),
+            None,
             bus.now().monotonic_us,
         );
         let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
