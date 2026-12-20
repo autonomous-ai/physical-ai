@@ -249,7 +249,30 @@ def said_plain(**how):
         cause="i1", ask="plain-i1", who="skills", what="say.reminders", **how)
 
 
+def by_time_test():
+    """`latest_before` by bisection gives what reading every message gives: in order, with times the same, and out of
+    order (then read whole); and the kept topics follow the recording asked about, never an earlier one."""
+    def message(n, at_us, topic):
+        return check.Message(n, at_us, topic, {}, 0, "c")
+
+    def plain(messages, topic, at_us):
+        found = [m for m in messages if m.topic == topic and m.at_us <= at_us]
+        return found[-1].n if found else None
+
+    ordered = [message(n, at, t) for n, (at, t) in enumerate(
+        [(1, "a"), (2, "b"), (2, "a"), (2, "a"), (5, "b"), (7, "a"), (7, "b"), (9, "a")])]
+    unordered = [message(n, at, t) for n, (at, t) in enumerate([(5, "a"), (1, "a"), (9, "b"), (3, "a"), (4, "b")])]
+    for name, messages in (("in order", ordered), ("out of order", unordered)):
+        wrong = [(topic, at) for topic in ("a", "b", "c") for at in range(0, 11)
+                 if (lambda m: m.n if m else None)(check.latest_before(messages, topic, at)) != plain(messages, topic, at)]
+        expect(f"latest_before, {name}, as read whole", (1 if wrong else 0, str(wrong)), 0)
+    other = [message(0, 1, "a")]
+    expect("on: the topics of the recording asked about",
+           (0 if [m.n for m in check.on(other, "a")] == [0] and len(check.on(ordered, "a")) == 5 else 1, ""), 0)
+
+
 def main():
+    by_time_test()
     expect("line: passes", line_scene().run("line"), 0)
     expect("line: words nobody saw begin are no answer", line_scene().without("voice/state").run("line"), 1, "FAIL spoken")
     r = line_scene().without("robot/outcome").without("voice/state")
