@@ -429,10 +429,10 @@ impl Mind {
 
     /// Each call asked of its actor, in order, off the answer's task: what the model is told of
     /// each. Before each ask the rules are checked again (`rules`): once the answer is cut or a
-    /// newer line has come, nothing more is asked, and an act whose scope the gate holds now is
-    /// not asked. The holds are read afresh before each act (a local read of the newest world
-    /// view), so a hold that began during the line's earlier acts (the lamp falling asleep, a
-    /// hand on its head) holds the acts after it.
+    /// newer line has come, nothing more is asked, and the gate is asked of each act as a person's
+    /// (`GateHold::holds`), which no scope holds (contract 0.9). The hold is read afresh before
+    /// each act (a local read of the newest world view), so the gate's own answer is the one at
+    /// that act.
     async fn act(
         &self,
         turn: u64,
@@ -448,7 +448,7 @@ impl Mind {
                 Some(rules::why::CUT)
             } else if self.newest.load(Ordering::SeqCst) != turn {
                 Some(rules::why::SUPERSEDED)
-            } else if rules::is_held(&call.name, &rules::held(self.world().await.as_ref())) {
+            } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
                 Some(rules::why::HELD)
             } else {
                 None
