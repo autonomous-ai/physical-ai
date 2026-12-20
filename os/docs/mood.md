@@ -206,9 +206,15 @@ an impulse of kind `own` on `mood/impulses`. That topic has the same type as
 `skills/impulses`, `pai_msgs/Impulses`. It is kept, written each second
 while an impulse stands and once, empty, when the last ends, and nothing is
 written while none stands. A set left by a mood that stopped lapses by its own
-3 s lifespan. A hold, the mute, a slide that isn't read `open` (closed, or
+3 s lifespan. The mute, a slide that isn't read `open` (closed, or
 `unknown`: the gate starts shut, contract 0.2), quiet hours or sleep keep any
-impulse from being raised. Each step goes out on its own, and the next step
+impulse from being raised. The gate's hold (`hold[]`) holds a step only by
+its output, asked of `GateHold::holds(ActFor::Own, output)` and never weighed
+here (#11791's whole read, point 1): the lean and the look are the lamp's own
+moves, held by `own`, `all` or `move`; the line is its own speech, held by
+`own`, `all` or `speak`. A step held this way passes as when the moment
+passes; a scope this lamp does not know holds nothing (scene
+`hold-by-output.jsonl`). Each step goes out on its own, and the next step
 waits for the step's id (as `ask` or `cause`) to show as `did` in
 `self.last[]`.
 

@@ -154,7 +154,7 @@ fn arguments(bus_root: &Path, dir: &Path, boot_id: &str) -> Vec<String> {
         ("--gaze-socket", at("gaze.sock")),
         ("--mood-socket", at("mood.sock")),
         ("--say-socket", at("say.sock")),
-        ("--actions-socket", at("actions/call.sock")),
+        ("--actions-socket", at(crate::ACTIONS_SOCKET)),
         ("--tools-dir", at("skills-tools")),
         ("--state-dir", at("skills-state")),
         ("--dev-dir", at("skills-dev")),

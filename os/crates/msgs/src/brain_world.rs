@@ -91,6 +91,15 @@ pub struct SelfPosture {
     pub share: u8,
 }
 
+/// Whether a hand is pushing the lamp, as `body/hand` last said it from
+/// `pai-body` (contract 0.10). `since_us` is when it began to be so, on the
+/// host's monotonic clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfHand {
+    pub pushed: bool,
+    pub since_us: u64,
+}
+
 /// Something the lamp is waiting on: an impulse held, an answer from the
 /// mind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,6 +128,9 @@ pub struct WorldSelf {
     pub posture: Option<SelfPosture>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting: Vec<Waiting>,
+    /// A hand on the body: absent (null) while the body says nothing fresh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand: Option<SelfHand>,
 }
 
 impl WorldSelf {
@@ -326,6 +338,10 @@ pub enum WorldEventKind {
     Paused,
     Touch,
     Outcome,
+    /// A hand began to push the body (`body/hand`, contract 0.10).
+    HandOn,
+    /// The hand let go.
+    HandOff,
 }
 
 /// Something that happened (`world/events`). Each also shows in the kept
@@ -655,8 +671,9 @@ pub enum AheadState {
 /// Whether memory holds a recall for the line now open (`memory/ahead`,
 /// contract 0.5): kept, from `pai-memory`, for `pai-mind`. No words and no
 /// person's id: what was recalled is fetched by the private ask
-/// `memory/recall {ahead: true}`, answered at once from what is kept. Only
-/// for a known person in view.
+/// `memory/recall {ahead: line}`, the caller's own line, answered at once
+/// from what is kept. Only for a line placed on the one known person in
+/// view, while the eyes still know them there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryAhead {
     /// The line's id; null when no line is kept.

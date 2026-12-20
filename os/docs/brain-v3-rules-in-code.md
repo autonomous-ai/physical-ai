@@ -24,7 +24,7 @@ Part of [Brain v3](brain-v3.md), step one. The design keeps twelve rules in code
 None of the twelve moves into `pai-mind`, and the mind must never be the way round one. So `pai-mind` checks its side in code before every ask (`crates/mind/src/rules.rs`, and its README's "The twelve rules"):
 
 - **R1, R4, R5:** a stop ends the acts too. Once the voice stops reading the answer, or a newer line comes, nothing more is asked.
-- **R5's motion, R9:** an act whose scope `gate/hold` holds (`move`, `light`, `all`) is not asked. The gate's `own` never holds a person's line.
+- **R5's motion, R9:** each act is asked of `GateHold::holds` as a person's (contract 0.9, 0.10). Every act in answer to a line is the person's, and no scope holds one, so a person's turn is never held in part; the body and the voice keep their own reflexes to a hand.
 - **R11, R12:** the model is given only the lamp's own settings (volume, light, timers), through `pai-actions`, which keeps the night's limits. No act in a person's name is offered to it.
 
 ## Close, but not in the twelve
