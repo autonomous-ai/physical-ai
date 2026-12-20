@@ -3,7 +3,7 @@
 The units every PhysicalAI lamp runs, the same on every lamp
 ([install.md](../../docs/install.md), task #811). Unlike
 [`deploy/units/`](../units/README.md) they have no `@NAME@` to fill: each
-part's binary is `/opt/pai/<part>/current/pai-<part>` (lamp-update keeps its original `/opt/lampOS/update/current/lamp-update`), `current` being
+part's binary is `/opt/pai/<part>/current/pai-<part>` (lamp-update keeps its original folder and name), `current` being
 a link to the build's folder, so an update needs no edit of a unit.
 
 What is one lamp's own is outside them:
