@@ -251,7 +251,7 @@ pai-sim scene scenes/desk-10min.scene DIR
   pai-sim scene-clock DIR
   pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl &
   pai-posture --bus-root BUS --clock-file DIR/scene-clock --boot-id pai-sim-scene &
-  pai-sim scene scenes/hello.scene DIR [--speed N]
+  pai-sim scene scenes/hello.scene DIR --speed 10    # why ten: docs/brain-v3-acceptance.md, step 3
   ```
 
   With **`--mind`**, each `say` is also asked of `pai-mind` (`mind/hear`, the
