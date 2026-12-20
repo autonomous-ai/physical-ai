@@ -84,7 +84,7 @@ class Check(unittest.TestCase):
         self.assertTrue(any("new entry" in line for line in C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, head, base, other)))
 
     def test_a_bad_ruling_line_is_an_error(self):
-        for line in ("7643304063\t/run/pai-x\tkeep\tno c", "c7643304063\t/run/pai-x\tmove\tnot keep or own",
+        for line in ("7643304063\t/run/pai-x\tkeep\tno c", "c7643304063\t/run/pai-x\tmoved\tnot keep, own or move",
                      "c7643304063\t/run/pai-x\tkeep"):
             with self.assertRaises(ValueError):
                 C.rulings(line + "\n")
@@ -116,6 +116,47 @@ class Check(unittest.TestCase):
         ruled_file = C.rulings("c7688637392\t" + FILE + "\tkeep\tkept\n")
         why = C.problems({FILE: {"b.rs"}}, listed((FILE, "keep", "kept (ruled c7688637392)")), owned, ruled_file)
         self.assertTrue(any("may only become moved" in line for line in why))
+
+    def test_a_moved_entry_goes_back_to_move_only_with_a_listed_ruling_for_that_path(self):
+        # c7879222928: pai-skills' call.sock was listed moved while still bound and dialled.
+        base = listed((SOCK, "moved", "body"))
+        ruled = C.rulings("c7879222928\t" + SOCK + "\tmove\tstill bound and dialled\n")
+        back = listed((SOCK, "move", "body, still bound and dialled (ruled c7879222928)"))
+        self.assertEqual(C.problems({SOCK: {"a.rs"}}, back, base, ruled), [])
+        for head, rules in (
+            (back, set()),                                                              # cited, not on the list
+            (listed((SOCK, "move", "body, no ruling cited")), ruled),                   # listed, not cited
+            (listed((SOCK, "keep", "body (ruled c7879222928)")), ruled),                # ruled move, not keep
+        ):
+            why = C.problems({SOCK: {"a.rs"}}, head, base, rules)
+            self.assertTrue(any("may only become moved" in line for line in why), (head, rules))
+        # A move ruling never lets a new entry on: only keep or own ones may come, by a ruling.
+        new = C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}},
+                         listed((SOCK, "move", "body"), (FILE, "move", "x (ruled c7879222928)")),
+                         listed((SOCK, "move", "body")), C.rulings("c7879222928\t" + FILE + "\tmove\tx\n"))
+        self.assertTrue(any("new entry" in line for line in new))
+
+    def test_a_path_built_at_run_time_is_named_by_its_anchors(self):
+        row = f"{SOCK}\tmove\tbody\ta.rs:dir.join(\"gaze.sock\") && gaze.service:--dir /run/pai-body\n"
+        entries = C.parse(row)
+        self.assertEqual(entries[SOCK][2], [("a.rs", 'dir.join("gaze.sock")'), ("gaze.service", "--dir /run/pai-body")])
+        files = {"a.rs": 'let s = dir.join("gaze.sock");', "gaze.service": "ExecStart=x --dir /run/pai-body"}
+        found, why = C.held(entries, files.get)
+        self.assertEqual((found, why), ({SOCK: {"a.rs", "gaze.service"}}, []))
+        self.assertEqual(C.problems(found, entries), [])
+        # One anchor gone: not named, and said why; the row then fails as no longer named.
+        found, why = C.held(entries, {"a.rs": "let s = bus.call();", "gaze.service": files["gaze.service"]}.get)
+        self.assertEqual(found, {})
+        self.assertTrue(any("no longer in a.rs" in line for line in why), why)
+        self.assertTrue(any("no longer named" in line for line in C.problems(found, entries)))
+        # A missing file holds no anchor.
+        self.assertEqual(C.held(entries, {}.get)[0], {})
+
+    def test_an_anchor_is_file_and_string_and_never_on_a_moved_row(self):
+        for text in (f"{SOCK}\tmove\tbody\tno-colon\n", f"{SOCK}\tmove\tbody\ta.rs:\n",
+                     f"{SOCK}\tmoved\tbody\ta.rs:x\n"):
+            with self.assertRaises(ValueError):
+                C.parse(text)
 
     def test_a_bad_line_is_an_error(self):
         for text in (f"{SOCK}\tmaybe\tx\n", f"{SOCK}\tmove\n", f"{SOCK}\tmove\tbody\n{SOCK}\tkeep\tx\n"):

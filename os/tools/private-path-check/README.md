@@ -34,11 +34,21 @@ reason cites `ruled c<comment id>` and `rulings.tsv` lists that comment for
 that path and that kind. By the same rule a `move` entry may become `keep`
 (never `own`): a service the PM ruled stays a direct ask and answer on its
 own socket, as docs/bus.md's three patterns say (pai-npu's `faces.sock` was
-one, c7688637392, until #10152 moved it onto the bus). A row goes onto `rulings.tsv` only with the PM's
+one, c7688637392, until #10152 moved it onto the bus), and a `moved` entry may
+go back to `move` (one listed moved while still bound and dialled: pai-skills'
+`call.sock`, c7879222928). A `move` ruling never lets a new entry on. A row goes onto `rulings.tsv` only with the PM's
 ruling, read in the pull request that adds it (#10303, the PM's
 c7648232790).
 
-Limits: a path built at run time from parts (`format!`) isn't seen, and a
+A path built at run time from parts is never named whole, so the scan can't
+see it: pai-skills binds `call.sock` in the `--tools-dir` its unit gives
+(`/run/pai-skills`), and pai-tasks dials `TOOLS_DIR` + `CALL_SOCKET`. Its row
+takes a fourth column of anchors, `file:string` joined by ` && ` as in
+`brain-paths.tsv`, and counts as named while every anchor holds. A broken
+anchor fails with the file and string, and the row then fails as no longer
+named. A `moved` row takes no anchors.
+
+Limits: a path built from parts with no anchored row isn't seen, and a
 reader that uses another crate's constant isn't counted as a reader; the
 first list (12 Dec) was sorted by hand from which programs name each path.
 

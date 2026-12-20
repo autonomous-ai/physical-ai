@@ -5,12 +5,16 @@
 
 Scans the files git tracks under os/crates and os/deploy (a crate's tests/, benches/ and examples/ and its
 tests.rs files left out) for every /run/pai-* path, and checks each against paths.tsv beside this script:
-path<TAB>kind<TAB>why, where kind is
+path<TAB>kind<TAB>why[<TAB>anchors], where kind is
 
 - move:  a path between two programs, to go onto the bus;
 - moved: one that did, now gone from the code;
 - keep:  one that stays, with its reason (a root helper's socket, the file a topic message points to);
 - own:   one program's own (a folder, a file only it reads, an example name).
+
+A path the code builds at run time (a folder from the unit, a file name from the code: pai-skills' call.sock in
+`--tools-dir`) is never named whole, so its row carries anchors, file:string joined by ` && ` as in brain-paths.tsv,
+and is named while every anchor holds.
 
 It fails when the code names a path the list doesn't have, when a moved one is named again, or when a listed one
 (move, keep, own) is no longer named: mark it moved, or take it off if it was own. With --base REF (the pull
@@ -18,7 +22,8 @@ request's base) it also fails when the list gained an entry the base's list didn
 other than to moved: the list may only shrink. One exception, for the PM alone: a new keep or own entry whose why
 cites the PM's ruling as `ruled c<comment id>`, where rulings.tsv beside this script lists that comment for that
 path and that kind (a kept file moved to another place, as the PM ruled for camera.jpg), and, by the same ruling, a
-move entry that becomes keep (a service the PM ruled stays a direct ask and answer, c7688637392). It prints the goal's number: moved / (move + moved), with keep beside.
+move entry that becomes keep (a service the PM ruled stays a direct ask and answer, c7688637392), and a moved entry that
+goes back to move (one listed moved while still bound and dialled, c7879222928). It prints the goal's number: moved / (move + moved), with keep beside.
 Exit 0 when it passes, 1 when it doesn't, 2 on an error.
 
 The installed names were renamed (#10966, the PM's c7765367041): /run/lampos-x and /run/pai-x are one entry,
@@ -59,8 +64,8 @@ def rulings(text):
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split("\t")
-        if len(fields) != 4 or not re.fullmatch(r"c[0-9]{6,}", fields[0]) or fields[2] not in ("keep", "own"):
-            raise ValueError(f"rulings.tsv line {number}: want comment<TAB>path<TAB>keep|own<TAB>what: {line!r}")
+        if len(fields) != 4 or not re.fullmatch(r"c[0-9]{6,}", fields[0]) or fields[2] not in ("keep", "own", "move"):
+            raise ValueError(f"rulings.tsv line {number}: want comment<TAB>path<TAB>keep|own|move<TAB>what: {line!r}")
         found.add((fields[0], canonical(fields[1]), fields[2]))
     return found
 SCANNED = (".rs", ".service", ".socket", ".path", ".timer", ".conf", ".toml", ".sh", ".py", ".json")
@@ -90,18 +95,23 @@ def named(repo):
 
 
 def parse(text):
-    """paths.tsv's entries as {path: (kind, why)}; a bad line raises ValueError."""
+    """paths.tsv's entries as {path: (kind, why, anchors)}, anchors [(file, string)] (empty without the column);
+    a bad line raises ValueError."""
     entries = {}
     for number, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split("\t")
-        if len(fields) != 3 or fields[1] not in KINDS or not fields[2].strip():
-            raise ValueError(f"paths.tsv line {number}: want path<TAB>kind<TAB>why, kind one of {KINDS}: {line!r}")
+        if len(fields) not in (3, 4) or fields[1] not in KINDS or not fields[2].strip():
+            raise ValueError(f"paths.tsv line {number}: want path<TAB>kind<TAB>why[<TAB>anchors], kind one of {KINDS}: "
+                             f"{line!r}")
+        anchors = [tuple(a.split(":", 1)) for a in fields[3].split(" && ")] if len(fields) == 4 else []
+        if not all(len(a) == 2 and all(a) for a in anchors) or (anchors and fields[1] == "moved"):
+            raise ValueError(f"paths.tsv line {number}: anchors are file:string, on a row not moved: {line!r}")
         path = canonical(fields[0])
         if path in entries:
             raise ValueError(f"paths.tsv line {number}: {fields[0]} listed twice")
-        entries[path] = (fields[1], fields[2])
+        entries[path] = (fields[1], fields[2], anchors)
     return entries
 
 
@@ -114,12 +124,12 @@ def problems(found, entries, base=None, ruled=frozenset()):
                        "between programs goes onto the bus instead; one program's own file is listed as own")
         elif entries[path][0] == "moved":
             why.append(f"{path}: listed as moved, but named again by {', '.join(sorted(found[path]))}")
-    for path, (kind, _) in sorted(entries.items()):
+    for path, (kind, *_) in sorted(entries.items()):
         if kind != "moved" and path not in found:
             why.append(f"{path}: listed as {kind} but no longer named: mark it moved" +
                        (", or take it off" if kind == "own" else ""))
     if base is not None:
-        for path, (kind, _) in sorted(entries.items()):
+        for path, (kind, *_) in sorted(entries.items()):
             if path not in base:
                 # Only a keep or own entry the PM ruled on, by its comment: never a new path between programs.
                 cited = RULED.search(entries[path][1])
@@ -132,12 +142,29 @@ def problems(found, entries, base=None, ruled=frozenset()):
                 if (base[path][0] == "move" and kind == "keep" and cited
                         and (cited.group(1), path, kind) in ruled):
                     continue
+                # And a moved one the PM ruled still bound and dialled goes back to move, by its comment.
+                if (base[path][0] == "moved" and kind == "move" and cited
+                        and (cited.group(1), path, kind) in ruled):
+                    continue
                 why.append(f"{path}: {base[path][0]} -> {kind}; an entry may only become moved")
     return why
 
 
+def held(entries, read):
+    """The anchored rows: ({path: {files}} for each whose anchors all hold, to count as named, and the
+    problems of each anchor that doesn't). read(file) gives the text or None."""
+    found, why = {}, []
+    for path, (_, _, anchors) in sorted(entries.items()):
+        bad = [(f, s) for f, s in anchors if s not in (read(f) or "")]
+        for f, s in bad:
+            why.append(f"{path}: anchor {s!r} no longer in {f}: update the row, or mark it moved")
+        if anchors and not bad:
+            found[path] = {f for f, _ in anchors}
+    return found, why
+
+
 def number(entries):
-    kinds = [kind for kind, _ in entries.values()]
+    kinds = [kind for kind, *_ in entries.values()]
     moved, move, keep = kinds.count("moved"), kinds.count("move"), kinds.count("keep")
     total = move + moved
     share = f"{100 * moved / total:.0f}%" if total else "n/a"
@@ -383,7 +410,12 @@ def main():
                                    capture_output=True, text=True)
             base = parse(shown.stdout) if shown.returncode == 0 else None   # no list at the base yet: nothing to shrink
         ruled = rulings(RULINGS.read_text(encoding="utf-8")) if RULINGS.exists() else set()
-        why = problems(named(args.repo), entries, base, ruled)
+        found = named(args.repo)
+        anchored, why = held(entries, lambda f: (pathlib.Path(args.repo) / f).read_text(encoding="utf-8")
+                             if (pathlib.Path(args.repo) / f).is_file() else None)
+        for path, files in anchored.items():
+            found.setdefault(path, set()).update(files)
+        why = why + problems(found, entries, base, ruled)
         current = product_sockets(args.repo)
         previous = product_sockets(args.repo, args.base or "HEAD")
         print(f"product service sockets: {len(current)} (base {len(previous)})")

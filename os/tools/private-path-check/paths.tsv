@@ -96,7 +96,7 @@
 /run/pai-skills	own	a folder
 /run/pai-skills-manage	own	a folder
 /run/pai-skills-manage/manage.sock	keep	a root helper's socket (skills install)
-/run/pai-skills/call.sock	moved	calls
+/run/pai-skills/call.sock	move	calls: pai-skills binds call.sock in --tools-dir, and pai-tasks' skill calls dial it there; listed moved while still bound and dialled (ruled c7879222928)	os/crates/skills/src/main.rs:let socket = dir.join("call.sock"); && os/deploy/product/pai-skills.service:--tools-dir /run/pai-skills && os/crates/tasks/src/skill_call.rs:pub const CALL_SOCKET: &str = "call.sock";
 /run/pai-surround/operator.sock	own	one program's own (the surround tool's operator console)
 /run/pai-tasks	own	a folder
 /run/pai-tasks/app.sock	move	tasks
