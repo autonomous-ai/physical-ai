@@ -100,6 +100,9 @@ const PARTS: &[(&str, &str)] = &[
         "pai-learn",
         include_str!("../../../deploy/product/pai-learn.service"),
     ),
+    // Brain v3's mind keeps its unit beside its crate until it ships in the
+    // product list; the virtual lamp starts it with `--brain`.
+    ("pai-mind", include_str!("../../mind/pai-mind.service")),
 ];
 
 /// The user a unit file runs its service as: its `User=`, or root without
@@ -228,6 +231,7 @@ mod tests {
         assert!(users.contains(&("pai-voice", "root")), "{users:?}");
         assert!(users.contains(&("pai-control", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
+        assert!(users.contains(&("pai-mind", "root")), "{users:?}");
         // A part run through the watching shell is its argument.
         let mut watched = Command::new("sh");
         watched.args([
