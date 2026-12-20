@@ -1612,9 +1612,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let asd_look_waits = pai_env::var("PAI_EYES_ASD_LOOK_WAITS").ok().as_deref() == Some("on");
     let mut asd_look_waited: u64 = 0;
     let mut asd_look_waits_aside_said = false;
-    // Resolve once, outside the camera loop. Missing pai fails closed:
-    // pai-cloud and the kit's bridge, which run as pai, then ask nothing.
-    let pai_uid = pai_ipc::caller::uid_named("pai");
+    // Resolve once, outside the camera loop. A missing user fails closed:
+    // pai-cloud and the kit's bridge, which run as pai, or pai-memory, which
+    // runs as its own, then ask nothing.
+    let uids = pai_eyes::who_callers::Uids::read();
     // `PAI_FACE_STRICT_MATCH=on`: the stricter match and hold bars.
     let strict = pai_eyes::identity::strict_on();
     let mut who = match &arguments.who {
@@ -2296,12 +2297,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 let Ok(Some(call)) = service.recv(Duration::ZERO) else {
                     break;
                 };
-                match pai_eyes::services::who_call(
-                    call,
-                    pai_uid,
-                    pai_msgs::kit::on,
-                    &mut who.refusals,
-                ) {
+                match pai_eyes::services::who_call(call, uids, pai_msgs::kit::on, &mut who.refusals)
+                {
                     pai_eyes::services::WhoCall::Answer(call, value) => {
                         answer_to(&mut who.service, WhoReply::Bus(call), value)
                     }
@@ -2332,12 +2329,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 let Ok(Some(call)) = known.recv(Duration::ZERO) else {
                     break;
                 };
-                match pai_eyes::services::who_call(
-                    call,
-                    pai_uid,
-                    pai_msgs::kit::on,
-                    &mut who.refusals,
-                ) {
+                match pai_eyes::services::who_call(call, uids, pai_msgs::kit::on, &mut who.refusals)
+                {
                     pai_eyes::services::WhoCall::Answer(call, value) => {
                         answer_to(&mut who.known_service, WhoReply::Bus(call), value)
                     }

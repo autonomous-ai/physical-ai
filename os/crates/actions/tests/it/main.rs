@@ -4,4 +4,5 @@ mod caps;
 mod schedule;
 mod server;
 
+mod outcome;
 mod volume_evidence;

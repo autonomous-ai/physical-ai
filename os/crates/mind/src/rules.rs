@@ -49,7 +49,12 @@ pub const SCHEDULE: [&str; 6] = [
 /// Whether a function `pai-actions` offers may be given to the model: the lamp's own volume and
 /// light, and its timers and reminders.
 pub fn lamps_own(name: &str) -> bool {
-    name.starts_with("volume_") || name.starts_with("light_") || SCHEDULE.contains(&name)
+    name.starts_with("volume_")
+        || name.starts_with("light_")
+        || SCHEDULE.contains(&name)
+        // Moving one of the lamp's own reminders to another time: pai-actions' seventh schedule
+        // function (`schedule::MOVE`), as Schedule keeps the night's limits for it too.
+        || name == "move_reminder"
 }
 
 /// The settings on offer that the model may be given.

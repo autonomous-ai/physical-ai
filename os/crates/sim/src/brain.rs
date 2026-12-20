@@ -31,7 +31,13 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag.
-pub const SCENE_CLOCK_PARTS: [&str; 4] = ["pai-world", "pai-posture", "pai-attention", "pai-mood"];
+pub const SCENE_CLOCK_PARTS: [&str; 5] = [
+    "pai-world",
+    "pai-posture",
+    "pai-gate",
+    "pai-attention",
+    "pai-mood",
+];
 /// Feelings and needs (`mood/state`, its needs, and the lamp's own impulses on `mood/impulses`).
 pub const MOOD_PROGRAM: &str = "pai-mood";
 /// The voice's setting that names its second route's settings file, which the mind reads for its model (`--second-config`).
@@ -376,6 +382,7 @@ pub fn reply_line(words: &str, request: u64, cut: bool) -> SaidLine {
         request: Some(request),
         cut,
         scope: None,
+        ask: None,
     }
 }
 
@@ -621,10 +628,11 @@ mod tests {
             ]
         );
         for refusing in [
-            "pai-gate",
             "pai-mind",
             "pai-expression",
             "pai-learn",
+            "pai-policy",
+            "pai-skills",
             "pai-body",
         ] {
             let mut args = words(&["--bus-root", "/b"]);
@@ -643,6 +651,7 @@ mod tests {
         let sources = [
             ("pai-world", include_str!("../../world/src/main.rs")),
             ("pai-posture", include_str!("../../posture/src/main.rs")),
+            ("pai-gate", include_str!("../../gate/src/main.rs")),
             ("pai-attention", include_str!("../../attention/src/main.rs")),
             ("pai-mood", include_str!("../../mood/src/main.rs")),
         ];
