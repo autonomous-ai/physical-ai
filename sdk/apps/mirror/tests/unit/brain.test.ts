@@ -144,3 +144,10 @@ test('a world view of today, with neither the lamp itself nor the opening, is sh
   brain.hear('world/state', world);
   assert.equal(brain.view().world.grown, true);
 });
+
+test('a lamp that never published impulses is told apart from one that holds none', () => {
+  const { brain } = model();
+  assert.equal(brain.view().impulsesHeard, false);
+  brain.hear('skills/impulses', { impulses: [] });
+  assert.equal(brain.view().impulsesHeard, true);
+});

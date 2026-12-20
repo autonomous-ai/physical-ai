@@ -38,6 +38,8 @@ export type Entry = {
 export type View = {
   world: { heard: boolean; stale: boolean; open?: string; holds: string[]; self?: Self; grown: boolean };
   held: Held[];
+  /** Whether any impulse message was ever heard (a lamp whose loop does not publish them says so). */
+  impulsesHeard: boolean;
   trace: Entry[];
 };
 
@@ -175,6 +177,7 @@ export class BrainModel {
         // Today's world view has neither: the panel says this lamp's does not carry them yet.
         grown: !!world && (obj(world.message.self) !== undefined || text(world.message.open) !== undefined),
       },
+      impulsesHeard: !!impulses,
       held: list(impulses?.message.impulses).flatMap((item): Held[] => {
         const row = obj(item);
         const id = text(row?.id), skill = text(row?.skill);
@@ -230,7 +233,7 @@ export function renderBrain(root: HTMLElement, view: View): void {
   }
   const quiet = held.length > 0 && !held[0].current;
   out.push(make('h4', 'brain-title', quiet ? 'Held, last heard (quiet now)' : 'Held now'));
-  if (!held.length) out.push(make('p', 'muted', 'No impulse is held'));
+  if (!held.length) out.push(make('p', 'muted', view.impulsesHeard ? 'No impulse is held' : 'Impulses are not on this lamp yet'));
   else {
     const ul = make('ul', 'brain-held');
     for (const item of held) {
@@ -242,7 +245,7 @@ export function renderBrain(root: HTMLElement, view: View): void {
     out.push(ul);
   }
   out.push(make('h4', 'brain-title', 'Why, newest first'));
-  if (!trace.length) out.push(make('p', 'muted', 'No decision or outcome yet'));
+  if (!trace.length) out.push(make('p', 'muted', 'No decision or outcome heard yet (a lamp that does not publish them yet shows none)'));
   else {
     const ul = make('ul', 'brain-trace');
     for (const entry of trace) {
