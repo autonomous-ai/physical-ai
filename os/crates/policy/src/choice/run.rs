@@ -15,7 +15,7 @@ use std::{
     sync::Arc,
     sync::mpsc::{self, Receiver, Sender},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// The mind's service and the skills', with the types they are declared as.
@@ -40,7 +40,7 @@ const SKILL_WAIT: Duration = Duration::from_secs(2);
 enum Answer {
     Mind {
         asked: Vec<String>,
-        taken: Option<Vec<String>>,
+        reply: MindReply,
     },
     Skill {
         impulse: String,
@@ -49,11 +49,25 @@ enum Answer {
     },
 }
 
+/// What became of an ask of the mind.
+#[derive(Debug, PartialEq)]
+enum MindReply {
+    /// Its answer: these impulses begun, the others left.
+    Taken(Vec<String>),
+    /// Not there: the ask was never sent, or refused unread.
+    Away,
+    /// Sent, and no answer to be had: it may have begun them.
+    Unknown,
+}
+
 enum Ask {
     Mind {
         impulses: Vec<String>,
         opening: String,
         deadline_ms: u64,
+        /// When the choice decided it: the time it waits here counts
+        /// against its deadline.
+        queued: Instant,
     },
     Skill {
         skill: String,
@@ -213,9 +227,18 @@ pub fn run(
         let mut acts = Vec::new();
         while let Ok(answer) = answers.try_recv() {
             match answer {
-                Answer::Mind { asked, taken } => {
-                    acts.extend(choice.mind_answered(now, &asked, taken.as_deref()));
-                }
+                Answer::Mind { asked, reply } => match reply {
+                    MindReply::Taken(taken) => {
+                        acts.extend(choice.mind_answered(now, &asked, Some(&taken)));
+                    }
+                    MindReply::Away => acts.extend(choice.mind_answered(now, &asked, None)),
+                    MindReply::Unknown => {
+                        note(format!(
+                            "mind/moment: no answer for {asked:?}: taken as begun"
+                        ));
+                        choice.mind_unknown(now, &asked);
+                    }
+                },
                 Answer::Skill {
                     impulse,
                     accepted,
@@ -253,6 +276,7 @@ pub fn run(
                         impulses,
                         opening,
                         deadline_ms,
+                        queued: Instant::now(),
                     });
                 }
                 Act::RunSkill {
@@ -307,36 +331,15 @@ fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
                 impulses,
                 opening,
                 deadline_ms,
+                queued,
             } => {
-                let body =
-                    json!({"impulses": impulses, "opening": opening, "deadline_ms": deadline_ms});
-                // The mind's answer is read a while past its deadline: to
-                // words the voice took too late it answers once it has
-                // stopped them. A timeout is a mind too slow (nothing taken),
-                // never one away: only a call that fails is.
-                let limit = Duration::from_millis(
-                    deadline_ms.min(MIND_BEGINS_WITHIN_MS) + super::MIND_ANSWER_GRACE_MS,
-                );
-                let reply = held(&mut mind, || mind_client(bus))
-                    .and_then(|client| client.call(&call_id, &body, limit));
-                let taken = match reply {
-                    Ok(reply) => Some(
-                        reply["taken"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|id| id.as_str().map(str::to_owned))
-                            .collect(),
-                    ),
-                    Err(error) => {
-                        // A failed call leaves the client in doubt: a new one next time.
-                        mind = None;
-                        (error.kind() == io::ErrorKind::TimedOut).then(Vec::new)
-                    }
-                };
+                let reply = ask_mind(bus, &mut mind, &call_id, &opening, &impulses, {
+                    let window = Duration::from_millis(deadline_ms.min(MIND_BEGINS_WITHIN_MS));
+                    window.saturating_sub(queued.elapsed())
+                });
                 Answer::Mind {
                     asked: impulses,
-                    taken,
+                    reply,
                 }
             }
             Ask::Skill {
@@ -378,6 +381,85 @@ fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
         if answers.send(answer).is_err() {
             return;
         }
+    }
+}
+
+/// One ask of `mind/moment`, with `left` of its window. The body's deadline
+/// is what is left of the window as the ask is sent, and the mind counts it
+/// from the bus's stamp on the ask, so the choice and the mind keep one
+/// deadline. The answer comes by then; one not had a grace past it is asked
+/// again under the same call id, which the bus answers from what the mind
+/// said, or will say. A call that was never sent, or refused unread, is a
+/// mind not there; one sent and never answered may have begun the words.
+fn ask_mind(
+    bus: &Bus,
+    slot: &mut Option<Client>,
+    call_id: &str,
+    opening: &str,
+    impulses: &[String],
+    left: Duration,
+) -> MindReply {
+    let left_ms = left.as_millis() as u64;
+    if left_ms == 0 {
+        // Its window passed while it waited here: never sent, never begun.
+        return MindReply::Taken(Vec::new());
+    }
+    let mut body = json!({"impulses": impulses, "opening": opening, "deadline_ms": left_ms});
+    let mut limit = left + Duration::from_millis(super::MIND_ANSWER_GRACE_MS);
+    let mut asked_again = false;
+    loop {
+        let reply = held(slot, || mind_client(bus)).and_then(|c| c.call(call_id, &body, limit));
+        match reply {
+            Ok(reply) => return MindReply::Taken(taken_of(&reply)),
+            Err(error) => {
+                // A failed call leaves the client in doubt: a new one next time.
+                *slot = None;
+                match mind_error(&error) {
+                    MindError::NotSent => return MindReply::Away,
+                    MindError::Lost if !asked_again => {
+                        asked_again = true;
+                        // Asked again with none of its window left (1 ms, the
+                        // least a deadline is): the bus answers a call it had
+                        // from what the mind said or will say; one it never
+                        // had, the mind begins nothing of now.
+                        limit = Duration::from_millis(super::MIND_ASK_AGAIN_MS);
+                        body["deadline_ms"] = json!(1);
+                    }
+                    MindError::Lost => return MindReply::Unknown,
+                }
+            }
+        }
+    }
+}
+
+/// The impulses an answer of the mind says it took.
+fn taken_of(reply: &Value) -> Vec<String> {
+    reply["taken"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| id.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// What a failed ask of the mind says of the words.
+#[derive(Debug, PartialEq)]
+enum MindError {
+    /// Never sent (no server, or a socket not its server's), or refused
+    /// before the mind read it: nothing was begun.
+    NotSent,
+    /// Sent, and no answer had: the mind may have begun the words.
+    Lost,
+}
+
+fn mind_error(error: &io::Error) -> MindError {
+    match error.kind() {
+        io::ErrorKind::NotConnected | io::ErrorKind::PermissionDenied => MindError::NotSent,
+        // The door's own refusals, before the mind was asked.
+        io::ErrorKind::Other if matches!(error.to_string().as_str(), "bad_request" | "busy") => {
+            MindError::NotSent
+        }
+        _ => MindError::Lost,
     }
 }
 
@@ -429,4 +511,116 @@ pub fn call_id() -> String {
     static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     format!("choice-{}-{n}", start_tag())
+}
+
+#[cfg(test)]
+mod mind_asks {
+    use super::*;
+    use pai_bus::{Writer, caller::Caller, service::Server};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    };
+
+    fn bus(name: &str) -> (Bus, std::path::PathBuf) {
+        let root = std::path::PathBuf::from(format!("/tmp/lpm-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root)
+            .unwrap()
+            .rescan_every(Duration::from_millis(5));
+        (bus, root)
+    }
+
+    /// A mind that answers each ask `after` it read it (never, with `None`),
+    /// counting the asks its handler was given.
+    fn mind(
+        bus: &Bus,
+        after: Option<Duration>,
+        stop: Arc<AtomicBool>,
+    ) -> (thread::JoinHandle<()>, Arc<AtomicUsize>) {
+        let mut server = Server::bind_for_test(
+            bus,
+            MIND_MOMENT_SERVICE,
+            MIND_MOMENT_TYPE,
+            "mind",
+            &[Writer::new("pai-test.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-test.service".into()),
+            },
+        )
+        .unwrap();
+        let handled = Arc::new(AtomicUsize::new(0));
+        let count = handled.clone();
+        let thread = thread::spawn(move || {
+            let mut held = Vec::new();
+            while !stop.load(Ordering::Relaxed) {
+                if let Ok(Some(request)) = server.recv(Duration::from_millis(10)) {
+                    count.fetch_add(1, Ordering::Relaxed);
+                    held.push((Instant::now(), request));
+                }
+                if let Some(after) = after {
+                    while held.first().is_some_and(|(at, _)| at.elapsed() >= after) {
+                        let (_, request) = held.remove(0);
+                        let taken = request.body["impulses"].clone();
+                        server
+                            .reply(request, Ok(json!({"taken": taken, "said": true})))
+                            .unwrap();
+                    }
+                }
+            }
+        });
+        (thread, handled)
+    }
+
+    fn ask(bus: &Bus, left: Duration) -> MindReply {
+        let mut slot = None;
+        let impulses = ["welcome-1".to_owned()];
+        ask_mind(bus, &mut slot, &call_id(), "arrived", &impulses, left)
+    }
+
+    #[test]
+    fn an_answer_lost_on_its_way_is_asked_again_under_its_call_id_and_taken() {
+        let (bus, root) = bus("again");
+        let stop = Arc::new(AtomicBool::new(false));
+        // Answered after the first call gave up (100 ms and the grace).
+        let late = Duration::from_millis(100 + super::super::MIND_ANSWER_GRACE_MS + 200);
+        let (server, handled) = mind(&bus, Some(late), stop.clone());
+        let reply = ask(&bus, Duration::from_millis(100));
+        stop.store(true, Ordering::Relaxed);
+        server.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(reply, MindReply::Taken(vec!["welcome-1".into()]));
+        // One moment: the second ask joined the first, never a second moment.
+        assert_eq!(handled.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn an_answer_never_had_is_unknown_never_nothing_taken() {
+        let (bus, root) = bus("never");
+        let stop = Arc::new(AtomicBool::new(false));
+        let (server, handled) = mind(&bus, None, stop.clone());
+        let reply = ask(&bus, Duration::from_millis(100));
+        stop.store(true, Ordering::Relaxed);
+        server.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(reply, MindReply::Unknown);
+        assert_eq!(handled.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn no_mind_is_away_and_a_window_gone_in_the_queue_is_never_sent() {
+        let (bus, root) = bus("away");
+        assert_eq!(ask(&bus, Duration::from_millis(100)), MindReply::Away);
+        let stop = Arc::new(AtomicBool::new(false));
+        let (server, handled) = mind(&bus, Some(Duration::ZERO), stop.clone());
+        assert_eq!(ask(&bus, Duration::ZERO), MindReply::Taken(Vec::new()));
+        thread::sleep(Duration::from_millis(50));
+        stop.store(true, Ordering::Relaxed);
+        server.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(handled.load(Ordering::Relaxed), 0);
+    }
 }

@@ -32,13 +32,19 @@ use std::collections::{BTreeMap, HashMap};
 /// 3 s of the go (the first loop's bar, and decision 7's "never past 3").
 pub const MIND_BEGINS_WITHIN_MS: u64 = 2_000;
 pub const MIND_BEGINS_WITHIN: u64 = MIND_BEGINS_WITHIN_MS * 1_000;
-/// After the mind's window, how long its answer, sent in time, may still be
-/// on its way before the plain way goes: the mind answers by its own
-/// deadline (the window less its 150 ms margin), so an answer that it began
-/// the words always comes first, and the impulse is never started twice.
-pub const MIND_RECONCILE: u64 = 250_000;
-/// When the plain way goes for something the mind has not begun.
-pub const MIND_FALLBACK_AFTER: u64 = MIND_BEGINS_WITHIN + MIND_RECONCILE;
+/// The mind's window is one deadline for the choice, the mind and the voice
+/// alike (the contract's `mind/moment` row): it counts from the ask as the bus stamped it, less
+/// any time the ask waited in the choice's own queue, and the mind's words
+/// begin inside it or never (its ask of the voice expires with it). So the
+/// plain way never goes on the choice's own clock: only on the mind's answer,
+/// which comes by the deadline, or on what an answer lost turns out to be.
+/// How long past its deadline the mind's answer is still waited for before
+/// it is taken as lost: the mind answers by its deadline, so only a reply
+/// lost on the way, or a mind stuck, comes this late.
+pub const MIND_ANSWER_GRACE_MS: u64 = 1_500;
+/// A lost answer is asked again under the same call id, for this long: the
+/// bus gives back the answer it kept, or the one still to come.
+pub const MIND_ASK_AGAIN_MS: u64 = 500;
 /// How long a begun act may go without its outcome before the impulse is
 /// decided again: an outcome is an event and may be lost.
 pub const OUTCOME_WITHIN: u64 = 30_000_000;
@@ -48,9 +54,6 @@ pub const AGAIN_AFTER: u64 = 5_000_000;
 /// wait from [`AGAIN_AFTER`] up to this, so a muted voice is not asked every
 /// 5 s for two hours.
 pub const AGAIN_AT_MOST: u64 = 300_000_000;
-/// How long past its deadline the mind's answer is still read: its answer
-/// to words taken too late comes after it stops them (contract 0.8).
-pub const MIND_ANSWER_GRACE_MS: u64 = 1_500;
 /// After the mind was not there (no answer by its deadline, or a failed
 /// call), how long the choice goes straight to the skills without asking it.
 pub const MIND_AWAY_FOR: u64 = 30_000_000;
@@ -703,7 +706,9 @@ impl Choice {
     }
 
     /// The mind's answer to `mind/moment` for these impulses: `taken` is
-    /// begun. `None` is no answer: the call failed or ran out.
+    /// begun. `None` is a mind not there: the ask was never sent, or was
+    /// refused unread, so nothing of it was begun. An answer lost on its way
+    /// is [`Self::mind_unknown`].
     pub fn mind_answered(
         &mut self,
         now_us: u64,
@@ -746,6 +751,28 @@ impl Choice {
             self.mind_away_until = now_us + MIND_AWAY_FOR;
         }
         acts
+    }
+
+    /// The mind's answer for these impulses was lost: no reply by the
+    /// deadline and its grace, nor when asked again under the same call id.
+    /// The mind may have begun the words (they begin inside the deadline or
+    /// never), so no plain way goes: each impulse is taken as begun, alone,
+    /// until its own outcome ends it (through the mind's decision, or its
+    /// skill's), or the outcome window decides it again. The mind is then
+    /// skipped a while, as one that is not there.
+    pub fn mind_unknown(&mut self, now_us: u64, asked: &[String]) {
+        for id in asked {
+            if let Some(track) = self.tracks.get_mut(id)
+                && matches!(track.phase, Phase::AtMind { begun: false, .. })
+            {
+                track.phase = Phase::AtMind {
+                    asked: now_us,
+                    begun: true,
+                };
+                track.moment.clear();
+            }
+        }
+        self.mind_away_until = now_us + MIND_AWAY_FOR;
     }
 
     /// Whether a run is with a skill now: a fallback waits for it to end,
@@ -820,22 +847,15 @@ impl Choice {
     /// What to do now: deadlines first, then each impulse decided.
     pub fn step(&mut self, now_us: u64) -> Vec<Act> {
         let mut acts = Vec::new();
-        let mut handed = self.handed_to_skill();
         let mut dropped = Vec::new();
-        // The mind's deadline, and outcomes that never came.
+        // Outcomes that never came. The mind's deadline is not kept here: an
+        // impulse at the mind waits for its answer, which always comes (the
+        // call has its own limit), so a reply late on its way is never passed
+        // over for a plain way already gone. One with no answer at all in the
+        // outcome window (its call never ended) is decided again, as begun.
         for track in self.tracks.values_mut() {
             match track.phase {
-                Phase::AtMind {
-                    asked,
-                    begun: false,
-                } if now_us >= asked + MIND_FALLBACK_AFTER => {
-                    // Not begun by the deadline: the mind may not begin it now
-                    // (the contract's deadline). Its plain way goes, once for
-                    // a moment (contract 0.8). The mind is slow, not away:
-                    // only a failed call takes it as away.
-                    acts.extend(Self::late(track, now_us, &self.opening, false, &mut handed));
-                }
-                Phase::AtMind { asked, begun: true } | Phase::AtSkill { asked }
+                Phase::AtMind { asked, .. } | Phase::AtSkill { asked }
                     if now_us >= asked + OUTCOME_WITHIN =>
                 {
                     track.missed(now_us);

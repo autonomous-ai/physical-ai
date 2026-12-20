@@ -77,13 +77,16 @@ The choice (`pai-policy`) lets the impulses with words through at an opening and
 `mind/moment`. The mind takes the asked ones that are a `moment` or its `own` (the hello, its line
 for company), words them in one model call (no tools; the model is told never to recite the facts'
 numbers), and says the first clause through `voice/say`. It answers `{taken, said: true}` as soon
-as the voice has taken those words, inside `deadline_ms` less 150 ms, and says the rest once
-written. One moment at a time: a newer one, or a person's line, stops the rest.
+as the voice has taken those words, and says the rest once written. **The deadline is the
+choice's:** `deadline_ms` counts from the ask as the bus stamped it when the choice sent it, not
+from when the mind reads it, so a moment read or begun late never has more time than the choice
+gave it. The first words are ready inside it less 150 ms, and the voice takes them inside it. One moment at a time: a newer one, or a person's line, stops the rest.
 
 It never takes an **owed** impulse: a reminder's words stay with its skill and never travel on the
 bus, so the choice runs the skill plain. **Past the deadline nothing is said**: the voice ask
-carries the choice's own deadline, so the voice never starts words asked too late, and words the
-voice took after the mind's deadline are stopped (`cancel`). The lamp never says a hello twice.
+expires with the choice's deadline, so the voice never starts words asked too late. The choice runs
+a skill plain only on this answer, never on its own clock, so words the voice took by the deadline
+are taken, and any it took past it are stopped (`cancel`). The lamp never says a hello twice.
 
 ## Its rules
 
@@ -116,7 +119,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | Each later piece | at most 10 s |
 | An actor's answer to an ask | at most 1.5 s |
 | A claim | holds 10 s |
-| A moment's first words taken by the voice | inside `deadline_ms` less 150 ms (the choice sends 2,000 ms) |
+| A moment's first words | ready inside `deadline_ms` less 150 ms and taken by the voice inside `deadline_ms`, both counted from the ask's stamp on the bus (the choice sends 2,000 ms, less any time the ask waited in its queue) |
 | A moment's words begin | within 3 s (`start_before_us`), kept by the voice at most 10 s |
 | The model connection | read to its end after `[DONE]` (at most 2 s) so it is kept; opened again ahead of a line when the world view's `open` turns to `arrived`, `to_me` or `paused` after 20 s idle |
 | A request on the chat door | whole within 5 s, head at most 16 KiB, body at most 256 KiB |

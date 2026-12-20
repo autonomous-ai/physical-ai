@@ -239,9 +239,19 @@ fn a_reminder_the_mind_does_not_begin_in_time_is_said_plain_and_kept_until_said(
     shown(&mut choice, 10, &[reminder(10)]);
     let acts = choice.step(10 * S);
     assert!(matches!(acts.last(), Some(Act::AskMind { .. })));
-    // Nothing more before the deadline.
-    assert!(choice.step(10 * S + MIND_FALLBACK_AFTER - 1).is_empty());
-    let acts = choice.step(10 * S + MIND_FALLBACK_AFTER);
+    // Nothing goes on the choice's own clock, past the deadline too: the
+    // mind's answer comes by its deadline, and decides.
+    assert!(
+        choice
+            .step(10 * S + MIND_BEGINS_WITHIN + 500_000)
+            .is_empty()
+    );
+    // Not begun by its deadline: the mind answers with nothing taken, by it.
+    let acts = choice.mind_answered(
+        10 * S + MIND_BEGINS_WITHIN,
+        &["reminders-1".into()],
+        Some(&[]),
+    );
     // No second go is told: the skill's ask names the impulse as its cause.
     assert!(verdicts(&acts).is_empty());
     assert!(acts.contains(&Act::RunSkill {
@@ -249,7 +259,7 @@ fn a_reminder_the_mind_does_not_begin_in_time_is_said_plain_and_kept_until_said(
         impulse: "reminders-1".into(),
         plain: true,
     }));
-    // Within 3 s of the go (the plain way goes at 2.25 s).
+    // Within 3 s of the go (the plain way goes on the answer, at 2 s).
     // Under way: renewed, it is not asked again.
     shown(&mut choice, 13, &[reminder(10)]);
     assert!(choice.step(13 * S).is_empty());
@@ -573,9 +583,16 @@ fn a_reminder_held_after_its_go_is_not_said_plain_and_stays_owed() {
     choice.world(open(Open::Settled));
     shown(&mut choice, 10, &[reminder(10)]);
     choice.step(10 * S);
-    // Muted after the go: at the deadline, no plain words.
+    // Muted after the go: on the mind's answer at its deadline, no plain
+    // words.
     choice.world(open(Open::ToMe));
-    let acts = choice.step(10 * S + MIND_FALLBACK_AFTER);
+    let at = 10 * S + MIND_BEGINS_WITHIN;
+    assert!(
+        choice
+            .mind_answered(at, &["reminders-1".into()], Some(&[]))
+            .is_empty()
+    );
+    let acts = choice.step(at);
     assert_eq!(
         verdicts(&acts),
         [("reminders-1".into(), "wait", "talking_to_lamp".into())]
@@ -862,12 +879,13 @@ fn the_mind_and_the_skills_calls_never_share_an_id() {
 
 #[test]
 fn a_hello_the_mind_is_late_for_or_leaves_goes_plain_once() {
-    // Late: not begun by the deadline.
+    // Late: not begun by the deadline, the mind answers so by it.
     let mut choice = gated();
     choice.world(open(Open::Arrived));
     shown(&mut choice, 10, &[hello(10)]);
     choice.step(10 * S);
-    let acts = choice.step(10 * S + MIND_FALLBACK_AFTER);
+    let at = 10 * S + MIND_BEGINS_WITHIN;
+    let acts = choice.mind_answered(at, &["welcome-back-1".into()], Some(&[]));
     assert!(has_run(&acts, "welcome-back", true), "{acts:?}");
     // The mind is slow, not away: the next moment asks it again.
     choice.outcome(13 * S, &outcome("welcome-back-1", "did"));
@@ -915,6 +933,16 @@ fn a_track_its_skill_let_go_is_pruned_once_its_act_ends() {
     assert!(choice.is_idle(), "pruned, never tried again");
 }
 
+/// How many times the impulse was started: by the mind (an answer that took
+/// it) and by its skill (a run asked).
+fn starts(mind: &[&[String]], acts: &[Act], skill: &str) -> usize {
+    mind.iter().filter(|taken| !taken.is_empty()).count()
+        + acts
+            .iter()
+            .filter(|act| matches!(act, Act::RunSkill { skill: s, .. } if s == skill))
+            .count()
+}
+
 #[test]
 fn a_reply_in_flight_at_the_window_never_makes_two_speakers() {
     let go = |choice: &mut Choice| {
@@ -922,49 +950,77 @@ fn a_reply_in_flight_at_the_window_never_makes_two_speakers() {
         shown(choice, 10, &[reminder(10)]);
         choice.step(10 * S);
     };
-    let reply_at = 10 * S + MIND_BEGINS_WITHIN + 50_000;
-    // Taken, arriving just past the window: begun, no plain way.
+    let ids = ["reminders-1".to_owned()];
+    // Core Loop's timeline (#11915): the mind began late on its own side
+    // (0.50 s), the voice took its words at 2.30 s on the choice's clock,
+    // and its taken answer came after that. The choice keeps no clock of its
+    // own for the mind: nothing goes at 2.25 s, and the answer is taken.
     let mut choice = gated();
     go(&mut choice);
-    assert!(choice.step(10 * S + MIND_BEGINS_WITHIN).is_empty());
-    choice.mind_answered(
-        reply_at,
-        &["reminders-1".into()],
-        Some(&["reminders-1".into()]),
+    let mut acts = choice.step(10 * S + 2_250_000);
+    acts.extend(choice.step(10 * S + 2_300_000));
+    acts.extend(choice.mind_answered(10 * S + 2_350_000, &ids, Some(&ids)));
+    acts.extend(choice.step(10 * S + 2_400_000));
+    acts.extend(choice.step(10 * S + 5 * S));
+    assert_eq!(starts(&[&ids], &acts, "reminders"), 1, "{acts:?}");
+    // Its words said end it.
+    choice.outcome(14 * S, &outcome("reminders-1", "did"));
+    choice.step(14 * S);
+    assert!(choice.is_idle());
+
+    // Empty, arriving late: its plain way, once.
+    let mut choice = gated();
+    go(&mut choice);
+    let mut acts = choice.mind_answered(10 * S + 2_350_000, &ids, Some(&[]));
+    acts.extend(choice.step(10 * S + 2_400_000));
+    acts.extend(choice.step(10 * S + 5 * S));
+    assert_eq!(starts(&[&[]], &acts, "reminders"), 1, "{acts:?}");
+
+    // Lost (no answer, nor when asked again): the mind may have begun it,
+    // so no plain way goes; its outcome through the mind's decision ends it.
+    let mut choice = gated();
+    go(&mut choice);
+    choice.mind_unknown(10 * S + 4 * S, &ids);
+    let mut acts = choice.step(10 * S + 4 * S);
+    acts.extend(choice.step(10 * S + 10 * S));
+    assert_eq!(starts(&[], &acts, "reminders"), 0, "{acts:?}");
+    choice.mind_decided(&json!({"id": "d-1", "cause": "moment", "cause_id": "reminders-1"}));
+    choice.outcome(21 * S, &outcome("d-1", "did"));
+    choice.step(21 * S);
+    assert!(choice.is_idle());
+
+    // Lost, and no outcome in the outcome window: decided again, and it
+    // goes again after its wait.
+    let mut choice = gated();
+    go(&mut choice);
+    choice.mind_unknown(14 * S, &ids);
+    let mut acts = choice.step(14 * S + OUTCOME_WITHIN);
+    assert_eq!(starts(&[], &acts, "reminders"), 0, "{acts:?}");
+    assert_eq!(
+        verdicts(&acts),
+        [("reminders-1".into(), "wait", "no_outcome".into())]
     );
-    assert!(!has_run(
-        &choice.step(10 * S + MIND_FALLBACK_AFTER),
-        "reminders",
-        true
-    ));
-    // Empty, arriving just past the window: its plain way, once.
-    let mut choice = gated();
-    go(&mut choice);
-    let acts = choice.mind_answered(reply_at, &["reminders-1".into()], Some(&[]));
-    assert!(has_run(&acts, "reminders", true));
-    assert!(!has_run(
-        &choice.step(10 * S + MIND_FALLBACK_AFTER),
-        "reminders",
-        true
-    ));
-    // Lost: the plain way at the reconcile's end, and a late reply after it
-    // changes nothing.
-    let mut choice = gated();
-    go(&mut choice);
-    assert!(has_run(
-        &choice.step(10 * S + MIND_FALLBACK_AFTER),
-        "reminders",
-        true
-    ));
+    acts = choice.step(14 * S + OUTCOME_WITHIN + AGAIN_AFTER);
     assert!(
-        choice
-            .mind_answered(
-                10 * S + MIND_FALLBACK_AFTER + 1,
-                &["reminders-1".into()],
-                Some(&[])
-            )
-            .is_empty()
+        has_run(&acts, "reminders", true) || asks_mind(&acts),
+        "{acts:?}"
     );
+}
+
+#[test]
+fn an_ask_with_no_answer_at_all_is_decided_again_in_the_outcome_window() {
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[reminder(10)]);
+    choice.step(10 * S);
+    // The call never ended: no plain way meanwhile.
+    assert!(choice.step(10 * S + OUTCOME_WITHIN - 1).is_empty());
+    let acts = choice.step(10 * S + OUTCOME_WITHIN);
+    assert_eq!(
+        verdicts(&acts),
+        [("reminders-1".into(), "wait", "no_outcome".into())]
+    );
+    assert!(!acts.iter().any(|act| matches!(act, Act::RunSkill { .. })));
 }
 
 #[test]

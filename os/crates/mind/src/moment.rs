@@ -11,8 +11,10 @@
 //!   plain instead.
 //! - What a person is doing (`world/doing`) is not read: the choice already holds an impulse while
 //!   the person is busy, and contract 0.5 keeps it out of the model.
-//! - Nothing is said once the deadline has passed: the choice then runs the skill itself, and the
-//!   lamp never says one thing twice. A person's line coming in the meantime stops the rest.
+//! - The deadline is the choice's own: it counts from the ask as the bus stamped it, not from when
+//!   the mind reads it, and the words begin inside it or never (the ask of the voice expires with
+//!   it). The choice runs the skill itself only on this answer, so the lamp never says one thing
+//!   twice. A person's line coming in the meantime stops the rest.
 use crate::clauses::Clauses;
 use crate::model::{Ask, Piece};
 use crate::{Decision, Mind, new_id, prompt};
@@ -89,16 +91,28 @@ pub struct Taken {
 }
 
 impl Mind {
-    /// One moment. `answer` is called once, as soon as it is known: the impulses taken once the
-    /// voice has taken the first words, or none. The rest of the words are then said, and the
-    /// decision published.
+    /// One moment, its deadline counted from now. `answer` is called once, as soon as it is
+    /// known: the impulses taken once the voice has taken the first words, or none. The rest of
+    /// the words are then said, and the decision published.
     pub async fn moment(
         &self,
         asked: MindMomentRequest,
         answer: impl FnOnce(Taken) + Send,
     ) -> Decision {
-        let started = Instant::now();
-        let deadline = Duration::from_millis(u64::from(asked.deadline_ms)).saturating_sub(MARGIN);
+        let by = Instant::now() + Duration::from_millis(u64::from(asked.deadline_ms));
+        self.moment_by(asked, by, answer).await
+    }
+
+    /// [`Self::moment`] by the choice's deadline `by`: the instant its ask was sent, as the bus
+    /// stamped it, plus its `deadline_ms`. So a moment read late, or begun late, never has more
+    /// time than the choice gave it.
+    pub async fn moment_by(
+        &self,
+        asked: MindMomentRequest,
+        by: Instant,
+        answer: impl FnOnce(Taken) + Send,
+    ) -> Decision {
+        let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let line_turn = self.newest.load(Ordering::SeqCst);
         // One moment at a time: a newer one wins, and this one says nothing more.
         let mine = self.moments.fetch_add(1, Ordering::SeqCst) + 1;
@@ -146,28 +160,29 @@ impl Mind {
         let mut clauses = Clauses::default();
         // The first words: one clause, before the deadline. Any more the same piece completed are
         // kept for after it.
-        let first = tokio::time::timeout(deadline.saturating_sub(started.elapsed()), async {
-            loop {
-                match pieces.recv().await {
-                    Some(Piece::Text(text)) => {
-                        let mut ready = clauses.push(&text);
-                        if !ready.is_empty() {
-                            let first = ready.remove(0);
-                            return Ok((first, ready));
+        let first =
+            tokio::time::timeout(deadline.saturating_duration_since(Instant::now()), async {
+                loop {
+                    match pieces.recv().await {
+                        Some(Piece::Text(text)) => {
+                            let mut ready = clauses.push(&text);
+                            if !ready.is_empty() {
+                                let first = ready.remove(0);
+                                return Ok((first, ready));
+                            }
                         }
+                        Some(Piece::Calls(_)) => {}
+                        Some(Piece::Done) => {
+                            return clauses
+                                .finish()
+                                .map(|first| (first, Vec::new()))
+                                .ok_or(quiet::MODEL);
+                        }
+                        Some(Piece::Failed(_)) | None => return Err(quiet::MODEL),
                     }
-                    Some(Piece::Calls(_)) => {}
-                    Some(Piece::Done) => {
-                        return clauses
-                            .finish()
-                            .map(|first| (first, Vec::new()))
-                            .ok_or(quiet::MODEL);
-                    }
-                    Some(Piece::Failed(_)) | None => return Err(quiet::MODEL),
                 }
-            }
-        })
-        .await;
+            })
+            .await;
         let (first, mut rest) = match first {
             Ok(Ok(first)) => first,
             Ok(Err(why)) => return self.quiet(&mut reply, nothing, decide(false, Some(why))),
@@ -180,13 +195,14 @@ impl Mind {
             return self.quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)));
         }
         // Said through the voice, and taken once the voice has taken it inside the deadline. The
-        // ask's own deadline is the choice's (the margin is the answer's way back), so the voice
-        // never starts words it was asked too late; words it took past the mind's deadline are
-        // stopped, as the choice then runs the skill itself: the lamp never says a hello twice.
-        let within = deadline.saturating_sub(started.elapsed()) + MARGIN;
+        // ask's own deadline is the choice's, so the voice never starts words it was asked too
+        // late. The choice waits for this answer before it runs the skill itself, so words the
+        // voice took by the choice's deadline are taken; any it took past it are stopped: the lamp
+        // never says a hello twice.
+        let within = by.saturating_duration_since(Instant::now());
         let said = self.say(&id, 1, first, within).await;
         let why = match said {
-            Ok(goal) if started.elapsed() > deadline => {
+            Ok(goal) if Instant::now() > by => {
                 self.unsay(&id, 1, goal).await;
                 Some(quiet::LATE)
             }
@@ -323,10 +339,18 @@ pub fn serve_on(
                 continue;
             }
         };
+        // The choice's deadline, from its ask's stamp on the bus: the request's own expiry, less
+        // the life the choice gave the call, is when it was sent.
+        let sent = request
+            .header
+            .expires_ms
+            .and_then(|life| request.deadline.checked_sub(Duration::from_millis(life)))
+            .unwrap_or_else(Instant::now);
+        let by = sent + Duration::from_millis(u64::from(asked.deadline_ms));
         let (mind, done) = (mind.clone(), done_tx.clone());
         runtime.spawn(async move {
             let mut request = Some(request);
-            mind.moment(asked, move |taken| {
+            mind.moment_by(asked, by, move |taken| {
                 if let Some(request) = request.take() {
                     let body = json!({"taken": taken.taken, "said": taken.said});
                     let _ = done.send((request, Ok(body)));
