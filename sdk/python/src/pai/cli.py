@@ -282,6 +282,9 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     sim.add_argument("--background", action="store_true",
                      help="start it and return: it outlives this terminal, until pai sim stop (macOS, Linux, Windows)")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a robot's time)")
+    sim.add_argument("--brain-demo", action="store_true", dest="brain_demo",
+                     help="play a scripted Brain v3 story on the bus (world/state's self and open, skills/impulses, "
+                          "policy/decisions, mind/decision, robot/outcome), for a brain view")
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")
     sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for pai mirror (default: the PhysicalAI SDK's own)")
@@ -1207,7 +1210,7 @@ def _sim(args: argparse.Namespace) -> int:
         raise _Usage("only scene, play, people, touch, hear and air take a value")
     if args.what or args.background:
         return _sim_background(args)
-    from . import sim_background, sim_browser, sim_relay, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
+    from . import sim_background, sim_brain, sim_browser, sim_relay, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
 
     # It may run for days: nothing kept. A fixed port, so ROBOT stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
@@ -1242,7 +1245,9 @@ def _sim(args: argparse.Namespace) -> int:
     testing.SimApps(bridge, programs_by=args.programs_by)  # pai deploy runs a program here, as on a robot
     testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
     sim_services.SimServices(bridge)  # last: every other service in the reference
-    sim_senses.room(bridge)
+    player = sim_senses.room(bridge)
+    if args.brain_demo:
+        sim_brain.Feed(bridge, player).start()
     browser = sim_browser.install(bridge, relay)
     sim_senses.camera(bridge, card=not args.fast)
     if not args.fast:
@@ -1424,7 +1429,7 @@ def _sim_background(args: argparse.Namespace) -> int:
                 print("Stopping your virtual lamp... done" if ended else "No virtual lamp is running.")
             return OK
         options = [] if args.port is None else ["--port", str(args.port)]
-        options += ["--fast"] * args.fast + ["--drop"] * args.drop
+        options += ["--fast"] * args.fast + ["--drop"] * args.drop + ["--brain-demo"] * args.brain_demo
         if args.mirror:
             options += ["--mirror", str(Path(args.mirror).resolve())]
         if args.programs_by:

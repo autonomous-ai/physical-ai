@@ -1,0 +1,479 @@
+{
+ "contract": "os/docs/brain-v3-contract.md 0.1",
+ "length_s": 60.0,
+ "events": [
+  {
+   "at_s": 11.0,
+   "topic": "policy/decisions",
+   "message": {
+    "impulse": "L0-imp-1",
+    "verdict": "wait",
+    "why": "person_busy",
+    "to": null,
+    "opening": "busy",
+    "deadline_ms": 20000
+   }
+  },
+  {
+   "at_s": 17.0,
+   "topic": "policy/decisions",
+   "message": {
+    "impulse": "L0-imp-1",
+    "verdict": "go",
+    "why": "opening",
+    "to": "mind",
+    "opening": "settled",
+    "deadline_ms": 20000
+   }
+  },
+  {
+   "at_s": 18.0,
+   "topic": "mind/decision",
+   "message": {
+    "id": "L0-mind-1",
+    "cause": "moment",
+    "cause_id": "L0-imp-1",
+    "said": true,
+    "quiet": null,
+    "acts": [
+     {
+      "actor": "light",
+      "verb": "glow",
+      "setting": "warm"
+     },
+     {
+      "actor": "voice",
+      "verb": "say",
+      "setting": "reminder"
+     },
+     {
+      "actor": "body",
+      "verb": "nod",
+      "setting": "small"
+     }
+    ]
+   }
+  },
+  {
+   "at_s": 18.3,
+   "topic": "robot/outcome",
+   "message": {
+    "ask": "L0-ask-1",
+    "cause": "L0-mind-1",
+    "who": "light",
+    "what": "glow",
+    "outcome": "did",
+    "why": null,
+    "by": null,
+    "took_ms": 120,
+    "at_us": 18300000
+   }
+  },
+  {
+   "at_s": 19.9,
+   "topic": "robot/outcome",
+   "message": {
+    "ask": "L0-ask-2",
+    "cause": "L0-mind-1",
+    "who": "voice",
+    "what": "say",
+    "outcome": "did",
+    "why": null,
+    "by": null,
+    "took_ms": 1500,
+    "at_us": 19900000
+   }
+  },
+  {
+   "at_s": 20.4,
+   "topic": "robot/outcome",
+   "message": {
+    "ask": "L0-ask-3",
+    "cause": "L0-mind-1",
+    "who": "body",
+    "what": "nod",
+    "outcome": "cut",
+    "why": "person_touch",
+    "by": "person",
+    "took_ms": 600,
+    "at_us": 20400000
+   }
+  },
+  {
+   "at_s": 32.0,
+   "topic": "mind/decision",
+   "message": {
+    "id": "L0-mind-2",
+    "cause": "line",
+    "cause_id": "L0-line-1",
+    "said": true,
+    "quiet": null,
+    "acts": [
+     {
+      "actor": "voice",
+      "verb": "say",
+      "setting": "answer"
+     }
+    ]
+   }
+  },
+  {
+   "at_s": 34.0,
+   "topic": "robot/outcome",
+   "message": {
+    "ask": "L0-ask-4",
+    "cause": "L0-mind-2",
+    "who": "voice",
+    "what": "say",
+    "outcome": "did",
+    "why": null,
+    "by": null,
+    "took_ms": 2000,
+    "at_us": 34000000
+   }
+  },
+  {
+   "at_s": 36.0,
+   "topic": "policy/decisions",
+   "message": {
+    "impulse": "L0-imp-2",
+    "verdict": "dropped",
+    "why": "in_a_talk",
+    "to": null,
+    "opening": "to_me",
+    "deadline_ms": 0
+   }
+  },
+  {
+   "at_s": 44.0,
+   "topic": "robot/outcome",
+   "message": {
+    "ask": "L0-ask-5",
+    "cause": null,
+    "who": "body",
+    "what": "stretch",
+    "outcome": "failed",
+    "why": "reach_limit",
+    "by": null,
+    "took_ms": 900,
+    "at_us": 44000000
+   }
+  }
+ ],
+ "skills/impulses": {
+  "impulses": [
+   {
+    "id": "L0-imp-1",
+    "skill": "reminder",
+    "kind": "owed",
+    "words": true,
+    "plain": "Your tea is ready.",
+    "person": 1,
+    "since_us": 10000000,
+    "until_us": 30000000,
+    "facts": {
+     "minutes": 10
+    }
+   }
+  ]
+ },
+ "world/state": {
+  "0": {
+   "open": "away",
+   "self": {
+    "doing": [],
+    "last": [],
+    "mood": {
+     "awake": false,
+     "energy": 0.5,
+     "warmth": 0.4,
+     "felt": "calm"
+    },
+    "needs": {
+     "company": 0.3,
+     "rest": 0.2,
+     "curiosity": 0.4
+    },
+    "health": "ok",
+    "posture": {
+     "stand": "folded",
+     "share": 0
+    },
+    "waiting": []
+   }
+  },
+  "6": {
+   "open": "arrived",
+   "self": {
+    "doing": [],
+    "last": [],
+    "mood": {
+     "awake": true,
+     "energy": 0.5,
+     "warmth": 0.4,
+     "felt": "calm"
+    },
+    "needs": {
+     "company": 0.3,
+     "rest": 0.2,
+     "curiosity": 0.4
+    },
+    "health": "ok",
+    "posture": {
+     "stand": "rising",
+     "share": 40
+    },
+    "waiting": []
+   }
+  },
+  "12": {
+   "open": "busy",
+   "self": {
+    "doing": [],
+    "last": [],
+    "mood": {
+     "awake": true,
+     "energy": 0.5,
+     "warmth": 0.4,
+     "felt": "calm"
+    },
+    "needs": {
+     "company": 0.3,
+     "rest": 0.2,
+     "curiosity": 0.4
+    },
+    "health": "ok",
+    "posture": {
+     "stand": "standing",
+     "share": 100
+    },
+    "waiting": [
+     {
+      "kind": "owed",
+      "since_us": 10000000
+     }
+    ]
+   }
+  },
+  "19": {
+   "open": "settled",
+   "self": {
+    "doing": [
+     {
+      "who": "voice",
+      "what": "say",
+      "since_us": 18000000
+     },
+     {
+      "who": "body",
+      "what": "nod",
+      "since_us": 18000000
+     }
+    ],
+    "last": [
+     {
+      "ask": "L0-ask-1",
+      "cause": "L0-mind-1",
+      "act": "light.glow",
+      "outcome": "did",
+      "why": null
+     }
+    ],
+    "mood": {
+     "awake": true,
+     "energy": 0.8,
+     "warmth": 0.7,
+     "felt": "content"
+    },
+    "needs": {
+     "company": 0.3,
+     "rest": 0.2,
+     "curiosity": 0.4
+    },
+    "health": "ok",
+    "posture": {
+     "stand": "standing",
+     "share": 100
+    },
+    "waiting": [
+     {
+      "kind": "owed",
+      "since_us": 10000000
+     }
+    ]
+   }
+  },
+  "33": {
+   "open": "to_me",
+   "self": {
+    "doing": [
+     {
+      "who": "voice",
+      "what": "say",
+      "since_us": 32000000
+     }
+    ],
+    "last": [
+     {
+      "ask": "L0-ask-1",
+      "cause": "L0-mind-1",
+      "act": "light.glow",
+      "outcome": "did",
+      "why": null
+     },
+     {
+      "ask": "L0-ask-2",
+      "cause": "L0-mind-1",
+      "act": "voice.say",
+      "outcome": "did",
+      "why": null
+     },
+     {
+      "ask": "L0-ask-3",
+      "cause": "L0-mind-1",
+      "act": "body.nod",
+      "outcome": "cut",
+      "why": "person_touch"
+     }
+    ],
+    "mood": {
+     "awake": true,
+     "energy": 0.8,
+     "warmth": 0.7,
+     "felt": "content"
+    },
+    "needs": {
+     "company": 0.1,
+     "rest": 0.2,
+     "curiosity": 0.5
+    },
+    "health": "ok",
+    "posture": {
+     "stand": "standing",
+     "share": 100
+    },
+    "waiting": []
+   }
+  },
+  "45": {
+   "open": "settled",
+   "self": {
+    "doing": [],
+    "last": [
+     {
+      "ask": "L0-ask-1",
+      "cause": "L0-mind-1",
+      "act": "light.glow",
+      "outcome": "did",
+      "why": null
+     },
+     {
+      "ask": "L0-ask-2",
+      "cause": "L0-mind-1",
+      "act": "voice.say",
+      "outcome": "did",
+      "why": null
+     },
+     {
+      "ask": "L0-ask-3",
+      "cause": "L0-mind-1",
+      "act": "body.nod",
+      "outcome": "cut",
+      "why": "person_touch"
+     },
+     {
+      "ask": "L0-ask-4",
+      "cause": "L0-mind-2",
+      "act": "voice.say",
+      "outcome": "did",
+      "why": null
+     },
+     {
+      "ask": "L0-ask-5",
+      "cause": null,
+      "act": "body.stretch",
+      "outcome": "failed",
+      "why": "reach_limit"
+     }
+    ],
+    "mood": {
+     "awake": true,
+     "energy": 0.8,
+     "warmth": 0.6,
+     "felt": "tense"
+    },
+    "needs": {
+     "company": 0.1,
+     "rest": 0.2,
+     "curiosity": 0.5
+    },
+    "health": "ok",
+    "posture": {
+     "stand": "standing",
+     "share": 100
+    },
+    "waiting": []
+   }
+  },
+  "56": {
+   "open": "away",
+   "self": {
+    "doing": [],
+    "last": [
+     {
+      "ask": "L0-ask-1",
+      "cause": "L0-mind-1",
+      "act": "light.glow",
+      "outcome": "did",
+      "why": null
+     },
+     {
+      "ask": "L0-ask-2",
+      "cause": "L0-mind-1",
+      "act": "voice.say",
+      "outcome": "did",
+      "why": null
+     },
+     {
+      "ask": "L0-ask-3",
+      "cause": "L0-mind-1",
+      "act": "body.nod",
+      "outcome": "cut",
+      "why": "person_touch"
+     },
+     {
+      "ask": "L0-ask-4",
+      "cause": "L0-mind-2",
+      "act": "voice.say",
+      "outcome": "did",
+      "why": null
+     },
+     {
+      "ask": "L0-ask-5",
+      "cause": null,
+      "act": "body.stretch",
+      "outcome": "failed",
+      "why": "reach_limit"
+     }
+    ],
+    "mood": {
+     "awake": true,
+     "energy": 0.7,
+     "warmth": 0.6,
+     "felt": "calm"
+    },
+    "needs": {
+     "company": 0.4,
+     "rest": 0.3,
+     "curiosity": 0.4
+    },
+    "health": "ok",
+    "posture": {
+     "stand": "folding",
+     "share": 50
+    },
+    "waiting": []
+   }
+  }
+ }
+}
