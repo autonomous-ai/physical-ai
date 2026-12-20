@@ -19,7 +19,7 @@ Without Docker, on a computer with Rust (Linux or macOS):
 ```sh
 cd os
 cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-actions -p pai-expression \
-  -p pai-world -p pai-posture -p pai-mind -p pai-policy -p pai-memory -p lamp-bridge
+  -p pai-world -p pai-posture -p pai-gate -p pai-mind -p pai-policy -p pai-memory -p lamp-bridge
 mkdir -p -m 700 ~/.lampsim
 target/debug/pai-sim run ~/.lampsim/brain --kit --full --brain
 ```
