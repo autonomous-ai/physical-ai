@@ -313,6 +313,10 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
+    // The lamp's own lean and look for company (Brain v3): Mood raises them
+    // on `mood/impulses`, and the choice alone starts them.
+    "company-lean",
+    "company-look",
 ];
 
 /// Prefix in older signed bundles. Keep recognizing it when preserving
@@ -572,6 +576,11 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("move", "moves/turn-right.json"),
     skill_file!("move", "moves/head-up.json"),
     skill_file!("move", "moves/head-down.json"),
+    skill_file!("company-lean", "skill.toml"),
+    skill_file!("company-lean", "SKILL.md"),
+    skill_file!("company-lean", "moves/company-lean.json"),
+    skill_file!("company-look", "skill.toml"),
+    skill_file!("company-look", "SKILL.md"),
 ];
 
 /// Setup's own page (docs/setup.md, "On a lamp"), written only with

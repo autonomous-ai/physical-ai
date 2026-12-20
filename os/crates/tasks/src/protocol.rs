@@ -78,12 +78,25 @@ pub enum Request {
         /// moved elsewhere; another target runs on that computer's own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         engine: Option<String>,
+        /// Brain v3's ask (`docs/brain-v3-contract.md`, "The agents' asks"): the line it
+        /// answers. Absent, as before; not read for the work.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<String>,
+        /// The asker's claim, carried for the record. Absent, as before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        claim: Option<pai_msgs::Claim>,
     },
     Confirm {
         guard: Guard,
         id: u64,
         prepared_digest: String,
         session_id: String,
+        /// The line whose yes this is: a `tasks/run` goal's `robot/outcome` carries it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<String>,
+        /// The asker's claim, carried for the record. Absent, as before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        claim: Option<pai_msgs::Claim>,
     },
     /// A look at the session the person named on `target`'s computer, in
     /// their words (#6274, [`crate::harness::Cli::look_session`]), on the

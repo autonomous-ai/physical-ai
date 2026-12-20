@@ -132,7 +132,7 @@ Tests: `alive.rs` `with_the_switch_the_nights_sleep_says_it_rests_through_sounds
 and `only_expressions_state_says_it_rests_through_sounds`.
 `expression/state` names it `stirring`. The ring is not lifted: the
 voice's ring worker owns the ring at night and reads nothing of
-Expression's (`expression/light` has no reader), so a lift there would
+Expression's (it publishes no light), so a lift there would
 show nowhere; a ring half is the ring worker's, after a lamp look at the
 head's. Tests in `night_sleep.rs`:
 `with_the_switch_a_sound_of_no_words_ending_in_thinking_does_not_wake_the_lamp`,
