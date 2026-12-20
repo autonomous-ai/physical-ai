@@ -16,7 +16,7 @@ its own root `environments/`. Developers can set `PAI_ENVIRONMENTS` to an
 absolute directory to try another set of local folders.
 
 Each environment names a robot by its folder ID under `robots/`. Use
-`pai env ls --robot lamp` to filter the catalog. The SDK lists all robot
+`pai env ls --kind lamp` to filter the catalog. The SDK lists all robot
 types and currently simulates `lamp`. The JSON listing includes `robot`
 and `scored_by`. The latter identifies the scoring rule, currently `judge`
 for official scoring or `goals` for local practice.

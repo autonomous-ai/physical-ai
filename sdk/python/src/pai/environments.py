@@ -127,7 +127,7 @@ def _fetch(url: str, path: Path, digest: str):
         part.replace(path)
 
 
-def resolve(name: str, *, examples=False):
+def resolve(name: str):
     index = catalog()
     if not isinstance(name, str) or not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", name) or name not in index["entries"]:
         raise ValueError(f"Unknown environment {name!r}. See pai env ls.")
@@ -150,10 +150,7 @@ def resolve(name: str, *, examples=False):
             raise ValueError(f"Could not download {name}. Check your connection and cache folder, then retry pai env open {name}.") from error
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        files = dict(entry["files"])
-        if examples:
-            files.update(entry.get("examples", {}))
-        list(pool.map(fetch, files.items()))
+        list(pool.map(fetch, entry["files"].items()))
     return info, folder
 
 

@@ -31,7 +31,7 @@ def register(commands):
         sub.set_defaults(run=run)
         sub.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         if name == "ls":
-            sub.add_argument("--robot", dest="robot_kind", help="filter by robot ID, for example lamp")
+            sub.add_argument("--kind", help="filter by robot ID, for example lamp")
         if name == "open":
             sub.add_argument("name")
             sub.add_argument("--no-open", action="store_true", help="print the viewer address without opening it")
@@ -50,8 +50,8 @@ def run(args):
         entries = [data.listing(row) for row in data.catalog()["entries"].values()]
         if not entries:
             raise ValueError("No environments found. Set PAI_ENVIRONMENTS to the absolute path of your environments folder.")
-        if args.robot_kind:
-            entries = [entry for entry in entries if entry["robot"] == args.robot_kind]
+        if args.kind:
+            entries = [entry for entry in entries if entry["robot"] == args.kind]
         if args.json:
             print(json.dumps(entries))
         else:
@@ -152,7 +152,6 @@ def _open(args):
                 if filename == "main.py" or source.is_file():
                     shutil.copyfile(source, dest / filename)
         _viewer(folder, name)
-        notes = data.read(viewer / "preview.json").get("changes", [])
         digest = env_output.write_guide(folder, marker, info["title"], items)
         marker.write_text(json.dumps(dict(name=name, version=info["version"], robot=robot,
                                           guide_sha256=digest)) + "\n", encoding="utf-8")
@@ -163,12 +162,10 @@ def _open(args):
     url = f"http://{robot}/?environment={name}"
     if args.json:
         print(json.dumps(dict(folder=str(dest), viewer=url, robot=robot, problem=problem,
-                              practice_only=not scored, room_changes=notes, scenarios=env_output.scenarios(items))))
+                              practice_only=not scored, scenarios=env_output.scenarios(items))))
     else:
         if reopening:
             print(f"Reopened {name} and kept your files. Edit {name}/main.py to continue.")
-        for note in notes:
-            print(f"room.json: {note}")
         label = "" if scored else " · Practice only"
         print(f"{info['title']}{label}\n{problem}\nViewer: {url}")
         if len(items) > 1:

@@ -1,19 +1,20 @@
 # Create an environment
 
+Use `pai env new porch-light --kind lamp` to specify the robot folder ID.
+The default is `lamp`, currently the only kind the SDK can simulate.
+The generated `environment.json` sets `robot` to the selected kind and
+`scored_by` to `goals`.
+
 From a fresh project directory, run `pai env new porch-light` and then
 `pai env open porch-light`. The SDK remembers the source in
 `environments/porch-light/` and creates your working program in `porch-light/`.
 Read the source folder’s `AGENTS.md` for room parts, people, steps and goals.
 
-Change the counter's `top` colour in `environments/porch-light/room.json`.
-Save to refresh Mirror. Use `pai env parts --json` to inspect the palette.
-Scene and challenge edits reload after active practice finishes. Reopen to
-copy new assets. You can also add a JavaScript builder in `room/porch-light.ts`.
-
-To remix an existing room, run `pai env new my-booth --from photo-booth`.
-The new folder records the source and author. Use `--robot reachy-mini`
-to target another robot by its folder ID. New rooms default to `lamp`
-and local goals. The SDK can list other robots before it can simulate them.
+Change the wood colour in `environments/porch-light/room/porch-light.ts`.
+Save to refresh Mirror. Scene and challenge changes reload too, after any
+active practice finishes. The room runs in your browser as JavaScript with
+Three.js supplied by Mirror. Keep the .ts file free of TypeScript-only syntax.
+You need no Node installation or viewer rebuild. Reopen to copy new assets.
 
 Run `pai env check environments/porch-light --require-score` to validate the
 folder and compare the examples in every variation. This runs Python with

@@ -44,17 +44,14 @@ def environment_index(target):
                 _, name, *path = parts
                 rel = Path(*path)
                 if rel.as_posix() not in {"environment.json", "scene.json", "challenge.json", "NOTES.md",
-                                        "starter/main.py", "starter/facts.json", "picture.jpg", "room.json",
-                                        "examples/good.py", "examples/weak.py"} and not (
+                                        "starter/main.py", "starter/facts.json", "picture.jpg"} and not (
                     path[0] in {"room", "voices"} and rel.suffix.lower() in
                     {".glb", ".gltf", ".bin", ".webp", ".hdr", ".jpg", ".jpeg", ".png", ".json", ".wav", ".mp3", ".ogg"}
                 ):
                     continue
                 entry = entries.setdefault(name, {"files": {}})
                 content = archive.extractfile(item).read()
-                if path[0] == "examples":
-                    entry.setdefault("examples", {})[rel.as_posix()] = hashlib.sha256(content).hexdigest()
-                elif path == ["environment.json"]:
+                if path == ["environment.json"]:
                     entry["info"] = json.loads(content)
                     if entry["info"]["name"] != name:
                         raise ValueError(f"Name must match {name}")
