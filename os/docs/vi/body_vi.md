@@ -21,3 +21,25 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 2 giây và tiếp tục nhường nếu còn lực cản. Tư thế đã lưu không thay đổi.
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
+
+## Chuyển động trong Brain v3
+
+Khi bật bus, `body/move` nhận tên động tác song song với socket hiện có.
+[Hợp đồng](../brain-v3-contract.md) quy định yêu cầu và phản hồi. Body kiểm tra
+dịch vụ gửi, đồng hồ của lần khởi động này và thời hạn tối đa 30 giây.
+Skills được yêu cầu đến mức `skill`. Mind được yêu cầu đến mức
+`conversation`, hoặc `person` nếu có nguyên nhân. Mức cao hơn được ưu tiên.
+Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi hết hạn, động tác đang chờ
+bị bỏ, còn động tác đang chạy thì dừng dần. Các kiểm tra khi có tay giữ,
+tạm dừng, giới hạn tầm với và chống lật vẫn áp dụng.
+Khi đợi người đặt lại tư thế hoặc tạm dừng để rút điện, Body báo
+`dropped` cho động tác nhận được và giải phóng chỗ giữ kết quả.
+
+Phản hồi chấp nhận nghĩa là yêu cầu đã vào hàng đợi. Một luồng riêng nhận
+yêu cầu và gửi `pai_msgs/RobotOutcome` trên `robot/outcome`. Tối đa tám yêu
+cầu đã nhận có chỗ dành riêng cho kết quả. Mỗi yêu cầu kết thúc với mã và
+nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn kết quả
+`did`, `dropped`, `failed`, `cut`. Khi bị ngắt bởi yêu cầu ưu tiên hơn,
+`by` ghi nguồn của yêu cầu đó. Động tác từ socket, cử động lúc nghỉ, quay
+nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
+servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.

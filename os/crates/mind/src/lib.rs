@@ -1,0 +1,449 @@
+//! Brain v3's mind, first version (`docs/brain-v3.md`, piece 6; `docs/brain-v3-contract.md`).
+//!
+//! One handler, [`Mind::hear`], serves two doors: the voice's existing hand-over, a loopback
+//! chat-completions endpoint ([`http`], `docs/second-voice.md` "Local agent as the mind"), and the
+//! bus ask `mind/hear` ([`bus_door`]). For each line it reads the kept `world/state`, asks
+//! `memory/recall`, calls the fast model once ([`model`]), sends the answer out clause by clause
+//! and publishes `mind/decision`.
+//!
+//! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
+//! with the contract's names and shapes, until they are.
+pub mod acts;
+pub mod bus_door;
+pub mod caller;
+pub mod clauses;
+pub mod http;
+pub mod model;
+pub mod rules;
+
+use acts::Actors;
+use clauses::Clauses;
+use model::{Ask, Call, Model, Piece};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+use tokio::sync::mpsc;
+
+/// The topic each line's decision goes on.
+pub const DECISION_TOPIC: &str = "mind/decision";
+/// Its message type, as the contract names it.
+pub const DECISION_TYPE: &str = "pai_msgs/MindDecision";
+/// The bus ask the voice will hand a line over by.
+pub const HEAR_SERVICE: &str = "mind/hear";
+/// Its type stem.
+pub const HEAR_TYPE: &str = "pai_msgs/MindHear";
+/// The kept world view.
+pub const WORLD_TOPIC: &str = "world/state";
+/// The model's name on the chat door, as the voice asks for it.
+pub const MODEL_NAME: &str = "lamp-mind";
+
+/// How long a line waits for memory before it is answered without it: memory is asked on the
+/// answer's path, and the answer's first word is due at about two seconds (decision 7).
+pub const RECALL_WITHIN: Duration = Duration::from_millis(400);
+/// The most of the world view, in bytes of JSON, the model is told.
+pub const MOST_WORLD_BYTES: usize = 3_000;
+
+/// A line as the handler takes it, from either door: from `mind/hear`'s ask
+/// (`pai_msgs::MindHearRequest`), or the chat door's one user message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    /// The line's id, carried to its decision.
+    pub line: String,
+    /// The person's words: only on this ask, never on a topic or in a log.
+    pub words: String,
+    /// The person's slot in the world view, when the voice knows it.
+    pub who: Option<pai_msgs::PersonSlot>,
+    pub start_us: u64,
+}
+
+impl From<pai_msgs::MindHearRequest> for Line {
+    fn from(asked: pai_msgs::MindHearRequest) -> Self {
+        Self {
+            line: asked.line,
+            words: asked.words,
+            who: asked.who,
+            start_us: asked.start_us,
+        }
+    }
+}
+
+/// This process's start, as a tag every id it makes carries (contract 0.2): a bus server answers
+/// a repeated call id from what it kept, so an id made again after a restart would be answered
+/// with the old act's reply and never done. The wall clock's milliseconds and the pid, in hex.
+pub fn start_tag() -> &'static str {
+    static TAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TAG.get_or_init(|| {
+        let ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis());
+        format!("{ms:x}.{:x}", std::process::id())
+    })
+}
+
+/// A new id: `<kind>-<start tag>-<n>`, never made twice in this process or after a restart.
+pub fn new_id(kind: &str) -> String {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    format!(
+        "{kind}-{}-{}",
+        start_tag(),
+        MADE.fetch_add(1, Ordering::SeqCst) + 1
+    )
+}
+
+/// One act the mind asked of an actor: the actor, the verb, and a closed setting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Act {
+    pub actor: String,
+    pub verb: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setting: Option<String>,
+}
+
+impl Act {
+    pub fn new(actor: &str, verb: &str, setting: Option<String>) -> Self {
+        Self {
+            actor: actor.to_owned(),
+            verb: verb.to_owned(),
+            setting,
+        }
+    }
+}
+
+/// `mind/decision`: names and closed settings, never words.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Decision {
+    pub id: String,
+    /// `line`, `moment` or `repair`; this version decides lines only.
+    pub cause: String,
+    pub cause_id: String,
+    /// Every act asked, in order.
+    pub acts: Vec<Act>,
+    /// At least one clause went out.
+    pub said: bool,
+    /// Why it said nothing: one of [`quiet`]'s codes, never with `said` (the contract).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiet: Option<String>,
+}
+
+/// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
+/// read to end a whole answer as whole and a cut one as cut.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Heard {
+    pub decision: Decision,
+    pub ended: &'static str,
+}
+
+/// How an answer ended: whole, or one of [`quiet`]'s codes.
+pub mod ended {
+    pub const WHOLE: &str = "whole";
+}
+
+/// Short codes for [`Decision::quiet`].
+pub mod quiet {
+    /// The line had no words.
+    pub const NO_WORDS: &str = "no_words";
+    /// The model failed, timed out or its stream was cut.
+    pub const MODEL_FAILED: &str = "model_failed";
+    /// The model answered with nothing to say.
+    pub const MODEL_EMPTY: &str = "model_empty";
+    /// The caller stopped reading the answer.
+    pub const CUT: &str = "cut";
+    /// A newer line came before this answer ended.
+    pub const SUPERSEDED: &str = "superseded";
+    /// It acted, and had nothing to say about it.
+    pub const ACTED: &str = "acted";
+}
+
+/// What the mind reads of the lamp. Blocking: the mind calls it off its answer's task.
+pub trait Senses: Send + Sync + 'static {
+    /// The kept world view, if one is there and in date.
+    fn world(&self) -> Option<Value>;
+    /// What memory recalls for these words, one line each for the model; empty when memory is
+    /// away or refuses.
+    fn recall(&self, words: &str) -> Vec<String>;
+}
+
+/// Where decisions go: `mind/decision` on the bus, or a test's list.
+pub trait Decisions: Send + Sync + 'static {
+    fn publish(&self, decision: &Decision);
+}
+
+/// The mind: one handler for every door.
+pub struct Mind {
+    model: Arc<dyn Model>,
+    senses: Arc<dyn Senses>,
+    decisions: Arc<dyn Decisions>,
+    actors: Arc<dyn Actors>,
+    /// The newest line's turn: an older answer still running stops at its next piece.
+    newest: AtomicU64,
+}
+
+/// How the lamp is asked to speak. Short and plain: the voice says every word of it.
+pub const PERSONA: &str = "You are the lamp: a small robot desk lamp on someone's desk, with a \
+head that moves, a ring of light and a voice. You answer what was just said to you, out loud. \
+Speak in one to three short sentences of plain spoken words: no lists, markup, emoji or stage \
+directions. If you do not know, say so briefly. Never make up a live figure such as a price, a \
+score or the weather. Use the moment below to answer about yourself and the room truthfully.";
+
+/// The system message for one line: the persona, the moment and what memory recalled.
+pub fn prompt(world: Option<&Value>, recalled: &[String]) -> String {
+    let mut text = String::from(PERSONA);
+    match world {
+        Some(world) => {
+            let mut json = world.to_string();
+            if json.len() > MOST_WORLD_BYTES {
+                let mut end = MOST_WORLD_BYTES;
+                while !json.is_char_boundary(end) {
+                    end -= 1;
+                }
+                json.truncate(end);
+                json.push_str(" (cut)");
+            }
+            text.push_str(
+                "\n\nThe moment, from the lamp's own senses and body (the world view, counts and \
+                 states only):\n",
+            );
+            text.push_str(&json);
+        }
+        None => text.push_str("\n\nThe lamp's world view is not available now."),
+    }
+    if !recalled.is_empty() {
+        text.push_str("\n\nWhat memory holds that may bear on this line, oldest first:");
+        for line in recalled {
+            text.push_str("\n- ");
+            text.push_str(line);
+        }
+    }
+    text
+}
+
+impl Mind {
+    pub fn new(
+        model: Arc<dyn Model>,
+        senses: Arc<dyn Senses>,
+        decisions: Arc<dyn Decisions>,
+        actors: Arc<dyn Actors>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            model,
+            senses,
+            decisions,
+            actors,
+            newest: AtomicU64::new(0),
+        })
+    }
+
+    /// One line: the moment and memory read, the model asked with the acts it may ask, each
+    /// clause sent to `out` as soon as it is whole, each act asked of its actor, the model asked
+    /// once more to word what the acts came to, and the decision published and returned. A newer
+    /// line, from either door, stops this one at its next piece; a closed `out` stops it too.
+    pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
+        let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        let id = new_id("d");
+        let mut answer = Answer {
+            out,
+            clauses: Clauses::default(),
+            said: false,
+            acts: Vec::new(),
+        };
+        let ended = if line.words.trim().is_empty() {
+            quiet::NO_WORDS
+        } else {
+            self.answer(turn, &id, &line, &mut answer).await
+        };
+        let quiet = match ended {
+            _ if answer.said => None,
+            ended::WHOLE if answer.acts.is_empty() => Some(quiet::MODEL_EMPTY),
+            ended::WHOLE => Some(quiet::ACTED),
+            code => Some(code),
+        };
+        let decision = Decision {
+            id,
+            cause: "line".to_owned(),
+            cause_id: line.line,
+            acts: answer.acts,
+            said: answer.said,
+            quiet: quiet.map(str::to_owned),
+        };
+        self.decisions.publish(&decision);
+        Heard { decision, ended }
+    }
+
+    async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
+        let (world, recalled, offered) =
+            tokio::join!(self.world(), self.recall(&line.words), self.settings());
+        // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
+        let settings = rules::settings(&offered);
+        let held = rules::held(world.as_ref());
+        let system = prompt(world.as_ref(), &recalled);
+        let mut ask = Ask::line(&system, &line.words, acts::tools(&settings));
+        // The first round may ask acts; the second only words what they came to.
+        for round in 0..2 {
+            let calls = match self.round(turn, ask.clone(), answer).await {
+                Ok(calls) => calls,
+                Err(code) => return code,
+            };
+            if calls.is_empty() || round == 1 {
+                break;
+            }
+            // What it said before acting is said whole before the acts' words.
+            if let Some(rest) = answer.clauses.finish() {
+                if answer.out.send(rest).await.is_err() {
+                    return quiet::CUT;
+                }
+                answer.said = true;
+            }
+            let calls: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
+            let results = self
+                .act(turn, id, &line.line, &settings, &held, &calls, answer)
+                .await;
+            if self.newest.load(Ordering::SeqCst) != turn {
+                return quiet::SUPERSEDED;
+            }
+            if answer.out.is_closed() {
+                return quiet::CUT;
+            }
+            ask.messages.push(serde_json::json!({
+                "role": "assistant",
+                "content": Value::Null,
+                "tool_calls": calls.iter().map(|call| serde_json::json!({
+                    "id": call.id, "type": "function",
+                    "function": {"name": call.name, "arguments": call.args.to_string()},
+                })).collect::<Vec<_>>(),
+            }));
+            for (call, result) in calls.iter().zip(results) {
+                ask.messages.push(serde_json::json!({
+                    "role": "tool", "tool_call_id": call.id, "content": result.to_string(),
+                }));
+            }
+            ask.tools.clear();
+        }
+        if let Some(rest) = answer.clauses.finish() {
+            if answer.out.send(rest).await.is_err() {
+                return quiet::CUT;
+            }
+            answer.said = true;
+        }
+        ended::WHOLE
+    }
+
+    /// One round with the model: its clauses sent as they are whole, and the calls it asked.
+    async fn round(
+        &self,
+        turn: u64,
+        ask: Ask,
+        answer: &mut Answer,
+    ) -> Result<Vec<Call>, &'static str> {
+        let mut pieces = self.model.ask(ask);
+        let mut calls = Vec::new();
+        loop {
+            let piece = pieces.recv().await;
+            if self.newest.load(Ordering::SeqCst) != turn {
+                return Err(quiet::SUPERSEDED);
+            }
+            match piece {
+                Some(Piece::Text(text)) => {
+                    for clause in answer.clauses.push(&text) {
+                        if answer.out.send(clause).await.is_err() {
+                            return Err(quiet::CUT);
+                        }
+                        answer.said = true;
+                    }
+                }
+                Some(Piece::Calls(asked)) => calls.extend(asked),
+                Some(Piece::Done) => return Ok(calls),
+                Some(Piece::Failed(_)) | None => return Err(quiet::MODEL_FAILED),
+            }
+        }
+    }
+
+    /// Each call asked of its actor, in order, off the answer's task: what the model is told of
+    /// each. Before each ask the rules are checked again (`rules`): once the answer is cut or a
+    /// newer line has come, nothing more is asked, and an act whose scope the gate holds is not
+    /// asked at all.
+    #[allow(clippy::too_many_arguments)]
+    async fn act(
+        &self,
+        turn: u64,
+        id: &str,
+        cause: &str,
+        settings: &[Value],
+        held: &[String],
+        calls: &[Call],
+        answer: &mut Answer,
+    ) -> Vec<Value> {
+        let mut results = Vec::new();
+        for (at, call) in calls.iter().enumerate() {
+            let not_asked = if answer.out.is_closed() {
+                Some(rules::why::CUT)
+            } else if self.newest.load(Ordering::SeqCst) != turn {
+                Some(rules::why::SUPERSEDED)
+            } else if rules::is_held(&call.name, held) {
+                Some(rules::why::HELD)
+            } else {
+                None
+            };
+            if let Some(why) = not_asked {
+                results.push(serde_json::json!({"ok": false, "why": why}));
+                continue;
+            }
+            let actors = self.actors.clone();
+            let (ask, cause, settings, call) = (
+                format!("{id}-a{}", at + 1),
+                cause.to_owned(),
+                settings.to_vec(),
+                call.clone(),
+            );
+            let done = tokio::task::spawn_blocking(move || {
+                acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
+            })
+            .await;
+            match done {
+                Ok((act, result)) => {
+                    answer.acts.extend(act);
+                    results.push(result);
+                }
+                Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
+            }
+        }
+        results
+    }
+
+    async fn settings(&self) -> Vec<Value> {
+        let actors = self.actors.clone();
+        tokio::task::spawn_blocking(move || actors.settings())
+            .await
+            .unwrap_or_default()
+    }
+
+    async fn world(&self) -> Option<Value> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.world())
+            .await
+            .ok()
+            .flatten()
+    }
+
+    async fn recall(&self, words: &str) -> Vec<String> {
+        let senses = self.senses.clone();
+        let words = words.to_owned();
+        let asked = tokio::task::spawn_blocking(move || senses.recall(&words));
+        match tokio::time::timeout(RECALL_WITHIN, asked).await {
+            Ok(Ok(lines)) => lines,
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// One answer as it is made: where its clauses go, what is still to be cut, and what it did.
+struct Answer {
+    out: mpsc::Sender<String>,
+    clauses: Clauses,
+    said: bool,
+    acts: Vec<Act>,
+}
+
+#[cfg(test)]
+mod tests;

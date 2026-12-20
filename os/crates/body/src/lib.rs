@@ -20,6 +20,8 @@ pub mod ask;
 pub mod body;
 #[cfg(any(unix, test))]
 pub mod bus_out;
+#[cfg(any(unix, test))]
+pub mod claims;
 pub mod energy_in;
 #[cfg(any(unix, test))]
 pub mod exit_report;

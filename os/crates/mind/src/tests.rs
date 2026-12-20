@@ -1,0 +1,1229 @@
+//! The mind against a scripted model: what it reads, what it asks the model, how the answer goes
+//! out, what it decides, and both doors.
+use super::*;
+use crate::model::{End, Scripted, Turn};
+use serde_json::json;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+/// A lamp whose world view and memory are given.
+struct Given {
+    world: Option<Value>,
+    recalled: Vec<String>,
+    recall_wait: Duration,
+}
+
+impl Senses for Given {
+    fn world(&self) -> Option<Value> {
+        self.world.clone()
+    }
+    fn recall(&self, _words: &str) -> Vec<String> {
+        std::thread::sleep(self.recall_wait);
+        self.recalled.clone()
+    }
+}
+
+#[derive(Default)]
+struct Kept(Mutex<Vec<Decision>>);
+
+impl Decisions for Kept {
+    fn publish(&self, decision: &Decision) {
+        self.0.lock().unwrap().push(decision.clone());
+    }
+}
+
+impl Kept {
+    fn all(&self) -> Vec<Decision> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+/// The lamp's actors, played: each ask kept, each answered as scripted by service.
+#[derive(Default)]
+struct Stage {
+    replies: Mutex<HashMap<&'static str, Result<Value, String>>>,
+    asked: Mutex<Vec<(&'static str, String, Value)>>,
+    settings: Vec<Value>,
+}
+
+impl Stage {
+    fn none() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+    fn answering(self, service: acts::Service, reply: Result<Value, String>) -> Self {
+        self.replies.lock().unwrap().insert(service.name, reply);
+        self
+    }
+    fn asked(&self) -> Vec<(&'static str, String, Value)> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl acts::Actors for Stage {
+    fn ask(&self, service: acts::Service, call_id: &str, body: &Value) -> Result<Value, String> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push((service.name, call_id.to_owned(), body.clone()));
+        self.replies
+            .lock()
+            .unwrap()
+            .get(service.name)
+            .cloned()
+            .unwrap_or_else(|| Err("not_there".into()))
+    }
+    fn settings(&self) -> Vec<Value> {
+        self.settings.clone()
+    }
+    fn clock(&self) -> (u64, String) {
+        (1_000_000, "boot-1".into())
+    }
+}
+
+fn standing() -> Value {
+    json!({"self": {"posture": {"stand": "standing", "share": 100}}, "open": "to_me"})
+}
+
+fn lamp(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>) {
+    let model = Scripted::new(turns);
+    let kept = Arc::new(Kept::default());
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec!["kept: takes coffee black".to_owned()],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), Stage::none());
+    (mind, model, kept)
+}
+
+fn line(id: &str, words: &str) -> Line {
+    Line {
+        line: id.to_owned(),
+        words: words.to_owned(),
+        who: None,
+        start_us: 1,
+    }
+}
+
+/// Hears a line and gathers what went out, in order.
+async fn hear(mind: &Arc<Mind>, line: Line) -> (Decision, Vec<String>) {
+    let (heard, out) = hear_how(mind, line).await;
+    (heard.decision, out)
+}
+
+/// [`hear`], with how the answer ended.
+async fn hear_how(mind: &Arc<Mind>, line: Line) -> (Heard, Vec<String>) {
+    let (tx, mut rx) = mpsc::channel(16);
+    let gather = async move {
+        let mut out = Vec::new();
+        while let Some(clause) = rx.recv().await {
+            out.push(clause);
+        }
+        out
+    };
+    tokio::join!(mind.hear(line, tx), gather)
+}
+
+#[tokio::test]
+async fn a_line_is_answered_clause_by_clause_from_the_moment_and_memory() {
+    let (mind, model, kept) = lamp(vec![Turn::says(&[
+        "Yes, I am standing up",
+        " tall right now, ",
+        "and ready. Coffee",
+        " is black for you.",
+    ])]);
+    let (decision, out) = hear(&mind, line("l-1", "Are you standing?")).await;
+    assert_eq!(
+        out,
+        [
+            "Yes, I am standing up tall right now,",
+            "and ready.",
+            "Coffee is black for you."
+        ]
+    );
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1, "one model call a line");
+    assert_eq!(asked[0].words, "Are you standing?");
+    assert!(asked[0].system.starts_with(PERSONA));
+    assert!(
+        asked[0].system.contains(r#""stand":"standing""#),
+        "{}",
+        asked[0].system
+    );
+    assert!(asked[0].system.contains("- kept: takes coffee black"));
+    assert!(decision.id.starts_with(&format!("d-{}-", start_tag())));
+    assert_eq!(
+        decision,
+        Decision {
+            id: decision.id.clone(),
+            cause: "line".into(),
+            cause_id: "l-1".into(),
+            acts: vec![],
+            said: true,
+            quiet: None,
+        }
+    );
+    assert_eq!(kept.all(), std::slice::from_ref(&decision));
+    let published = serde_json::to_string(&decision).unwrap();
+    assert!(
+        !published.contains("standing") && !published.contains("Coffee"),
+        "no words"
+    );
+}
+
+#[tokio::test]
+async fn the_first_clause_goes_before_the_model_has_finished() {
+    let (mind, _, _) = lamp(vec![
+        Turn::says(&["Well, let me think about that, ", "it is ", "late."])
+            .every(Duration::from_millis(300)),
+    ]);
+    let (tx, mut rx) = mpsc::channel(16);
+    let started = std::time::Instant::now();
+    let hearing = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-2", "what time"), tx).await }
+    });
+    let first = rx.recv().await.unwrap();
+    let first_at = started.elapsed();
+    assert_eq!(first, "Well, let me think about that,");
+    assert!(first_at < Duration::from_millis(550), "{first_at:?}");
+    assert_eq!(rx.recv().await.unwrap(), "it is late.");
+    assert!(started.elapsed() >= Duration::from_millis(850));
+    assert_eq!(hearing.await.unwrap().ended, ended::WHOLE);
+}
+
+#[tokio::test]
+async fn a_failed_or_empty_model_is_said_in_the_decision() {
+    let (mind, _, kept) = lamp(vec![
+        Turn::says(&["It is sunny today. And"]).ending(End::Failed),
+        Turn::says(&["   "]),
+        Turn::says(&[]).ending(End::Failed),
+    ]);
+    let (cut, out) = hear_how(&mind, line("l-3", "weather?")).await;
+    assert_eq!(out, ["It is sunny today."]);
+    // Something was said: the decision says so, and no quiet (the contract); the door reads the end.
+    assert_eq!(
+        (cut.decision.said, cut.decision.quiet.as_deref()),
+        (true, None)
+    );
+    assert_eq!(cut.ended, quiet::MODEL_FAILED);
+    let (empty, out) = hear_how(&mind, line("l-4", "hm")).await;
+    assert!(out.is_empty());
+    assert_eq!(
+        (empty.decision.said, empty.decision.quiet.as_deref()),
+        (false, Some(quiet::MODEL_EMPTY))
+    );
+    assert_eq!(empty.ended, ended::WHOLE);
+    let (failed, _) = hear(&mind, line("l-5", "hello")).await;
+    assert_eq!(
+        (failed.said, failed.quiet.as_deref()),
+        (false, Some(quiet::MODEL_FAILED))
+    );
+    // An ask with no scripted turn left fails too, as a model that is down.
+    let (down, _) = hear(&mind, line("l-6", "again")).await;
+    assert_eq!(down.quiet.as_deref(), Some(quiet::MODEL_FAILED));
+    assert_eq!(kept.all().len(), 4);
+}
+
+#[tokio::test]
+async fn a_line_with_no_words_never_reaches_the_model() {
+    let (mind, model, _) = lamp(vec![]);
+    let (decision, out) = hear(&mind, line("l-7", "  ")).await;
+    assert!(out.is_empty());
+    assert_eq!(decision.quiet.as_deref(), Some(quiet::NO_WORDS));
+    assert!(model.asked().is_empty());
+}
+
+#[tokio::test]
+async fn a_newer_line_stops_the_answer_still_running() {
+    let (mind, _, _) = lamp(vec![
+        Turn::says(&["I was saying something, ", "long"]).ending(End::Hang),
+        Turn::says(&["Sure, here it is now."]),
+    ]);
+    let (tx, mut rx) = mpsc::channel(16);
+    let older = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-8", "tell me a story"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "I was saying something,");
+    let (newer, out) = hear(&mind, line("l-9", "no, the time")).await;
+    assert_eq!(out, ["Sure, here it is now."]);
+    assert!(newer.quiet.is_none() && newer.said);
+    let older = tokio::time::timeout(Duration::from_secs(2), older)
+        .await
+        .expect("the older answer stops")
+        .unwrap();
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    assert!(older.decision.said && older.decision.quiet.is_none());
+}
+
+#[tokio::test]
+async fn a_caller_that_stops_reading_cuts_the_answer() {
+    let (mind, _, _) = lamp(vec![
+        Turn::says(&["One thing. ", "Two things. ", "Three things. "])
+            .every(Duration::from_millis(50)),
+    ]);
+    let (tx, mut rx) = mpsc::channel(1);
+    let hearing = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-10", "count"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "One thing.");
+    drop(rx);
+    let heard = hearing.await.unwrap();
+    assert_eq!((heard.decision.said, heard.ended), (true, quiet::CUT));
+}
+
+#[tokio::test]
+async fn a_slow_memory_is_not_waited_for_past_its_time() {
+    let model = Scripted::new(vec![Turn::says(&["Hello there."])]);
+    let senses = Given {
+        world: None,
+        recalled: vec!["kept: never told".to_owned()],
+        recall_wait: Duration::from_secs(2),
+    };
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let started = std::time::Instant::now();
+    let (decision, out) = hear(&mind, line("l-11", "hi")).await;
+    assert!(started.elapsed() < RECALL_WITHIN + Duration::from_millis(300));
+    assert_eq!(out, ["Hello there."]);
+    assert!(decision.quiet.is_none());
+    let system = &model.asked()[0].system;
+    assert!(system.contains("world view is not available"));
+    assert!(!system.contains("never told"));
+}
+
+#[test]
+fn a_large_world_view_is_cut_to_its_bytes() {
+    let world = json!({"big": "é".repeat(MOST_WORLD_BYTES)});
+    let text = prompt(Some(&world), &[]);
+    assert!(text.ends_with(" (cut)"));
+    assert!(text.len() < PERSONA.len() + MOST_WORLD_BYTES + 200);
+}
+
+#[test]
+fn recalled_entries_become_lines_for_the_model() {
+    let reply = json!({"entries": [
+        {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "how do I take my coffee", "said": "Black."},
+        {"kind": "kept", "id": 2, "at_unix_ms": 2, "text": "takes coffee black"},
+        {"kind": "exchange", "id": 3, "at_unix_ms": 3},
+        {"kind": "other"}
+    ]});
+    assert_eq!(
+        bus_door::recalled_lines(&reply),
+        [
+            "earlier, heard: how do I take my coffee; said: Black.",
+            "kept: takes coffee black"
+        ]
+    );
+    assert!(bus_door::recalled_lines(&json!({"ok": false})).is_empty());
+}
+
+#[test]
+fn the_chat_door_takes_the_last_user_message_and_loopback_hosts() {
+    let body = json!({"messages": [
+        {"role": "user", "content": "first"},
+        {"role": "assistant", "content": "x"},
+        {"role": "user", "content": [{"type": "text", "text": "what is"}, {"type": "image_url"}, {"type": "text", "text": "this"}]}
+    ]});
+    assert_eq!(http::words_of(&body).as_deref(), Some("what is this"));
+    assert_eq!(http::words_of(&json!({"messages": []})), None);
+    for host in ["127.0.0.1:18454", "localhost", "[::1]:9", "LOCALHOST:1"] {
+        assert!(http::loopback_host(host), "{host}");
+    }
+    for host in ["example.com", "10.0.0.2:18454", "127.0.0.1.example.com"] {
+        assert!(!http::loopback_host(host), "{host}");
+    }
+}
+
+/// One raw request to the chat door: its status line and its body.
+async fn post(
+    address: std::net::SocketAddr,
+    host: &str,
+    kind: &str,
+    body: &str,
+) -> (String, String) {
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    let request = format!(
+        "POST /v1/chat/completions HTTP/1.1\r\nhost: {host}\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    (head.lines().next().unwrap().to_owned(), body.to_owned())
+}
+
+#[tokio::test]
+async fn the_chat_door_streams_the_answer_as_the_voice_asks_for_it() {
+    let (mind, model, kept) = lamp(vec![
+        Turn::says(&["I am standing, ", "and the light is on."]),
+        Turn::says(&[]).ending(End::Failed),
+    ]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
+        caller::Caller::NoService
+    }));
+    let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "Are you up?"}]})
+        .to_string();
+    let (status, body) = post(address, "127.0.0.1", "application/json", &ask).await;
+    assert_eq!(status, "HTTP/1.1 200 OK");
+    let data: Vec<&str> = body
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .collect();
+    assert_eq!(data.last(), Some(&"[DONE]"));
+    let chunks: Vec<Value> = data[..data.len() - 1]
+        .iter()
+        .map(|chunk| serde_json::from_str(chunk).unwrap())
+        .collect();
+    let text: String = chunks
+        .iter()
+        .filter_map(|chunk| chunk["choices"][0]["delta"]["content"].as_str())
+        .collect();
+    assert_eq!(text, "I am standing, and the light is on.");
+    assert_eq!(
+        chunks.last().unwrap()["choices"][0]["finish_reason"],
+        "stop"
+    );
+    assert_eq!(model.asked()[0].words, "Are you up?");
+    assert!(
+        kept.all()[0]
+            .cause_id
+            .starts_with(&format!("h-{}-", start_tag()))
+    );
+    // A model that fails before a word: a status the voice reads as the mind's failure.
+    let (status, _) = post(address, "localhost:1", "application/json", &ask).await;
+    assert_eq!(status, "HTTP/1.1 502 Bad Gateway");
+    // A page's simple request, or a name rebound to loopback, never reaches the mind.
+    let (status, _) = post(address, "127.0.0.1", "text/plain", &ask).await;
+    assert_eq!(status, "HTTP/1.1 415 Unsupported Media Type");
+    let (status, _) = post(address, "evil.example", "application/json", &ask).await;
+    assert_eq!(status, "HTTP/1.1 403 Forbidden");
+    let whole =
+        json!({"stream": false, "messages": [{"role": "user", "content": "x"}]}).to_string();
+    let (status, _) = post(address, "127.0.0.1", "application/json", &whole).await;
+    assert_eq!(status, "HTTP/1.1 400 Bad Request");
+    assert_eq!(
+        model.asked().len(),
+        2,
+        "refused requests never reach the model"
+    );
+}
+
+/// The mind's own chat client reads a streamed answer: here the mind's own door, as a model with
+/// the same wire (the voice's second route reads it the same way), its words, then the end.
+#[tokio::test]
+async fn the_minds_chat_client_reads_a_streamed_answer() {
+    use crate::model::{ChatModel, Model, Piece, Route};
+    let (door, asked_door, _) = lamp(vec![Turn::says(&[
+        "Hello, I am the lamp, ",
+        "glad to help.",
+    ])]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(http::serve_identifying(listener, door, |_, _| {
+        caller::Caller::NoService
+    }));
+    let route = Route {
+        url: format!("http://{address}/v1/chat/completions"),
+        model: MODEL_NAME.into(),
+        extra: serde_json::Map::new(),
+        deepseek: false,
+    };
+    let model = ChatModel::new(route, "local").unwrap();
+    let mut pieces = model.ask(crate::model::Ask::line("be brief", "hello", vec![]));
+    let mut text = String::new();
+    loop {
+        match pieces.recv().await.unwrap() {
+            Piece::Text(piece) => text.push_str(&piece),
+            Piece::Done => break,
+            Piece::Failed(why) => panic!("{why}"),
+            Piece::Calls(calls) => panic!("{calls:?}"),
+        }
+    }
+    assert_eq!(text, "Hello, I am the lamp, glad to help.");
+    assert_eq!(
+        asked_door.asked()[0].words,
+        "hello",
+        "the last user message"
+    );
+    // A model that fails before a word is read as failed, with its status.
+    let mut pieces = model.ask(crate::model::Ask::line("be brief", "again", vec![]));
+    assert_eq!(
+        pieces.recv().await,
+        Some(Piece::Failed("status 502".into()))
+    );
+}
+
+#[test]
+fn the_stream_reads_words_the_end_and_a_stop() {
+    use crate::model::{Piece, data_piece};
+    let words = r#"{"choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}"#;
+    assert_eq!(data_piece(words), Some(Piece::Text("Hi".into())));
+    let stop = r#"{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}"#;
+    assert_eq!(data_piece(stop), Some(Piece::Done));
+    assert_eq!(data_piece("[DONE]"), Some(Piece::Done));
+    let role = r#"{"choices":[{"index":0,"delta":{"role":"assistant"}}]}"#;
+    assert_eq!(data_piece(role), None);
+    assert_eq!(data_piece("not json"), None);
+}
+
+/// The model is the one the voice's second route asks on a lamp, from the same settings file.
+#[test]
+fn the_settings_name_the_voices_fast_model() {
+    use crate::model::{Settings, allowed_url};
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let key = dir.path().join("credential");
+    std::fs::write(&key, "relay-key\n").unwrap();
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let file = dir.path().join("second.json");
+    // The product's file (deploy/product/settings/second.json), its key here.
+    let product: Value =
+        serde_json::from_str(include_str!("../../../deploy/product/settings/second.json")).unwrap();
+    let mut settings = product.clone();
+    settings["llm_credential_file"] = json!(key);
+    std::fs::write(&file, settings.to_string()).unwrap();
+    let read = Settings::read(&file).unwrap();
+    let route = read.route().unwrap();
+    assert_eq!(
+        route.url,
+        format!(
+            "{}/v1/deepseek/chat/completions",
+            product["llm_base_url"].as_str().unwrap()
+        )
+    );
+    assert_eq!(route.model, crate::model::DEEPSEEK_MODEL);
+    assert!(route.deepseek);
+    assert_eq!(route.extra["thinking"], json!({"type": "disabled"}));
+    assert_eq!(route.extra["temperature"], json!(0.3));
+    assert_eq!(read.key().unwrap(), "relay-key");
+    // Another chat: asked as configured, with its own fields, never overriding the request's.
+    let other = json!({"llm_base_url": "http://127.0.0.1:7735/v1", "llm_model": "standin",
+        "llm_credential_file": key, "llm_extra": {"top_p": 1, "model": "x"}, "tts_provider": "openai"});
+    std::fs::write(&file, other.to_string()).unwrap();
+    let route = Settings::read(&file).unwrap().route().unwrap();
+    assert_eq!(route.url, "http://127.0.0.1:7735/v1/chat/completions");
+    assert_eq!((route.model.as_str(), route.deepseek), ("standin", false));
+    assert!(route.extra.get("model").is_none() && route.extra["top_p"] == 1);
+    // A plain address off this machine, and a key others can read, are refused.
+    let off =
+        json!({"llm_base_url": "http://10.0.0.2/v1", "llm_model": "m", "llm_credential_file": key});
+    std::fs::write(&file, off.to_string()).unwrap();
+    assert!(Settings::read(&file).unwrap().route().is_err());
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(Settings::read(&file).unwrap().key().is_err());
+    for url in [
+        "https://x.example/v1",
+        "http://127.0.0.1:1",
+        "http://[::1]:2/v1",
+    ] {
+        assert!(allowed_url(url), "{url}");
+    }
+    for url in [
+        "http://localhost:1",
+        "http://u@127.0.0.1:1",
+        "ftp://127.0.0.1",
+        "http://127.0.0.1.example",
+    ] {
+        assert!(!allowed_url(url), "{url}");
+    }
+}
+
+/// A bus of its own under a short path: a socket's path must fit a Unix socket address.
+fn bus_root() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("pmd")
+        .tempdir_in("/tmp")
+        .unwrap()
+}
+
+#[test]
+fn on_the_bus_the_mind_reads_the_world_view_and_publishes_its_decision() {
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let world = pai_bus::Declaration::new("pai_msgs/WorldState", 1, pai_bus::Kind::Latest);
+    let mut out = bus
+        .publisher_declared(WORLD_TOPIC, &world, "world")
+        .unwrap();
+    out.publish_json(pai_bus::monotonic_us(), &standing())
+        .unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.world(), Some(standing()));
+    // No memory on this bus: answered without it, never past its own limit (a loaded runner is slow to open a client).
+    let started = std::time::Instant::now();
+    assert!(senses.recall("coffee").is_empty());
+    assert!(started.elapsed() < Duration::from_secs(2));
+
+    let mut decisions = bus
+        .subscribe_typed(DECISION_TOPIC, "learn", DECISION_TYPE)
+        .unwrap();
+    let model = Scripted::new(vec![Turn::says(&["Standing tall."])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(senses),
+        Arc::new(bus_door::BusDecisions::new(&bus).unwrap()),
+        Stage::none(),
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (decision, said) = runtime.block_on(hear(&mind, line("l-12", "standing?")));
+    assert_eq!(said, ["Standing tall."]);
+    let message = decisions.recv(Duration::from_secs(2)).unwrap().unwrap();
+    assert_eq!(
+        message.json().unwrap(),
+        serde_json::to_value(&decision).unwrap()
+    );
+    assert!(model.asked()[0].system.contains(r#""open":"to_me""#));
+}
+
+/// `mind/hear` on the bus, served by the same handler: the line in, the clauses back in order,
+/// a bad ask refused. Off Linux the developer's own process may call it (the simulator).
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn the_bus_ask_is_answered_by_the_same_handler() {
+    use std::sync::atomic::AtomicBool;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let model = Scripted::new(vec![Turn::says(&["Hi, I hear you, ", "loud and clear."])]);
+    let kept = Arc::new(Kept::default());
+    let senses = Given {
+        world: None,
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), Stage::none());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let handle = runtime.handle().clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    let driver = std::thread::spawn({
+        let stop = stop.clone();
+        move || {
+            runtime.block_on(async move {
+                while !stop.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            });
+        }
+    });
+    let server = std::thread::spawn({
+        let (bus, stop) = (bus.clone(), stop.clone());
+        move || bus_door::serve_hear(&bus, mind, handle, &stop)
+    });
+    std::thread::sleep(Duration::from_millis(200));
+    let mut client =
+        pai_bus::service::Client::new_private(&bus, HEAR_SERVICE, HEAR_TYPE, "voice").unwrap();
+    let ask = json!({"line": "l-13", "words": "can you hear me", "called": {"open": true, "why": "name"},
+                     "start_us": 1, "grown": "an unknown field is passed over"});
+    // The server binds on its own thread: asked again while it isn't ready yet, for up to 3 s.
+    let started = std::time::Instant::now();
+    let reply = loop {
+        match client.call("c-1", &ask, Duration::from_secs(3)) {
+            Err(error)
+                // Not bound yet, or its folder not yet given its mode.
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotConnected | std::io::ErrorKind::PermissionDenied
+                ) && started.elapsed() < Duration::from_secs(3) =>
+            {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            answered => break answered.unwrap(),
+        }
+    };
+    assert_eq!(reply["accepted"], true);
+    assert_eq!(
+        reply["clauses"],
+        json!(["Hi, I hear you,", "loud and clear."])
+    );
+    assert_eq!(reply["said"], true);
+    assert_eq!(kept.all()[0].cause_id, "l-13");
+    assert_eq!(model.asked()[0].words, "can you hear me");
+    let refused = client
+        .call("c-2", &json!({"words": "no id"}), Duration::from_secs(3))
+        .unwrap_err();
+    assert!(refused.to_string().contains("bad_request"), "{refused}");
+    stop.store(true, Ordering::SeqCst);
+    server.join().unwrap().unwrap();
+    driver.join().unwrap();
+}
+
+/// A lamp with these actors.
+fn acting(turns: Vec<Turn>, stage: Stage) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>, Arc<Stage>) {
+    acting_in(standing(), turns, stage)
+}
+
+/// [`acting`], in this world view.
+fn acting_in(
+    world: Value,
+    turns: Vec<Turn>,
+    stage: Stage,
+) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>, Arc<Stage>) {
+    let model = Scripted::new(turns);
+    let kept = Arc::new(Kept::default());
+    let stage = Arc::new(stage);
+    let senses = Given {
+        world: Some(world),
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), stage.clone());
+    (mind, model, kept, stage)
+}
+
+fn volume_down() -> Value {
+    json!({"name": "volume_down", "description": "Turn the volume down.",
+           "parameters": {"type": "object", "properties": {"step": {"type": "string"}}}})
+}
+
+#[tokio::test]
+async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    }
+    .answering(
+        acts::ACTIONS_CALL,
+        Ok(json!({"ok": true, "result": {"volume": 40}})),
+    );
+    let (mind, model, kept, stage) = acting(
+        vec![
+            Turn::says(&["Sure."]).calling("volume_down", json!({"step": "small"})),
+            Turn::says(&["It is quieter now."]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-20", "a bit quieter")).await;
+    assert_eq!(out, ["Sure.", "It is quieter now."]);
+    assert_eq!(
+        stage.asked(),
+        [(
+            "actions/call",
+            format!("{}-a1", decision.id),
+            json!({"op": "call", "name": "volume_down", "args": {"step": "small"}})
+        )]
+    );
+    assert_eq!(
+        decision.acts,
+        [Act::new("actions", "volume_down", Some("small".into()))]
+    );
+    assert!(decision.said && decision.quiet.is_none());
+    assert_eq!(kept.all(), [decision]);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2, "one round to act, one to word it");
+    assert_eq!(
+        asked[0].tools,
+        ["move", "run_skill", "remember", "volume_down"]
+    );
+    assert!(
+        asked[1].tools.is_empty(),
+        "the second round only words what happened"
+    );
+    let told = asked[1].messages.last().unwrap();
+    assert_eq!(told["role"], "tool");
+    assert_eq!(told["tool_call_id"], "call-0");
+    let result: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
+    assert_eq!(result, json!({"ok": true, "result": {"volume": 40}}));
+    assert_eq!(
+        asked[1].messages[2]["tool_calls"][0]["function"]["name"],
+        "volume_down"
+    );
+}
+
+#[tokio::test]
+async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
+    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "nod"}))
+                .calling(
+                    "run_skill",
+                    json!({"skill": "dance", "args": {"style": "calm", "times": 2}}),
+                ),
+            Turn::says(&["Here is a calm dance."]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-21", "nod and dance")).await;
+    assert_eq!(out, ["Here is a calm dance."]);
+    let claim = json!({"source": "pai-mind", "priority": "person", "clock_id": "boot-1", "until_us": 11_000_000});
+    let (a1, a2) = (format!("{}-a1", decision.id), format!("{}-a2", decision.id));
+    assert_eq!(
+        stage.asked(),
+        [
+            (
+                "body/move",
+                a1.clone(),
+                json!({"id": a1, "cause": "l-21", "claim": claim, "move": "nod"})
+            ),
+            (
+                "skills/run",
+                a2.clone(),
+                json!({"id": a2, "cause": "l-21", "claim": claim, "skill": "dance",
+                    "args": {"style": "calm", "times": 2}})
+            ),
+        ]
+    );
+    // The body isn't there yet: the model is told so, and the act is still the one asked.
+    let told: Vec<Value> = model.asked()[1]
+        .messages
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| serde_json::from_str(m["content"].as_str().unwrap()).unwrap())
+        .collect();
+    assert_eq!(
+        told,
+        [
+            json!({"ok": false, "why": "not_there"}),
+            json!({"ok": true})
+        ]
+    );
+    assert_eq!(
+        decision.acts,
+        [
+            Act::new("body", "move", Some("nod".into())),
+            Act::new("skills", "run", Some("dance".into()))
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_act_outside_the_list_is_refused_before_any_ask() {
+    let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "fly"}))
+                .calling(
+                    "run_skill",
+                    json!({"skill": "dance", "args": {"note": "a long free text"}}),
+                )
+                .calling("volume_down", json!({}))
+                .calling("remember", json!({"text": "I take my coffee black"})),
+            Turn::says(&[]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-22", "remember my coffee")).await;
+    assert!(out.is_empty());
+    // Only memory was asked; a thing remembered is words, and no actor's act.
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].0, "memory/remember");
+    assert_eq!(asked[0].2["op"], "remember");
+    assert_eq!(asked[0].2["text"], "I take my coffee black");
+    let told: Vec<String> = model.asked()[1]
+        .messages
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| m["content"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        told,
+        [
+            r#"{"ok":false,"why":"unknown_move"}"#,
+            r#"{"ok":false,"why":"args_not_facts"}"#,
+            r#"{"ok":false,"why":"unknown_function"}"#,
+            r#"{"ok":true}"#,
+        ]
+    );
+    assert!(decision.acts.is_empty());
+    assert_eq!(
+        (decision.said, decision.quiet.as_deref()),
+        (false, Some(quiet::MODEL_EMPTY))
+    );
+    let published = serde_json::to_string(&decision).unwrap();
+    assert!(!published.contains("coffee"), "no words in the decision");
+}
+
+#[tokio::test]
+async fn an_act_with_nothing_said_is_quiet_as_acted_and_the_second_round_never_acts() {
+    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("run_skill", json!({"skill": "dance"})),
+            // Calls in the second round are passed over: it has no functions.
+            Turn::says(&[]).calling("run_skill", json!({"skill": "again"})),
+        ],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-23", "dance")).await;
+    assert_eq!(stage.asked().len(), 1);
+    assert_eq!(model.asked().len(), 2);
+    assert_eq!(decision.quiet.as_deref(), Some(quiet::ACTED));
+    assert_eq!(
+        decision.acts,
+        [Act::new("skills", "run", Some("dance".into()))]
+    );
+}
+
+#[test]
+fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
+    let names = |tools: Vec<Value>| -> Vec<String> {
+        tools
+            .iter()
+            .map(|t| t["function"]["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(names(acts::tools(&[])), ["move", "run_skill", "remember"]);
+    let settings = [
+        volume_down(),
+        json!({"name": "move"}),
+        json!({"description": "no name"}),
+    ];
+    assert_eq!(
+        names(acts::tools(&settings)),
+        ["move", "run_skill", "remember", "volume_down"]
+    );
+    assert_eq!(
+        acts::tools(&[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
+        json!(acts::MOVES)
+    );
+}
+
+#[test]
+fn a_streams_tool_calls_are_read_whole_from_their_fragments() {
+    use crate::model::{Call, Calls, Piece};
+    let mut calls = Calls::default();
+    for data in [
+        r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"move","arguments":"{\"mo"}}]}}]}"#,
+        r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ve\":\"nod\"}"}}]}}]}"#,
+        r#"{"choices":[{"delta":{"tool_calls":[{"index":1,"function":{"name":"remember","arguments":"not json"}}]}}]}"#,
+    ] {
+        calls.read(data);
+    }
+    assert_eq!(
+        calls.take(),
+        Some(Piece::Calls(vec![
+            Call {
+                id: "c1".into(),
+                name: "move".into(),
+                args: json!({"move": "nod"})
+            },
+            Call {
+                id: "call-1".into(),
+                name: "remember".into(),
+                args: json!({})
+            },
+        ]))
+    );
+    assert_eq!(calls.take(), None);
+}
+
+/// Contract 0.2: no id is made twice, by two minds one after the other in one process or after a
+/// restart (each id carries the process's start), so no actor answers a new act from what it kept.
+#[tokio::test]
+async fn two_minds_one_after_the_other_never_make_the_same_act_id() {
+    let stage = || Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let turns = || {
+        vec![
+            Turn::says(&[]).calling("run_skill", json!({"skill": "dance"})),
+            Turn::says(&["Done."]),
+        ]
+    };
+    let (first, _, _, first_stage) = acting(turns(), stage());
+    hear(&first, line("l-30", "dance")).await;
+    drop(first);
+    let (second, _, _, second_stage) = acting(turns(), stage());
+    hear(&second, line("l-30", "dance")).await;
+    let (a, b) = (
+        first_stage.asked()[0].1.clone(),
+        second_stage.asked()[0].1.clone(),
+    );
+    assert_ne!(a, b);
+    for id in [&a, &b] {
+        assert!(id.contains(start_tag()), "{id}");
+        assert!(id.len() <= 64, "{id}");
+    }
+    assert_ne!(new_id("d"), new_id("d"));
+}
+
+/// What goes on the bus is the contract's own `MindDecision`, and passes its checks.
+#[test]
+fn the_decision_is_the_contracts_and_passes_its_checks() {
+    let decision = Decision {
+        id: new_id("d"),
+        cause: "line".into(),
+        cause_id: "l-31".into(),
+        acts: vec![Act::new("actions", "volume_down", Some("small".into()))],
+        said: true,
+        quiet: None,
+    };
+    let said = bus_door::contract(&decision).unwrap();
+    said.check().unwrap();
+    assert_eq!(
+        serde_json::to_value(&said).unwrap(),
+        serde_json::to_value(&decision).unwrap()
+    );
+    let unknown = Decision {
+        acts: vec![Act::new("memory", "remember", None)],
+        ..decision
+    };
+    assert!(bus_door::contract(&unknown).is_err());
+}
+
+/// A caller inside any service but the voice's is refused before its request is read, and never
+/// reaches the model.
+#[tokio::test]
+async fn the_chat_door_refuses_a_caller_that_is_not_the_voice() {
+    let (mind, model, _) = lamp(vec![Turn::says(&["Never said."])]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
+        caller::Caller::Service("pai-tasks.service".into())
+    }));
+    let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "hi"}]})
+        .to_string();
+    let (status, _) = post(address, "127.0.0.1", "application/json", &ask).await;
+    assert_eq!(status, "HTTP/1.1 403 Forbidden");
+    assert!(model.asked().is_empty());
+}
+
+#[test]
+fn the_settings_are_pai_actions_own_catalog() {
+    let names: Vec<String> = acts::settings()
+        .iter()
+        .map(|setting| setting["name"].as_str().unwrap().to_owned())
+        .collect();
+    for name in ["volume_up", "volume_down", "light_on", "light_colour"] {
+        assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+    }
+}
+
+// The mind's side of the twelve rules that stay in code (`rules.rs`,
+// `docs/brain-v3-rules-in-code.md`): whatever the model writes.
+
+/// What the model was told of each call in its second round, by the call's id.
+fn told_of(model: &Scripted) -> Vec<Value> {
+    let asked = model.asked();
+    asked[1]
+        .messages
+        .iter()
+        .filter(|message| message["role"] == "tool")
+        .map(|message| serde_json::from_str(message["content"].as_str().unwrap()).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_stop_before_the_acts_asks_none_of_them() {
+    // R1, R4, R5: the person stopped the answer (the voice stopped reading it) before the model's
+    // acts came. No nod and no setting after a stop.
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    };
+    let (mind, _, kept, stage) = acting(
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "nod"}))
+                .calling("volume_down", json!({"step": "small"})),
+            Turn::says(&["Done."]),
+        ],
+        stage,
+    );
+    let (tx, rx) = mpsc::channel(16);
+    drop(rx);
+    let heard = mind.hear(line("l-40", "nod and turn it down"), tx).await;
+    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+    assert_eq!(heard.ended, quiet::CUT);
+    assert!(heard.decision.acts.is_empty());
+    assert_eq!(heard.decision.quiet.as_deref(), Some(quiet::CUT));
+    assert_eq!(kept.all(), [heard.decision]);
+}
+
+#[tokio::test]
+async fn an_act_the_gate_holds_is_not_asked_and_the_model_is_told_why() {
+    // R5's motion and R9: `gate/hold`, as the world view carries it. The body's moves are held;
+    // a setting is not.
+    let mut world = standing();
+    world["hold"] = json!([{"scope": "move", "why": "hand"}]);
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    }
+    .answering(acts::ACTIONS_CALL, Ok(json!({"ok": true})));
+    let (mind, model, _, stage) = acting_in(
+        world,
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "nod"}))
+                .calling("volume_down", json!({"step": "small"})),
+            Turn::says(&["It is quieter."]),
+        ],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-41", "nod and turn it down")).await;
+    let asked: Vec<_> = stage.asked().into_iter().map(|(name, _, _)| name).collect();
+    assert_eq!(asked, ["actions/call"]);
+    assert_eq!(
+        decision.acts,
+        [Act::new("actions", "volume_down", Some("small".into()))]
+    );
+    assert_eq!(told_of(&model)[0], json!({"ok": false, "why": "held"}));
+}
+
+#[tokio::test]
+async fn the_gates_own_hold_never_holds_a_persons_line() {
+    // Asleep, the gate holds the lamp's own acts (`own`). A line said to the lamp is a person's
+    // ask, so its acts are asked.
+    let mut world = standing();
+    world["hold"] = json!([{"scope": "own", "why": "asleep"}]);
+    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, _, _, stage) = acting_in(
+        world,
+        vec![
+            Turn::says(&[]).calling("move", json!({"move": "nod"})),
+            Turn::says(&["Yes."]),
+        ],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-42", "nod if you hear me")).await;
+    assert_eq!(stage.asked().len(), 1);
+    assert_eq!(
+        decision.acts,
+        [Act::new("body", "move", Some("nod".into()))]
+    );
+}
+
+#[tokio::test]
+async fn all_holds_every_act() {
+    let mut world = standing();
+    world["hold"] = json!([{"scope": "all", "why": "setup"}]);
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    };
+    let (mind, _, _, stage) = acting_in(
+        world,
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "nod"}))
+                .calling("volume_down", json!({"step": "small"}))
+                .calling("run_skill", json!({"skill": "dance"})),
+            Turn::says(&["Not now."]),
+        ],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-43", "do everything")).await;
+    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+    assert!(decision.acts.is_empty());
+}
+
+#[tokio::test]
+async fn only_the_lamps_own_settings_reach_the_model() {
+    // R11, R12: pai-actions may offer more one day; an act in a person's name never reaches the
+    // model through it, and is refused if the model names it anyway.
+    let send = json!({"name": "send_message", "description": "Send a message.",
+                      "parameters": {"type": "object", "properties": {"to": {"type": "string"}}}});
+    let light = json!({"name": "light_off", "description": "Switch your light off.",
+                       "parameters": {"type": "object", "properties": {}}});
+    let stage = Stage {
+        settings: vec![volume_down(), send, light, json!({"name": "set_timer"})],
+        ..Stage::default()
+    };
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("send_message", json!({"to": "mum"})),
+            Turn::says(&["I can't send that."]),
+        ],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-44", "text mum")).await;
+    assert_eq!(
+        model.asked()[0].tools,
+        [
+            "move",
+            "run_skill",
+            "remember",
+            "volume_down",
+            "light_off",
+            "set_timer"
+        ]
+    );
+    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+    assert!(decision.acts.is_empty());
+    assert_eq!(
+        told_of(&model)[0],
+        json!({"ok": false, "why": "unknown_function"})
+    );
+}
+
+#[test]
+fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
+    for own in ["volume_up", "light_colour", "set_timer", "snooze_reminder"] {
+        assert!(rules::lamps_own(own), "{own}");
+    }
+    for not_own in [
+        "send_message",
+        "forget",
+        "rename",
+        "install_skill",
+        "run_task",
+        "volume",
+    ] {
+        assert!(!rules::lamps_own(not_own), "{not_own}");
+    }
+    let held = vec!["move".to_owned(), "light".to_owned()];
+    assert!(rules::is_held("move", &held));
+    assert!(rules::is_held("light_off", &held));
+    assert!(!rules::is_held("volume_down", &held));
+    assert!(!rules::is_held("run_skill", &held));
+    assert!(!rules::is_held("move", &["own".to_owned()]));
+    assert!(rules::held(Some(&json!({"hold": "not a list"}))).is_empty());
+    assert!(rules::held(None).is_empty());
+}
+
+#[tokio::test]
+async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
+    // R1, R4, R5 on the chat door: the voice cuts the line (talked over, "stop", a hand) before
+    // the model has written a word, and the model then asks a nod. The nod is never asked.
+    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, _, kept, stage) = acting(
+        vec![
+            Turn::says(&[""])
+                .every(Duration::from_millis(300))
+                .calling("move", json!({"move": "nod"})),
+            Turn::says(&["Nodding."]),
+        ],
+        stage,
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
+        caller::Caller::NoService
+    }));
+    let ask = json!({"model": MODEL_NAME, "stream": true,
+                     "messages": [{"role": "user", "content": "nod for me"}]})
+    .to_string();
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    let request = format!(
+        "POST /v1/chat/completions HTTP/1.1\r\nhost: 127.0.0.1\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{ask}",
+        ask.len()
+    );
+    stream.write_all(request.as_bytes()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    drop(stream);
+    let started = std::time::Instant::now();
+    while kept.all().is_empty() && started.elapsed() < Duration::from_secs(3) {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+    let decision = &kept.all()[0];
+    assert!(decision.acts.is_empty());
+    assert_eq!(decision.quiet.as_deref(), Some(quiet::CUT));
+}

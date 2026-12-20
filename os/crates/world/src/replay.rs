@@ -10,7 +10,11 @@
 //! recording kept: its `recv_us`, the wall clock the first line ties to it,
 //! and the recording host's boot id, so the slide's lease is judged as the
 //! lamp judged it. A source gone, as the recorder heard it, is gone here
-//! too. At each `world/state` pai-world said, the moment is taken at that
+//! too, judged as [`read::look`] judges it: of the gone and back notices a
+//! look gave a topic (one `recv_us`), only the last counts, so a publisher
+//! that began again is no source gone (Builder 4's P2 on #11801). Each slide
+//! reading is taken, where pai-world takes only a look's newest: the same,
+//! as each reading replaces the one before. At each `world/state` pai-world said, the moment is taken at that
 //! message's own stamp, with the quiet hours it said, and the two are set
 //! side by side. `seq` is the publisher's count and is left out of both. A
 //! `world/state` stamped before the recording began (the value the topic
@@ -122,6 +126,37 @@ fn without_seq(mut state: Value) -> Value {
     state
 }
 
+/// The gone and back notices of one look, as read: each topic's last one
+/// decides, as in [`read::look`].
+#[derive(Default)]
+struct Notices {
+    recv_us: u64,
+    said: Vec<(Input, bool)>,
+}
+
+impl Notices {
+    /// Takes the look's notices into `world`, and is empty again.
+    fn apply(&mut self, world: &mut World) {
+        let mut done: Vec<Input> = Vec::new();
+        for &(input, _) in self.said.iter().rev() {
+            if done.contains(&input) {
+                continue;
+            }
+            done.push(input);
+            let last_gone = self
+                .said
+                .iter()
+                .rev()
+                .find(|(said, _)| *said == input)
+                .is_some_and(|(_, gone)| *gone);
+            if last_gone {
+                read::gone(world, input, self.recv_us);
+            }
+        }
+        self.said.clear();
+    }
+}
+
 /// Each `Input` by its topic.
 fn input_of(topic: &str) -> Option<Input> {
     Input::ALL
@@ -137,6 +172,7 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
     // The quiet hours pai-world last said: the moments between are taken
     // with them.
     let mut quiet = false;
+    let mut notices = Notices::default();
     for (index, text) in lines.lines().enumerate() {
         let number = index + 1;
         let text = text?;
@@ -162,13 +198,21 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
             now_unix_ms: made.recv_unix_ms + recv_us.saturating_sub(made.recv_us) / 1_000,
         };
         if let Some(notice) = line["notice"].as_str() {
-            if notice == "source_gone"
-                && let Some(input) = line["topic"].as_str().and_then(input_of)
-            {
-                read::gone(&mut world, input, recv_us);
+            if notices.recv_us != recv_us {
+                notices.apply(&mut world);
+                notices.recv_us = recv_us;
+            }
+            if let Some(input) = line["topic"].as_str().and_then(input_of) {
+                match notice {
+                    "source_gone" => notices.said.push((input, true)),
+                    "source_back" => notices.said.push((input, false)),
+                    _ => {}
+                }
             }
             continue;
         }
+        // A look's notices end where its next line that is no notice begins.
+        notices.apply(&mut world);
         let Some(header) = line.get("header") else {
             // A topic's declaration, or a line of something else.
             if line.get("declaration").is_none() {
@@ -223,5 +267,84 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
         let _ = world.take_outcomes();
         let _ = world.take_events();
     }
+    notices.apply(&mut world);
     Ok(done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_msgs::{Room, RoomState};
+    use serde_json::json;
+
+    fn base64(bytes: &[u8]) -> String {
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut text = String::new();
+        for chunk in bytes.chunks(3) {
+            let group = chunk
+                .iter()
+                .enumerate()
+                .fold(0u32, |group, (index, &byte)| {
+                    group | u32::from(byte) << (16 - 8 * index)
+                });
+            for index in 0..4 {
+                if index <= chunk.len() {
+                    text.push(ALPHABET[(group >> (18 - 6 * index) & 63) as usize] as char);
+                } else {
+                    text.push('=');
+                }
+            }
+        }
+        text
+    }
+
+    fn header(topic: &str, source: &str, at_us: u64) -> Value {
+        json!({"topic": topic, "kind": "latest", "enc": "json", "source": source,
+            "boot": "0123456789abcdef", "seq": 1, "at_us": at_us, "at_unix_ms": 1})
+    }
+
+    /// A busy room said, the room's source gone and back in one look (a
+    /// publisher that began again), then a world view: as in `read::look`,
+    /// only the last notice counts, so the room is still known. With the
+    /// gone alone, it is not.
+    #[test]
+    fn a_gone_and_a_back_in_one_look_are_a_source_that_began_again() {
+        let room = RoomState {
+            state: Room::Busy,
+            another_voice: None,
+        };
+        let mut live_world = World::new();
+        live_world.room(&room, 1_000);
+        let live = serde_json::to_value(live_world.view(2_000, false)).unwrap();
+        let lines = |notices: &[&str]| {
+            let mut lines = vec![
+                json!({"recording": {"format": 1, "boot": null, "recv_us": 500, "recv_unix_ms": 1}}),
+                json!({"n": 1, "recv_us": 1_000, "header": header(RoomState::TOPIC, "room", 1_000),
+                    "payload_b64": base64(&serde_json::to_vec(&room).unwrap())}),
+            ];
+            for (index, notice) in notices.iter().enumerate() {
+                lines.push(
+                    json!({"n": 2 + index, "recv_us": 1_500, "topic": RoomState::TOPIC,
+                    "notice": notice}),
+                );
+            }
+            lines.push(json!({"n": 9, "recv_us": 2_000, "header": header(WorldState::TOPIC, PUBLISHER, 2_000),
+                "payload_b64": base64(&serde_json::to_vec(&live).unwrap())}));
+            lines
+                .iter()
+                .map(Value::to_string)
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let again = replay(lines(&["source_gone", "source_back"]).as_bytes()).unwrap();
+        assert_eq!(again.moments.len(), 1);
+        assert!(
+            again.moments[0].same(),
+            "{:?}",
+            again.moments[0].differences()
+        );
+        let gone = replay(lines(&["source_gone"]).as_bytes()).unwrap();
+        assert_eq!(gone.moments[0].differences(), ["room"]);
+    }
 }

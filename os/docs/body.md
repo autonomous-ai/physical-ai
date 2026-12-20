@@ -4693,3 +4693,24 @@ trajectory. It reports Ready only from fresh physically settled samples, not
 from pause or the trajectory fraction. The inhibit lasts until reboot, including
 across a body-service restart. See [the protocol and proof](unplug.md); no lamp
 validation is claimed yet.
+
+## Brain v3 moves
+
+When the bus is on, `body/move` accepts a named clip alongside the existing
+socket. The [contract](brain-v3-contract.md) defines the request and reply.
+Body checks the caller's unit, the boot clock and a deadline at most 30 seconds
+away. Skills may ask up to `skill`. Mind may ask up to `conversation`, or
+`person` with a cause. A stronger claim wins and a tie leaves the holder in
+place. Expiry drops a waiting move or eases a playing one out. Hand, pause,
+reach and anti-tip checks still apply.
+A move received while waiting for a hand to set the pose or paused for
+unplugging ends as `dropped` and frees its result slot.
+
+An accepted reply means queued. A worker handles calls and publishes
+`pai_msgs/RobotOutcome` on `robot/outcome`. Up to eight accepted asks have
+reserved result slots. Each ends with its id and cause, `who=body`,
+`what=move.<clip>` and one of `did`, `dropped`, `failed` or `cut`. The
+winner's source appears in `by` when a claim interrupts another. Socket
+gestures, idle shifts, the glance at a call and yielding to a hand get local
+ids. The servo loop never waits for the bus. The existing `body/gesture`
+and `robot/did` formats stay unchanged.

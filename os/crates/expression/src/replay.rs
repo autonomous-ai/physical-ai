@@ -438,6 +438,7 @@ fn topic(topic: &str) -> Option<(&'static str, &'static str, Kind, bool)> {
         SuddenSound::TOPIC => ("sudden", SuddenSound::TYPE, Kind::Event, false),
         ControlGesture::TOPIC => ("touch", ControlGesture::TYPE, Kind::Event, false),
         ScheduleDue::TOPIC => ("due", ScheduleDue::TYPE, Kind::Latest, false),
+        pai_msgs::HearingTurn::TOPIC => ("turn", pai_msgs::HearingTurn::TYPE, Kind::Latest, false),
         pai_msgs::TouchEvent::TOPIC => {
             ("head_touch", pai_msgs::TouchEvent::TYPE, Kind::Event, false)
         }

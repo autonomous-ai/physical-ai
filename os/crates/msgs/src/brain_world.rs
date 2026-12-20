@@ -13,7 +13,10 @@ use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// One person the world view holds: states only, never who.
+/// One person the world view holds: states only, never who. What they are
+/// doing (`humans/doing_now`) is not here (contract 0.3): it stays on the
+/// lamp, away from skills and the bridge, until the vision owner says how it
+/// may reach the mind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldPerson {
     /// The eyes' track id for the face, or the hearing's for a voice not
@@ -30,9 +33,6 @@ pub struct WorldPerson {
     pub facing: bool,
     /// Talking now.
     pub speaking: bool,
-    /// What they are at, as a short code (`reading`, `typing`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub doing: Option<String>,
     /// How long they have been there, in seconds.
     pub here_s: u32,
 }
@@ -202,6 +202,25 @@ pub struct WorldHold {
     pub why: String,
 }
 
+/// Why the lamp attends to a face, in the order that wins
+/// (`attention/focus`, `docs/attention-focus.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FocusWhy {
+    Called,
+    Speaking,
+    Facing,
+    Arrived,
+}
+
+/// Who the lamp attends to (`world/state`'s `focus`, from `pai-attention`):
+/// the face's track, as `people[].track` has it, never a name, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldFocus {
+    pub track: String,
+    pub why: FocusWhy,
+}
+
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
 /// beside it the people, the opening, the lamp itself, the touch, the air
 /// and the holds, each absent until `pai-world` fills it. The same topic,
@@ -223,6 +242,8 @@ pub struct WorldView {
     pub air: Option<WorldAir>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hold: Vec<WorldHold>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<WorldFocus>,
 }
 
 impl WorldView {
@@ -246,6 +267,7 @@ impl WorldView {
             touch: None,
             air: None,
             hold: Vec::new(),
+            focus: None,
         }
     }
 
@@ -273,9 +295,6 @@ impl WorldView {
             if person.familiar.is_some() && !person.known {
                 return invalid(format!("track {}: familiar but not known", person.track));
             }
-            if let Some(doing) = &person.doing {
-                check_code("people.doing", doing)?;
-            }
         }
         if let Some(lamp) = &self.lamp {
             lamp.check()?;
@@ -290,6 +309,9 @@ impl WorldView {
         for hold in &self.hold {
             check_code("hold.scope", &hold.scope)?;
             check_code("hold.why", &hold.why)?;
+        }
+        if let Some(focus) = &self.focus {
+            check_id("focus.track", &focus.track)?;
         }
         Ok(())
     }
