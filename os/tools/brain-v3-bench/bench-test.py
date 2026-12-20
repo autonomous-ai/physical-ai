@@ -482,6 +482,23 @@ class LivePass(unittest.TestCase):
             self.assertFalse(r["act_done"], want)
             self.assertTrue(bench.live_cell(r).endswith(want), (bench.live_cell(r), want))
 
+    def test_a_line_taken_as_not_said_to_the_lamp_is_a_missed_call(self):
+        # lamp-dbda, 21 Dec 01:14: every word of the task was heard, "Lamp" was not among them, and its yes went the same way.
+        held = "pai-voice second: request %d: its answer is held back: not \"Hey Lamp\", and no conversation going on (PAI_SIMPLE_CALL)"
+        V = "pai-voice.service"
+        rows = [jrow(1004300, V, self.HEARD), jrow(1004310, V, held % 21),
+                jrow(1020300, V, "pai-voice second: request 23 heard 3 words, the last 303 ms after the line ended"), jrow(1020310, V, held % 23)]
+        r = self.task_pass(rows=rows)
+        self.assertEqual((r["outcome"], r["not_called"], r["yes_not_called"]), ("held", True, True))
+        self.assertEqual(bench.live_cell(r), "NOT CALLED task none yes NOT CALLED")
+        self.assertIn("not taken as called", bench.cell(r))
+        # held for another reason is a held answer, and may pass
+        echo = [rows[0], jrow(1004310, V, "pai-voice second: request 21: its answer is held back: the lamp's own echo: of its 6 words, 6 in it")]
+        r = self.task_pass(rows=echo)
+        self.assertEqual((r["outcome"], r["not_called"], r["yes_not_called"]), ("held", False, False))
+        self.assertTrue(bench.live_ok({"outcome": "held", "said_ok": None}))
+        self.assertFalse(bench.live_ok({"outcome": "held", "said_ok": None, "not_called": True}))
+
     def test_a_line_never_heard_has_no_task(self):
         r = self.task_pass(self.OFFER, self.RUN, self.ended(1060000, "did"), rows=[])
         self.assertEqual((r["act_done"], r["task_asks"]), (False, []))
@@ -583,6 +600,25 @@ class LivePass(unittest.TestCase):
         rows = self.run_live(Free, fake_round, [{"arm": "B", "restarts": 3}, {"arm": "B", "restarts": 3}])
         self.assertEqual([r[3] for r in rows], ["VOID", "PASS"])
         self.assertIn("KeyError", rows[0][WHY])
+
+    def test_a_design_that_cannot_be_read_costs_the_counts_not_the_pass(self):
+        # Reviewer 1's P3 on #12009: a renamed heading in the docs' tables ended the live test before its first pass.
+        class Free:
+            lost = False
+            def __init__(self, a): pass
+            def take(self): return 0
+            def release(self): pass
+        given = []
+
+        def fake_round(*a, **k):
+            given.append(k["design"])
+            return {"lines": []}
+
+        def unreadable():
+            raise ValueError("no table starting '| Program | Status |'")
+        with mock.patch.object(bench, "the_design", unreadable), mock.patch.object(sys, "stderr"):
+            rows = self.run_live(Free, fake_round, [{"arm": "B", "restarts": 0}], passes=1)
+        self.assertEqual((given, rows[0][3], rows[0][-5:]), ([None], "PASS", [""] * 5))
 
     def test_a_lock_lost_mid_pass_voids_it(self):
         class Lost:
