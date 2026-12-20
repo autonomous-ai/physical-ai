@@ -174,9 +174,6 @@ pub fn parts(
         &mind.to_string(),
         "--second-config",
         &second_config.display().to_string(),
-        // The hand-over here is a caller in no service, which the mind refuses on a computer systemd runs. A Mac and the
-        // container take it without this.
-        "--login-callers",
     ]);
     (
         vec![Part {
@@ -774,8 +771,7 @@ mod tests {
                 "--listen",
                 "127.0.0.1:18454",
                 "--second-config",
-                config.as_str(),
-                "--login-callers"
+                config.as_str()
             ]
         );
         std::fs::remove_dir_all(&dir).unwrap();
