@@ -112,7 +112,7 @@ flowchart LR
 
 **Built on the branch `first/brain-v3`, in draft pull requests, as of 20 Dec 2026, 18:04. None of it is in the product, and it does not change `main`.** The design is [brain-v3.md](brain-v3.md), the shapes are [brain-v3-contract.md](brain-v3-contract.md) (version 0.6), and the first working loop, due tonight, is [brain-v3-mvp.md](brain-v3-mvp.md). This section says what exists on the branch. The rest of this page is the product as it runs.
 
-**The idea in one line:** there is no conductor. Many parts decide at once on the lamp, with no model. One choice, `pai-policy`, lets through what the lamp would start by itself. One mind, `pai-mind`, finds the words. Every actor reports how its act went.
+**The idea in one line:** there is no conductor. Many parts decide at once on the lamp, with no model. One choice, `pai-choice`, lets through what the lamp would start by itself. One mind, `pai-mind`, finds the words. Every actor reports how its act went.
 
 ```mermaid
 flowchart LR
@@ -121,7 +121,7 @@ flowchart LR
     T["today's actors<br/>voice/*, actions/done"] -- "outcomes built<br/>from today's topics" --> W
     B["pai-body<br/>its own robot/outcome"] --> W
     A["pai-attention<br/>attention/focus"] --> W
-    W --> C["pai-policy: the choice<br/>policy/decisions"]
+    W --> C["pai-choice: the choice<br/>policy/decisions"]
     SK["pai-skills<br/>skills/impulses"] --> C
     C -. "skills/run (ask)" .-> SK
     C -. "mind/moment (ask)" .-> M["pai-mind<br/>mind/decision"]
@@ -140,7 +140,7 @@ Solid boxes are merged on the branch; dashed boxes are in draft. Solid arrows ar
 | The contract in `pai_msgs` | Every type, topic and ask of the contract, with its check, chained into `declaration_of()` ([msgs.md](msgs.md#the-brain-v3-contract)). 0.3: an impulse's `plain` is a yes or no and people carry no `doing`. 0.5: `renews` on an actor's ask, `world/doing` (on the lamp only), `memory/ahead` (only for a known person). 0.6: a tasks act's setting is one code, and `cancel` is a tasks verb | merged #11811, #11837, #11855, #11872, #11887 |
 | `pai-posture` (new) | The lamp feels its body: `body/posture` (`folded`, `rising`, `standing`, `folding`, how far up, where the head points) from the joints and the body's own poses. Its unit is in `deploy/product`. On the virtual lamp it can read a scene's clock and keeps its last good reading | merged #11807, #11848, #11859 |
 | `pai-world` | `world/state` grows `people`, `open`, `self` (what the lamp is doing, its last 8 outcomes with their ids, its mood, needs, health and posture, what it waits on), `touch`, `air`, `hold` and `focus`, beside today's fields, all read with `pai_msgs`' contract types. It publishes `world/events`. Until the actors and the voice say them, it says `robot/outcome` (today's voice and actions) and `hearing/turn` and `hearing/line` (from today's voice topics). What a person is doing only makes `open` busy, while fresh and under the seen-activity yes, and its kind goes on `world/doing` for the mind alone. What the lamp felt stays out ([world.md](world.md#brain-v3-what-it-adds-firstbrain-v3-only)) | merged #11805, #11818, #11826, #11830, #11858, #11862, #11873, #11874 |
-| `pai-policy`: the choice | One function decides `go`, `wait` or `dropped` for each impulse at the opening `world/state` shows. A reminder that is owed is said in plain words when the mind is late | draft #11808 |
+| `pai-choice`: the choice ([choice.md](choice.md)) | One function decides `go`, `wait` or `dropped` for each impulse at the opening `world/state` shows. A reminder that is owed is said in plain words when the mind is late | merged (#11808 in Brain train 1), split out of `pai-policy` into its own program |
 | `pai-skills` | The reminder and welcome-back skills raise impulses (`skills/impulses`) and serve `skills/run`. With `pai-actions` and `pai-tasks`, each ends its acts with its own `robot/outcome` | in #11808; outcomes drafts #11829, #11888 |
 | `pai-mind` (new) | A line comes in by the voice's existing hand-over (taken from `pai-voice.service` alone) or the private `mind/hear` ask. It reads the world view and memory, makes one model call, streams the answer out clause by clause (first sound at a few words), acts through `body/move`, `skills/run` and the settings `pai-actions` offers, and publishes `mind/decision`. It serves `mind/moment`: the hello and the lamp's own line are worded in one call and said through `voice/say`. Its ids carry its start's tag, its side of the twelve rules is in code, and it reads the gate's holds before each act ([mind.md](mind.md)). Starting an agent's task only on a later yes is draft #11875; memory recalled ahead of the turn is draft #11841. Its eval cases are in, and the runner that scores them is draft #11892 | merged #11810, #11834, #11840, #11847, #11856, #11867, #11870, #11889, #11890 |
 | `pai-body` | Serves `body/move`: it checks the caller's unit, the claim's priority, cause, clock and lifetime, queues named moves, renews a live move on `renews`, and reports its moves and reflexes on `robot/outcome`, keeping a move's result through rest. Its socket and safety checks stay. It frees every claim slot in a pose wait and an unplug, and reports interrupted moves | merged #11816, #11824, #11842, #11846, #11863, #11873 |
