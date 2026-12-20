@@ -230,7 +230,12 @@ reads for the breath (`runtime::felt_in`), whatever the catalogue.
 - It comes in over 1.5 s, eased, and goes over 2 s when Mood's hold ends. A new feeling starts only
   once the old one has gone, so the head is never glad and low at once.
 - It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
-  work and not cut in. Thinking, speaking, a held turn or sleep give the head back over 2 s.
+  work and not cut in. Thinking, a held turn or sleep give the head back over 2 s.
+- **While the lamp speaks it holds still** (the PM's finding on #11876, 20 Dec: on the main test lamp
+  the lamp's own movement cut two of its own answers). The feeling neither goes nor comes in under the
+  lamp's words: the head keeps the share it had when they began, and the feeling goes on as before once
+  they end. Giving the head back over 2 s as the words began moved it for the first two seconds of every
+  answer, which no design names. A behaviour of the catalogue still takes the head, as below.
 - Any behaviour of the catalogue shown that tick (the nod, the thinking glance, a sudden-sound glance)
   takes the head: the feeling gives way within 250 ms and never adds to it, so a nod is the nod as
   authored. It comes back slowly, from nothing, after.
@@ -240,9 +245,10 @@ reads for the breath (`runtime::felt_in`), whatever the catalogue.
   and inside the catalogue's limits, which clamp the sum as for every layer. Authored, not yet looked at
   on a lamp: that is the lamp check for this piece.
 
-Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time) and
-`alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests` and
-`the_feeling_gives_the_head_back_while_the_lamp_thinks`, through the planner beside the same lamp
+Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time, still
+while it speaks) and `alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests`,
+`the_feeling_gives_the_head_back_while_the_lamp_thinks` and
+`the_feeling_holds_the_head_still_while_the_lamp_speaks`, through the planner beside the same lamp
 feeling nothing.
 
 ## Optional idle layer, sleep and waking
