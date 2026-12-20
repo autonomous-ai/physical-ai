@@ -106,6 +106,17 @@ pub fn recalled_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
+/// Whether what memory recalled ahead of the line goes into the model's call. Off until memory
+/// hands it over only for a line its person was seen saying, and asks the eyes again as it does:
+/// until then the mind takes only the recall for the line's own words (`docs/mind.md`).
+pub const AHEAD_IN_THE_CALL: bool = false;
+
+/// The ask for what memory recalled ahead of this line: by the line's own id, never the newest
+/// line's (`{"ahead": true}`), so a recall kept for another line is never this one's.
+pub fn ahead_ask(line: &str) -> Value {
+    json!({"op": "recall", "ahead": line})
+}
+
 /// What memory recalled ahead of the line (its `about_me` for the one
 /// known at the lamp) as lines for the model: who they are, then each kept,
 /// preference or profile line.
@@ -174,7 +185,7 @@ impl Senses for BusSenses {
             .then_some((doing.kind, doing.sure))
     }
 
-    fn recall(&self, words: &str) -> Vec<String> {
+    fn recall(&self, line: &str, words: &str) -> Vec<String> {
         let Ok(mut held) = self.recall.lock() else {
             return Vec::new();
         };
@@ -185,17 +196,13 @@ impl Senses for BusSenses {
             return Vec::new();
         };
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
-        // What memory recalled when the line opened, taken at once: no search
-        // on the answer's path. It names no person (the mind holds a slot,
-        // never memory's id); memory keeps it for the one the eyes knew at
-        // the lamp alone when the line opened.
+        // What memory recalled when this line opened, taken at once: no search
+        // on the answer's path, asked by the line's own id. Left out of the call
+        // for now ([`AHEAD_IN_THE_CALL`]).
         let mut lines = Vec::new();
-        if self.ahead_ready()
-            && let Ok(reply) = client.call(
-                &crate::new_id("ahead"),
-                &json!({"op": "recall", "ahead": true}),
-                RECALL_LIMIT,
-            )
+        if AHEAD_IN_THE_CALL
+            && self.ahead_ready()
+            && let Ok(reply) = client.call(&crate::new_id("ahead"), &ahead_ask(line), RECALL_LIMIT)
         {
             lines = ahead_lines(&reply);
         }
