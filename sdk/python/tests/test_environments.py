@@ -233,3 +233,16 @@ def test_local_copy_of_pinned_revision_works_offline_after_first_open(tmp_path, 
     root.rename(tmp_path / "offline")
     assert environments.resolve("sample")[1] == folder
     assert all((folder / rel).read_bytes() == body for rel, body in contents.items())
+
+
+def test_missing_pinned_environment_reports_revision(tmp_path, monkeypatch):
+    from urllib.error import HTTPError
+
+    def missing(url, timeout):
+        raise HTTPError(url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(environments, "urlopen", missing)
+    url = f"{environments.RAW}/abc123/environments/sample/main.py"
+    with pytest.raises(ValueError, match="abc123/environments/sample/main.py"):
+        environments._fetch(url, tmp_path / "main.py", "unused")
+    assert not (tmp_path / "main.py").exists()

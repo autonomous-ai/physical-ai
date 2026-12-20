@@ -8,6 +8,7 @@ import re
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import urlopen
 
@@ -51,7 +52,14 @@ def _fetch(url: str, path: Path, digest: str):
     with tempfile.TemporaryDirectory(dir=path.parent) as temp:
         part = Path(temp) / "download"
         check = hashlib.sha256()
-        with urlopen(url, timeout=30) as response, part.open("wb") as out:
+        try:
+            download = urlopen(url, timeout=30)
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+            error.close()
+            raise ValueError(f"Environment file unavailable at the SDK's pinned revision: {url}") from error
+        with download as response, part.open("wb") as out:
             while chunk := response.read(128 * 1024):
                 check.update(chunk)
                 out.write(chunk)
