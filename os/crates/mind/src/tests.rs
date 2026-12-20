@@ -1039,6 +1039,93 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     );
 }
 
+/// The moves offered are the contract's, the names every body plays (`BodyMoveRequest::NAMED`):
+/// a headshake goes as `headshake`, the body's own name, and a look by its side. `shake`, a name
+/// no body plays, is no move.
+#[tokio::test]
+async fn the_moves_are_the_contracts_named_moves_and_go_by_those_names() {
+    assert_eq!(acts::MOVES, pai_msgs::BodyMoveRequest::NAMED);
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "headshake"}))
+                .calling("move", json!({"move": "look_left"}))
+                .calling("move", json!({"move": "shake"})),
+            Turn::says(&[]),
+        ],
+        Stage::default(),
+    );
+    let (decision, _) = hear(&mind, line("l-23", "no, look over there")).await;
+    let moved: Vec<String> = stage
+        .asked()
+        .iter()
+        .filter(|(service, _, _)| *service == "body/move")
+        .map(|(_, _, body)| body["move"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(moved, ["headshake", "look_left"]);
+    let settings: Vec<_> = decision
+        .acts
+        .iter()
+        .map(|act| act.setting.clone().unwrap())
+        .collect();
+    assert_eq!(settings, ["headshake", "look_left"]);
+    let told = model.asked()[1]
+        .messages
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| m["content"].as_str().unwrap().to_owned())
+        .next_back();
+    assert_eq!(
+        told.as_deref(),
+        Some(r#"{"ok":false,"why":"unknown_move"}"#)
+    );
+}
+
+/// "Look at me" is a body move: the head turned to the person (`look_at_face`, the contract's
+/// named move), asked of `body/move` with the line as its cause, so it ends with the body's
+/// `robot/outcome` under its ask id. The model is told it is for a person asking to be looked at.
+#[tokio::test]
+async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
+    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("move", json!({"move": "look_at_face"})),
+            Turn::says(&["Here I am."]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-50", "look at me")).await;
+    assert_eq!(out, ["Here I am."]);
+    let a1 = format!("{}-a1", decision.id);
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        (asked[0].0, asked[0].1.as_str()),
+        ("body/move", a1.as_str())
+    );
+    assert_eq!(asked[0].2["move"], "look_at_face");
+    assert_eq!(asked[0].2["cause"], "l-50");
+    assert_eq!(
+        decision.acts,
+        [Act::new("body", "move", Some("look_at_face".into()))]
+    );
+    assert!(model.asked()[0].tools.iter().any(|name| name == "move"));
+    let tools = acts::tools(&[]);
+    let tool = &tools[0]["function"];
+    assert!(
+        tool["description"]
+            .as_str()
+            .unwrap()
+            .contains("look_at_face")
+    );
+    assert!(
+        tool["parameters"]["properties"]["move"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("look_at_face"))
+    );
+}
+
 #[tokio::test]
 async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));

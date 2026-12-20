@@ -1,14 +1,16 @@
 name: lampOS brain v3 tools
 
 # Brain v3's test rig tools (os/tools/brain-v3-*) are Python, run on a Mac or
-# on a lamp. On a pull request into first/brain-v3 that changes one, each
-# tool's own tests run here. Python only: nothing is built.
+# on a lamp. On a pull request into first/brain-v3 that changes one, or the two
+# docs whose tables brain-v3-design reads, each tool's own tests run here. Python only: nothing is built.
 
 on:
   pull_request:
     branches: ['first/brain-v3']
     paths:
       - 'os/tools/brain-v3-*/**'
+      - 'os/docs/brain-v3.md'
+      - 'os/docs/brain-v3-contract.md'
       - '.github/workflows/lampos-brain-v3-tools.yml'
 
 permissions:
@@ -29,6 +31,8 @@ jobs:
           persist-credentials: false
       - name: the A/B bench, on a recorded round
         run: python3 -B -I os/tools/brain-v3-bench/bench-test.py
+      - name: the design as data, and this branch's own docs
+        run: python3 -B -I os/tools/brain-v3-design/design-test.py
       - name: the why tool
         run: python3 -B -I os/tools/brain-v3-why/why-test.py
       - name: the B arm's switch script

@@ -117,8 +117,9 @@ pub struct Server {
     calls: Option<ServiceCalls>,
     /// The app's narrow socket, its path and its role.
     narrows: Vec<(UnixListener, PathBuf, Door)>,
-    /// A line's recall kept ahead of the turn (`crate::ahead`), with `--bus-root`.
-    ahead: Option<crate::ahead::Shared>,
+    /// A line's recall kept ahead of the turn (`crate::ahead`) and the clock
+    /// it is kept by, with `--bus-root`.
+    ahead: Option<(crate::ahead::Shared, crate::ahead::Clock)>,
 }
 
 /// Ends a running server from another thread.
@@ -261,18 +262,18 @@ impl Server {
 
     /// Recall ahead of the turn (`crate::ahead`): a watcher on the bus at
     /// `root` recalls on this server's own socket when a person's line opens
-    /// and keeps the answer for `memory/recall`'s `ahead`. It ends with the
-    /// server.
-    pub fn recalling_ahead(&mut self, root: &Path) -> io::Result<()> {
+    /// and keeps the answer for `memory/recall`'s `ahead`, on `clock`. It ends
+    /// with the server.
+    pub fn recalling_ahead(&mut self, root: &Path, clock: crate::ahead::Clock) -> io::Result<()> {
         let kept = crate::ahead::Shared::default();
         crate::ahead::watch(
             root,
             self.socket.clone(),
             kept.clone(),
             Arc::clone(&self.stop),
-            pai_ipc::monotonic_us,
+            clock.clone(),
         )?;
-        self.ahead = Some(kept);
+        self.ahead = Some((kept, clock));
         Ok(())
     }
 
@@ -550,7 +551,7 @@ impl Server {
     ) -> protocol::Answer {
         // Recall ahead (`crate::ahead`): a forget may remove what was
         // recalled, so what was kept goes.
-        if let Some(kept) = self.ahead.as_ref()
+        if let Some((kept, _)) = self.ahead.as_ref()
             && let Ok(request) = serde_json::from_slice::<serde_json::Value>(line)
             && request["op"]
                 .as_str()

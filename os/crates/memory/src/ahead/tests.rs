@@ -24,6 +24,70 @@ fn reply(entries: usize) -> Value {
 const PERSON: &str = "p-0123456789abcdef";
 const OTHER: &str = "p-fedcba9876543210";
 
+/// On a scene's clock the watcher takes the scene's line and says
+/// `memory/ahead` on that clock, renewed by the scene's seconds.
+#[test]
+fn on_a_scenes_clock_the_line_and_what_is_said_are_the_scenes() {
+    const BOOT: &str = "pai-sim-scene";
+    const AT_US: u64 = 5_000_000;
+    const WALL_MS: u64 = 1_700_000_000_000;
+    let root = PathBuf::from(format!("/tmp/lmc{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir(&root).unwrap();
+    let file = root.join("clock");
+    let tick = |at_us: u64| {
+        let next = root.join("clock.next");
+        std::fs::write(&next, format!("{at_us} {}", WALL_MS + at_us / 1_000)).unwrap();
+        std::fs::rename(&next, &file).unwrap();
+    };
+    assert!(Clock::scene(&file, BOOT).is_err());
+    tick(AT_US);
+    let clock = Clock::scene(&file, BOOT).unwrap();
+    assert_eq!(clock.now_us(), AT_US);
+    let bus_root = root.join("b");
+    let bus = clock.bus(&bus_root).unwrap();
+    let mut said = bus.subscribe_typed(TOPIC, "observer", TYPE).unwrap();
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    voice.stamp_monotonic_clock();
+    let stop = Arc::new(AtomicBool::new(false));
+    let watcher = watch(
+        &bus_root,
+        root.join("m"),
+        Shared::default(),
+        Arc::clone(&stop),
+        clock.clone(),
+    )
+    .unwrap();
+    // Until the line is said, and then once more for no change but the
+    // scene's second passing. Never waits forever.
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    let (mut at_us, mut heard_at) = (AT_US, Vec::new());
+    while heard_at.len() < 2 {
+        assert!(std::time::Instant::now() < deadline, "{heard_at:?}");
+        at_us += 100_000;
+        tick(at_us);
+        voice.publish_json(at_us, &heard("l-1", None)).unwrap();
+        while let Some(message) = said.recv(Duration::from_millis(30)).unwrap() {
+            let ahead: MemoryAhead = message.parse().unwrap();
+            assert_eq!(message.header.clock.as_deref(), Some(BOOT));
+            assert_eq!(ahead.at_us, message.header.at_us);
+            if ahead.line.as_deref() == Some("l-1") {
+                assert_eq!((ahead.known, ahead.state), (false, State::None));
+                heard_at.push(ahead.at_us);
+            }
+        }
+    }
+    assert!((AT_US..=at_us).contains(&heard_at[0]), "{heard_at:?}");
+    assert!(heard_at[1] - heard_at[0] >= HEARTBEAT_US, "{heard_at:?}");
+    stop.store(true, Ordering::Relaxed);
+    watcher.join().unwrap();
+    // The scene's folder gone: the time holds where it was.
+    std::fs::remove_dir_all(&root).unwrap();
+    assert_eq!(clock.now_us(), at_us);
+}
+
 /// A kept recall for `line`, placed on slot 0 and `PERSON`, ready at `at`.
 fn ready(line: &str, at: u64) -> Kept {
     let mut kept = Kept::default();
