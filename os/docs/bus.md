@@ -909,6 +909,38 @@ same user). That guess is **dev-only**: it is compiled only off Linux
 and a Linux test build that had it would not compile), and no product service lists
 `Writer::same_user()`. Every lamp runs Linux, where it does not exist.
 
+**The virtual lamp names its own parts (#11774).** The virtual lamp's
+launchers keep a table of the parts they start, `sim-units.tsv` in the bus
+root (its user's alone, mode 0600): each part's pid, that process's start
+time, and the lamp unit and user it stands for (the `User=` of its product
+unit file). `pai-sim` writes the parts it starts; the container's entry
+script (`tools/virtual-lamp/entrypoint.sh`) writes the ones it starts itself
+(pai-schedule, pai-actions, pai-skills, pai-expression, pai-tasks and
+pai-memory) with `pai-sim units started BUS PID PROGRAM`, which takes the
+unit and user from the same product unit file. Each change reads the table,
+changes it and writes it back holding a lock (`sim-units.lock` beside it),
+so no launcher's row is lost to another's. Every part finds it by the bus
+root it is given already, so nobody is told where it is (no setting). A row
+whose process has ended, or whose pid now belongs to a later process, names
+nobody, and a caller reads the table at each call, so a server whose row is
+written a moment after it starts is found by a caller opened before then. In a build of `pai-bus` with the
+`sim-paths` feature, and only there, a caller or writer the table names is
+that part: by its own pid, or its nearest parent's (a lamp's cgroup holds a
+service's children too), except for a row marked `only` (pai-sim itself
+standing in for pai-tasks, every part being its child). The kernel still
+names the sender's pid on Linux, nobody is taken for being the same user,
+and a process pai-sim didn't start is in no row and is refused, as on a
+lamp. Off Linux the pid is the one the caller's reply socket names, and a
+reply is taken from a listed writer the table names as running, inside the
+off-Linux guess above: there any process of the same user can answer while
+that part runs, the same-user trust a developer's Mac already has, and no
+more. `sim-paths` is turned on only by the virtual lamp's
+builds (`lampos-sim-bundle.yml`, `tools/virtual-lamp-voice.sh`,
+`tools/virtual-lamp/Dockerfile`); a `sim-paths` binary says so on its first
+bus line, and CI fails a lamp build that turns it on
+(`.github/scripts/no-sim-bus.py`, which counts dev-dependencies too: the
+lamp's build takes examples, which bring their features into it).
+
 ### Moving from sockets
 
 Programs add bus endpoints alongside existing sockets. Each caller moves

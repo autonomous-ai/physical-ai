@@ -27,8 +27,9 @@ Every id the mind makes (a decision `d-…`, an act `d-…-a<n>`, a chat line `h
 id) carries a tag of the process's start (contract 0.2), so after a restart no actor answers a new
 act from the replies it kept. The decision goes out as `pai_msgs::MindDecision`, checked first.
 
-For each line it reads the kept `world/state`, asks `memory/recall` (at most 400 ms, answered
-without it after that), and asks the fast model with a small list of acts. On the chat door it sends
+For each line it reads the kept `world/state` and the lamp's local time and date (`time.rs`, as
+today's voice tells its second route), asks `memory/recall` (at most 400 ms, answered without it
+after that), and asks the fast model with a small list of acts. On the chat door it sends
 the model's text on as it comes, piece by piece, so the voice cuts its own first words and its
 first sound waits for a few words, not a clause; the bus door gives the same pieces. It asks each act
 of the actor that owns it, asks the model once more, with no functions, to word what the acts came
