@@ -1,0 +1,16 @@
+# Company look (Brain v3): after its lean (skills/company-lean), the lamp
+# turns its head up to the person, once. Mood raises it and the choice asks
+# for it by name on `skills/run`, so there is no trigger, tool, [ask] or
+# [[while]] here. With no face in view there is nothing to look at: the run is
+# refused, and Mood lets the want rest.
+needs = ["eyes", "body"]
+kind = "core"
+version = "1.0.0"
+
+[permissions]
+topics = ["humans/faces/tracked"]
+body = true
+core = ["own_move"]
+
+[[do]]
+body = { look_at = "face" }

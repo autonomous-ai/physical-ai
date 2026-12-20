@@ -173,7 +173,8 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[watch]` | `{ every, asked_within, if_heard, most, mark, words }` | a watch the skill's tool turns on and off, with a faint `mark` light while on (guard-mode). Needs `light`, `messages` and `known_faces`; no trigger and no steps |
 | `[[do]]` | list | the steps |
 
-A skill needs a trigger or a tool, and at least one step. It says, sounds
+A skill needs a trigger or a tool, and at least one step (a core `own_move` skill has
+neither: the lamp's choice starts it). It says, sounds
 or cues at most once a run. Its `[[do]]` steps all start together, never one
 after another: a light's `for` holds that light and does not wait. Colours in
 turn are a light show (`show`), or a `task` step's code.
@@ -442,7 +443,7 @@ Format 1 also has, beyond the protocol's six:
 - `say = "quoted"`: an add-on's grant only, with `propose` naming `say`, for a proposed say's words;
 - `propose`: an add-on's acts;
 - `services`: a read step's linked service, as `"read"` ("Reading a linked service", above);
-- `core`: `onboarding`, `prepare_unplug`, `sleep` and `startle`, for core skills only.
+- `core`: `onboarding`, `own_move`, `prepare_unplug`, `sleep` and `startle`, for core skills only.
 
 ### The gaps
 
