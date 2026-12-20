@@ -1618,9 +1618,14 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     let hermes_gateway_switch = switches.hermes_gateway;
     let hermes_gateway = matches!(hermes, Some((true, _))) && hermes_gateway_switch;
     let gateway_by_default = matches!(openclaw, Some((true, _))) && hermes_gateway_switch;
-    let tasks_app_socket = config
-        .root
-        .join(pai_update::openclaw_install::TASKS_APP_SOCKET.trim_start_matches('/'));
+    // pai-tasks asked on the bus's private tasks/app_engine_default_state,
+    // its app socket only when the bus gives no answer (#10152).
+    let tasks = pai_update::openclaw_install::Tasks::new(
+        Some(bus_root.as_path()),
+        config
+            .root
+            .join(pai_update::openclaw_install::TASKS_APP_SOCKET.trim_start_matches('/')),
+    );
     let gateway_lock = std::sync::Arc::new(std::sync::Mutex::new(()));
     if gateway_by_default || hermes_gateway {
         use pai_update::{gateway_keeper, openclaw_install as openclaw};
@@ -1636,7 +1641,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         }
         let root = config.root.clone();
         let records = records.clone();
-        let socket = tasks_app_socket.clone();
+        let tasks = tasks.clone();
         let one_path = openclaw
             .map(|(_, shown)| shown)
             .unwrap_or_default()
@@ -1658,7 +1663,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                             &root,
                             &records,
                             &mut systemd,
-                            openclaw::said_default(&socket),
+                            tasks.said(),
                             &mut pai_update::install::output_of,
                             &mut said,
                         );
@@ -1839,7 +1844,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             let (openclaw_gateway, hermes_gateway_wanted) = {
                 use pai_update::{gateway_keeper, openclaw_install};
                 let said = (gateway_by_default || hermes_gateway)
-                    .then(|| openclaw_install::said_default(&tasks_app_socket))
+                    .then(|| tasks.said())
                     .flatten();
                 let openclaw_on = hermes_watch.is_some() && matches!(openclaw, Some((true, _)));
                 let hermes_on = hermes_watch.is_some() && matches!(hermes, Some((true, _)));
