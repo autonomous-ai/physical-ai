@@ -1566,7 +1566,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, _, _, _) = acting(
         vec![
-            Turn::says(&["Sure. "])
+            Turn::says(&["Sure. ", "Here goes. "])
                 .every(Duration::from_millis(150))
                 .calling("run_skill", json!({"skill": "dance"})),
             Turn::says(&["Done."]).every(Duration::from_millis(300)),
@@ -1592,17 +1592,30 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         .await;
     assert_eq!(ended, ended::WHOLE);
     assert_eq!(rx.try_recv().unwrap(), "Sure. ");
-    let [(first, words), (second, worded)] = answer.rounds[..] else {
+    let [first, second] = answer.rounds[..] else {
         panic!("{:?}", answer.rounds);
     };
-    let (words, worded) = (words.unwrap(), worded.unwrap());
-    assert!(answer.first.unwrap() >= words);
-    assert!(words - first >= Duration::from_millis(150));
-    assert!(second >= words && worded - second >= Duration::from_millis(300));
     let ms = Duration::from_millis;
+    let words = first.came.unwrap();
+    assert!(answer.first.unwrap() >= words);
+    assert!(words - first.asked >= ms(150));
+    // Words, then an act 150 ms later in the same ask: the model's time, up to its end.
+    assert!(first.done.unwrap() - words >= ms(150));
+    assert!(second.asked >= first.done.unwrap());
+    assert!(second.came.unwrap() - second.asked >= ms(300));
+    assert!(second.done >= second.came);
+    let round = |asked, came, done| Round {
+        asked: ms(asked),
+        came,
+        done,
+    };
     assert_eq!(
-        told_rounds(&[(ms(40), Some(ms(1_000))), (ms(1_010), None)]),
-        "; model 1: asked at 40 ms, came at 1000 ms; model 2: asked at 1010 ms, nothing came"
+        told_rounds(&[
+            round(40, Some(ms(400)), Some(ms(2_000))),
+            round(2_010, None, None)
+        ]),
+        "; model 1: asked at 40 ms, begun at 400 ms, done at 2000 ms; \
+         model 2: asked at 2010 ms, not begun, not done"
     );
     assert_eq!(told_rounds(&[]), "");
 }

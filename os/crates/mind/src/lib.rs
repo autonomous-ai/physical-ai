@@ -379,15 +379,23 @@ impl Mind {
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
         let mut pieces = self.model.ask(ask);
-        answer.rounds.push((answer.asked_at(), None));
+        answer.rounds.push(Round {
+            asked: answer.asked_at(),
+            came: None,
+            done: None,
+        });
         let mut calls = Vec::new();
         loop {
             let piece = pieces.recv().await;
             let now = answer.asked_at();
-            if let Some((_, came @ None)) = answer.rounds.last_mut()
-                && matches!(piece, Some(Piece::Text(_) | Piece::Calls(_)))
-            {
-                *came = Some(now);
+            if let Some(round) = answer.rounds.last_mut() {
+                match piece {
+                    Some(Piece::Text(_) | Piece::Calls(_)) => {
+                        round.came.get_or_insert(now);
+                    }
+                    Some(Piece::Done) => round.done = Some(now),
+                    Some(Piece::Failed(_)) | None => {}
+                }
             }
             if self.newest.load(Ordering::SeqCst) != turn {
                 return Err(quiet::SUPERSEDED);
@@ -553,29 +561,43 @@ struct Answer {
     cause_id: String,
     /// How many acts the decision held when it was said at the first words.
     told_acts: Option<usize>,
-    /// Each ask of the model, how long after the line came: when it was asked, and when its
-    /// first words or its acts came back.
-    rounds: Vec<(Duration, Option<Duration>)>,
+    /// Each ask of the model, in order.
+    rounds: Vec<Round>,
     /// How long after the line came its first words went.
     first: Option<std::time::Duration>,
     started: std::time::Instant,
 }
 
+/// One ask of the model, timed from when the line came.
+#[derive(Debug, Clone, Copy)]
+struct Round {
+    asked: Duration,
+    /// Its first words, or its acts when it said none before them.
+    came: Option<Duration>,
+    /// Its end. Its acts are asked only now, so words said before them never make the model's
+    /// time read as the acts'.
+    done: Option<Duration>,
+}
+
 /// Each ask of the model for the journal, so a slow answer says where its time went: before the
 /// first ask (the world, memory and the settings read), in the model, or in the acts between two
-/// asks. Times only, from when the line came.
-fn told_rounds(rounds: &[(Duration, Option<Duration>)]) -> String {
+/// asks. Times only.
+fn told_rounds(rounds: &[Round]) -> String {
+    let at = |name: &str, time: Option<Duration>| {
+        time.map_or(format!("not {name}"), |time| {
+            format!("{name} at {} ms", time.as_millis())
+        })
+    };
     rounds
         .iter()
         .enumerate()
-        .map(|(at, (asked, came))| {
-            let came = came.map_or("nothing came".to_owned(), |came| {
-                format!("came at {} ms", came.as_millis())
-            });
+        .map(|(n, round)| {
             format!(
-                "; model {}: asked at {} ms, {came}",
-                at + 1,
-                asked.as_millis()
+                "; model {}: {}, {}, {}",
+                n + 1,
+                at("asked", Some(round.asked)),
+                at("begun", round.came),
+                at("done", round.done)
             )
         })
         .collect()
