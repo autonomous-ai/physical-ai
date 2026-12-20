@@ -29,6 +29,8 @@ jobs:
           persist-credentials: false
       - name: the A/B bench, on a recorded round
         run: python3 -B -I os/tools/brain-v3-bench/bench-test.py
+      - name: the design as data, and this branch's own docs
+        run: python3 -B -I os/tools/brain-v3-design/design-test.py
       - name: the why tool
         run: python3 -B -I os/tools/brain-v3-why/why-test.py
       - name: the B arm's switch script
