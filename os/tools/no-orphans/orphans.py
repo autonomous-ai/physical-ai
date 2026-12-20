@@ -556,7 +556,9 @@ def param_values(text: str, at: int, var: str, crate: str, ctx: Context, file: s
     out, seen = [], False
     for path, other, m in ctx.callers(crate, name):
         through = qualifier(other, m.start()) if m.group(1) != "." else None
-        if through is not None and through != "Self" and through != own:
+        # Only an impl's own function is told by its type: a free function
+        # is called through its module (`listen::newest(..)`) and counts.
+        if own is not None and through is not None and through not in ("Self", own):
             continue
         if True:
             args = top_level_args(other, m.end() - 1)

@@ -237,11 +237,20 @@ fn ears(bus: &Bus) {
 fn mind_client(bus: &Bus) -> io::Result<Client> {
     Client::new(bus, MOMENT_SERVICE, MOMENT_TYPE, SOURCE)
 }
+mod listen {
+    pub fn newest(bus: &Bus, topic: &str) {
+        bus.latest(topic);
+    }
+}
+fn look(bus: &Bus) {
+    listen::newest(bus, "policy/also");
+}
 """
 MIND = """
 fn serve(bus: &Bus) {
     let server = Server::bind(&bus, "mind/moment", "pai_msgs/MindMoment", "mind", WRITERS);
     bus.publisher("policy/in", "mind");
+    bus.publisher("policy/also", "mind");
 }
 """
 
@@ -264,6 +273,8 @@ class Callers(unittest.TestCase):
             self.assertEqual(set(moment.get("call", {})), {"pai-policy"})
             self.assertNotIn("read", moment, "Client::new's name is no topic Ear reads")
             self.assertEqual(set(report["names"]["policy/in"].get("read", {})), {"pai-policy"})
+            # A free function called through its module still reads (Builder 4's HOLD).
+            self.assertEqual(set(report["names"]["policy/also"].get("read", {})), {"pai-policy"})
             self.assertEqual(report["orphans"], [])
 
     def test_a_call_is_told_by_the_type_it_goes_through(self):
