@@ -164,7 +164,7 @@ def _play(path, scene, moment, facts, speed):
         testing.FakeAgent(bridge)
         testing.seed_catalog(bridge)
         sim_services.SimServices(bridge)
-        player = sim_senses.room(bridge)
+        player = sim_senses.room(bridge, background=False)
         player.local_practice = True
         player.scene(scene)
         if not any(channel["topic"] == "sim/facts" for channel in bridge.channels.values()):
@@ -214,18 +214,23 @@ def _play(path, scene, moment, facts, speed):
                 time.sleep(0.5)
                 start = player.play({"moment": moment["name"], "speed": speed})
                 deadline = time.monotonic() + moment["lasts"] / speed + 5
+                # One clock driver for headless checks. Aim for a tick every 0.1
+                # simulated seconds, capped at 50 Hz to bound the work at high speed.
+                interval = max(0.02, 0.1 / max(1, speed))
                 while True:
                     if proc.poll() not in (None, 0):
                         log.seek(max(0, log.tell() - 1200))
                         raise ValueError(f"{path.name} exited {proc.returncode}: {log.read().decode(errors='replace')}")
-                    state = bridge.kept["sim/stage"]
+                    # A delayed wakeup must not jump over input events and their
+                    # response windows. Catch up in bounded steps, yielding between them.
+                    state = player.advance(min(time.monotonic(), player.last + interval))
                     if state["run"] != start["run"] or time.monotonic() > deadline:
                         raise ValueError(f"{path.name}: interrupted or timed out")
                     if not state["playing"]:
                         if state["elapsed_s"] + 0.01 < moment["lasts"]:
                             raise ValueError(f"{path.name}: playback ended early")
                         return state["goals"], record
-                    time.sleep(0.05)
+                    time.sleep(max(0.001, player.last + interval - time.monotonic()))
             finally:
                 _stop(proc)
 
