@@ -101,7 +101,7 @@ class RecordedRound(unittest.TestCase):
         self.assertIn("cut 3/8, **said ✗**", t)
         self.assertIn("reminder set, said once", t)
         self.assertIn("| extra | not taken |", t)
-        self.assertIn("- **A:** first sound median 1.39 s over 10 answers; said as expected 4 of 6; acts done 6 of 6; not taken 2, held 2, cut 2.", t)
+        self.assertIn("- **A:** first sound median 1.39 s over 10 answers; said as expected 4 of 6; acts done 6 of 6; not taken 2, no answer 0, held 2, cut 2.", t)
 
 
 def rec(*msgs):
@@ -125,7 +125,7 @@ class BrainV3Acts(unittest.TestCase):
         r = rec((1003000, "robot/outcome", {"ask": "d-1-a1", "who": "body", "what": "move.look_at", "outcome": "did"}),
                 (1003500, "robot/outcome", {"ask": "d-1-s1", "who": "voice", "what": "say", "outcome": "cut", "by": "pai-voice"}),
                 (1013000, "robot/outcome", {"ask": "d-2-a1", "who": "actions", "what": "set_reminder", "outcome": "did"}),
-                (1073000, "schedule/due", {"id": 3}),
+                (1072000, "schedule/due", {"pending": 0}), (1073000, "schedule/due", {"pending": 1}),
                 (1075000, "voice/said", {"text": "Time to stretch.", "finished": True}))
         out = side.analyze(r, [], played, self.spec)["lines"]
         self.assertEqual((out[0]["act_done"], out[0]["act_by"]), (True, "robot/outcome"))
@@ -250,7 +250,7 @@ class CarriedReminder(unittest.TestCase):
         self.impulse = (1050000, "skills/impulses", {"impulses": [{"id": "i-skills-1", "skill": "reminders", "kind": "owed"}]})
 
     def test_said_once_with_its_outcome(self):
-        r = side.analyze(rec((1049000, "schedule/due", {"id": 4}), self.impulse,
+        r = side.analyze(rec((1048000, "schedule/due", {"pending": 0}), (1049000, "schedule/due", {"pending": 1}), self.impulse,
                              (1052000, "voice/said", {"text": "Time to drink some water.", "finished": True}),
                              (1054000, "robot/outcome", {"ask": "d-1-s1", "cause": "i-skills-1", "who": "voice", "what": "say", "outcome": "did"})),
                          [], [self.due], self.spec)["lines"][0]
@@ -260,13 +260,21 @@ class CarriedReminder(unittest.TestCase):
     def test_said_twice_by_two_routes(self):
         rows = [json.dumps({"__REALTIME_TIMESTAMP": str(1052500 * 1000), "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "7",
                             "MESSAGE": "pai-voice schedule-consumer: reminder id 4 delivery 1: said; its completion is kept, to be acknowledged"})]
-        r = side.analyze(rec((1049000, "schedule/due", {"id": 4}), self.impulse,
+        r = side.analyze(rec((1048000, "schedule/due", {"pending": 0}), (1049000, "schedule/due", {"pending": 1}), self.impulse,
                              (1052000, "voice/said", {"text": "Water time.", "finished": True}),
                              (1060000, "voice/said", {"text": "Remember to drink some water.", "finished": True})),
                          rows, [self.due], self.spec)["lines"][0]
         self.assertEqual((r["result"], r["consumer_said"]), ("said 2 times", 1))
         self.assertIn("**said 2 times**", bench.cell(r))
         self.assertIn("the voice's own route said it 1", bench.cell(r))
+
+    def test_the_schedule_said_every_second_is_not_a_due(self):
+        # schedule/due is the schedule's state, said once a second: only a rise in pending is a thing come due.
+        steady = [(1000000 + k * 1000, "schedule/due", {"pending": 0}) for k in range(90)]
+        self.assertEqual(side.analyze(rec(*steady), [], [self.due], self.spec)["lines"][0]["result"], "not due")
+        self.assertEqual(side.due_moments([(ms, t, pl) for ms, t, pl in steady] + [(1095000, "schedule/due", {"pending": 2}),
+                                           (1096000, "schedule/due", {"pending": 2}), (1097000, "schedule/due", {"pending": 1}),
+                                           (1098000, "schedule/due", {"pending": 2})], 0, 2000000), [1095000, 1098000])
 
     def test_not_due_and_void(self):
         r = side.analyze(rec(), [], [self.due, dict(self.due, id="late", void="due before this round was recording")], self.spec)["lines"]
@@ -297,6 +305,198 @@ class CarriedReminder(unittest.TestCase):
             bench.cmd_run(Forgetting.args(None, ssh="x", order="A,B,A,B,A"))
         self.assertEqual(seen, [("A", "carry", None), ("B", None, {"due_ms": 5001, "words": ["water"]}),
                                 ("A", "carry", None), ("B", None, {"due_ms": 5003, "words": ["water"]}), ("A", None, None)])
+
+
+def jrow(ms, unit, msg, pid="7"):
+    return json.dumps({"__REALTIME_TIMESTAMP": str(int(ms * 1000)), "_SYSTEMD_UNIT": unit, "_PID": pid, "MESSAGE": msg})
+
+
+class LivePass(unittest.TestCase):
+    """The 20-minute live test: Brain v3's acts from robot/outcome, today's from the voice's lines."""
+
+    def setUp(self):
+        with open(os.path.join(HERE, "lines.json")) as f:
+            self.live = json.load(f)["live"]
+        self.task = [{"id": "task", "start_ms": 1001000, "end_ms": 1004000, "said": "Hey Lamp, ask Hermes to write a two line poem about the evening."}]
+
+    def test_a_task_by_today_s_voice(self):
+        V = "pai-voice.service"
+        rows = [jrow(1004300, V, "pai-voice second: request 21 heard 12 words, the last 250 ms after the line ended"),
+                jrow(1005000, V, "pai-voice second: request 21 asked for start_agent_task; the tasks part answered in 12 ms; the answer was sent"),
+                jrow(1015000, V, "pai-voice: task 9 handed over with no known person's yes: no linked record (PAI_SERVICE_RECORDS_TASKS)"),
+                jrow(1174000, V, "pai-voice: task news told: task 9, 900 ms after it landed")]
+        r = side.analyze(rec(), rows, self.task, self.live)["lines"][0]
+        self.assertEqual((r["task_started"], r["task_handed"], r["task_news"], r["act_by"]), (True, True, True, "voice"))
+        self.assertEqual(bench.live_cell(r), "no answer task started/handed/news")  # heard as a turn; no "first answer audio" line here
+
+    def test_news_after_the_window_is_not_counted(self):
+        rows = [jrow(1004000 + 181000, "pai-voice.service", "pai-voice: task news told: task 9, 900 ms after it landed")]
+        self.assertFalse(side.analyze(rec(), rows, self.task, self.live)["lines"][0]["task_news"])
+
+    def test_a_task_by_brain_v3_from_robot_outcome(self):
+        r = side.analyze(rec((1012000, "robot/outcome", {"ask": "d-4-a1", "who": "tasks", "what": "hand_over", "outcome": "did"})),
+                         [], self.task, self.live)["lines"][0]
+        self.assertEqual((r["task_started"], r["task_handed"], r["act_by"]), (True, True, "robot/outcome"))
+        self.assertIn("task started/handed (robot/outcome)", bench.live_cell(r))
+
+    def test_a_dropped_task_is_not_handed(self):
+        r = side.analyze(rec((1012000, "robot/outcome", {"who": "tasks", "what": "hand_over", "outcome": "dropped"})),
+                         [], self.task, self.live)["lines"][0]
+        self.assertEqual((r["task_started"], r["task_handed"], r["act_done"]), (True, False, False))
+        self.assertIn("task started", bench.live_cell(r))
+
+    def test_the_row(self):
+        ok = {"outcome": "played", "said_ok": None, "act": "look", "act_done": True}
+        lines = [dict(ok, id=i) for i in ("time", "light", "look", "task")] + [
+            {"id": "reminder", "outcome": "played", "act": "reminder", "reminder_set": True, "due": True, "said_after_due": 1}]
+        state = {"arm": "B", "restarts": 0, "health": "ok", "hearing": "open"}
+        self.assertEqual(bench.live_row("t", 3, state, {"lines": lines})[:4], ["t", "3", "B", "PASS"])
+        lines[-1]["said_after_due"] = 2
+        self.assertEqual(bench.live_row("t", 3, state, {"lines": lines})[3], "CHECK")
+        self.assertIn("said x2", bench.live_row("t", 3, state, {"lines": lines})[6])
+        row = bench.live_row("t", 4, {}, {"void": "the lamp's lock is held"})
+        self.assertEqual((row[3], row[-1], len(row)), ("VOID", "the lamp's lock is held", len(bench.LIVE_HEAD)))
+
+    def test_a_heard_line_left_silent_fails(self):
+        # hear-m2's P1 on #11953: B silent on "what time is it?" is what the live test is for.
+        silent = {"id": "time", "outcome": "no answer", "said_n": 0, "said_ok": None, "said_expected": True, "act": None}
+        self.assertFalse(bench.live_ok(silent))
+        self.assertEqual(bench.live_row("t", 1, {"arm": "B"}, {"lines": [silent]})[3], "CHECK")
+
+    def test_a_played_answer_with_nothing_on_voice_said_fails_where_words_are_expected(self):
+        r = {"id": "time", "outcome": "played", "said_n": 0, "said_ok": None, "said_expected": True, "act": None}
+        self.assertFalse(bench.live_ok(r))
+        self.assertTrue(bench.live_ok(dict(r, said_ok=True)))
+        self.assertTrue(bench.live_ok({"outcome": "held", "said_ok": None, "said_expected": False, "act": "look", "act_done": True}))
+
+    def test_the_lamp_side_marks_which_lines_expect_words(self):
+        played = [{"id": "time", "start_ms": 1001000, "end_ms": 1002000, "said": "Hey Lamp, what time is it?"},
+                  {"id": "look", "start_ms": 1010000, "end_ms": 1011000, "said": "Hey Lamp, look at me."}]
+        out = side.analyze(rec(), [], played, self.live)["lines"]
+        self.assertEqual([x["said_expected"] for x in out], [True, False])
+
+    def run_live(self, lease_cls, fake_round, states, passes=2):
+        lamp = FakeLamp()
+        it = iter(states)
+        lamp.side = lambda *a, **k: json.dumps(next(it)) if a[0] == "state" else "1"
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bench, "Lamp", lambda ssh: lamp), \
+                mock.patch.object(bench, "Lease", lease_cls), mock.patch.object(bench, "round_", fake_round):
+            bench.cmd_live(types.SimpleNamespace(**dict(vars(self.live_args(d)), passes=passes)))
+            with open(os.path.join(d, "live.tsv")) as f:
+                return [line.rstrip("\n").split("\t") for line in f][1:]
+
+    def test_any_failure_voids_the_pass_and_the_next_one_runs(self):
+        class Free:
+            lost = False
+            def __init__(self, a): pass
+            def take(self): return 0
+            def release(self): pass
+        calls = []
+
+        def fake_round(*a, **k):
+            calls.append(1)
+            if len(calls) == 1:
+                raise KeyError("arm")
+            return {"lines": []}
+        rows = self.run_live(Free, fake_round, [{"arm": "B", "restarts": 3}, {"arm": "B", "restarts": 3}])
+        self.assertEqual([r[3] for r in rows], ["VOID", "PASS"])
+        self.assertIn("KeyError", rows[0][-1])
+
+    def test_a_lock_lost_mid_pass_voids_it(self):
+        class Lost:
+            lost = True
+            def __init__(self, a): pass
+            def take(self): return 0
+            def release(self): pass
+        rows = self.run_live(Lost, lambda *a, **k: {"lines": []}, [{"arm": "B", "restarts": 0}], passes=1)
+        self.assertEqual((rows[0][3], rows[0][-1]), ("VOID", "the lamp's lock was lost during the pass"))
+
+    def test_restarts_are_the_change_in_the_pass(self):
+        class Free:
+            lost = False
+            def __init__(self, a): pass
+            def take(self): return 0
+            def release(self): pass
+        rows = self.run_live(Free, lambda *a, **k: {"lines": []},
+                             [{"arm": "B", "restarts": 5}, {"arm": "B", "restarts": 5}, {"arm": "B", "restarts": 7}], passes=3)
+        self.assertEqual([r[9] for r in rows], ["total 5", "+0", "+2"])
+
+    def test_a_renew_refused_marks_the_lease_lost(self):
+        lease = bench.Lease(types.SimpleNamespace(lamp="lamp-x", session="s"))
+        codes = iter([0, 1])
+        lease.lock = lambda step, *rest: next(codes)
+        with mock.patch.object(bench, "LEASE_RENEW_S", 0):
+            lease.renew()
+        self.assertTrue(lease.lost)
+
+    def live_args(self, out):
+        return types.SimpleNamespace(ssh="x", lines=os.path.join(HERE, "lines.json"), out=out, pai_bus="/opt/t/pai-bus",
+                                     passes=2, every=0, no_lock_check=False, keep=False, lamp="lamp-x", session="s")
+
+    def test_a_held_lock_skips_the_pass(self):
+        class Held:
+            def __init__(self, a): pass
+            def take(self): return 1
+        rounds = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bench, "Lamp", lambda ssh: FakeLamp()), \
+                mock.patch.object(bench, "Lease", Held), mock.patch.object(bench, "round_", lambda *a, **k: rounds.append(a)):
+            bench.cmd_live(self.live_args(d))
+            with open(os.path.join(d, "live.tsv")) as f:
+                rows = [line.rstrip("\n").split("\t") for line in f]
+        self.assertEqual(rounds, [])
+        self.assertEqual(rows[0], bench.LIVE_HEAD)
+        self.assertEqual([(r[1], r[3], r[-1]) for r in rows[1:]], [("1", "VOID", "the lamp's lock is held"), ("2", "VOID", "the lamp's lock is held")])
+
+    def test_a_pass_runs_on_the_lamp_s_arm_and_always_releases_and_forgets(self):
+        events = []
+
+        class Free:
+            lost = False
+            def __init__(self, a): pass
+            def take(self): events.append("take"); return 0
+            def release(self): events.append("release")
+
+        lamp = FakeLamp()
+        lamp.side = lambda *a, **k: (events.append(a[0]), '{"arm": "B", "restarts": 0, "health": "ok", "hearing": "open"}')[1]
+
+        def fake_round(l, a, arm, n, spec, run_dir, **k):
+            events.append("round " + arm)
+            if n == 2:
+                raise RuntimeError("the recorder stopped")
+            return {"lines": [], "arm": arm, "round": n}
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bench, "Lamp", lambda ssh: lamp), \
+                mock.patch.object(bench, "Lease", Free), mock.patch.object(bench, "round_", fake_round):
+            bench.cmd_live(self.live_args(d))
+            with open(os.path.join(d, "live.tsv")) as f:
+                rows = [line.rstrip("\n").split("\t") for line in f][1:]
+        self.assertEqual(events, ["take", "state", "round B", "forget", "release"] * 2)
+        self.assertEqual([(r[2], r[3]) for r in rows], [("B", "PASS"), ("B", "VOID")])
+        self.assertIn("the recorder stopped", rows[1][-1])
+
+    def test_the_yes_is_played_after_the_read_back(self):
+        said = []
+        lamp = FakeLamp()
+        lamp.now_ms = lambda: (0.0, 0.0)
+        lamp.sh = lambda command, **k: (0, "+0700\n", "")
+        lamp.side = lambda *a, **k: ('{"muted": false, "permitted": true}' if a[0] == "can-hear" else
+                                     json.dumps({"lines": [], "unreadable": 0}) if a[0] == "analyze" else "1")
+        args = types.SimpleNamespace(pai_bus="/x", call=None, voice="K", rate=150)
+        with mock.patch.object(bench, "say", lambda text, *a: said.append(text)), mock.patch.object(bench, "wait_done", lambda l: True), \
+                mock.patch.object(bench, "in_nap", lambda: False), mock.patch.object(bench.time, "sleep", lambda s: None):
+            bench.round_(lamp, args, "B", 1, [l for l in self.live if l["id"] == "task"], "/var/lib/pai-bench/t")
+        self.assertEqual(said, ["Hey Lamp, ask Hermes to write a two line poem about the evening.", "Yes, go ahead."])
+
+
+class NoAnswerInTheTable(unittest.TestCase):
+    def test_a_silent_turn_is_marked_and_counted(self):
+        # hear-m2's P2 on #11953.
+        r = {"id": "time", "outcome": "no answer", "said_n": 0, "said_ok": None, "first_sound_ms": None, "act": None}
+        self.assertIn("**no answer**", bench.cell(r))
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "r1-B.json"), "w") as f:
+                json.dump({"arm": "B", "round": 1, "lines": [r]}, f)
+            self.assertIn("not taken 0, no answer 1, held 0, cut 0.", bench.table(d))
 
 
 class Checks(unittest.TestCase):
