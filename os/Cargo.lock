@@ -3366,6 +3366,7 @@ dependencies = [
 name = "pai-mind"
 version = "0.1.0"
 dependencies = [
+ "pai-actions",
  "pai-bus",
  "pai-msgs",
  "reqwest",
