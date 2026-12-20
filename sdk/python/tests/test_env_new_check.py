@@ -79,3 +79,9 @@ def test_missing_inherited_field(folder, capsys):
     path.write_text(json.dumps(scene))
     assert cli.main(["env", "check", str(folder)]) != 0
     assert "scene.json: missing 'light'" in capsys.readouterr().err
+
+
+def test_cold_start_does_not_miss_first_request(folder):
+    example = folder / "examples/good.py"
+    example.write_text("import time\ntime.sleep(1.6)\n" + example.read_text())
+    assert cli.main(["env", "check", str(folder), "--speed", "5", "--require-score"]) == 0
