@@ -301,8 +301,8 @@ lamp also says once when the opt-in is turned off.
   service takes `pai-seen.service` as `pai`), on a thread of its own so the
   gate and the frames never wait. "Begun" is the action's feedback
   (`{"event":"begun"}`), and any other end is its result's `outcome`.
-  `--say-socket` and `PAI_SAY_SOCKET`, which units from before pass, are
-  taken and ignored, said once: the private `say.sock` is no longer
+  `--say-socket`, which units from before pass, is taken and ignored, said
+  once, and `PAI_SAY_SOCKET` is no longer read: the private `say.sock` is no longer
   dialled from here (the bus program data goal). The lines:
 
   > On: I'll look now and then to see if you're eating, drinking or

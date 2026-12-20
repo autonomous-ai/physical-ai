@@ -62,7 +62,7 @@ struct Config {
     /// and ignored, said once. The opt-in comes on the topic.
     opt_in_folder_given: bool,
     state_folder: PathBuf,
-    /// `--say-socket` (or `PAI_SAY_SOCKET`), which units from before pass:
+    /// `--say-socket`, which units from before pass:
     /// taken and ignored, said once. The line said back goes on the voice's
     /// `voice/say` action.
     say_socket_given: bool,
@@ -90,7 +90,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Config, String> {
     let mut opt_in_folder_given = false;
     let mut state_folder = PathBuf::from(opt_in::STATE_FOLDER);
     let mut camera_image = None;
-    let mut say_socket_given = pai_env::var_os("PAI_SAY_SOCKET").is_some();
+    let mut say_socket_given = false;
     let mut run_for = None;
     let (mut account, mut key, mut public_key) = (None, None, None);
     let mut seen = std::collections::BTreeSet::new();
