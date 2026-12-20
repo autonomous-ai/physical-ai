@@ -37,15 +37,29 @@ pub fn check_listen(address: SocketAddr) -> Result<SocketAddr, String> {
     Ok(address)
 }
 
-/// Serves the door until the listener fails. A caller not on loopback is closed unanswered.
+/// Who a caller is, from its address and the door's: [`crate::caller::of`] on a lamp.
+pub type Identify = fn(SocketAddr, SocketAddr) -> crate::caller::Caller;
+
+/// Serves the door until the listener fails. A caller not on loopback is closed unanswered, and
+/// one that is not the voice is refused ([`crate::caller`]).
 pub async fn serve(listener: TcpListener, mind: Arc<Mind>) -> io::Result<()> {
+    serve_identifying(listener, mind, crate::caller::of).await
+}
+
+/// [`serve`], with callers named by `identify`: the tests' seam, since a test that runs inside a
+/// systemd service (a CI runner's) would be refused as not the voice.
+pub async fn serve_identifying(
+    listener: TcpListener,
+    mind: Arc<Mind>,
+    identify: Identify,
+) -> io::Result<()> {
     let lines = Arc::new(AtomicU64::new(0));
     loop {
         let (stream, peer) = listener.accept().await?;
         if !peer.ip().is_loopback() {
             continue;
         }
-        tokio::spawn(checked(stream, peer, mind.clone(), lines.clone()));
+        tokio::spawn(checked(stream, peer, identify, mind.clone(), lines.clone()));
     }
 }
 
@@ -59,11 +73,17 @@ struct Request {
 
 /// A connection taken only from the voice ([`crate::caller`]): any other service is refused with
 /// a 403 before its request is read.
-async fn checked(mut stream: TcpStream, peer: SocketAddr, mind: Arc<Mind>, lines: Arc<AtomicU64>) {
+async fn checked(
+    mut stream: TcpStream,
+    peer: SocketAddr,
+    identify: Identify,
+    mind: Arc<Mind>,
+    lines: Arc<AtomicU64>,
+) {
     let Ok(local) = stream.local_addr() else {
         return;
     };
-    let caller = tokio::task::spawn_blocking(move || crate::caller::of(peer, local))
+    let caller = tokio::task::spawn_blocking(move || identify(peer, local))
         .await
         .unwrap_or(crate::caller::Caller::Unknown);
     if !crate::caller::allowed(&caller) {
@@ -71,6 +91,8 @@ async fn checked(mut stream: TcpStream, peer: SocketAddr, mind: Arc<Mind>, lines
             "pai-mind: a line refused from {caller:?}: only {} hands the mind a line",
             crate::caller::VOICE_UNIT
         );
+        // Its request is read (and never used) first, so the refusal reaches it whole.
+        let _ = tokio::time::timeout(REQUEST_WITHIN, read_request(&mut stream)).await;
         let _ = respond(
             &mut stream,
             403,

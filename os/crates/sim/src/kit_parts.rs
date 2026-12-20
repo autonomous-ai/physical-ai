@@ -176,6 +176,28 @@ pub fn gate(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
+/// The real pai-attention's program name: who the lamp attends to (`docs/attention-focus.md`).
+pub const ATTENTION_PROGRAM: &str = "pai-attention";
+
+/// The real pai-attention on the lamp's bus, as the product unit starts it (`--bus-root`), when its binary is in `bin`;
+/// otherwise the line that says the lamp runs without it. It reads the eyes' faces, the name heard and the world view, and
+/// says `attention/focus` for the world view. It takes no private service and names no caller, so it needs no row in the
+/// parts' table.
+pub fn attention(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(ATTENTION_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {ATTENTION_PROGRAM} beside pai-sim: no attention/focus, the lamp goes on without it"
+        ));
+    }
+    Ok(Part {
+        name: ATTENTION_PROGRAM,
+        program,
+        args: words(&["--bus-root", &bus_root.display().to_string()]),
+        env: &[],
+    })
+}
+
 /// One program to start: what it is called, its arguments and its switches.
 #[derive(Debug)]
 pub struct Part {
@@ -390,6 +412,37 @@ mod tests {
         assert!(
             switches(unit).is_empty(),
             "pai-world's unit has a switch now: give it to the part"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The attention starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
+    #[test]
+    fn the_attention_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("attention");
+        let missing = attention(&dir, &dir.join("bus")).unwrap_err();
+        assert!(
+            missing.contains("no pai-attention beside pai-sim"),
+            "{missing}"
+        );
+        std::fs::write(dir.join(ATTENTION_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = attention(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-attention"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        assert!(part.env.is_empty());
+        let unit = include_str!("../../../deploy/product/pai-attention.service");
+        let start = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap();
+        assert!(
+            start.ends_with("pai-attention --bus-root /run/pai-bus"),
+            "the unit starts pai-attention otherwise now: {start}"
+        );
+        assert!(
+            switches(unit).is_empty(),
+            "pai-attention's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
