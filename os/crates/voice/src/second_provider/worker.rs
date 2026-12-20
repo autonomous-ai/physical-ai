@@ -5506,7 +5506,7 @@ pub fn serve(
         }
         // Before the levels' sampling begins, which reads the eyes beside
         // them for it. Only as the lamp's only voice, so a standby beside
-        // Live adds no second `attention/addressed` publisher.
+        // Live doesn't sample the levels twice.
         if files.addressed
             && route.only_voice
             && let (Ok(mut heeding), Some(root)) = (heeding.lock(), files.bus_root.as_deref())
@@ -6981,8 +6981,7 @@ pub(crate) fn health_fact(
 /// it. With `--addressed` (addressed), whether the line was said
 /// to the lamp from close to it ([`crate::addressed`]): the room
 /// microphone's rise and the eyes' close faces turned to the lamp over the
-/// line's sound, judged once for each request and published on
-/// `attention/addressed`, as on the Live route. With `--head-touch` and a
+/// line's sound, judged once for each request, as on the Live route. With `--head-touch` and a
 /// bus, a tap on the head, taken from the bus as the Live worker takes it
 /// ([`Self::hearing_taps`], #9641). With `PAI_SAME_VOICE_MODEL`, the line's voice
 /// against the conversation's, as on Live ([`Self::checking_the_voice`]).
@@ -21567,10 +21566,10 @@ mod tests {
     /// route. In a busy room a line with no name, no conversation going on
     /// and nobody seen turned to the lamp is held; with `--addressed`, the
     /// same line said loud at the desk while a close face was turned to the
-    /// lamp is let out as said to it, and the judgement is published once on
-    /// `attention/addressed`, as on the Live route. Said from close with the
-    /// face turned away, it is still held. On the real clock, about two
-    /// seconds.
+    /// lamp is let out as said to it. Said from close with the face turned
+    /// away, it is still held. Nothing publishes the judgement any more: its
+    /// one reader, `pai-policy`, is gone (#11999). On the real clock, about
+    /// two seconds.
     #[test]
     fn with_addressed_a_line_said_close_and_facing_is_let_out_in_a_busy_room() {
         // A short root: a Unix socket's address holds 103 bytes.
@@ -21590,13 +21589,6 @@ mod tests {
                 pai_msgs::Faces::TOPIC,
                 &pai_msgs::Faces::declaration(),
                 "eyes",
-            )
-            .unwrap();
-        let mut told = bus
-            .subscribe_typed(
-                pai_msgs::Addressed::TOPIC,
-                "test",
-                pai_msgs::Addressed::TYPE,
             )
             .unwrap();
         let face = |facing: bool| pai_msgs::Faces {
@@ -21662,18 +21654,6 @@ mod tests {
             None,
             "said close, facing: let out"
         );
-        let published: Vec<pai_msgs::Addressed> = std::iter::from_fn(|| {
-            told.recv(Duration::from_millis(200))
-                .ok()
-                .flatten()
-                .and_then(|message| message.parse().ok())
-        })
-        .collect();
-        let judged: Vec<(u64, bool)> = published
-            .iter()
-            .map(|said| (said.request, said.addressed))
-            .collect();
-        assert_eq!(judged, [(1, false), (2, true)], "each published once");
         let _ = std::fs::remove_dir_all(&root);
     }
 
