@@ -24,11 +24,8 @@
 //! Without both poses for the shoulder or the elbow (a lamp that cannot
 //! stand) or without a fresh reading of the joints, nothing is said: a
 //! posture is never guessed.
-use pai_bus::{Declaration, Kind};
 use pai_msgs::{BodyLimits, JointState};
-use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
-use std::time::Duration;
 
 /// The bus name pai-posture publishes under.
 pub const PUBLISHER: &str = "posture";
@@ -73,58 +70,8 @@ const LEAST_WAY: f64 = 20.0;
 const COUNTS_A_TURN: f64 = 4096.0;
 const MIDDLE: f64 = 2048.0;
 
-/// Whether the lamp is folded, on its way up, up, or on its way down.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Stand {
-    Folded,
-    Rising,
-    Standing,
-    Folding,
-}
-
-/// Where the lamp aims, in radians from the body's home.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Aim {
-    pub yaw_rad: f64,
-    pub pitch_rad: f64,
-}
-
-/// Where the lamp's own body is (`body/posture`), as the Brain v3 contract
-/// has it (`docs/brain-v3-contract.md`). Kept here until the contract's
-/// types are in `pai_msgs`.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct BodyPosture {
-    pub stand: Stand,
-    /// How far up, 0 folded to 100 at the stand pose.
-    pub share: u8,
-    pub aim: Aim,
-    pub moving: bool,
-    /// When the joints were read, on the host's monotonic clock.
-    pub at_us: u64,
-}
-
-impl BodyPosture {
-    pub const TYPE: &str = "pai_msgs/BodyPosture";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "body/posture";
-
-    /// The newest replaces the last; said on change and each second.
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Duration::from_secs(1))
-    }
-
-    /// A share of 100 at most and a finite aim.
-    pub fn check(&self) -> Result<(), String> {
-        if self.share > 100 {
-            return Err(format!("share {} is over 100", self.share));
-        }
-        if !(self.aim.yaw_rad.is_finite() && self.aim.pitch_rad.is_finite()) {
-            return Err("aim: not finite".to_owned());
-        }
-        Ok(())
-    }
-}
+/// The contract's types (`docs/brain-v3-contract.md`), as pai-world reads them.
+pub use pai_msgs::{Aim, BodyPosture, Stand};
 
 fn radians(counts: u16) -> f64 {
     (f64::from(counts) - MIDDLE) * TAU / COUNTS_A_TURN

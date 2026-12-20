@@ -701,8 +701,14 @@ mod tests {
     #[test]
     fn real_21233_product_dropins_pass_shipped_or_changed() {
         let dropins = || {
+            // Not Brain v3's new parts, which the 21233 image never had
+            // (`catalog::BRAIN_V3_ADDED`).
             let mut all: Vec<(String, Vec<u8>)> = crate::install::EXIT_NOTE_UNITS
                 .iter()
+                .filter(|unit| {
+                    !crate::migration::catalog::BRAIN_V3_ADDED
+                        .contains(&unit.replacen("pai-", "lamp-", 1).as_str())
+                })
                 .map(|unit| {
                     (
                         format!("{}.d/exit-note.conf", unit.replacen("pai-", "lamp-", 1)),

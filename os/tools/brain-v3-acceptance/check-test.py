@@ -142,6 +142,10 @@ def main():
     r.outcome(7.1, "plain-i1", "i1", took_ms=1100, who="skills")
     expect("reminder: plain words owned by the skill's outcome pass", r.run("reminder"), 0, "PASS said-once")
     r = reminder_scene()
+    r.rows = [row for row in r.rows if row.get("header", {}).get("topic") != "robot/outcome"]
+    r.outcome(7.1, "plain-i1", "i1", took_ms=1100, who="skills", what="say.reminders")
+    expect("reminder: the skill's say.<skill> outcome is the saying", r.run("reminder"), 0, "PASS said-once")
+    r = reminder_scene()
     causes = [json.loads(base64.b64decode(row["payload_b64"]))["cause"] for row in r.rows[1:]
               if row["header"]["topic"] == "robot/outcome"]
     r.outcome(6.05, "glow-1", causes[0], took_ms=100, who="light", what="glow")

@@ -17,7 +17,6 @@ pub mod model;
 pub mod rules;
 
 use acts::Actors;
-use clauses::Clauses;
 use model::{Ask, Call, Model, Piece};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -242,17 +241,35 @@ impl Mind {
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
         let id = new_id("d");
+        let asked = std::time::Instant::now();
         let mut answer = Answer {
             out,
-            clauses: Clauses::default(),
             said: false,
             acts: Vec::new(),
+            spaced: true,
+            after_acts: false,
+            id: id.clone(),
+            cause_id: line.line.clone(),
+            told_acts: None,
+            first: None,
+            started: asked,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
         } else {
             self.answer(turn, &id, &line, &mut answer).await
         };
+        // Timing and how it ended, for the journal: never the words.
+        eprintln!(
+            "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts",
+            line.line,
+            answer.first.map_or("none".to_owned(), |first| format!(
+                "{} ms",
+                first.as_millis()
+            )),
+            asked.elapsed().as_millis(),
+            answer.acts.len()
+        );
         let quiet = match ended {
             _ if answer.said => None,
             ended::WHOLE if answer.acts.is_empty() => Some(quiet::MODEL_EMPTY),
@@ -267,7 +284,10 @@ impl Mind {
             said: answer.said,
             quiet: quiet.map(str::to_owned),
         };
-        self.decisions.publish(&decision);
+        // Said once its first words went: again, whole, only if it acted after them.
+        if answer.told_acts != Some(decision.acts.len()) {
+            self.decisions.publish(&decision);
+        }
         Heard { decision, ended }
     }
 
@@ -276,7 +296,6 @@ impl Mind {
             tokio::join!(self.world(), self.recall(&line.words), self.settings());
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let settings = rules::settings(&offered);
-        let held = rules::held(world.as_ref());
         let system = prompt(world.as_ref(), &recalled);
         let mut ask = Ask::line(&system, &line.words, acts::tools(&settings));
         // The first round may ask acts; the second only words what they came to.
@@ -288,17 +307,11 @@ impl Mind {
             if calls.is_empty() || round == 1 {
                 break;
             }
-            // What it said before acting is said whole before the acts' words.
-            if let Some(rest) = answer.clauses.finish() {
-                if answer.out.send(rest).await.is_err() {
-                    return quiet::CUT;
-                }
-                answer.said = true;
-            }
             let calls: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
             let results = self
-                .act(turn, id, &line.line, &settings, &held, &calls, answer)
+                .act(turn, id, &line.line, &settings, &calls, answer)
                 .await;
+            answer.after_acts = true;
             if self.newest.load(Ordering::SeqCst) != turn {
                 return quiet::SUPERSEDED;
             }
@@ -320,16 +333,11 @@ impl Mind {
             }
             ask.tools.clear();
         }
-        if let Some(rest) = answer.clauses.finish() {
-            if answer.out.send(rest).await.is_err() {
-                return quiet::CUT;
-            }
-            answer.said = true;
-        }
         ended::WHOLE
     }
 
-    /// One round with the model: its clauses sent as they are whole, and the calls it asked.
+    /// One round with the model: its text sent on as it comes (the voice cuts its own pieces, so
+    /// its first sound waits for a few words, not a clause), and the calls it asked.
     async fn round(
         &self,
         turn: u64,
@@ -345,32 +353,78 @@ impl Mind {
             }
             match piece {
                 Some(Piece::Text(text)) => {
-                    for clause in answer.clauses.push(&text) {
-                        if answer.out.send(clause).await.is_err() {
-                            return Err(quiet::CUT);
-                        }
-                        answer.said = true;
+                    if !self.send(answer, text).await {
+                        return Err(quiet::CUT);
                     }
                 }
                 Some(Piece::Calls(asked)) => calls.extend(asked),
                 Some(Piece::Done) => return Ok(calls),
-                Some(Piece::Failed(_)) | None => return Err(quiet::MODEL_FAILED),
+                Some(Piece::Failed(why)) => {
+                    // The reason is a short code of the client's (a status, `transport`,
+                    // `stalled`), never the model's words.
+                    eprintln!(
+                        "pai-mind: line {}: the model failed: {why}",
+                        answer.cause_id
+                    );
+                    return Err(quiet::MODEL_FAILED);
+                }
+                None => return Err(quiet::MODEL_FAILED),
             }
         }
     }
 
+    /// One piece of text to the door. Before the first words, the decision is said: pai-world
+    /// gives a reply to the decision said before it began (`world/src/outcome.rs`). Text after
+    /// the acts that would run on from the words before them gets a space. False: the caller
+    /// stopped reading.
+    async fn send(&self, answer: &mut Answer, text: String) -> bool {
+        if text.is_empty() {
+            return true;
+        }
+        let visible = text.chars().any(|c| !c.is_whitespace());
+        // Whitespace before the first words says nothing.
+        if !visible && !answer.said {
+            return true;
+        }
+        // Only the first words after the acts are spaced from those before them: a model streams
+        // parts of words ("stand", "ing") and stops (",") with no space, and those stay as written.
+        let after_acts = visible && std::mem::take(&mut answer.after_acts);
+        let text = if after_acts && !answer.spaced && !text.starts_with(char::is_whitespace) {
+            format!(" {text}")
+        } else {
+            text
+        };
+        if visible && !answer.said {
+            answer.said = true;
+            answer.told_acts = Some(answer.acts.len());
+            self.decisions.publish(&Decision {
+                id: answer.id.clone(),
+                cause: "line".to_owned(),
+                cause_id: answer.cause_id.clone(),
+                acts: answer.acts.clone(),
+                said: true,
+                quiet: None,
+            });
+        }
+        if answer.first.is_none() && visible {
+            answer.first = Some(answer.asked_at());
+        }
+        answer.spaced = text.ends_with(char::is_whitespace);
+        answer.out.send(text).await.is_ok()
+    }
+
     /// Each call asked of its actor, in order, off the answer's task: what the model is told of
     /// each. Before each ask the rules are checked again (`rules`): once the answer is cut or a
-    /// newer line has come, nothing more is asked, and an act whose scope the gate holds is not
-    /// asked at all.
-    #[allow(clippy::too_many_arguments)]
+    /// newer line has come, nothing more is asked, and an act whose scope the gate holds now is
+    /// not asked. The holds are read afresh before each act (a local read of the newest world
+    /// view), so a hold that began during the line's earlier acts (the lamp falling asleep, a
+    /// hand on its head) holds the acts after it.
     async fn act(
         &self,
         turn: u64,
         id: &str,
         cause: &str,
         settings: &[Value],
-        held: &[String],
         calls: &[Call],
         answer: &mut Answer,
     ) -> Vec<Value> {
@@ -380,7 +434,7 @@ impl Mind {
                 Some(rules::why::CUT)
             } else if self.newest.load(Ordering::SeqCst) != turn {
                 Some(rules::why::SUPERSEDED)
-            } else if rules::is_held(&call.name, held) {
+            } else if rules::is_held(&call.name, &rules::held(self.world().await.as_ref())) {
                 Some(rules::why::HELD)
             } else {
                 None
@@ -440,9 +494,25 @@ impl Mind {
 /// One answer as it is made: where its clauses go, what is still to be cut, and what it did.
 struct Answer {
     out: mpsc::Sender<String>,
-    clauses: Clauses,
     said: bool,
     acts: Vec<Act>,
+    /// The text sent so far ends in whitespace, or none was sent.
+    spaced: bool,
+    /// The acts have run, and the next words are the first after them.
+    after_acts: bool,
+    id: String,
+    cause_id: String,
+    /// How many acts the decision held when it was said at the first words.
+    told_acts: Option<usize>,
+    /// How long after the line came its first words went.
+    first: Option<std::time::Duration>,
+    started: std::time::Instant,
+}
+
+impl Answer {
+    fn asked_at(&self) -> std::time::Duration {
+        self.started.elapsed()
+    }
 }
 
 #[cfg(test)]

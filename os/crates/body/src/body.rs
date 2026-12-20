@@ -938,6 +938,7 @@ fn from_outside(clip: &Clip) -> bool {
 /// its eyes saw, and a gesture it was asked to make.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Asked {
+    pub deadlines: crate::claims::Deadlines,
     pub seen: Option<Seen>,
     pub gesture: Option<&'static Clip>,
     /// What the part that plans what the lamp shows asks now
@@ -1062,6 +1063,7 @@ impl Asked {
     pub const PAUSED: Asked = Asked {
         seen: Some(Seen { face: None }),
         gesture: None,
+        deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
         still: true,
@@ -1094,6 +1096,7 @@ impl Asked {
     pub const ASLEEP: Asked = Asked {
         seen: Some(Seen { face: None }),
         gesture: None,
+        deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
         still: true,
@@ -1793,6 +1796,12 @@ pub struct Glimpse {
     /// Correlation only. Never part of the public step or the motor input.
     #[serde(skip)]
     pub gesture_source: Option<Source>,
+    /// A clip ran out of frames. Losing the stand is not completion.
+    #[serde(skip)]
+    pub gesture_finished: bool,
+    /// A name answered with attention, with no glance clip to report it.
+    #[serde(skip)]
+    pub answered_name: bool,
     /// Times so far it let go.
     pub released: u16,
     pub limp: bool,
@@ -4346,6 +4355,8 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         face: None,
         gesture: None,
         gesture_source: None,
+        gesture_finished: false,
+        answered_name: false,
         gesture_fates: Fates::default(),
         handed_over: None,
         ..template
@@ -5763,6 +5774,7 @@ pub(crate) fn run_looking(
     let asked = move || Asked {
         seen: eyes(),
         gesture: None,
+        deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
         still: false,
@@ -7786,7 +7798,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // What its eyes saw and a gesture asked of it, since the last step.
         let (mut asked_now, mut asked_by, mut asked_source) = asked();
-        if crate::claims::expired(asked_source)
+        let deadlines = asked_now.deadlines;
+        if deadlines.expired(asked_source)
             && let Some(clip) = asked_now.gesture.take()
         {
             gesture_fates.push_told(
@@ -8001,7 +8014,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Expired claims release through the same easing path as a cut.
         // The built-in glance and idle shifts do not own the last ask's tag.
         if let Some((clip, _)) = pending.filter(|(c, _)| from_outside(c))
-            && crate::claims::expired(pending_by.1)
+            && deadlines.expired(pending_by.1)
         {
             pending = None;
             gesture_fates.push_told(
@@ -8013,7 +8026,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         if let Some((clip, _)) = playing.filter(|(c, _)| from_outside(c))
-            && crate::claims::expired(playing_by.1)
+            && deadlines.expired(playing_by.1)
         {
             playing = None;
             paused = None;
@@ -8031,6 +8044,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Called by its name, and not speaking: spoken to, for a moment.
         // With nobody in view it also glances, once it stands: as long as
         // rising takes is added to the wait for it.
+        let mut answered_name = false;
         if limits.look_at_name
             && asked_now.called
             && leaving.is_none()
@@ -8046,6 +8060,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             {
                 let rising = standing.map_or(0.0, |up| up.seconds);
                 pending = Some((&clips::CALLED, now + Duration::from_secs_f32(rising)));
+            } else {
+                answered_name = true;
             }
         }
         let by_name = mood == Mood::Resting;
@@ -8925,7 +8941,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if let Some(clip) = asked_now.gesture {
             // Why it is dropped, if it is, and who holds the body then: a
             // skill or the conversation that named itself, or nobody.
-            let dropped = if crate::claims::expired(asked_source) {
+            let dropped = if deadlines.expired(asked_source) {
                 Some(("dropped: claim expired", None))
             } else if asked_now.paused {
                 Some(("dropped: paused", None))
@@ -8984,7 +9000,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             ))
                 }) && (repeat_now
                     || (asked_by == Priority::Skill && by.0 <= Priority::Skill));
-                if let Some(wins) = crate::claims::wins((asked_by, asked_source), by) {
+                if let Some(wins) = crate::claims::wins(
+                    (asked_by, asked_source),
+                    by,
+                    playing.is_some_and(|(old, _)| from_outside(old)),
+                ) {
                     (!wins).then(|| (crate::moves::busy(by.0), by.1))
                 } else if handing_on
                     || (asked_now.replace && by.0 <= Priority::Skill && asked_by >= by.0)
@@ -9010,7 +9030,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             } else if let Some((old, _)) = pending
                 && from_outside(old)
-                && let Some(wins) = crate::claims::wins((asked_by, asked_source), pending_by)
+                && let Some(wins) = crate::claims::wins((asked_by, asked_source), pending_by, true)
             {
                 (!wins).then(|| (crate::moves::busy(pending_by.0), pending_by.1))
             } else if !limits.arbitration
@@ -9589,6 +9609,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
+        let mut gesture_finished = false;
         let mut gesture_wanted = [0.0f32; 5];
         if playing.is_none() {
             taken_over = None;
@@ -9682,6 +9703,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             report.steps, clip.name
                         );
                     }
+                }
+                (None, None) => {
+                    gesture_finished = true;
+                    playing = None;
                 }
                 _ => playing = None,
             }
@@ -11070,6 +11095,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             },
             face,
             gesture: playing.map(|(clip, _)| clip.name),
+            gesture_finished,
+            answered_name,
             gesture_source: playing
                 .filter(|(clip, _)| from_outside(clip))
                 .and(playing_by.1),

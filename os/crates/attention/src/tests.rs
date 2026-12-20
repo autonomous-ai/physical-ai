@@ -121,7 +121,9 @@ fn a_call_with_nobody_in_view_names_nobody() {
 #[test]
 fn the_caller_keeps_the_focus_while_the_conversation_is_open() {
     let mut attention = Attention::new();
-    let caller = || face("caller", 0.2, 0.2);
+    // A little larger than the other, so the call is its by size: two faces of
+    // one size tie only up to f32 rounding, which would pick by noise.
+    let caller = || face("caller", 0.2, 0.25);
     let other = || face("other", 0.8, 0.2);
     look(&mut attention, T0, vec![caller(), other()]);
     attention.name_heard(T0);
@@ -138,7 +140,9 @@ fn the_caller_keeps_the_focus_while_the_conversation_is_open() {
 #[test]
 fn a_call_carries_for_a_while_with_no_conversation() {
     let mut attention = Attention::new();
-    let caller = || face("caller", 0.2, 0.2);
+    // A little larger than the other, so the call is its by size: two faces of
+    // one size tie only up to f32 rounding, which would pick by noise.
+    let caller = || face("caller", 0.2, 0.25);
     let other = || face("other", 0.8, 0.2);
     look(&mut attention, T0, vec![caller(), other()]);
     attention.name_heard(T0);
@@ -171,7 +175,9 @@ fn it_holds_its_face_against_an_equal_reason() {
 #[test]
 fn a_lapsed_call_is_not_said_as_called_but_as_the_reason_it_has_now() {
     let mut attention = Attention::new();
-    let caller = || face("caller", 0.2, 0.2);
+    // A little larger than the other, so the call is its by size: two faces of
+    // one size tie only up to f32 rounding, which would pick by noise.
+    let caller = || face("caller", 0.2, 0.25);
     let other = || face("other", 0.8, 0.2);
     look(&mut attention, T0, vec![caller(), other()]);
     attention.name_heard(T0);
@@ -322,4 +328,32 @@ fn the_focus_is_said_in_the_contracts_words() {
         serde_json::to_value(&nobody).unwrap(),
         json!({ "track": null, "why": null, "since_us": 5, "aim": null, "at_us": 7 })
     );
+}
+
+/// A line said again as called by the name, over half a second after it
+/// opened (the name comes a moment after the first syllable): who called is
+/// the face seen as the call is read, and the same line said again (its
+/// final) picks no caller after the call has lapsed.
+#[test]
+fn a_called_line_takes_the_face_seen_as_it_is_read_once_per_line() {
+    let mut attention = Attention::new();
+    // The person speaking at the lamp, and another, larger, quiet face.
+    let caller = || speaking(face("caller", 0.2, 0.2));
+    let other = || face("other", 0.8, 0.25);
+    for step in 0..=20 {
+        look(
+            &mut attention,
+            T0 + step * 100 * MS,
+            vec![caller(), other()],
+        );
+    }
+    // The name lands 2 s into the line: read now, it finds the faces seen now.
+    attention.line_called("w-line-1", T0 + 2 * S);
+    assert_eq!(focus(&mut attention, T0 + 2 * S), on("caller", Why::Called));
+    // Long after, only the other face in view: the line's final say is the
+    // same line, so it does not make the other face the caller.
+    let later = T0 + 60 * S;
+    look(&mut attention, later, vec![other()]);
+    attention.line_called("w-line-1", later);
+    assert_ne!(focus(&mut attention, later).1, Some(Why::Called));
 }
