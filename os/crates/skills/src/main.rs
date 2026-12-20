@@ -2592,7 +2592,7 @@ fn dispatch(
     for mut run in made {
         publish_events(&mut run, out);
         // Brain v3: a skill that raises impulses (`impulses::raises`:
-        // Reminders, Welcome back, Music sway) raises one in place of running
+        // Reminders, Welcome back, Music sway, Seen drink) raises one in place of running
         // (or asking `skills/ask`): the choice lets it through.
         if pai_skills::impulses::raises(&run.skill)
             && run.from.is_some()
