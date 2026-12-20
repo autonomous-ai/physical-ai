@@ -50,15 +50,12 @@ pub struct Eyes {
     pub memory_on_bus: bool,
 }
 
-/// Memory's forget service on the bus, and the only server it is asked of:
-/// `pai-memory.service`'s own user owns its socket (the request folder is
-/// the bus group's, so another of the group could bind there first).
+/// Memory's forget service on the bus: public, as memory binds it, with
+/// identifiers only in a request (`docs/memory.md`), so it is called with a
+/// public client (Builder 3's P1 on #11759: a private client is refused by
+/// a public service).
 pub const MEMORY_SERVICE: &str = "memory/forget";
 const MEMORY_SERVICE_TYPE: &str = "pai_msgs/Forget";
-const MEMORY_SERVER: &[pai_bus::service::Writer] = &[pai_bus::service::Writer::new(
-    "pai-memory.service",
-    "pai-memory",
-)];
 
 /// One `forget_person` asked of memory on `bus` as a call: memory's own
 /// answer, `{"ok":false,"error":code}` for its refusal, or `None` when it
@@ -303,13 +300,7 @@ pub fn remove_asking(
         _ if !entirely => json!({"memory": "not asked"}),
         _ if eyes.memory_on_bus => {
             let client = pai_bus::Bus::new(&eyes.who).and_then(|bus| {
-                pai_bus::service::Client::new_private_from(
-                    &bus,
-                    MEMORY_SERVICE,
-                    MEMORY_SERVICE_TYPE,
-                    "cloud",
-                    MEMORY_SERVER,
-                )
+                pai_bus::service::Client::new(&bus, MEMORY_SERVICE, MEMORY_SERVICE_TYPE, "cloud")
             });
             let answers: Vec<Option<Value>> = match client {
                 Ok(mut client) => asks
@@ -378,10 +369,9 @@ mod tests {
         let root = format!("/tmp/fpbus{}", std::process::id());
         std::fs::create_dir_all(&root).unwrap();
         let bus = pai_bus::Bus::new(&root).unwrap();
-        // The owner check is the product's (`MEMORY_SERVER`); off a lamp no
-        // `pai-memory` user owns the test server's socket.
-        let mut client =
-            Client::new_private(&bus, MEMORY_SERVICE, MEMORY_SERVICE_TYPE, "cloud").unwrap();
+        // Called as the product calls it (public), the stand-in bound as
+        // memory binds it (public, `Server::bind`).
+        let mut client = Client::new(&bus, MEMORY_SERVICE, MEMORY_SERVICE_TYPE, "cloud").unwrap();
         let ask = json!({"op": "forget_person", "person": "lan"});
         let wait = Duration::from_secs(10);
         assert_eq!(
@@ -389,7 +379,7 @@ mod tests {
             None,
             "no memory"
         );
-        let mut memory = Server::bind_private_for_test(
+        let mut memory = Server::bind_for_test(
             &bus,
             MEMORY_SERVICE,
             MEMORY_SERVICE_TYPE,
