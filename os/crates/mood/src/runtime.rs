@@ -32,13 +32,12 @@ pub const SHUTDOWN_WAIT: Duration = Duration::from_millis(200);
 const MIN_PUBLISH_US: u64 = 20_000;
 const HEARTBEAT_US: u64 = 1_000_000;
 const OUTPUT_MAX_AGE_US: u64 = 250_000;
-/// The world view and the acts' outcomes, which the needs read.
+/// The world view, which the needs read. A step's `did` is read from its
+/// `self.last[]` (contract 0.1), not from `robot/outcome`: the kept view
+/// carries it within a tenth of a second, and each bus handle more lengthens
+/// the worker's stop past its bound.
 const WORLD_TOPIC: &str = "world/state";
 const WORLD_TYPE: &str = "pai_msgs/WorldState";
-const OUTCOME_TOPIC: &str = "robot/outcome";
-const OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
-/// The most outcomes read at one poll.
-const DRAIN_OUTCOMES: usize = 16;
 
 fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.into())
@@ -195,7 +194,9 @@ pub trait Transport: Send + 'static {
 pub enum WorldInput {
     /// One `world/state`.
     World(Seen),
-    /// An act ended with `did`: its ask's id and its cause.
+    /// An act ended with `did`: its ask's id and its cause. The bus gives
+    /// these through the world view's `self.last[]`; a transport may give
+    /// them sooner.
     Did(Vec<String>),
 }
 
@@ -205,6 +206,11 @@ pub struct Output {
     pub state: MoodState,
     pub needs: Needs,
     pub impulses: Impulses,
+    /// Whether `mood/impulses` is said with this state: each second while
+    /// an impulse stands, and once, empty, when the last ends (the
+    /// contract's renewal). With none standing nothing more is written, so
+    /// the worker keeps its stop bound.
+    pub say_impulses: bool,
 }
 
 /// `mood/state` as written: today's state, and the needs beside it as an
@@ -228,7 +234,6 @@ struct BusTransport<C> {
     output: Publisher,
     impulses: Publisher,
     world: Subscriber,
-    outcomes: Subscriber,
     diagnostic: Publisher,
     diagnostic_at: Option<u64>,
     // Fields drop in declaration order. Keep the lock until bus/socket Drops
@@ -264,9 +269,10 @@ impl<C: Clock> BusTransport<C> {
         let owner = owner_lock(root)?;
         let bus = Bus::new(root)?;
         let output = bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")?;
+        // Written only while an impulse stands, and once when the last ends.
+        // A set a stopped mood left kept lapses by its own lifespan (3 s).
         let impulses = bus.publisher_declared(IMPULSES_TOPIC, &Impulses::declaration(), "mood")?;
         let world = bus.subscribe_typed(WORLD_TOPIC, "mood", WORLD_TYPE)?;
-        let outcomes = bus.subscribe_typed(OUTCOME_TOPIC, "mood", OUTCOME_TYPE)?;
         let diagnostic =
             bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "mood")?;
         let inputs = INPUTS
@@ -282,7 +288,6 @@ impl<C: Clock> BusTransport<C> {
             output,
             impulses,
             world,
-            outcomes,
             diagnostic,
             diagnostic_at: None,
         })
@@ -368,32 +373,6 @@ impl<C: Clock> Transport for BusTransport<C> {
                 }
             }
         }
-        for _ in 0..DRAIN_OUTCOMES {
-            let message = match self.outcomes.recv(Duration::ZERO) {
-                Ok(Some(message)) => message,
-                Ok(None) => break,
-                Err(_) => {
-                    counts.read_errors.fetch_add(1, Ordering::Relaxed);
-                    break;
-                }
-            };
-            counts.received.fetch_add(1, Ordering::Relaxed);
-            let Ok(outcome) = message.json() else {
-                counts.rejected.fetch_add(1, Ordering::Relaxed);
-                continue;
-            };
-            if outcome["outcome"] == "did" {
-                let ids = [outcome["ask"].as_str(), outcome["cause"].as_str()]
-                    .into_iter()
-                    .flatten()
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>();
-                if !ids.is_empty() {
-                    inputs.push(WorldInput::Did(ids));
-                }
-            }
-        }
-        let _ = self.outcomes.notices();
         Ok(inputs)
     }
 
@@ -407,9 +386,11 @@ impl<C: Clock> Transport for BusTransport<C> {
                 needs: &out.needs,
             },
         )?;
-        out.impulses.check().map_err(io::Error::other)?;
-        self.impulses
-            .publish_json(state.stamp.at_us, &out.impulses)?;
+        if out.say_impulses {
+            out.impulses.check().map_err(io::Error::other)?;
+            self.impulses
+                .publish_json(state.stamp.at_us, &out.impulses)?;
+        }
         self.diagnose(state, counts);
         Ok(())
     }
@@ -604,6 +585,7 @@ pub fn run<C: Clock, T: Transport>(
                 *slot = Some(Output {
                     state: state.clone(),
                     needs: needs.needs(),
+                    say_impulses: !impulses.impulses.is_empty() || impulses != last_impulses,
                     impulses: impulses.clone(),
                 });
                 last = Some(state);
@@ -684,7 +666,7 @@ mod tests {
     }
 
     #[test]
-    fn needs_read_the_world_and_outcomes_and_go_out_beside_the_state() {
+    fn needs_read_the_world_and_go_out_beside_the_state() {
         let root = tempfile::Builder::new()
             .prefix("mod")
             .tempdir_in("/tmp")
@@ -703,36 +685,26 @@ mod tests {
         world
             .publish_json(
                 now.now_us,
-                &serde_json::json!({"open": "settled", "people": [{"facing": true, "near": true}]}),
+                &serde_json::json!({"open": "settled", "privacy": "open",
+                "people": [{"facing": true, "near": true}],
+                "self": {"last": [
+                    {"ask": "body-1", "cause": "company-x-1-lean", "act": "gesture",
+                        "outcome": "cut"},
+                    {"ask": "body-2", "cause": "company-x-1-lean", "act": "gesture",
+                        "outcome": "did"}
+                ]}}),
             )
             .unwrap();
-        let mut outcomes = bus
-            .publisher_declared(
-                OUTCOME_TOPIC,
-                &Declaration::new(OUTCOME_TYPE, 1, Kind::Event),
-                "world_outcomes",
-            )
-            .unwrap();
-        for (ask, outcome) in [("body-1", "cut"), ("body-2", "did")] {
-            outcomes
-                .publish_json(
-                    now.now_us,
-                    &serde_json::json!({"ask": ask, "cause": "company-x-1-lean",
-                        "who": "body", "what": "gesture", "outcome": outcome,
-                        "why": null, "by": null, "at_us": now.now_us, "took_ms": 3}),
-                )
-                .unwrap();
-        }
         let counts = Counters::default();
         let inputs = transport.poll_world(&counts).unwrap();
-        assert_eq!(inputs.len(), 2, "{inputs:?}");
+        assert_eq!(inputs.len(), 1, "{inputs:?}");
         let WorldInput::World(seen) = &inputs[0] else {
-            panic!("the world first: {inputs:?}")
+            panic!("the world: {inputs:?}")
         };
-        assert!(seen.looked_back);
+        assert!(seen.looked_back && !seen.held);
         assert_eq!(
-            inputs[1],
-            WorldInput::Did(vec!["body-2".into(), "company-x-1-lean".into()])
+            seen.done,
+            vec!["body-2".to_owned(), "company-x-1-lean".to_owned()]
         );
 
         let engine = Engine::new(clock.clock_id().into(), now.now_us, now.local_minute).unwrap();
@@ -747,6 +719,7 @@ mod tests {
                 .unwrap(),
             needs: needs.needs(),
             impulses: needs.impulses(),
+            say_impulses: true,
         };
         assert_eq!(out.impulses.impulses.len(), 1);
         transport.publish_needs(&out, &counts).unwrap();
