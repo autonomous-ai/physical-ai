@@ -387,10 +387,9 @@ fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
 /// One ask of `mind/moment`, with `left` of its window. The body's deadline
 /// is what is left of the window as the ask is sent, and the mind counts it
 /// from the bus's stamp on the ask, so the choice and the mind keep one
-/// deadline. The answer comes by then; one not had a grace past it is asked
-/// again under the same call id, which the bus answers from what the mind
-/// said, or will say. A call that was never sent, or refused unread, is a
-/// mind not there; one sent and never answered may have begun the words.
+/// deadline. The answer comes by then. A first ask never sent, or refused
+/// unread, is a mind not there. Once it was sent, only an answer from the
+/// mind that had it settles it: see [`ask_again`].
 fn ask_mind(
     bus: &Bus,
     slot: &mut Option<Client>,
@@ -404,30 +403,38 @@ fn ask_mind(
         // Its window passed while it waited here: never sent, never begun.
         return MindReply::Taken(Vec::new());
     }
-    let mut body = json!({"impulses": impulses, "opening": opening, "deadline_ms": left_ms});
-    let mut limit = left + Duration::from_millis(super::MIND_ANSWER_GRACE_MS);
-    let mut asked_again = false;
-    loop {
-        let reply = held(slot, || mind_client(bus)).and_then(|c| c.call(call_id, &body, limit));
-        match reply {
-            Ok(reply) => return MindReply::Taken(taken_of(&reply)),
-            Err(error) => {
-                // A failed call leaves the client in doubt: a new one next time.
-                *slot = None;
-                match mind_error(&error) {
-                    MindError::NotSent => return MindReply::Away,
-                    MindError::Lost if !asked_again => {
-                        asked_again = true;
-                        // Asked again with none of its window left (1 ms, the
-                        // least a deadline is): the bus answers a call it had
-                        // from what the mind said or will say; one it never
-                        // had, the mind begins nothing of now.
-                        limit = Duration::from_millis(super::MIND_ASK_AGAIN_MS);
-                        body["deadline_ms"] = json!(1);
-                    }
-                    MindError::Lost => return MindReply::Unknown,
-                }
+    let body = json!({"impulses": impulses, "opening": opening, "deadline_ms": left_ms});
+    let limit = left + Duration::from_millis(super::MIND_ANSWER_GRACE_MS);
+    match held(slot, || mind_client(bus)).and_then(|c| c.call(call_id, &body, limit)) {
+        Ok(reply) => MindReply::Taken(taken_of(&reply)),
+        Err(error) => {
+            // A failed call leaves the client in doubt: a new one next time.
+            *slot = None;
+            match mind_error(&error) {
+                MindError::NotSent => MindReply::Away,
+                MindError::Lost => ask_again(bus, slot, call_id, opening),
             }
+        }
+    }
+}
+
+/// A sent ask whose answer was lost, asked again under the same call id. The
+/// mind may have begun the words before it stopped or the answer went
+/// astray, so only what that same mind answered settles it: the bus gives
+/// back what its server kept under the id, or the answer still to come. The
+/// second ask names no impulse, so any other server (a mind restarted since,
+/// with fresh tables, or one that never had the first) refuses it unread,
+/// as `MindMomentRequest::check` refuses an empty list, and begins nothing.
+/// Anything but that answer, a refusal or no server included, is unknown,
+/// never a mind not there: the first ask was sent.
+fn ask_again(bus: &Bus, slot: &mut Option<Client>, call_id: &str, opening: &str) -> MindReply {
+    let body = json!({"impulses": [], "opening": opening, "deadline_ms": 1});
+    let limit = Duration::from_millis(super::MIND_ASK_AGAIN_MS);
+    match held(slot, || mind_client(bus)).and_then(|c| c.call(call_id, &body, limit)) {
+        Ok(reply) => MindReply::Taken(taken_of(&reply)),
+        Err(_) => {
+            *slot = None;
+            MindReply::Unknown
         }
     }
 }
@@ -532,14 +539,24 @@ mod mind_asks {
         (bus, root)
     }
 
-    /// A mind that answers each ask `after` it read it (never, with `None`),
-    /// counting the asks its handler was given.
-    fn mind(
-        bus: &Bus,
-        after: Option<Duration>,
-        stop: Arc<AtomicBool>,
-    ) -> (thread::JoinHandle<()>, Arc<AtomicUsize>) {
-        let mut server = Server::bind_for_test(
+    /// How the stand-in mind behaves with the asks it reads.
+    #[derive(Clone, Copy)]
+    enum Acts {
+        /// Answers each ask, taking all it names, this long after reading it.
+        After(Duration),
+        /// Never answers.
+        Never,
+        /// Stops once it has read the first ask, with no answer: its socket
+        /// goes.
+        Vanishes,
+        /// Stops once it has read the first ask, and a fresh mind binds in
+        /// its place, with fresh tables, and answers every ask at once with
+        /// nothing taken.
+        Restarts,
+    }
+
+    fn bind(bus: &Bus) -> Server {
+        Server::bind_for_test(
             bus,
             MIND_MOMENT_SERVICE,
             MIND_MOMENT_TYPE,
@@ -551,17 +568,65 @@ mod mind_asks {
                 unit: Some("pai-test.service".into()),
             },
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    /// The mind's door, as `pai-mind` keeps it: an ask that isn't a
+    /// `MindMomentRequest` (an empty list of impulses) is refused unread.
+    fn read(
+        server: &mut Server,
+        request: pai_bus::service::Request,
+        refused: &AtomicUsize,
+    ) -> Option<pai_bus::service::Request> {
+        let asked = serde_json::from_value::<pai_msgs::MindMomentRequest>(request.body.clone());
+        if asked.is_ok_and(|asked| asked.check().is_ok()) {
+            return Some(request);
+        }
+        refused.fetch_add(1, Ordering::Relaxed);
+        server.reply(request, Err("bad_request".into())).unwrap();
+        None
+    }
+
+    /// A stand-in mind acting as `acts` says, counting the asks its handler
+    /// was given, and those its door refused.
+    fn mind(
+        bus: &Bus,
+        acts: Acts,
+        stop: Arc<AtomicBool>,
+    ) -> (thread::JoinHandle<()>, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        let mut server = bind(bus);
         let handled = Arc::new(AtomicUsize::new(0));
-        let count = handled.clone();
+        let refused = Arc::new(AtomicUsize::new(0));
+        let (count, door) = (handled.clone(), refused.clone());
+        let bus = bus.clone();
         let thread = thread::spawn(move || {
             let mut held = Vec::new();
             while !stop.load(Ordering::Relaxed) {
-                if let Ok(Some(request)) = server.recv(Duration::from_millis(10)) {
+                if let Ok(Some(request)) = server.recv(Duration::from_millis(10))
+                    && let Some(request) = read(&mut server, request, &door)
+                {
                     count.fetch_add(1, Ordering::Relaxed);
-                    held.push((Instant::now(), request));
+                    match acts {
+                        Acts::Vanishes => return,
+                        Acts::Restarts => {
+                            drop(request);
+                            drop(server);
+                            server = bind(&bus);
+                            while !stop.load(Ordering::Relaxed) {
+                                if let Ok(Some(request)) = server.recv(Duration::from_millis(10))
+                                    && let Some(request) = read(&mut server, request, &door)
+                                {
+                                    count.fetch_add(1, Ordering::Relaxed);
+                                    let body = json!({"taken": [], "said": false});
+                                    server.reply(request, Ok(body)).unwrap();
+                                }
+                            }
+                            return;
+                        }
+                        _ => held.push((Instant::now(), request)),
+                    }
                 }
-                if let Some(after) = after {
+                if let Acts::After(after) = acts {
                     while held.first().is_some_and(|(at, _)| at.elapsed() >= after) {
                         let (_, request) = held.remove(0);
                         let taken = request.body["impulses"].clone();
@@ -572,7 +637,7 @@ mod mind_asks {
                 }
             }
         });
-        (thread, handled)
+        (thread, handled, refused)
     }
 
     fn ask(bus: &Bus, left: Duration) -> MindReply {
@@ -587,7 +652,7 @@ mod mind_asks {
         let stop = Arc::new(AtomicBool::new(false));
         // Answered after the first call gave up (100 ms and the grace).
         let late = Duration::from_millis(100 + super::super::MIND_ANSWER_GRACE_MS + 200);
-        let (server, handled) = mind(&bus, Some(late), stop.clone());
+        let (server, handled, _) = mind(&bus, Acts::After(late), stop.clone());
         let reply = ask(&bus, Duration::from_millis(100));
         stop.store(true, Ordering::Relaxed);
         server.join().unwrap();
@@ -601,7 +666,7 @@ mod mind_asks {
     fn an_answer_never_had_is_unknown_never_nothing_taken() {
         let (bus, root) = bus("never");
         let stop = Arc::new(AtomicBool::new(false));
-        let (server, handled) = mind(&bus, None, stop.clone());
+        let (server, handled, _) = mind(&bus, Acts::Never, stop.clone());
         let reply = ask(&bus, Duration::from_millis(100));
         stop.store(true, Ordering::Relaxed);
         server.join().unwrap();
@@ -610,12 +675,39 @@ mod mind_asks {
         assert_eq!(handled.load(Ordering::Relaxed), 1);
     }
 
+    /// The mind had the ask, maybe began the words, and stopped before it
+    /// answered: gone, or bound again with fresh tables. Neither is a mind
+    /// that declined, so no plain way may follow (Core Loop's P1 on #11915).
+    #[test]
+    fn a_mind_gone_or_restarted_after_it_had_the_ask_is_unknown_never_away() {
+        for (name, acts) in [("vanish", Acts::Vanishes), ("restart", Acts::Restarts)] {
+            let (bus, root) = bus(name);
+            let stop = Arc::new(AtomicBool::new(false));
+            let (server, handled, refused) = mind(&bus, acts, stop.clone());
+            let reply = ask(&bus, Duration::from_millis(100));
+            stop.store(true, Ordering::Relaxed);
+            server.join().unwrap();
+            let _ = std::fs::remove_dir_all(&root);
+            assert_eq!(reply, MindReply::Unknown, "{name}");
+            // The fresh mind was never handed an ask: the second names no
+            // impulse, and its door refused it unread.
+            assert_eq!(handled.load(Ordering::Relaxed), 1, "{name}");
+            if name == "restart" {
+                assert_eq!(
+                    refused.load(Ordering::Relaxed),
+                    1,
+                    "the fresh door's refusal"
+                );
+            }
+        }
+    }
+
     #[test]
     fn no_mind_is_away_and_a_window_gone_in_the_queue_is_never_sent() {
         let (bus, root) = bus("away");
         assert_eq!(ask(&bus, Duration::from_millis(100)), MindReply::Away);
         let stop = Arc::new(AtomicBool::new(false));
-        let (server, handled) = mind(&bus, Some(Duration::ZERO), stop.clone());
+        let (server, handled, _) = mind(&bus, Acts::After(Duration::ZERO), stop.clone());
         assert_eq!(ask(&bus, Duration::ZERO), MindReply::Taken(Vec::new()));
         thread::sleep(Duration::from_millis(50));
         stop.store(true, Ordering::Relaxed);

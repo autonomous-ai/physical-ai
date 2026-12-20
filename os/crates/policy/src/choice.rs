@@ -270,10 +270,10 @@ pub fn decide(
             Some(false) if impulse.words => return (Wait, "senses_shut"),
             _ => {}
         }
-        if opening.gate.hold.iter().any(|scope| holds(scope, impulse)) {
+        if holds(opening.gate.hold.iter(), impulse) {
             return (Wait, "gate_holds");
         }
-        if opening.holds.iter().any(|(scope, _)| holds(scope, impulse)) {
+        if holds(opening.holds.iter().map(|(scope, _)| scope), impulse) {
             return (Wait, "held");
         }
         let ruled = match impulse.kind {
@@ -324,17 +324,34 @@ pub fn decide(
     verdict
 }
 
-/// Whether a hold of `scope` holds `impulse` (never one owed, which the
-/// caller has passed already): `own`, the lamp's own acts and the hello;
-/// `speak`, what needs words; `move` or `light`, what needs none; any other
-/// scope, all of the lamp's own.
-fn holds(scope: &str, impulse: &Impulse) -> bool {
-    match scope {
-        "own" => matches!(impulse.kind, Kind::Own | Kind::Moment),
-        "speak" => impulse.words,
-        "move" | "light" => !impulse.words,
-        _ => true,
+/// Whether a hold of these scopes holds `impulse`, by the contract's "What
+/// a hold holds" (0.9): asked of `pai_msgs::GateHold::holds`, never weighed
+/// here. The impulse is the act [`act_of`] says.
+fn holds<'a>(scopes: impl Iterator<Item = &'a String>, impulse: &Impulse) -> bool {
+    let (act, output) = act_of(impulse);
+    pai_msgs::GateHold {
+        scopes: scopes.cloned().collect(),
+        why: None,
     }
+    .holds(act, output)
+}
+
+/// What a hold sees of an impulse: something owed is `Owed` (never held);
+/// the lamp's own and the hello are `Own`. Its output is `speak` when it has
+/// words, and a move when it has none (music sway, a seen reaction's turn,
+/// the mood's lean and stretch): its skill's own light and moves beside the
+/// words each obey `gate/hold` at their actor.
+fn act_of(impulse: &Impulse) -> (pai_msgs::ActFor, pai_msgs::Output) {
+    let act = match impulse.kind {
+        Kind::Owed => pai_msgs::ActFor::Owed,
+        Kind::Own | Kind::Moment => pai_msgs::ActFor::Own,
+    };
+    let output = if impulse.words {
+        pai_msgs::Output::Speak
+    } else {
+        pai_msgs::Output::Move
+    };
+    (act, output)
 }
 
 /// One thing the choice decided, on `policy/decisions`. It is today's

@@ -523,6 +523,38 @@ fn the_gate_starts_shut_and_its_hold_never_holds_what_is_owed() {
 }
 
 #[test]
+fn a_hold_holds_only_its_own_output_and_an_unknown_scope_is_passed_over() {
+    let at = |hold: &[&str]| Opening {
+        open: Some(Open::Settled),
+        gate: Gate {
+            senses_open: Some(true),
+            hold: hold.iter().map(|scope| (*scope).to_owned()).collect(),
+        },
+        ..Opening::default()
+    };
+    let lean = impulse("lean-1", "company-lean", Kind::Own, false, 0, 100);
+    let line = impulse("company-1", "company-line", Kind::Own, true, 0, 100);
+    let go = |impulse: &Impulse, hold: &[&str]| decide(impulse, &at(hold), false, S).0;
+    // A light hold holds no move, a move hold no words, a speak hold no move
+    // (contract 0.9: each scope holds its own output only).
+    assert_eq!(go(&lean, &["light"]), Verdict::Go);
+    assert_eq!(go(&lean, &["move"]), Verdict::Wait);
+    assert_eq!(go(&line, &["move"]), Verdict::Go);
+    assert_eq!(go(&line, &["speak"]), Verdict::Wait);
+    assert_eq!(go(&lean, &["speak"]), Verdict::Go);
+    // A scope this version doesn't know is passed over, and the known ones
+    // beside it still hold.
+    assert_eq!(go(&lean, &["dim"]), Verdict::Go);
+    assert_eq!(go(&lean, &["dim", "own"]), Verdict::Wait);
+    // The world view's holds are asked the same way.
+    let mut held = at(&[]);
+    held.holds = vec![("light".into(), "night".into())];
+    assert_eq!(decide(&lean, &held, false, S).0, Verdict::Go);
+    // Nothing holds what is owed.
+    assert_eq!(go(&reminder(0), &["all", "own", "speak"]), Verdict::Go);
+}
+
+#[test]
 fn a_new_world_view_keeps_what_the_gate_said() {
     let mut choice = gated();
     choice.gate(Gate::open());
