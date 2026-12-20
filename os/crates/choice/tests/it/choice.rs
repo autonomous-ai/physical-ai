@@ -26,12 +26,69 @@ struct Played {
 }
 
 fn play(scene: &str) -> Played {
-    let root = PathBuf::from(format!("/tmp/lpc-{scene}-{}", std::process::id()));
+    play_on(scene, false)
+}
+
+/// The scene clock's boot id, as `pai-sim scene-clock` names it.
+const SCENE_BOOT: &str = "pai-sim-scene";
+
+/// [`play`], with `on_scene_clock` on another clock, as the virtual lamp's
+/// scene clock gives one: a file of `MONOTONIC_US WALL_MS` that starts at
+/// 5 s and runs with real time. The scene's topics are stamped as its; the
+/// skills' stand-in stays on the host's clock, as every actor does.
+fn play_on(scene: &str, on_scene_clock: bool) -> Played {
+    let root = PathBuf::from(format!(
+        "/tmp/lpc-{scene}-{}{}",
+        std::process::id(),
+        if on_scene_clock { "-sc" } else { "" }
+    ));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).unwrap();
-    let bus = Bus::new(&root)
+    let host = Bus::new(&root)
         .unwrap()
         .rescan_every(Duration::from_millis(5));
+    let stop = Arc::new(AtomicBool::new(false));
+    let clock_file = root.join("scene-clock");
+    let began = Instant::now();
+    let tick = move |file: &Path| {
+        let elapsed = began.elapsed();
+        let line = format!(
+            "{} {}\n",
+            5_000_000 + elapsed.as_micros() as u64,
+            1_797_000_000_000 + elapsed.as_millis() as u64
+        );
+        let next = file.with_extension("next");
+        fs::write(&next, line).unwrap();
+        fs::rename(&next, file).unwrap();
+    };
+    let ticker = on_scene_clock.then(|| {
+        tick(&clock_file);
+        let (file, stop) = (clock_file.clone(), stop.clone());
+        thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                tick(&file);
+                thread::sleep(Duration::from_millis(10));
+            }
+        })
+    });
+    let reading = on_scene_clock.then(|| choice::clock::Reading::attach(&clock_file).unwrap());
+    let now = {
+        let reading = reading.clone();
+        move || {
+            reading
+                .as_ref()
+                .map_or_else(pai_ipc::monotonic_us, |clock| clock.now().0)
+        }
+    };
+    let bus = match &reading {
+        None => host.clone(),
+        Some(reading) => {
+            let (wall, monotonic) = (Arc::clone(reading), Arc::clone(reading));
+            host.clone()
+                .clocks(move || wall.now().1, move || monotonic.now().0)
+                .boot_id(Some(SCENE_BOOT))
+        }
+    };
     let lines: Vec<Value> = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/choice/{scene}.jsonl")),
     )
@@ -43,7 +100,7 @@ fn play(scene: &str) -> Played {
     // The readers first, so nothing the choice says is missed.
     let mut decisions = bus.subscribe("policy/decisions", "test_choice").unwrap();
     let mut skills = Server::bind_private_for_test(
-        &bus,
+        &host,
         SKILLS_RUN.0,
         SKILLS_RUN.1,
         "skills",
@@ -84,11 +141,14 @@ fn play(scene: &str) -> Played {
             "skills",
         )
         .unwrap();
-
-    let stop = Arc::new(AtomicBool::new(false));
+    if on_scene_clock {
+        for publisher in [&mut impulses, &mut moods, &mut world, &mut outcomes] {
+            publisher.stamp_monotonic_clock();
+        }
+    }
     // The gate, open and holding nothing, said again as pai-gate says it.
     let gate = {
-        let (bus, stop) = (bus.clone(), stop.clone());
+        let (bus, stop, now) = (bus.clone(), stop.clone(), now.clone());
         thread::spawn(move || {
             let mut senses = bus
                 .publisher_declared(
@@ -104,8 +164,12 @@ fn play(scene: &str) -> Played {
                     "gate",
                 )
                 .unwrap();
+            if on_scene_clock {
+                senses.stamp_monotonic_clock();
+                hold.stamp_monotonic_clock();
+            }
             while !stop.load(Ordering::Relaxed) {
-                let now = pai_ipc::monotonic_us();
+                let now = now();
                 senses.publish_json(now, &json!({"open": true})).unwrap();
                 hold.publish_json(now, &json!({"scopes": []})).unwrap();
                 thread::sleep(Duration::from_millis(300));
@@ -125,9 +189,21 @@ fn play(scene: &str) -> Played {
         thread::sleep(Duration::from_millis(20));
     }
     let chooser = {
-        let (bus, stop) = (bus.clone(), stop.clone());
+        let (bus, host, stop, reading) = (bus.clone(), host.clone(), stop.clone(), reading.clone());
         thread::spawn(move || {
-            choice::run::run(&bus, None, &|_| {}, &|| stop.load(Ordering::Relaxed)).unwrap();
+            let time = match reading {
+                None => choice::run::Time::host(),
+                Some(reading) => {
+                    let wall = Arc::clone(&reading);
+                    choice::run::Time {
+                        monotonic_us: Box::new(move || reading.now().0),
+                        wall_ms: Box::new(move || wall.now().1),
+                        other: true,
+                    }
+                }
+            };
+            let stopped = || stop.load(Ordering::Relaxed);
+            choice::run::run_on(&bus, &host, None, &|_| {}, &stopped, &time).unwrap();
         })
     };
     let runs = Arc::new(Mutex::new(Vec::new()));
@@ -154,12 +230,12 @@ fn play(scene: &str) -> Played {
     thread::sleep(Duration::from_millis(1_000));
 
     let start = Instant::now();
-    let start_us = pai_ipc::monotonic_us();
+    let start_us = now();
     for line in &lines {
         let at = Duration::from_millis(line["at_ms"].as_u64().unwrap());
         thread::sleep(at.saturating_sub(start.elapsed()));
         let mut payload = line["payload"].clone();
-        let now = pai_ipc::monotonic_us();
+        let now = now();
         match line["topic"].as_str().unwrap() {
             topic @ ("skills/impulses" | "mood/impulses") => {
                 for impulse in payload["impulses"].as_array_mut().unwrap() {
@@ -189,6 +265,9 @@ fn play(scene: &str) -> Played {
     chooser.join().unwrap();
     server.join().unwrap();
     gate.join().unwrap();
+    if let Some(ticker) = ticker {
+        ticker.join().unwrap();
+    }
 
     let mut told = Vec::new();
     while let Ok(Some(message)) = decisions.recv(Duration::ZERO) {
@@ -291,6 +370,23 @@ fn at_an_arrival_with_no_mind_the_hello_goes_to_its_skill_and_the_reminder_waits
 #[test]
 fn the_lamps_own_need_on_mood_impulses_reaches_a_go_and_its_skills_run() {
     let played = play("mood-lean-at-settled");
+    assert_eq!(
+        played.decisions[..1],
+        [row("mood-lean-1", "go", "open", Some("skill"))]
+    );
+    assert_eq!(
+        played.runs,
+        [("company-lean".into(), "mood-lean-1".into(), false)]
+    );
+}
+
+/// On the virtual lamp's scene clock (`--clock-file`, `--boot-id`): the
+/// scene's topics are that clock's, and the choice judges by it. The lean
+/// lives a minute of scene time from 5 s; by the host's clock it would long
+/// be past and dropped. The skill's ask stays on the host's clock.
+#[test]
+fn on_the_scene_clock_the_choice_judges_by_the_scenes_time() {
+    let played = play_on("mood-lean-at-settled", true);
     assert_eq!(
         played.decisions[..1],
         [row("mood-lean-1", "go", "open", Some("skill"))]
