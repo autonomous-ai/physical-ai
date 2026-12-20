@@ -105,6 +105,18 @@ fn run(args: Args) -> Result<(), String> {
         "pai-mind: the chat door on {}, mind/hear on the bus",
         args.listen
     );
+    {
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        std::thread::Builder::new()
+            .name("mind-moment".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                if let Err(error) = pai_mind::moment::serve(&bus, mind, handle, &stop) {
+                    eprintln!("pai-mind: mind/moment stopped: {error}");
+                }
+            })
+            .map_err(|error| format!("mind/moment thread: {error}"))?;
+    }
     let hear = {
         let (mind, handle) = (mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()

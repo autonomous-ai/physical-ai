@@ -101,6 +101,17 @@ impl Senses for BusSenses {
         message.json().ok()
     }
 
+    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
+        // The skills' and the lamp's own (pai-mood's), each a kept set of its writer's.
+        [pai_msgs::Impulses::TOPIC, "mood/impulses"]
+            .into_iter()
+            .filter_map(|topic| self.bus.latest(topic).ok().flatten())
+            .filter(|message| !message.expired)
+            .filter_map(|message| message.parse::<pai_msgs::Impulses>().ok())
+            .flat_map(|set| set.impulses)
+            .collect()
+    }
+
     fn recall(&self, words: &str) -> Vec<String> {
         let Ok(mut held) = self.recall.lock() else {
             return Vec::new();

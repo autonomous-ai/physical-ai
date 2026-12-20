@@ -25,6 +25,10 @@ use std::io;
 use std::sync::Mutex;
 use std::time::Duration;
 
+/// The name the mind's words go to the voice under (`voice/say`'s `skill`).
+pub const SAY_SKILL: &str = "mind";
+/// How long the voice may keep the mind's words before they mean nothing.
+pub const SAY_EXPIRES_MS: u64 = 10_000;
 /// How long an actor has to take or refuse an ask.
 pub const ASK_LIMIT: Duration = Duration::from_millis(1_500);
 /// How long a claim holds: the act starts within it, or not at all.
@@ -80,6 +84,10 @@ pub trait Actors: Send + Sync + 'static {
     /// The settings' functions `pai-actions` offers now, in its `tools.json` shape
     /// (`{name, description, parameters}`); none when it offers none or is away.
     fn settings(&self) -> Vec<Value>;
+    /// Words said through the voice (`voice/say`): `Ok` once the voice has taken them.
+    fn say(&self, _call_id: &str, _text: &str) -> Result<(), String> {
+        Err("not_there".to_owned())
+    }
     /// Now on the host's monotonic clock, and that clock's id, for a claim.
     fn clock(&self) -> (u64, String) {
         let id = pai_bus::kernel_boot_id().unwrap_or("host").to_owned();
@@ -270,6 +278,8 @@ pub fn act(
 /// The actors on the bus, and the settings `pai-actions` can offer.
 pub struct BusActors {
     bus: Bus,
+    /// The voice's say action, kept between asks.
+    voice: Mutex<Option<pai_bus::action::Client>>,
     clients: Mutex<HashMap<&'static str, Client>>,
 }
 
@@ -289,6 +299,7 @@ impl BusActors {
     pub fn new(bus: Bus) -> Self {
         Self {
             bus,
+            voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
         }
     }
@@ -353,6 +364,35 @@ impl Actors for BusActors {
     /// Every setting `pai-actions` can offer, from its own catalog as a library: no other
     /// program's file is read. One it doesn't offer now (no mixer, the light not its own yet) is
     /// refused by `pai-actions`, and the model words that.
+    fn say(&self, call_id: &str, text: &str) -> Result<(), String> {
+        let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
+        if voice.is_none() {
+            let client = pai_bus::action::Client::new_private(
+                &self.bus,
+                "voice/say",
+                "pai_msgs/Say",
+                crate::bus_door::SOURCE,
+            )
+            .map_err(|error| code(&error))?;
+            *voice = Some(client);
+        }
+        let client = voice.as_mut().ok_or("busy")?;
+        let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "expires_in_ms": SAY_EXPIRES_MS});
+        match client.goal(call_id, &asked, ASK_LIMIT) {
+            Ok(Ok(_goal)) => Ok(()),
+            Ok(Err(why)) => Err(if named(&why) {
+                why
+            } else {
+                "refused".to_owned()
+            }),
+            Err(error) => {
+                // A failed call leaves the client in doubt: a new one next time.
+                *voice = None;
+                Err(code(&error))
+            }
+        }
+    }
+
     fn settings(&self) -> Vec<Value> {
         settings()
     }

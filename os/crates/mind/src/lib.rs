@@ -14,6 +14,7 @@ pub mod caller;
 pub mod clauses;
 pub mod http;
 pub mod model;
+pub mod moment;
 pub mod rules;
 
 use acts::Actors;
@@ -162,6 +163,10 @@ pub trait Senses: Send + Sync + 'static {
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
     fn recall(&self, words: &str) -> Vec<String>;
+    /// The impulses standing now (`skills/impulses` and `mood/impulses`, kept): none by default.
+    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
+        Vec::new()
+    }
 }
 
 /// Where decisions go: `mind/decision` on the bus, or a test's list.
