@@ -6,6 +6,11 @@ export class FrameBudget {
   private previous = 0;
   private slow = 0;
   private fast = 0;
+  /** A frame left out (the stage's pause at rest, a room settling): move the clock on without counting it, so the
+      next sample measures only its own gap, not the pause before it. */
+  skip(now: number) {
+    this.previous = now;
+  }
   sample(now: number, draw: number, level: Quality, idleSkips = 0): Quality {
     const dt = now - this.previous;
     this.previous = now;
@@ -28,4 +33,10 @@ export class FrameBudget {
     }
     return level;
   }
+}
+
+/** A frame drawn quickly after the stage's on-purpose pause at rest (about 32 ms between pictures): not a sign of a
+    slow computer, so the budget leaves it out. A longer gap, or a slow draw, still counts. */
+export function idlePause(gapMs: number, drawMs: number) {
+  return gapMs > 24 && gapMs <= 45 && drawMs < 9;
 }

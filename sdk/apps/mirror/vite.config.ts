@@ -1,16 +1,26 @@
+import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
-// Mirror is built into dist/, which pai-bridge embeds and serves at http://<lamp>:8765/ (dist/ is committed, so the
-// Rust build needs no Node). Everything is bundled and nothing is fetched from a CDN or the internet: a hackathon
-// network may block them. The file names carry no hash, so dist/ is the same few files every build: index.html,
-// assets/mirror.js, assets/mirror.css and the models and panorama in public/. The 3D lamp is lamp-school's, imported by path
-// (../lamp-school/src/lamp/ from this folder); `three` is resolved from this package for those files too.
+// Environment folders share the viewer's geometry and types without copying helpers into each folder.
+export const environmentImports: Plugin = {
+    name: 'environment-imports',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (!importer?.startsWith(resolve('../../../environments') + '/')) return;
+      const helper = source.replace(/\.ts$/, '');
+      if (['./kit', './index', './office-kit', './counter-kit', './runs', './bytes', '../person', '../quality'].includes(helper)) {
+        const root = helper.startsWith('../') ? 'src/viewer/rooms' : 'src/rooms';
+        return resolve(root, helper + '.ts');
+      }
+      return null;
+    },
+  };
+
+// The bridge embeds dist/. Keep the entry name stable and serve the whole module graph offline.
 export default defineConfig({
   base: './',
-  // The bridge embeds fixed filenames. A content key also invalidates older
-  // simulator caches without interrupting a running program.
-  plugins: [{
+  plugins: [environmentImports, {
     name: 'mirror-asset-version',
     // Version the entire module graph together. A lazy chunk can import
     // the entry again, and a different URL would start Mirror twice.
@@ -27,8 +37,8 @@ export default defineConfig({
         const version = '?v=' + hash.digest('hex').slice(0, 12);
         for (const file of Object.values(bundle)) {
           if (file.type !== 'chunk') continue;
-          for (const dep of [...file.imports, ...file.dynamicImports]) {
-            if (!bundle[dep]) continue;
+          for (const dep of Object.keys(bundle)) {
+            if (bundle[dep].type !== 'chunk') continue;
             const url = './' + dep.slice('assets/'.length);
             file.code = file.code.replaceAll(JSON.stringify(url), JSON.stringify(url + version));
           }
@@ -52,8 +62,8 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: { entryFileNames: 'assets/mirror.js', chunkFileNames: 'assets/[name].js', assetFileNames: asset =>
-        asset.names[0]?.startsWith('basis_transcoder.') ? 'assets/[name][extname]' : 'assets/mirror[extname]' },
+        asset.names[0]?.startsWith('basis_transcoder.') ? 'assets/[name][extname]' : 'assets/[name]-[hash][extname]' },
     },
   },
-  server: { host: '127.0.0.1', port: 5280, strictPort: true, fs: { allow: ['../..'] } },
+  server: { host: '127.0.0.1', port: 5280, strictPort: true, fs: { allow: ['../..', '../../../environments'] } },
 });
