@@ -3,7 +3,7 @@
 //! and the news the moment should give (Brain v3: the world view grows).
 use super::*;
 use crate::World;
-use crate::contract::{Actor, Opening, SelfDoing, Stand, Went, WorldEventKind};
+use crate::contract::{Actor, FocusWhy, Opening, SelfDoing, Stand, Went, WorldEventKind};
 use crate::read::{Clock, Counts, Input, feed};
 use pai_bus::{Header, Kind, Message};
 use pai_msgs::{AirFeel, ClockStamp, TouchGesture, TouchIntent, TouchSource};
@@ -1091,6 +1091,36 @@ fn the_lamp_waits_on_each_impulse_it_holds_and_on_the_minds_answer() {
             .waiting
             .is_empty()
     );
+}
+
+#[test]
+fn the_focus_shows_while_fresh_and_nobody_is_no_focus() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Focus,
+        "attention",
+        T0,
+        json!({ "track": "F3", "why": "called", "since_us": T0, "aim": { "x": 0.4, "y": 0.5 },
+                "at_us": T0 }),
+    );
+    let view = run.world.view(T0 + S, false);
+    view.check().unwrap();
+    let focus = view.focus.unwrap();
+    // The track made a code, as `people[].track` is.
+    assert_eq!((focus.track.as_str(), focus.why), ("f3", FocusWhy::Called));
+    // Said each second: three seconds without one, it is not known.
+    assert!(run.world.view(T0 + 4 * S, false).focus.is_none());
+    run.feed(
+        Input::Focus,
+        "attention",
+        T0 + 5 * S,
+        json!({ "track": null, "why": null, "since_us": T0 + 5 * S, "aim": null,
+                "at_us": T0 + 5 * S }),
+    );
+    let view = run.world.view(T0 + 5 * S, false);
+    assert!(view.focus.is_none());
+    let said = serde_json::to_value(&view).unwrap();
+    assert!(said.get("focus").is_none(), "left out while not known: {said}");
 }
 
 #[test]

@@ -1384,6 +1384,15 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
+    // The real pai-attention, as every lamp runs it: it reads the eyes' faces, the name heard and the world view, and says
+    // `attention/focus`, which pai-world reads back into the view (kit_parts.rs `attention`).
+    match pai_sim::kit_parts::attention(&bin, &bus_root) {
+        Ok(part) => {
+            let child = watched_group(part.program).args(part.args).spawn()?;
+            extras.push((part.name, child));
+        }
+        Err(line) => eprintln!("pai-sim: {line}"),
+    }
     if let Some(port) = kit_port {
         let run = pai_sim::kit::run_folder(dir)?;
         // The lamp's own schedule, expression and controls, where they are beside pai-sim (kit_parts.rs): before pai-actions,
