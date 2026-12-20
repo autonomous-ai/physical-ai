@@ -53,16 +53,22 @@ actions are **services**, one JSON line in and one out on a socket.
 
 Topics a skill can read today: `humans/faces/tracked` (faces, a passing id,
 whether turned to the lamp). For legacy messages, a skill can read
-a face's `pitch` and `looking` only while the face-expressions yes is kept,
-without it, missing or unreadable, `pai-skills` takes both out before any
-skill's trigger, condition or watch sees the faces, `Faces::for_skills`,
+a face's `pitch` and `looking` only while `consent/state` holds the
+face-expressions yes; without it (none heard, run out or a no) `pai-skills`
+takes both out before any skill's trigger, condition or watch sees the faces,
+`Faces::for_skills`,
 #7442. Other topics include `voice/heard`, `voice/said`, `voice/state`,
 `room/state`, `room/presence` (whether anyone is at the lamp, with the
 eyes' `PAI_PRESENCE=on`, [presence.md](presence.md)), `name/heard`,
 `controls/touch`, `controls/gesture`,
 `ears/level`, `ears/sudden`, `air/state`, `schedule/due`, `tasks/status`,
 `body/joint_states`, `body/hand`, `light/state`, `policy/decisions`,
-`robot/pause`, `mood/state`.
+`robot/pause`, `mood/state` (its `felt`, what the lamp felt, only with the
+face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
+`consent/state` holds it, none heard, run out or a no being no;
+a smile or someone low starts it, so without the yes `pai-skills` takes
+`felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
+A skill never reads `humans/seems` or `humans/doing_now` (`NEVER_READ`).
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -95,11 +101,15 @@ call, 23 Nov on #7668: "make the desk-noticing yes toggle covers these 4
 too", as the first builder ruled on 18 Nov): `seen-drink`, `seen-eat`,
 `seen-tired` and `seen-celebrate` (`pai_skills::SEEN_PRODUCT`), each
 loaded as core and not pushed, hear the topic as if their names were in
-`seen_more` while the owner's desk-noticing yes stands
-(`/var/lib/pai/consent/seen-activity.json`, `pai_skills::DESK_NOTICING_YES`,
-read by `pai_msgs::consent::allowed`'s rule with
-`PAI_NOTICING_BY_DEFAULT`'s default, as pai-seen reads it), read again
-every 2 s with the off file (`Engine::set_desk_noticing`). pai-seen says
+`seen_more` while the owner's desk-noticing yes stands, taken from
+`consent/state` as pai-seen takes it (`pai_msgs::ConsentState`'s
+`seen_activity`, from `pai-voice.service` run as root alone, subscriber
+`skills_consent`; none heard, run out or a no is off), asked at every turn
+of the main loop (`Engine::set_desk_noticing`). So a voice that says
+nothing for over 3 s (a restart) ends their hearing until its next message,
+which takes it back within a second of the voice's start. The consent folder is never
+read here; pai-cloud's skills list reads the file for the app
+(`pai_skills::DESK_NOTICING_YES`) by the same rule. pai-seen says
 the topic only once the on line that names tiredness, desk work and
 celebrating has begun for that yes ([seen.md](seen.md)), so nothing
 reaches them before the person heard it. The yes taken back, or a forget
@@ -243,8 +253,13 @@ Services: the actions part (light and volume, and the schedule tools;
 `/run/pai-actions/call.sock`), Schedule, Tasks (work handed to Claude
 Code or Codex), Memory, the eyes (the bus's `voice/camera_permit` for the
 camera, taken from `pai-voice.service` alone, eyes.md "When the camera is
-open"; not `who.sock`, the faces it knows, which the eyes take from the voice,
-pai-cloud and the developer kit's bridge alone, eyes.md "Who is there"), the body (`mood.sock`: its clips and a mood;
+open"; not the eyes' who asks, the faces it knows, which the eyes take from their
+own callers alone, the voice, pai-cloud, pai-skills and the developer kit's
+bridge, eyes.md "Who is there";
+of it the program is told only who is known at the lamp, the name, its
+id and its age, for a watch and a hello, waited for on the bus's
+`eyes/known` (`{"known_wait":REV}`, eyes.md "Who is asked on the bus",
+#10152), the body (`mood.sock`: its clips and a mood;
 a look at a face on `body/gaze_command` where pai-body can name pai-skills as its sender (`pai-skills.service` as `pai`, on a lamp), else on the body's `gaze.sock` (the simulator, the virtual lamp, a Mac; #10709)).
 
 What is missing for skills:
@@ -598,7 +613,7 @@ Its own process, its own owner, like every part
 
 As built on 2026-10-16 (#938, `crates/skills`, not yet run on a lamp):
 
-    pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] [--tools-dir DIR] [--state-dir DIR] [--clock-control PATH] [--known-file PATH] [--zone system|NAME | --utc-offset-minutes N]
+    pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] [--tools-dir DIR] [--state-dir DIR] [--clock-control PATH] [--zone system|NAME | --utc-offset-minutes N]
     pai-skills test SKILL_DIR...
     pai-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar
     pai-skills remove [--dir DIR] [--state-dir DIR] NAME
@@ -608,6 +623,34 @@ As built on 2026-10-16 (#938, `crates/skills`, not yet run on a lamp):
 
 (`install`, `remove`, `list` and `pack`: below, "Core and installable
 skills".)
+
+- **Who is known** is asked of the eyes on this program's own bus
+  (`pai_ipc::eyes_who`; #10152: every private socket between programs
+  moves onto the bus): a run of waits on the private `eyes/known`
+  (`{"known_wait":REV}`, one thread for the program's life, each asked
+  again with the count the last answer gave) for a watch and a hello, and
+  one ask on the private `eyes/who` (`{"known":true}`) for a read's owner
+  check (`pai_skills::known`), never behind a wait, which has its own
+  service;
+  guard mode names nobody, so it asks no yes to being named. The eyes keep
+  who is known in their own memory and give `pai-skills.service` as
+  `pai` the name, its memory id and its age alone, by the unit and uid
+  the kernel names for each call: there is no known file. The eyes answer
+  a wait at the turn of their loop after a change or renewal and at least
+  every second, and the loop reads the last answer without waiting. An ask
+  waits at most 1.5 s, a wait 1.5 s too (`WAIT_WITHIN`, past the
+  heartbeat): so eyes that stop are read as nobody within 1.5 s of their
+  last answer, not at once as when a socket subscription closed. Eyes that
+  refuse, are too old to know the wait, serve no `eyes/known` or leave a
+  wait unanswered within its bound are nobody known,
+  and the program waits again after 100 ms, doubling to at most 2 s. With
+  no bus, nobody is ever known. A bus root always resolves (`--bus-root`,
+  else `PAI_BUS_ROOT`, else `/run/pai-bus`), so where no eyes serve it (the
+  simulator, the virtual lamp) the wait tries again at most every 2 s and a
+  read's owner check closes as not the owner, never as no owner enrolled. `PAI_EYES_WHO_SOCKET`, which lamp-4ace's
+  unit still gives, is no longer read. `--known-file PATH`, which older units pass, is
+  taken once and ignored with one journal line, so the program still starts
+  under them; `PAI_SKILLS_KNOWN_FILE` is no longer read.
 
 - `--zone` or `--utc-offset-minutes` is the lamp's local time, as the
   Policy, Expression and memory take it, read with the wall clock at each
@@ -732,9 +775,11 @@ skills".)
     30 Oct, on the launch testers' findings: the Policy's hard rules, one
     hello an hour to each person among them, hold on every lamp). Its ask
     carries `person`, the memory's id of the known face at the lamp, read
-    from the eyes' known file as it asks (`--known-file`, the id on the
-    file's second line, else the id of the name; never the name), and none
-    for a face not known. The product's `pai-policy` runs with `--hello
+    from the eyes' last answer (`{"known_wait":REV}` on the bus's
+    `eyes/known`, read without waiting; the eyes' memory
+    id when it is one an ask may carry, else
+    the id of the name; never the name), and none for a face not known or
+    eyes that don't answer. The product's `pai-policy` runs with `--hello
     --act hello --gate --hello-by-rule --rules` to answer it: the hard rules alone
     decide, a pass is `say_now` at once with no wait for the model, and the
     judge is asked only in shadow, never acting (the first builder on
@@ -1942,23 +1987,29 @@ mark = { colour = "blue", level = 1 }   # a faint light while on: level 1 or 2, 
   height) until `room/presence` says nobody; its end is one line on
   `messages/out` (`pai_msgs::MessageOut`, `from` `skill:<name>`, stamped by
   the program), at most one each `every`.
-- **Known faces** come from the eyes' known file, `--known-file PATH`
-  (`pai-eyes --known-file`, renewed every 2 s while a known person is at
-  the lamp, older than 5 s read as nobody known). A watch says only known or
-  not; the name stays in the program, to tell the person who asked, whose
-  face back after they left ends the watch, from anyone else.
+- **Known faces** come from the eyes on the bus (`eyes/known`,
+  `{"known_wait":REV}`, #10152): one thread of the program keeps a wait on
+  them for its life and keeps the last answer with when it came; the eyes
+  answer each change at once and at least every second; the loop (a watch,
+  its tool call, a hello) reads that answer and never waits on the eyes. The eyes renew the one known every
+  2 s while they are at the lamp; older than 5 s, as the eyes gave its age
+  and since the answer came, is nobody known. Eyes that refuse, serve no
+  `eyes/known` or leave a wait unanswered for 1.5 s are nobody at once, and
+  the thread waits again. A watch says only
+  known or not; the name stays in the program, to tell the person who
+  asked, whose face back after they left ends the watch, from anyone else.
 - **The privacy switch**, `voice/privacy`'s `physical_muted`, is looked at
-  with the known file on each pass of the program's loop while a watch is
-  on: closed, one line each closing, none within a minute of the last; and
-  while it is closed the watch takes nothing about the desk.
+  with the eyes' last answer on each pass of the program's loop while a
+  watch is on: closed, one line each closing, none within a minute of the
+  last; and while it is closed the watch takes nothing about the desk.
 - **Its permissions:** `light` (the mark), `messages` (the text) and
   `known_faces`, and `room/presence`, `humans/faces/tracked`, `voice/heard`
   and `voice/privacy` in `topics`; without any of them it is not loaded.
   Each text and the mark are checked again as they leave the program.
 - **Its cases** are replayed through the watch: the mark is `light`, the
-  mark given back `ends`, a text `text`. The known file is not on the bus, so
-  a case says it as `[[known]]`, `at` and an optional `name` (none: nobody
-  known), in `expect.toml`; only a watch's case may.
+  mark given back `ends`, a text `text`. Who the eyes know is not on the
+  bus, so a case says it as `[[known]]`, `at` and an optional `name` (none:
+  nobody known), in `expect.toml`; only a watch's case may.
 
 ### A skill's task (`do.task`, #6305)
 
@@ -2678,6 +2729,7 @@ and version and held to the add-on limits, for a judge. Without
 | Posture (#6543) | core | V1's posture reminder from the cloud model's reading, split from Sit back by the owner's call (23 Nov, "split them"). Five named triggers on `pai-seen`'s `humans/posture` (`PAI_SEEN_POSTURE=on`, off in the product since 30 Nov, the product owner's call, 30 Nov: "take it off until we solve it", so it is quiet there; with the owner's desk-noticing yes), one a `region`: `neck`, `trunk`, `upper_arm`, `lower_arm`, and `general` (bad by the overall RULA risk, no one region high; `none` until the owner's 27 Nov call); each turns to them with one short, kind line the voice words, naming one concrete fix for that region (V1's `posture.md`). Only with pai-seen's minute full (`window_s` above 59, two checks 30 s apart, the owner's call on #8377) and `bad_share` above 0.5999 (V1's `POSE_BAD_RATIO` 0.6: both checks bad). The voice resting 5 s and the lamp quiet 10 s; others in view and any hour (the owner, 27 Nov); a 15-minute cooldown for each region alone (a slump that moves to another region is a new word at once), each held to the wellbeing lines' hour since #9053, its own included (cases `no-second-word-within-the-hour`, `a-moved-slump-waits-the-hour`), no `[budget]`, so never the wellbeing group's hour; no day's most and no rest (V1 had none). "A while", never a number, no condition named (`posture_reads_the_posture_alone_and_names_a_region_never_a_condition`). `[stop] kind = "posture"`. In the product's install (`PRODUCT_SKILLS`) |
 | Who was here | installable | "Was anyone here while I was out?" (#1685): the owner's call, 19 Oct: an installable skill. The model is told the lamp's record of the room from `room/presence` (#1721), times only, never a picture or who. The skill comes from the Store. The product already provides `PAI_PRESENCE=on` and `PAI_USE_SKILL=on` (test `the_product_runs_who_was_heres_reads_with_times_only`) |
 | Morning agenda, Tomorrow's plan, Morning mail | installable | V1's Store skills Morning Routine and daily-briefing, ported as reads of a linked service (Fourteen's marks on #5385, 6 Nov, items A2 to A4): once a local day, with someone settled at the desk (`near = 0.14`), the lamp reads aloud today's Google Calendar (07:00 to 11:00, after 2 minutes), tomorrow's (18:00 to 21:30, after 2 minutes) or the five newest mails' senders and subjects (07:00 to 11:00, after 20 minutes, so it doesn't follow straight on from the agenda). Each is one `read` step and nothing else, under the read's own gate and words ([services.md](services.md), "A made skill's read"), with no tool, so none takes a session function. One read at a time on the lamp: a second skill's read waits until a minute after the first one ended, under its own hour (services.md, "One read at a time", #5618), so mail never comes between the agenda's lines. Each needs its owner's service linked and the owner's face known to the lamp, and says nothing without them. Not in the product's install (`NOT_PRODUCT_SKILLS`): they come from the Skills Store |
+| Ask Grok (`ask-grok`, #11312) | installable | Asked by a person, never on its own: "what's the AI news today?", "what are people on X saying about Tesla?", "what did @xai just post?", "ask Grok ...". Its tool `ask_grok`, through `use_skill`, answers with a note that has the model read the `grokbot` service with the voice's own `service_read` (the person's words as `query`) and say two or three sentences naming the sources in words, never a link ([services.md](services.md), "Ask Grok"). Its `when` sends news, X and what is happening now to it, not to an agent's task; long research or writing stays a task. No `[permissions] services` grant: a question to Grok is a free-form read, which a skill's read step never makes. The thinking look while it waits is the voice's own. Not in the product's install (`NOT_PRODUCT_SKILLS`): it comes from the Skills Store, as it needs the person's own xAI key. A daily briefing is not built: a timed skill says fixed words, and a question to Grok needs the model |
 | Night sleep (#940) | core | When the lamp sleeps at night, moved out of Expression with today's numbers: 23:00 to 06:00, nobody seen, the voice resting and the lamp awake for 15 minutes, then Expression's rest (with `PAI_REST_THROUGH_SOUNDS=on`, a sound heard as no words does not begin the voice's 15 minutes again: only words, its name, a push, a touch or the lamp speaking do; a sound with no words, a baby or an alarm too, does not, #1672); no light, sound or words, asked of nobody. Expression's bow, breath and reflex wakes are unchanged, except that with the same switch in `pai-expression` the voice thinking no longer wakes the night's sleep, only the lamp's own answer does, and its name stirs it rather than waking it (#4285) ([alive.md](alive.md#night-sleep-is-a-skill)). On in the product units (`PAI_SKILL_ROUTINES`), with Expression's built-in sleep as the fallback for one release |
 | Bedtime and Morning (`bedtime-morning`) | core, on in the product (#5753) | Installed for every product lamp, with authored evening glow, morning hum and output-limit data; its own rest and wake moved to Night sleep (#940); no tool. On since #5753 after its nights on lamp-06c1 (#2803, #2804), with `PAI_OUTPUT_CAPS=on` in the product's Actions, Skills and voice units for its night ceilings |
 | Desk tutor, Desk tutor's marks | installable | Desk tutor reads handwriting from the full look's still (`pai-eyes --full-look`), which a product lamp takes since #2791's product half. With its marks, its two functions would take a product Live session past its 32 (#1667's count). Its marks are called only after its look. Both become core once a session can take their functions (#1668) |
@@ -3399,7 +3451,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `pai-skills: not loaded: /var/lib/pai/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are fourteen: `tasks/step`, an agent's
+  whatever it lists (#7267). There are sixteen: `tasks/step`, an agent's
   steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
   tools a turn called for what was said; `robot/did`, what the lamp did and
   why (#7757); `voice/exchange`, a turn's exchange with the model, its
@@ -3410,8 +3462,11 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   `brain/run` (#10724), which a skill's own `do.task` makes, so a skill
   triggered by them would be triggered by its own runs; the receipts of what
   a skill's runs make, `brain/calls` (its start and its tool calls),
-  `cloud/model_calls`, `brain/cut` and `tasks/approvals`; and `brain/config`,
-  the brain's setup by its files. Since #9211 none of them
+  `cloud/model_calls`, `brain/cut` and `tasks/approvals`; `brain/config`,
+  the brain's setup by its files; `humans/seems`, how the near face seems,
+  read on the lamp for Mood (#1671); and `humans/doing_now`, what the person at
+  the desk is doing as the lamp's eyes read it, which stays on the lamp
+  (#10529). Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to
   pai-peek's own socket in monitor mode ([peek.md](peek.md)). The
   steps, decisions and exchanges are shown only on the owner's dev
@@ -10821,6 +10876,27 @@ A once-a-day trigger whose watch is reset after it had begun holding says once
 `<trigger> watch reset after N s: <why>`, where why is `stopped holding: <topic> <field> no longer <value>`
 (or `<field> no longer rising` for a rise), `went silent: nothing held it on <topic> for N s, past its N s`,
 `left its window HH:MM–HH:MM` or `no trusted local moment`. A watch that never held says nothing.
+A skill that reads what stays on the lamp, in a trigger or a `[[while]]`, either's
+`sooner` included (`Skill::reads_what_stays_on_the_lamp`: a topic of
+`pai_msgs::STAYS_ON_THE_LAMP` such as `ears/body`, or `mood/state`'s `felt`, as the
+feelings skill's `glad`, `lively` and `low` do; today no other skill does), says its triggers `trigger` in these lines, as one with no
+name, says `(held by a condition)` for what held one back, and `what it reads stays on
+the lamp` for a watch reset's why: `skills/events` leaves the lamp through the developer
+kit's bridge, and `low chance dropped` would tell a laptop the lamp felt low (#1671).
+A run one of its triggers held says only `made: what it did stays on the lamp`
+(`pai_skills::HIDDEN_DONE`) on `skills/events` when it is done, its whole line going to
+the journal and `robot/did`; its moves are sent to the body under `unnamed`
+(`pai_skills::UNNAMED`), which `body/gesture` then says, and its light is asked as
+`skill:unnamed`. The same skill's run no trigger held (its owner's by voice, a tool's)
+is said as ever. Its name on `skills/events`, a breath's period on `light/request` and
+the timing of a run are still told (`privacy-switch.md`). Tests:
+`crates/skills/tests/it/felt_unsaid.rs`, and in `crates/skills/src/main.rs`, each
+through `start` with the body's socket read back:
+`each_feelings_run_a_trigger_held_hides_its_move_and_light` (glad-lift, perk and
+low-droop as their recorded cases make them), `a_hidden_run_whose_move_is_refused_names_no_clip`
+(the same three, each move refused without `body`), `a_feelings_move_asked_by_voice_is_named_as_ever` and
+`a_trigger_held_run_of_a_skill_that_reads_nothing_that_stays_is_said_as_ever` (head pat's
+wiggle, loaded beside feelings).
 A due chance any other gate drops or holds back, for every trigger kind,
 says one journal line naming the gate (#2602; on lamp-52e6 two Welcome
 back runs were lost with nothing said): `pai-skills: <skill> not run:
@@ -10887,7 +10963,7 @@ in [Bedtime and Morning](bedtime-morning.md).
 | Dance (#999) | "Lamp, dance", "show me a dance", "dance to this": its tool, `dance(style, long)` | One short playful line, then, when the line ends, one of V1's five dances (#979) picked by the mood asked for (calm: chill or waltz; upbeat: groove or hype; jazz), played twice for a long one, with a low warm glow given back at its end. Never on its own: the ears cannot yet tell music from talk | New: written by jarvis; its tool's arguments, the body's clips by name and the steps after the say were added to `pai-skills` for it. Its cases are replays; it has not run on a lamp |
 | Desk tutor (the owner, 09:45) | "Lamp, check my work" or "I'm stuck" | Tips its head over the page and brightens it, takes one full-resolution still, tutors by voice (a hint or a question, never the answer), a small nod where a step is right, a curious tilt where it is wrong, then faces the person again when the page's 2-minute light ends | Built: `skills/desk-tutor` (#1002, the look #1125, the reading pose #1011/#1098) and its marks, `skills/desk-tutor-marks` (the nod or the tilt, by the model's `show_verdict`, #941); the camera stays at 1280×960 (#987) |
 | Light out when you leave (#1677, the owner, 19 Oct 07:2x, a core skill) | `room/presence` says nobody for 10 minutes (`nobody_s` above 599), while the voice rests | The light shown goes out over 30 s, as falling asleep, asked of the ring with a fade; given back the moment someone is seen or heard, or the eyes stop looking. Once each time the desk is left; never from 23:00 to 06:00; never speaks of it ([presence.md](presence.md)) | New: the presence topic, the `out` step and the ring's fade were added for it. Installed disabled (`install::PRODUCT_SKILLS_OFF`) until its lamp check, though the eyes say `room/presence` in the product since #4955. Its cases are written by a script; it has not run on a lamp |
-| Guard mode (#1685, the first builder's design, 19 Oct 12:08; installable) | Its tool, `keep_watch(turn)`, when the person asks out loud ("keep an eye on things while I'm out") | A faint blue mark on the ring while on; once the desk is empty, one text on `messages/out` when a visit ends, at most one in 10 minutes ("Someone was at your desk at 14:31, for about 2 minutes."), known or not and never a name; ends on "stop", `guard.off` from the app, or the asker's own face back (saying "I'm off guard"); the privacy switch closed ends it with one text; with #2562's switches, arrivals by a door or footsteps followed by a face or speech, `guard.on` from the owner's app, and one turn of the head to an arrival ([guard-mode.md](guard-mode.md)) | New: the watch (`[watch]`), the `messages` and `known_faces` permissions, `--known-file` and `messages/out` were added for it. Not in the product (`NOT_PRODUCT_SKILLS`). Its cases are written by a script; it has not run on a lamp |
+| Guard mode (#1685, the first builder's design, 19 Oct 12:08; installable) | Its tool, `keep_watch(turn)`, when the person asks out loud ("keep an eye on things while I'm out") | A faint blue mark on the ring while on; once the desk is empty, one text on `messages/out` when a visit ends, at most one in 10 minutes ("Someone was at your desk at 14:31, for about 2 minutes."), known or not and never a name; ends on "stop", `guard.off` from the app, or the asker's own face back (saying "I'm off guard"); the privacy switch closed ends it with one text; with #2562's switches, arrivals by a door or footsteps followed by a face or speech, `guard.on` from the owner's app, and one turn of the head to an arrival ([guard-mode.md](guard-mode.md)) | New: the watch (`[watch]`), the `messages` and `known_faces` permissions, `--known-file` (since #10152 the eyes' answer, waited for on the bus's `eyes/known`) and `messages/out` were added for it. Not in the product (`NOT_PRODUCT_SKILLS`). Its cases are written by a script; it has not run on a lamp |
 
 | Not feeling well (#1681) | `robot/health`'s `level` is `error` for 30 s (`gap` 10 s), or, a second `[[trigger]]`, its `quiet_ms` is above 299999 (a part that said `ok` once this boot and has been unheard for 5 minutes, [health.md](health.md); `gap` 10 s), while the voice rests | Droops once (`sleepy`) and its light goes pale and low (`white` at 2, breathing every 10 s down to 1, steady without the ring's `PAI_LIGHT_REQUESTS=on`; `no_brighter = true` since #3691, so never brighter than the person's light: over level 1 a steady white 1, over a light that is off no light, only the droop) until what ran it ends (10 s after its last `error`, or the quiet part heard again) or `robot/health` expires (15 s); once each time (`rearm = "ends"`); talking when the 30 s come, it waits for the talk to end (`wait = "1h"`), and does nothing if the error ended first; never from 22:00 to 08:00 (an error held through the night droops once at 08:00); never speaks of it, never red or blinking. `stale` and `warn` do nothing, nor a part restarting for a few seconds or one never heard from. A part that errs and then stops is one droop (its `error` keeps it out of `quiet_ms`). Each trigger holds its own light: an `error` in one part and a different part stopped, at once, droop twice (the runner holds a light for each trigger; one droop for both is not built) | The error trigger needs no code; `quiet_ms` is `pai-health`'s; a colour held `until = "ends"` was added to `pai-skills` for its pale breath. In the product since its lamp check, row 8 on lamp-52e6 with the lead (20 Oct 11:35; `install::PRODUCT_SKILLS`). Its cases are written by a script (`robot/health` every 5 s). On lamp-52e6 it drooped once, slowly, 301 s after the eyes were stopped by hand, its light went pale and low, and it came back 10.8 s after they started; the lead read it as a little unwell, not broken. Its 30 s, 10 s and 5 minutes are not measured against real failures |
 | A sip of water (#1685, installable) | Someone at the desk 30 minutes (with `PAI_NUDGES_PRESENT=on`, 30 minutes and again while they stay, its `cooldown` 30 minutes held to the wellbeing lines' hour, #9053; Stretch break's sitting: `near = 0.14`, `gap` 2 minutes), at any hour, while the voice rests | Turns to them and its light breathes once, a slow cool blue for 6 s, with one short line; once a sitting, `cooldown` 30 minutes, no daily most (the owner, 27 Nov) | New |

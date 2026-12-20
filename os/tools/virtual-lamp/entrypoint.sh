@@ -278,6 +278,7 @@ fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n", {mode:0o600});
 if (text || fs.existsSync(guide)) fs.writeFileSync(guide, text, {mode:0o600});
 JS
     # The forwarder keeps its local token in /var/lib/pai-cloud/hermes-token (made at its first start); OpenClaw's lampos provider takes it as PAI_HERMES_TOKEN.
+    # The shared token, not OpenClaw's own engine-token-openclaw (#10758 part 2): a virtual lamp's OpenClaw takes the shared route.
     for _ in $(seq 1 100); do [ -s /var/lib/pai-cloud/hermes-token ] && break; sleep 0.2; done
     # The host's time zone (the launcher's -e TZ): OpenClaw answers "what time is it" in agents.defaults.userTimezone, else in the process's own zone, and `env -i` below
     # drops TZ, so the agent said UTC to a person on +07. Written into its config (a missing or odd name is not written) and passed on the start line.
@@ -355,7 +356,8 @@ if [ "$KIT_SWITCH" = on ] && [ -x /usr/local/bin/pai-bridge ]; then
   # tasks/call, with the agent (pai-tasks serves it); think/fast is bound by pai-tasks itself in the same folder.
   # With no key the think stand-in owns request.sock there.
   [ "$runsteps" = yes ] || [ ! -w /run/pai-tasks ] || ln -sfn "$dir/tasks/request.sock" /run/pai-tasks/request.sock
-  node /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs "$KIT/lampos-eyes/who.sock" >> "$PRIV/who-standin.log" 2>&1 &
+  # eyes/who: the bridge asks the eyes on the bus (#10152), so pai-sim's stand-in answers there as eyes that know nobody.
+  ( exec /usr/local/bin/pai-sim kit-who "$dir/bus" >> "$PRIV/who-standin.log" 2>&1 ) &
   KITPIDS+=($!)
   # A program of yours on the lamp (apps/deploy) runs as this container's one user, with no sandbox, and the door asks no pairing: ON only while the lamp holds
   # no relay key for it to read. With a key it is refused, saying why (the apps folder's name is the refusal).

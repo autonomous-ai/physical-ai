@@ -436,6 +436,8 @@ topic, F2 of #10152's plan) that this one does not provide.
 | Topic | Writers taken | Subscriber |
 |---|---|---|
 | `voice/camera_permit` | `pai-voice.service` as root | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
+| `seen/opt_in` | `pai-seen.service` as `pai` | pai-eyes (`eyes_visits`, `crates/eyes/src/visits.rs`) |
+| `consent/state` | `pai-voice.service` as root | pai-eyes (`eyes_consent`), pai-ears (`ears_consent`), pai-seen (`seen_consent`) and pai-skills (`skills_consent`), each through `pai_msgs::ConsentFollow` |
 | `body/gaze_command` | pai-eyes, pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `body/mood_command` | pai-voice as `root`, pai-skills or pai-bridge as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `humans/hands/wanted` | `pai-control.service` as `pai` | pai-eyes (`eyes_hands`, `crates/eyes/src/hands_look.rs`): no other process can make the eyes look for hands with nobody near; a standing "wanted" is said again every 10 s, so eyes that start later learn it within that |
@@ -515,6 +517,7 @@ for public observers and recording. Use opaque references for private output.
     pai-bus logs --part body --level warn           # validated operational logs, warn and above
     pai-bus keep-logs /var/lib/pai/logs          # the same, kept on disk in bounded files (logging.md)
     pai-bus latest body/joint_states               # status 1 if the topic keeps none
+    pai-bus call eyes/known pai_msgs/EyesKnown '{"known_wait":null}' --private on   # one call, its answer
     pai-bus pub room/state latest '"quiet"'        # as lamp_bus_cli, at_us 0 unless --at-us
     pai-bus pub room/state latest '"quiet"' --type pai_msgs/RoomState
     pai-bus record /var/tmp/rec mic2/audio body/joint_states --seconds 60
@@ -565,6 +568,15 @@ has expired. `pub --type NAME` publishes as a publisher that declares the
 topic: it joins a topic already declared as that type and kind without
 changing what was promised of it, and exits 1 where the topic is declared
 otherwise.
+
+`call NAME TYPE JSON` calls a service once as `lamp_bus_cli`, with an id of
+its own, and prints its answer on one line (`--private on` for a private
+service; `--seconds`, 5). The server decides whether it takes the call from
+this process's unit and user, as for any caller: the eyes' `eyes/who` takes
+root in a login session (`Writer::by_hand`), so `sudo pai-bus call …` over
+ssh is a person's ask by hand, and `camera/reauthorize` takes none. It exits
+1, saying why, for no server, a refusal (`not allowed`), an error answer of
+the bus, or none in time.
 
 `record` appends to `DIR/<topic with / as _>.jsonl` until killed or
 `--seconds` have passed, and stops a file at `--max-mb` (64 MiB) saying so.
@@ -692,7 +704,11 @@ reply for that caller and ID without repeating the write.
 
 A message must fit in 60,000 bytes. Refer to a picture or sound by its
 topic and sequence number instead of copying it into the request, or send
-its bytes as a private call's [attachment](#attachments).
+its bytes as a private call's [attachment](#attachments). A private reply
+too large for one message is refused to the caller at once with the error
+`reply too large` (`Server::reply` also returns `InvalidInput` to the
+server), and a retry of the same `call_id` gets the same refusal (#10152):
+the caller is never left to time out.
 
 ### Following an action
 
@@ -727,7 +743,41 @@ receipt with the caller's unit, outcome, sizes and duration.
 The `voice/say` and `tasks/run` actions send the words through a private
 goal service. Keep the words out of feedback, status, cancellation and
 results. The `actions/call`, `schedule/call` and `eyes/who` services also
-use private calls.
+use private calls. So does `camera/reauthorize`, the eyes' ask of their root
+camera helper (#10152, [eyes.md](eyes.md), "The camera's helper"), though it
+carries nothing personal: a private call is the one that checks both ends,
+the helper taking asks only from `pai-eyes.service` and the eyes sending
+only to root's service socket and taking answers only from
+`pai-eyes-camera-helper.service`.
+
+Every private service on main, the callers each one names, and which
+callers still use a socket beside it (20 Dec, main `40f77d787e`, after train 40). A caller moves
+onto its service only after the checks in "Moving from sockets", on the virtual
+lamp too (#11774). The open PR that moves a caller is given beside it.
+
+| Service | Served by | Callers it names | On the bus | Still on a socket |
+|---|---|---|---|---|
+| `voice/say` (action) | pai-voice, root | pai-voice as root; pai-control, pai-cloud, pai-body, pai-skills and pai-seen as `pai` | pai-body's seat line (#11755); pai-seen's opt-in line (#11752); pai-cloud's onboarding lines (#11757) | `/run/pai-say/say.sock`: pai-control and pai-skills (`--say-socket`); pai-cloud's voice preview and its `clear_mute` (`PAI_SAY_SOCKET`); pai-setup, its Wi-Fi helper as root and the setup steps that speak (`setup/src/wifi_change.rs` `SayService::product`, `PAI_SAY_SOCKET`): the voice gives the Wi-Fi helper powers of its own (`say.rs` `Caller::WifiHelper`, the shutdown line), and `voice/say` names no pai-setup unit yet; `pai-body-measure`, the factory's tool (`--say-socket`). pai-seen's unit still passes `--say-socket`, taken and ignored |
+| `tasks/run` (action) and `tasks/<op>`, one service per op | pai-tasks, `pai` | pai-voice as root, for every op but the app's and `answer`; pai-control as `pai` for `status` and `targets`; pai-cloud as `pai` for `app_engine_default` and `app_engine_default_state`, and `lamp-update` and `lamp-update-harness` as root for the latter; pai-skills as `pai` for `answer` | pai-cloud, the app's default agent (#11769) | `request.sock`: pai-voice; pai-control's `agent.task`, with `app.sock` (#11758). `voice.sock`: pai-voice (`forget_sessions`, #11772). `app.sock`: pai-cloud's Harness sign-in (`harness_sign_in.rs`); lamp-update. `skill-task.sock`: pai-skills |
+| `actions/call` | pai-actions, `pai` | pai-voice as root; pai-control, pai-skills and pai-cloud as `pai` | pai-cloud, the app's volume (#11754) | `/run/pai-actions/call.sock`: pai-voice (`PAI_ACTIONS_DIR`); pai-control (`--actions-socket`, #11773); pai-skills (`--actions-socket`) |
+| `schedule/call` | pai-schedule, `pai` | pai-actions and pai-cloud as `pai`; pai-voice as root | none | `/run/pai-schedule/call.sock`: pai-actions' reminder tools (#11756); pai-voice (`PAI_SCHEDULE_SOCKET`, #11766); pai-cloud's timers page (#11761) |
+| `memory/remember`, `memory/recall` | pai-memory, `pai-memory` | pai-voice as root | none | `/run/pai-memory/memory.sock`: pai-voice (`PAI_MEMORY_SOCKET`); pai-cloud's face removal, a tool run as root by hand (`face_remove.rs`): its ask is memory's `forget_person`, a forget, so it moves to `memory/forget` |
+| `memory/forget` | pai-memory, `pai-memory` | pai-voice as root; pai-cloud and pai-control as `pai` | none | `/run/pai-memory/forget.sock`: pai-cloud (`PAI_MEMORY_FORGET_SOCKET`, #11760); pai-control (#11759). The face-removal tool's `forget_person` on `memory.sock` (row above) belongs here too, once the service names root by hand, as `eyes/who` does |
+| `eyes/who` | pai-eyes, `pai` | pai-voice as root; pai-cloud, pai-skills and pai-bridge as `pai`; root by hand (`Writer::by_hand`, a person's tool) | the four units (`pai_ipc::eyes_who`) | none: `who.sock` is gone (#11720); the units' `--who-socket` and `PAI_EYES_WHO_SOCKET` lines are kept one build and ignored |
+| `eyes/known` | pai-eyes, `pai` | pai-voice as root; pai-skills as `pai`; root by hand | both units | none |
+| `eyes/photo` | pai-eyes, `pai` | pai-cloud as `pai` | pai-cloud | none (#11718) |
+| `npu/look`, `npu/asd`, `npu/body`, `npu/expression`, `npu/activity` | pai-npu, `pai` | pai-eyes as `pai` | pai-eyes | none |
+| `npu/app` | pai-npu, `pai` | pai-control as `pai` | pai-control | none |
+| `camera/reauthorize` | pai-eyes-camera-helper, root | pai-eyes as `pai` | pai-eyes | none: `camera.sock` is gone (#11729) |
+
+A test's servers (`bind_private_for_test`) and the virtual lamp's stand-ins
+(`sim/src`) are not in this table.
+
+A caller may give a call up while it waits (`Client::call_while`, which
+reads whether the call is still wanted every 20 ms, `KEEP_EVERY`): it ends
+`Interrupted` and the client is free for its next call at once. The server
+is not told; its late answer is passed over by the next call, as any reply
+to another call is.
 
 ### Attachments
 
@@ -789,14 +839,33 @@ a stream: 0.264 ms at p50 (0.428 − 0.164) and 0.354 ms at p95. The two memory
 files, timed alone, are 0.160 ms of that at p50 (0.180 ms at p95); the rest
 was not timed apart. The call with nothing attached takes 0.106 ms at p50. A
 Mac number says nothing about a lamp: its temporary files and its descriptor
-passing are far slower than a memory file.
+passing are far slower than a memory file. The NPU's own bench, with
+pai-npu's answer behind each transport, is in [npu.md](npu.md) ("faces").
+
+### On a developer's machine
+
+A private service takes a call only from the callers it lists, as the
+kernel names each one (`SCM_CREDENTIALS` and the caller's cgroup). Only
+Linux names callers. For a developer's own stand-in, the simulator's eyes
+under `make sim` for instance, a service may list `Writer::same_user()`:
+any process of the user it runs as, whatever its unit. On Linux that is
+the uid the kernel names. Off Linux (a Mac), where the kernel names nobody,
+such a service takes the caller its reply socket names (the one
+`rpc.<pid>.<boot>.sock` for the request's boot, which must be owned by the
+same user). That guess is **dev-only**: it is compiled only off Linux
+(`#[cfg(not(target_os = "linux"))]`, `service::GUESSES_SAME_USER_CALLERS`,
+and a Linux test build that had it would not compile), and no product service lists
+`Writer::same_user()`. Every lamp runs Linux, where it does not exist.
 
 ### Moving from sockets
 
 Programs add bus endpoints alongside existing sockets. Each caller moves
 after checks in the virtual lamp and on a lamp. The socket can go when
 its last caller has moved. Secrets, locks and leases that carry no data,
-camera device access and read-only settings stay off the bus.
+camera device access and read-only settings stay off the bus. An ask
+about the camera's device is no device access: the eyes' ask to
+re-authorize it went onto the bus (`camera/reauthorize`, #10152), while
+the device itself stays the helper's and its lock the eyes'.
 
 ## Bus design decisions
 
@@ -838,10 +907,12 @@ of each, and its kind and period as a declaration, are in
 | `humans/faces/tracked` | The faces in view: a passing id, where, and whether it is turned to the lamp | latched | Eyes | With each look |
 | `humans/hands/tracked` | A hand in view: where, how wide, open or not, and how sure; never the picture | stream | Eyes, only while a hand is wanted, from their hands on the NPU (eyes.md, "Gestures") | One a look while a hand is wanted and seen |
 | `humans/gestures` | A gesture seen: a raised hand of a person near the lamp (a thumbs-up, a point and a wave to come), where, how large and how sure; never the picture or who | stream | Eyes, from their hands on the NPU, only while a near face is seen (eyes.md, "Gestures") | One when a gesture is first held long enough |
-| `humans/bodies/tracked` | The body in view: one person's 17 points (COCO's order) as shares of the whole frame, each with its score, the person's score, the frame's capture stamp and the model's id; never the picture ([eyes.md](eyes.md), "The body in view") | latched | Eyes: MoveNet on the NPU (pai-npu's `pose` on the faces socket) on each look's own picture, only while `room/presence` says someone (which a sure body holds) | With each look (2 to 4 a second, at most 10) while someone is at the lamp; nothing otherwise |
+| `humans/bodies/tracked` | The body in view: one person's 17 points (COCO's order) as shares of the whole frame, each with its score, the person's score, the frame's capture stamp and the model's id; never the picture ([eyes.md](eyes.md), "The body in view") | latched | Eyes: MoveNet on the NPU (pai-npu's `pose` on the bus's private call `npu/body`) on each look's own picture, only while `room/presence` says someone (which a sure body holds) | With each look (2 to 4 a second, at most 10) while someone is at the lamp; nothing otherwise |
 | `humans/hands/wanted` | Whether anyone wants a hand looked for. Read by the eyes from pai-control's service as `pai` alone ("Writers checked") | latched | pai-control | When a computer's look at a hand starts or ends, and every 10 s while one stands |
-| `humans/familiar` | How familiar the remembered person at the lamp is, as a level, with no name | latched | Eyes, with `--visits on` (#1670) | At each recognition, every 2 s |
+| `humans/familiar` | How familiar the remembered person at the lamp is, as a level, with no name | latched | Eyes, while `seen/opt_in` says yes (#1670) | At each recognition, every 2 s; `null` once, at once, when visits stop |
+| `seen/opt_in` | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it, yes or no, with no name or time (`SeenOptIn`, [msgs.md](msgs.md)). Read by the eyes, which count visits only while it says yes, from `pai-seen`'s service as `pai` alone ("Writers checked"; until #10152's topic rule, a file `pai-seen` kept for the eyes' unit) | latched | `pai-seen` ([seen.md](seen.md#the-opt-in-on-the-bus)) | Once a second and at once on a change, each good for 3 s; no once as it stops |
 | `humans/seems` | How the near face seems, as a kind and a confidence, for measuring; Mood reads its kind (#1671, mood.md) | latched | Eyes, with `--seems` or `--seems-blendshapes` (#1671) | At most every 2 s while a face is near |
+| `humans/doing_now` | What the person at the desk is doing now, as the lamp's own eyes read it: `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting` or `none`, and a confidence; stays on the lamp, and nothing reads it yet (#10529, eyes.md) | latched | Eyes, with `PAI_EYES_NPU`'s `,activity` and the seen-activity yes (#10529) | Every 5 s while a face is in view |
 | `humans/doing` | What the person at the desk was last seen doing this sitting: seconds since a drink, eating or a stretch was seen (with `PAI_SEEN_BREAK_IS_STANDING=on`, the break since their return from a stand-up, not a stretch; from the desk arrival when none was, so always said), the last seen and how sure (#6543) | latched | `pai-seen` ([seen.md](seen.md), #6543 phase 2) | Every 30 s while a sitting lasts, and at once after a burst that saw something; each good for 90 s; begun again on `room/stood_up` |
 | `humans/doing_seen` | One activity newly seen, drinking, eating or a break, and how sure (#6543) | event | `pai-seen` ([seen.md](seen.md), #6543 phase 2) | Once for each kind newly seen, not seen in the burst before |
 | `humans/posture` | How the person at the desk has sat over the current window: its length, the share of samples read as bad, and the region most often bad (#6543) | latched | `pai-seen` ([seen.md](seen.md#phase-3-posture), #6543 phase 3; off unless `PAI_SEEN_POSTURE=on`) | Every 30 s while someone sits; each good for 90 s |
@@ -861,6 +932,7 @@ of each, and its kind and period as a declaration, are in
 | `eyes/camera_closed` | The camera is shut for a close the voice asked a receipt for, and whether the device's last stop released it (#1802, [onboarding.md](onboarding.md)) | latched | Eyes | Once per asked close, after the stop |
 | `eyes/light` | How light the camera's picture is: the mean luma of the picture each look is made from, one number, never the picture ([eyes.md](eyes.md), "A dark picture") | latched | Eyes, with `PAI_BUS=on` | At the first look after the camera opens, then once a second and at once on a change of a fifth or more; nothing while it is shut |
 | `voice/camera_permit` | Whether the camera may be open: the voice's yes or no, with a close's token when a no asks the eyes for a receipt (`CameraPermit`, [msgs.md](msgs.md)). Read by the eyes from the voice's service as root alone ("Writers checked"; until #10152 the eyes' `permit.sock`) | latched | Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`) | Twice a second while the microphone is permitted; a no once, at once |
+| `consent/state` | The lamp's yeses (face expressions, room sounds, seen activity), each as `pai_msgs::consent::allowed` reads its file in the consent folder, with a kept no, who kept it, when, and whether there is a file (`ConsentState`, [msgs.md](msgs.md)). Read from the voice's service as root alone ("Writers checked"), never from the folder or the kept file; none, run out or unreadable is no ([onboarding.md](onboarding.md), "The yeses on the bus") | latched | Voice, with `PAI_BUS=on` (`consent_out.rs`), its own writes and root's helper's seen by a watch on the folder | At once on a change (three times, 10 ms apart) and once a second; each good for 3 s |
 | `voice/privacy` | Whether the microphones may capture now: a lease from the voice's privacy worker with its controller, microphone generation, whether the switch is closed (or unknown), and when it expires, at most 50 ms on (`MicrophonePrivacy`, [msgs.md](msgs.md)). Read by `pai-ears`, which captures only under a fresh lease, and by Expression, `pai-skills`, the add-ons and `pai-cloud`; and by pai-bridge (its kept lease at each look of `camera/jpeg`: private, or said 1 s ago or more, and the camera is not read) | latched | Voice, only with `PAI_PRIVACY_CONTROLS=on` or `no-slide` (`on` in the product; `privacy_bus.rs`) | On each change, and again once 10 ms have passed: about 56 a second through a turn on lamp-52e6 (stable 8670, 30 Oct), the busiest topic after the sound |
 | `account/state` | Whether this lamp's login is no longer accepted, and for how long (`AccountState`, [msgs.md](msgs.md)) | latched | `pai-cloud`, with `PAI_SERVICES=on` | When it changes, and every 5 s |
 | `character/energy` | How lively the lamp moves, 1 to 5, kept with the character words (`Energy`, [msgs.md](msgs.md), #6893) | latched | `pai-cloud`, always (inert data) | On a change (file read every 0.5 s, #7438), else every 5 s |
@@ -938,8 +1010,9 @@ that owns it:
 | Topic | Published by | Read by |
 |---|---|---|
 | `room/state` | the voice's provider worker, on each change and once a second | the policy, and Expression |
+| `consent/state` | the voice (`pai-voice serve`, `consent_out.rs`), at each change to the consent folder and once a second ([onboarding.md](onboarding.md), "The yeses on the bus") | pai-eyes (the seems read and the activity read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in) and pai-skills (where a face looks and what Mood felt, the desk cover), from the voice's service alone |
 | `room/presence` | the eyes, with `PAI_PRESENCE=on`, from their looks, `voice/heard` and `humans/bodies/tracked` ([presence.md](presence.md)) | through `pai_msgs::HeldPresence` (20 s): `pai-skills` (Light out when you leave, Who was here's record #1685, made skills, Keep watch), `pai-seen`, `pai-world`; as said: `pai-body`'s fold, peek (Messages, #1673, reads none) |
-| `humans/bodies/tracked` | the eyes, MoveNet on the NPU (pai-npu's `pose` on their faces socket) on each look's own picture, at most one each 100 ms, while `room/presence` says someone, which a sure body holds ([eyes.md](eyes.md), "The body in view") | the eyes' presence, read back off the bus as `eyes_presence`: a sure body holds `room/presence`'s someone for a person whose face is out of view, and runs that find nobody end its pause ([presence.md](presence.md)); the eyes' gestures (a wave, a raised hand, as they are built); a skill naming it in `[permissions] topics`, the private `body_pose` use (cloud.md) |
+| `humans/bodies/tracked` | the eyes, MoveNet on the NPU (pai-npu's `pose` on the bus's private call `npu/body`) on each look's own picture, at most one each 100 ms, while `room/presence` says someone, which a sure body holds ([eyes.md](eyes.md), "The body in view") | the eyes' presence, read back off the bus as `eyes_presence`: a sure body holds `room/presence`'s someone for a person whose face is out of view, and runs that find nobody end its pause ([presence.md](presence.md)); the eyes' gestures (a wave, a raised hand, as they are built); a skill naming it in `[permissions] topics`, the private `body_pose` use (cloud.md) |
 | `room/activity`, `room/stood_up` | the eyes, with `PAI_ACTIVITY=on`, from their looks ([eyes.md](eyes.md)) | `pai-skills` (Stretch break waits for a look up); "watches you leave" (#1669); with `PAI_DESK_TIME=on`, the wellbeing notes' `{sitting}` and the voice's `desk_time`, the current sitting only, told only when asked (#7694, second-voice.md) |
 | `humans/doing`, `humans/doing_seen`, `humans/posture` | `pai-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `pai-seen` from phase 2, `humans/posture` by nobody yet | memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use ([cloud.md](cloud.md)) |
 | `humans/doing_more` | `pai-seen` (`lamp_seen`), only with `PAI_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `pai_msgs::doing_topics()` | nobody yet; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` ([cloud.md](cloud.md)) |

@@ -505,6 +505,29 @@ pai-memory cũ từ chối trường này và giọng nói hỏi lại một l�
 lần tìm có `also` ghi một dòng journal chỉ có số đếm, không có từ nào:
 `pai-memory: recall also: N other phrasings, M terms, E entries, search in K ms`.
 
+Hỏi về một ngày (#9959): recall có ngày
+hoặc khoảng ngày gửi thêm `spread:true`, nên khi đọc ngày đó không có từ khóa,
+pai-memory trả `limit` bản ghi thay vì chỉ các bản ghi mới nhất: các điều đã ghi
+nhớ của ngày đó trước, rồi các bản ghi khác rải đều từ đầu đến cuối ngày (có cả
+bản ghi đầu và cuối khi còn từ hai chỗ trở lên; còn một chỗ thì là bản ghi mới
+nhất); bản ghi quá dài so với số byte còn lại thì bỏ qua chứ không dừng câu trả
+lời; `more` báo còn nữa. Việc chọn làm ngay trong SQLite (`days::spread_sql`), nên
+chỉ `limit` id ra khỏi SQLite. Trên Mac Studio, kho cỡ của lamp-52e6 (22.000 dòng
+phòng), hỏi chủ nhân rồi phòng: ngày 2.003 dòng p50 22,2 ms (tắt) và 24,5 ms
+(bật), khoảng 14 ngày p50 22,7 và 36,0 ms; không lần nào trong 31 lần vượt 1,5 s
+(`~/lamp-rows/memory-builder/bench-11534/`). Trên lamp-52e6
+ngày 17/12 chủ nhân không có dòng nào (không thấy mặt) còn phạm vi phòng có 402
+dòng, và 10 dòng mới nhất (40 phút cuối ngày) là tất cả những gì đèn được kể.
+Ngày vẫn do mô hình chọn, nhưng khi bật `PAI_CLOCK` và đồng hồ đã đặt, dòng giờ
+của mỗi yêu cầu (`local_time::told_asked_here`, khoảng 520 byte, ~130 token)
+kết thúc bằng hai tuần gần nhất theo ngày, mới
+nhất trước, mỗi ngày kèm days_ago (`local_time::days_told`: "Fri 18 Dec (today,
+days_ago 0), Thu 17 Dec (yesterday, days_ago 1), ..."), và một luật: "last
+<thứ>" là ngày thứ đó gần nhất trước hôm nay, nên hỏi vào ngày kế tiếp thứ đó
+thì là hôm qua ("last Thursday" hỏi vào thứ Sáu), hỏi đúng thứ đó thì lùi một
+tuần. Hỏi về một ngày thì mô hình gửi days_ago của ngày đó, không gửi khoảng
+ngày. Đèn không tự đọc từ chỉ ngày trong câu nói.
+
 Một lần `search` hay `recall` có thể kèm `alias` (#9390; giọng nói gửi nó ở mọi
 lần recall và ở lần tìm dòng đã kể của chính người hỏi): một từ chỉ vai trong câu hỏi ("brother", "darts mate") hỏi luôn cái
 tên mà người đó đặt cho nó trong các dòng của chính họ ("my brother Soren": sau
@@ -3297,7 +3320,7 @@ của sản phẩm chỉ mesh khuôn mặt lớn nhất, và khóe miệng của
 đứng yên cả khi đang nói, nên miệng đang động của một vị khách lớn hơn không
 bao giờ lấy mất câu người quen có thể đã nói; và không ai khác ngoài họ được
 đăng ký (`remember::guest::only_enrolled`, tên mà mắt biết, đọc khoảng mỗi
-phút): tệp khuôn mặt quen của mắt chỉ gọi tên một người, nên một người đã đăng
+phút): câu trả lời của mắt chỉ gọi tên một người, nên một người đã đăng
 ký khác mà bản in khuôn mặt không khớp trông như người lạ, và câu của họ không
 bao giờ là của khách. Vì vậy khi có hơn một người đăng ký, hoặc chưa đọc được
 tên, không câu nào được đánh dấu; với mắt của sản phẩm
@@ -3446,12 +3469,12 @@ Bản tiếng Việt của mục `pai-cloud face-remove NAME` trong
 `entirely: true` (`faces::remove`): mắt quên khuôn mặt, rồi bộ nhớ chạy
 `forget_person` cho từng id mà câu trả lời của mắt nêu, không hủy nhắc nhở:
 lệnh không có schedule, còn nút «Remove» của app trong bản product hủy luôn các nhắc nhở người đó đã đặt. Lệnh không cần công tắc,
-không qua broker và không mở socket nào mới: nó chỉ kết nối tới socket của
-mắt (`/run/pai-eyes/who.sock`, hoặc `PAI_EYES_WHO_SOCKET`) và của bộ nhớ
+không qua broker và không mở socket nào mới: nó chỉ hỏi mắt trên bus
+(`eyes/who`; socket who của mắt đã bỏ, #10152) và kết nối tới socket của bộ nhớ
 (`/run/pai-memory/memory.sock`, 0600 cho user của bộ nhớ, hoặc socket hẹp
 trong `PAI_MEMORY_FORGET_SOCKET`). Vì vậy lệnh chạy bằng root: khi chạy tay,
 mắt chỉ nhận yêu cầu từ root trong một phiên đăng nhập, `sudo` qua ssh (phần
-kiểm tra người gọi trên socket who của mắt,
+kiểm tra người gọi của `eyes/who`,
 eyes.md «Who is there»). Mọi user khác, kể cả `pai`, bị từ chối trước khi
 chạm tới socket nào (`refused: run as root`). Socket của bộ nhớ được kiểm tra trước
 tiên (`access(2)`, quyền ghi, theo user thật): nếu user này không mở được nó,
@@ -3540,11 +3563,13 @@ thông báo `memory/forgot`. Các chương trình đang dùng socket không cầ
 | `memory/forget` | như trên | pai-cloud.service chạy bằng pai | Chỉ `forget_person` kèm mã người đã biết |
 | `memory/forget` | như trên | pai-control.service chạy bằng pai | Chỉ `forget_app_facts` kèm nguồn của ứng dụng đã cài |
 
-Phần thân dùng các trường của yêu cầu qua socket. Hai dịch vụ riêng tư cho
-phép bỏ `op`. Nếu có, `op` phải khớp với dịch vụ. Chỉ máy chủ nhận yêu cầu
-và chỉ bên gọi nhận câu trả lời. Biên nhận công khai `done` không chứa nội
-dung bộ nhớ. Dịch vụ quên công khai yêu cầu `op` rõ ràng. Chỉ gửi mã định
-danh. Câu trả lời không chứa mã lấy trang lịch sử tiếp theo. Cloud và Control
+Phần thân dùng các trường của yêu cầu qua socket. Cả ba dịch vụ đều riêng
+tư, kể cả dịch vụ quên (quy định ngày 14/12 của PM: yêu cầu xoá là riêng tư): chỉ máy chủ nhận yêu cầu và chỉ bên gọi
+nhận câu trả lời, nên bên gọi nêu người dùng của bộ nhớ làm máy chủ
+(`service::Client::new_private_from`) biết câu trả lời là của bộ nhớ. Với
+nhớ và gợi lại, có thể bỏ `op`; nếu có, `op` phải khớp với dịch vụ. Biên
+nhận công khai `done` không chứa nội dung bộ nhớ. Dịch vụ quên yêu cầu `op`
+rõ ràng. Chỉ gửi mã định danh. Câu trả lời không chứa mã lấy trang lịch sử tiếp theo. Cloud và Control
 phải qua cùng bước kiểm tra hai trường như socket chuyên dùng để quên.
 
 Dùng một `call_id` mới không chứa thông tin cá nhân cho mỗi cuộc gọi và giữ

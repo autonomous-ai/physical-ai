@@ -5,7 +5,10 @@
 `pai-msgs` (`crates/msgs`) is what the first topics of [the bus](bus.md)
 carry: one Rust structure for each, in one crate, so that a publisher and its
 subscribers share a definition and not two copies of one. It is a library
-and nothing else: no process, no socket, no clock.
+and nothing else: no process, no socket, no clock, with one exception:
+`ConsentFollow` holds `consent/state` on a thread of its own, subscribed on
+the bus and timed by its clocks ("The consent contract" below), for the
+part that starts it.
 
 ## The rule
 
@@ -77,8 +80,10 @@ publishers declare them with their own `declaration()`.
 | `HandTrack` | `humans/hands/tracked` | event | none | A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. One a look while a hand is wanted and seen; none otherwise, and pai-control counts a hand gone after a second without one |
 | `HandsWanted` | `humans/hands/wanted` | latest | none | Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends. While it is true the eyes also look for a hand with no face near, in the whole picture, and say `humans/hands/tracked`; with a near face they look for hands in any case (`humans/gestures`) |
 | `HumanGesture` | `humans/gestures` | event | none | A gesture seen: a person near the lamp raised a hand. `kind` (`raised_hand`; `thumbs_up`, `index_up` (a finger raised, not a point at something) and `wave` are in the type for what comes later and not said yet); `x` and `y`, the hand's centre as shares of the picture from its left and top; `size`, the palm's length as a share of its width; `confidence`, 0 to 1; `from`, `hand` (`body` for the wave to come). One when the gesture is first held long enough, never repeated while it is held. Never the picture, the keypoints or who it is. pai-eyes, from its hands on the NPU (eyes.md, "Gestures") |
-| `HumanFamiliar` | `humans/familiar` | latest | 2 s, good for 5 s | How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. No name (#1670, [eyes.md](eyes.md)) |
-| `HumanSeems` | `humans/seems` | latest | 2 s, good for 5 s | How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus` or `blendshapes`, the reader that said it; without it, `fer_plus` (the one reader before it). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Mood reads its kind, whichever reader said it, so a lamp trying it runs one reader (mood.md) (#1671, [eyes.md](eyes.md)) |
+| `HumanFamiliar` | `humans/familiar` | latest | 2 s, good for 5 s | How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. No name. Said only while `seen/opt_in` says yes (#1670, [eyes.md](eyes.md)) |
+| `SeenOptIn` | `seen/opt_in` | latest | 1 s, and at once on a change; good for 3 s | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, [seen.md](seen.md#the-opt-in-on-the-bus)): `on`, yes or no, with no name, time or word; no fresh value is no. The eyes count visits and say `humans/familiar` only while it says yes, and stop at once on a no (#1670). It is a gate, so its writer is checked: the eyes take it only from `pai-seen.service` as `pai` (`SeenOptIn::WRITERS`, [bus.md](bus.md#writers-checked)), never from the kept file. Until #10152's topic rule moved it here, a file `pai-seen` kept for the eyes' unit at start (`eyes-visits.env`). `seen_opt_in_topics()` lists it |
+| `HumanSeems` | `humans/seems` | latest | 2 s, good for 5 s | How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus`, `blendshapes` or `expression` (the expression model on the NPU beside Blendshape V2), the reader that said it; without it, `fer_plus` (the one reader before it). `mood` (optional): `happy`, `sad`, `stressed`, `tired`, `focused` or `none`, said by the product's readers, with the expression read the mood the sitting's last seconds of reads name together (the eyes' `friend`, `none` until three reads); `kind` stays the read's own, happy `positive` and sad or stressed `negative`, tired, focused and none `unsure`. Stays on the lamp (`STAYS_ON_THE_LAMP`). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Mood reads its kind, whichever reader said it, so a lamp trying it runs one reader (mood.md) (#1671, [eyes.md](eyes.md)) |
+| `HumanDoingNow` | `humans/doing_now` | latest | 5 s while a face is in view, good for 15 s | What the person at the desk is doing now, as the lamp's own eyes read it (#10529, [eyes.md](eyes.md), "The activity read"): `doing`, `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting` or `none` (something else, or not sure), and `confidence`, 0 to 1 (the named kind's share of the seven, for `none` under the 0.35 line the largest share, or with the call cue the share of the last 20 s read speaking; `check` keeps it from 0 to 1). From Perception Encoder Core B16 (Apache-2.0) on the NPU and a linear head in pai-eyes, over the last 4 pictures; with `PAI_BUS=on` and `PAI_EYES_NPU`'s `,activity`, only while the seen-activity yes holds and a face is in view; nothing said without pai-npu's answer. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`); nothing on the lamp reads it yet. No name, face or picture. `doing_now_topics()` lists it |
 | `HumanDoing` | `humans/doing` | latest | 30 s while someone sits, each good for 90 s | What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, eating or a stretch was seen (with `PAI_SEEN_BREAK_IS_STANDING=on`, `break_s_ago` is since their return from a stand-up, and `last` is never `break`; seen.md); `last`, `drinking`, `eating`, `break` or `none` (nothing seen yet); `confidence`, 0 to 1, of the read behind `last` (0 with `none`). The three timers are always said: with nothing seen (or no frames going out), each counts from the desk arrival, so it is the sitting's length and a skill's `[[while]]` `above` on it still holds, as on the clock alone. Read a timer as "not seen doing it for at least this long". Only this sitting: begun again on `room/stood_up`. Never a raw label, a count or a name. Producer: `pai-seen` (`lamp_seen`), coming with #6543 phases 2 and 3; nothing publishes it yet. `doing_topics()` lists it |
 | `DoingSeen` | `humans/doing_seen` | event | none | One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. Said once for each, for Policy and logs. It lasts 5 s (`DoingSeen::LASTS`, `expires_ms`), as `room/stood_up`. Producer: `pai-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it |
 | `HumanDoingMore` | `humans/doing_more` | latest | 30 s while someone sits, and at once when a burst's answer raises a count (#7401), each good for 90 s | The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on `humans/doing`), `tired_seen` (how many times tiredness was newly seen this sitting), `yawn_seen` with `yawn_s_ago` and `stretch_seen` with `stretch_s_ago` (#8123: a yawn and a stretch of an arm or a leg apart, each counted as `tired_seen` is; a burst that newly saw both counts only the surer; read as 0 when absent, from an older `pai-seen`), `drank_seen` and `ate_seen` (how many drinks and how much eating were newly seen this sitting: the sightings `humans/doing_seen` says, 0 before any), `desk_work_s_ago` with `desk_work`, a coarse kind (`computer`, `phone`, `reading`, `writing`, or `none` before any; never the raw label), `desk_s` (this sitting's desk-work time in seconds: the time between two bursts in a row that both saw desk work, each gap counted up to the burst period, 60 s, so a missed burst never counts a long gap; a burst without desk work ends the run; 0 before any; read as 0 when absent, from an older `pai-seen`), and `celebrate_seen` (how many times celebrating, clapping or applauding was newly seen this sitting, counted as `tired_seen` is, #7401; 0 before any; read as 0 when absent, from an older `pai-seen`, whose `celebrate_s_ago` is passed over). Each count is of a move newly seen: one seen in two bursts in a row that answered is one. Every field always said, each timer counting from the desk arrival until its kind is seen. None of them sets `HumanDoing`'s `last` or says `humans/doing_seen`; laughing, crying and singing are never said. A skill reads it only by naming it, the `seen_more` use the owner agrees to ([cloud.md](cloud.md)). Producer: `pai-seen`, only with `PAI_SEEN_MORE_DOINGS=on` (off, the topic is not declared); read by Tired glow and the four seen reactions (skills.md). `doing_topics()` lists it |
@@ -115,7 +120,7 @@ publishers declare them with their own `declaration()`.
 | `UpdateCheck` | `update/check` | event | none | The app's Check for update (#4153, [cloud.md](cloud.md)): `{}`, or `{"retry": SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round. Said once by pai-cloud for each `update.check` it takes, at most once a minute (`UpdateCheck::AGAIN_AFTER`); read by `lamp-update serve --apply on` between rounds, whose next round then starts at once with all its own rules. A check that came during a round is dropped, and `serve` too takes at most one a minute. Nothing is kept, so a lamp-update that starts later reads no old one; an older lamp-update never subscribes ([updates.md](updates.md)) |
 | `EngineInstallAsk` | `update/engine_install` | event | none | The app's install of a missing agent (#6240, [cloud.md](cloud.md), "The lamp's agents"): `{"engine": "hermes"}`. Said once by pai-cloud for each `engines.install` it takes (with the agent `not_installed` or `failed` in `update/status`), at most once a minute (`EngineInstallAsk::AGAIN_AFTER`); read by `lamp-update serve --apply on` beside `update/check`: a tap for Hermes, on and missing or failed, ends the wait between rounds and lets the next round start its install past the quiet stretch and clock windows; any other is dropped with a journal line. Nothing is kept, so a lamp-update that starts later reads no old one |
 | `AirState` | `air/state` | latest | 5 s | The air at the lamp's sensor, from pai-air ([air.md](air.md)): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm) and how the air would feel from it (`feel`) |
-| `MoodState` | `mood/state` | latest | 1 s, each good for 2.5 s | The lamp's mood, from pai-mood ([mood.md](mood.md)), with the optional `familiar`, `breath` and `felt`. `mood_topics()` lists it |
+| `MoodState` | `mood/state` | latest | 1 s, each good for 2.5 s | The lamp's mood, from pai-mood ([mood.md](mood.md)), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client: the bridge takes it out of every state it sends (#1671). `mood_topics()` lists it |
 | `OnboardingPending` | `onboarding/pending` | latest | 500 ms, each good for 1.5 s | The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finished playing (or was cut, #6353) in Unix ms, as committed in its progress file (#5812; kept through a redo, absent while unknown and from an older voice), which pai-cloud tells the app once as `onboarding.done`; and `walk_id`, when the walk began in Unix ms, with `steps_ended`, `[{step, outcome, at}]` of the four walk steps that ended, in end order (#5979; absent from an older voice), which pai-cloud tells the app step by step as `onboarding.step`; and `walk_steps` (#8871), only with the voice's `PAI_ONBOARDING_WALK_V2` on, the walk's steps after Wi-Fi in order, `try_skill` and `make_skill` among them, with which `steps_ended` holds those two too and a step left for later says `later`, and `asking`, `{step, at}`, the step Lamp asks now, which pai-cloud tells the app once as `onboarding.step` with outcome `asked` (both absent otherwise and from an older voice); for `how_you_sound`, `asking` also has `tries`, `{ok, need}`, the calls accepted and needed, with a new `at` on each accepted call (#8871 phase 2; absent for every other step and from an older voice). Said by the voice ([onboarding.md](onboarding.md)). `onboarding_topics()` lists it |
 | `SelfTest` | `robot/selftest` | latest | none | The self-test's newest run, kept until the next ([selftest.md](selftest.md)) |
 | `SpeakerCheckRequest` | `selftest/speaker/request` | event | none, lasting 10 s | pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` ([speaker-check.md](speaker-check.md)) |
@@ -327,6 +332,31 @@ capture era. The muted ring requires denied microphone and camera authority
 plus fresh physical LOW; a software mute alone is not a physical indication.
 These are software permission contracts, not evidence of electrical power
 removal or measured handle-close/visible-light latency.
+
+### The consent contract (`consent/state`)
+
+`consent_topics()` declares one topic. Only the voice's service run as root
+writes it, and every reader takes it from nobody else
+(`ConsentState::WRITERS`, [bus.md](bus.md), "Writers checked"), through
+`ConsentFollow` ([onboarding.md](onboarding.md), "The yeses on the bus").
+
+| Type | Topic | Kind | Period / lifespan | Meaning |
+|---|---|---|---|---|
+| `ConsentState` | `consent/state` | latest | 1 s / 3 s | The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::allowed`'s answer, the voice's `PAI_NOTICING_BY_DEFAULT` with it), and, left out when false or unknown, `no` (a kept `"no"`), `by` (who kept it: `app`, `voice`, or `default` for a missing file read as on; at most 32 bytes), `at_unix_s` and `gone` (no file at all). `Consent::kept` gives a reader the `Kept` its file gave, the default's yes only for no file. Said at once on a change (three times, 10 ms apart) and every second. A reader takes it only from `pai-voice.service` run as root, never from the kept file, and fails closed: no message, one past its lifespan (from its monotonic stamp, never past 3 s), or one that does not read as a checked `ConsentState` is no to every yes |
+
+Version 1 refuses a `Consent` that is both allowed and a kept no, a kept no
+with no file, and an empty or over-long `by` (`check()`). `ConsentFollow`
+holds the newest good message on a thread of its own: `allowed(key)` is one
+atomic read, `state()` the message while it lasts; an older message never
+replaces a newer one, and one that can't be read closes every yes at once,
+and one said before it does not open them again (two stamps on two clocks
+are ordered by when each was said here; the voice stamps every message on
+this boot's monotonic clock). A subscription that hears nothing for 3 s
+(`ConsentFollow::SILENT_FIRST`: the voice says the topic once a second) is
+taken for lost, since a socket gone from under it says nothing, and is made
+again with the same sender check; while the topic stays silent each next
+silence is twice as long, at most 30 s (`SILENT_MOST`), and each says one
+line, `pai-bus: consent/state heard nothing for N s: subscribed to again`.
 
 ### Opt-in touch contracts (Task 33)
 
@@ -606,10 +636,22 @@ topic catalogue. Neither carries any sound.
 | `AppSaid` | `apps/said` | event | none / none | An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinator, where it played, to its second-route worker, which keeps it in RAM for 2 min under its own privacy reading and tells it as a quoted note on the owner's turn (`app_context::played` / `heard`, `PAI_APP_MEMORY` only, #8422). A say cut short is never sent |
 
 `STAYS_ON_THE_LAMP` names the topics whose messages never leave the lamp:
-`ears/body`, a person's body sounds (#7685), and `robot/did`, what the lamp
-did and why (#7757). A part that carries the bus off the lamp, the developer
-kit's bridge to laptops (`sdk/bridge`), never lists or forwards one, whether
-or not it is switched on.
+`ears/body`, a person's body sounds (#7685), `robot/did`, what the lamp
+did and why (#7757), `humans/seems`, how the near face seems (#1671: a
+mood is read on the lamp and never sent out), and `humans/doing_now`, what
+the person at the desk is doing as the lamp's eyes read it (#10529). A part that carries the bus off
+the lamp, the developer kit's bridge to laptops (`sdk/bridge`), never lists or
+forwards one, whether or not it is switched on, and no client publishes on
+one. `FIELDS_STAY_ON_THE_LAMP` names the fields that stay though their topic
+leaves: `mood/state`'s `felt`, which a face read can start; such a part sends
+each message as `leaving_the_lamp` makes it, without them (a message that is
+not a JSON object goes as `{}`). A skill sees `felt` only with the
+face-expressions yes (`MoodState::for_skills`, beside `Faces::for_skills`).
+`humans/doing_now` has its own guard, as `robot/did` has
+(`crates/msgs/tests/doing_now_stays_home.rs`): only the crates it names (msgs,
+eyes, skills' never-read list, voice-eval's count of left-out topics and the
+update's pinned unit) and the reference's generator may name the topic or its
+type.
 
 Levels are dBFS from -120 (digital silence) to 0; `check()` refuses
 anything else, and a peak under its quiet.
@@ -731,7 +773,7 @@ and are re-exported at the crate root; `reports_topics()` and
 | `PeekMonitor` | `peek/monitor` | latest | 5 s / 15 s | Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pai-tasks before each hand-over of a turn's words to pai-peek's own socket, and by pai-tasks for whether it reads its tasks' steps ([peek.md](peek.md), "Words in monitor mode"). Only the mode is on the bus, never a word. Past its lifespan or absent means off. A flag file beside the words socket until 12 Dec (#10152) |
 | `EyesNear` | `eyes/near` | latest | 600 ms / 1.5 s | The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp, `speak_up`) and pai-body's first stand ([speaking-first.md](speaking-first.md)). Past its lifespan or absent means nobody seen. A file in the eyes' runtime folder until 12 Dec (#10152) |
 | `EyesLight` | `eyes/light` | latest | 1 s / 3 s | How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and at once when it moves by a fifth or more (at least 3 levels), with no picture, place or person. In office light the camera holds it near 120; after a look that found no face in a picture under 70, the eyes make the next from it lifted ([eyes.md](eyes.md), "A dark picture"). Past its lifespan or absent means no light known: the camera shut or the eyes not looking |
-| `Bodies` | `humans/bodies/tracked` | latest | none (with each look while someone may be there) / 1 s | The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one (MoveNet SinglePose): its `score` (the points' mean, at least 0.2, `Bodies::LEAST_SCORE`) and `keypoints`, COCO's 17 in order (`Bodies::KEYPOINTS`: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles), each `x` and `y` a share of the whole frame from its left and top, 0 to 1, and a `score`; and `model`, the model's id. Never a picture, never who. Said by the eyes, MoveNet on the NPU (pai-npu's `pose`, asked on their faces socket with the 192 by 192 input they fit from each look's own picture), with each look (2 to 4 a second, at most once each 100 ms) while their `room/presence` says someone, or while a sure body (both shoulders seen and apart) said within 20 s holds it, for up to 10 minutes after the last face or voice (`bodies::HOLD`, `bodies::MOST_HELD`), through `pose`'s own heat budget; nothing otherwise ([eyes.md](eyes.md), "The body in view"). `bodies_topics()` lists it |
+| `Bodies` | `humans/bodies/tracked` | latest | none (with each look while someone may be there) / 1 s | The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one (MoveNet SinglePose): its `score` (the points' mean, at least 0.2, `Bodies::LEAST_SCORE`) and `keypoints`, COCO's 17 in order (`Bodies::KEYPOINTS`: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles), each `x` and `y` a share of the whole frame from its left and top, 0 to 1, and a `score`; and `model`, the model's id. Never a picture, never who. Said by the eyes, MoveNet on the NPU (pai-npu's `pose`, asked on the bus's private call `npu/body` with the 192 by 192 input they fit from each look's own picture), with each look (2 to 4 a second, at most once each 100 ms) while their `room/presence` says someone, or while a sure body (both shoulders seen and apart) said within 20 s holds it, for up to 10 minutes after the last face or voice (`bodies::HOLD`, `bodies::MOST_HELD`), through `pose`'s own heat budget; nothing otherwise ([eyes.md](eyes.md), "The body in view"). `bodies_topics()` lists it |
 | `Energy` | `character/energy` | latest | 5 s / none | How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `pai-cloud` from `/etc/pai/setup/energy` whatever switch is set, for the body ([chosen-voice.md](chosen-voice.md), "Energy", #6893). A setting, not a reading: no lifespan, a reader keeps the last it heard; none heard is level 1 |
 | `ReportsState` | `reports/state` | latest | 5 s / 15 s | Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup` or null), `held`, and `at_s` (wall seconds) |
 | `VoiceTurnTime` | `voice/turn_time` | event | none / none | One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` ([cloud.md](cloud.md), "Report counters") |
@@ -773,7 +815,8 @@ the voice's `net::tts`), `fit_voice` takes a name of it or `""`,
 Voice's `onboarding::required_face::proof` re-exports it, preserving that
 controller import path. It depends on `pai-turn-owner::BootId`; it adds no
 bus topic, socket, clock, entropy source or storage. The actual Eyes runtime
-uses the existing `--who-socket` only with `PAI_ONBOARDING_WALK_V2=on`.
+serves it, with `PAI_ONBOARDING_WALK_V2=on`, on the bus's `eyes/who`
+(#10152; the eyes' `--who-socket` is taken and ignored).
 See [the trial and its limits](eyes.md#required-face-setup-trial-8971).
 
 Each request/reply is one JSON line inside `required_face_v1`. Request
@@ -930,11 +973,15 @@ Same-authority storage recovery preserves the original staged proof and
 receipt ID; uncertain authority transitions cannot republish an assumed
 old pair.
 
-`KnownObservation` is a separate local file record, wrapped as
-`{"required_face_known_v2":...}` at `<known-file>-required-face-v2`.
+`KnownObservation` is a separate local record, kept in the eyes' memory
+and given to the voice alone as `v2` (`{observation, age_ms}`) in the eyes'
+answers to the voice on the bus (its waits on `eyes/known`, and
+`{"known":true}` on `eyes/who`) (`pai_msgs::known::KnownV2`,
+[eyes.md](eyes.md#who-is-known-asked-10152); until #10152 a file,
+`{"required_face_known_v2":...}` at `<known-file>-required-face-v2`).
 It contains `person`, optional `display_name`, actual kernel `clock_id`,
-`camera_boot`, `camera_epoch` and original `capture`. A file write or held
-observation must not renew capture time. Eyes additionally fences its local
+`camera_boot`, `camera_epoch` and original `capture`. A rewrite of the
+record or a held observation must not renew capture time. Eyes additionally fences its local
 projection by the original runtime generation and permission hold, so a
 quick revoke/regrant cannot revive it. Consumers must check clock lineage
 and freshness; a missing name is never replaced by the stable ID. This is

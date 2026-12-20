@@ -90,7 +90,7 @@ differs. Folders are what the unit makes or names.
 | bridge | `pai-bridge` (port 8765 on the local network, no pairing) | pai | `/var/lib/pai-bridge` (0700) | setup complete and Connect SDK on by default | bus and local service sockets |
 | voice | `pai-voice serve` | root | `/var/lib/pai/voice/` (sessions, first output, reminder delivery); `/run/pai-voice/` (0700, kept across restarts) | `/etc/pai/voice/provider.json` and the credential it names; the character file | the thread `/run/pai-voice/thread.json` |
 | body | `pai-body` | orangepi, `dialout` | `/run/pai-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
-| eyes | `pai-eyes` | orangepi, `video` | `/var/lib/pai-eyes/` (0700, `people.json`); `/run/pai-eyes/` (0755); the camera lock folder | two models, `/opt/pai/eyes/*.onnx`, outside the build's folder | `permit.sock`, `who.sock`, `present`, `known`; `camera/image`'s file, `/run/pai-eyes-image/camera.jpg` (no `sight.jpg` since #10152; lamp-4ace's and lamp-52e6's pinned builds still write it) |
+| eyes | `pai-eyes` | orangepi, `video` | `/var/lib/pai-eyes/` (0700, `people.json`); `/run/pai-eyes/` (0755); the camera lock folder | two models, `/opt/pai/eyes/*.onnx`, outside the build's folder | `permit.sock`, `present` (no `who.sock`: every caller asks the eyes on the bus, `eyes/who` and `eyes/known`, #10152); `camera/image`'s file, `/run/pai-eyes-image/camera.jpg` (no `sight.jpg` since #10152; lamp-4ace's and lamp-52e6's pinned builds still write it) |
 | name | `pai-name` | orangepi | none | models, `/opt/pai/name/models`, outside the build's folder | the bus |
 | expression | `pai-expression serve` | orangepi | none | a catalogue; the product's is `/etc/pai/expression/expression.json` (install's, then each build's settings) | the bus |
 | actions | `pai-actions` | orangepi, `audio` (product: pai, `audio`) | `/run/pai-actions/` (0755, kept across restarts); product: `/var/lib/pai-output-caps/` (0700) | none | its folder; the bus |
@@ -110,7 +110,7 @@ differs. Folders are what the unit makes or names.
 | control | `pai-control serve` (paired listener on by default after setup, `control.md`) | pai | `/var/lib/pai-control/` (0700, its `StateDirectory`: certificate, key, paired computers); `/run/pai-control/` (0700, the admin socket) | none | TCP 7731 (WebSocket over TLS, paired computers only); `admin.sock`; the body's `mood.sock`, the voice's `say.sock`, the bus |
 | peek | `pai-peek` (the owner's dev monitor, #5883: off unless `PAI_PEEK=monitor`, which the app's `monitor.set` writes as a drop-in; outside `pai.target`, `pai-peek.service` is `WantedBy=multi-user.target` once setup's marker exists, `peek.md`) | pai | `/run/pai-peek/` (0700, the admin socket); `/var/lib/pai-peek/` (0700, its `StateDirectory`: `turns.jsonl`, 0600, the turns kept 7 days and 32 MB at most in monitor mode only, words only of the turns the lamp answered; removed by root's change helper at the owner's Off once pai-peek stopped, and at any other start; the reset plan wipes it, #9211) | none | TCP 80 to the local network only, while on; `admin.sock`; reads the bus |
 | play | `pai-play` remains installed for compatibility and exits successfully without listening. |
-| seen | `pai-seen visits`, then `pai-seen serve` (`seen.md`); in the target before the eyes | pai | `/var/lib/pai-seen/` (0700, its `StateDirectory`, passed as `--state-folder`: the line said back; the reset plan wipes it); `/run/pai-seen/` (0700, kept until the lamp restarts: `eyes-visits.env`, which the eyes' unit loads for `--visits`) | setup's `backend.json` and the voice's key, through `LoadCredential=`; the opt-in, `/var/lib/pai/consent/seen-activity.json`, read only (the reset plan removes it) | the bus (`humans/doing`, `humans/doing_seen`, `humans/posture`, `light/mark`); the voice's `say.sock`; `camera/image` and its file in `/run/pai-eyes-image`; the perception service, with the switch and the opt-in |
+| seen | `pai-seen serve` (`seen.md`); in the target before the eyes | pai | `/var/lib/pai-seen/` (0700, its `StateDirectory`, passed as `--state-folder`: the line said back; the reset plan wipes it); no runtime folder | setup's `backend.json` and the voice's key, through `LoadCredential=`; the opt-in, `/var/lib/pai/consent/seen-activity.json`, read only (the reset plan removes it) | the bus (`humans/doing`, `humans/doing_seen`, `humans/posture`, `light/mark`, `seen/opt_in`); the voice's `say.sock`; `camera/image` and its file in `/run/pai-eyes-image`; the perception service, with the switch and the opt-in |
 | npu | `pai-npu serve` (`PAI_NPU=on` in the unit, the first builder's DEFAULT-ON of 20 Nov; off, it idles, touching nothing; models from the Store's `cdn.autonomous.ai`; `npu.md`, #7415); in the target | pai (and `video`, which owns `/dev/vipcore` by the image's udev rule), `/dev/vipcore` only | `/var/lib/pai-npu/` (0700, its `StateDirectory`: the models fetched from the Store, kept once their signature and SHA-256 are checked; the image carries none; the reset plan wipes it); `/run/pai-npu/` (0700, removed as it stops) | the installed apps' manifests, `/opt/pai/apps`, read only; the bus, read only | `npu.sock` (pai-control only, which forwards `pose` with its own `PAI_NPU=on`); the Store, for a model |
 | phonon | `pai-phonon serve` (Phonon, the voice that runs on the lamp, `phonon.md`); in the target, and started only once a person chose it in the app (`ConditionPathExists=/etc/pai/voice/own/phonon.voice`, written by root's keys helper); English only | pai, in `pai-voice.slice` (two cores' time, `MemoryMax=600M`) | `/var/lib/pai-phonon/` (0700, its `StateDirectory`: the model, about 65 MB, fetched on its first start and kept once every file's size and SHA-256 match the pins; the image carries none; kept by a reset: the model and voices only, no person's data); `/run/pai-phonon/` (0700, removed as it stops) | the choice, as a credential (`own_phonon.voice`), never the person's keys | `phonon.sock` (the voice only); the model's pinned host, for the first fetch |
 | cloud | `pai-cloud --bus-root /run/pai-bus` (on in the product, `PAI_CLOUD=on` in its unit since #1815, `cloud.md`) | pai | `/var/lib/pai-cloud/` (0700, its `StateDirectory`) | setup's `backend.json`, the voice's key and update's `state.json`, through `LoadCredential=` | the company broker and the backend's ping; reads the bus |
@@ -225,9 +225,10 @@ lamp-a63e's and lamp-dbda's is `3-1.3.4`, and the hardware can't change
 that. So the product's eyes name the camera by its ids alone, `--usb
 01da:5875`, with no port and no `--device`, and take the one camera with
 those ids on whichever port it is, refusing none or two (eyes.md, #2190,
-#4074). Their camera helper names `01da:5875` with no port too, which every
-channel's helper takes since stable 8250 (#4077). The install test holds
-both units to it.
+#4074). Their camera helper (`pai-eyes-camera-helper.service`, enabled as a
+part of the target since #10152, when its socket went) names `01da:5875` with
+no port too, which every channel's helper takes since stable 8250 (#4077).
+The install test holds both units to it.
 
 **Different: one lamp behind the other.** lamp-4ace has switches lamp-52e6
 lacks: the voice's `PAI_TASKS_DIR`, `PAI_SCHEDULE_TOOLS`,
@@ -555,8 +556,10 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   eyes require) in place of lamp-4ace's lock folders under the board user's
   home; `/var/lib/pai/voice/sessions` (root, 0700), which the voice's
   unit names and nothing else makes; and `/var/lib/pai/consent`
-  (root:pai, 0750), where the voice keeps the room sounds yes for
-  pai-ears (#1722 item 1). The local agent's socket folder `/run/pai-agent`
+  (root:pai, 0750), where the voice and root's helper keep the yeses
+  (#1722 item 1, #5500), said to their readers on `consent/state`
+  ([onboarding.md](onboarding.md), "The yeses on the bus"); pai-cloud reads
+  it for the app. The local agent's socket folder `/run/pai-agent`
   (0755, `pai`'s) is made here too; the install step creates the group
   `lamp-agents` and the user `lampagent` in it when the lamp has none (a
   round carries the tmpfiles line but never makes a user or a group, so a
@@ -565,8 +568,7 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   `local_agent`). Both were found on lamp-06c1 on
   2026-10-16: with the locks 0775 the body never opened the servo port, and
   without the sessions folder the voice could not start.
-  It also makes `/run/pai-photos` (`pai`'s, 0700), the app's photos
-  for the eyes when `PAI_PHOTO_FACES` is on (cloud.md),
+  It also makes
   `/run/pai-attachments` (`pai`'s, 0700), a photo or a text from the
   app for the voice when `PAI_ATTACHMENTS` is on (cloud.md), and
   `/run/pai-eyes-kept` (`pai`'s, 0700), where the eyes keep a sitting
@@ -1296,8 +1298,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    `lamp-update-back.timer`, `pai-setup-done.path`, `pai-body-port.service`
    (#8594, the table above), `pai-region.service`
    and `pai-region.path` (#6256, below), and the helpers'
-   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`,
-   `pai-setup-wifi.socket` and `pai-eyes-camera.socket` (`install::enabled`;
+   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`
+   and `pai-setup-wifi.socket` (`install::enabled`;
    a test holds this list to it; #2853; each template is started by its socket,
    never enabled; each timer's service is started by the timer
    alone; lamp-update-back's also by lamp-update's `OnFailure=`, #1680;
@@ -3135,8 +3137,12 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        needs no CLI call from pai-tasks.
      - Hermes takes the same path ("Hermes on the lamp" above).
    - **The forwarder token:** the wrapper exports `PAI_HERMES_TOKEN` from
-     pai-cloud's `/var/lib/pai-cloud/hermes-token`, as Hermes's does,
-     for the `lampos` provider's `apiKey` (`${PAI_HERMES_TOKEN}`).
+     pai-cloud's `/var/lib/pai-cloud/engine-token-openclaw`, OpenClaw's
+     own (#10758 part 2, docs/cloud.md: the forwarder routes it to
+     OpenClaw's own model when one is set), else from
+     `/var/lib/pai-cloud/hermes-token`, as Hermes's does, when that file
+     is missing or empty (an older pai-cloud), for the `lampos`
+     provider's `apiKey` (`${PAI_HERMES_TOKEN}`).
    - **The search token:** the wrapper also exports `PAI_SEARCH_TOKEN` from
      pai-cloud's `/var/lib/pai-cloud/search-token`, empty when the file
      is not there, for the SearXNG plugin's `baseUrl`
@@ -3441,7 +3447,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      the empty folder stays until the next boot.
    - **Model route:** pai-cloud's forwarder,
      `http://127.0.0.1:7741/v1/deepseek`. Each namespace script reads the forwarder's
-     local token (`/var/lib/pai-cloud/hermes-token`) and gives it only in
+     local token for its engine (`/var/lib/pai-cloud/engine-token-codex` or
+     `engine-token-claude`, #10758 part 2, docs/cloud.md; else
+     `/var/lib/pai-cloud/hermes-token` when that file is missing or empty,
+     an older pai-cloud) and gives it only in
      the agent's environment, in its namespace; no file the install
      writes holds it. Codex:
      `home/config.toml` (root's) has one provider, `lampos`, with

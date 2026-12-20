@@ -7,8 +7,11 @@ use super::*;
 const MOOD: &str = "pai-mood.service";
 const RECORDS: &str = "pai-records.service";
 const RECORDS_TIMER: &str = "pai-records.timer";
-const TEMPLATE: &str = "pai-eyes-camera@.service";
-const SOCKET: &str = "pai-eyes-camera.socket";
+// A helper of a part the lamp has: the skills' manage socket and its
+// template (the eyes' camera socket was this until #10152 put its helper on
+// the bus; no product socket of the eyes is left).
+const TEMPLATE: &str = "pai-skills-manage@.service";
+const SOCKET: &str = "pai-skills-manage.socket";
 const LEFT_OUT: &str = "pai-keeper-restart.socket";
 
 fn mood() -> String {
@@ -24,11 +27,11 @@ fn records_timer() -> String {
 }
 
 fn template() -> String {
-    "[Service]\nExecStart=/opt/pai/eyes/current/pai-eyes reauthorize-camera\n".into()
+    "[Service]\nExecStart=/opt/pai/skills/current/pai-skills asked\n".into()
 }
 
 fn socket() -> String {
-    "[Socket]\nListenStream=/run/pai-eyes-camera/camera.sock\nAccept=yes\n[Install]\nWantedBy=sockets.target\n".into()
+    "[Socket]\nListenStream=/run/pai-skills-manage/manage.sock\nAccept=yes\n[Install]\nWantedBy=sockets.target\n".into()
 }
 
 fn product_eyes_unit() -> String {
@@ -50,11 +53,22 @@ fn with_product_eyes() -> Lamp {
     lamp
 }
 
-/// A lamp installed as the product: its eyes started through their link,
-/// no unit of its own, a managed updater, its users, and setup done (so
-/// `pai.target` runs).
+/// A lamp installed as the product: its eyes and its skills started through
+/// their links, no unit of its own, a managed updater, its users, and setup
+/// done (so `pai.target` runs).
 fn product_lamp() -> Lamp {
     let mut lamp = with_product_eyes();
+    let hash = sha("skills 1");
+    let folder = lamp.root.join(format!("opt/pai/skills/{hash}"));
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("pai-skills"), "skills 1").unwrap();
+    std::os::unix::fs::symlink(hash, lamp.root.join("opt/pai/skills/current")).unwrap();
+    fs::write(
+        lamp.root.join("etc/systemd/system/pai-skills.service"),
+        "[Service]\nExecStart=/opt/pai/skills/current/pai-skills serve\nRestart=on-failure\n",
+    )
+    .unwrap();
+    lamp.systemd.start("pai-skills.service");
     manage_updater(&mut lamp);
     fs::write(
         lamp.root.join("etc/passwd"),
@@ -715,6 +729,45 @@ fn a_changed_part_failed_unchanged_or_on_a_lamp_not_running_is_not_started() {
         "{:?}",
         lamp.said
     );
+}
+
+/// tests-9674 on 22641 (#11729): an added unit enabled in a running target
+/// can be started by systemd as soon as a reload makes it known, before the
+/// round's own start. Its `current` link, and that of a part the same switch
+/// moves, already name the build when systemd first reads the unit: on
+/// lamp-dbda the new camera helper started 0.3 s before the eyes' link
+/// moved, ran the old `pai-eyes` without `camera-helper`, and was restarted.
+#[test]
+fn every_link_names_the_build_before_the_reload_that_makes_an_added_unit_known() {
+    // Mood is new to the lamp; the eyes' link moves to "eyes 2".
+    let mut lamp = product_lamp();
+    publish_with_eyes(&mut lamp, manifest::ADDS_UPDATER, "eyes 2", "mood 1");
+    let root = lamp.root.clone();
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let at_reload = Rc::clone(&seen);
+    lamp.systemd.at_call = Some(Box::new(move |call| {
+        if call == "reload" {
+            let named = |path: &str| {
+                fs::read_link(root.join(path))
+                    .ok()
+                    .map(|to| to.display().to_string())
+            };
+            at_reload.borrow_mut().push((
+                named("opt/pai/eyes/current"),
+                named("opt/pai/mood/current"),
+                root.join(format!("etc/systemd/system/{MOOD}")).exists(),
+            ));
+        }
+        false
+    }));
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    lamp.systemd.at_call = None;
+    let seen = seen.borrow();
+    let first = seen.first().expect("no reload");
+    // The reload that first reads the added unit.
+    assert!(first.2, "{seen:?}");
+    assert_eq!(first.0, Some(sha("eyes 2")), "the moved link: {seen:?}");
+    assert_eq!(first.1, Some(sha("mood 1")), "the added link: {seen:?}");
 }
 
 const CONTROL: &str = "pai-control.service";

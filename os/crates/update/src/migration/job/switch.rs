@@ -1681,7 +1681,10 @@ mod tests {
             );
             assert!(super::super::absent(&record(&records, ACTIVE)));
             assert_eq!(manager.fault, 0);
+            // 21233's camera socket and template, retired by the move and
+            // put back by the return (#10152), are held with the rest.
             assert_eq!(job.held_units.len(), 20, "{:?}", job.held_units);
+            assert!(job.held_units.iter().any(|u| u.contains("eyes-camera")));
             let drop =
                 root.join("etc/systemd/system/lamp-voice.service.d/zzzz-lampos-store-held.conf");
             let policy = fs::read_to_string(drop).unwrap();

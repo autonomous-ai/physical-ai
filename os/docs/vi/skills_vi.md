@@ -8128,7 +8128,7 @@ và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `pai-seen` sẽ phát c
 `[permissions] topics` hiện quyền dùng `seen`, riêng tư
 ([cloud.md](../cloud.md)). Riêng `tasks/step` (các bước của agent),
 `voice/decision` (các tool mà một lượt nói đã gọi), `robot/did` (đèn đã làm gì
-và vì sao, #7757) và `voice/exchange` (trao đổi của một lượt với model: các
+và vì sao, #7757), `voice/exchange` (trao đổi của một lượt với model: các
 tool theo thứ tự gọi và thời gian từng chặng, #9211), `brain/events` và
 `tasks/engines` (việc giao cho brain và độ sẵn sàng của các engine, trạng
 thái brain của chủ; kỹ năng có lần chạy giao việc sẽ bị chính nó đánh thức,
@@ -8136,8 +8136,10 @@ thái brain của chủ; kỹ năng có lần chạy giao việc sẽ bị chín
 `brain/run` (#10724, chính `do.task` của một kỹ năng tạo ra cả ba, nên kỹ
 năng bị chúng kích sẽ bị chính lượt chạy của mình kích), các biên nhận của
 những gì lượt chạy của kỹ năng tạo ra (`brain/calls`: lúc kỹ năng bắt đầu và
-các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approvals`)
-và `brain/config` (cấu hình của bộ não theo các file của nó) nằm trong `NEVER_READ`
+các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approvals`),
+`brain/config` (cấu hình của bộ não theo các file của nó), `humans/seems` (khuôn mặt gần trông thế nào, chỉ đọc trên đèn
+cho Mood, #1671) và `humans/doing_now` (người ở bàn đang làm gì, do mắt của
+chính đèn đọc, ở lại trên đèn, #10529) nằm trong `NEVER_READ`
 (#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
@@ -8170,12 +8172,16 @@ the desk-noticing yes toggle covers these 4 too", như phán quyết của first
 builder ngày 18/11): `seen-drink`, `seen-eat`, `seen-tired` và
 `seen-celebrate` (`pai_skills::SEEN_PRODUCT`), mỗi kỹ năng được nạp là lõi
 và không phải kỹ năng được đẩy, nghe chủ đề này như thể tên của nó có trong
-`seen_more` khi lời đồng ý để ý bàn làm việc của chủ đèn còn đó
-(`/var/lib/pai/consent/seen-activity.json`,
-`pai_skills::DESK_NOTICING_YES`, đọc theo quy tắc của
-`pai_msgs::consent::allowed` với mặc định của `PAI_NOTICING_BY_DEFAULT`,
-như pai-seen đọc), đọc lại mỗi 2 s cùng tệp off
-(`Engine::set_desk_noticing`). pai-seen chỉ phát chủ đề này khi câu bật có
+`seen_more` khi lời đồng ý để ý bàn làm việc của chủ đèn còn đó, nhận từ
+`consent/state` như pai-seen nhận (`seen_activity` của
+`pai_msgs::ConsentState`, chỉ từ `pai-voice.service` chạy dưới root,
+subscriber `skills_consent`; không có tin, tin đã hết hạn hay một lời không
+đều là tắt), được hỏi lại ở mỗi vòng của vòng lặp chính
+(`Engine::set_desk_noticing`). Vì vậy khi giọng nói im hơn 3 giây (lúc khởi
+động lại), các kỹ năng này thôi nghe cho đến tin kế tiếp của giọng nói, tin
+này bật lại trong vòng một giây sau khi giọng nói chạy. Ở đây không bao giờ đọc thư mục đồng ý;
+danh sách kỹ năng của pai-cloud đọc tệp cho ứng dụng
+(`pai_skills::DESK_NOTICING_YES`) theo cùng quy tắc. pai-seen chỉ phát chủ đề này khi câu bật có
 nêu mệt, việc ở bàn và ăn mừng đã bắt đầu được nói cho lời đồng ý đó
 ([seen.md](../seen.md)), nên không gì tới chúng trước khi người dùng nghe
 câu ấy. Rút lời đồng ý, hay một lần quên (xóa tệp), lấy lại ngay, như rút
@@ -8532,3 +8538,19 @@ Test: `crates/skills/tests/it/store.rs`
 (`a_store_package_never_takes_a_name_the_developer_kit_pushed`),
 `crates/skills/tests/it/kit.rs` (`a_kit_push_never_takes_a_store_skills_name`,
 `a_kit_remove_racing_a_push_never_leaves_the_yes_behind`).
+
+## Ask Grok (`ask-grok`, #11312)
+
+Một kỹ năng cài thêm từ Skills Store, không nằm trong bản cài của sản phẩm
+(`NOT_PRODUCT_SKILLS`) vì nó cần khoá xAI của chính người dùng, liên kết
+trong ứng dụng là dịch vụ `grokbot` ([services_vi.md](services_vi.md), "Ask
+Grok"). Chỉ chạy khi người dùng hỏi: "what's the AI news today?", "what are
+people on X saying about Tesla?", "ask Grok ...". Tool `ask_grok` của nó, qua
+`use_skill`, trả lời bằng một ghi chú bảo mô hình đọc `grokbot` bằng
+`service_read` của chính giọng nói (lời của người dùng là `query`) và nói hai
+hoặc ba câu, nêu nguồn bằng lời, không bao giờ đọc link. `when` của nó đưa
+tin tức, X và chuyện đang xảy ra tới kỹ năng này, không thành task của
+agent; nghiên cứu dài hoặc viết tài liệu vẫn là task. Không có quyền
+`[permissions] services`: câu hỏi cho Grok là lần đọc dạng tự do, mà bước
+đọc của kỹ năng không bao giờ làm. Bản tin mỗi sáng chưa được làm: kỹ năng
+hẹn giờ nói lời cố định, còn câu hỏi cho Grok cần mô hình.

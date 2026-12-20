@@ -857,6 +857,59 @@ fn not_the_default_in(
         .filter(|engine| !engine.eq_ignore_ascii_case(default))
 }
 
+/// Why the unpaired refusal kept [`NO_COMPUTER_PAIRED`]'s offer, for its
+/// journal line (#11694 on lamp-dbda, 19 Dec: the rule-2b branch didn't
+/// fire, and the journal couldn't say why). The heard words by count only,
+/// never the words (#8556): the agent of the lamp's they name for work,
+/// what `who` and `where` are, and the lamp's `default`.
+fn unpaired_why(args: &Value, words: Option<&str>, names: &[String], default: &str) -> String {
+    let heard = words.map_or_else(
+        || "no heard words".to_owned(),
+        |words| format!("{} heard words", words.split_whitespace().count()),
+    );
+    let by_the_words = words
+        .and_then(|words| named_for_work_in(words, names, &[]))
+        .map_or_else(
+            || "naming no agent for work".to_owned(),
+            |name| format!("naming {name} for work"),
+        );
+    let who = args
+        .get(WHO)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|who| !who.is_empty());
+    let who = match who {
+        None => "no who".to_owned(),
+        Some(who) => {
+            let bare = plain(who.trim_start_matches("the "));
+            if let Some(engine) = lamp_engine_called(names, who) {
+                format!("who {}", display_name(engine))
+            } else if let Some(kind) = KINDS
+                .iter()
+                .find(|kind| kind.close.contains(&bare.as_str()))
+            {
+                format!("who {}, a computer's agent", kind.name)
+            } else {
+                format!("who an unknown name of {} bytes", who.len())
+            }
+        }
+    };
+    let place = match args
+        .get("where")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|place| !place.is_empty())
+    {
+        None => "no where".to_owned(),
+        Some(PAI_TARGET) => "where the lamp".to_owned(),
+        Some(place) => format!("where {} bytes, not the lamp", place.len()),
+    };
+    format!(
+        "{heard}, {by_the_words}, {who}, {place}, the lamp's default {}",
+        display_name(default)
+    )
+}
+
 /// Whether a [`START`] call asks for a computer: `where` names one, or
 /// `who` names someone who is neither the lamp nor one of its `engines`
 /// ("Claude Code" on a lamp with Hermes alone). With none paired such a
@@ -1023,10 +1076,24 @@ fn named_in_with_rest(
     }
     let mut agents: Vec<Agent> = Vec::new();
     for engine in lamp_engines {
-        let forms: Vec<String> = [plain(engine), plain(display_name(engine))]
+        // Its id, its display name, and the forms speech to text gives for
+        // it ([`KINDS`]' `heard`: "open clause" for OpenClaw), so the lamp's
+        // own engine is known as a computer's agent is (core-loop-m2 on
+        // #9961, lamp-dbda's "Ask OpenClaw …" that named no agent).
+        let heard = KINDS
+            .iter()
+            .filter(|kind| kind.engine == engine.as_str())
+            .flat_map(|kind| kind.heard.iter().copied());
+        let mut forms: Vec<String> = Vec::new();
+        for form in [engine.as_str(), display_name(engine)]
             .into_iter()
-            .filter(|form| !form.is_empty())
-            .collect();
+            .chain(heard)
+            .map(plain)
+        {
+            if !form.is_empty() && !forms.contains(&form) {
+                forms.push(form);
+            }
+        }
         if forms.is_empty() {
             continue;
         }
@@ -1156,6 +1223,9 @@ fn named_in_with_rest(
         let found = (1..=MOST_NAME_WORDS.min(words.len() - at))
             .rev()
             .filter(|&count| together(at, count))
+            // A possessive's "s" is never a name's last word: "OpenClaw's"
+            // is "openclaw" and "s", not the heard form "open claws".
+            .filter(|&count| count == 1 || words[at + count - 1] != "s")
             .find_map(|count| {
                 let said = words[at..at + count].concat();
                 agents
@@ -5805,7 +5875,8 @@ fn run_for_asked(
                     return (not_available(display_name(&named), reason), true);
                 }
                 eprintln!(
-                    "pai-voice provider: request {request}: a computer was asked for and none is paired: refused, nothing prepared"
+                    "pai-voice provider: request {request}: a computer was asked for and none is paired: refused, nothing prepared ({})",
+                    unpaired_why(&call.args, words.as_deref(), &lamp_names(), &lamp_default())
                 );
                 return (json!({"error": NO_COMPUTER_PAIRED}), true);
             }
@@ -16558,6 +16629,36 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_unpaired_refusal_says_why_without_the_words() {
+        let names = ["hermes".to_owned(), "openclaw".to_owned()];
+        assert_eq!(
+            unpaired_why(
+                &json!({"who": "computer"}),
+                Some("Ask Open Law to write a poem"),
+                &names,
+                "hermes"
+            ),
+            "7 heard words, naming no agent for work, who an unknown name of 8 bytes, no where, the lamp's default Hermes"
+        );
+        assert_eq!(
+            unpaired_why(&json!({"where": "computer"}), None, &names, "hermes"),
+            "no heard words, naming no agent for work, no who, where 8 bytes, not the lamp, the lamp's default Hermes"
+        );
+        let why = unpaired_why(
+            &json!({"who": "Codex"}),
+            Some("Ask OpenClaw to write a poem"),
+            &names,
+            "openclaw",
+        );
+        assert_eq!(
+            why,
+            "6 heard words, naming OpenClaw for work, who Codex, a computer's agent, no where, the lamp's default OpenClaw"
+        );
+        // Never the words themselves.
+        assert!(!why.contains("poem"));
+    }
+
+    #[test]
     fn with_none_paired_an_agent_not_the_default_is_never_offered_the_lamps() {
         // lamp-dbda, 19 Dec (#9961): "Ask OpenClaw to write a poem" on a
         // Hermes lamp with no computer paired was offered Hermes instead,
@@ -18057,6 +18158,20 @@ pub(crate) mod tests {
             ("Plan my week using OpenClaw", lamp("openclaw")),
             ("send it via open claw", lamp("openclaw")),
             ("get Open Claw to tidy up my notes", lamp("openclaw")),
+            // The lamp's own engine as speech to text gives it (KINDS'
+            // `heard`), one line per form.
+            ("Ask Open Clause to write a two line poem", lamp("openclaw")),
+            ("ask open close to plan my day", lamp("openclaw")),
+            ("Tell open clow to check the weather", lamp("openclaw")),
+            ("have open klaw write a packing list", lamp("openclaw")),
+            ("get open claws to tidy up my notes", lamp("openclaw")),
+            ("Hey Lamp, open clause, plan my day.", lamp("openclaw")),
+            ("ask codecs to fix the tests", lamp("codex")),
+            // The same words as everyday words name nothing.
+            ("open the blinds and close the door", none.clone()),
+            ("Open, close, open again.", none.clone()),
+            ("Tell me about Open Claw's update.", none.clone()),
+            ("what does open clause mean?", none.clone()),
             ("can you ask Hermes to turn on the light", lamp("hermes")),
             // First in the line before a comma, after an opening.
             ("Hermes, write me a haiku.", lamp("hermes")),

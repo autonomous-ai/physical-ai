@@ -63,8 +63,10 @@ gián tiếp mà công cụ không nhận ra. Chạy từ thư mục gốc của
 Khi bật `PAI_FACE_KNOWN_HOLD`, cả `pai-eyes` và chương trình phát lại
 đều áp dụng cùng một quy tắc, không cần công tắc riêng. Nếu không đọc
 được đặc trưng khuôn mặt và không còn theo dõi liên tục được cùng một
-khuôn mặt ở gần, đèn tạm chuyển tên và mã khuôn mặt sang `known-unsure`
-và `known-unsure-face`. Chương trình đọc tệp `known` sẽ không thấy tên.
+khuôn mặt ở gần, đèn tạm chuyển tên và mã khuôn mặt sang `unsure` trong
+câu trả lời của mắt (bộ nhớ của mắt, `known_now`; trước #10152 là các tệp
+`known-unsure` và `known-unsure-face`). Bên đọc tên trong câu trả lời sẽ
+không thấy tên.
 Khi có khuôn mặt ở gần, đèn kiểm tra lại mỗi 0,5 giây. Mã theo dõi cũ
 xuất hiện trở lại không đủ để khôi phục tên.
 
@@ -450,6 +452,23 @@ lời nhắc và định nghĩa công cụ (các tham số ngày và khoảng ng
   từ với nó (không có câu nào chung từ thì không có gì; bỏ `about` để nghe
   cả ngày). pai-memory vẫn nhận `day_lines` (giao thức không đổi), nhưng
   không giọng nói nào gửi nó nữa.
+
+## Các công tắc đã bỏ ngày 16/12/2026
+
+- `pai-eyes --visits` (bật trong sản phẩm từ #10573, qua tệp của
+  `pai-seen visits`, `/run/pai-seen/eyes-visits.env`, mà unit của mắt nạp
+  bất kể lựa chọn đồng ý là gì): mắt đếm số lần ghé thăm, và nói trên
+  `humans/familiar`, khi lựa chọn đồng ý của chủ đèn cho hoạt động được
+  thấy còn hiệu lực, như `pai-seen` nói trên `seen/opt_in`
+  (`pai_msgs::SeenOptIn`, chỉ nhận từ `pai-seen.service` chạy bằng `pai`),
+  và dừng ngay khi có lời không: quy tắc topic, #10152 (eyes.md, "How
+  familiar a remembered person is"; seen.md, "The opt-in on the bus").
+  `--visits`, mà các unit cũ còn truyền (`--visits environment` trong unit
+  trước unit này, `PAI_EYES_VISITS` của tệp, hoặc tên cũ trong một bản phát
+  hành), được nhận một lần rồi bỏ qua, kèm một dòng nhật ký lúc khởi động.
+  Tệp đó, `pai-seen visits`, dòng `EnvironmentFile=` và
+  `--visits environment` trong unit của mắt, và thư mục chạy của `pai-seen`
+  cũng bị bỏ cùng nó.
 
 ## Các công tắc đã bỏ ngày 15/12/2026
 
