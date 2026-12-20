@@ -70,6 +70,31 @@ Chỉ có số đếm và trạng thái. Lời của một câu được nghe ho
 ảnh trong đó. Một bài kiểm tra đưa các từ canary qua mọi đầu vào và xác nhận
 không từ nào đến được ảnh chụp (`crates/world/src/tests.rs`).
 
+## Brain v3: phần thêm (chỉ trên first/brain-v3)
+
+Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các trường sau, sau các trường ở trên. Trường nào chưa biết thì bị bỏ ra, nên chương trình đọc `WorldState` hiện nay vẫn đọc tin như cũ. Các kiểu nằm ở `crates/world/src/contract.rs` cho đến khi chuyển vào `pai_msgs`.
+
+| Trường | Ý nghĩa | Từ |
+|---|---|---|
+| `open` | `paused` (câu người đó nói với đèn đang ngừng; `hearing/turn` được gửi trong 0,5 s), `to_me` (đang nói chuyện với đèn: `conversation_open` hoặc `talking_to` = `lamp`), `busy` (có người đang nói nhưng không nói với đèn, hoặc đang nói với nhau), `arrived` (có người đến trong 10 s), `settled` (có người ở đó và đang im lặng), `away` (presence báo không có ai). Xét theo thứ tự đó. Bị bỏ ra khi chưa biết presence, không thấy ai và không nghe ai | `room/presence` (giữ 20 s), `voice/arrival`, `hearing/turn` và các trường ở trên |
+| `self.doing[]` | `{who, what, since_us}`: giọng nói đang `listening`, `thinking` hoặc `speaking`, và cử chỉ thân đèn đang làm theo một yêu cầu | `voice/state`, `body/gesture` |
+| `self.last[]` | 8 kết quả mới nhất, cũ nhất trước: `{ask, cause, act, outcome, why}`. Một skill có thể kiểm tra việc nó còn nợ đã được nói chưa, bằng trạng thái được lưu lẫn bằng sự kiện (contract 0.1) | `robot/outcome` |
+| `self.posture` | `{stand, share}`, khi được gửi trong 3 s | `body/posture` |
+| `touch` | `{kind, ms_ago}`: lần chạm mới nhất, giữ 60 s, chỉ khi điều khiển chạm đang bật | `controls/touch` |
+| `air` | `{feel, co2_ppm}`, khi được gửi trong 15 s | `air/state` |
+
+`world/state` vẫn được gửi ngay khi có thay đổi và mỗi giây một lần, nhưng tối đa 10 lần mỗi giây. Riêng `touch.ms_ago` thay đổi thì không tính là thay đổi.
+
+`world/events` là topic sự kiện: `{kind, at_us, ref}`. `kind` là `arrived`, `left` (khi presence đã giữ báo không có ai), `paused`, `touch` hoặc `outcome` (`ref` là id của yêu cầu). Mọi sự kiện cũng có trong `world/state`, nên mất một sự kiện cũng không sao.
+
+**`robot/outcome` trước khi các actor tự gửi.** pai-world dựng nó từ những gì các actor đang publish hiện nay, không actor nào phải sửa. Kết quả được publish với tên bus `world_outcomes`:
+
+- `body/gesture`: `over` sau `began` cho `did`. `dropped` trước khi bắt đầu cho `dropped`, và `why` là mã đầu tiên của lý do (`dropped: busy, skill` cho `busy`). `dropped` với `ended: by WHO` sau khi đã bắt đầu cho `cut`, người cắt là WHO. Các động tác nghỉ của chính thân đèn (`idle`, `tilt_left`, `tilt_right`, `look_up`, `dip`, `settle`) mà không có người yêu cầu thì không phải là yêu cầu.
+- Giọng nói: một câu trả lời bắt đầu ở mẩu `voice/said` đầu tiên và kết thúc khi có `voice/line` của nó, là `did`, hoặc `cut` nếu câu bị cắt. Yêu cầu có id `voice-<request>`. Chỉ `voice/said` thì không biết được câu có bị cắt hay không. Các câu khác kết thúc khi `voice/state` rời `speaking` hoặc khi câu tiếp theo bắt đầu. Khi giọng nói dừng hoặc khởi động lại, mọi việc nó đang làm thành `failed`, với `voice_gone`. Câu trả lời nào sau 60 s vẫn chưa có `voice/line` thì bị bỏ, không có kết quả, vì không biết nó ra sao.
+- `actions/done`: mọi hành động của pai-actions đều cho một kết quả, trừ các lệnh chỉ đọc (`volume_level`, `list_reminders`, `caps_*`). Cửa của thân đèn, giọng nói và tasks chỉ cho kết quả khi từ chối (`dropped`) hoặc lỗi (`failed`): khi đã nhận yêu cầu, topic riêng của chúng sẽ báo kết quả.
+
+Id của một yêu cầu lấy từ thời điểm của tin đã bắt đầu nó (`body-<at_us>`, `voice-line-<at_us>`), nên phát lại một bản ghi sẽ cho đúng các id đó. Câu nào giọng nói bắt đầu trong vòng 5 s sau một `mind/decision` có nói, thì có `cause` là id của quyết định đó; mỗi quyết định chỉ làm nguyên nhân cho một câu. Mọi kết quả khác có `cause` = `null`, vì tin hiện nay không mang nguyên nhân. pai-world nhận `robot/outcome` từ mọi actor khác và bỏ qua tin do chính nó gửi. Khi một actor bắt đầu tự gửi kết quả, phần tương ứng của bộ dựng sẽ bị xoá.
+
 ## Chạy
 
 Unit sản phẩm `deploy/product/pai-world.service` chạy

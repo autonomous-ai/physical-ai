@@ -132,6 +132,28 @@ pub fn world_view(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
+/// The real pai-posture's program name: where the lamp's own body is (`docs/brain-v3.md`).
+pub const POSTURE_PROGRAM: &str = "pai-posture";
+
+/// The real pai-posture on the lamp's bus, as the product unit starts it (`--bus-root`), when its binary is in `bin`;
+/// otherwise the line that says the lamp runs without it. It reads the real pai-body's `body/joint_states` and
+/// `body/limits` and says `body/posture` for the world view. Like the world view it takes no private service and names
+/// no caller, so it needs no row in the parts' table.
+pub fn posture(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(POSTURE_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {POSTURE_PROGRAM} beside pai-sim: no body/posture, the lamp goes on without it"
+        ));
+    }
+    Ok(Part {
+        name: POSTURE_PROGRAM,
+        program,
+        args: words(&["--bus-root", &bus_root.display().to_string()]),
+        env: &[],
+    })
+}
+
 /// One program to start: what it is called, its arguments and its switches.
 #[derive(Debug)]
 pub struct Part {
@@ -346,6 +368,37 @@ mod tests {
         assert!(
             switches(unit).is_empty(),
             "pai-world's unit has a switch now: give it to the part"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The posture starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
+    #[test]
+    fn the_posture_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("posture");
+        let missing = posture(&dir, &dir.join("bus")).unwrap_err();
+        assert!(
+            missing.contains("no pai-posture beside pai-sim"),
+            "{missing}"
+        );
+        std::fs::write(dir.join(POSTURE_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = posture(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-posture"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        assert!(part.env.is_empty());
+        let unit = include_str!("../../../deploy/product/pai-posture.service");
+        let start = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap();
+        assert!(
+            start.ends_with("pai-posture --bus-root /run/pai-bus"),
+            "the unit starts pai-posture otherwise now: {start}"
+        );
+        assert!(
+            switches(unit).is_empty(),
+            "pai-posture's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

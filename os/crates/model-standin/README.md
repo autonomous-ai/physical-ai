@@ -22,7 +22,11 @@ assert!(standin.unused().is_empty());          // every turn was used
 
 ## Beside a virtual lamp
 
-`pai-sim model DIR --script FILE [--listen 127.0.0.1:7735]`: its token in `DIR/model.token` (0600), every request in `DIR/model.asked.jsonl`. An example script is [`scripts/desk.json`](scripts/desk.json).
+`pai-sim model DIR --script FILE [--listen 127.0.0.1:7735] [--scene-clock DIR/scene-clock]`: its token in `DIR/model.token` (0600), every request in `DIR/model.asked.jsonl`. An example script is [`scripts/desk.json`](scripts/desk.json).
+
+## On a desk played fast
+
+A scene played by `pai-sim scene` (the rig's part 1) moves its own clock, kept in `DIR/scene-clock`, much faster than real time. With `--scene-clock` (in a Rust test, `standin.follow_clock(path)`), every wait of the script is the scene's: a turn's `first_ms` is that much of the scene, so a mind on the scene's clock sees the timing the script names, not a model stalled for minutes. A wait is never longer than the same span of real time, so a scene that has ended, and its clock with it, hangs nothing. Each request is kept with the scene's time it came at (`scene_us`), the time the rig's recording stamps.
 
 ## The script
 
@@ -59,5 +63,4 @@ Loopback only, and only for a caller holding the stand-in's token as its `Author
 
 ## Not yet
 
-- Its waits are the wall clock's. The rig's clock that a scene moves (part 1, `pai_sim::scene::Clock`) is the next step: a scene played fast then waits the model's `first_ms` on the scene's time, not the wall's.
 - It answers OpenAI-compatible chat only. If the mind settles on another wire, the stand-in follows it.

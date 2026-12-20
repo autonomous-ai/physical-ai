@@ -43,6 +43,10 @@
 //! A request no turn fits is answered 500, "no scripted turn answers", and
 //! kept with no turn, so a test that strays fails at once and says where.
 //!
+//! On a desk played fast (the rig's part 1, `pai-sim scene`), the stand-in
+//! follows the scene's clock ([`Standin::follow_clock`]): every wait is that
+//! much of the scene, never more than that much real time.
+//!
 //! Loopback only, and only for a caller holding this stand-in's token as its
 //! `Authorization: Bearer` key, as the second route sends its model key.
 #![forbid(unsafe_code)]
@@ -64,6 +68,8 @@ const MOST_BODY_BYTES: usize = 4 * 1024 * 1024;
 const REQUEST_WITHIN: Duration = Duration::from_secs(10);
 /// How often a silent turn looks whether its caller has gone.
 const SILENT_LOOK: Duration = Duration::from_millis(50);
+/// How often a wait on a scene's clock reads it.
+const CLOCK_LOOK: Duration = Duration::from_millis(2);
 
 /// A script: the model's name it answers as, and its turns in order.
 #[derive(Clone, Debug, Deserialize)]
@@ -188,6 +194,9 @@ impl Call {
 pub struct Asked {
     /// Milliseconds after the stand-in started.
     pub at_ms: u64,
+    /// The scene's clock when it came, when the stand-in follows one
+    /// ([`Standin::follow_clock`]): the same time the rig's recording stamps.
+    pub scene_us: Option<u64>,
     /// The scripted turn that answered it; `None` when none fit, or the
     /// request was refused before a turn was looked for.
     pub turn: Option<usize>,
@@ -232,6 +241,7 @@ struct Shared {
     token: String,
     started: Instant,
     stop: AtomicBool,
+    clock: Mutex<Option<PathBuf>>,
 }
 
 impl Shared {
@@ -250,11 +260,53 @@ impl Shared {
         Some(at)
     }
 
+    fn clock(&self) -> Option<PathBuf> {
+        self.clock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// `span`, on the scene's clock when the stand-in follows one: until the
+    /// clock has moved on by `span`, and never longer than `span` of real
+    /// time (a scene played fast moves it faster; one that has ended stops
+    /// it). Otherwise `span` of real time.
+    fn wait(&self, span: Duration) {
+        if span.is_zero() {
+            return;
+        }
+        let start = self
+            .clock()
+            .and_then(|path| scene_us(&path).map(|at| (path, at)));
+        let Some((path, start)) = start else {
+            std::thread::sleep(span);
+            return;
+        };
+        let goal = start.saturating_add(u64::try_from(span.as_micros()).unwrap_or(u64::MAX));
+        let latest = Instant::now() + span;
+        loop {
+            if scene_us(&path).is_some_and(|now| now >= goal) {
+                return;
+            }
+            let left = latest.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            std::thread::sleep(CLOCK_LOOK.min(left));
+        }
+    }
+
     fn keep(&self, turn: Option<usize>, body: Value) {
         let at_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        let asked = Asked { at_ms, turn, body };
+        let scene_us = self.clock().and_then(|path| scene_us(&path));
+        let asked = Asked {
+            at_ms,
+            scene_us,
+            turn,
+            body,
+        };
         if let Some(path) = &self.record {
-            let line = json!({"at_ms": asked.at_ms, "turn": asked.turn, "body": asked.body});
+            let line = json!({"at_ms": asked.at_ms, "scene_us": asked.scene_us, "turn": asked.turn, "body": asked.body});
             // A test reads what was kept; a line that could not be written
             // is said, and the answer still goes.
             if let Err(error) = append(path, &line) {
@@ -328,6 +380,7 @@ impl Standin {
             token,
             started: Instant::now(),
             stop: AtomicBool::new(false),
+            clock: Mutex::new(None),
         });
         let serving = shared.clone();
         std::thread::Builder::new()
@@ -348,6 +401,29 @@ impl Standin {
     /// The key a caller sends as `Authorization: Bearer`.
     pub fn token(&self) -> &str {
         &self.shared.token
+    }
+
+    /// From now on, waits on the scene's clock in `path` (the rig's part 1,
+    /// `pai_sim::scene::Clock`: `monotonic_us wall_ms`), so a scene played
+    /// fast sees the scripted timing in its own time: a turn's `first_ms` is
+    /// that much of the scene, never more than that much real time. Each
+    /// request is kept with the scene's time it came at.
+    pub fn follow_clock(&self, path: PathBuf) -> io::Result<()> {
+        scene_us(&path).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!(
+                    "{}: not a scene clock (monotonic_us wall_ms)",
+                    path.display()
+                ),
+            )
+        })?;
+        *self
+            .shared
+            .clock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(path);
+        Ok(())
     }
 
     /// Every request so far, in order of arrival.
@@ -379,6 +455,16 @@ impl Drop for Standin {
         // Wakes the accept loop, which then sees the stop.
         let _ = TcpStream::connect_timeout(&self.address, Duration::from_millis(200));
     }
+}
+
+/// The scene clock's monotonic time in `path` (its first number).
+fn scene_us(path: &Path) -> Option<u64> {
+    std::fs::read_to_string(path)
+        .ok()?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
 }
 
 /// A token from the system's random source.
@@ -479,12 +565,12 @@ fn reply(
         return Ok(());
     }
     if let Some(code) = turn.status {
-        std::thread::sleep(Duration::from_millis(turn.first_ms));
+        shared.wait(Duration::from_millis(turn.first_ms));
         return answer(stream, code, "a scripted failure");
     }
     let id = format!("standin-{at}");
     if !streamed {
-        std::thread::sleep(Duration::from_millis(turn.first_ms));
+        shared.wait(Duration::from_millis(turn.first_ms));
         let calls: Vec<Value> = turn
             .calls
             .iter()
@@ -537,7 +623,7 @@ fn reply(
             // Ends as a dropped connection does: no closing chunk.
             return stream.shutdown(std::net::Shutdown::Both);
         }
-        std::thread::sleep(wait);
+        shared.wait(wait);
         let event = format!("data: {data}\n\n");
         write!(stream, "{:x}\r\n{event}\r\n", event.len())?;
         stream.flush()?;

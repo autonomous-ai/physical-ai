@@ -3218,6 +3218,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-gate"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
+ "signal-hook",
+]
+
+[[package]]
 name = "pai-gemini"
 version = "0.1.0"
 dependencies = [
@@ -3498,6 +3508,19 @@ dependencies = [
  "serde",
  "serde_json",
  "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-posture"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
 ]
 
 [[package]]
@@ -3995,6 +4018,7 @@ dependencies = [
  "pai-env",
  "pai-local-time",
  "pai-msgs",
+ "serde",
  "serde_json",
  "signal-hook",
  "tempfile",
