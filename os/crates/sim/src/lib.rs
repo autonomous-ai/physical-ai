@@ -95,6 +95,7 @@ pub mod sounds;
 pub mod speech;
 pub mod stimuli;
 pub mod tasks;
+pub mod units;
 pub mod voice;
 pub mod warp;
 pub mod who_here;

@@ -12,6 +12,14 @@ Dùng `pai_bus::service` cho yêu cầu ngắn có một câu trả lời. Ví d
 phiên bản 1, `memory/recall/request` kiểu `pai_msgs/RecallRequest` và
 `memory/recall/reply` kiểu `pai_msgs/RecallReply`. Mỗi gói gồm cả phần đầu
 tối đa 60.000 byte. Tham chiếu ảnh hoặc âm thanh bằng chủ đề và seq.
+Đèn ảo (`pai-sim`) tự đặt tên cho các phần của nó (#11774): pai-sim ghi một
+bảng `DIR/units.tsv` (chỉ người dùng của nó đọc được) gồm pid, thời điểm bắt
+đầu của tiến trình, và đơn vị cùng người dùng của đèn mà phần đó đại diện.
+Chỉ trong bản dựng `pai-bus` có tính năng `sim-paths` (bản dựng của đèn ảo,
+không bao giờ là của đèn thật), bên gọi mà bảng nêu tên được coi là phần đó;
+tiến trình pai-sim không khởi động thì không có trong bảng và bị từ chối như
+trên đèn. CI làm thất bại bản dựng đèn nào bật tính năng này
+(`.github/scripts/no-sim-bus.py`). Xem `docs/bus.md`, "On a developer's machine".
 
 Tên dịch vụ phải có ít nhất hai thành phần, ví dụ `part/verb` hoặc
 `voice/say/goal`. Kiểu gốc phải nằm trực tiếp trong gói `pai_msgs`.

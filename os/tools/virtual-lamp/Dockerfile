@@ -79,6 +79,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -j "$JOBS" \
       -p pai-robot-file -p pai-sim -p pai-health -p pai-ears -p pai-skills \
       --bin robot-parts --bin robot-voice --bin pai-health --bin pai-ears --bin pai-skills \
+      --features pai-bus/sim-paths \
  && mkdir /out && cp target/debug/robot-parts target/debug/robot-voice target/debug/pai-health \
       target/debug/pai-ears target/debug/pai-skills /out/
 
@@ -115,9 +116,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     else \
       find crates ../sdk deploy ../skills docs ../models vendor third_party .cargo -type f -exec touch {} +; \
     fi \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression --features pai-voice/sim-paths \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression --features pai-voice/sim-paths,pai-bus/sim-paths \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-cloud --example forwarder \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice -p pai-policy \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice -p pai-policy --features pai-bus/sim-paths \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
  && for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-memory pai-tasks pai-actions pai-schedule pai-bridge pai-expression; do install -m 0755 "target/release/$part" /out/; done \

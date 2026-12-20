@@ -114,7 +114,7 @@ jobs:
           cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p lamp-bridge \
             -p pai-actions -p pai-phonon -p pai-ears -p pai-name -p pai-tasks \
             -p pai-schedule -p pai-expression -p pai-controls \
-            -p pai-voice -p pai-same-voice -p pai-memory -p pai-policy --features pai-tasks/sim-paths,pai-voice/sim-paths
+            -p pai-voice -p pai-same-voice -p pai-memory -p pai-policy --features pai-tasks/sim-paths,pai-voice/sim-paths,pai-bus/sim-paths
           cargo build --release --locked -p pai-cloud --example forwarder
           cargo build --release --locked -p pai-update --bin lamp-update
       - name: pack, then run the unpacked bundle with the kit

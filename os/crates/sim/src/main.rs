@@ -5,6 +5,7 @@
 //!     folder): the simulated servo bus, the real pai-body on it, the ring,
 //!     the voice and the volume, and the real pai-control; prints a pairing
 //!     code on demand with `pai-sim code DIR`.
+use pai_sim::units::SpawnPart as _;
 use pai_sim::{
     camera::{Camera, Warp},
     mic,
@@ -1141,6 +1142,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             thread::sleep(Duration::from_millis(40));
         }
     }));
+    // The parts' table (#11774): every part started from here on is written there with the lamp unit and user it stands
+    // for, so a `sim-paths` build of pai-bus names its callers as a lamp's kernel would.
+    pai_sim::units::open(dir)?;
     // The real body, then the real door.
     let mut children: Vec<Child> = Vec::new();
     let d = |name: &str| dir.join(name).display().to_string();
@@ -1148,7 +1152,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let expression = kit_port.is_some()
         && !pai_sim::real_voice::services_outside(args)
         && bin.join(pai_sim::kit_parts::EXPRESSION_PROGRAM).is_file();
-    let mut body = body_command(&bin, dir, &bus_root, expression, sounds)?.spawn()?;
+    let mut body = body_command(&bin, dir, &bus_root, expression, sounds)?.spawn_part()?;
     thread::sleep(Duration::from_secs(1));
     // `--controls`: the real pai-controls, which publishes `controls/state` for a real voice (controls.rs);
     // off unless asked. It ends with the lamp, as the others do.
@@ -1160,7 +1164,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         for (name, value) in &launch.env {
             command.env(name, value);
         }
-        Some(command.spawn()?)
+        Some(command.spawn_part()?)
     } else {
         None
     };
@@ -1189,7 +1193,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         ] {
             let mut command = watched_group(launch.program.clone());
             pai_sim::sounds::apply(&launch, &mut command);
-            children.push(command.spawn()?);
+            children.push(command.spawn_part()?);
         }
         eprintln!("{}", pai_sim::sounds::TOLD);
     }
@@ -1258,7 +1262,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             .args(["--speaker", "on"])
             .env("PAI_BUS_AUDIO", "on")
             .process_group(0)
-            .spawn()?,
+            .spawn_part()?,
     );
     // The kit's door, under the same watcher; "up" is said once it takes a connection.
     let mut kit: Option<Child> = None;
@@ -1278,7 +1282,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 let child = watched_group(part.program)
                     .args(part.args)
                     .envs(part.env.iter().copied())
-                    .spawn()?;
+                    .spawn_part()?;
                 extras.push((part.name, child));
             }
         }
@@ -1291,7 +1295,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 let child = watched_group(part.program)
                     .args(part.args)
                     .envs(part.env.iter().copied())
-                    .spawn()?;
+                    .spawn_part()?;
                 extras.push((part.name, child));
             }
         }
@@ -1303,7 +1307,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     watched_group(program)
                         .args(given)
                         .envs(pai_sim::kit_parts::actions_environment(&bin, dir))
-                        .spawn()?,
+                        .spawn_part()?,
                 ),
                 None => eprintln!(
                     "pai-sim: no pai-actions beside pai-sim: light_colour and the other actions are off"
@@ -1319,7 +1323,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                             .args(given)
                             .stdout(log.try_clone()?)
                             .stderr(log)
-                            .spawn()?,
+                            .spawn_part()?,
                     );
                 }
                 None => eprintln!(
@@ -1341,7 +1345,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                             )
                             .stdout(log.try_clone()?)
                             .stderr(log)
-                            .spawn()?,
+                            .spawn_part()?,
                     );
                 }
                 None => eprintln!("pai-sim: no built-in skills beside pai-sim"),
@@ -1384,7 +1388,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 )
                 .envs(kit_push.iter().flat_map(|push| push.bridge.clone()))
                 .process_group(0)
-                .spawn()?,
+                .spawn_part()?,
         );
         if pai_sim::kit::listening(port, Duration::from_secs(5)) {
             eprintln!(
@@ -1463,7 +1467,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     },
                     launch.session.display()
                 );
-                command.spawn()
+                command.spawn_part()
             })?;
             Some(started)
         }
@@ -1509,7 +1513,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             } else {
                 restarts.push(std::time::Instant::now());
                 match body_command(&bin, dir, &bus_root, expression, sounds)
-                    .and_then(|mut c| c.spawn())
+                    .and_then(|mut c| c.spawn_part())
                 {
                     Ok(next) => {
                         body = next;

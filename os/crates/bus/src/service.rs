@@ -598,6 +598,21 @@ fn reply_pid(bus: &Bus, replies: &Publisher, boot: &str) -> Option<u32> {
     pids.next().is_none().then_some(pid)
 }
 
+/// Whether pai-sim's table was given to this `sim-paths` build: then off
+/// Linux a private caller is found by its reply socket, as for
+/// `Writer::same_user`, and named by the table (#11774). Never otherwise.
+#[cfg(not(target_os = "linux"))]
+fn sim_table() -> bool {
+    #[cfg(feature = "sim-paths")]
+    {
+        crate::sim_units::given_at_all()
+    }
+    #[cfg(not(feature = "sim-paths"))]
+    {
+        false
+    }
+}
+
 /// Whether a service's callers include its own user's processes
 /// (`Writer::same_user`).
 #[cfg(not(target_os = "linux"))]
@@ -614,6 +629,9 @@ pub struct Server {
     replies: Publisher,
     done: Option<Publisher>,
     allowed: Vec<(&'static str, Option<u32>)>,
+    /// Each allowed writer's unit and user, for pai-sim's table (#11774).
+    #[cfg(feature = "sim-paths")]
+    named: Vec<(&'static str, &'static str)>,
     #[cfg(any(test, feature = "test-seam"))]
     fixture: Option<Caller>,
     pending: Vec<Pending>,
@@ -724,6 +742,8 @@ impl Server {
         } else {
             None
         };
+        #[cfg(feature = "sim-paths")]
+        let named = allowed.iter().map(|w| (w.unit, w.user)).collect();
         let allowed = allowed
             .iter()
             .map(|w| {
@@ -748,6 +768,8 @@ impl Server {
             replies,
             done,
             allowed,
+            #[cfg(feature = "sim-paths")]
+            named,
             #[cfg(any(test, feature = "test-seam"))]
             fixture: None,
             pending: Vec::new(),
@@ -789,7 +811,7 @@ impl Server {
         // ([`GUESSES_SAME_USER_CALLERS`]).
         #[cfg(not(target_os = "linux"))]
         let (identity, kernel) = match kernel {
-            None if self.done.is_some() && takes_same_user(&self.allowed) => {
+            None if self.done.is_some() && (takes_same_user(&self.allowed) || sim_table()) => {
                 match reply_pid(&self.bus, &self.replies, &header.boot) {
                     Some(pid) => {
                         let uid = rustix::process::geteuid().as_raw();
@@ -818,6 +840,19 @@ impl Server {
                 caller::is_unit_as(kernel.as_ref(), *uid, unit)
             }
         });
+        // The virtual lamp (#11774): a caller the kernel names by pid (or, off
+        // Linux, its reply socket names) is the part pai-sim's table names
+        // it, if it names it, and that part is listed by unit and user.
+        #[cfg(feature = "sim-paths")]
+        let allowed = allowed
+            || kernel
+                .as_ref()
+                .and_then(|caller| crate::sim_units::named(caller.pid))
+                .is_some_and(|(unit, user)| {
+                    self.named
+                        .iter()
+                        .any(|(listed, as_user)| *listed == unit && *as_user == user)
+                });
         let target = if self.done.is_some() {
             let Some((pid, uid)) = identity else {
                 return Ok(None);

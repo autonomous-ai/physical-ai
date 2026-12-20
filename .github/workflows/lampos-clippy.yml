@@ -173,6 +173,18 @@ jobs:
       - name: clippy (every crate and target, warnings as errors)
         working-directory: os
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # #11774: the virtual lamp names its parts by pai-sim's table, in
+      # pai-bus's `sim-paths` builds alone. No lamp build may turn it on; the
+      # self-test shows a build that does is caught.
+      - name: no lamp build turns on pai-bus sim-paths
+        run: |
+          python3 -B -I .github/scripts/no-sim-bus.py --self-test
+          python3 -B -I .github/scripts/no-sim-bus.py
+      - name: the virtual lamp's caller names (pai-bus sim-paths, its clippy and tests)
+        working-directory: os
+        run: |
+          cargo clippy --locked -p pai-bus -p pai-sim --all-targets --features pai-bus/sim-paths,pai-sim/sim-paths -- -D warnings
+          cargo test --locked -p pai-bus -p pai-sim --lib --features pai-bus/sim-paths,pai-sim/sim-paths -- sim_units units:: on_the_virtual_lamp
       - name: test affected crates on ordinary pull requests
         if: github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch && !startsWith(github.head_ref, 'first/train-')
         # Only direct owners here. ARM64 covers reverse users and shared inputs.

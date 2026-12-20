@@ -152,12 +152,46 @@ impl Writers {
         if self.namer.is_some() {
             vec![rustix::process::geteuid().as_raw()]
         } else {
-            self.uids.iter().flatten().copied().collect()
+            #[allow(unused_mut)]
+            let mut owners: Vec<u32> = self.uids.iter().flatten().copied().collect();
+            // The virtual lamp (#11774): a listed writer pai-sim's table
+            // names as running is a part it started, as its own user.
+            #[cfg(feature = "sim-paths")]
+            if self
+                .listed
+                .iter()
+                .any(|writer| crate::sim_units::running(writer.unit, writer.user))
+            {
+                owners.push(rustix::process::geteuid().as_raw());
+            }
+            owners
         }
     }
 
     pub(crate) fn refused(&self) -> u64 {
         self.refused
+    }
+
+    /// The virtual lamp (#11774): a sender the kernel names by pid is the
+    /// part pai-sim's table names it, if it names it ([`crate::sim_units`]),
+    /// and that part is listed by unit and user; off Linux, where the kernel
+    /// names no sender, a listed writer the table names as running.
+    #[cfg(feature = "sim-paths")]
+    fn sim_admits(&self, sender: Option<&Caller>) -> bool {
+        match sender {
+            Some(sender) => crate::sim_units::named(sender.pid).is_some_and(|(unit, user)| {
+                self.listed
+                    .iter()
+                    .any(|writer| writer.unit == unit && writer.user == user)
+            }),
+            None => {
+                cfg!(not(target_os = "linux"))
+                    && self
+                        .listed
+                        .iter()
+                        .any(|writer| crate::sim_units::running(writer.unit, writer.user))
+            }
+        }
     }
 
     #[cfg(test)]
@@ -182,6 +216,10 @@ impl Writers {
             .zip(&self.uids)
             .any(|(writer, uid)| caller::is_unit_as(sender, *uid, writer.unit))
         {
+            return true;
+        }
+        #[cfg(feature = "sim-paths")]
+        if self.sim_admits(sender) {
             return true;
         }
         self.refused += 1;
