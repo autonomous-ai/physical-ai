@@ -1922,12 +1922,15 @@ impl Engine {
         // What the lamp feels, in the head (Brain v3, `feeling.rs`): only while
         // it rests or listens, awake, free and not cut in; it gives way to any
         // behaviour of the catalogue shown this tick and never adds to one.
+        // The feeling is an own move of the head: a hold on the lamp's own
+        // moves (`GateHold::holds(Own, Move)`) gives the head back.
         let may_feel = matches!(mode, Voice::Resting | Voice::Listening)
             && !asleep
             && !held
             && !concentrating
             && joints_fresh
-            && self.interruption.is_none();
+            && self.interruption.is_none()
+            && !self.own_moves_held;
         // While it speaks the feeling holds still (`feeling.rs`): no move of
         // the lamp's own under its words that no design names.
         let speaking_still = mode == Voice::Speaking
@@ -1935,7 +1938,8 @@ impl Engine {
             && !held
             && !concentrating
             && joints_fresh
-            && self.interruption.is_none();
+            && self.interruption.is_none()
+            && !self.own_moves_held;
         let behaviour = state.behaviours.len() > before_clips;
         let (feeling, felt) = self
             .feeling

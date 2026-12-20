@@ -892,7 +892,8 @@ on the body is followed within a tenth of a second:
   sleeping creature's does. A tap, a hand on the head and a person's turn
   are a person's, and are answered as before.
 - **`move`**: the same for the lamp's own moves alone (no glance, rest clip
-  or drift begins). **`light`**: no rest clip of its own begins (a rest clip
+  or drift begins, and the feeling in the head gives the head back, as it is
+  an own move too). **`light`**: no rest clip of its own begins (a rest clip
   lights as well as moves); a glance still does. **`all`**: as `own`.
   **`speak`**: nothing, as Expression does not speak.
 - Expression asks each of these of `GateHold::holds(ActFor::Own, output)`,
