@@ -21,6 +21,7 @@
 //! The shapes are the contract's (`docs/brain-v3-contract.md`), written
 //! here until they are in `pai_msgs`.
 
+pub mod clock;
 pub mod rules;
 pub mod run;
 #[cfg(test)]

@@ -24,6 +24,13 @@ on its own.
     `pai-choice.service` as `pai`) and `skills/run` (pai-skills, private,
     which takes it from `pai-choice.service` as `pai` and takes only
     `pai-skills.service`'s answer).
+- **On the virtual lamp's scene clock** (`--clock-file FILE --boot-id ID`,
+  as `pai-posture`, `pai-mood`, `pai-world`, `pai-attention` and `pai-mind`
+  take them; `pai-sim scene-clock` gives `DIR/scene-clock` and
+  `pai-sim-scene`): its topics and its own times follow the file's
+  `MONOTONIC_US WALL_MS`, read at each use, and what it publishes is stamped
+  as that clock's. Its asks (`mind/moment`, `skills/run`) and their claims
+  stay on the host's clock, the one every actor's server judges a request by.
 - It runs until SIGTERM or SIGINT. A loop that fails starts again after
   5 s, so the choice never stops for good while its process runs.
 
@@ -37,4 +44,4 @@ What the lamp would start by itself is raised as an impulse (`skills/impulses` f
 - **Said once.** An owed impulse is ended only by words said (`robot/outcome` from the voice or a skill's `say`, matched by its cause, or by a `mind/decision` on that moment, or the kept `world/state.self.last`), whenever they come. A nod never ends it. A cut or refusal puts it back to wait for the next opening.
 - **The voice is a reminder's one speaker.** With the product's `PAI_SCHEDULE_SPEAK=skill`, the voice holds each due reminder for its skill's ask; the choice's go makes Reminders' own run (its look, `say = { from = "schedule" }`), which the voice says on its own reminder path and tells Schedule of. Not asked within 10 s, the voice says it itself, and the impulse ends as Schedule moves on. Never two speakers.
 
-Tests: `cargo test -p pai-choice` (the rule, each fallback, the gate, holds, the kept rules, the hello's hour, the asks of the mind on a bus, the command line), and its `--test it choice::` (scenes in `crates/choice/tests/fixtures/choice` on a fresh bus).
+Tests: `cargo test -p pai-choice` (the rule, each fallback, the gate, holds, the kept rules, the hello's hour, the asks of the mind on a bus, the command line, the clock file), and its `--test it choice::` (scenes in `crates/choice/tests/fixtures/choice` on a fresh bus: the lamp's own need on `mood/impulses`, and one on the scene clock).

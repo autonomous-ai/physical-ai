@@ -74,7 +74,7 @@ With the relay key, say each line to the page and start it with "Hey Lamp". With
 
 - **Needs:** `pai-bus latest mood/state --root BUS` shows `needs`. `world/state`'s `self.needs` and `self.mood` show the same. Company builds over four waking hours and is met by a talk. A touch meets part of company and curiosity.
 - **The lamp's own lean, look and line for company:** `pai-mood` raises them on `mood/impulses` once company is at least 0.75 and someone has been settled for 30 s. They reach the lamp only through the choice, which is still in review (#11808). Until it merges, they show on the bus only.
-- **The feeling in the head:** with `pai-expression` running, a glad mood lifts and tilts the head a little while it rests or listens. A low one lowers it.
+- **The feeling in the head:** with `pai-expression` running, a glad mood lifts and tilts the head a little while it rests or listens. A low one lowers it. While the lamp speaks the head holds it still.
 - **The listening signs:** `pai-expression` reads `hearing/turn` and nods at your pause. The voice doesn't publish `hearing/turn` yet, so nothing shows until it does.
 - **The gate:** `pai-bus latest gate/senses --root BUS`. The virtual lamp has no slide, so it says `shut (unknown)`, and nothing obeys it yet.
 - **Attention:** `pai-bus latest attention/focus --root BUS` says where the lamp would look.
