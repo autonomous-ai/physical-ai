@@ -841,6 +841,48 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     );
 }
 
+/// The moves offered are the contract's, the names every body plays (`BodyMoveRequest::NAMED`):
+/// a headshake goes as `headshake`, the body's own name, and a look by its side. `shake`, a name
+/// no body plays, is no move.
+#[tokio::test]
+async fn the_moves_are_the_contracts_named_moves_and_go_by_those_names() {
+    assert_eq!(acts::MOVES, pai_msgs::BodyMoveRequest::NAMED);
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "headshake"}))
+                .calling("move", json!({"move": "look_left"}))
+                .calling("move", json!({"move": "shake"})),
+            Turn::says(&[]),
+        ],
+        Stage::default(),
+    );
+    let (decision, _) = hear(&mind, line("l-23", "no, look over there")).await;
+    let moved: Vec<String> = stage
+        .asked()
+        .iter()
+        .filter(|(service, _, _)| *service == "body/move")
+        .map(|(_, _, body)| body["move"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(moved, ["headshake", "look_left"]);
+    let settings: Vec<_> = decision
+        .acts
+        .iter()
+        .map(|act| act.setting.clone().unwrap())
+        .collect();
+    assert_eq!(settings, ["headshake", "look_left"]);
+    let told = model.asked()[1]
+        .messages
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| m["content"].as_str().unwrap().to_owned())
+        .next_back();
+    assert_eq!(
+        told.as_deref(),
+        Some(r#"{"ok":false,"why":"unknown_move"}"#)
+    );
+}
+
 #[tokio::test]
 async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));

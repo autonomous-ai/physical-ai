@@ -311,6 +311,17 @@ impl BodyMoveRequest {
     pub const SERVICE: &str = "body/move";
     pub const STEM: &str = "pai_msgs/BodyMove";
     pub const TOPIC: &str = "body/move/request";
+    /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
+    /// headshake and a look each way. A body's own recorded moves may add more, but none of
+    /// these is refused for its name.
+    pub const NAMED: [&str; 6] = [
+        "nod",
+        "headshake",
+        "look_left",
+        "look_right",
+        "look_up",
+        "look_down",
+    ];
 
     pub fn declaration() -> Declaration {
         service_declaration(Self::TYPE)
