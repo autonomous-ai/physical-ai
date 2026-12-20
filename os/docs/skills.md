@@ -10729,17 +10729,20 @@ are byte for byte as before. Tests: `make_core_offer::tests`
 
 ## Held by the gate (Brain v3)
 
-`pai-skills` obeys `gate/hold` ([the contract](brain-v3-contract.md)): a run of the lamp's that the gate holds is not started (`src/gate.rs`, `start` in `main.rs`). Its end is said on `skills/events` as `not made: the gate holds it`, it is told refused on `robot/did`, and its `robot/outcome` is `dropped`, with `why: "held"` and `by: "pai-gate"`.
+`pai-skills` obeys `gate/hold` ([the contract](brain-v3-contract.md)): a run of the lamp's that the gate holds is not started (`src/gate.rs`, `start` in `main.rs`). Its end is said on `skills/events` as `not made: the gate holds it`, it is told refused on `robot/did`, and its `robot/outcome` is `dropped`, with `why: "held"` and `by: "pai-gate"`. The rule is the contract's (`GateHold::holds`).
+
+**An ask on `skills/run`** is weighed before it is taken: one the gate holds is refused `held`, and nothing is left open. A moment it holds stays raised, for the choice to let through later.
 
 | Scope | What it holds |
 |---|---|
-| `own` (the lamp asleep) | The lamp's own runs. Never an owed one: a run that says what is owed (a reminder due, a task's news, an onboarding invitation: `say_from`) still says it |
-| `speak`, `move`, `light` | A run of the lamp's that would speak, move or light |
-| `all` | Every run of the lamp's |
+| `own` (the lamp asleep), `all` | Every run of the lamp's own |
+| `speak`, `move`, `light` | A run of the lamp's own that would speak, move or light |
 
-**What a person asked for is never held:** the owner's spoken ask (`run_now`), and a model's call in a conversation (a skill's tool). A trigger's run is the lamp's.
+**What is owed is never held,** by any scope: an owed impulse's run, and a run that says what is owed (a reminder due, a task's news, an onboarding invitation: `say_from`).
 
-**A warning is never held**, by any scope, `all` included: Smoky air (`gate::WARNINGS`). Its manifest says smoke at night matters most, and the contract keeps a warning as it is today until its rule is calibrated for the product.
+**What a person asked for is never held:** the owner's spoken ask (`run_now`), a model's call in a conversation (a skill's tool), and a `skills/run` ask whose claim says `person` (the mind, for a line said to the lamp). A trigger's run is the lamp's.
+
+**A warning is never held**, by any scope: Smoky air (`gate::WARNINGS`). Its manifest says smoke at night matters most, and the contract keeps a warning as it is today until its rule is calibrated for the product.
 
 The hold is read from the bus as a run begins: one read of a kept topic. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it.
 

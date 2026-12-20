@@ -468,9 +468,12 @@ async fn the_chat_door_streams_the_answer_as_the_voice_asks_for_it() {
     ]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        mind,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "Are you up?"}]})
         .to_string();
     let (status, body) = post(address, "127.0.0.1", "application/json", &ask).await;
@@ -529,9 +532,12 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
     ])]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, door, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        door,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     let route = Route {
         url: format!("http://{address}/v1/chat/completions"),
         model: MODEL_NAME.into(),
@@ -1132,14 +1138,39 @@ async fn the_chat_door_refuses_a_caller_that_is_not_the_voice() {
     let (mind, model, _) = lamp(vec![Turn::says(&["Never said."])]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
-        caller::Caller::Service("pai-tasks.service".into())
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        mind,
+        |_, _| caller::Caller::Service("pai-tasks.service".into()),
+        false,
+    ));
     let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "hi"}]})
         .to_string();
     let (status, _) = post(address, "127.0.0.1", "application/json", &ask).await;
     assert_eq!(status, "HTTP/1.1 403 Forbidden");
     assert!(model.asked().is_empty());
+}
+
+/// On a lamp a caller in no service (a login session) is refused like any part but the voice;
+/// only a door opened to it by hand (`--login-callers`, or a host no systemd runs) takes it.
+#[tokio::test]
+async fn the_chat_door_takes_a_caller_in_no_service_only_when_opened_to_it() {
+    let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "hi"}]})
+        .to_string();
+    for (login, want) in [(false, "HTTP/1.1 403 Forbidden"), (true, "HTTP/1.1 200 OK")] {
+        let (mind, model, _) = lamp(vec![Turn::says(&["Hello."])]);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(http::serve_identifying(
+            listener,
+            mind,
+            |_, _| caller::Caller::NoService,
+            login,
+        ));
+        let (status, _) = post(address, "127.0.0.1", "application/json", &ask).await;
+        assert_eq!(status, want);
+        assert_eq!(model.asked().is_empty(), !login);
+    }
 }
 
 #[test]
@@ -1195,34 +1226,37 @@ async fn a_stop_before_the_acts_asks_none_of_them() {
 }
 
 #[tokio::test]
-async fn an_act_the_gate_holds_is_not_asked_and_the_model_is_told_why() {
-    // R5's motion and R9: `gate/hold`, as the world view carries it. The body's moves are held;
-    // a setting is not.
-    let mut world = standing();
-    world["hold"] = json!([{"scope": "move", "why": "hand"}]);
-    let stage = Stage {
-        settings: vec![volume_down()],
-        ..Stage::default()
+async fn no_scope_the_gate_holds_holds_an_act_in_a_persons_turn() {
+    // Contract 0.9 and 0.10: every act the mind calls for a line said to the lamp is the person's,
+    // and no scope, `all` included, holds one. A person's turn is never held in part.
+    for scope in ["move", "light", "all", "own"] {
+        let mut world = standing();
+        world["hold"] = json!([{"scope": scope, "why": "hand"}]);
+        let stage = Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        }
+        .answering(acts::ACTIONS_CALL, Ok(json!({"ok": true})))
+        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+        let (mind, model, _, stage) = acting_in(
+            world,
+            vec![
+                Turn::says(&[])
+                    .calling("move", json!({"move": "nod"}))
+                    .calling("volume_down", json!({"step": "small"})),
+                Turn::says(&["It is quieter."]),
+            ],
+            stage,
+        );
+        let (decision, _) = hear(&mind, line("l-41", "nod and turn it down")).await;
+        let asked: Vec<_> = stage.asked().into_iter().map(|(name, _, _)| name).collect();
+        assert_eq!(asked, ["body/move", "actions/call"], "{scope}");
+        assert_eq!(decision.acts.len(), 2, "{scope}");
+        assert!(
+            told_of(&model).iter().all(|told| told["why"] != "held"),
+            "{scope}"
+        );
     }
-    .answering(acts::ACTIONS_CALL, Ok(json!({"ok": true})));
-    let (mind, model, _, stage) = acting_in(
-        world,
-        vec![
-            Turn::says(&[])
-                .calling("move", json!({"move": "nod"}))
-                .calling("volume_down", json!({"step": "small"})),
-            Turn::says(&["It is quieter."]),
-        ],
-        stage,
-    );
-    let (decision, _) = hear(&mind, line("l-41", "nod and turn it down")).await;
-    let asked: Vec<_> = stage.asked().into_iter().map(|(name, _, _)| name).collect();
-    assert_eq!(asked, ["actions/call"]);
-    assert_eq!(
-        decision.acts,
-        [Act::new("actions", "volume_down", Some("small".into()))]
-    );
-    assert_eq!(told_of(&model)[0], json!({"ok": false, "why": "held"}));
 }
 
 #[tokio::test]
@@ -1246,30 +1280,6 @@ async fn the_gates_own_hold_never_holds_a_persons_line() {
         decision.acts,
         [Act::new("body", "move", Some("nod".into()))]
     );
-}
-
-#[tokio::test]
-async fn all_holds_every_act() {
-    let mut world = standing();
-    world["hold"] = json!([{"scope": "all", "why": "setup"}]);
-    let stage = Stage {
-        settings: vec![volume_down()],
-        ..Stage::default()
-    };
-    let (mind, _, _, stage) = acting_in(
-        world,
-        vec![
-            Turn::says(&[])
-                .calling("move", json!({"move": "nod"}))
-                .calling("volume_down", json!({"step": "small"}))
-                .calling("run_skill", json!({"skill": "dance"})),
-            Turn::says(&["Not now."]),
-        ],
-        stage,
-    );
-    let (decision, _) = hear(&mind, line("l-43", "do everything")).await;
-    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
-    assert!(decision.acts.is_empty());
 }
 
 #[tokio::test]
@@ -1326,14 +1336,21 @@ fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
     ] {
         assert!(!rules::lamps_own(not_own), "{not_own}");
     }
-    let held = vec!["move".to_owned(), "light".to_owned()];
-    assert!(rules::is_held("move", &held));
-    assert!(rules::is_held("light_off", &held));
-    assert!(!rules::is_held("volume_down", &held));
-    assert!(!rules::is_held("run_skill", &held));
-    assert!(!rules::is_held("move", &["own".to_owned()]));
+    // The gate is asked as for a person's act, which it never holds: the mind weighs no scope.
+    let hold = rules::hold(Some(&json!({"hold": [
+        {"scope": "move", "why": "hand"}, {"scope": "light", "why": "hand"}, {"scope": "all", "why": "asleep"}
+    ]})));
+    assert_eq!(hold.scopes, ["move", "light", "all"]);
+    assert_eq!(hold.why.as_deref(), Some("hand"));
+    assert!(hold.check().is_ok());
+    for function in ["move", "light_off", "volume_down", "run_skill"] {
+        assert!(!rules::is_held(function, &hold), "{function}");
+    }
+    // The same hold does hold the lamp's own acts on those outputs: the gate's rule, not the mind's.
+    assert!(hold.holds(pai_msgs::ActFor::Own, pai_msgs::Output::Move));
     assert!(rules::held(Some(&json!({"hold": "not a list"}))).is_empty());
     assert!(rules::held(None).is_empty());
+    assert!(rules::hold(None).scopes.is_empty());
 }
 
 #[tokio::test]
@@ -1352,9 +1369,12 @@ async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        mind,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     let ask = json!({"model": MODEL_NAME, "stream": true,
                      "messages": [{"role": "user", "content": "nod for me"}]})
     .to_string();
@@ -1412,9 +1432,12 @@ async fn an_act_with_nothing_said_ends_whole_on_the_chat_door() {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        mind,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "dance"}]})
         .to_string();
     let (status, body) = post(address, "127.0.0.1", "application/json", &ask).await;
@@ -1477,9 +1500,12 @@ async fn a_warm_opens_the_connection_ahead_of_a_line() {
     let (door, _, _) = lamp(vec![]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, door, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        door,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     let route = Route {
         url: format!("http://{address}/v1/chat/completions"),
         model: MODEL_NAME.into(),
@@ -1493,9 +1519,10 @@ async fn a_warm_opens_the_connection_ahead_of_a_line() {
 }
 
 #[tokio::test]
-async fn a_hold_that_begins_between_two_acts_holds_the_second() {
+async fn a_hold_that_begins_between_two_acts_of_a_persons_turn_holds_neither() {
     // The line's world view and the first act's read see no hold; the gate holds the body's moves
-    // (a hand on the head) before the second act is asked.
+    // before the second act is asked. A person's turn is never held in part (contract 0.10): the
+    // second act is asked too, and the body keeps its own reflex to a hand.
     let mut held = standing();
     held["hold"] = json!([{"scope": "move", "why": "hand"}]);
     let senses = Changing(Mutex::new(vec![standing(), standing(), held]));
@@ -1516,13 +1543,9 @@ async fn a_hold_that_begins_between_two_acts_holds_the_second() {
     let mind = Mind::new(model.clone(), Arc::new(senses), kept, stage.clone());
     let (decision, _) = hear(&mind, line("l-45", "turn it down and nod")).await;
     let asked: Vec<_> = stage.asked().into_iter().map(|(name, _, _)| name).collect();
-    assert_eq!(asked, ["actions/call"]);
-    assert_eq!(
-        decision.acts,
-        [Act::new("actions", "volume_down", Some("small".into()))]
-    );
-    let told = told_of(&model);
-    assert_eq!(told[1], json!({"ok": false, "why": "held"}));
+    assert_eq!(asked, ["actions/call", "body/move"]);
+    assert_eq!(decision.acts.len(), 2);
+    assert!(told_of(&model).iter().all(|told| told["why"] != "held"));
 }
 
 /// A desk with impulses standing, and what the person is doing.
@@ -1971,9 +1994,12 @@ async fn a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door() {
     let (mind, model, kept) = lamp(vec![]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(http::serve_identifying(listener, mind, |_, _| {
-        caller::Caller::NoService
-    }));
+    tokio::spawn(http::serve_identifying(
+        listener,
+        mind,
+        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
+        false,
+    ));
     for content in ["", "   "] {
         let ask = json!({"model": MODEL_NAME, "stream": true,
             "messages": [{"role": "user", "content": content}]})

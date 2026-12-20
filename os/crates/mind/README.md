@@ -14,8 +14,9 @@ One handler, `Mind::hear`, serves two doors:
   `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`. It takes a line from
   the voice alone: on Linux a caller inside any other systemd service (an agent's task, an app) gets
   a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
-  cgroup), because the mind acts at the person's priority. A caller in no service (a person's own
-  login session, the simulator's container) is taken; off Linux every loopback caller is.
+  cgroup), because the mind acts at the person's priority. A caller in no service (a login
+  session) is refused too where systemd runs the host, as on a lamp; it is taken only where no
+  systemd runs (the simulator's container, off Linux) or with `--login-callers` (a test's).
 - **The bus ask `mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. In
   this version the reply comes once, when the answer has ended: `{accepted, clauses: [..],
   decision, said, ended}` (read as `MindHearReply`). Streaming back over the bus waits for the voice
@@ -93,11 +94,11 @@ talk the mind round them:
 - **A stop ends the acts too** (R1, R4, R5): once the answer is cut (the voice stopped reading
   it) or a newer line has come, no act the model asked is asked any more. The model is told
   `cut` or `superseded`.
-- **The gate's hold** (`gate/hold`, as the world view's `hold[]` carries it): `move` holds the
-  body's moves, `light` the light's settings, `all` every act. The holds are read afresh before
-  each act, so a hold that begins between two acts of one line holds the second. The model is told
-  `held`. The
-  gate's `own` (the lamp's own acts while it sleeps) never holds a person's line.
+- **The gate's hold** (`gate/hold`, as the world view's `hold[]` carries it): each act is asked of
+  `GateHold::holds` as a person's, on its output (a move, the light), read afresh before each act.
+  Every act in answer to a line is the person's, and no scope, `all` included, holds one (contract
+  0.9, 0.10): a person's turn is never held in part. The body and the voice keep their own reflexes
+  to a hand whatever the mind asks.
 - **Only the lamp's own settings** (R11, R12): of `pai-actions`' catalog, the model gets only the
   volume, the light and the six timer and reminder functions. They go through `pai-actions`,
   which keeps the night's limits. Anything else there (a send, a task for an agent, a forget, a
