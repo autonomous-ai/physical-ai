@@ -1406,3 +1406,23 @@ async fn a_hold_that_begins_between_two_acts_holds_the_second() {
     let told = told_of(&model);
     assert_eq!(told[1], json!({"ok": false, "why": "held"}));
 }
+
+/// The model's pieces go on as written: parts of words and stops keep no space between them, and
+/// only the first words after the acts are spaced from those before (Builder 4's P1 on #11856).
+#[tokio::test]
+async fn parts_of_words_stay_whole_and_only_the_words_after_acts_get_a_space() {
+    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["stand", "ing", ", and", " on."])
+                .calling("run_skill", json!({"skill": "dance"})),
+            Turn::says(&["Done", "."]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(&mind, line("l-50", "dance")).await;
+    assert_eq!(out.concat(), "standing, and on. Done.");
+    let (mind, _, _) = lamp(vec![Turn::says(&["Hello", ",", " it", "'s", " me."])]);
+    let (_, out) = hear(&mind, line("l-51", "hi")).await;
+    assert_eq!(out.concat(), "Hello, it's me.");
+}

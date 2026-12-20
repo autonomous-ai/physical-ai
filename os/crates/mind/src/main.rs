@@ -137,13 +137,20 @@ async fn warm_ahead(bus: pai_bus::Bus, chat: ChatModel) {
     let mut was_talk = false;
     loop {
         tokio::time::sleep(LOOK_EVERY).await;
-        let open = bus
-            .latest(pai_mind::WORLD_TOPIC)
-            .ok()
-            .flatten()
-            .filter(|message| !message.expired)
-            .and_then(|message| message.json().ok())
-            .and_then(|world| world["open"].as_str().map(str::to_owned));
+        // A file read: off the runtime that streams the answers.
+        let reading = bus.clone();
+        let open = tokio::task::spawn_blocking(move || {
+            reading
+                .latest(pai_mind::WORLD_TOPIC)
+                .ok()
+                .flatten()
+                .filter(|message| !message.expired)
+                .and_then(|message| message.json().ok())
+                .and_then(|world| world["open"].as_str().map(str::to_owned))
+        })
+        .await
+        .ok()
+        .flatten();
         let talk = matches!(open.as_deref(), Some("to_me" | "paused" | "arrived"));
         if talk && !was_talk && chat.cold() {
             chat.warm().await;

@@ -247,6 +247,7 @@ impl Mind {
             said: false,
             acts: Vec::new(),
             spaced: true,
+            after_acts: false,
             id: id.clone(),
             cause_id: line.line.clone(),
             told_acts: None,
@@ -310,6 +311,7 @@ impl Mind {
             let results = self
                 .act(turn, id, &line.line, &settings, &calls, answer)
                 .await;
+            answer.after_acts = true;
             if self.newest.load(Ordering::SeqCst) != turn {
                 return quiet::SUPERSEDED;
             }
@@ -384,7 +386,10 @@ impl Mind {
         if !visible && !answer.said {
             return true;
         }
-        let text = if !answer.spaced && !text.starts_with(char::is_whitespace) {
+        // Only the first words after the acts are spaced from those before them: a model streams
+        // parts of words ("stand", "ing") and stops (",") with no space, and those stay as written.
+        let after_acts = visible && std::mem::take(&mut answer.after_acts);
+        let text = if after_acts && !answer.spaced && !text.starts_with(char::is_whitespace) {
             format!(" {text}")
         } else {
             text
@@ -493,6 +498,8 @@ struct Answer {
     acts: Vec<Act>,
     /// The text sent so far ends in whitespace, or none was sent.
     spaced: bool,
+    /// The acts have run, and the next words are the first after them.
+    after_acts: bool,
     id: String,
     cause_id: String,
     /// How many acts the decision held when it was said at the first words.
