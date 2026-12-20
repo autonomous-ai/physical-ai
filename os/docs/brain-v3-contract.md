@@ -97,7 +97,7 @@ Each of the three still carries a claim (`skill`, or `safety` for a warning), ob
 
 ## When the choice gives a go
 
-The choice reads every impulse on `skills/impulses` and `mood/impulses` and the opening from `world/state`'s `open`, and says a verdict for each on `policy/decisions`. Before the opening, for anything not owed: the gate unheard, or a hold of its scope, or a kept rule of the person's, means wait (see "What a hold holds"). Then, by the impulse's kind and the opening:
+The choice reads every impulse on `skills/impulses` and `mood/impulses` and the opening from `world/state`'s `open`, and says a verdict for each on `policy/decisions`. Before the opening, for anything not owed: the gate unheard, or `gate/senses` shut for an impulse with words, or a hold of its scope, or a kept rule of the person's, means wait (see "What a hold holds"). So with the slide closed the lamp starts no talk of its own, and what is owed is still let through: the voice keeps its own slide and mute for it. Then, by the impulse's kind and the opening:
 
 | Opening | `moment` (the hello) | `owed` (what a person asked for) | `own` (the lamp's own idea) |
 |---|---|---|---|
@@ -110,6 +110,27 @@ The choice reads every impulse on `skills/impulses` and `mood/impulses` and the 
 So nothing of the lamp's own, and no hello, goes while anyone is speaking; what a person asked for goes at any quiet, never over them talking to the lamp, and over others' talk only after two minutes. With no world view, what is owed goes and the rest waits. One go at a time: while one is under way, another go waits (`one_at_a_time`). An impulse past its `until_us` is dropped.
 
 **The times.** A go to the mind is a `mind/moment` with one deadline for the choice, the mind and the voice. For an impulse with a plain way, the mind has 2 s from the go to begin it; past that, or when it answers without taking it, its skill says it plain once. So the lamp's first words for something owed begin within 3 s of the go, the first loop's bar. The choice waits 1.5 s past the deadline for an answer before taking it as lost. When the mind didn't answer, the choice goes straight to the skills for 30 s. After a refusal or a failure the same impulse goes again no sooner than 5 s later, doubling up to 5 minutes. A begun act with no outcome after 30 s is decided again.
+
+**Why, as a code.** `policy/decisions` says one of these as its `why`, the first that fits, from the top:
+
+| Verdict | `why` | When |
+|---|---|---|
+| dropped | `hello_this_hour` | a hello to someone greeted within the hour |
+| dropped | `expired` | past its `until_us` |
+| wait | `gate_unheard` | not owed, and `pai-gate` hasn't been heard |
+| wait | `senses_shut` | not owed, with words, and `gate/senses` is shut |
+| wait | `gate_holds` | not owed, and `gate/hold` holds its scope |
+| wait | `held` | not owed, and the world view's own hold, mute or closed slide holds its scope |
+| wait | `kept_rule` | not owed, and a person's kept rule holds it |
+| wait | `no_world` | not owed, and there is no world view |
+| dropped | `left` | a hello at `away` |
+| wait | `nobody`, `pausing`, `talking`, `talking_to_lamp` | the opening doesn't allow it (the table above) |
+| wait | `one_at_a_time` | it could go, but another go is under way |
+| wait | `again_soon` | it could go, but its last try was refused or failed too recently |
+| go | `open`, `owed`, `waited_long` | at a quiet moment; owed, with nobody there or no world view; owed, after 120 s of others' talk |
+| go | `mind_away` | any of those, with words, sent to the skill because the mind didn't answer lately |
+
+One more comes after a go: wait, `no_outcome`, for an act with no outcome after 30 s. A hello whose plain way was tried and not said is over, and no verdict says so: its `robot/outcome` does. With no world view the decision's `opening` is `away`: there is no name for an opening not seen. A wait is told when its reason changes, not each second, and an impulse's go is told once, however often it is tried.
 
 ## Renewing a claim
 
