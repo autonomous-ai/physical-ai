@@ -10,7 +10,8 @@ import time
 ROOT = Path("/smoke")
 PRODUCT = ROOT / "product"
 DAEMONS = """actions control expression health memory mood npu
-policy schedule seen skills tasks update world""".split()
+policy schedule seen skills tasks update world
+attention gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
 # addons and peek are disabled without owner drop-ins. play is a compatibility stub.
 CLEAN_EXIT = {"addons", "peek", "play"}
@@ -25,6 +26,7 @@ EXCLUDED = {
     "controls": "GPIO privacy switch and touch pads",
     "ears": "ALSA microphone array",
     "eyes": "USB camera and vision models",
+    "eyes-camera-helper": "USB camera (the eyes' camera helper, #11729)",
     "name": "mic2 and wake models",
     "voice": "ALSA capture, playback and provisioned voice",
     "waking": "boot LED ring",
