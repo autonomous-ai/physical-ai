@@ -3278,7 +3278,10 @@ mod tests {
     /// that isn't a JSON object leaves as `{}`.
     #[test]
     fn what_mood_felt_stays_on_the_lamp_and_the_rest_of_its_state_leaves() {
-        assert_eq!(super::FIELDS_STAY_ON_THE_LAMP, [("mood/state", "felt")]);
+        assert_eq!(
+            super::FIELDS_STAY_ON_THE_LAMP,
+            [("mood/state", "felt"), ("world/state", "self.mood.felt")]
+        );
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
         let left: Value =
             serde_json::from_slice(&super::leaving_the_lamp("mood/state", felt)).unwrap();

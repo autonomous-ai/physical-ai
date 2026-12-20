@@ -42,10 +42,7 @@ fn posture() -> Value {
 
 #[test]
 fn a_posture_is_the_contracts_and_kept_each_second() {
-    let read: Posture = contract(
-        posture(),
-        &["stand", "share", "aim", "moving", "at_us"],
-    );
+    let read: Posture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
     assert_eq!(read.stand, Stand::Standing);
     assert_eq!(read.check(), Ok(()));
     for stand in ["folded", "rising", "standing", "folding"] {
@@ -59,11 +56,17 @@ fn a_posture_is_the_contracts_and_kept_each_second() {
     for bad in [
         Posture { share: 101, ..read },
         Posture {
-            aim: Aim { yaw_rad: f64::NAN, pitch_rad: 0.0 },
+            aim: Aim {
+                yaw_rad: f64::NAN,
+                pitch_rad: 0.0,
+            },
             ..read
         },
         Posture {
-            aim: Aim { yaw_rad: 0.0, pitch_rad: 7.0 },
+            aim: Aim {
+                yaw_rad: 0.0,
+                pitch_rad: 7.0,
+            },
             ..read
         },
         Posture { at_us: 0, ..read },
@@ -72,7 +75,11 @@ fn a_posture_is_the_contracts_and_kept_each_second() {
     }
     let declaration = Posture::declaration();
     assert_eq!(
-        (declaration.kind, declaration.period_ms, declaration.lifespan_ms),
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
         (Kind::Latest, Some(1_000), Some(3_000))
     );
     assert_eq!(Posture::TYPE, "pai_msgs/Posture");
@@ -112,15 +119,45 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
     assert!(!serde_json::to_string(&plain).unwrap().contains("null"));
     for bad in [
         // A person's words are not an id, a name or a code.
-        Outcome { ask: "set a timer".into(), ..read.clone() },
-        Outcome { what: "Say".into(), ..read.clone() },
-        Outcome { why: Some("they talked over it".into()), ..read.clone() },
-        Outcome { outcome: Went::Did, ..read.clone() },
-        Outcome { outcome: Went::Failed, why: None, ..read.clone() },
-        Outcome { at_us: 0, ..read.clone() },
+        Outcome {
+            ask: "set a timer".into(),
+            ..read.clone()
+        },
+        Outcome {
+            what: "Say".into(),
+            ..read.clone()
+        },
+        Outcome {
+            why: Some("they talked over it".into()),
+            ..read.clone()
+        },
+        Outcome {
+            outcome: Went::Did,
+            ..read.clone()
+        },
+        Outcome {
+            by: Some("skill:Hello there".into()),
+            ..read.clone()
+        },
+        Outcome {
+            outcome: Went::Failed,
+            why: None,
+            ..read.clone()
+        },
+        Outcome {
+            at_us: 0,
+            ..read.clone()
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
+    // `by` is the claim's source: a part, or a skill as `skill:<name>`.
+    let outranked = Outcome {
+        outcome: Went::Dropped,
+        by: Some("skill:hello".into()),
+        ..read.clone()
+    };
+    assert_eq!(outranked.check(), Ok(()));
     assert_eq!(Outcome::declaration().kind, Kind::Event);
     declared("robot/outcome", Outcome::declaration());
 }
@@ -137,11 +174,29 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
         serde_json::from_value::<Turn>(json!({"line": "l", "state": state, "since_us": 1}))
             .unwrap();
     }
-    assert!(Turn { since_us: 0, ..read.clone() }.check().is_err());
-    assert!(Turn { line: String::new(), ..read }.check().is_err());
+    assert!(
+        Turn {
+            since_us: 0,
+            ..read.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        Turn {
+            line: String::new(),
+            ..read
+        }
+        .check()
+        .is_err()
+    );
     let declaration = Turn::declaration();
     assert_eq!(
-        (declaration.kind, declaration.period_ms, declaration.lifespan_ms),
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
         (Kind::Latest, None, Some(300))
     );
     declared("hearing/turn", declaration);
@@ -174,12 +229,24 @@ fn a_line_carries_no_words_and_says_why_exactly_when_called() {
         .is_err()
     );
     for bad in [
-        Line { called: Called { open: true, why: None }, ..read.clone() },
         Line {
-            called: Called { open: false, why: Some(CalledWhy::Touch) },
+            called: Called {
+                open: true,
+                why: None,
+            },
             ..read.clone()
         },
-        Line { start_us: 0, ..read },
+        Line {
+            called: Called {
+                open: false,
+                why: Some(CalledWhy::Touch),
+            },
+            ..read.clone()
+        },
+        Line {
+            start_us: 0,
+            ..read
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
@@ -211,7 +278,9 @@ fn impulses_are_kept_while_any_stands_and_carry_facts_not_words() {
         less.as_object_mut().unwrap().remove(field);
         assert!(serde_json::from_value::<Impulse>(less).is_err(), "{field}");
     }
-    let one = |impulse: Impulse| Impulses { impulses: vec![impulse] };
+    let one = |impulse: Impulse| Impulses {
+        impulses: vec![impulse],
+    };
     let mut words_as_a_fact = owed.facts.clone();
     words_as_a_fact.insert("note".into(), Fact::State("call your mother".into()));
     let mut many = BTreeMap::new();
@@ -219,22 +288,54 @@ fn impulses_are_kept_while_any_stands_and_carry_facts_not_words() {
         many.insert(format!("f{n}"), Fact::Number(1.0));
     }
     for bad in [
-        one(Impulse { kind: ImpulseKind::Moment, ..owed.clone() }),
-        one(Impulse { words: false, ..owed.clone() }),
-        one(Impulse { plain: Some(" ".into()), ..owed.clone() }),
-        one(Impulse { plain: Some("x".repeat(301)), ..owed.clone() }),
-        one(Impulse { skill: "Reminders".into(), ..owed.clone() }),
-        one(Impulse { until_us: 9, ..owed.clone() }),
-        one(Impulse { facts: words_as_a_fact, ..owed.clone() }),
-        one(Impulse { facts: many, ..owed.clone() }),
-        Impulses { impulses: vec![owed.clone(), owed.clone()] },
-        Impulses { impulses: vec![owed.clone(); Impulses::MOST + 1] },
+        one(Impulse {
+            kind: ImpulseKind::Moment,
+            ..owed.clone()
+        }),
+        one(Impulse {
+            words: false,
+            ..owed.clone()
+        }),
+        one(Impulse {
+            plain: Some(" ".into()),
+            ..owed.clone()
+        }),
+        one(Impulse {
+            plain: Some("x".repeat(301)),
+            ..owed.clone()
+        }),
+        one(Impulse {
+            skill: "Reminders".into(),
+            ..owed.clone()
+        }),
+        one(Impulse {
+            until_us: 9,
+            ..owed.clone()
+        }),
+        one(Impulse {
+            facts: words_as_a_fact,
+            ..owed.clone()
+        }),
+        one(Impulse {
+            facts: many,
+            ..owed.clone()
+        }),
+        Impulses {
+            impulses: vec![owed.clone(), owed.clone()],
+        },
+        Impulses {
+            impulses: vec![owed.clone(); Impulses::MOST + 1],
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
     let declaration = Impulses::declaration();
     assert_eq!(
-        (declaration.kind, declaration.period_ms, declaration.lifespan_ms),
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
         (Kind::Latest, None, Some(3_000))
     );
     declared("skills/impulses", declaration);
@@ -269,7 +370,14 @@ fn an_impulse_decision_is_todays_decision_with_the_contracts_fields() {
     let attention = json!({"about": "attention", "choice": "answer", "probability": 0.9,
         "answers": {}, "by": "rule", "took_ms": 1, "shadow": false});
     assert!(serde_json::from_value::<ImpulseDecision>(attention).is_err());
-    let wait = ImpulseDecision::new("imp-2", ImpulseVerdict::Wait, "busy", Opening::Busy, None, 0);
+    let wait = ImpulseDecision::new(
+        "imp-2",
+        ImpulseVerdict::Wait,
+        "busy",
+        Opening::Busy,
+        None,
+        0,
+    );
     assert_eq!(wait.check(), Ok(()));
     let dropped = ImpulseDecision::new(
         "imp-3",
@@ -287,10 +395,22 @@ fn an_impulse_decision_is_todays_decision_with_the_contracts_fields() {
     for bad in [
         not_about,
         other_choice,
-        ImpulseDecision { to: None, ..go.clone() },
-        ImpulseDecision { deadline_ms: None, ..go.clone() },
-        ImpulseDecision { to: Some(DecisionTo::Skill), ..wait.clone() },
-        ImpulseDecision { why: "it was busy".into(), ..wait },
+        ImpulseDecision {
+            to: None,
+            ..go.clone()
+        },
+        ImpulseDecision {
+            deadline_ms: None,
+            ..go.clone()
+        },
+        ImpulseDecision {
+            to: Some(DecisionTo::Skill),
+            ..wait.clone()
+        },
+        ImpulseDecision {
+            why: "it was busy".into(),
+            ..wait
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
@@ -315,14 +435,30 @@ fn a_mind_decision_names_acts_and_never_words() {
     assert!(quiet.acts.is_empty());
     let act = read.acts[1].clone();
     for bad in [
-        MindDecision { quiet: Some("busy".into()), ..read.clone() },
-        MindDecision { quiet: Some("they were busy".into()), said: false, ..read.clone() },
-        MindDecision { acts: vec![act.clone(); 9], ..read.clone() },
         MindDecision {
-            acts: vec![MindAct { setting: Some("a little nod".into()), ..act }],
+            quiet: Some("busy".into()),
             ..read.clone()
         },
-        MindDecision { cause_id: String::new(), ..read },
+        MindDecision {
+            quiet: Some("they were busy".into()),
+            said: false,
+            ..read.clone()
+        },
+        MindDecision {
+            acts: vec![act.clone(); 9],
+            ..read.clone()
+        },
+        MindDecision {
+            acts: vec![MindAct {
+                setting: Some("a little nod".into()),
+                ..act
+            }],
+            ..read.clone()
+        },
+        MindDecision {
+            cause_id: String::new(),
+            ..read
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
@@ -345,12 +481,12 @@ fn view() -> Value {
         "people": [{"track": "f1", "known": true, "familiar": "regular", "near": true,
                     "facing": true, "speaking": false, "doing": "reading", "here_s": 600}],
         "open": "settled",
-        "self": {"doing": ["breath"], "last": [{"act": "say", "outcome": "did"}],
+        "self": {"doing": ["breath"], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
                  "mood": {"awake": 0.75, "energy": 0.5, "warmth": 0.625, "felt": "glad"},
                  "needs": {"company": 0.25, "rest": 0.125, "curiosity": 0.375},
                  "health": "ok", "posture": {"stand": "standing", "share": 100},
                  "waiting": [{"kind": "mind", "since_us": 4}]},
-        "touch": {"kind": "tap", "ms_ago": 2000},
+        "touch": {"kind": "pet", "ms_ago": 2000},
         "air": {"feel": "fine", "co2_ppm": 900},
         "hold": [{"scope": "speak", "why": "quiet_hours"}]
     });
@@ -384,7 +520,10 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
         with(&|v| v.people = vec![v.people[0].clone(); 2]),
         with(&|v| {
             v.people = (0..5)
-                .map(|n| WorldPerson { track: format!("f{n}"), ..v.people[0].clone() })
+                .map(|n| WorldPerson {
+                    track: format!("f{n}"),
+                    ..v.people[0].clone()
+                })
                 .collect()
         }),
         with(&|v| v.people[0].known = false),
@@ -396,7 +535,8 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
             let last = v.lamp.as_ref().unwrap().last[0].clone();
             v.lamp.as_mut().unwrap().last = vec![last; 9]
         }),
-        with(&|v| v.touch.as_mut().unwrap().kind = "Tap".into()),
+        with(&|v| v.lamp.as_mut().unwrap().last[0].ask = "no id".into()),
+        with(&|v| v.lamp.as_mut().unwrap().last[0].cause = Some(String::new())),
         with(&|v| v.hold[0].why = String::new()),
         with(&|v| v.state.seq = 0),
     ] {
@@ -439,31 +579,84 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         &["after", "what", "within_ms"],
     );
     assert_eq!(note.check(), Ok(()));
-    for what in ["repeated", "corrected", "cut_in", "left", "thanked", "went_on"] {
+    for what in [
+        "repeated",
+        "corrected",
+        "cut_in",
+        "left",
+        "thanked",
+        "went_on",
+    ] {
         serde_json::from_value::<LearnNote>(json!({"after": "a", "what": what, "within_ms": 1}))
             .unwrap();
     }
-    assert!(LearnNote { after: "no id".into(), ..note }.check().is_err());
+    assert!(
+        LearnNote {
+            after: "no id".into(),
+            ..note
+        }
+        .check()
+        .is_err()
+    );
     declared("learn/notes", LearnNote::declaration());
 
     let senses: GateSenses = contract(json!({"open": false, "why": "slide"}), &["open"]);
     assert_eq!(senses.check(), Ok(()));
-    assert_eq!(GateSenses { open: true, why: None }.check(), Ok(()));
-    assert!(GateSenses { open: false, why: None }.check().is_err());
+    assert_eq!(
+        GateSenses {
+            open: true,
+            why: None
+        }
+        .check(),
+        Ok(())
+    );
+    assert!(
+        GateSenses {
+            open: false,
+            why: None
+        }
+        .check()
+        .is_err()
+    );
     let hold: GateHold = contract(
         json!({"scopes": ["speak", "move"], "why": "sleep"}),
         &["scopes"],
     );
     assert_eq!(hold.check(), Ok(()));
-    assert_eq!(GateHold { scopes: vec![], why: None }.check(), Ok(()));
-    assert!(GateHold { why: None, ..hold.clone() }.check().is_err());
-    assert!(GateHold { scopes: vec!["Speak".into()], ..hold }.check().is_err());
+    assert_eq!(
+        GateHold {
+            scopes: vec![],
+            why: None
+        }
+        .check(),
+        Ok(())
+    );
+    assert!(
+        GateHold {
+            why: None,
+            ..hold.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        GateHold {
+            scopes: vec!["Speak".into()],
+            ..hold
+        }
+        .check()
+        .is_err()
+    );
     for (topic, declaration) in [
         ("gate/senses", GateSenses::declaration()),
         ("gate/hold", GateHold::declaration()),
     ] {
         assert_eq!(
-            (declaration.kind, declaration.period_ms, declaration.lifespan_ms),
+            (
+                declaration.kind,
+                declaration.period_ms,
+                declaration.lifespan_ms
+            ),
             (Kind::Latest, Some(1_000), Some(3_000))
         );
         declared(topic, declaration);
@@ -476,26 +669,58 @@ fn each_ask_is_declared_as_the_bus_declares_a_service() {
         (
             MindHearRequest::SERVICE,
             MindHearRequest::STEM,
-            (MindHearRequest::TOPIC, MindHearRequest::TYPE, MindHearRequest::declaration()),
-            (MindHearReply::TOPIC, MindHearReply::TYPE, MindHearReply::declaration()),
+            (
+                MindHearRequest::TOPIC,
+                MindHearRequest::TYPE,
+                MindHearRequest::declaration(),
+            ),
+            (
+                MindHearReply::TOPIC,
+                MindHearReply::TYPE,
+                MindHearReply::declaration(),
+            ),
         ),
         (
             MindMomentRequest::SERVICE,
             MindMomentRequest::STEM,
-            (MindMomentRequest::TOPIC, MindMomentRequest::TYPE, MindMomentRequest::declaration()),
-            (MindMomentReply::TOPIC, MindMomentReply::TYPE, MindMomentReply::declaration()),
+            (
+                MindMomentRequest::TOPIC,
+                MindMomentRequest::TYPE,
+                MindMomentRequest::declaration(),
+            ),
+            (
+                MindMomentReply::TOPIC,
+                MindMomentReply::TYPE,
+                MindMomentReply::declaration(),
+            ),
         ),
         (
             SkillsRunRequest::SERVICE,
             SkillsRunRequest::STEM,
-            (SkillsRunRequest::TOPIC, SkillsRunRequest::TYPE, SkillsRunRequest::declaration()),
-            (SkillsRunReply::TOPIC, SkillsRunReply::TYPE, SkillsRunReply::declaration()),
+            (
+                SkillsRunRequest::TOPIC,
+                SkillsRunRequest::TYPE,
+                SkillsRunRequest::declaration(),
+            ),
+            (
+                SkillsRunReply::TOPIC,
+                SkillsRunReply::TYPE,
+                SkillsRunReply::declaration(),
+            ),
         ),
         (
             BodyMoveRequest::SERVICE,
             BodyMoveRequest::STEM,
-            (BodyMoveRequest::TOPIC, BodyMoveRequest::TYPE, BodyMoveRequest::declaration()),
-            (BodyMoveReply::TOPIC, BodyMoveReply::TYPE, BodyMoveReply::declaration()),
+            (
+                BodyMoveRequest::TOPIC,
+                BodyMoveRequest::TYPE,
+                BodyMoveRequest::declaration(),
+            ),
+            (
+                BodyMoveReply::TOPIC,
+                BodyMoveReply::TYPE,
+                BodyMoveReply::declaration(),
+            ),
         ),
     ] {
         // `pai_bus::service`: `<name>/request` of `<stem>Request` and
@@ -504,8 +729,14 @@ fn each_ask_is_declared_as_the_bus_declares_a_service() {
         assert_eq!(reply.0, format!("{service}/reply"));
         assert_eq!(request.1, format!("{stem}Request"));
         assert_eq!(reply.1, format!("{stem}Reply"));
-        assert_eq!(request.2, Declaration::new(&format!("{stem}Request"), 1, Kind::Event));
-        assert_eq!(reply.2, Declaration::new(&format!("{stem}Reply"), 1, Kind::Event));
+        assert_eq!(
+            request.2,
+            Declaration::new(&format!("{stem}Request"), 1, Kind::Event)
+        );
+        assert_eq!(
+            reply.2,
+            Declaration::new(&format!("{stem}Reply"), 1, Kind::Event)
+        );
         declared(request.0, request.2);
         declared(reply.0, reply.2);
     }
@@ -530,9 +761,21 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
     assert_eq!(ask.check(), Ok(()));
     assert!(MindHearRequest::PRIVATE);
     for bad in [
-        MindHearRequest { words: " ".into(), ..ask.clone() },
-        MindHearRequest { words: "a".repeat(4_001), ..ask.clone() },
-        MindHearRequest { called: Called { open: true, why: None }, ..ask.clone() },
+        MindHearRequest {
+            words: " ".into(),
+            ..ask.clone()
+        },
+        MindHearRequest {
+            words: "a".repeat(4_001),
+            ..ask.clone()
+        },
+        MindHearRequest {
+            called: Called {
+                open: true,
+                why: None,
+            },
+            ..ask.clone()
+        },
         MindHearRequest { start_us: 0, ..ask },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
@@ -541,8 +784,22 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
     assert_eq!(taken.check(), Ok(()));
     let busy: MindHearReply = contract(json!({"accepted": false, "why": "busy"}), &["accepted"]);
     assert_eq!(busy.check(), Ok(()));
-    assert!(MindHearReply { accepted: false, why: None }.check().is_err());
-    assert!(MindHearReply { accepted: true, why: Some("busy".into()) }.check().is_err());
+    assert!(
+        MindHearReply {
+            accepted: false,
+            why: None
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        MindHearReply {
+            accepted: true,
+            why: Some("busy".into())
+        }
+        .check()
+        .is_err()
+    );
 }
 
 #[test]
@@ -559,27 +816,51 @@ fn a_moment_takes_only_what_it_was_asked() {
         .unwrap();
     }
     for bad in [
-        MindMomentRequest { impulses: vec![], ..ask.clone() },
-        MindMomentRequest { impulses: vec!["i".into(), "i".into()], ..ask.clone() },
-        MindMomentRequest { deadline_ms: 0, ..ask.clone() },
+        MindMomentRequest {
+            impulses: vec![],
+            ..ask.clone()
+        },
+        MindMomentRequest {
+            impulses: vec!["i".into(), "i".into()],
+            ..ask.clone()
+        },
+        MindMomentRequest {
+            deadline_ms: 0,
+            ..ask.clone()
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
-    let answer: MindMomentReply =
-        contract(json!({"taken": ["imp-1"], "said": true}), &["taken", "said"]);
+    let answer: MindMomentReply = contract(
+        json!({"taken": ["imp-1"], "said": true}),
+        &["taken", "said"],
+    );
     assert_eq!(answer.check_answers(&ask), Ok(()));
-    let none = MindMomentReply { taken: vec![], said: false };
+    let none = MindMomentReply {
+        taken: vec![],
+        said: false,
+    };
     assert_eq!(none.check_answers(&ask), Ok(()));
-    assert!(MindMomentReply { taken: vec![], said: true }.check().is_err());
     assert!(
-        MindMomentReply { taken: vec!["imp-9".into()], said: true }
-            .check_answers(&ask)
-            .is_err()
+        MindMomentReply {
+            taken: vec![],
+            said: true
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        MindMomentReply {
+            taken: vec!["imp-9".into()],
+            said: true
+        }
+        .check_answers(&ask)
+        .is_err()
     );
 }
 
 fn claim() -> Value {
-    json!({"source": "pai-policy", "priority": 3, "until_us": 99})
+    json!({"source": "pai-policy", "priority": "skill", "clock_id": "boot-1", "until_us": 99})
 }
 
 #[test]
@@ -599,25 +880,61 @@ fn an_ask_to_an_actor_carries_an_id_a_cause_and_a_claim() {
     words.insert("text".into(), Fact::State("say hi to Ann".into()));
     for bad in [
         SkillsRunRequest {
-            claim: AskClaim { priority: 10, ..run.claim.clone() },
+            claim: Claim {
+                source: String::new(),
+                ..run.claim.clone()
+            },
             ..run.clone()
         },
         SkillsRunRequest {
-            claim: AskClaim { until_us: 0, ..run.claim.clone() },
+            claim: Claim {
+                clock_id: String::new(),
+                ..run.claim.clone()
+            },
             ..run.clone()
         },
-        SkillsRunRequest { skill: "say hello".into(), ..run.clone() },
-        SkillsRunRequest { args: words, ..run.clone() },
-        SkillsRunRequest { cause: Some(String::new()), ..run },
+        SkillsRunRequest {
+            skill: "say hello".into(),
+            ..run.clone()
+        },
+        SkillsRunRequest {
+            args: words,
+            ..run.clone()
+        },
+        SkillsRunRequest {
+            cause: Some(String::new()),
+            ..run
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
-    assert!(BodyMoveRequest { r#move: "Nod!".into(), ..move_ }.check().is_err());
+    assert!(
+        BodyMoveRequest {
+            r#move: "Nod!".into(),
+            ..move_
+        }
+        .check()
+        .is_err()
+    );
     let refused: SkillsRunReply =
         contract(json!({"accepted": false, "why": "held"}), &["accepted"]);
     assert_eq!(refused.check(), Ok(()));
-    assert!(SkillsRunReply { accepted: false, why: None }.check().is_err());
+    assert!(
+        SkillsRunReply {
+            accepted: false,
+            why: None
+        }
+        .check()
+        .is_err()
+    );
     let moved: BodyMoveReply = contract(json!({"accepted": true}), &["accepted"]);
     assert_eq!(moved.check(), Ok(()));
-    assert!(BodyMoveReply { accepted: false, why: Some("Busy".into()) }.check().is_err());
+    assert!(
+        BodyMoveReply {
+            accepted: false,
+            why: Some("Busy".into())
+        }
+        .check()
+        .is_err()
+    );
 }

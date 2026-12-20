@@ -90,6 +90,25 @@ pub(crate) fn check_name(what: &str, name: &str) -> Result<(), Invalid> {
     }
 }
 
+/// A claim's source as an outcome names it: a part's name, or a skill's as
+/// `skill:<name>`.
+pub fn is_source(source: &str) -> bool {
+    match source.strip_prefix("skill:") {
+        Some(skill) => is_skill(skill),
+        None => is_name(source),
+    }
+}
+
+pub(crate) fn check_source(what: &str, source: &str) -> Result<(), Invalid> {
+    if is_source(source) {
+        Ok(())
+    } else {
+        invalid(format!(
+            "{what} {source:?} is not a claim's source: a part's name or skill:<name>"
+        ))
+    }
+}
+
 pub(crate) fn check_skill(skill: &str) -> Result<(), Invalid> {
     if is_skill(skill) {
         Ok(())
@@ -223,8 +242,8 @@ pub struct Outcome {
     /// Why, as a short code. Always given for `failed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
-    /// Who cut or outranked it, by program or claim source. Never for
-    /// `did`.
+    /// Who cut or outranked it: the claim's source (a part's name, or a
+    /// skill's as `skill:<name>`). Never for `did`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
     /// When it ended.
@@ -252,7 +271,7 @@ impl Outcome {
             check_code("why", why)?;
         }
         if let Some(by) = &self.by {
-            check_name("by", by)?;
+            check_source("by", by)?;
         }
         if self.outcome == Went::Did && self.by.is_some() {
             return invalid("an act that was done was cut or outranked by nobody".into());

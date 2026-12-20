@@ -6,50 +6,19 @@
 //! them. Nothing serves or calls them yet.
 //!
 //! Every ask to an actor (`skills/run`, `body/move`) carries an id, its
-//! cause and a [`AskClaim`]; the actor that takes it ends it with exactly one
-//! `robot/outcome` whose `ask` is that id. A person's own ask outranks
-//! anything the lamp starts by itself.
+//! cause and today's [`Claim`] (`arbitration.rs`, contract 0.1): its
+//! priority, lowest first `idle`, `skill`, `conversation`, `safety`,
+//! `person`, its source and until when on which clock. The actor that takes
+//! it ends it with exactly one `robot/outcome` whose `ask` is that id.
 use crate::brain_v3::{
     Called, Fact, Opening, PersonSlot, check_code, check_facts, check_id, check_name, check_skill,
 };
-use crate::{Invalid, invalid};
+use crate::{Claim, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Who asks, how much it matters and until when: what an actor ranks two
-/// asks by.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AskClaim {
-    /// The asking program, or the part of it (`pai-mind`, `skills.hello`).
-    pub source: String,
-    /// From 0 to 9, 9 the most.
-    pub priority: u8,
-    /// The ask means nothing after.
-    pub until_us: u64,
-}
-
-impl AskClaim {
-    /// The most a priority is.
-    pub const PRIORITY_MOST: u8 = 9;
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        check_name("claim.source", &self.source)?;
-        if self.priority > Self::PRIORITY_MOST {
-            return invalid(format!(
-                "claim.priority is {}: 0 to {}",
-                self.priority,
-                Self::PRIORITY_MOST
-            ));
-        }
-        if self.until_us == 0 {
-            return invalid("claim.until_us is 0".into());
-        }
-        Ok(())
-    }
-}
-
-fn check_ask(id: &str, cause: Option<&str>, claim: &AskClaim) -> Result<(), Invalid> {
+fn check_ask(id: &str, cause: Option<&str>, claim: &Claim) -> Result<(), Invalid> {
     check_id("id", id)?;
     if let Some(cause) = cause {
         check_id("cause", cause)?;
@@ -232,7 +201,7 @@ pub struct SkillsRunRequest {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
-    pub claim: AskClaim,
+    pub claim: Claim,
     pub skill: String,
     /// The impulse this runs, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -293,7 +262,7 @@ pub struct BodyMoveRequest {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
-    pub claim: AskClaim,
+    pub claim: Claim,
     /// The move, by name (`nod`, `look_left`).
     pub r#move: String,
 }

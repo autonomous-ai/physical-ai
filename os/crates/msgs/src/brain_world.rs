@@ -8,7 +8,7 @@
 //! one and passes over the fields it does not know; a reader of the view
 //! reads today's state with every addition absent.
 use crate::brain_v3::{Opening, Stand, Went, check_code, check_id, check_name, check_unit};
-use crate::{AirFeel, FamiliarLevel, FeltKind, Invalid, WorldState, invalid};
+use crate::{AirFeel, FamiliarLevel, FeltKind, Gesture, Invalid, WorldState, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -37,9 +37,17 @@ pub struct WorldPerson {
     pub here_s: u32,
 }
 
-/// One of the lamp's own last acts.
+/// One of the lamp's own last acts, with its outcome's ids (contract 0.1):
+/// something owed is confirmed from the kept state as well as from the
+/// `robot/outcome` event, so a lost event never makes the lamp say it
+/// twice, or not at all.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LastAct {
+    /// The outcome's ask id.
+    pub ask: String,
+    /// The outcome's cause: for something owed, the impulse's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
     pub act: String,
     pub outcome: Went,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -128,6 +136,10 @@ impl WorldSelf {
             ));
         }
         for last in &self.last {
+            check_id("self.last.ask", &last.ask)?;
+            if let Some(cause) = &last.cause {
+                check_id("self.last.cause", cause)?;
+            }
             check_name("self.last.act", &last.act)?;
             if let Some(why) = &last.why {
                 check_code("self.last.why", why)?;
@@ -159,10 +171,10 @@ impl WorldSelf {
 }
 
 /// The newest touch.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldTouch {
-    /// What kind, as a short code (`tap`, `hold`, `stroke`).
-    pub kind: String,
+    /// What kind, as `controls/touch` names it.
+    pub kind: Gesture,
     pub ms_ago: u64,
 }
 
@@ -258,9 +270,6 @@ impl WorldView {
         }
         if let Some(lamp) = &self.lamp {
             lamp.check()?;
-        }
-        if let Some(touch) = &self.touch {
-            check_code("touch.kind", &touch.kind)?;
         }
         if self.hold.len() > Self::HOLDS_MOST {
             return invalid(format!(
