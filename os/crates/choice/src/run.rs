@@ -147,6 +147,9 @@ pub fn run_on(
     let mut senses_at = None::<(u64, bool)>;
     let mut hold_at = None::<(u64, Vec<String>)>;
     let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "policy_choice")?;
+    // What happened after each act (`pai-learn`): a note only makes the
+    // lamp's own starts more careful (`Choice::note`).
+    let mut notes = bus.subscribe(pai_msgs::LearnNote::TOPIC, "policy_choice")?;
     // The mind's decisions on a moment name the impulse they word, so the
     // voice's outcome of those words (caused by the decision) is matched.
     let mut minds = bus.subscribe("mind/decision", "policy_choice")?;
@@ -244,7 +247,15 @@ pub fn run_on(
                 choice.outcome(now, &outcome);
             }
         }
-        let mut acts = Vec::new();
+        let mut noted = Vec::new();
+        while let Ok(Some(message)) = notes.recv(Duration::ZERO) {
+            match message.parse::<pai_msgs::LearnNote>() {
+                Ok(learned) if learned.check().is_ok() => noted.extend(choice.note(now, &learned)),
+                Ok(_) => note("learn/notes: a note out of its bounds, passed over".into()),
+                Err(error) => note(format!("learn/notes not read: {error}")),
+            }
+        }
+        let mut acts = noted;
         while let Ok(answer) = answers.try_recv() {
             match answer {
                 Answer::Mind { asked, reply } => match reply {

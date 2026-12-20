@@ -1099,3 +1099,162 @@ fn every_decision_reads_as_the_contracts_impulse_decision() {
         read.check().unwrap();
     }
 }
+
+fn outcome_of(ask: &str, cause: &str, outcome: &str) -> RobotOutcome {
+    RobotOutcome {
+        ask: ask.into(),
+        cause: Some(cause.into()),
+        who: "skills".into(),
+        what: "run".into(),
+        outcome: outcome.into(),
+        why: None,
+    }
+}
+
+fn noted(after: &str, what: pai_msgs::NoteWhat) -> pai_msgs::LearnNote {
+    pai_msgs::LearnNote {
+        after: after.into(),
+        what,
+        within_ms: 800,
+    }
+}
+
+/// The contract's `learn/notes` line (the PM's 01:17, with Reviewer 1's
+/// HOLD on #12017): a note only makes the lamp's own starts more careful.
+/// `pai-learn` says `cut_in` only for an act that was `cut`: that impulse is
+/// dropped (`not_wanted`), never tried again, and the skill's own impulses
+/// wait [`NOT_WANTED_WAIT`], doubling with each such note in a row, until one
+/// of its acts is welcome (`went_on`). `left` does the same. `repeated`, a note
+/// on an act nobody let through here and anything owed change nothing.
+#[test]
+fn a_note_that_the_person_did_not_want_it_makes_the_skills_own_starts_wait() {
+    use pai_msgs::NoteWhat;
+    let own = |id: &str, since_s: u64| {
+        impulse(
+            id,
+            "stretch-break",
+            Kind::Own,
+            false,
+            since_s,
+            since_s + 7_200,
+        )
+    };
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    // The lamp starts its own stretch; the person talks over it: `cut`.
+    shown(&mut choice, 10, &[own("stretch-1", 1)]);
+    assert!(has_run(&choice.step(10 * S), "stretch-break", false));
+    choice.outcome(12 * S, &outcome_of("run-1", "stretch-1", "cut"));
+    // Before the note, the cut alone would try `stretch-1` again 5 s on.
+    let told = choice.note(13 * S, &noted("run-1", NoteWhat::CutIn));
+    assert_eq!(
+        verdicts(&told),
+        [("stretch-1".into(), "dropped", "not_wanted".into())]
+    );
+    // The skill still raising it starts nothing: it is over.
+    shown(&mut choice, 20, &[own("stretch-1", 1)]);
+    assert!(verdicts(&choice.step(20 * S)).is_empty());
+    // The skill's next own impulse waits ten minutes from the note.
+    shown(&mut choice, 30, &[own("stretch-2", 30)]);
+    assert_eq!(
+        verdicts(&choice.step(30 * S)),
+        [("stretch-2".into(), "wait", "not_wanted_lately".into())]
+    );
+    let after = 13 + NOT_WANTED_WAIT / S;
+    shown(&mut choice, after, &[own("stretch-2", 30)]);
+    let acts = choice.step(after * S);
+    assert_eq!(verdicts(&acts), [("stretch-2".into(), "go", "open".into())]);
+    // Cut again: the wait doubles, twenty minutes.
+    choice.outcome((after + 2) * S, &outcome_of("run-2", "stretch-2", "cut"));
+    choice.note((after + 3) * S, &noted("run-2", NoteWhat::CutIn));
+    let soon = after + 3 + NOT_WANTED_WAIT / S + 60;
+    shown(&mut choice, soon, &[own("stretch-3", soon)]);
+    assert_eq!(
+        verdicts(&choice.step(soon * S)),
+        [("stretch-3".into(), "wait", "not_wanted_lately".into())]
+    );
+    let later = after + 3 + 2 * NOT_WANTED_WAIT / S;
+    shown(&mut choice, later, &[own("stretch-3", soon)]);
+    assert_eq!(
+        verdicts(&choice.step(later * S)),
+        [("stretch-3".into(), "go", "open".into())]
+    );
+    // Welcome this time: `went_on` clears it, and the next goes at once.
+    choice.outcome((later + 2) * S, &outcome_of("run-3", "stretch-3", "did"));
+    assert!(
+        choice
+            .note((later + 12) * S, &noted("run-3", NoteWhat::WentOn))
+            .is_empty()
+    );
+    let next = later + 20;
+    shown(&mut choice, next, &[own("stretch-4", next)]);
+    assert_eq!(
+        verdicts(&choice.step(next * S)),
+        [("stretch-4".into(), "go", "open".into())]
+    );
+
+    // `left` after an act that was done: the skill waits too.
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[own("stretch-1", 1)]);
+    choice.step(10 * S);
+    choice.outcome(12 * S, &outcome_of("run-1", "stretch-1", "did"));
+    choice.note(15 * S, &noted("run-1", NoteWhat::Left));
+    shown(&mut choice, 30, &[own("stretch-2", 30)]);
+    assert_eq!(
+        verdicts(&choice.step(30 * S)),
+        [("stretch-2".into(), "wait", "not_wanted_lately".into())]
+    );
+
+    // `repeated`, and a note on an ask the choice never let through, change
+    // nothing.
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[own("stretch-1", 1)]);
+    choice.step(10 * S);
+    choice.outcome(12 * S, &outcome_of("run-1", "stretch-1", "failed"));
+    assert!(
+        choice
+            .note(13 * S, &noted("run-1", NoteWhat::Repeated))
+            .is_empty()
+    );
+    assert!(
+        choice
+            .note(13 * S, &noted("someone-elses-ask", NoteWhat::CutIn))
+            .is_empty()
+    );
+    shown(&mut choice, 30, &[own("stretch-2", 30)]);
+    assert_eq!(
+        verdicts(&choice.step(30 * S)),
+        [("stretch-2".into(), "go", "open".into())]
+    );
+
+    // Nothing owed is touched: a reminder cut in on goes on as before, and
+    // the next reminder goes.
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    let owed = |id: &str, since_s: u64| {
+        impulse(id, "reminders", Kind::Owed, false, since_s, since_s + 7_200)
+    };
+    shown(&mut choice, 10, &[owed("reminders-1", 1)]);
+    assert!(has_run(&choice.step(10 * S), "reminders", true));
+    choice.outcome(12 * S, &outcome_of("run-r1", "reminders-1", "cut"));
+    assert!(
+        choice
+            .note(13 * S, &noted("run-r1", NoteWhat::CutIn))
+            .is_empty()
+    );
+    shown(
+        &mut choice,
+        20,
+        &[owed("reminders-1", 1), owed("reminders-2", 20)],
+    );
+    let acts = choice.step(20 * S);
+    assert!(
+        verdicts(&acts)
+            .iter()
+            .all(|(_, verdict, why)| *verdict != "dropped" && why != "not_wanted_lately"),
+        "{:?}",
+        verdicts(&acts)
+    );
+}
