@@ -5230,8 +5230,8 @@ move, the updater rewrites absolute Tasks paths before starting Tasks.
 Even a version probe can rewrite the launcher. Undo restores its saved bytes
 before sealing the reverse inventory and restores the original link. Other
 Tasks writes survive and a deleted launcher stays absent.
-Harness's own records of the old home move with it (#11635): after the move
-the updater rewrites `/var/lib/lampos-tasks` to `/var/lib/pai-tasks` in
+Harness's own records of the old home move with it (#11635, 20 Dec): after the move
+the updater rewrites the original home to `/var/lib/pai-tasks` in
 `.harness/runtime/current-node`, `current-grid` and `current-tmux`,
 `.harness/hook-routes/*.json`, `.harness/dsh/installed.json`, the agents'
 hook settings (`.claude/settings.json`, `.codex/config.toml`) and
