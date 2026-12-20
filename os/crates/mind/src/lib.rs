@@ -324,6 +324,10 @@ impl Mind {
         );
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let settings = rules::settings(&offered);
+        let reminders = settings
+            .iter()
+            .any(|setting| setting["name"] == "list_reminders");
+        let time = time.map(|time| crate::time::for_a_line(time, reminders));
         let system = prompt(world.as_ref(), time.as_deref(), &recalled);
         let mut ask = Ask::line(&system, &line.words, acts::tools(&settings));
         // The first round may ask acts; the second only words what they came to.

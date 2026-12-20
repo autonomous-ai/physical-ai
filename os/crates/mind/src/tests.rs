@@ -188,6 +188,84 @@ async fn what_time_is_it_is_answered_from_the_lamps_clock_in_the_call() {
     assert!(!prompt(Some(&standing()), None, &[]).contains("The time"));
 }
 
+/// Pipeline's P2 on #11984: "call list_reminders first" is told only to a call that can call it.
+/// A line offered `list_reminders` has it; a line offered none, and a moment (no tools), don't.
+#[tokio::test]
+async fn only_a_call_that_can_list_reminders_is_told_to_list_them_first() {
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    let told = crate::time::told(&zone, 1_797_769_920_000);
+    let asked_on = |settings: Vec<Value>| {
+        let told = told.clone();
+        async move {
+            let model = Scripted::new(vec![Turn::says(&["In ten minutes."])]);
+            let stage = Stage {
+                settings,
+                ..Stage::default()
+            };
+            let mind = Mind::new(
+                model.clone(),
+                Arc::new(Timed(told)),
+                Arc::new(Kept::default()),
+                Arc::new(stage),
+            );
+            hear(&mind, line("l-r", "When is my reminder?")).await;
+            model.asked()[0].system.clone()
+        }
+    };
+    let offered = asked_on(acts::settings()).await;
+    assert!(offered.contains(crate::time::REMINDERS_FIRST), "{offered}");
+    let none = asked_on(Vec::new()).await;
+    assert!(
+        none.contains("answer from it.") && !none.contains("list_reminders"),
+        "{none}"
+    );
+
+    struct TimedDesk(Desk, String);
+    impl Senses for TimedDesk {
+        fn world(&self) -> Option<Value> {
+            self.0.world()
+        }
+        fn recall(&self, words: &str) -> Vec<String> {
+            self.0.recall(words)
+        }
+        fn impulses(&self) -> Vec<pai_msgs::Impulse> {
+            self.0.impulses()
+        }
+        fn time(&self) -> Option<String> {
+            Some(self.1.clone())
+        }
+    }
+    let model = Scripted::new(vec![Turn::says(&["Welcome back."])]);
+    let desk = Desk(
+        vec![impulse(
+            "welcome-1",
+            "welcome-back",
+            pai_msgs::ImpulseKind::Moment,
+            true,
+        )],
+        None,
+    );
+    let stage = Arc::new(Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    });
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(TimedDesk(desk, told)),
+        Arc::new(Kept::default()),
+        stage,
+    );
+    mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    let moment = &model.asked()[0];
+    assert!(moment.tools.is_empty());
+    assert!(
+        moment.system.contains("It is 7:32 in the evening")
+            && !moment.system.contains("list_reminders"),
+        "{}",
+        moment.system
+    );
+}
+
 fn line(id: &str, words: &str) -> Line {
     Line {
         line: id.to_owned(),

@@ -53,24 +53,49 @@ pub fn told(zone: &LocalTime, unix_ms: u64) -> String {
     let month = MONTHS[month - 1];
     let hour = if hour % 12 == 0 { 12 } else { hour % 12 };
     format!(
-        "\n\nThe time\nIt is {hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it; for their own timers or reminders, call list_reminders first and count from when it says each is due.",
+        "\n\nThe time\nIt is {hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it.",
         aloud(hour, minute)
     )
 }
 
-/// The time paragraph now, on this machine: the system's zone and wall clock. [`TOLD_UNSET`]
-/// when the kernel says the clock is not set; nothing when the zone can't be read. Blocking: it
-/// reads the zone's files.
+/// What a line's call adds to the time paragraph while `list_reminders` is offered: a person's own
+/// timers and reminders are counted from when they are due, never guessed. A moment's call has no
+/// tools, so it never carries this (Pipeline's P2 on #11984).
+pub const REMINDERS_FIRST: &str = " For their own timers or reminders, call list_reminders first and count from when it says each is due.";
+
+/// The time paragraph for a line's call: [`REMINDERS_FIRST`] added when the call offers
+/// `list_reminders` and the paragraph tells a time.
+pub fn for_a_line(told: String, reminders: bool) -> String {
+    if reminders && told != TOLD_UNSET {
+        told + REMINDERS_FIRST
+    } else {
+        told
+    }
+}
+
+/// The time paragraph now: the system's zone, and this process's wall clock
+/// ([`crate::clock::wall_ms`], the scene's on the virtual lamp's scene clock). [`TOLD_UNSET`]
+/// when the kernel says the host's clock is not set and the mind runs on it; nothing when the
+/// zone can't be read. Blocking: it reads the zone's files.
 pub fn told_now() -> Option<String> {
-    if pai_ipc::clock_synced() == Some(false) {
+    let synced = if crate::clock::other() {
+        None
+    } else {
+        pai_ipc::clock_synced()
+    };
+    told_when(
+        synced,
+        &LocalTime::zone("system").ok()?,
+        crate::clock::wall_ms()?,
+    )
+}
+
+/// [`told_now`]'s choice: [`TOLD_UNSET`] for a clock the kernel says is not set, else the time.
+fn told_when(synced: Option<bool>, zone: &LocalTime, unix_ms: u64) -> Option<String> {
+    if synced == Some(false) {
         return Some(TOLD_UNSET.to_owned());
     }
-    let zone = LocalTime::zone("system").ok()?;
-    let unix_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_millis();
-    Some(told(&zone, u64::try_from(unix_ms).ok()?))
+    Some(told(zone, unix_ms))
 }
 
 /// A 12-hour time as it is said: "seven thirty-two", "ten past three", "twelve o'clock".
@@ -139,6 +164,34 @@ mod tests {
             told_at(&london, 1_797_769_920_000)
                 .contains("It is 12:32 in the afternoon, Sunday 20 December 2026.")
         );
+    }
+
+    /// On the scene's clock the mind is told the scene's wall time (Reviewer 4 on #11984), and
+    /// the host's unset clock doesn't matter there; on the host's, an unset clock gives no time.
+    #[test]
+    fn the_time_is_the_clock_the_mind_runs_on() {
+        let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+        let scene = told_when(None, &zone, 1_797_769_920_000).unwrap();
+        assert!(scene.contains("It is 7:32 in the evening, Sunday 20 December 2026."));
+        assert_eq!(
+            told_when(Some(false), &zone, 1_797_769_920_000).as_deref(),
+            Some(TOLD_UNSET)
+        );
+        assert_eq!(told_when(Some(true), &zone, 1_797_769_920_000), Some(scene));
+    }
+
+    #[test]
+    fn a_lines_call_counts_reminders_only_when_it_can_list_them() {
+        let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+        let plain = told(&zone, 1_797_769_920_000);
+        assert!(!plain.contains("list_reminders"));
+        assert!(plain.ends_with("answer from it."));
+        assert_eq!(for_a_line(plain.clone(), false), plain);
+        assert_eq!(
+            for_a_line(plain.clone(), true),
+            plain.clone() + REMINDERS_FIRST
+        );
+        assert_eq!(for_a_line(TOLD_UNSET.to_owned(), true), TOLD_UNSET);
     }
 
     fn told_at(zone: &LocalTime, unix_ms: u64) -> String {
