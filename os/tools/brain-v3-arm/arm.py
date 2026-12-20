@@ -29,11 +29,12 @@ BIN = "/opt/pai-brain-trial/bin"
 # binaries, Brain v3's own parts added, and the recorder carried.
 # Every program that takes pai-mind.service as a caller is swapped or added:
 # today's build refuses the mind's asks (arm-test.py, TheRepo).
-SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-policy", "pai-skills", "pai-tasks",
+SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory"]
 NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn"]
-# Today's programs kept down while B is on: none yet.
-STOP = []
+# Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
+# only pai-choice says `policy/decisions`.
+STOP = ["pai-policy"]
 TOOLS = ["pai-bus"]
 NAME = re.compile(r"pai-[a-z0-9-]+")
 WORDS = {n: w for n, w in enumerate(

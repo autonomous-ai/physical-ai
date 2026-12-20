@@ -8,9 +8,9 @@ Part of [Brain v3](../../docs/brain-v3.md)'s test rig. The A/B bench ([`brain-v3
 Run it from a checkout at the artifact's commit, since the added parts' units are read from it. It prints the script's SHA-256, the one to post with the build.
 
 **The set** (`--swap`, `--new`, `--stop` and `--tools` change it):
-- **swapped:** `pai-world`, `pai-mood`, `pai-expression`, `pai-policy`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-actions`, `pai-body` and `pai-memory`. Every program that takes `pai-mind.service` as a caller is swapped or added, since today's build of it refuses the mind's asks: `pai-tasks` today would refuse the mind's `tasks/status`, `tasks/prepare` and `tasks/run` (#11875). The tests check it against the code;
+- **swapped:** `pai-world`, `pai-mood`, `pai-expression`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-actions`, `pai-body` and `pai-memory`. Every program that takes `pai-mind.service` as a caller is swapped or added, since today's build of it refuses the mind's asks: `pai-tasks` today would refuse the mind's `tasks/status`, `tasks/prepare` and `tasks/run` (#11875). The tests check it against the code;
 - **added:** `pai-posture`, `pai-gate`, `pai-choice`, `pai-attention`, `pai-mind` and `pai-learn`;
-- **stopped:** none by default. `--stop` names today's programs that must not run beside B, for example one that Brain v3 has removed;
+- **stopped:** `pai-policy`, which Brain v3 has removed (#11999), so only `pai-choice` says `policy/decisions`. `--stop` names today's programs that must not run beside B;
 - **carried:** `pai-bus`, the bench's recorder.
 
 **What it checks before it writes:** each binary is in the artifact and matches the artifact's own `SHA256SUMS`, and each added part has a unit here (`os/deploy/product`, else its crate's) that starts it from `/opt/pai/<part>/current/`. Anything else and it refuses. The script is never copied out of a comment by hand.
