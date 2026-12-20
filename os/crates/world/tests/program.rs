@@ -142,3 +142,159 @@ fn it_starts_says_the_moment_and_stops_cleanly() {
     );
     assert!(said.last().is_some_and(Diagnostic::is_stopping), "{said:?}");
 }
+
+/// The standard alphabet, with padding, as `pai-bus record-all` writes it.
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::new();
+    for chunk in bytes.chunks(3) {
+        let group = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |group, (index, &byte)| {
+                group | u32::from(byte) << (16 - 8 * index)
+            });
+        for index in 0..4 {
+            if index <= chunk.len() {
+                text.push(ALPHABET[(group >> (18 - 6 * index) & 63) as usize] as char);
+            } else {
+                text.push('=');
+            }
+        }
+    }
+    text
+}
+
+/// Brain v3's test rig: the real pai-world on a bus of its own, its topics
+/// recorded in the order they came as `pai-bus record-all` records them, and
+/// the replay (`pai_world::replay`) gives the world view pai-world said at
+/// every moment it said one. The same recording with one message of the
+/// eyes taken out does not: the check can tell.
+#[test]
+fn a_recording_replayed_gives_the_world_view_pai_world_said() {
+    use pai_msgs::{Face, Faces};
+    let root = root("wrp");
+    let bus = Bus::new(root.path()).unwrap();
+    let mut ears = [
+        bus.subscribe(Faces::TOPIC, "record").unwrap(),
+        bus.subscribe(WorldState::TOPIC, "record").unwrap(),
+    ];
+    let unix_ms = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64
+    };
+    let mut lines = vec![
+        serde_json::json!({"recording": {"format": 1, "boot": pai_bus::kernel_boot_id(),
+            "recv_us": pai_bus::monotonic_us(), "recv_unix_ms": unix_ms()}})
+        .to_string(),
+    ];
+    let mut eyes = bus
+        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+        .unwrap();
+    let mut world = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-world"))
+            .env_clear()
+            .args(["--zone", "UTC", "--bus-root"])
+            .arg(root.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let face = |id: &str| Face {
+        id: id.into(),
+        xmin: 0.2,
+        ymin: 0.2,
+        xmax: 0.4,
+        ymax: 0.5,
+        confidence: 0.9,
+        yaw: None,
+        facing: Some(true),
+        pitch: None,
+        looking: None,
+        speaking: None,
+        follows: None,
+    };
+    let mut n = 0u64;
+    // What pai-world said, and the line of the eyes' message with two faces.
+    let (mut moments, mut two_at) = (0, None);
+    let started = Instant::now();
+    for (step, people) in [1usize, 2, 0, 1].into_iter().enumerate() {
+        let list = (0..people)
+            .map(|index| face(&format!("f{step}{index}")))
+            .collect();
+        eyes.publish_json(pai_bus::monotonic_us(), &Faces { faces: list })
+            .unwrap();
+        // Listen as record-all does: every topic each look, in the order the
+        // messages were stamped.
+        let until = Instant::now() + Duration::from_millis(1_300);
+        while Instant::now() < until {
+            let read_us = pai_bus::monotonic_us();
+            let mut heard = Vec::new();
+            for ear in &mut ears {
+                while let Some(message) = ear.recv(Duration::ZERO).unwrap() {
+                    heard.push(message);
+                }
+            }
+            heard.sort_by_key(|message| message.header.at_us);
+            for message in heard {
+                n += 1;
+                if message.header.topic == WorldState::TOPIC {
+                    moments += 1;
+                }
+                if message.header.topic == Faces::TOPIC && people == 2 {
+                    two_at = Some(lines.len());
+                }
+                lines.push(
+                    serde_json::json!({"n": n, "recv_us": read_us, "header": message.header,
+                        "payload_b64": base64(&message.payload)})
+                    .to_string(),
+                );
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        if let Some(status) = world.0.try_wait().unwrap() {
+            panic!("pai-world ended, {status}: {}", world.stderr());
+        }
+    }
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert!(moments >= 4, "pai-world said {moments} moments");
+    let replayed = pai_world::replay::replay(lines.join("\n").as_bytes()).unwrap();
+    let compared: Vec<_> = replayed.moments.iter().filter(|m| !m.before).collect();
+    assert!(compared.len() >= 4, "{} compared", compared.len());
+    for moment in &compared {
+        assert!(moment.same(), "n {}: {:?}", moment.n, moment.differences());
+    }
+    // Every count of people pai-world said is in it: 1, 2, 0 and 1 again.
+    let counts: Vec<u64> = compared
+        .iter()
+        .map(|moment| moment.live["people_in_view"].as_u64().unwrap())
+        .collect();
+    let mut changes = counts.clone();
+    changes.dedup();
+    assert_eq!(changes, [1, 2, 0, 1], "{counts:?}");
+    // Without the eyes' message with two faces, the replay can't give the
+    // moments that held two people, and says so.
+    let mut cut = lines.clone();
+    cut.remove(two_at.unwrap());
+    let replayed = pai_world::replay::replay(cut.join("\n").as_bytes()).unwrap();
+    let differing: Vec<_> = replayed
+        .moments
+        .iter()
+        .filter(|m| !m.before && !m.same())
+        .collect();
+    assert!(!differing.is_empty());
+    assert!(
+        differing
+            .iter()
+            .all(|m| m.differences().contains(&"people_in_view".to_owned())),
+        "{:?}",
+        differing
+            .iter()
+            .map(|m| m.differences())
+            .collect::<Vec<_>>()
+    );
+}
