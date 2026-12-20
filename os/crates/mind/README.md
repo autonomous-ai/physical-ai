@@ -39,6 +39,26 @@ cut one doesn't, and a line with nothing said and nothing done gets a 502, so th
 line's journal line says how it ended, when its first words went and when it ended, and a model's
 failure by its short code: never the words.
 
+## Moments
+
+`mind/moment` (public, `pai-policy.service` as `pai`; `pai_msgs::MindMomentRequest`): the choice lets
+the impulses with words through at an opening (`{impulses, opening, deadline_ms}`) and asks the mind
+to say them. The mind reads the standing impulses (`skills/impulses` and `mood/impulses`, kept),
+takes the asked ones with words that are a `moment` or the lamp's `own` (the hello, its line for
+company), words them in one model call from their skill, kind and facts (numbers and states only)
+and the world view, and says them through the voice (`voice/say`, `skill: mind`, exact). It answers
+`{taken, said}` as soon as the voice has taken the first clause, inside `deadline_ms` less 150 ms;
+the rest follows once written, unless a person's line has begun. An `owed` impulse is never taken:
+its words (a reminder's) stay with its skill and never travel on the bus, so the choice runs the
+skill plain. Past the deadline, or with the voice refusing, nothing is said and nothing taken: the
+choice runs the skill itself, and the lamp never says one thing twice. The decision goes out with
+`cause: moment` and the first taken impulse as `cause_id`.
+
+`voice/say` takes the mind only once the voice names `pai-mind.service` (as root) among its callers:
+one line in pai-voice, asked of the Vision lead. What a person is doing (`world/doing`, contract 0.5)
+is not read yet: the choice holds an impulse while the person is busy, and it never reaches the
+model.
+
 ## Acts
 
 At most two model rounds a line: one that may ask acts (at most four), one that only words them.
