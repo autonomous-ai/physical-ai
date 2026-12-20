@@ -350,7 +350,7 @@ starts both.
 ## A scripted model (`pai-sim model`)
 
 ```sh
-pai-sim model ~/.lampsim/b --script crates/model-standin/scripts/desk.json [--listen 127.0.0.1:7735]   # token in ~/.lampsim/b/model.token (0600)
+pai-sim model ~/.lampsim/b --script crates/model-standin/scripts/desk.json [--listen 127.0.0.1:7735] [--scene-clock ~/.lampsim/b/scene-clock]   # token in ~/.lampsim/b/model.token (0600)
 ```
 
 Brain v3's test rig, part 3 (`docs/brain-v3.md`, "The test rig"): a stand-in
@@ -362,8 +362,11 @@ the timing the script names: when the first word comes, how fast the rest
 follow, and a failure in place of an answer (an HTTP error, a stream cut short,
 or silence, for the three-second rule). Every request it is sent goes to
 `~/.lampsim/b/model.asked.jsonl` in order of arrival, so a test can check what
-the mind sent. A request no turn fits is answered 500 and kept, so a test that
-strays fails at once. Loopback only, and only for a caller holding the token as
+the mind sent. With `--scene-clock`, its waits are a desk's played fast
+(`pai-sim scene`, above): a turn's first word comes after that much of the
+scene, never after more than that much real time, and each request is kept
+with the scene's time. A request no turn fits is answered 500 and kept, so a
+test that strays fails at once. Loopback only, and only for a caller holding the token as
 its `Authorization: Bearer` key. The script's form and the library a Rust test
 uses in-process (`pai_model_standin::Standin`) are in
 [`crates/model-standin/README.md`](../model-standin/README.md).
