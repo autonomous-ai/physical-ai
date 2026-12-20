@@ -5,25 +5,18 @@
 # before anything of Brain v3 goes to main.
 #
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
-robot/outcome	reader	pai-policy's choice and pai-mind (Brain Choice, Brain Mind)
 hearing/turn	publisher	pai-voice (the Vision lead)
 hearing/line	publisher	pai-voice (the Vision lead)
 hearing/line	reader	pai-attention (hear-m2) and pai-world
 skills/impulses	publisher	pai-skills' impulses (Brain Choice, then Hear 2's skills)
-mind/decision	publisher	pai-mind (Brain Mind)
-skills/impulses	reader	pai-policy's choice (Brain Choice)
 world/events	reader	pai-mood's needs (Quiet) and pai-skills
 learn/notes	publisher	pai-learn (Builder 3)
 learn/notes	reader	pai-policy and pai-mood
 mind/thread	publisher	pai-mind (Brain Mind, later)
 mind/thread	reader	pai-memory (the memory owner) and pai-learn
 gate/senses	reader	every sense (pai-gate's piece)
-gate/hold	reader	every actor and the choice (pai-gate's piece)
 mind/hear	caller	pai-voice (the Vision lead)
 mind/moment	server	pai-mind (Brain Mind)
 mind/moment	caller	pai-policy's choice (Brain Choice)
 skills/run	server	pai-skills
-skills/run	caller	pai-policy and pai-mind
-body/move	caller	pai-mind and pai-skills
-body/move	server	pai-body (Core Loop)
 mood/impulses	reader	pai-policy's choice (Brain Choice)
