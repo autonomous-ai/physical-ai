@@ -5,8 +5,9 @@
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
 use pai_msgs::{Diagnostic, Level, WorldState};
+use pai_world::contract::{RobotOutcome, WorldEvent};
 use pai_world::read::{Counts, Input, look, unix_ms};
-use pai_world::{Cadence, PUBLISHER, SUBSCRIBER, World};
+use pai_world::{OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -39,16 +40,23 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
         .iter()
         .map(|input| {
             let (topic, type_name) = input.topic_and_type();
-            bus.subscribe_typed(topic, SUBSCRIBER, type_name)
-                .map(|subscriber| (*input, subscriber))
+            match type_name {
+                Some(type_name) => bus.subscribe_typed(topic, SUBSCRIBER, type_name),
+                None => bus.subscribe(topic, SUBSCRIBER),
+            }
+            .map(|subscriber| (*input, subscriber))
         })
         .collect::<std::io::Result<Vec<_>>>()?;
     let mut out =
         bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), PUBLISHER)?;
+    let mut outcomes =
+        bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), OUTCOMES)?;
+    let mut events =
+        bus.publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
     let mut world = World::new();
-    let mut cadence = Cadence::default();
+    let mut cadence = ViewCadence::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     // Reads that went wrong, as of the report before.
@@ -61,17 +69,26 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
         eprintln!("pai-world: this boot's id cannot be read: the slide is never told");
     }
     eprintln!(
-        "pai-world: started, {} topics read, world/state said on change and once a second",
+        "pai-world: started, {} topics read, world/state said on change and once a second; world/events and robot/outcome as they come",
         ears.len()
     );
     while !stop.load(Ordering::Relaxed) {
         let any = look(&mut world, &mut ears, boot, &mut counts);
         let now = monotonic_us();
         let quiet = quiet_hours(zone.minute_of_day(unix_ms()));
-        if let Some(state) = cadence.take(world.snapshot(now, quiet), now)
-            && state.check().is_ok()
+        // How each act went, then the news, then the moment that holds
+        // both: a reader of the news finds it in the next state.
+        for outcome in world.take_outcomes() {
+            let _ = outcomes.publish_json(now, &outcome);
+        }
+        let view = world.view(now, quiet);
+        for event in world.take_events() {
+            let _ = events.publish_json(now, &event);
+        }
+        if let Some(view) = cadence.take(view, now)
+            && view.state.check().is_ok()
         {
-            let _ = out.publish_json(now, &state);
+            let _ = out.publish_json(now, &view);
         }
         if said_at.is_none_or(|at| now.saturating_sub(at) >= DIAGNOSTIC_US) {
             // At warn while a read goes wrong: a message not its type, a

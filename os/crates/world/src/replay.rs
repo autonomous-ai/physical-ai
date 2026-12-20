@@ -195,8 +195,8 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
             let live: Value =
                 serde_json::from_slice(&payload).map_err(|error| invalid(number, error))?;
             quiet = live["quiet_hours"].as_bool().unwrap_or(quiet);
-            let state = world.snapshot(header.at_us, quiet);
-            let replayed = serde_json::to_value(state).map_err(io::Error::other)?;
+            let view = world.view(header.at_us, quiet);
+            let replayed = serde_json::to_value(view).map_err(io::Error::other)?;
             done.moments.push(Moment {
                 n,
                 at_us: header.at_us,
@@ -219,7 +219,9 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
         read::feed(&mut world, input, &message, clock, &mut done.counts);
         // pai-world takes a moment after every look, which moves what runs
         // out by age; so does the replay, after every message it takes.
-        let _ = world.snapshot(recv_us, quiet);
+        let _ = world.view(recv_us, quiet);
+        let _ = world.take_outcomes();
+        let _ = world.take_events();
     }
     Ok(done)
 }
