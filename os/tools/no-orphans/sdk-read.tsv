@@ -18,5 +18,3 @@ speaker/state	pai.api.speaker_state (sdk/python/src/pai/api.py), api.speaker_sta
 speaker1/play	pai.api.speaker1_play (sdk/python/src/pai/api.py), api.speaker1_play (sdk/js/src/api.js, api.d.ts): the voice's sound, for a simulator; pai-sim and the Mirror play it
 tasks/engines	pai.api.tasks_engines (sdk/python/src/pai/api.py), api.tasks_engines (sdk/js/src/api.js, api.d.ts): which agents the lamp can use
 voice/link	pai.api.voice_link (sdk/python/src/pai/api.py), api.voice_link (sdk/js/src/api.js, api.d.ts), sdk/reference/topics.md#topic-voice-link; seen through the bridge on a lamp (sdk/reference/examples.json)
-voice/remarked	pai.api.voice_remarked (sdk/python/src/pai/api.py), api.voice_remarked (sdk/js/src/api.js, api.d.ts), sdk/reference/topics.md#topic-voice-remarked
-voice/turn_accounting	pai.api.voice_turn_accounting (sdk/python/src/pai/api.py), api.voice_turn_accounting (sdk/js/src/api.js, api.d.ts), sdk/reference/topics.md#topic-voice-turn_accounting
