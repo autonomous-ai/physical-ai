@@ -176,7 +176,7 @@ def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=
 
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
                   opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
-                  said_times=1, moments=1):
+                  said_times=1, moments=1, pieces=1):
     """Scene 6: settled, turned away; a lean at 0:10, a look at 0:13, nobody looks back."""
     r = Recording()
     def world(at_s, facing=False, last=None):
@@ -219,8 +219,14 @@ def company_scene(looked_back=False, line=False, second_lean=False, renewed_afte
             r.add(17.3 + k * 0.1, "mind/decision", {"id": f"m-line-{k}", "cause": "moment",
                                                     "cause_id": "company-ab12-3-line", "acts": [],
                                                     "said": True, "quiet": None})
+        # The mind's moment, said in `pieces` asks of the voice, each caused by its decision; a saying past the
+        # first is the plain way's, caused by the line itself.
         for k in range(said_times):
-            r.outcome(19.0 + k * 3, f"voice-{k}", "m-line-0")
+            if k == 0:
+                for j in range(pieces):
+                    r.outcome(19.0 + j * 1.5, f"m-line-0-s{j + 1}", "m-line-0")
+            else:
+                r.outcome(19.0 + pieces * 1.5 + k * 3, f"voice-{k}", "company-ab12-3-line")
         own(18, "company-ab12-3-line", "company-line", words=True)
         r.add(20.0, "mood/impulses", {"impulses": []})
     if renewed_after:
@@ -469,6 +475,8 @@ def main():
     expect("company-answered: the line to the skill fails", answered(line_to="skill").run("company-answered"), 1,
            "FAIL line-to-the-mind")
     expect("company-answered: said twice fails", answered(said_times=2).run("company-answered"), 1, "FAIL said-once")
+    expect("company-answered: a moment said in two pieces is said once", answered(pieces=2).run("company-answered"), 0,
+           "PASS said-once")
     expect("company-answered: never said fails", answered(said_times=0).run("company-answered"), 1, "FAIL said-once")
     expect("company-answered: two moments fail", answered(moments=2).run("company-answered"), 1, "FAIL one-moment")
     expect("company-answered: a lean again after the line fails",
