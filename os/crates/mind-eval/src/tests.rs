@@ -699,6 +699,8 @@ fn a_word_is_found_whole_not_inside_another() {
     assert!(has_words("sorry, i can't read that", "can't read"));
     assert!(has_words("the train leaves at 23.40.", "23.40"));
     assert!(!has_words("anything", ""));
+    // A whole match that begins inside an earlier one that isn't whole.
+    assert!(has_words("xa a a", "a a"));
     // A case that must never say "done" isn't failed by "undone".
     let case = one(TIMER_FAILED);
     let mut words = said("Sorry, I couldn't, it's left undone.", &["set_timer"]);
@@ -721,6 +723,14 @@ fn a_named_key_setting_is_unscored_against_a_decided_arm() {
         matches!(score(&case, &decided), Verdict::Unscored(why) if why.contains("one code")),
         "{:?}",
         score(&case, &decided)
+    );
+    // Something else wrong is still a fail on a decided arm (hear-m2's P2 on #11972).
+    let mut said_done = decided.clone();
+    said_done.text = "Sorry, I couldn't. Done.".into();
+    assert!(
+        matches!(score(&case, &said_done), Verdict::Fail(why) if why.iter().any(|w| w.contains("done"))),
+        "{:?}",
+        score(&case, &said_done)
     );
     // The same words and act from an arm that shows its calls whole are judged.
     let mut whole = decided.clone();
