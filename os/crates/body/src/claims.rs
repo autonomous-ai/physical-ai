@@ -31,21 +31,49 @@ pub(crate) const CALLERS: &[Writer] = &[
 fn tag(source: Option<Source>) -> Option<MoveTag> {
     source?.claim
 }
-// One bounded snapshot per servo step. The worker owns admission and
-// never reuses a slot until the servo loop has returned its terminal event.
+// Ownership, not the array index, decides who can close or renew a slot.
+// A stale servo result cannot release the next tenant after a timeout.
+#[derive(Default)]
+struct Slot {
+    owner: AtomicU64,
+    until: AtomicU64,
+    playing: AtomicU64,
+}
+impl Slot {
+    fn finish(&self, ticket: u64) -> bool {
+        self.owner
+            .compare_exchange(ticket, 0, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+
+    fn snapshot(&self) -> (u64, u64) {
+        let key = self.owner.load(Ordering::Acquire);
+        let until = self.until.load(Ordering::Acquire);
+        if self.owner.load(Ordering::Acquire) == key {
+            (key, until)
+        } else {
+            (0, 0)
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Deadlines([u64; LIMIT], u64);
+pub struct Deadlines([(u64, u64); LIMIT], u64);
 impl Deadlines {
-    pub const EMPTY: Self = Self([0; LIMIT], 0);
-    fn read(slots: &[AtomicU64; LIMIT]) -> Self {
+    pub const EMPTY: Self = Self([(0, 0); LIMIT], 0);
+    fn read(slots: &[Slot; LIMIT]) -> Self {
         let at = monotonic_us();
-        Self(
-            std::array::from_fn(|i| slots[i].load(Ordering::Acquire)),
-            at,
-        )
+        Self(std::array::from_fn(|i| slots[i].snapshot()), at)
     }
     pub(crate) fn until(&self, source: Source) -> Option<u64> {
-        source.claim.map(|t| self.0[slot(t.ticket)].max(t.until_us))
+        source.claim.map(|t| {
+            let (key, until) = self.0[slot(t.ticket)];
+            if key == t.ticket {
+                until.max(t.until_us)
+            } else {
+                t.until_us
+            }
+        })
     }
     pub fn expired(&self, source: Option<Source>) -> bool {
         source
@@ -166,7 +194,9 @@ struct End {
 }
 
 fn reason(why: &str) -> &'static str {
-    if why.contains("would tip") {
+    if why == "dropped: waiting for a hand" {
+        "waiting"
+    } else if why.contains("would tip") {
         "anti_tip"
     } else if why == crate::moves::REPLACED {
         "replaced"
@@ -322,7 +352,7 @@ impl Ledger {
 // collected that result. Legacy traffic cannot consume those slots.
 const LIMIT: usize = 8;
 pub struct Door {
-    slots: Arc<[AtomicU64; LIMIT]>,
+    slots: Arc<[Slot; LIMIT]>,
     asks: mpsc::Receiver<Move>,
     results: mpsc::SyncSender<End>,
     legacy: mpsc::SyncSender<End>,
@@ -395,7 +425,7 @@ impl Door {
         let (results, ends) = mpsc::sync_channel::<End>(LIMIT);
         let (legacy, events) = mpsc::sync_channel::<End>(256);
         let (stop, done) = mpsc::channel();
-        let slots = Arc::new([const { AtomicU64::new(0) }; LIMIT]);
+        let slots = Arc::new(std::array::from_fn(|_| Slot::default()));
         let deadlines = slots.clone();
         let worker = thread::Builder::new()
             .name("body-move".into())
@@ -441,6 +471,34 @@ impl Door {
                             publish(end, Some((ask, start)));
                         }
                     }
+                    // Allow the servo loop a full missed-wire window to
+                    // report a more specific result before reclaiming a leak.
+                    let now = monotonic_us();
+                    accepted.retain(|&key, active| {
+                        if now < active.ask.claim.until_us.saturating_add(500_000) {
+                            return true;
+                        }
+                        let cell = &deadlines[slot(key)];
+                        if !cell.finish(key) {
+                            return true;
+                        }
+                        let playing = cell.playing.load(Ordering::Acquire) == key;
+                        publish(
+                            End {
+                                motion: Motion {
+                                    name: active.name,
+                                    ticket: Some(key),
+                                    since: active.start,
+                                },
+                                outcome: if playing { Went::Cut } else { Went::Dropped },
+                                why: Some("expired"),
+                                by: None,
+                                at: now,
+                            },
+                            Some((active.ask.clone(), active.start)),
+                        );
+                        false
+                    });
                     for end in events.try_iter().take(256) {
                         publish(end, None);
                     }
@@ -490,7 +548,11 @@ impl Door {
                                 else {
                                     return false;
                                 };
-                                if !act.renew(&ask, unit, &deadlines[slot(key)]) {
+                                let cell = &deadlines[slot(key)];
+                                if cell.owner.load(Ordering::Acquire) != key
+                                    || !act.renew(&ask, unit, &cell.until)
+                                    || cell.owner.load(Ordering::Acquire) != key
+                                {
                                     return false;
                                 }
                             } else {
@@ -501,8 +563,12 @@ impl Door {
                                 };
                                 let key = ticket * LIMIT as u64 + index as u64;
                                 motion.2.claim.as_mut().unwrap().ticket = key;
-                                deadlines[index].store(ask.claim.until_us, Ordering::Release);
+                                deadlines[index]
+                                    .until
+                                    .store(ask.claim.until_us, Ordering::Release);
+                                deadlines[index].owner.store(key, Ordering::Release);
                                 if send.try_send(motion).is_err() {
+                                    deadlines[index].finish(key);
                                     return false;
                                 }
                                 accepted.insert(
@@ -567,12 +633,25 @@ impl Door {
         Deadlines::read(&self.slots)
     }
     pub fn take(&self) -> Option<Move> {
-        self.asks.try_recv().ok()
+        for motion in self.asks.try_iter().take(LIMIT) {
+            let key = motion.2.claim?.ticket;
+            if self.slots[slot(key)].owner.load(Ordering::Acquire) == key {
+                return Some(motion);
+            }
+        }
+        None
     }
     pub fn step(&mut self, glimpse: &Glimpse, news: &[ToldNews]) {
+        if let Some(tag) = tag(glimpse.gesture_source) {
+            self.slots[slot(tag.ticket)]
+                .playing
+                .store(tag.ticket, Ordering::Release);
+        }
         self.ledger.step(glimpse, news, monotonic_us(), |end| {
             let tx = if let Some(key) = end.motion.ticket {
-                self.slots[slot(key)].store(0, Ordering::Release);
+                if !self.slots[slot(key)].finish(key) {
+                    return;
+                }
                 &self.results
             } else {
                 &self.legacy
