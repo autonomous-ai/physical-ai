@@ -258,15 +258,50 @@ class CarriedReminder(unittest.TestCase):
         self.assertEqual(bench.cell(r), "said once, 1 impulse, voice.say:did 1")
 
     def test_said_twice_by_two_routes(self):
-        rows = [json.dumps({"__REALTIME_TIMESTAMP": str(1052500 * 1000), "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "7",
-                            "MESSAGE": "pai-voice schedule-consumer: reminder id 4 delivery 1: said; its completion is kept, to be acknowledged"})]
+        # The voice's own fixed line (request 30, its words on voice/said under that request), and the mind's words.
+        rows = [jrow(1050300, "pai-voice.service", "pai-voice second: request 30 first answer audio 300 ms after the words were heard: its fixed line, said now (local reminder)"),
+                jrow(1052500, "pai-voice.service", "pai-voice schedule-consumer: reminder id 4 delivery 1: said; its completion is kept, to be acknowledged")]
         r = side.analyze(rec((1048000, "schedule/due", {"pending": 0}), (1049000, "schedule/due", {"pending": 1}), self.impulse,
-                             (1052000, "voice/said", {"text": "Water time.", "finished": True}),
+                             (1052000, "voice/said", {"text": "Water time.", "finished": True, "request": 30}),
                              (1060000, "voice/said", {"text": "Remember to drink some water.", "finished": True})),
                          rows, [self.due], self.spec)["lines"][0]
         self.assertEqual((r["result"], r["consumer_said"]), ("said 2 times", 1))
+        self.assertEqual(r["said_by"], {"fixed line": 1, "voice/said": 1, "robot/outcome": 0, "robot/outcome alone": 0, "skill spoken": 0})
         self.assertIn("**said 2 times**", bench.cell(r))
         self.assertIn("the voice's own route said it 1", bench.cell(r))
+
+    def double(self, *extra):
+        rows = [jrow(1050300, "pai-voice.service", "pai-voice second: request 30 first answer audio 300 ms after the words were heard: its fixed line, said now (local reminder)"),
+                jrow(1052500, "pai-voice.service", "pai-voice schedule-consumer: reminder id 4 delivery 1: said; its completion is kept, to be acknowledged")]
+        return side.analyze(rec((1048000, "schedule/due", {"pending": 0}), (1049000, "schedule/due", {"pending": 1}), self.impulse,
+                                (1052000, "voice/said", {"text": "Water time.", "finished": True, "request": 30}), *extra),
+                            rows, [self.due], self.spec)["lines"][0]
+
+    def test_with_outcomes_a_double_say_by_two_routes_still_counts_two(self):
+        # Reviewer 4's probe on #11968: the skill's say (its outcome) and the old schedule consumer's fixed line.
+        r = self.double((1060000, "voice/said", {"text": "Remember to drink some water.", "finished": True}),
+                        (1061000, "robot/outcome", {"ask": "s-1", "cause": "i-skills-1", "who": "voice", "what": "say", "outcome": "did", "took_ms": 1500}))
+        self.assertEqual((r["result"], r["said_by"]["robot/outcome"], r["said_by"]["robot/outcome alone"]), ("said 2 times", 1, 0))
+
+    def test_an_outcome_on_the_fixed_line_is_the_same_saying(self):
+        r = self.double((1052600, "robot/outcome", {"ask": "s-1", "cause": "i-skills-1", "who": "voice", "what": "say", "outcome": "did", "took_ms": 2400}))
+        self.assertEqual((r["result"], r["said_by"]["robot/outcome alone"]), ("said once", 0))
+
+    def test_an_outcome_with_no_sound_seen_is_a_saying_of_its_own(self):
+        r = self.double((1070000, "robot/outcome", {"ask": "s-2", "cause": "i-skills-1", "who": "voice", "what": "say", "outcome": "did", "took_ms": 1000}))
+        self.assertEqual((r["result"], r["said_by"]["robot/outcome alone"]), ("said 2 times", 1))
+
+    def test_an_outcome_of_another_cause_or_not_did_is_not_counted(self):
+        r = self.double((1052600, "robot/outcome", {"cause": "i-other", "what": "say", "outcome": "did"}),
+                        (1070000, "robot/outcome", {"cause": "i-skills-1", "what": "say", "outcome": "cut"}))
+        self.assertEqual((r["result"], r["said_by"]["robot/outcome"]), ("said once", 0))
+
+    def test_a_delivery_said_twice_counts_twice(self):
+        # Reviewer 4's P3: deliveries are counted by their lines, not their text.
+        rows = [jrow(1052500, "pai-voice.service", "pai-voice schedule-consumer: reminder id 4 delivery 1: said; its completion is kept, to be acknowledged"),
+                jrow(1062500, "pai-voice.service", "pai-voice schedule-consumer: reminder id 4 delivery 1: said; its completion is kept, to be acknowledged")]
+        r = side.analyze(rec((1048000, "schedule/due", {"pending": 0}), (1049000, "schedule/due", {"pending": 1})), rows, [self.due], self.spec)["lines"][0]
+        self.assertEqual(r["result"], "said 2 times")
 
     def test_the_schedule_said_every_second_is_not_a_due(self):
         # schedule/due is the schedule's state, said once a second: only a rise in pending is a thing come due.
@@ -497,6 +532,36 @@ class NoAnswerInTheTable(unittest.TestCase):
             with open(os.path.join(d, "r1-B.json"), "w") as f:
                 json.dump({"arm": "B", "round": 1, "lines": [r]}, f)
             self.assertIn("not taken 0, no answer 1, held 0, cut 0.", bench.table(d))
+
+
+class LivePassOne(unittest.TestCase):
+    """The live test's pass 1 on lamp-dbda (20 Dec 21:43, Brain v3): the reminder was said once, by the voice's own
+    fixed line, and the pass read "said x0" (the PM's 21:5x on #11876). fixtures/live-pass-1 says what is real."""
+
+    def setUp(self):
+        d = os.path.join(HERE, "fixtures", "live-pass-1")
+        with open(os.path.join(HERE, "lines.json")) as f:
+            self.live = json.load(f)["live"]
+        with open(os.path.join(d, "played.json")) as f:
+            self.played = json.load(f)
+        with open(os.path.join(d, "recording.jsonl")) as f:
+            self.rec = f.read().splitlines()
+        with open(os.path.join(d, "journal.jsonl")) as f:
+            self.rows = f.read().splitlines()
+
+    def test_the_reminder_said_once_by_the_voice_s_fixed_line(self):
+        r = side.analyze(self.rec, self.rows, self.played, self.live)["lines"][0]
+        self.assertEqual((r["request"], r["reminder_set"], r["due"], r["said_after_due"]), (13, True, True, 1))
+        self.assertEqual(r["said_by"], {"fixed line": 1, "voice/said": 0, "robot/outcome": 0, "robot/outcome alone": 0, "skill spoken": 1})
+        self.assertEqual(bench.live_cell(r).split(" reminder ")[1], "said x1")
+        self.assertTrue(bench.live_ok(r))
+
+    def test_the_reader_before_this_fix_read_it_x0(self):
+        # Words on voice/said alone (the reader at #11953's head) find nothing here.
+        messages, _ = side.read_recording(self.rec)
+        due = side.due_moments(messages, 0, float("inf"))[0]
+        said = [pl for ms, t, pl in messages if t == "voice/said" and due <= ms <= due + side.SAY_DUE_WITHIN_MS]
+        self.assertEqual(said, [])
 
 
 class Checks(unittest.TestCase):
