@@ -775,7 +775,7 @@ fn face_json(id: &str, height: f32, facing: bool, speaking: Option<&str>) -> Val
 }
 
 #[test]
-fn each_person_in_view_nearest_first_with_who_is_known_near_facing_and_doing() {
+fn each_person_in_view_nearest_first_with_who_is_known_near_and_facing() {
     let mut run = Replay::new();
     run.feed(
         Input::Faces,
@@ -784,12 +784,6 @@ fn each_person_in_view_nearest_first_with_who_is_known_near_facing_and_doing() {
         json!({ "faces": [face_json("f2", 0.08, false, Some("no")), face_json("f1", 0.22, true, Some("yes"))] }),
     );
     run.feed(Input::Familiar, "eyes", T0, json!({ "level": "regular" }));
-    run.feed(
-        Input::DoingNow,
-        "eyes",
-        T0,
-        json!({ "doing": "reading", "confidence": 0.8 }),
-    );
     run.feed(
         Input::Faces,
         "eyes",
@@ -803,27 +797,23 @@ fn each_person_in_view_nearest_first_with_who_is_known_near_facing_and_doing() {
     assert!(nearest.near && nearest.facing && nearest.speaking);
     assert_eq!(nearest.here_s, 30);
     assert!(!nearest.known, "the recognition is 30 s old");
-    assert_eq!(nearest.doing, None, "what they do was read 30 s ago");
     assert_eq!(other.track, "f2");
     assert!(!other.near && !other.facing && !other.speaking);
-    // Fresh: the recognition, its level and what they do are the nearest's.
+    // Fresh: the recognition and its level are the nearest's.
     run.feed(
         Input::Familiar,
         "eyes",
         T0 + 31 * S,
         json!({ "level": "regular" }),
     );
-    run.feed(
-        Input::DoingNow,
-        "eyes",
-        T0 + 31 * S,
-        json!({ "doing": "reading", "confidence": 0.8 }),
-    );
     let people = run.world.view(T0 + 31 * S, false).people;
     assert!(people[0].known);
     assert_eq!(people[0].familiar, Some(pai_msgs::FamiliarLevel::Regular));
-    assert_eq!(people[0].doing.as_deref(), Some("reading"));
-    assert!(!people[1].known && people[1].familiar.is_none() && people[1].doing.is_none());
+    assert!(
+        people.iter().all(|person| person.doing.is_none()),
+        "doing stays out (contract 0.3)"
+    );
+    assert!(!people[1].known && people[1].familiar.is_none());
     // The eyes' faces gone stale: nobody.
     assert!(run.world.view(T0 + 37 * S, false).people.is_empty());
 }
@@ -959,7 +949,7 @@ fn the_lamps_mood_needs_and_health_show_while_fresh() {
     let me = run.world.view(T0 + S, false).lamp.clone().unwrap();
     let felt = me.mood.unwrap();
     assert_eq!((felt.awake, felt.energy, felt.warmth), (0.8, 0.5, 0.6));
-    assert_eq!(felt.felt, Some(pai_msgs::FeltKind::Glad));
+    assert_eq!(felt.felt, None, "what the lamp felt stays in mood/state");
     assert!(me.needs.is_none(), "pai-mood says no needs yet");
     assert_eq!(
         me.health.as_deref(),
@@ -1103,12 +1093,6 @@ fn a_full_view_passes_the_contracts_own_check() {
         .collect();
     run.feed(Input::Faces, "eyes", T0, json!({ "faces": faces }));
     run.feed(Input::Familiar, "eyes", T0, json!({ "level": "close" }));
-    run.feed(
-        Input::DoingNow,
-        "eyes",
-        T0,
-        json!({ "doing": "working", "confidence": 0.9 }),
-    );
     run.feed(
         Input::GateHold,
         "gate",
