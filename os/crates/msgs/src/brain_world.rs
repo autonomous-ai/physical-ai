@@ -13,7 +13,10 @@ use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// One person the world view holds: states only, never who.
+/// One person the world view holds: states only, never who. What they are
+/// doing (`humans/doing_now`) is not here (contract 0.3): it stays on the
+/// lamp, away from skills and the bridge, until the vision owner says how it
+/// may reach the mind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldPerson {
     /// The eyes' track id for the face, or the hearing's for a voice not
@@ -30,9 +33,6 @@ pub struct WorldPerson {
     pub facing: bool,
     /// Talking now.
     pub speaking: bool,
-    /// What they are at, as a short code (`reading`, `typing`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub doing: Option<String>,
     /// How long they have been there, in seconds.
     pub here_s: u32,
 }
@@ -294,9 +294,6 @@ impl WorldView {
             }
             if person.familiar.is_some() && !person.known {
                 return invalid(format!("track {}: familiar but not known", person.track));
-            }
-            if let Some(doing) = &person.doing {
-                check_code("people.doing", doing)?;
             }
         }
         if let Some(lamp) = &self.lamp {

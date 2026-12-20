@@ -5246,7 +5246,7 @@ fn wait_in_range<P: PortIo, R: Runtime>(
             return Err(Stop::Cancelled);
         }
         // Taken and dropped: a lamp let go acts on nothing.
-        let _ = (news(), asked());
+        let _ = news();
         let failed = torque_off(bus, report, &mut holding);
         match (failed, bus.samples()) {
             (None, Ok(now)) => {
@@ -5370,7 +5370,18 @@ fn wait_in_range<P: PortIo, R: Runtime>(
                         (&mut pushed, &mut yielding, &mut eased),
                     );
                 }
+                // Only dequeue when this read can carry the result. A missed
+                // sample must not strand a ticket until shutdown.
+                let (request, _, source) = asked();
+                let mut gesture_fates = Fates::default();
+                if let Some(clip) = request.gesture {
+                    gesture_fates.push_told(
+                        (clip.name, "dropped: waiting for a hand"),
+                        Told { source, by: None },
+                    );
+                }
                 watch(&Glimpse {
+                    gesture_fates,
                     waiting: Some(say),
                     ..glimpse_of(Glimpse::default(), report.steps, &now, pose)
                 });
@@ -7934,6 +7945,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         unplug_latched = latched_now;
         if unplug_latched {
+            if let Some(clip) = asked_now.gesture {
+                gesture_fates.push_told(
+                    (clip.name, "dropped: paused for unplug"),
+                    Told {
+                        source: asked_source.take(),
+                        by: None,
+                    },
+                );
+            }
             asked_now = Asked {
                 unplug: true,
                 ..Asked::PAUSED

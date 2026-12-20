@@ -125,6 +125,10 @@ browser cannot send that header, so Mirror takes both.
 - The bridge must serve `index.html` at `/`, `assets/mirror.js` as `text/javascript` (a module script is refused
   otherwise), `assets/mirror.css` as `text/css`, and `lamp.glb` (any type). File names carry no hash.
 
+### The Brain pane (Brain v3, `src/brain.ts`)
+
+A pane that shows why the lamp did what it did, from five topics, read only while the pane is open: `world/state` (`self`: what it is doing, its last acts, mood, needs, posture, what waits; and `open`), `skills/impulses` (what it would start by itself and has not yet), `policy/decisions` (the choice's verdict and reason; today's `about/choice/probability` shape too), `mind/decision` and `robot/outcome` (an outcome whose `cause` names a decision's impulse is told under it). Shapes are `os/docs/brain-v3-contract.md` 0.1; no topic carries a person's words, and what a feeling was (`felt`) is never shown. Keyed on the topic name, not the type name. A world view without `self`/`open` (today's) says so. Times on the bus are the host's monotonic clock, so every age is counted from when the page heard the message.
+
 ## Build, run, test
 
 From `sdk/apps/mirror/` (Node 25 and npm on this Mac; pnpm is not installed). lamp-school's lamp modules are

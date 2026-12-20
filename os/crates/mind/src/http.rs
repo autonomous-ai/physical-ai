@@ -208,7 +208,13 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
     };
     let (tx, mut rx) = mpsc::channel(16);
     let handler = tokio::spawn(async move { mind.hear(line, tx).await });
-    let Some(first) = rx.recv().await else {
+    // The voice hanging up is a cut (it was talked over, told to stop, or touched), even before a
+    // word is written: dropping `rx` closes the answer, and the mind asks no act after that.
+    let first = tokio::select! {
+        first = rx.recv() => first,
+        () = hung_up(&mut stream) => return,
+    };
+    let Some(first) = first else {
         // Nothing said: a status, so the voice knows the mind failed this line.
         let status = match handler.await {
             Ok(heard) if heard.ended == quiet::NO_WORDS => 400,
@@ -229,7 +235,12 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
     {
         return;
     }
-    while let Some(clause) = rx.recv().await {
+    loop {
+        let clause = tokio::select! {
+            clause = rx.recv() => clause,
+            () = hung_up(&mut stream) => return,
+        };
+        let Some(clause) = clause else { break };
         let piece = format!(" {clause}");
         if stream.write_all(&event(&id, &piece)).await.is_err() {
             // The voice stopped reading (a cut-in): the handler stops at its next clause.
@@ -246,6 +257,18 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
 }
 
 /// One chunk of the answer, in the chat-completions stream's shape.
+/// Waits until the caller hangs up: its side of the connection ends, or fails. Anything more it
+/// sends after its one request is passed over. Cancel-safe (`TcpStream::read`), for a `select!`.
+async fn hung_up(stream: &mut TcpStream) {
+    let mut passed_over = [0u8; 256];
+    loop {
+        match stream.read(&mut passed_over).await {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+    }
+}
+
 pub fn event(id: &str, text: &str) -> Vec<u8> {
     let chunk = json!({
         "id": id,
