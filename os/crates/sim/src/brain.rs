@@ -1014,14 +1014,40 @@ mod tests {
         }
     }
 
+    /// Reads one HTTP request off `stream` to its end: the head, then `Content-Length` bytes of body.
+    fn read_request(stream: &mut TcpStream) {
+        let mut seen = Vec::new();
+        let mut chunk = [0; 1024];
+        let (head, length) = loop {
+            let n = stream.read(&mut chunk).unwrap();
+            assert!(n > 0, "the client closed before its request was whole");
+            seen.extend_from_slice(&chunk[..n]);
+            if let Some(end) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&seen[..end]).to_ascii_lowercase();
+                let length = head
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length:"))
+                    .and_then(|value| value.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                break (end + 4, length);
+            }
+        };
+        while seen.len() < head + length {
+            let n = stream.read(&mut chunk).unwrap();
+            assert!(n > 0, "the client closed before its body was whole");
+            seen.extend_from_slice(&chunk[..n]);
+        }
+    }
+
     #[test]
     fn a_mind_that_refuses_is_an_error_not_an_empty_answer() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let handle = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let mut bytes = [0; 1024];
-            let _ = stream.read(&mut bytes);
+            // The whole request first: a server that answers and closes with the client's request still unread resets the
+            // connection, and the client then sees the reset in place of the 503 (a race under load).
+            read_request(&mut stream);
             write!(
                 stream,
                 "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n"

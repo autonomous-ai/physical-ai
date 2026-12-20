@@ -654,7 +654,7 @@ pub fn schedule_environment(dir: &Path) -> Vec<(String, String)> {
         .collect();
     set.push((
         "PAI_SCHEDULE_SOCKET".to_owned(),
-        dir.join("schedule").join("call.sock").display().to_string(),
+        dir.join(crate::SCHEDULE_SOCKET).display().to_string(),
     ));
     set.push((
         "PAI_SCHEDULE_DELIVERY_DIR".to_owned(),
