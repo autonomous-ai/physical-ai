@@ -503,7 +503,8 @@ fn view() -> Value {
                  "mood": {"awake": 0.75, "energy": 0.5, "warmth": 0.625, "felt": "glad"},
                  "needs": {"company": 0.25, "rest": 0.125, "curiosity": 0.375},
                  "health": "ok", "posture": {"stand": "standing", "share": 100},
-                 "waiting": [{"kind": "mind", "since_us": 4}]},
+                 "waiting": [{"kind": "mind", "since_us": 4}],
+                 "hand": {"pushed": true, "since_us": 5}},
         "touch": {"kind": "stroke", "ms_ago": 2000},
         "air": {"feel": "fine", "co2_ppm": 900},
         "hold": [{"scope": "speak", "why": "quiet_hours"}]
@@ -521,6 +522,13 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
     assert_eq!(read.open, Some(Opening::Settled));
     let lamp = read.lamp.as_ref().unwrap();
     assert_eq!(lamp.posture.unwrap().stand, Stand::Standing);
+    assert_eq!(
+        lamp.hand,
+        Some(SelfHand {
+            pushed: true,
+            since_us: 5
+        })
+    );
     // Today's readers read a view as today's state.
     let today: WorldState = serde_json::from_value(view()).unwrap();
     assert_eq!(today, read.state);
@@ -585,7 +593,9 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         &["kind", "at_us"],
     );
     assert_eq!(event.check(), Ok(()));
-    for kind in ["arrived", "left", "paused", "touch", "outcome"] {
+    for kind in [
+        "arrived", "left", "paused", "touch", "outcome", "hand_on", "hand_off",
+    ] {
         serde_json::from_value::<WorldEvent>(json!({"kind": kind, "at_us": 1})).unwrap();
     }
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
