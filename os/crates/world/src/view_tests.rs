@@ -376,10 +376,11 @@ fn a_voice_gone_mid_line_fails_what_it_had_begun() {
     );
 }
 
-/// The body's door is told here for a mood it refused; `pai-actions`' and
-/// `pai-tasks`' receipts are not: they say their own `robot/outcome`.
+/// The body's door is told here for a mood it refused, and the tasks' door
+/// for an act it refused (until #11888); `pai-actions`' receipts are not:
+/// it says its own `robot/outcome`.
 #[test]
-fn a_doors_refusal_is_told_and_the_actions_and_tasks_say_their_own() {
+fn a_doors_refusal_is_told_and_the_actions_say_their_own() {
     let mut run = Replay::new();
     let done = |server: &str, op: &str, outcome: &str, reason: Option<&str>, id: u64| {
         let mut value = json!({ "server": server, "caller": "voice", "operation": op,
@@ -455,13 +456,16 @@ fn a_doors_refusal_is_told_and_the_actions_and_tasks_say_their_own() {
         .collect();
     assert_eq!(
         told,
-        [(
-            "body_mood-7",
-            Actor::Body,
-            "mood",
-            Went::Dropped,
-            Some("busy")
-        )]
+        [
+            (
+                "body_mood-7",
+                Actor::Body,
+                "mood",
+                Went::Dropped,
+                Some("busy")
+            ),
+            ("tasks-8", Actor::Tasks, "work", Went::Dropped, Some("busy")),
+        ]
     );
     assert!(outcomes.iter().all(|o| o.took_ms == 40));
 }
