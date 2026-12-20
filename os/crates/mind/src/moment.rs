@@ -135,7 +135,7 @@ impl Mind {
         if taken.is_empty() {
             reply(nothing);
             let decision = decide(false, Some(quiet::NOTHING_TAKEN));
-            self.decisions.publish(&decision);
+            self.publish(decision.clone()).await;
             return decision;
         }
         let world = self.world().await;
@@ -170,14 +170,22 @@ impl Mind {
         .await;
         let (first, mut rest) = match first {
             Ok(Ok(first)) => first,
-            Ok(Err(why)) => return self.quiet(&mut reply, nothing, decide(false, Some(why))),
+            Ok(Err(why)) => {
+                return self
+                    .quiet(&mut reply, nothing, decide(false, Some(why)))
+                    .await;
+            }
             Err(_) => {
-                return self.quiet(&mut reply, nothing, decide(false, Some(quiet::LATE)));
+                return self
+                    .quiet(&mut reply, nothing, decide(false, Some(quiet::LATE)))
+                    .await;
             }
         };
         // A person's line, or a newer moment, came while the words were written: nothing said.
         if !current() {
-            return self.quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)));
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
+                .await;
         }
         // Said through the voice, and taken once the voice has taken it inside the deadline. The
         // ask's own deadline is the choice's (the margin is the answer's way back), so the voice
@@ -195,7 +203,9 @@ impl Mind {
             Err(_) => Some(quiet::VOICE),
         };
         if let Some(why) = why {
-            return self.quiet(&mut reply, nothing, decide(false, Some(why)));
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(why)))
+                .await;
         }
         reply(Taken {
             taken: taken.iter().map(|impulse| impulse.id.clone()).collect(),
@@ -219,13 +229,18 @@ impl Mind {
                 .await;
         }
         let decision = decide(true, None);
-        self.decisions.publish(&decision);
+        self.publish(decision.clone()).await;
         decision
     }
 
-    fn quiet(&self, reply: &mut impl FnMut(Taken), nothing: Taken, decision: Decision) -> Decision {
+    async fn quiet(
+        &self,
+        reply: &mut (impl FnMut(Taken) + Send),
+        nothing: Taken,
+        decision: Decision,
+    ) -> Decision {
         reply(nothing);
-        self.decisions.publish(&decision);
+        self.publish(decision.clone()).await;
         decision
     }
 
