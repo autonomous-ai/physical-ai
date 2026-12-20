@@ -2,6 +2,8 @@
 
 Brain v3's mind, first version ([brain-v3.md](../../docs/brain-v3.md), piece 6;
 [the contract](../../docs/brain-v3-contract.md), `mind/hear` and `mind/decision`).
+The page for readers is [docs/mind.md](../../docs/mind.md): what it reads, asks, answers, its rules
+and its times.
 
 One handler, `Mind::hear`, serves two doors:
 

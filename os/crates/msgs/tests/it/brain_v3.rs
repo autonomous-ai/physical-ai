@@ -288,9 +288,18 @@ fn impulses_are_kept_while_any_stands_and_carry_facts_not_words() {
     for n in 0..=FACTS_MOST {
         many.insert(format!("f{n}"), Fact::Number(1.0));
     }
-    for bad in [
+    // Contract 0.8: a moment with a plain way (the hello) may be plain too.
+    assert_eq!(
         one(Impulse {
             kind: ImpulseKind::Moment,
+            ..owed.clone()
+        })
+        .check(),
+        Ok(())
+    );
+    for bad in [
+        one(Impulse {
+            kind: ImpulseKind::Own,
             ..owed.clone()
         }),
         one(Impulse {
@@ -1079,40 +1088,34 @@ fn an_impulse_decisions_by_and_answers_are_bounded() {
     assert!(asked_in_words.check().is_err());
 }
 
-/// Contract 0.4: a tasks act's setting is its target and its answer, and
-/// only a tasks act's.
+/// Contract 0.6: a tasks act (`prepare`, `run`, `cancel`) says one code,
+/// `accepted` or its refusal's, and never its target.
 #[test]
-fn a_tasks_act_names_its_target_and_its_answer() {
+fn a_tasks_act_says_one_code_and_never_its_target() {
     let read: MindDecision = serde_json::from_value(json!({"id": "d-1", "cause": "line",
         "cause_id": "line-4", "said": true, "acts": [
-            {"actor": "tasks", "verb": "prepare", "setting": {"target": "hermes", "answer": "accepted"}},
-            {"actor": "tasks", "verb": "run", "setting": {"target": "hermes", "answer": "no_yes"}},
+            {"actor": "tasks", "verb": "prepare", "setting": "accepted"},
+            {"actor": "tasks", "verb": "run", "setting": "no_yes"},
+            {"actor": "tasks", "verb": "cancel"},
             {"actor": "body", "verb": "move", "setting": "nod"}]}))
     .unwrap();
     assert_eq!(read.check(), Ok(()));
-    assert_eq!(
-        read.acts[0].setting,
-        Some(ActSetting::Task(TaskSetting {
-            target: "hermes".into(),
-            answer: "accepted".into()
-        }))
+    assert_eq!(read.acts[0].setting.as_deref(), Some("accepted"));
+    // The 0.4 shape, a target and an answer, is no longer read.
+    assert!(
+        serde_json::from_value::<MindDecision>(json!({"id": "d-1", "cause": "line",
+            "cause_id": "line-4", "said": true, "acts": [{"actor": "tasks", "verb": "run",
+            "setting": {"target": "hermes", "answer": "accepted"}}]}))
+        .is_err()
     );
-    assert_eq!(read.acts[2].setting, Some("nod".into()));
     let task = read.acts[0].clone();
     for bad in [
         MindAct {
-            actor: Actor::Body,
+            verb: "start".into(),
             ..task.clone()
         },
         MindAct {
-            verb: "cancel".into(),
-            ..task.clone()
-        },
-        MindAct {
-            setting: Some(ActSetting::Task(TaskSetting {
-                target: "hermes".into(),
-                answer: "they said no".into(),
-            })),
+            setting: Some("they said no".into()),
             ..task
         },
     ] {
@@ -1213,4 +1216,48 @@ fn memory_ahead_says_where_the_recall_is_without_words() {
             .every(std::time::Duration::from_secs(1))
     );
     declared("memory/ahead", MemoryAhead::declaration());
+}
+
+/// Contract 0.7: a skill's brief for the mind is a private ask, one line of
+/// at most 300 bytes, or none.
+#[test]
+fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
+    let ask: SkillsBriefRequest = contract(json!({"skill": "reminders"}), &["skill"]);
+    assert_eq!(ask.check(), Ok(()));
+    assert!(
+        SkillsBriefRequest {
+            skill: "Reminders!".into()
+        }
+        .check()
+        .is_err()
+    );
+    const { assert!(SkillsBriefRequest::PRIVATE) };
+    let brief: SkillsBriefReply = contract(
+        json!({"brief": "Say the reminder plainly, with its time, in one sentence."}),
+        &[],
+    );
+    assert_eq!(brief.check(), Ok(()));
+    let none: SkillsBriefReply = serde_json::from_value(json!({"brief": null})).unwrap();
+    assert_eq!(none.check(), Ok(()));
+    assert_eq!(
+        serde_json::from_value::<SkillsBriefReply>(json!({})).unwrap(),
+        none
+    );
+    for bad in [" ".to_owned(), "x".repeat(301), "two\nlines".to_owned()] {
+        assert!(
+            SkillsBriefReply { brief: Some(bad) }.check().is_err(),
+            "a bad brief"
+        );
+    }
+    assert_eq!(SkillsBriefRequest::SERVICE, "skills/brief");
+    assert_eq!(
+        SkillsBriefRequest::declaration(),
+        Declaration::new("pai_msgs/SkillsBriefRequest", 1, Kind::Event)
+    );
+    assert_eq!(
+        SkillsBriefReply::declaration(),
+        Declaration::new("pai_msgs/SkillsBriefReply", 1, Kind::Event)
+    );
+    declared("skills/brief/request", SkillsBriefRequest::declaration());
+    declared("skills/brief/reply", SkillsBriefReply::declaration());
 }

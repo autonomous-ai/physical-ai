@@ -437,9 +437,12 @@ pub struct Impulse {
     /// It needs words, so a go goes to the mind.
     pub words: bool,
     /// Its skill can say it in its own words if the mind is late (contract
-    /// 0.3): for an owed impulse with words only. The words never travel
-    /// here; the skill keeps them and says them when the choice runs it
-    /// plain. Absent or null reads as false.
+    /// 0.3, 0.8): an owed impulse, and a moment that has a plain way (the
+    /// hello), with words; never the lamp's own. The choice runs it plain
+    /// once when the mind has not begun it within its window or answers
+    /// without taking it. The words never travel here; the skill keeps them
+    /// and says them when the choice runs it plain. Absent or null reads as
+    /// false.
     #[serde(
         default,
         deserialize_with = "null_is_false",
@@ -467,9 +470,9 @@ impl Impulse {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("impulse", &self.id)?;
         check_skill(&self.skill)?;
-        if self.plain && (self.kind != ImpulseKind::Owed || !self.words) {
+        if self.plain && (self.kind == ImpulseKind::Own || !self.words) {
             return invalid(format!(
-                "impulse {}: plain only for an owed impulse with words",
+                "impulse {}: plain only for an owed impulse or a moment, with words",
                 self.id
             ));
         }
@@ -699,64 +702,34 @@ pub enum MindCause {
     Repair,
 }
 
-/// An act's closed setting: a short code (`nod`, a skill's name, a level),
-/// or, for an agent's task (contract 0.4), its target and how the ask was
-/// answered.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum ActSetting {
-    Closed(String),
-    Task(TaskSetting),
-}
-
-impl From<String> for ActSetting {
-    fn from(code: String) -> Self {
-        Self::Closed(code)
-    }
-}
-
-impl From<&str> for ActSetting {
-    fn from(code: &str) -> Self {
-        Self::Closed(code.to_owned())
-    }
-}
-
-/// A tasks act's setting (`prepare` or `run`): the agent it went to, and
-/// `accepted` or the refusal's code.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskSetting {
-    pub target: String,
-    pub answer: String,
-}
-
-/// One act the mind asked for: the actor, the verb, and a closed setting.
+/// One act the mind asked for: the actor, the verb, and a closed setting:
+/// one short code, as every act's is. A tasks act (`prepare`, `run`,
+/// `cancel`) says `accepted` or its refusal's code, and never its target
+/// (contract 0.6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindAct {
     pub actor: Actor,
     pub verb: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub setting: Option<ActSetting>,
+    pub setting: Option<String>,
 }
 
 impl MindAct {
-    /// The verbs of a tasks act.
-    pub const TASK_VERBS: [&str; 2] = ["prepare", "run"];
+    /// The verbs of a tasks act: a `cancel` is a plain no to an offer.
+    pub const TASK_VERBS: [&str; 3] = ["prepare", "run", "cancel"];
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_name("verb", &self.verb)?;
+        if self.actor == Actor::Tasks && !Self::TASK_VERBS.contains(&self.verb.as_str()) {
+            return invalid(format!(
+                "a tasks act is {}, not {}",
+                Self::TASK_VERBS.join(", "),
+                self.verb
+            ));
+        }
         match &self.setting {
+            Some(code) => check_code("setting", code),
             None => Ok(()),
-            Some(ActSetting::Closed(code)) => check_code("setting", code),
-            Some(ActSetting::Task(task)) => {
-                if self.actor != Actor::Tasks || !Self::TASK_VERBS.contains(&self.verb.as_str()) {
-                    return invalid(format!(
-                        "a target and an answer are a tasks act's setting, not {:?} {}'s",
-                        self.actor, self.verb
-                    ));
-                }
-                check_code("setting.target", &task.target)?;
-                check_code("setting.answer", &task.answer)
-            }
         }
     }
 }

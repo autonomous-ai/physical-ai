@@ -7,9 +7,10 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, Faces, Health, HumanFamiliar, MicrophonePrivacy, MoodState,
-    NameHeard, PersonActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses,
-    Speech, TaskStatus, TouchEvent, VoiceArrival, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    ActionDone, AirState, BodyGesture, ConsentState, Faces, Health, HumanDoingNow, HumanFamiliar,
+    MicrophonePrivacy, MoodState, NameHeard, PersonActivity, RoomPresence, RoomState, SaidLine,
+    ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceArrival, VoiceMute,
+    VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -64,10 +65,16 @@ pub enum Input {
     Focus,
     /// Brain v3: `voice/activity`, for the hearing bridge (`hearing.rs`).
     Activity,
+    /// Brain v3: `humans/doing_now`, for `open` and `world/doing` only
+    /// (contract 0.5, #10529).
+    DoingNow,
+    /// `consent/state`, from its one writer only: the seen-activity yes that
+    /// [`Input::DoingNow`] is read under.
+    Consent,
 }
 
 impl Input {
-    pub const ALL: [Input; 31] = [
+    pub const ALL: [Input; 33] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -99,7 +106,15 @@ impl Input {
         Input::GateHold,
         Input::Focus,
         Input::Activity,
+        Input::DoingNow,
+        Input::Consent,
     ];
+
+    /// The only senders a topic is taken from, when it names them: the
+    /// consents come from the voice alone (`ConsentState::WRITERS`).
+    pub fn writers(self) -> Option<&'static [pai_bus::Writer]> {
+        (self == Input::Consent).then_some(ConsentState::WRITERS)
+    }
 
     /// Its topic, and the type it is read as. The contract's topics not yet
     /// in `pai_msgs` are read untyped: a type name of ours that differs from
@@ -116,6 +131,8 @@ impl Input {
             Input::GateHold => return (GateHold::TOPIC, None),
             Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
             Input::Activity => (PersonActivity::TOPIC, PersonActivity::TYPE),
+            Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
+            Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
             Input::Action => (ActionDone::TOPIC, ActionDone::TYPE),
@@ -268,6 +285,19 @@ pub fn feed(
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
         Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
         Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
+        Input::DoingNow => message
+            .parse::<HumanDoingNow>()
+            .map(|v| world.doing_now(&v, at)),
+        Input::Consent => match message.parse::<ConsentState>() {
+            Ok(consent) if consent.check().is_ok() => {
+                world.consent(&consent, at);
+                Ok(())
+            }
+            _ => {
+                counts.unreadable += 1;
+                return;
+            }
+        },
         Input::Decision => message
             .parse::<MindDecision>()
             .map(|v| world.decision(&v, at)),
@@ -346,6 +376,27 @@ pub fn look(
     boot: Option<&str>,
     counts: &mut Counts,
 ) -> bool {
+    look_on(world, ears, boot, counts, &|| (monotonic_us(), unix_ms()))
+}
+
+/// [`look`], on the clocks `now` gives, `(monotonic_us, unix_ms)`: the
+/// host's, or the virtual lamp's scripted desk's (`--clock-file`, Brain v3's
+/// rig), so a message stamped on the desk's clock is judged on it.
+pub fn look_on(
+    world: &mut World,
+    ears: &mut [(Input, Subscriber)],
+    boot: Option<&str>,
+    counts: &mut Counts,
+    now: &dyn Fn() -> (u64, u64),
+) -> bool {
+    let clock = |boot| {
+        let (now_us, now_unix_ms) = now();
+        Clock {
+            boot,
+            now_us,
+            now_unix_ms,
+        }
+    };
     let mut any = false;
     for (input, subscriber) in ears.iter_mut() {
         let input = *input;
@@ -359,7 +410,7 @@ pub fn look(
                     if input == Input::Privacy {
                         newest_slide = Some(message);
                     } else {
-                        feed(world, input, &message, Clock::now(boot), counts);
+                        feed(world, input, &message, clock(boot), counts);
                     }
                 }
                 Ok(None) => break,
@@ -370,7 +421,7 @@ pub fn look(
             }
         }
         if let Some(message) = newest_slide {
-            feed(world, input, &message, Clock::now(boot), counts);
+            feed(world, input, &message, clock(boot), counts);
         }
         // Gone now, by the bus's latest word on the source: a gone and a
         // back noticed together are a source that began again, whose new
@@ -382,7 +433,7 @@ pub fn look(
             .find(|notice| matches!(notice, Notice::SourceGone | Notice::SourceBack))
             == Some(Notice::SourceGone);
         if gone_now {
-            gone(world, input, monotonic_us());
+            gone(world, input, now().0);
         }
     }
     any

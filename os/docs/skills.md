@@ -68,7 +68,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
 `consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
-A skill never reads `humans/seems` or `humans/doing_now` (`NEVER_READ`).
+A skill never reads `humans/seems`, `humans/doing_now` or `world/doing` (`NEVER_READ`).
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -3464,9 +3464,10 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   a skill's runs make, `brain/calls` (its start and its tool calls),
   `cloud/model_calls`, `brain/cut` and `tasks/approvals`; `brain/config`,
   the brain's setup by its files; `humans/seems`, how the near face seems,
-  read on the lamp for Mood (#1671); and `humans/doing_now`, what the person at
+  read on the lamp for Mood (#1671); `humans/doing_now`, what the person at
   the desk is doing as the lamp's eyes read it, which stays on the lamp
-  (#10529). Since #9211 none of them
+  (#10529); and `world/doing`, the same kind as Brain v3's world passes it to
+  the mind alone (contract 0.5). Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to
   pai-peek's own socket in monitor mode ([peek.md](peek.md)). The
   steps, decisions and exchanges are shown only on the owner's dev
@@ -10879,7 +10880,9 @@ A once-a-day trigger whose watch is reset after it had begun holding says once
 A skill that reads what stays on the lamp, in a trigger or a `[[while]]`, either's
 `sooner` included (`Skill::reads_what_stays_on_the_lamp`: a topic of
 `pai_msgs::STAYS_ON_THE_LAMP` such as `ears/body`, or `mood/state`'s `felt`, as the
-feelings skill's `glad`, `lively` and `low` do; today no other skill does), says its triggers `trigger` in these lines, as one with no
+feelings skill's `glad`, `lively` and `low` do, today the only skill that does; a field
+inside one, or one that holds it, such as `world/state`'s `self.mood` or `self`, counts
+too), says its triggers `trigger` in these lines, as one with no
 name, says `(held by a condition)` for what held one back, and `what it reads stays on
 the lamp` for a watch reset's why: `skills/events` leaves the lamp through the developer
 kit's bridge, and `low chance dropped` would tell a laptop the lamp felt low (#1671).
