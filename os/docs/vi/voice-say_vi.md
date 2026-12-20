@@ -25,7 +25,9 @@ Yêu cầu mà lần gọi còn dưới 20 ms khi giọng nói đọc tới bị
 `too_late`, và không có gì được nói: nếu không, phản hồi có thể tới bên gửi
 sau khi bên gửi đã thôi chờ, khiến bên gửi không có mã yêu cầu để hủy trong
 khi câu vẫn được nói. Bus trả lời một lần gọi trong khoảng 0,1 ms
-([bus.md](../bus.md)), và các chương trình hiện nay cho mỗi yêu cầu 5 giây.
+([bus.md](../bus.md)). `pai-body`, `pai-seen` và `pai-cloud` cho mỗi yêu
+cầu 5 giây; `pai-mind` cho câu đầu của một khoảnh khắc thời gian còn lại
+của khoảnh khắc đó cộng 150 ms, và mỗi câu sau 3 giây.
 
 **Yêu cầu Brain v3** (chỉ trên `first/brain-v3`; mục
 [an ask, a claim, an outcome](../brain-v3-contract.md#an-ask-a-claim-an-outcome)

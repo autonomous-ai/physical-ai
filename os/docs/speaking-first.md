@@ -1033,8 +1033,10 @@ cancel. The voice waits for the queue or speaker to finish before confirming
 a stop. A goal whose call has less than 20 ms left when the voice reads it
 is refused, `too_late`, and nothing is said: its answer could otherwise reach
 the caller after it stopped waiting, with no goal id to cancel while the line
-is said. A bus call is answered in about 0.1 ms ([bus.md](bus.md)), and
-today's callers give a goal 5 s.
+is said. A bus call is answered in about 0.1 ms ([bus.md](bus.md)).
+`pai-body`, `pai-seen` and `pai-cloud` give a goal 5 s; `pai-mind` gives a
+moment's first line the time left to the moment plus 150 ms, and every
+later line 3 s.
 
 **A Brain v3 ask** (`first/brain-v3` only; the contract's
 [an ask, a claim, an outcome](brain-v3-contract.md#an-ask-a-claim-an-outcome)).

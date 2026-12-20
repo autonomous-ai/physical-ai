@@ -42,8 +42,10 @@ const POLL: Duration = Duration::from_millis(20);
 /// after the caller stopped waiting: it would see no goal to cancel while
 /// the line is said, and ask again. The bus answers a call in about 0.1 ms
 /// at p50 and 0.3 ms at p95 (`docs/bus.md`, "the call alone"); this leaves
-/// room for the status write that accepting makes, and is never near the
-/// seconds today's callers give a goal (5 s).
+/// room for the status write that accepting makes, and is far below what
+/// any caller gives a goal: 5 s from pai-body, pai-seen and pai-cloud, and
+/// from pai-mind, its moment's first line the time left to the moment plus
+/// 150 ms and every later one 3 s.
 pub(super) const ANSWER_MARGIN: Duration = Duration::from_millis(20);
 /// The refusal of a goal with less than [`ANSWER_MARGIN`] left: nothing is
 /// said.
@@ -110,6 +112,9 @@ impl Endpoint {
                     };
                     match server.recv_goal(wait) {
                         Ok(Some(goal)) => {
+                            // A line that ended during the wait holds no
+                            // claim the goal must give way to.
+                            active.retain_mut(|pending| !pending.finished(&mut server, &teller));
                             if let Some(pending) = lines.accept(&mut server, goal, &active, &teller)
                             {
                                 active.push(pending);
