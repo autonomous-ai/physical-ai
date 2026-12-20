@@ -8,14 +8,14 @@ For the goal "100% of vision detectors run as their own programs", from a survey
 
 The flow is camera → input topics → detectors → result topics → pai-world (D/world.md:1-20), and later the brain's world view.
 
-`pai-eyes.service` stays the faces hub, so it keeps its identities as the npu/look caller (msgs/src/npu_calls.rs:42), the `body/gaze_command` writer (body/src/targets.rs:24) and the humans/faces/tracked writer.
+`pai-eyes.service` stays the faces hub, so it keeps its identities as the npu/look caller (msgs/src/npu_calls.rs:42) and the humans/faces/tracked writer. **It doesn't aim the head.** `body/gaze_command` has one writer, `pai-attention`, "one focus: where it looks" (brain-v3.md:84), which reads humans/faces/tracked. Today pai-eyes still writes it (body/src/targets.rs:24). That moves to pai-attention with Brain v3, and this split builds on that, not on pai-eyes aiming.
 
 New units are named `pai-eyes-*`, because `pai-mood.service` and the `pai-camera` crate already exist. **Bold** marks a new topic, named in the style of D/bus.md:849.
 
 | Program | In | Out | NPU (class) | Rate |
 |---|---|---|---|---|
 | pai-eyes-capture | camera helper; voice/camera_permit; faces/tracked and hands/wanted (the cadence of M:3169-3174) | camera/image (+`frame`); **camera/decoded**; service **camera/ring** | none | 25 frames/s; a decode every 250/600 ms |
-| pai-eyes (faces) | camera/decoded; ring planes; **humans/faces/speaking**, **humans/faces/gaze** | body/gaze_command **first**; faces/tracked (+`frame`); **humans/faces/marks**; eyes/near, eyes/light | `faces` (look) | each look |
+| pai-eyes (faces) | camera/decoded; ring planes; **humans/faces/speaking**, **humans/faces/gaze** | faces/tracked (+`frame`) **first**, for pai-attention to aim from; **humans/faces/marks**; eyes/near, eyes/light | `faces` (look) | each look |
 | pai-eyes-speaking (mesh mouth, Light-ASD, own speech) | marks; planes; ring JPEGs in a line; mic2/audio | humans/faces/speaking | `mesh` (follow); npu/asd (soon) | each look; ASD 1/s in a line |
 | pai-eyes-gaze | marks; full frame | humans/faces/gaze | `gaze_mesh`, `gaze` (follow; 200 ms, E/gaze_worker.rs:51) | each look |
 | pai-eyes-who | marks; full-frame region; people.json | eyes/who, eyes/known, humans/familiar | `print` (soon) | ≤ every 2 s |
@@ -28,7 +28,7 @@ How the work is grouped:
 
 - **Speaking** keeps its three parts together: they make one verdict from shared per-face windows.
 - **Seems** asks for its own mesh, so no 478-point topic is needed.
-- **The NPU-less processors stay with faces:** presence, room/activity, stood_up, visits and answered.
+- **Of the NPU-less processors, presence stays with faces** (brain-v3.md:12, :74). room/activity, stood_up, visits and answered are pai-world's judgements from the senses (:79), so they go there, not into a vision program.
 - **Faces folds** `speaking` and `looking` back into faces/tracked for today's readers. `speaking` arrives one look later than today (≤250 ms).
 
 ## 2. The frame ring
@@ -93,11 +93,15 @@ The look's path holds the mesh (M:3430), the publish (:3497), the prints (:3539,
 3. the announce: under 1 ms (est.);
 4. `faces` on the NPU: 7.0 ms (D/npu.md:245);
 5. choosing the face: about 2 ms (est.);
-6. the publish.
+6. the publish of faces/tracked;
+7. pai-attention's hop, from faces/tracked to body/gaze_command: one bus hop and its choice. A few ms (est.), measured in step 0.
 
-That totals about 68 ms at p50 (est.). The mesh, prints, mood, activity, gaze, holds, and camera/image's write and hash (E/camera_image.rs:221) all leave the path.
+That totals about 68 ms at p50 to faces/tracked (est.), plus attention's hop. The mesh, prints, mood, activity, gaze, holds, and camera/image's write and hash (E/camera_image.rs:221) all leave the path.
 
-**Budget:** capture to body/gaze_command with a face, p50 ≤ 80 ms and p95 ≤ 130 ms. No step adds more than 5 ms. Step 0 adds a "body told p50/p95 ms after its capture" line.
+**Budget:** capture to body/gaze_command with a face, through faces/tracked and pai-attention, p50 ≤ 80 ms and p95 ≤ 130 ms. No step adds more than 5 ms.
+- **Step 0 measures both halves:** capture to faces/tracked, and faces/tracked to body/gaze_command.
+- **If attention's hop breaks the budget for a face-following reflex,** it goes to the PM as an exception before step 1 (rule 1: one job per program), not as a second writer.
+- **The aim is pai-attention's reflex,** under the contract's "What the choice decides": it asks pai-body directly, carries a `skill` claim, obeys `gate/hold`, and ends with one `robot/outcome`. The split only feeds it a face sooner.
 
 ## 4. NPU scheduling
 
@@ -128,11 +132,11 @@ Infrastructure comes first, then the detectors from least coupled to most, then 
 
 | # | What moves (one PR each) | Why here |
 |---|---|---|
-| 0 | the body is told first: on body/gaze_command if pai-body subscribes, else on gaze.sock (as skills do, D/skills.md:263); the latency line | the win and the baseline |
+| 0 | faces/tracked is published first in the look, before the mesh, the prints and the mood and activity offers, with `frame` and its capture stamp. pai-attention aims from it on body/gaze_command (its own builder's step, brain-v3.md:84). The latency line measures capture to faces/tracked, and to body/gaze_command | the win and the baseline |
 | 1 | pai-bus: kept, mapped, sealed attachments | no reader yet |
 | 2 | the ring inside pai-eyes; camera/decoded; `frame`; marks | its cost, with one reader |
 | 3 | pai-npu classes, deadlines and callers | the holds move out first |
-| 4 | activity | 5.25 s; its hold moved in step 3 |
+| 4 | activity; humans/doing_now's guard and reader list move with it (STAYS_ON_THE_LAMP, NEVER_READ, pai-world its one reader, dropped when the seen-activity yes lapses; contract, "What a person is doing") | 5.25 s; its hold moved in step 3 |
 | 5 | bodies | presence already reads them off the bus (D/eyes.md:4829-4830) |
 | 6 | seems | its own mesh, friend state and consent |
 | 7 | hands | capture follows hands/wanted; a raised hand is said in 1.25 s at p50 (D/eyes.md:3836) |
@@ -161,11 +165,22 @@ Infrastructure comes first, then the detectors from least coupled to most, then 
 3. **Bus owner:** F_SEAL_FUTURE_WRITE needs Linux 5.1 or later; the lamp runs 5.15.147 (D/component-qualification.md:14). Later, pai-npu could read the planes in place.
 4. **PM/Lead (product):** should a look wait behind Light-ASD instead of going to the CPU? Today 3 looks in 4 go to the CPU during speech (D/npu.md:681-683).
 5. **Lead (privacy):** humans/faces/marks puts landmarks on an ordinary topic, which any bus member can read (D/bus.md:431-434). Closed topics are not built yet. Keep it off the bridge.
-6. **[B]** Where do the processors and the folded fields belong: pai-eyes, pai-world or the brain?
+6. **Where the processors belong, mostly settled by brain-v3.md:**
+   - Presence stays a pai-eyes output ("worked out once", :12; `room/presence` to pai-world, :74).
+   - room/activity, stood_up, visits and answered are judgements pai-world makes from the senses (:79), so they move there, not into a vision program.
+   - **[B]** is left only for what the owner's pending call changes, and for where the folded `speaking` and `looking` fields end up.
 7. **[B]** Do the sitting judge's print and the known hold go with who, or behind a private call?
 8. **Lead:** decode on an A76 (10.16 against 22.65 ms)? The look thread ran on the small cores in all 25 readings (D/eyes.md:884-885).
 9. **PM:** accept "stand down" in place of retiring units, which the updater can't do yet (D/updates.md:2876).
 10. **Memory:** the ring is about 14 MB resident, plus eight process baselines. The kit's `check` prints MemAvailable.
+11. **PM (contract, before code; guardrail rule 1):** the new topics and service, each with its writer and readers:
+   - `camera/decoded`: pai-eyes-capture to faces, speaking, gaze, who, hands, bodies, seems and activity;
+   - the private call `camera/ring`: served by pai-eyes-capture, called by the same eight;
+   - `humans/faces/marks`: pai-eyes to speaking, gaze, who, hands, seems and activity;
+   - `humans/faces/speaking`: pai-eyes-speaking to pai-eyes;
+   - `humans/faces/gaze`: pai-eyes-gaze to pai-eyes.
+
+   Steps 1 and 2 start when the PM adds them to the contract.
 
 ## 7. The bench kit (built, not run)
 
