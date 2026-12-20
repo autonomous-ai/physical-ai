@@ -7,7 +7,7 @@ use pai_mind_eval::{
     run::{self, Arm, HttpArm},
 };
 
-const USAGE: &str = "pai-mind-eval --arm NAME=URL [--arm NAME=URL ...] [--token-file FILE] [--model NAME] [--moment field|system] [--provides NEED,..]\n  URL is http://127.0.0.1:PORT/v1 (loopback only). --moment field: send the moment as `pai_moment` (pai-mind); system: tell it in words (a plain model).";
+const USAGE: &str = "pai-mind-eval --arm NAME=URL [--arm NAME=URL ...] [--token-file FILE] [--model NAME] [--moment field|system] [--provides NEED,..] [--offers ARM=verb,verb ...]\n  URL is http://127.0.0.1:PORT/v1 (loopback only). --moment field: send the moment as `pai_moment` (pai-mind); system: tell it in words (a plain model).";
 
 fn main() {
     if let Err(why) = go() {
@@ -22,6 +22,7 @@ fn go() -> Result<(), String> {
     let mut model = "lamp-mind".to_owned();
     let mut moment_in = MomentIn::Field;
     let mut provides = Vec::new();
+    let mut offered: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
@@ -44,6 +45,14 @@ fn go() -> Result<(), String> {
                     other => return Err(format!("--moment {other}: field or system")),
                 };
             }
+            "--offers" => {
+                let spec = value()?;
+                let (arm, verbs) = spec.split_once('=').ok_or("--offers ARM=verb,verb")?;
+                offered.insert(
+                    arm.to_owned(),
+                    verbs.split(',').map(str::to_owned).collect(),
+                );
+            }
             "--provides" => provides = value()?.split(',').map(str::to_owned).collect(),
             _ => return Err(format!("{arg}: unknown")),
         }
@@ -61,6 +70,7 @@ fn go() -> Result<(), String> {
             name: name.to_owned(),
             endpoint: Endpoint::parse(url, token.clone(), &model, moment_in)?,
             provides: provides.clone(),
+            offered: offered.get(name).cloned(),
         }));
     }
     let rows = run::run(&cases, &mut played);

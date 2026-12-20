@@ -14,6 +14,12 @@ pub trait Arm {
     /// clock the case moves, a body trace). One that cannot leaves the case
     /// unscored.
     fn can(&self, need: &str) -> bool;
+    /// Whether the arm's model is offered the function `verb`. An arm that
+    /// is not offered it cannot pass a case that needs the act: that is a
+    /// finding about the arm (no such act yet), not a wrong answer.
+    fn offers(&self, _verb: &str) -> bool {
+        true
+    }
     fn play(&mut self, case: &Case) -> Result<Said, String>;
 }
 
@@ -23,6 +29,8 @@ pub struct HttpArm {
     pub endpoint: Endpoint,
     /// What this arm can do for a case beyond a single answer.
     pub provides: Vec<String>,
+    /// The functions its model is offered; none given means all of them.
+    pub offered: Option<Vec<String>>,
 }
 
 impl Arm for HttpArm {
@@ -31,6 +39,11 @@ impl Arm for HttpArm {
     }
     fn can(&self, need: &str) -> bool {
         self.provides.iter().any(|p| p == need)
+    }
+    fn offers(&self, verb: &str) -> bool {
+        self.offered
+            .as_ref()
+            .is_none_or(|all| all.iter().any(|v| v == verb))
     }
     fn play(&mut self, case: &Case) -> Result<Said, String> {
         let first = self.endpoint.ask(case)?;
@@ -98,7 +111,24 @@ pub fn run(cases: &[Case], arms: &mut [Box<dyn Arm>]) -> Vec<Row> {
                 .map(String::as_str)
                 .filter(|need| !arm.can(need))
                 .collect();
-            let (verdict, said) = if !missing.is_empty() {
+            let absent: Vec<&str> = case
+                .good
+                .acts
+                .iter()
+                .map(|act| act.verb.as_str())
+                .chain(case.good.calls.iter().map(String::as_str))
+                .filter(|verb| !arm.offers(verb))
+                .collect();
+            let (verdict, said) = if !absent.is_empty() {
+                (
+                    Verdict::NotOffered(format!(
+                        "{} is not offered {}",
+                        arm.name(),
+                        absent.join(", ")
+                    )),
+                    None,
+                )
+            } else if !missing.is_empty() {
                 (
                     Verdict::Unscored(format!(
                         "{} cannot give it {}",
@@ -131,6 +161,8 @@ pub struct Tally {
     pub pass: u32,
     pub fail: u32,
     pub unscored: u32,
+    /// The arm's model is not offered an act the case needs.
+    pub not_offered: u32,
 }
 
 impl Tally {
@@ -139,6 +171,7 @@ impl Tally {
             Verdict::Pass => self.pass += 1,
             Verdict::Fail(_) => self.fail += 1,
             Verdict::Unscored(_) => self.unscored += 1,
+            Verdict::NotOffered(_) => self.not_offered += 1,
         }
     }
 }
@@ -164,20 +197,25 @@ pub fn report(rows: &[Row]) -> String {
     for (arm, kinds) in tally(rows) {
         let _ = writeln!(
             out,
-            "### {arm}\n\n| Kind | Pass | Fail | Unscored |\n|---|---|---|---|"
+            "### {arm}\n\n| Kind | Pass | Fail | Not offered | Unscored |\n|---|---|---|---|---|"
         );
         let mut sum = Tally::default();
         for (kind, t) in &kinds {
-            let _ = writeln!(out, "| {kind} | {} | {} | {} |", t.pass, t.fail, t.unscored);
+            let _ = writeln!(
+                out,
+                "| {kind} | {} | {} | {} | {} |",
+                t.pass, t.fail, t.not_offered, t.unscored
+            );
             sum.pass += t.pass;
             sum.fail += t.fail;
             sum.unscored += t.unscored;
+            sum.not_offered += t.not_offered;
         }
         let scored = sum.pass + sum.fail;
         let _ = writeln!(
             out,
-            "| **All** | **{}** | **{}** | **{}** |\n\n{} of {scored} scored passed.\n",
-            sum.pass, sum.fail, sum.unscored, sum.pass
+            "| **All** | **{}** | **{}** | **{}** | **{}** |\n\n{} of {scored} scored passed. \"Not offered\" is a case whose act the arm's model has no function for yet: a gap in the arm, counted in neither column.\n",
+            sum.pass, sum.fail, sum.not_offered, sum.unscored, sum.pass
         );
         for row in rows.iter().filter(|r| r.arm == arm) {
             match &row.verdict {
@@ -187,6 +225,9 @@ pub fn report(rows: &[Row]) -> String {
                 }
                 Verdict::Unscored(why) => {
                     let _ = writeln!(out, "- {} unscored: {why}", row.id);
+                }
+                Verdict::NotOffered(why) => {
+                    let _ = writeln!(out, "- {} not offered: {why}", row.id);
                 }
             }
         }

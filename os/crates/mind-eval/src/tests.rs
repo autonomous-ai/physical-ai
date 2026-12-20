@@ -178,6 +178,7 @@ fn http_arm(standin: &Standin, provides: &[&str]) -> Box<dyn Arm> {
         name: "scripted".into(),
         endpoint,
         provides: provides.iter().map(|p| (*p).to_owned()).collect(),
+        offered: None,
     })
 }
 
@@ -269,7 +270,7 @@ fn the_report_counts_what_was_scored_and_lists_each_fail_and_unscored_case() {
     let text = run::report(&rows);
     assert!(text.contains("### scripted"), "{text}");
     assert!(
-        text.contains("| **All** | **0** | **1** | **1** |"),
+        text.contains("| **All** | **0** | **1** | **0** | **1** |"),
         "{text}"
     );
     assert!(text.contains("0 of 1 scored passed."), "{text}");
@@ -385,4 +386,40 @@ fn an_outcome_the_contract_does_not_have_is_refused() {
     let bad = TIMER_FAILED.replace("\"failed\"", "\"broken\"");
     let file: case::CaseFile = toml::from_str(&bad).unwrap();
     assert!(case::check(&file.cases).unwrap_err().contains("broken"));
+}
+
+#[test]
+fn an_act_the_arms_model_is_not_offered_is_counted_apart_and_never_asked() {
+    let case = one(TIMER_FAILED);
+    let standin =
+        Standin::start(script(r#"{"turns": [{"again": true, "say": "Hello."}]}"#)).expect("starts");
+    let endpoint = Endpoint::parse(
+        &standin.base_url(),
+        Some(standin.token().to_owned()),
+        "m",
+        MomentIn::Field,
+    )
+    .expect("loopback");
+    let mut arms: Vec<Box<dyn Arm>> = vec![Box::new(HttpArm {
+        name: "mind".into(),
+        endpoint,
+        provides: vec![],
+        offered: Some(vec!["move".into(), "run_skill".into()]),
+    })];
+    let rows = run::run(std::slice::from_ref(&case), &mut arms);
+    assert!(
+        matches!(&rows[0].verdict, Verdict::NotOffered(why) if why.contains("set_timer")),
+        "{rows:?}"
+    );
+    assert!(
+        standin.asked().is_empty(),
+        "nothing is asked for an act the arm cannot do"
+    );
+    let text = run::report(&rows);
+    assert!(
+        text.contains("| **All** | **0** | **0** | **1** | **0** |"),
+        "{text}"
+    );
+    assert!(text.contains("0 of 0 scored passed."), "{text}");
+    assert!(text.contains("35a not offered"), "{text}");
 }

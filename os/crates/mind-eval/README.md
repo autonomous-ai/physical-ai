@@ -40,9 +40,11 @@ never = ["done", "it's set"]
 
 `needs` is for what one request cannot hold: a slow recall (`slow_recall`), a clock the case moves (`clock`), a scripted tool loop (`tool_loop`), a cut-in in the voice (`cut_in`), the body's trace for a reflex (`body_trace`). An arm lists what it can (`--provides`); for any other, the case is **unscored, never a pass**.
 
+**Acts an arm's model is not offered.** `--offers ARM=verb,verb` names the functions an arm's model is offered (none given: all). A case whose `acts` or `calls` need a function the arm is not offered is **not offered**: it is not asked, and counted in its own column, neither a pass nor a fail. That is a finding about the arm (no such act yet), and the numbers say it.
+
 ## The numbers
 
-Per arm and kind: pass, fail, unscored. The rate is over what was scored; unscored is its own column. Each fail and each unscored case is listed with why.
+Per arm and kind: pass, fail, not offered, unscored. The rate is over what was scored; unscored is its own column. Each fail and each unscored case is listed with why.
 
 ```
 pai-mind-eval --arm mind=http://127.0.0.1:7740/v1 [--arm today=URL ...]

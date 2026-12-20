@@ -27,6 +27,9 @@ pub enum Verdict {
     Fail(Vec<String>),
     /// Not played or not scorable here, and why. Never a pass.
     Unscored(String),
+    /// The arm's model is not offered a function the case needs: the arm
+    /// cannot do it yet. Neither a pass nor a wrong answer.
+    NotOffered(String),
 }
 
 impl Said {
