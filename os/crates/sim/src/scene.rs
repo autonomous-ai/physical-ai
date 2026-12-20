@@ -248,6 +248,15 @@ struct Person {
     talking_until_us: Option<u64>,
 }
 
+/// A publisher whose headers say the scene's clock (`clock`: the scene's boot
+/// id), so a reader judges its stamps by the scene's time, and a reader on
+/// real time takes them as another boot's.
+fn stamped(publisher: io::Result<Publisher>) -> io::Result<Publisher> {
+    let mut publisher = publisher?;
+    publisher.stamp_monotonic_clock();
+    Ok(publisher)
+}
+
 /// The detectors' publishers, on the scene's bus.
 struct Out {
     faces: Publisher,
@@ -265,30 +274,61 @@ struct Out {
 
 impl Out {
     fn on(bus: &Bus) -> io::Result<Self> {
-        let mut presence =
-            bus.publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")?;
+        let mut presence = stamped(bus.publisher_declared(
+            RoomPresence::TOPIC,
+            &RoomPresence::declaration(),
+            "eyes",
+        ))?;
         presence.expires_after(Some(RoomPresence::LASTS));
         Ok(Self {
-            faces: bus.publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")?,
-            near: bus.publisher_declared(EyesNear::TOPIC, &EyesNear::declaration(), "eyes")?,
+            faces: stamped(bus.publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes"))?,
+            near: stamped(bus.publisher_declared(
+                EyesNear::TOPIC,
+                &EyesNear::declaration(),
+                "eyes",
+            ))?,
             presence,
-            activity: bus.publisher_declared(
+            activity: stamped(bus.publisher_declared(
                 RoomActivity::TOPIC,
                 &RoomActivity::declaration(),
                 "eyes",
-            )?,
-            stood: bus.publisher_declared(StoodUp::TOPIC, &StoodUp::declaration(), "eyes")?,
-            heard: bus.publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")?,
-            name: bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")?,
+            ))?,
+            stood: stamped(bus.publisher_declared(
+                StoodUp::TOPIC,
+                &StoodUp::declaration(),
+                "eyes",
+            ))?,
+            heard: stamped(bus.publisher_declared(
+                Speech::TOPICS[0],
+                &Speech::declaration(),
+                "voice",
+            ))?,
+            name: stamped(bus.publisher_declared(
+                NameHeard::TOPIC,
+                &NameHeard::declaration(),
+                "name",
+            ))?,
             body: None,
-            ears: bus.publisher_declared(
+            ears: stamped(bus.publisher_declared(
                 SoundClasses::TOPIC,
                 &SoundClasses::declaration(),
                 "ears",
-            )?,
+            ))?,
         })
     }
 }
+
+/// The body's two publishers: `body/joint_states`, `body/limits`.
+fn body_publishers(bus: &Bus) -> io::Result<(Publisher, Publisher)> {
+    Ok((
+        stamped(bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body"))?,
+        stamped(bus.publisher_declared(BodyLimits::TOPIC, &BodyLimits::declaration(), "body"))?,
+    ))
+}
+
+/// How long the CLI waits, in real time, between declaring every topic and
+/// the first look: what a recorder that finds topics as they come needs.
+pub const WARMUP: Duration = Duration::from_secs(2);
 
 /// How often `body/limits` is said again, as `pai-body` says it.
 const LIMITS_EVERY: Duration = Duration::from_secs(10);
@@ -384,9 +424,31 @@ pub fn play(
     events: &[Event],
     clock: &Clock,
     bus: &Bus,
+    after_tick: impl FnMut(Duration) -> bool,
+) -> io::Result<Played> {
+    play_after(events, clock, bus, Duration::ZERO, after_tick)
+}
+
+/// [`play`], after a `warmup` of real time between declaring every topic
+/// and the first look, so that a recorder finding topics as they come
+/// (`pai-bus record-all`) is reading all of them before the scene begins.
+/// The body's two topics are declared with the rest, though said only from
+/// the first `lamp` word.
+pub fn play_after(
+    events: &[Event],
+    clock: &Clock,
+    bus: &Bus,
+    warmup: Duration,
     mut after_tick: impl FnMut(Duration) -> bool,
 ) -> io::Result<Played> {
     let mut out = Out::on(bus)?;
+    if events
+        .iter()
+        .any(|event| matches!(event.act, Act::LampStands(_)))
+    {
+        out.body = Some(body_publishers(bus)?);
+    }
+    std::thread::sleep(warmup);
     let start_us = clock.read()?.monotonic_us;
     let length = events
         .iter()
@@ -459,18 +521,7 @@ pub fn play(
                 }
                 Act::LampStands(up) => {
                     if out.body.is_none() {
-                        out.body = Some((
-                            bus.publisher_declared(
-                                JointState::TOPIC,
-                                &JointState::declaration(),
-                                "body",
-                            )?,
-                            bus.publisher_declared(
-                                BodyLimits::TOPIC,
-                                &BodyLimits::declaration(),
-                                "body",
-                            )?,
-                        ));
+                        out.body = Some(body_publishers(bus)?);
                     }
                     stands = Some(*up);
                 }
@@ -602,21 +653,51 @@ pub fn play(
     Ok(played)
 }
 
+/// Where a lamp folder keeps its scene clock.
+pub fn clock_path(dir: &Path) -> PathBuf {
+    dir.join("scene-clock")
+}
+
+/// `pai-sim scene-clock DIR`: makes the scene clock in `DIR/scene-clock`, at
+/// the real time now, and leaves it there, so the loop's programs and the
+/// recorder (`pai-bus record-all --clock-file DIR/scene-clock --boot-id
+/// pai-sim-scene`) attach to it before a scene plays on it.
+pub fn make_clock(dir: &Path) -> io::Result<Clock> {
+    fs::create_dir_all(dir)?;
+    let wall_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |now| now.as_millis() as u64);
+    Clock::create(&clock_path(dir), pai_ipc::monotonic_us(), wall_ms)
+}
+
 /// `pai-sim scene FILE DIR`: plays the scene in `file` on the bus of the lamp
-/// in `dir`, on a clock kept in `DIR/scene-clock` that starts at the real time
-/// now and moves a look at a time, as fast as it can go. A process of the
+/// in `dir`, on its scene clock (`DIR/scene-clock`): the one `scene-clock`
+/// made, which it goes on from, or else a new one at the real time now. The
+/// clock moves a look at a time, as fast as it can go. A process of the
 /// virtual lamp that attaches to that clock reads the scene's time.
-pub fn run(file: &Path, dir: &Path) -> io::Result<Played> {
+pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
     let text = fs::read_to_string(file)?;
     let events = parse(&text).map_err(io::Error::other)?;
     let root = crate::real_voice::bus_root(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
     fs::create_dir_all(&root)?;
-    let wall_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |now| now.as_millis() as u64);
-    let clock = Clock::create(&dir.join("scene-clock"), pai_ipc::monotonic_us(), wall_ms)?;
+    let clock = match Clock::attach(&clock_path(dir)) {
+        Ok(clock) => clock,
+        Err(_) => make_clock(dir)?,
+    };
     let bus = clock.bus(&root)?;
-    play(&events, &clock, &bus, |_| true)
+    let began = std::time::Instant::now() + WARMUP;
+    play_after(&events, &clock, &bus, WARMUP, |at| {
+        // At most `speed` times real time: a recorder reading every topic
+        // then keeps up (`pai-bus record-all` misses messages when a scene
+        // goes as fast as it can).
+        if let Some(speed) = speed.filter(|speed| *speed > 0.0) {
+            let due = at.div_f64(speed);
+            if let Some(wait) = due.checked_sub(began.elapsed()) {
+                std::thread::sleep(wait);
+            }
+        }
+        true
+    })
 }
 
 #[cfg(test)]
@@ -665,6 +746,24 @@ mod tests {
             }
         }
         assert!(read >= 5, "{read} scene files");
+    }
+
+    /// A scene goes on from a clock made beforehand, so the recorder and the
+    /// loop attach before it plays; without one it makes its own.
+    #[test]
+    fn a_scene_plays_on_the_clock_made_before_it() {
+        let dir = folder("before");
+        let made = make_clock(&dir).unwrap();
+        let start = made.read().unwrap();
+        let file = dir.join("one.scene");
+        fs::write(&file, "0 arrive\n0:10 end\n").unwrap();
+        // The recorder's own view of the clock, attached before the scene.
+        let recorder = Clock::attach(&clock_path(&dir)).unwrap();
+        run(&file, &dir, None).unwrap();
+        let after = recorder.read().unwrap();
+        assert_eq!(after.monotonic_us - start.monotonic_us, 10_000_000);
+        assert_eq!(after.wall_ms - start.wall_ms, 10_000);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -858,6 +957,7 @@ mod tests {
         // boot's on Linux, and here a wall time long past.
         let real = Bus::new(dir.join("bus")).unwrap();
         let latest = real.latest(RoomPresence::TOPIC).unwrap().expect("kept");
+        assert_eq!(latest.header.clock.as_deref(), Some(BOOT_ID));
         assert!(
             latest.expired,
             "a reader on real time took a scene's stamp as fresh"
