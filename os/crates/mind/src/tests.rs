@@ -1412,10 +1412,11 @@ async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
     assert_eq!(decision.quiet.as_deref(), Some(quiet::CUT));
 }
 
-/// The decision is said before the first words go, so pai-world gives the reply that follows to
-/// it (`world/src/outcome.rs`), however long the answer.
+/// The decision goes out with the first words, not at the end, however long the answer. It is
+/// handed to the decisions' thread as they go (#11952), so it may land just after them; pai-world
+/// gives a reply its decision within 5 s either way (`world/src/outcome.rs`).
 #[tokio::test]
-async fn the_decision_is_said_before_the_first_words() {
+async fn the_decision_is_said_with_the_first_words() {
     let (mind, _, kept) = lamp(vec![
         Turn::says(&["One. ", "Two. ", "Three."]).every(Duration::from_millis(200)),
     ]);
@@ -1425,6 +1426,11 @@ async fn the_decision_is_said_before_the_first_words() {
         async move { mind.hear(line("l-40", "count"), tx).await }
     });
     assert_eq!(rx.recv().await.unwrap(), "One. ");
+    // Well before the next words, 200 ms on.
+    let started = std::time::Instant::now();
+    while kept.all().is_empty() && started.elapsed() < Duration::from_millis(150) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     let told = kept.all();
     assert_eq!(told.len(), 1, "said with the first words, not at the end");
     assert!(told[0].said && told[0].quiet.is_none());
