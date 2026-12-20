@@ -1,12 +1,14 @@
 //! pai-attention: one focus, who the lamp attends to (Brain v3,
 //! `docs/brain-v3.md`, `docs/attention-focus.md`).
 //!
-//! It reads the eyes' faces (`humans/faces/tracked`), the name heard
-//! (`name/heard`) and whether a conversation is open (`world/state`), and
+//! It reads the eyes' faces (`humans/faces/tracked`), the heard line
+//! (`hearing/line`: called by its name) and whether a conversation is open
+//! (`world/state`), and
 //! says one focus on `attention/focus`, kept: the face the lamp attends to
 //! and why. In order:
 //!
-//! 1. **called**: the one who called the lamp by its name. On `name/heard`,
+//! 1. **called**: the one who called the lamp by its name. On a `hearing/line`
+//!    called by the name, as the line began,
 //!    the face in view whose mouth is speaking, else the one looking at the
 //!    lamp, else the largest. Kept while a conversation is open, or for
 //!    [`CALLED_US`] after the call, while that face is in view.

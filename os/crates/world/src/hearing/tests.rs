@@ -287,3 +287,36 @@ fn ids_carry_the_start_tag_so_a_restart_makes_new_ones() {
     assert_eq!(line.line, "world-line-1");
     assert!(line.check().is_ok());
 }
+
+/// The name usually comes a moment after the first speech opened the line:
+/// the line is said again then, not final, now called, so a reader turns to
+/// the caller at once; and only once.
+#[test]
+fn a_name_heard_in_an_open_line_says_it_called_at_once() {
+    let mut hearing = Hearing::new("t");
+    hearing.activity(&activity(1, true, S), S);
+    hearing.name_heard(S + 300 * MS);
+    hearing.name_heard(S + 600 * MS);
+    let (_, lines) = hearing.take();
+    assert_eq!(
+        lines
+            .iter()
+            .map(|l| (l.r#final, l.called))
+            .collect::<Vec<_>>(),
+        [
+            (false, not_called()),
+            (
+                false,
+                Called {
+                    open: true,
+                    why: Some(CalledWhy::Name)
+                }
+            ),
+        ]
+    );
+    assert_eq!(lines[1].start_us, S);
+    // With no line open, a name says nothing by itself.
+    let mut idle = Hearing::new("t");
+    idle.name_heard(S);
+    assert!(idle.take().1.is_empty());
+}

@@ -4,7 +4,7 @@
 //! SIGINT, and then says that it stops on purpose.
 use pai_attention::{Attention, Focus, PUBLISHER, SUBSCRIBER};
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_msgs::{Diagnostic, Faces, Level, NameHeard, WorldState};
+use pai_msgs::{CalledWhy, Diagnostic, Faces, HearingLine, Level, WorldState};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -66,7 +66,10 @@ fn run(root: PathBuf) -> std::io::Result<()> {
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut faces = bus.subscribe_typed(Faces::TOPIC, SUBSCRIBER, Faces::TYPE)?;
-    let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    // Who called, by the contract's name (`hearing/line`, Brain v3): pai-world
+    // says it from today's voice topics until the voice says it itself, at
+    // once when the name is heard in an open line.
+    let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     let mut world = bus.subscribe_typed(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE)?;
     let mut out = bus.publisher_declared(Focus::TOPIC, &Focus::declaration(), PUBLISHER)?;
     let mut diagnostics =
@@ -89,14 +92,17 @@ fn run(root: PathBuf) -> std::io::Result<()> {
                 Err(_) => false,
             }
         });
-        any |= take(&mut names, &mut counts, |message| {
-            match message.parse::<NameHeard>() {
-                Ok(heard) => {
-                    let ago = u64::from(heard.ago_ms) * 1_000;
-                    attention.name_heard(monotonic_us().saturating_sub(ago));
+        any |= take(&mut lines, &mut counts, |message| {
+            match message.parse::<HearingLine>() {
+                Ok(line) if line.check().is_ok() => {
+                    // A line called by the lamp's name: who called is the
+                    // face that said it, as the line began.
+                    if line.called.why == Some(CalledWhy::Name) {
+                        attention.name_heard(line.start_us);
+                    }
                     true
                 }
-                Err(_) => false,
+                _ => false,
             }
         });
         any |= take(&mut world, &mut counts, |message| {

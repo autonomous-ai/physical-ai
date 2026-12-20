@@ -103,6 +103,15 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 
 An ask's id comes from the time of the message that started it (`body-<at_us>`, `voice-line-<at_us>`), so replaying a recording gives the same ids. A line the voice starts within 5 s after a `mind/decision` that said something gets that decision's id as its `cause`; one decision is the cause of one line only. Every other outcome has `cause` = `null`, because today's messages carry no cause. pai-world takes in `robot/outcome` from every other actor and ignores the messages it sent itself. When an actor starts sending its own outcomes, its part of the builder is deleted.
 
+**`hearing/turn` and `hearing/line` before the voice says them** (`crates/world/src/hearing.rs`). pai-world builds them from today's voice topics, and the voice doesn't change. They go out under the bus name `world_hearing`:
+
+- **The turn** comes from `voice/activity` (whether the person is speaking in the voice's listening turn, said every 100 ms on every lamp). A line opens at the first speech (`speaking`), pauses when speech stops (`pausing`) and starts again (`resumed`). It ends (`ended`) when the voice leaves listening (`voice/state`), when the words are heard whole (`voice/heard` with `finished`, for the line's request), when the voice's activity stops for 1 s, or when a new request begins. While a line is open its turn is said every 100 ms, and once more as it ends. Its `since_us` is when that state began.
+- **The line** is said as it opens, not final, with what called it as far as that is known then: the name heard within 5 s before it (`name`), or a touch within 10 s before it (`touch`). It's said again, still not final, the moment the name or a touch comes while it is open, so a reader turns to the caller at once. When it is over, it's said final with the voice's verdict on its request (`voice/turn`): `answered` is a line said to the lamp, with why (the name, a touch, else `window`); `held_back`, or no verdict within 3 s, is a line not said to the lamp. `who` is left out: nothing today says which person spoke.
+- The words are never carried. Line ids are this process's start tag and a count (`<tag>-line-<n>`), so they're new after a restart.
+- A `hearing/turn` said under any other name is the voice's own: the bridge goes quiet for the rest of the run, and the world view, `pai-expression` and `pai-attention`, which read only the contract's names, read the voice's.
+
+pai-world reads its own `hearing/turn` back like anyone's, so the world view's `open` says `paused` from it.
+
 ## Running it
 
 The product unit `deploy/product/pai-world.service` runs

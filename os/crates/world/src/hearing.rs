@@ -50,6 +50,8 @@ struct Open {
     start_us: u64,
     activity_at: u64,
     said_at: Option<u64>,
+    /// What the line was last said to be called by.
+    called: Called,
 }
 
 /// A line over, waiting for its verdict.
@@ -191,14 +193,37 @@ impl Hearing {
         }
     }
 
-    /// Its name heard (`name/heard`).
+    /// Its name heard (`name/heard`). Heard while a line is open (the name
+    /// often comes a moment after the first speech opened it), the line is
+    /// said again, not final, now called: a reader turns to the caller at
+    /// once, not when the line is over.
     pub fn name_heard(&mut self, at_us: u64) {
         self.name_at = Some(at_us);
+        self.called_now(CalledWhy::Name);
     }
 
-    /// A hand on the lamp (`controls/touch`).
+    /// A hand on the lamp (`controls/touch`): as the name.
     pub fn touch(&mut self, at_us: u64) {
         self.touch_at = Some(at_us);
+        self.called_now(CalledWhy::Touch);
+    }
+
+    fn called_now(&mut self, why: CalledWhy) {
+        if self.quiet {
+            return;
+        }
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        if open.called.open {
+            return;
+        }
+        open.called = Called {
+            open: true,
+            why: Some(why),
+        };
+        let (line, called, start_us) = (open.line.clone(), open.called, open.start_us);
+        self.say_line(&line, false, called, start_us);
     }
 
     /// Time goes on: the open line's turn is said every 100 ms, a line whose
@@ -247,6 +272,7 @@ impl Hearing {
         let called = self.called(at_us).unwrap_or_else(not_called);
         self.say_line(&line, false, called, at_us);
         self.open = Some(Open {
+            called,
             line,
             session: activity.session_id.clone(),
             request: activity.request,
