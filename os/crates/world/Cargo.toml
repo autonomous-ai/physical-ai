@@ -11,9 +11,9 @@ pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 pai-local-time = { path = "../local-time" }
 signal-hook = "0.4"
+serde_json.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 tempfile = "3"
 
 [lints]

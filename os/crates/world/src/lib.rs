@@ -4,6 +4,7 @@
 //! a heard or said line's words are never kept, and no name, face id or
 //! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
 pub mod read;
+pub mod replay;
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
 /// under. The bus takes `[a-z][a-z0-9_]{0,31}` and refuses a `-`:

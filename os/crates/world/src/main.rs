@@ -18,7 +18,11 @@ use std::time::Duration;
 const HEALTH_NAME: &str = "world";
 const USAGE: &str = "usage: pai-world [--bus-root ABSOLUTE_DIR] [--zone system|ZONE]\n\
   --bus-root  the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
-  --zone      the lamp's zone for its quiet hours (default system)";
+  --zone      the lamp's zone for its quiet hours (default system)\n\
+       pai-world replay FILE [--check]\n\
+  a recording of the bus (pai-bus record-all) taken through the world view again:\n\
+  one line for each world/state pai-world said in it, with what the replay gives\n\
+  then; with --check, only those that differ, and status 1 if any does";
 /// Nothing waiting on any topic: rest this long before looking again.
 const REST: Duration = Duration::from_millis(50);
 /// How often pai-world says how it is on `diagnostics`: once a second, as
@@ -103,7 +107,69 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
     Ok(())
 }
 
+/// `pai-world replay FILE [--check]` (Brain v3's test rig): each moment
+/// pai-world said in the recording, beside what the replay gives for it.
+fn replay(args: &[String]) -> ExitCode {
+    let (file, check) = match args {
+        [file] => (file, false),
+        [file, flag] if flag == "--check" => (file, true),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let replayed = match std::fs::File::open(file)
+        .and_then(|opened| pai_world::replay::replay(std::io::BufReader::new(opened)))
+    {
+        Ok(replayed) => replayed,
+        Err(error) => {
+            eprintln!("pai-world: replay: {file}: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let before = replayed
+        .moments
+        .iter()
+        .filter(|moment| moment.before)
+        .count();
+    let compared = replayed.moments.len() - before;
+    let same = replayed
+        .moments
+        .iter()
+        .filter(|moment| !moment.before && moment.same())
+        .count();
+    for moment in &replayed.moments {
+        if check && moment.holds() {
+            continue;
+        }
+        let line = serde_json::json!({
+            "n": moment.n,
+            "at_us": moment.at_us,
+            "same": moment.same(),
+            "before_the_recording": moment.before,
+            "differs": moment.differences(),
+            "live": moment.live,
+            "replayed": moment.replayed,
+        });
+        println!("{line}");
+    }
+    let counts = replayed.counts;
+    eprintln!(
+        "pai-world: replay: {same} of {compared} world views the same ({before} stamped before the recording began, not compared); {} messages taken, {} unreadable, {} slide readings refused, {} late, {} passed over",
+        counts.received, counts.unreadable, counts.refused, counts.late, replayed.passed_over
+    );
+    if check && same < compared {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
 fn main() -> ExitCode {
+    let given: Vec<String> = std::env::args().skip(1).collect();
+    if given.first().map(String::as_str) == Some("replay") {
+        return replay(&given[1..]);
+    }
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));

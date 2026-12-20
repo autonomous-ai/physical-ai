@@ -217,7 +217,7 @@ fn slide(world: &mut World, message: &Message, clock: Clock<'_>, counts: &mut Co
 /// `input`'s source is gone now. The states said only when they change,
 /// whose publishers say they are alive between changes, are not known
 /// without them; the rest are events, or run out by their own age.
-fn gone(world: &mut World, input: Input, now_us: u64) {
+pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
         Input::VoiceState => world.voice_gone(now_us),
         Input::Room => world.room_gone(),
