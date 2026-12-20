@@ -2775,3 +2775,40 @@ async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
         "{took:?} against one bound of {bound:?}"
     );
 }
+
+/// hear-m2's HOLD on #12040: a read has no `robot/outcome` (`pai-actions`' `OUTCOME_READS`), so
+/// "what reminders do I have?" is worded at once, with no `state`, never after the bound as started.
+#[tokio::test]
+async fn a_read_is_told_at_once_with_no_state() {
+    let stage = Stage {
+        settings: vec![json!({"name": "list_reminders"})],
+        ..Stage::default()
+    }
+    .answering(
+        acts::ACTIONS_CALL,
+        Ok(json!({"ok": true, "result": {"reminders": []}})),
+    );
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[]).calling("list_reminders", json!({})),
+            Turn::says(&["You have none."]),
+        ],
+        stage,
+    );
+    let started = std::time::Instant::now();
+    let (decision, _) = hear(&mind, line("l-38", "what reminders do I have?")).await;
+    let took = started.elapsed();
+    assert_eq!(
+        told_of_acts(&model),
+        [json!({"ok": true, "result": {"reminders": []}})]
+    );
+    assert!(
+        took < outcomes::OUTCOME_WAIT,
+        "{took:?}: waited for an outcome a read never has"
+    );
+    // Still the act asked, as every setting is.
+    assert_eq!(
+        decision.acts,
+        [Act::new("actions", "list_reminders", None)]
+    );
+}

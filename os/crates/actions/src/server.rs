@@ -451,6 +451,13 @@ const OUTCOME_READS: [&str; 5] = [
     "caps_remove",
 ];
 
+/// Whether the operation `name` ends with a `robot/outcome`: every one but
+/// [`OUTCOME_READS`]. `pai-mind` waits for an act's outcome only where one
+/// comes (hear-m2's HOLD on #12040).
+pub fn has_outcome(name: &str) -> bool {
+    !OUTCOME_READS.contains(&operation_code(name))
+}
+
 fn operation_code(name: &str) -> &'static str {
     pai_msgs::ActionServer::Actions
         .operation(name)

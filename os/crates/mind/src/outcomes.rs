@@ -7,7 +7,9 @@
 //! - After a round's acts, the words that follow wait for those acts' outcomes together, up to
 //!   [`OUTCOME_WAIT`] in all. An act still going then (a nod not yet over, a long skill) is told
 //!   as started, never as done ([`told`]).
-//! - An ask its actor refused has no outcome and is not waited for.
+//! - An ask its actor refused has no outcome and is not waited for, nor is a read, which
+//!   `pai-actions` ends with none (`list_reminders`, `pai_actions::server::has_outcome`): told at
+//!   once, with no `state`, as `remember` is.
 use pai_bus::Bus;
 use pai_msgs::{RobotOutcome, Went};
 use serde_json::Value;
