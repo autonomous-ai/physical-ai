@@ -647,7 +647,9 @@ forwards one, whether or not it is switched on, and no client publishes on
 one. `FIELDS_STAY_ON_THE_LAMP` names the fields that stay though their topic
 leaves: `mood/state`'s `felt`, which a face read can start; such a part sends
 each message as `leaving_the_lamp` makes it, without them (a message that is
-not a JSON object goes as `{}`). A skill sees `felt` only with the
+not a JSON object goes as `{}`). A field is named by its dotted path
+(`world/state`'s `self.mood.felt`), and a path walks into every item of a
+list it meets. A skill sees `felt` only with the
 face-expressions yes (`MoodState::for_skills`, beside `Faces::for_skills`).
 `humans/doing_now` has its own guard, as `robot/did` has
 (`crates/msgs/tests/doing_now_stays_home.rs`): only the crates it names (msgs,
