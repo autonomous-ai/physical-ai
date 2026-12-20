@@ -44,7 +44,7 @@ Each program starts only if its binary is beside `pai-sim`. If one is missing, t
 ### How a line reaches the mind
 
 - **With the relay key** (the real voice, `--real-voice=second`, which the container always asks for): the voice hears you through the page's microphone, and its chat route is the hand-over: `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=http://127.0.0.1:PORT/v1` (this lamp's mind). Each final line goes to `pai-mind`, and its answer streams back to the voice, which speaks it. Speech to text and text to speech stay the relay's. Nothing in `pai-voice` changed: the hand-over was already there.
-- **With no key** (the stand-in voice): each finished line on `voice/heard` goes to `pai-mind` over the same wire. That covers `sim hear "..."` and the page's phrase box. A scene's `say` doesn't reach the mind yet: a scene is stamped on its own clock, and the lamp's parts aren't on that clock yet. The answer is spoken once it is whole. The start log gives the time to its first piece and to the whole.
+- **With no key** (the stand-in voice): each finished line on `voice/heard` goes to `pai-mind` over the same wire. That covers `sim hear "..."` and the page's phrase box. A scene's `say` reaches the mind when the lamp runs on the scene's clock: make it first with `pai-sim scene-clock DIR`, then start `pai-sim run DIR --brain`, then play the scene with `pai-sim scene FILE DIR` (the acceptance's steps, [brain-v3-acceptance.md](brain-v3-acceptance.md)). The answer is then told as the voice tells a reply (`voice/said`, then `voice/line`), and `pai-world` writes the voice's outcome. The answer is spoken once it is whole. The start log gives the time to its first piece and to the whole.
 - **On your own keys** (DeepSeek, Deepgram and a voice of your own), the voice keeps its own chat, because it refuses a local agent beside them. The start says so. Use the relay key to try the mind with the real voice.
 
 The start prints one line with the mind's address and the bus to watch:
@@ -74,7 +74,7 @@ With the relay key, say each line to the page and start it with "Hey Lamp". With
 
 - **Needs:** `pai-bus latest mood/state --root BUS` shows `needs`. `world/state`'s `self.needs` and `self.mood` show the same. Company builds over four waking hours and is met by a talk. A touch meets part of company and curiosity.
 - **The lamp's own lean, look and line for company:** `pai-mood` raises them on `mood/impulses` once company is at least 0.75 and someone has been settled for 30 s. They reach the lamp only through the choice, which is still in review (#11808). Until it merges, they show on the bus only.
-- **The feeling in the head:** with `pai-expression` running, a glad mood lifts and tilts the head a little while it rests or listens. A low one lowers it.
+- **The feeling in the head:** with `pai-expression` running, a glad mood lifts and tilts the head a little while it rests or listens. A low one lowers it. While the lamp speaks the head holds it still.
 - **The listening signs:** `pai-expression` reads `hearing/turn` and nods at your pause. The voice doesn't publish `hearing/turn` yet, so nothing shows until it does.
 - **The gate:** `pai-bus latest gate/senses --root BUS`. The virtual lamp has no slide, so it says `shut (unknown)`, and nothing obeys it yet.
 - **Attention:** `pai-bus latest attention/focus --root BUS` says where the lamp would look.

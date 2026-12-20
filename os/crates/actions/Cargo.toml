@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 pai-env = { path = "../pai-env" }
-rustix = { version = "1.1", features = ["event"] }
+rustix = { version = "1.1", features = ["event", "net"] }
 serde.workspace = true
 serde_json.workspace = true
 pai-bus = { path = "../bus" }

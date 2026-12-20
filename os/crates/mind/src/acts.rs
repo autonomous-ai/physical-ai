@@ -87,7 +87,10 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
-    /// Now on the host's monotonic clock, and that clock's id, for a claim.
+    /// Now on the host's monotonic clock, and the kernel's boot id, for a claim. Always the host's,
+    /// whatever clock the mind runs on: a claim is judged by its actor, on the actor's clock, and
+    /// the actors run on the host's (contract, "An ask, a claim, an outcome"; Reviewer 4's HOLD on
+    /// #11948: on a scene, a claim on the scene's clock was refused by `pai-body`).
     fn clock(&self) -> (u64, String) {
         let id = pai_bus::kernel_boot_id().unwrap_or("host").to_owned();
         (pai_bus::monotonic_us(), id)
@@ -382,6 +385,8 @@ impl Actors for BusActors {
         }
         let client = voice.as_mut().ok_or("busy")?;
         // Begun soon or not at all: words for a moment that has passed read as a machine's.
+        // On the voice's own host clock, which the voice judges it by, whatever clock the mind
+        // runs on.
         let start_before_us = pai_bus::monotonic_us().saturating_add(SAY_START_WITHIN_US);
         let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true,
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us});

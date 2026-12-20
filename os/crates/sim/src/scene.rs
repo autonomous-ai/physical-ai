@@ -903,7 +903,7 @@ mod tests {
     use std::time::Instant;
 
     fn folder(tag: &str) -> PathBuf {
-        let dir = PathBuf::from(format!("/tmp/scene-{tag}-{}", std::process::id()));
+        let dir = crate::test_root().join(format!("scene-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("bus")).unwrap();
         dir
@@ -943,6 +943,39 @@ mod tests {
             }
         }
         assert!(read >= 5, "{read} scene files");
+    }
+
+    /// Acceptance scenes 3 and 4: the reminder is set at 0:00 and falls due at
+    /// 0:30, inside the person's talk (0:25 to 0:40), and scene 4 plays
+    /// scene 3's events (it differs by its model script alone).
+    #[test]
+    fn the_reminder_scenes_fall_due_while_the_person_talks() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("scenes");
+        let read = |name: &str| parse(&fs::read_to_string(folder.join(name)).unwrap()).unwrap();
+        let steady = read("reminder.scene");
+        let stalled = read("reminder-stalled.scene");
+        assert_eq!(steady, stalled);
+        let due = steady.iter().find_map(|e| match &e.act {
+            Act::Remind(due, text) => Some((e.at, *due, text.clone())),
+            _ => None,
+        });
+        assert_eq!(
+            due,
+            Some((
+                Duration::ZERO,
+                Duration::from_secs(30),
+                "Time for the call.".to_owned()
+            ))
+        );
+        let talk = steady
+            .iter()
+            .find_map(|e| match e.act {
+                Act::Talk(until) => Some((e.at, until)),
+                _ => None,
+            })
+            .unwrap();
+        assert!(talk.0 < Duration::from_secs(30) && Duration::from_secs(30) < talk.1);
+        assert!(steady.last().is_some_and(|e| e.act == Act::End));
     }
 
     /// A scene goes on from a clock made beforehand, so the recorder and the
