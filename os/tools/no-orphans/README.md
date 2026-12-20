@@ -53,8 +53,8 @@ script refuses the list. A row that excuses no orphan, because a program reads
 the topic or nothing publishes it, fails the check, so the draft that brings
 a program's reader takes the line out. Being in the catalogs is not enough by
 itself: 21 of the 39 orphans on 21 Dec are unread topics the catalogs carry,
-so each row is a decision. Today it lists `voice/link`, `voice/remarked` and
-`voice/turn_accounting`, which `pai.api` and the JS `api` offer.
+so each row is a decision. Today it lists `voice/link`, which `pai.api` and
+the JS `api` offer and a lamp read through the bridge showed.
 
 CI (`.github/workflows/lampos-no-orphans.yml`) runs on every pull request
 into `first/brain-v3`. It reads the base and the change, and it fails when

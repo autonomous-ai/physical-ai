@@ -7,5 +7,3 @@
 #
 # NAME<TAB>the kit's entries for it
 voice/link	pai.api.voice_link (sdk/python/src/pai/api.py), api.voice_link (sdk/js/src/api.js, api.d.ts), sdk/reference/topics.md#topic-voice-link; seen through the bridge on a lamp (sdk/reference/examples.json)
-voice/remarked	pai.api.voice_remarked (sdk/python/src/pai/api.py), api.voice_remarked (sdk/js/src/api.js, api.d.ts), sdk/reference/topics.md#topic-voice-remarked
-voice/turn_accounting	pai.api.voice_turn_accounting (sdk/python/src/pai/api.py), api.voice_turn_accounting (sdk/js/src/api.js, api.d.ts), sdk/reference/topics.md#topic-voice-turn_accounting
