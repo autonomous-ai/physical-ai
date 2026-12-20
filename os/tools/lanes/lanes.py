@@ -167,7 +167,11 @@ def main(argv=None):
     if missing:
         print("first line: %r" % first_line)
         for team in missing:
-            print("CROSSING: the first line does not name %s; say it (\"%s\") and get its read" % (team, team_key(team)))
+            print(
+                "NOT NAMED: the first line does not name %s; say \"%s\" in the title or the description's first line"
+                " (its own draft names itself; a draft into its programs from another team also needs its read)"
+                % (team, team_key(team))
+            )
         return 1
     named = sorted(team for team in teams if team != HOME)
     if named:

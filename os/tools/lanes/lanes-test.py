@@ -115,7 +115,7 @@ class Lanes(unittest.TestCase):
         paths = ["os/crates/learn/src/lib.rs", "os/crates/sim/src/main.rs"]
         code, said = self.run_check(paths, "sim: starts pai-learn")
         self.assertEqual(code, 1, said)
-        self.assertIn('does not name the laptop team; say it ("laptop team")', said)
+        self.assertIn('NOT NAMED: the first line does not name the laptop team; say "laptop team"', said)
         code, said = self.run_check(paths, "Touches the Laptop Team's pai-sim: one part")
         self.assertEqual(code, 0, said)
 
