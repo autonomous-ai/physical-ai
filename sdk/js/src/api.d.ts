@@ -11,12 +11,6 @@ export declare const topics: {
   readonly actions_coverage: Topic<"actions/coverage", ActionCoverage>;
   /** A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count. */
   readonly actions_done: Topic<"actions/done", ActionDone>;
-  /** An add-on's say past the judge's rules, put to the policy (#2530 part 2, addons.md): the proposal's number, the add-on, its `why` and how `sure` it said it was. */
-  readonly addon_ask: Topic<"addon/ask", AddonAsk>;
-  /** The add-ons' judge on one proposal (addons.md, #2530): the proposal's number, the add-on, its act, `kept` or `dropped`, `by` `rule` (or `jev` for a say, later), and why in at most 200 bytes. */
-  readonly addon_decision: Topic<"addon/decision", AddonDecision>;
-  /** A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`pai-skills`' monotonic clock in µs), the add-on's name and version as `pai-skills` loaded them, the act (`say`… */
-  readonly addon_proposal: Topic<"addon/proposal", AddonProposal>;
   /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)… */
   readonly air_state: Topic<"air/state", AirState>;
   /** A tool call the model made, as checked by the voice: the voice's own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its checked `args` (an object of at most… */
@@ -41,8 +35,6 @@ export declare const topics: {
   readonly apps_triggers: Topic<"apps/triggers", AppTriggers>;
   /** Where an attachment from the app is, never its bytes: `path` (`/run/pai-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpeg`;… */
   readonly attachments_arrived: Topic<"attachments/arrived", AttachRef>;
-  /** One request: its session and number, when its sound began and ended (the lamp's monotonic clock), the room microphone's highest rise over the quiet and whether that is near, how many looks of the e… */
-  readonly attention_addressed: Topic<"attention/addressed", Addressed>;
   /** How hot the board is for the work that can wait (#7879, health.md): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where tha… */
   readonly board_heat: Topic<"board/heat", BoardHeat>;
   /** The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked */
@@ -149,10 +141,6 @@ export declare const topics: {
   readonly gate_hold: Topic<"gate/hold", GateHold>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
-  /** A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l… */
-  readonly goals_set: Topic<"goals/set", GoalSet>;
-  /** The person's goals, kept and published by the policy with `--gate-by-rule` (the core loop, #9152, policy.md): the quiet hours and focus windows (minutes after local midnight; one ending before it b… */
-  readonly goals_state: Topic<"goals/state", Goals>;
   /** A heard line without its words: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`. */
   readonly hearing_line: Topic<"hearing/line", HearingLine>;
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`. */
@@ -223,8 +211,6 @@ export declare const topics: {
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
   /** What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min… */
   readonly mood_impulses: Topic<"mood/impulses", Impulses>;
-  /** A kept add-on's mood for `pai-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. */
-  readonly mood_nudge: Topic<"mood/nudge", MoodNudge>;
   /** The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client:… */
   readonly mood_state: Topic<"mood/state", MoodState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
@@ -330,8 +316,6 @@ export declare const topics: {
   readonly update_status: Topic<"update/status", UpdateStatus>;
   /** Actual admitted human speech or pause, with session and turn */
   readonly voice_activity: Topic<"voice/activity", PersonActivity>;
-  /** A hello is due and held for the policy: published by the voice until #2825 removed its own hello, published by nobody now; the policy puts a skill's hello ask as one (speaking-first.md): the arriva… */
-  readonly voice_arrival: Topic<"voice/arrival", VoiceArrival>;
   /** Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no once, at once, when it is not, with `close_receipt` (the close's token) when a no ask… */
   readonly voice_camera_permit: Topic<"voice/camera_permit", CameraPermit>;
   /** What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed`… */
@@ -456,24 +440,6 @@ export type Activity = "away" | "at_desk" | "leaning_in" | "head_down";
 
 /** An actor: the one program that owns an output and takes asks for it. */
 export type Actor = "voice" | "body" | "light" | "actions" | "skills" | "tasks";
-
-/** An add-on's say, past the judge's rules, put to the policy (#2530 part 2, `addon/ask`): written only by the add-ons' judge (`pai-addons`), and answered by a `crate::Decision` with `about` `addon` n… */
-export type AddonAsk = { proposal: number; addon: string; why: string; sure: number };
-
-/** What the add-ons' judge said of one proposal (`addon/decision`, #2530): kept or dropped, by which rule, and why in words for the journal and a person reading the bus. */
-export type AddonDecision = { proposal: number; addon: string; act: string; choice: string; by: string; why: string };
-
-/** A light an add-on proposes: the same shape a skill's light takes. */
-export type AddonLight = { colour: string; level: number; pattern?: LightPattern | null };
-
-/** A small nudge of the lamp's inner state (`mood/state`), for a while. */
-export type AddonMood = { energy?: number | null; warmth?: number | null; for_ms: number };
-
-/** An add-on's proposal, as `pai-skills` writes it. */
-export type AddonProposal = { proposal: number; addon: string; version: string; act: string; why: string; sure: number; holds_ms: number; light?: AddonLight | null; gesture?: string | null; mood?: AddonMood | null; note?: string | null };
-
-/** One request the voice heard, and the signs that it was said to the lamp from close to it. */
-export type Addressed = { session: number; request: number; began_us: number; ended_us?: number | null; rise_db?: number | null; near?: boolean | null; looks: number; facing_height?: number | null; facing_share?: number | null; facing_close?: boolean | null; name_score: number; addressed: boolean; like_asker?: number | null };
 
 /** How an agent stands, as Harness last listed it (`harness ps`). */
 export type AgentState = "working" | "idle" | "needs_input" | "starting" | "installing" | "stopped" | "offline" | "failed" | "unknown" | "missing";
@@ -793,15 +759,6 @@ export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 /** What became of a gesture (`body/gesture`). */
 export type GestureState = "began" | "over" | "dropped";
 
-/** A change to the goals asked of the policy (`goals/set`). */
-export type GoalSet = { op: string; kind: string; window?: GoalWindow | null; per_hour?: number | null; per_day?: number | null; by: string };
-
-/** A stretch of the lamp's local day, from `from_min` up to `to_min`, both minutes after midnight. */
-export type GoalWindow = { from_min: number; to_min: number };
-
-/** The goals as they are now (`goals/state`). */
-export type Goals = { quiet_hours?: GoalWindow | null; focus?: Array<GoalWindow>; nudges_per_hour: number; nudges_per_day: number; set_by: string; set_at_unix_ms: number };
-
 /** Whether a hand is pushing the lamp now (`body/hand`), as the body feels it: a head or base joint that met resistance and is held where it gave way, for as long as it is held. */
 export type Hand = { pushed: boolean; since_us: number };
 
@@ -968,9 +925,6 @@ export type ModelCall = { route: string; status: number; bytes_in: number; ms: n
 
 /** The lamp's one breath as Mood keeps it (#1670): where it is at the state's stamp, from 0 (out) through 0.5 (in) to 1, and its pace there. */
 export type MoodBreath = { phase: number; pace: number };
-
-/** A kept add-on's nudge of Mood (`mood/nudge`, #2530): written only by the add-ons' judge (`pai-addons`), read only by Mood. */
-export type MoodNudge = { stamp: ClockStamp; addon: string; energy: number; warmth: number; until_us: number };
 
 export type MoodState = { stamp: ClockStamp; session_id: string; awake: number; energy: number; warmth: number; asleep: boolean; attention?: AttentionTarget | null; familiarity: Familiarity; familiar?: FamiliarLevel | null; breath?: MoodBreath | null; felt?: Felt | null };
 
@@ -1283,9 +1237,6 @@ export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: U
 
 /** What the check found for one part. */
 export type Verdict = "pass" | "not_fitted" | "not_checked" | "fail";
-
-/** A hello is due, and the asker holds it a moment for the policy to say whether now is the time. */
-export type VoiceArrival = { arrival: number; away_min: number; there_s: number; quiet_s: number; since_hello_min?: number | null };
 
 /** What the lamp decided on a turn (`voice/decision`, #7267): answered it with these tools, handed work over to an engine (prepared, started or declined, with the task's number as `tasks/status` gives… */
 export type VoiceDecision = { request: number; kind: DecisionKind; tools?: Array<string>; task?: number | null; engine?: string | null; stage?: HandStage | null; first_reply_ms?: number | null; host_request?: number | null; error?: string | null };
