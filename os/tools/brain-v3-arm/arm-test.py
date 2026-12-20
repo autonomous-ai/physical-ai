@@ -53,8 +53,9 @@ class Fixture:
         with open(os.path.join(self.root, folder, name + ".service"), "w") as f:
             f.write(text if text is not None else UNIT % (name, part, name))
 
-    def make(self, swap=("pai-world", "pai-voice"), new=("pai-mind",), tools=("pai-bus",)):
-        return arm.make(self.artifact, self.root, list(swap), list(new), list(tools))
+    def make(self, swap=("pai-world", "pai-voice"), new=("pai-mind",), tools=("pai-bus",),
+             stop=("pai-policy",)):
+        return arm.make(self.artifact, self.root, list(swap), list(new), list(tools), list(stop))
 
     def close(self):
         shutil.rmtree(self.dir)
@@ -72,6 +73,7 @@ class Made(unittest.TestCase):
         self.assertIn('SWAP="pai-world pai-voice"', text)
         self.assertIn('NEW="pai-mind"', text)
         self.assertIn('TOOLS="pai-bus"', text)
+        self.assertIn('STOP="pai-policy"', text)
         self.assertIn("(DIR holds the four binaries from the artifact)", text)
         self.assertIn("from the artifact of tree " + "ab" * 20, text)
         self.assertNotRegex(text, r"@[A-Z]+@")
@@ -149,12 +151,45 @@ class Refused(unittest.TestCase):
         self.refused("named twice", new=("pai-world",))
 
 
+class Stopped(unittest.TestCase):
+    """A program Brain v3 removed (#11999) is masked and stopped while B is on, needs no
+    binary or unit here, comes back on `back`, and fails `check` if it runs."""
+
+    def setUp(self):
+        self.f = Fixture()
+
+    def tearDown(self):
+        self.f.close()
+
+    def test_a_removed_program_is_stopped_while_b_is_on_and_started_on_back(self):
+        text = self.f.make()
+        on = text[text.index("\non)"):text.index("\nback)")]
+        back = text[text.index("\nback)"):text.index("\ncheck)")]
+        check = text[text.index("\ncheck)"):]
+        self.assertIn('systemctl mask --runtime "$b"; systemctl stop "$b"', on)
+        self.assertLess(on.index("mask --runtime"), on.index("systemctl restart $NEW"))
+        self.assertIn('systemctl unmask --runtime "$b"', back)
+        self.assertIn('systemctl start "$b"', back)
+        self.assertLess(back.index("unmask --runtime"), back.index('systemctl start "$b"'))
+        self.assertIn("for b in $STOP", check)
+        self.assertNotIn("pai-policy", text.split("<<'SUMS'")[1].split("SUMS")[0])
+
+    def test_a_stopped_program_named_in_the_set_too(self):
+        with self.assertRaisesRegex(arm.Refused, "named twice"):
+            self.f.make(stop=("pai-world",))
+
+    def test_none_stopped(self):
+        self.assertIn('STOP=""', self.f.make(stop=()))
+
+
 class TheRepo(unittest.TestCase):
     def test_the_default_set_has_its_units_here(self):
         """Every default swapped program has a product unit, and every added part a unit
         that starts it from the lamp's folder, so a unit change shows here first."""
         for name in arm.SWAP:
             arm.unit_file(arm.ROOT, name)
+        for name in arm.STOP:
+            self.assertRaises(arm.Refused, arm.unit_file, arm.ROOT, name)  # removed here
         for name in arm.NEW:
             self.assertIn("ExecStart=%s/%s" % (arm.BIN, name), arm.unit_text(arm.ROOT, name))
 

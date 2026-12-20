@@ -8,7 +8,8 @@ Part of [Brain v3](../../docs/brain-v3.md)'s test rig. The A/B bench ([`brain-v3
 Run it from a checkout at the artifact's commit, since the added parts' units are read from it. It prints the script's SHA-256, the one to post with the build.
 
 **The set** (`--swap`, `--new` and `--tools` change it):
-- **swapped:** `pai-world`, `pai-mood`, `pai-expression`, `pai-policy`, `pai-skills`, `pai-voice`, `pai-actions`, `pai-body` and `pai-memory`;
+- **swapped:** `pai-world`, `pai-mood`, `pai-expression`, `pai-skills`, `pai-voice`, `pai-actions`, `pai-body` and `pai-memory`;
+- **stopped** (`--stop`): `pai-policy`, which Brain v3 has removed (#11999). While B is on it is masked under `/run` and stopped, so only `pai-choice` says `policy/decisions`; `back` unmasks and starts it, and `check` fails if it runs;
 - **added:** `pai-posture`, `pai-gate`, `pai-choice`, `pai-attention`, `pai-mind` and `pai-learn`;
 - **carried:** `pai-bus`, the bench's recorder.
 

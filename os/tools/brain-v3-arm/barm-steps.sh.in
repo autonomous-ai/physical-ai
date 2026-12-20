@@ -15,6 +15,7 @@ SWAP="@SWAP@"   # A's, run from B's binaries while B is on
 swapped() { case " $SWAP " in *" $1 "*) return 0;; esac; return 1; }
 NEW="@NEW@"   # B's own, added
 TOOLS="@TOOLS@"   # carried, no unit (pai-bus: `record-all` records the bench)
+STOP="@STOP@"   # A's that B has removed: masked (under /run) and stopped while B is on
 case "${1:-}" in
 on)
   SRC=$2
@@ -43,6 +44,8 @@ SUMS
   printf '[Service]\nEnvironment=PAI_SECOND_CHAT=agent\nEnvironment=PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1\n' > $U/pai-voice.service.d/zz-b-arm-mind.conf
   rm -f $U/pai-voice.service.d/b-arm-mind.conf
   systemctl daemon-reload
+  # 4b. A's programs that B has removed stop, and can't be started while B is on.
+  for b in $STOP; do systemctl mask --runtime "$b"; systemctl stop "$b" || true; done
   systemctl restart $SWAP
   # restart, not start: on a second `on` the running units take the new binaries too.
   systemctl restart $NEW
@@ -56,8 +59,10 @@ back)
   for b in $SWAP; do rm -f $U/$b.service.d/zz-b-arm.conf $U/$b.service.d/b-arm.conf; done
   # The emptied drop-in folders go too; a folder still holding another drop-in stays.
   for b in $SWAP pai-voice; do rmdir $U/$b.service.d 2>/dev/null || true; done
+  for b in $STOP; do systemctl unmask --runtime "$b" || true; done
   systemctl daemon-reload
   systemctl restart $SWAP
+  for b in $STOP; do systemctl start "$b" || true; done
   swapped pai-voice || systemctl restart pai-voice
   rm -rf "$BIN"
   echo "A is back: post QUIET on the lamp's issue"
@@ -75,6 +80,11 @@ check)
     [ "$st" = active ] || bad=1
     # Every program runs from $BIN, but an unswapped voice runs today's binary.
     if [ "$b" = pai-voice ] && ! swapped pai-voice; then :; else [ "$exe" = "$BIN/$b" ] || bad=1; fi
+  done
+  for b in $STOP; do
+    st=$(systemctl is-active $b || true)
+    printf '%-14s %s (stopped while B is on)\n' $b "$st"
+    case "$st" in active|activating|reloading) bad=1;; esac
   done
   env=$(systemctl show -p Environment --value pai-voice | tr ' ' '\n')
   echo "$env" | grep -E 'PAI_SECOND_(CHAT|AGENT_URL)' || true
