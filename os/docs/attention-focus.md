@@ -51,7 +51,10 @@ view.** The lamp makes no move of its own over its own words (#11876, finding
 as the eyes' own aim did (#1810). So someone who talks over the answer takes
 the head once the words end, or at once by calling the lamp. If the focused
 face's reason lapses meanwhile, `why` stays the last it had. A focused face
-out of view for 1 s gives the focus up as ever.
+out of view for 1 s gives the focus up as ever. The name's first sign makes
+no glance while the lamp speaks: a near miss would swing the head over its
+words, and a real call still comes by the line's call. A face held only by a
+glance that is over isn't the one it talks to, so it doesn't keep the focus.
 
 ## What it says
 

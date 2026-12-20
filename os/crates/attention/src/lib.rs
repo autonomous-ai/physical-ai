@@ -293,7 +293,10 @@ impl Attention {
     /// [`RISING_FRESH_MS`]) is no call, and a call the line already made of
     /// the same face is not cut short.
     pub fn name_rising(&mut self, ago_ms: u32, now_us: u64) {
-        if ago_ms > RISING_FRESH_MS {
+        // While the lamp speaks a first sign makes no glance: a near miss
+        // would swing the head over its own words. A real call still moves
+        // it, by the line's call.
+        if ago_ms > RISING_FRESH_MS || self.lamp_speaks {
             return;
         }
         let Some(caller) = self.caller(now_us) else {
@@ -420,11 +423,15 @@ impl Attention {
             // the lamp speaks, unless that reason is a call.
             (Some((held, now_why)), best) => {
                 let kept_why = now_why.unwrap_or(held.why);
+                // A face held only by a call that has lapsed (a glance over)
+                // is not the one the lamp talks to: the speaking rule doesn't
+                // keep it.
+                let lapsed_call = held.why == Why::Called && now_why != Some(Why::Called);
                 match best {
                     Some((track, why))
                         if track != held.track
                             && now_why.is_none_or(|own| why < own)
-                            && (!self.lamp_speaks || why == Why::Called) =>
+                            && (!self.lamp_speaks || why == Why::Called || lapsed_call) =>
                     {
                         Some(Held {
                             track,

@@ -618,3 +618,58 @@ fn a_first_sign_for_the_lines_caller_ends_a_glance_at_another_face() {
     look(&mut attention, T0 + 1_000 * MS, both(false));
     assert_eq!(focus(&mut attention, T0 + 1_000 * MS), on("a", Why::Called));
 }
+
+/// hear-m2's P2 and Reviewer 1's P3 on #12048: while the lamp speaks to A,
+/// whom nobody called it for, a near miss of the name picked from B's moving
+/// mouth makes no glance; A keeps the head.
+#[test]
+fn while_the_lamp_speaks_a_near_miss_makes_no_glance() {
+    let mut attention = Attention::new();
+    let both = |b_speaks: bool| {
+        let b = face("b", 0.8, 0.2);
+        vec![
+            looking(face("a", 0.2, 0.2)),
+            if b_speaks { speaking(b) } else { b },
+        ]
+    };
+    attention.conversation(true);
+    look(&mut attention, T0, vec![looking(face("a", 0.2, 0.2))]);
+    assert_eq!(focus(&mut attention, T0), on("a", Why::Facing));
+    attention.lamp_speaks(true);
+    look(&mut attention, T0 + 250 * MS, both(true));
+    assert_eq!(focus(&mut attention, T0 + 250 * MS), on("a", Why::Facing));
+    attention.name_rising(100, T0 + 300 * MS);
+    for k in 1..=10 {
+        look(&mut attention, T0 + 300 * MS + k * 250 * MS, both(false));
+        assert_eq!(
+            focus(&mut attention, T0 + 300 * MS + k * 250 * MS),
+            on("a", Why::Facing),
+            "look {k}"
+        );
+    }
+}
+
+/// A glance that began just before the lamp spoke gives the head back once
+/// it is over, though the lamp now speaks: B held only by the lapsed call.
+#[test]
+fn a_glance_over_while_the_lamp_speaks_gives_the_focus_back() {
+    let mut attention = Attention::new();
+    let both = |b_speaks: bool| {
+        let b = face("b", 0.8, 0.2);
+        vec![
+            looking(face("a", 0.2, 0.2)),
+            if b_speaks { speaking(b) } else { b },
+        ]
+    };
+    look(&mut attention, T0, vec![looking(face("a", 0.2, 0.2))]);
+    look(&mut attention, T0 + 250 * MS, both(true));
+    attention.name_rising(100, T0 + 300 * MS);
+    look(&mut attention, T0 + 500 * MS, both(false));
+    assert_eq!(focus(&mut attention, T0 + 500 * MS), on("b", Why::Called));
+    // The lamp begins to speak, to A; B is quiet.
+    attention.lamp_speaks(true);
+    for k in 1..=10 {
+        look(&mut attention, T0 + 500 * MS + k * 250 * MS, both(false));
+    }
+    assert_eq!(focus(&mut attention, T0 + 3 * S), on("a", Why::Facing));
+}
