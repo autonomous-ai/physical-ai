@@ -51,7 +51,8 @@ YAW_SWING = 250
 READ_LOST, REST_LOST = 30.0, 300.0
 ROLL_SWING = 300
 PORT = os.environ.get("SERVO_PORT", "/dev/ttyACM0")
-ENV_FILE = "/etc/lampOS/body/lamp.env"
+# The renamed build's folder, or today's stable build's.
+ENV_FILE = ("/etc/pai" if os.path.exists("/opt/pai/body/current") else "/etc/lampOS") + "/body/lamp.env"
 LOG = "/var/lib/lamp-test/servo-stress.log"
 
 
