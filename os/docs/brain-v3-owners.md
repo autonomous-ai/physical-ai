@@ -28,6 +28,7 @@ A program that is not in this table belongs to the team that owned it on `main`.
 
 ## Before your first draft
 
+- Read [brain-v3-first-program.md](brain-v3-first-program.md): the smallest program on the branch, `pai-posture`, walked through, and the rules a program meets before it merges.
 - Read the contract, then run the brain on the virtual lamp with the one command in [brain-v3-try.md](brain-v3-try.md).
 - Branch from `first/brain-v3`, and open a draft pull request into it.
 - Post a READ ASK with the full commit on the Queue. Read one draft that is not yours for each one you open.
