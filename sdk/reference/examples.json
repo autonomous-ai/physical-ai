@@ -340,12 +340,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/ExpressionBody"
   },
-  "expression/light": {
-   "count": 200,
-   "lamp_kind": "latest",
-   "seconds": 4.0,
-   "type": "pai_msgs/ExpressionLight"
-  },
   "expression/rest_request": {
    "count": 0,
    "lamp_kind": "event",

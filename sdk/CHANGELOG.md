@@ -39,6 +39,7 @@ The Store sign-in and the simulator's background mode are set by `PAI_STORE_TOKE
   - `apps/remember` and `apps/remembered`: never served, since pai-control always refused them. A future app-memory path will be a call to pai-memory as a named caller.
   - `voice/remarked`: no lamp program publishes it.
   - `voice/turn_accounting`: off in every unit.
+  - `expression/light`: no lamp sends it since #12043. What the ring shows is `light/drawn`.
 
 - `pai hello` on a robot with no body (an Intern) says it connected and cannot nod, `"moved": false`, instead of failing with "body/mood failed: no such socket". On a lamp, or a robot that doesn't say its kind, that answer means its body program isn't answering, and `pai hello` still fails and says so.
 

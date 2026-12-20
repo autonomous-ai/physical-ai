@@ -636,8 +636,11 @@ impl Mind {
             match done {
                 Ok((act, result)) => {
                     // An act its actor took ends with an outcome under the ask's id; one refused
-                    // has none.
-                    if act.is_some() && result["ok"] == true {
+                    // has none, and neither has a read (`list_reminders`): it is told at once.
+                    if act.is_some()
+                        && result["ok"] == true
+                        && pai_actions::server::has_outcome(&calls[at].name)
+                    {
                         awaited.push((results.len(), format!("{id}-a{}", at + 1)));
                     }
                     answer.acts.extend(act);
