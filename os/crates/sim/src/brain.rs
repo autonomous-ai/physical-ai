@@ -376,6 +376,7 @@ pub fn reply_line(words: &str, request: u64, cut: bool) -> SaidLine {
         request: Some(request),
         cut,
         scope: None,
+        ask: None,
     }
 }
 

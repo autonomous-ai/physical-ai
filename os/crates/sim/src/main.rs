@@ -1653,7 +1653,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
             );
         }
-        if !recognising && let Err(error) = pai_sim::kit_stand_ins::who(&run, &bus_root) {
+        if !recognising && let Err(error) = pai_sim::kit_stand_ins::who_on_bus(&bus_root) {
             eprintln!("pai-sim: eyes/who has no stand-in: {error}");
         }
         kit = Some(
@@ -1979,6 +1979,9 @@ fn body_command(
         .args(["--gaze-socket", &d("gaze.sock"), "--gaze", GAZE]);
     command.args(lease_holder(rustix::process::getuid().as_raw()));
     command.args(["--reach-map-owner-self", "on"]);
+    // The mood socket and `body/request` let in this user's own programs: a virtual lamp has no lamp user or units. The body
+    // refuses it as root or as the lamp's user, so a product unit cannot carry it.
+    command.args(["--accept-own-user", "on"]);
     // With the real pai-name on the bus the body turns to a call, as the product unit has it.
     command.args(pai_sim::sounds::body_arguments(sounds));
     command
@@ -2269,6 +2272,7 @@ mod tests {
                 .map(|at| args[at + 1])
         };
         assert_eq!(after("--reach-map-owner-self"), Some("on"));
+        assert_eq!(after("--accept-own-user"), Some("on"));
         assert_eq!(after("--unit-id"), Some(pai_sim::reach::UNIT));
         let written: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&map).unwrap()).unwrap();

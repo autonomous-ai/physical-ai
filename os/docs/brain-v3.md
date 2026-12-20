@@ -57,7 +57,7 @@ Solid arrows are topics and dashed arrows are services. Reflexes, the gaze, the 
 - **Action.** Not a bus word. It is plain English for something the lamp does in the room: it speaks, it moves, it changes its light. A deliberate, one-off action is asked with a service. A continuous one, such as where the lamp looks, travels as a topic. A reflex has no ask at all.
 - **Impulse.** How the lamp starts something by itself. A skill does not act the second its timer fires. It raises an impulse inside the lamp, and the choice lets it through at the right moment, holds it or drops it. The lamp never asks the person anything.
 
-The bus has two kinds of traffic, topics and services. The third kind the docs teach today is built from those two and no program of the product calls one, so v3 drops it as a kind.
+The bus has two kinds of traffic, topics and services. The third kind the docs taught is built from those two: a long job such as `voice/say` or `tasks/run` is two services and three topics under one name (`pai_bus::action`, which pai-body, pai-seen and pai-cloud call for `voice/say` today). So v3 teaches it as services and topics, not as a kind of its own.
 
 ## 3. The programs and their topics
 
