@@ -914,3 +914,51 @@ fn on_the_virtual_lamp_a_checked_private_call_is_answered_through_pai_sims_table
     assert!(server.recv(WAIT).unwrap().is_none(), "an ended part taken");
     assert!(ended.join().unwrap().is_err());
 }
+
+/// #11774: on the virtual lamp a caller opened before its server's part has
+/// a row in pai-sim's table (the container's entry script writes a part's
+/// row a moment after starting it) is refused, sending nothing, and the same
+/// caller is answered once the row is there: the table is read at each call,
+/// not once when the caller opens, or a pooled caller refused it for good.
+#[cfg(feature = "sim-paths")]
+#[test]
+fn on_the_virtual_lamp_a_caller_opened_before_its_servers_row_is_answered_after_it() {
+    const PART: &[Writer] = &[Writer::new("pai-sim-table-late.service", "pai")];
+    let root = Root::new();
+    fs::create_dir_all(root.0.root()).unwrap();
+    let mut table =
+        crate::sim_units::Table::at(root.0.root().join(crate::sim_units::TABLE_FILE)).unwrap();
+    let mut server = Server::bind_private_for_test(
+        &root.0,
+        NAME,
+        TY,
+        "memory",
+        PART,
+        Caller {
+            pid: std::process::id(),
+            uid: rustix::process::geteuid().as_raw(),
+            unit: None,
+        },
+    )
+    .unwrap();
+    // No stand-in namer: the service socket's owner is checked as a product
+    // build checks it.
+    let mut client = Client::new_private_from(&root.0, NAME, TY, "voice", PART).unwrap();
+    let before = client.call("before", &json!("q"), Duration::from_millis(300));
+    assert_eq!(
+        before.unwrap_err().kind(),
+        io::ErrorKind::PermissionDenied,
+        "a server with no row taken"
+    );
+    assert!(
+        server.recv(Duration::ZERO).unwrap().is_none(),
+        "sent anyway"
+    );
+    table
+        .started(std::process::id(), "pai-sim-table-late.service", "pai")
+        .unwrap();
+    let answered = thread::spawn(move || client.call("after", &json!("q"), WAIT));
+    let request = server.recv(WAIT).unwrap().expect("the same caller's call");
+    server.reply(request, Ok(json!(7))).unwrap();
+    assert_eq!(answered.join().unwrap().unwrap(), json!(7));
+}

@@ -311,7 +311,17 @@ impl Client {
                 // request folder is the bus group's to make, so another
                 // program of the group could bind first and read what is
                 // sent, attachments too.
-                if let Some(owners) = &self.owners
+                // On the virtual lamp the table is read at each call: a part
+                // the container's entry script starts gets its row a moment
+                // after it starts, and a caller pooled before then would
+                // otherwise refuse it for good (#11774).
+                #[cfg(feature = "sim-paths")]
+                let now = self.replies.owners_now();
+                #[cfg(feature = "sim-paths")]
+                let owners = now.as_ref().or(self.owners.as_ref());
+                #[cfg(not(feature = "sim-paths"))]
+                let owners = self.owners.as_ref();
+                if let Some(owners) = owners
                     && !owners
                         .iter()
                         .any(|&uid| dir.owned_by("service.sock", id, uid).unwrap_or(false))
