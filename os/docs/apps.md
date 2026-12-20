@@ -344,10 +344,18 @@ with a fixed path still reach the same socket. The cgroup check is unchanged.
 
 When pai-control restarts (every update does), the app's connection drops with no close frame. `app_socket::bind`
 then removes and binds only `apps.sock`. The folder is made once at boot by `tmpfiles.d` and nothing remakes it, so
-the folder bound into a running app's unit shows the new socket. An app under
-`Lamp.keep_connected(setup, app=True)` (the lampos README, "When the lamp restarts") connects again and runs its
-setup again. An app on a bare `connect_app()` fails `closed`, and its unit's `Restart=on-failure` starts it again.
-A close that says why, with a normal close (`this app was removed`), is on purpose and ends `keep_connected`.
+the folder bound into a running app's unit shows the new socket.
+
+The launcher (`launcher/run.py`) carries every app through the restart, with no change to the app. When the app fails
+`closed` or `no_app_socket`, the launcher checks the socket. If it is gone, refuses connections, or is a new one,
+pai-control restarted. The launcher prints one line and waits until the socket answers, pausing 1, 2, 5, 10, 30, then
+60 s. Then it runs the app's module again in the same process, with the app's own modules imported again. So the unit
+never fails, and systemd counts no restart toward its start limit. If the same socket still answers, the lamp closed
+the app on purpose (`this app was removed`, or the owner stopped it), and the app's exit stays the app's.
+
+An app that wants to keep its state through the restart uses `Lamp.keep_connected(setup, app=True)` (the lampos
+README, "When the lamp restarts"). It connects again and runs its setup again inside the app, and it ends on a close
+that says why.
 
 (Built in pieces 3b-1, 3b-2a and 3b-2b; the SDK's fake lamp speaks the first two. The socket's side is [control.md](control.md), "An installed app's socket".) One socket,
 `PAI_APP_SOCKET`, default `/run/pai-apps/apps.sock`, mode 0666 in the folder

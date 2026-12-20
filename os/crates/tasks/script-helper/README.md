@@ -257,8 +257,9 @@ await Lamp.keep_connected(setup)
 `await Lamp.keep_connected(setup, app=True)` connects with `connect_app()`.
 Every update restarts pai-control, and the app's socket goes away for a few
 seconds and comes back in the same folder; the app connects again and runs
-`setup` again instead of exiting (an app on a bare `connect_app()` fails
-`closed`, and its unit restarts it). It returns when the lamp closes the app's
+`setup` again inside the app, keeping its state. (An app on a bare
+`connect_app()` fails `closed`; a lamp whose launcher carries apps through
+the restart, os/docs/apps.md "The app socket", runs it again from the start.) It returns when the lamp closes the app's
 connection saying why (the owner removed or stopped it), so the app ends.
 It needs a lamp whose build ships this `lampos`: an older one has no `app=`,
 so set the app's `min_build` to such a build.
