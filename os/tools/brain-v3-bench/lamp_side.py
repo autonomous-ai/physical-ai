@@ -6,7 +6,7 @@ it reads stays on the lamp: the bus recording, what was heard and what was
 said. What it prints is verdicts, times and counts, never words.
 
     can-hear                       voice/mute and voice/privacy, as true/false
-    state                          which arm runs, the parts' restarts, health, the person's controls (a count)
+    state                          which arm runs, the parts' restarts, health, and hearing (open, muted or private)
     record PAI_BUS FILE SECONDS    start `pai-bus record-all FILE` in the background; prints its pid
     stop PID                       stop that recorder
     analyze FILE SPEC_B64 PLAYED_B64
@@ -318,6 +318,7 @@ def analyze(recording_lines, journal_rows, played, spec):
                 and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"])]
         r["said_n"] = len(said)
         r["said_ok"] = said_matches(expect, said, p["end_ms"], p.get("tz_min", 0))
+        r["said_expected"] = bool(expect.get("said_time") or expect.get("said_any"))
         if expect.get("posture"):
             # Against where the body is, as body/posture says (B's pai-posture writes it; A has none).
             r["posture"] = posture_at(messages, p["end_ms"])
@@ -393,8 +394,8 @@ def main(argv):
         print(json.dumps({"muted": (mute or {}).get("muted"), "permitted": (privacy or {}).get("permitted")}))
         return 0
     if cmd == "state":
-        # Which arm runs (B's pai-mind is active only under B), the parts' restarts, health, and how many of
-        # the person's controls are set (a count, never which).
+        # Which arm runs (B's pai-mind is active only under B), the parts' restarts, health, and the
+        # person's own controls of the microphones: voice/mute and voice/privacy.
         def run(*a):
             return subprocess.run(a, capture_output=True, text=True).stdout.strip()
         units = run("systemctl", "list-units", "pai-*.service", "--all", "--no-legend", "--plain").splitlines()
@@ -403,12 +404,10 @@ def main(argv):
             n = run("systemctl", "show", "-p", "NRestarts", "--value", line.split()[0])
             restarts += int(n) if n.isdigit() else 0
         health = (latest("robot/health") or {}).get("level")
-        try:
-            controls = len(os.listdir("/run/pai-controls"))
-        except OSError:
-            controls = None
+        mute, privacy = (latest("voice/mute") or {}).get("muted"), (latest("voice/privacy") or {}).get("permitted")
+        hearing = "muted" if mute else ("private" if privacy is False else ("open" if mute is False and privacy else None))
         arm = "B" if run("systemctl", "is-active", "pai-mind") == "active" else "A"
-        print(json.dumps({"arm": arm, "restarts": restarts, "health": health, "controls": controls}))
+        print(json.dumps({"arm": arm, "restarts": restarts, "health": health, "hearing": hearing}))
         return 0
     if cmd == "record" and len(argv) == 4:
         pai_bus, path, secs = argv[1], argv[2], argv[3]

@@ -254,7 +254,7 @@ def cmd_run(args):
 
 
 LIVE_HEAD = ["start", "pass", "arm", "result", "time", "light", "reminder", "look", "task",
-             "restarts", "health", "controls", "why"]
+             "restarts", "health", "hearing", "why"]
 
 
 def live_cell(r):
@@ -275,7 +275,11 @@ def live_cell(r):
 
 
 def live_ok(r):
-    if r["outcome"] == "not taken" or r.get("said_ok") is False:
+    """A line passes when it was taken and answered aloud (or held, as the voice may), said right when words
+    are expected, and its act done. A turn heard and left silent fails (hear-m2's P1 on #11953)."""
+    if r["outcome"] in ("not taken", "no answer") or r.get("said_ok") is False:
+        return False
+    if r.get("said_expected") and r.get("said_ok") is not True:
         return False
     if r.get("act") == "reminder":
         return bool(r.get("reminder_set")) and r.get("said_after_due") == 1
@@ -293,7 +297,7 @@ def live_row(start, n, state, result):
         verdict, why = ("PASS" if all(live_ok(x) for x in by.values()) else "CHECK"), ""
     row = [start, str(n), state.get("arm", "?"), verdict]
     row += [live_cell(by[i]) if i in by else "" for i in ("time", "light", "reminder", "look", "task")]
-    row += [str(state.get(k)) for k in ("restarts", "health", "controls")] + [why]
+    row += [str(state.get(k)) for k in ("restarts", "health", "hearing")] + [why]
     return row
 
 
@@ -305,6 +309,7 @@ class Lease:
         self.who = [args.lamp]
         self.mine = ["brain-v3-live", args.session]
         self.stop = threading.Event()
+        self.lost = False
 
     def lock(self, step, *rest):
         return subprocess.run([self.tool] + self.who + [step] + self.mine + list(rest), capture_output=True, text=True).returncode
@@ -317,7 +322,9 @@ class Lease:
 
     def renew(self):
         while not self.stop.wait(LEASE_RENEW_S):
-            self.lock("renew")
+            if self.lock("renew") == 1:
+                self.lost = True  # another took it: this pass is void
+                return
 
     def release(self):
         self.stop.set()
@@ -338,7 +345,7 @@ def cmd_live(args):
     if not os.path.exists(table_path):
         with open(table_path, "w") as f:
             f.write("\t".join(LIVE_HEAD) + "\n")
-    n = 0
+    n, restarts_before = 0, None
     while not args.passes or n < args.passes:
         n += 1
         began, start = time.time(), datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -352,14 +359,21 @@ def cmd_live(args):
             try:
                 state = json.loads(lamp.side("state"))
                 result = round_(lamp, args, state["arm"], n, spec, run_dir)
-            except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
-                result = {"void": "the pass failed: %s" % str(e)[:200]}
+            except Exception as e:  # any failure voids this pass, not the live test
+                result = {"void": "the pass failed: %s: %s" % (type(e).__name__, str(e)[:200])}
             finally:
                 try:
                     forget(lamp, args, run_dir)
                 finally:
                     if lease:
                         lease.release()
+            if lease and lease.lost and not result.get("void"):
+                result = {"void": "the lamp's lock was lost during the pass"}
+            # The parts' restarts in this pass: NRestarts counts from each unit's start, so the change is shown.
+            if isinstance(state.get("restarts"), int):
+                total = state["restarts"]
+                state["restarts"] = "%+d" % (total - restarts_before) if restarts_before is not None else "total %d" % total
+                restarts_before = total
             with open(os.path.join(args.out, "live-%d.json" % n), "w") as f:
                 json.dump(dict(result, state=state), f, indent=1)
         row = live_row(start, n, state, result)
@@ -409,6 +423,8 @@ def cell(r):
         parts.append("cut %s" % r["cut_words"])
     elif r["outcome"] == "held":
         parts.append("held")
+    elif r["outcome"] == "no answer":
+        parts.append("**no answer**")
     if r["said_ok"] is not None:
         parts.append("said ✓" if r["said_ok"] else "**said ✗**")
     elif r["said_n"] == 0 and r["outcome"] == "played":
@@ -458,10 +474,11 @@ def table(out_dir):
         sounds = [x["first_sound_ms"] for x in lines if x["first_sound_ms"] is not None]
         said = [x["said_ok"] for x in lines if x["said_ok"] is not None]
         acts = [x["act_done"] for x in lines if x.get("act") and x["act_done"] is not None]
-        rows.append("- **%s:** first sound median %s over %d answers; said as expected %d of %d; acts done %d of %d; not taken %d, held %d, cut %d." % (
+        rows.append("- **%s:** first sound median %s over %d answers; said as expected %d of %d; acts done %d of %d; not taken %d, no answer %d, held %d, cut %d." % (
             arm, "%.2f s" % (statistics.median(sounds) / 1000) if sounds else "none", len(sounds),
             sum(said), len(said), sum(acts), len(acts),
-            sum(x["outcome"] == "not taken" for x in lines), sum(x["outcome"] == "held" for x in lines),
+            sum(x["outcome"] == "not taken" for x in lines), sum(x["outcome"] == "no answer" for x in lines),
+            sum(x["outcome"] == "held" for x in lines),
             sum(x["outcome"] == "cut" for x in lines)))
         if dues:
             rows[-1] += " Carried reminders said once: %d of %d." % (sum(x["result"] == "said once" for x in dues), len(dues))

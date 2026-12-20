@@ -46,14 +46,18 @@ One row a pass goes to `live-out/live.tsv`, with:
 - the arm, from `state` on the lamp: B when `pai-mind` is active;
 - PASS, CHECK or VOID;
 - a short cell for each line, ending `(robot/outcome)` when B's actor did it;
-- the parts' restarts, health, and how many of the person's controls are set (a count, never which);
+- the parts' restarts, health, and hearing: `open`, `muted` or `private`, from `voice/mute` and `voice/privacy`;
 - why a pass is void.
 
 Each pass's verdicts are also kept as `live-N.json`.
 
-**PASS** means every line was taken, said right and its act done, with the reminder said once.
+**PASS** means every line was taken and answered aloud, said right where words are expected, and its act done, with the reminder said once. A held answer passes, as the voice may hold one. A turn heard and left silent (`no answer`) fails, and so does an answer with nothing on `voice/said` where words are expected.
 
-**A pass takes the lamp's own lock** (`lamp-lock.sh try`), renews it every 4 minutes while it plays, and releases it. When someone else holds the lock, such as the A/B bench, the pass is VOID: "the lamp's lock is held". The nap hour and a lamp that can't hear also void a pass. `lamp-lock.sh` reaches `<lamp>.local` with `PAI_SSH`. If the lamp's host key is kept under its address, add `-o HostKeyAlias=<address>` there.
+**Until #11888 and #11875 are in, a B pass's task cell reads `none` and the pass is CHECK.** In #11888, pai-tasks ends its act with a `robot/outcome`. In #11875, the mind starts a task on a later yes. That CHECK is a true finding about B, not a fault of the test.
+
+**Restarts** are the change in the parts' `NRestarts` since the pass before (`total N` on the first pass), so a restart shows in the pass it happened in.
+
+**A pass takes the lamp's own lock** (`lamp-lock.sh try`), renews it every 4 minutes while it plays, and releases it. A pass whose lock was taken by someone else while it played is VOID, and so is one that failed in any way; the next pass runs as usual. When someone else holds the lock, such as the A/B bench, the pass is VOID: "the lamp's lock is held". The nap hour and a lamp that can't hear also void a pass. `lamp-lock.sh` reaches `<lamp>.local` with `PAI_SSH`. If the lamp's host key is kept under its address, add `-o HostKeyAlias=<address>` there.
 
 ## How a run goes
 

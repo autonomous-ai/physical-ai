@@ -101,7 +101,7 @@ class RecordedRound(unittest.TestCase):
         self.assertIn("cut 3/8, **said ✗**", t)
         self.assertIn("reminder set, said once", t)
         self.assertIn("| extra | not taken |", t)
-        self.assertIn("- **A:** first sound median 1.39 s over 10 answers; said as expected 4 of 6; acts done 6 of 6; not taken 2, held 2, cut 2.", t)
+        self.assertIn("- **A:** first sound median 1.39 s over 10 answers; said as expected 4 of 6; acts done 6 of 6; not taken 2, no answer 0, held 2, cut 2.", t)
 
 
 def rec(*msgs):
@@ -341,13 +341,85 @@ class LivePass(unittest.TestCase):
         ok = {"outcome": "played", "said_ok": None, "act": "look", "act_done": True}
         lines = [dict(ok, id=i) for i in ("time", "light", "look", "task")] + [
             {"id": "reminder", "outcome": "played", "act": "reminder", "reminder_set": True, "due": True, "said_after_due": 1}]
-        state = {"arm": "B", "restarts": 0, "health": "ok", "controls": 0}
+        state = {"arm": "B", "restarts": 0, "health": "ok", "hearing": "open"}
         self.assertEqual(bench.live_row("t", 3, state, {"lines": lines})[:4], ["t", "3", "B", "PASS"])
         lines[-1]["said_after_due"] = 2
         self.assertEqual(bench.live_row("t", 3, state, {"lines": lines})[3], "CHECK")
         self.assertIn("said x2", bench.live_row("t", 3, state, {"lines": lines})[6])
         row = bench.live_row("t", 4, {}, {"void": "the lamp's lock is held"})
         self.assertEqual((row[3], row[-1], len(row)), ("VOID", "the lamp's lock is held", len(bench.LIVE_HEAD)))
+
+    def test_a_heard_line_left_silent_fails(self):
+        # hear-m2's P1 on #11953: B silent on "what time is it?" is what the live test is for.
+        silent = {"id": "time", "outcome": "no answer", "said_n": 0, "said_ok": None, "said_expected": True, "act": None}
+        self.assertFalse(bench.live_ok(silent))
+        self.assertEqual(bench.live_row("t", 1, {"arm": "B"}, {"lines": [silent]})[3], "CHECK")
+
+    def test_a_played_answer_with_nothing_on_voice_said_fails_where_words_are_expected(self):
+        r = {"id": "time", "outcome": "played", "said_n": 0, "said_ok": None, "said_expected": True, "act": None}
+        self.assertFalse(bench.live_ok(r))
+        self.assertTrue(bench.live_ok(dict(r, said_ok=True)))
+        self.assertTrue(bench.live_ok({"outcome": "held", "said_ok": None, "said_expected": False, "act": "look", "act_done": True}))
+
+    def test_the_lamp_side_marks_which_lines_expect_words(self):
+        played = [{"id": "time", "start_ms": 1001000, "end_ms": 1002000, "said": "Hey Lamp, what time is it?"},
+                  {"id": "look", "start_ms": 1010000, "end_ms": 1011000, "said": "Hey Lamp, look at me."}]
+        out = side.analyze(rec(), [], played, self.live)["lines"]
+        self.assertEqual([x["said_expected"] for x in out], [True, False])
+
+    def run_live(self, lease_cls, fake_round, states, passes=2):
+        lamp = FakeLamp()
+        it = iter(states)
+        lamp.side = lambda *a, **k: json.dumps(next(it)) if a[0] == "state" else "1"
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bench, "Lamp", lambda ssh: lamp), \
+                mock.patch.object(bench, "Lease", lease_cls), mock.patch.object(bench, "round_", fake_round):
+            bench.cmd_live(types.SimpleNamespace(**dict(vars(self.live_args(d)), passes=passes)))
+            with open(os.path.join(d, "live.tsv")) as f:
+                return [line.rstrip("\n").split("\t") for line in f][1:]
+
+    def test_any_failure_voids_the_pass_and_the_next_one_runs(self):
+        class Free:
+            lost = False
+            def __init__(self, a): pass
+            def take(self): return 0
+            def release(self): pass
+        calls = []
+
+        def fake_round(*a, **k):
+            calls.append(1)
+            if len(calls) == 1:
+                raise KeyError("arm")
+            return {"lines": []}
+        rows = self.run_live(Free, fake_round, [{"arm": "B", "restarts": 3}, {"arm": "B", "restarts": 3}])
+        self.assertEqual([r[3] for r in rows], ["VOID", "PASS"])
+        self.assertIn("KeyError", rows[0][-1])
+
+    def test_a_lock_lost_mid_pass_voids_it(self):
+        class Lost:
+            lost = True
+            def __init__(self, a): pass
+            def take(self): return 0
+            def release(self): pass
+        rows = self.run_live(Lost, lambda *a, **k: {"lines": []}, [{"arm": "B", "restarts": 0}], passes=1)
+        self.assertEqual((rows[0][3], rows[0][-1]), ("VOID", "the lamp's lock was lost during the pass"))
+
+    def test_restarts_are_the_change_in_the_pass(self):
+        class Free:
+            lost = False
+            def __init__(self, a): pass
+            def take(self): return 0
+            def release(self): pass
+        rows = self.run_live(Free, lambda *a, **k: {"lines": []},
+                             [{"arm": "B", "restarts": 5}, {"arm": "B", "restarts": 5}, {"arm": "B", "restarts": 7}], passes=3)
+        self.assertEqual([r[9] for r in rows], ["total 5", "+0", "+2"])
+
+    def test_a_renew_refused_marks_the_lease_lost(self):
+        lease = bench.Lease(types.SimpleNamespace(lamp="lamp-x", session="s"))
+        codes = iter([0, 1])
+        lease.lock = lambda step, *rest: next(codes)
+        with mock.patch.object(bench, "LEASE_RENEW_S", 0):
+            lease.renew()
+        self.assertTrue(lease.lost)
 
     def live_args(self, out):
         return types.SimpleNamespace(ssh="x", lines=os.path.join(HERE, "lines.json"), out=out, pai_bus="/opt/t/pai-bus",
@@ -371,12 +443,13 @@ class LivePass(unittest.TestCase):
         events = []
 
         class Free:
+            lost = False
             def __init__(self, a): pass
             def take(self): events.append("take"); return 0
             def release(self): events.append("release")
 
         lamp = FakeLamp()
-        lamp.side = lambda *a, **k: (events.append(a[0]), '{"arm": "B", "restarts": 0, "health": "ok", "controls": 0}')[1]
+        lamp.side = lambda *a, **k: (events.append(a[0]), '{"arm": "B", "restarts": 0, "health": "ok", "hearing": "open"}')[1]
 
         def fake_round(l, a, arm, n, spec, run_dir, **k):
             events.append("round " + arm)
@@ -405,6 +478,17 @@ class LivePass(unittest.TestCase):
                 mock.patch.object(bench, "in_nap", lambda: False), mock.patch.object(bench.time, "sleep", lambda s: None):
             bench.round_(lamp, args, "B", 1, [l for l in self.live if l["id"] == "task"], "/var/lib/pai-bench/t")
         self.assertEqual(said, ["Hey Lamp, ask Hermes to write a two line poem about the evening.", "Yes, go ahead."])
+
+
+class NoAnswerInTheTable(unittest.TestCase):
+    def test_a_silent_turn_is_marked_and_counted(self):
+        # hear-m2's P2 on #11953.
+        r = {"id": "time", "outcome": "no answer", "said_n": 0, "said_ok": None, "first_sound_ms": None, "act": None}
+        self.assertIn("**no answer**", bench.cell(r))
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "r1-B.json"), "w") as f:
+                json.dump({"arm": "B", "round": 1, "lines": [r]}, f)
+            self.assertIn("not taken 0, no answer 1, held 0, cut 0.", bench.table(d))
 
 
 class Checks(unittest.TestCase):
