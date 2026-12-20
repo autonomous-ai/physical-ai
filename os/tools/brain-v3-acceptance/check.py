@@ -45,6 +45,8 @@ GO_AT = {
     "own": ("arrived", "settled"),
 }
 OWED_WAITS_AT_MOST_US = 120_000_000
+# With no world view the choice says it saw `unknown`; then what is owed goes and the rest waits.
+NO_WORLD = "unknown"
 
 
 class Message:
@@ -205,10 +207,11 @@ def goes_fit_the_opening(messages, report):
     for go in goes:
         kind, since = impulses.get(go.payload.get("impulse"), (None, None))
         opening = go.payload.get("opening")
-        fits = opening in GO_AT.get(kind, ()) or (
-            kind == "owed" and opening == "busy" and go.at_us - since >= OWED_WAITS_AT_MOST_US)
+        fits = opening in GO_AT.get(kind, ()) or kind == "owed" and (
+            opening == NO_WORLD or opening == "busy" and go.at_us - since >= OWED_WAITS_AT_MOST_US)
         if not fits:
-            bad.append(f"n={go.n}: a {kind or 'unknown'} impulse at {opening}")
+            what = f"an impulse of kind {kind}" if kind else "an impulse on neither topic"
+            bad.append(f"n={go.n}: {what}, at {opening}")
     report.check(not bad, "go-fits-the-opening",
                  f"each of {len(goes)} go(es) came at an opening its kind may go at (contract 0.10)" if not bad
                  else "a go the contract's table doesn't allow: " + "; ".join(bad))

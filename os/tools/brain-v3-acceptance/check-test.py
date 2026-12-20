@@ -224,6 +224,8 @@ def main():
             row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
     expect("reminder: a go over others' talk once it has waited 120 s fits", r.run("reminder"), 0,
            "PASS go-fits-the-opening")
+    expect("reminder: a go with no world view (unknown) fits", reminder_scene(go_open="unknown").run("reminder"), 0,
+           "PASS go-fits-the-opening")
     expect("reminder: a go with no opening fails", reminder_scene(go_open=None).run("reminder"), 1,
            "FAIL go-fits-the-opening")
     r = reminder_scene()
@@ -251,6 +253,8 @@ def main():
     expect("hello: passes", hello_scene().run("hello"), 0)
     expect("hello: at the wrong opening fails", hello_scene(go_open="busy").run("hello"), 1, "FAIL hello-opening")
     expect("hello: while they speak fails", hello_scene(speaking_at_go=True).run("hello"), 1, "FAIL go-at-an-opening")
+    expect("hello: a go with no world view (unknown) fails", hello_scene(choice_saw="unknown").run("hello"), 1,
+           "FAIL go-fits-the-opening")
     expect("hello: a go the choice made at paused fails", hello_scene(choice_saw="paused").run("hello"), 1,
            "FAIL go-fits-the-opening")
     expect("hello: another skill whose name has 'hello' is not the hello",
