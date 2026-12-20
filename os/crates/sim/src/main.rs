@@ -920,8 +920,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }));
     }
     {
-        // The pai-expression pai-sim runs itself (kit.rs), which this voice feeds; the container's own is fed by its real voice.
-        let own_expression = kit_port.is_some()
+        // The pai-expression pai-sim runs itself (kit.rs; with the kit, or with `--brain` for its listening signs), which this voice
+        // feeds; the container's own is fed by its real voice.
+        let own_expression = (kit_port.is_some() || mind.is_some())
             && !pai_sim::real_voice::services_outside(args)
             && bin.join("pai-expression").is_file();
         threads.extend(stand_in_voice(
@@ -1265,8 +1266,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // The real body, then the real door.
     let mut children: Vec<Child> = Vec::new();
     let d = |name: &str| dir.join(name).display().to_string();
-    // With the kit, and pai-expression to give them, the body takes its moves (kit_parts.rs).
-    let expression = kit_port.is_some()
+    // With the kit or `--brain`, and pai-expression to give them, the body takes its moves (kit_parts.rs).
+    let expression = (kit_port.is_some() || mind.is_some())
         && !pai_sim::real_voice::services_outside(args)
         && bin.join(pai_sim::kit_parts::EXPRESSION_PROGRAM).is_file();
     let mut body = body_command(&bin, dir, &bus_root, expression, sounds)?.spawn()?;
@@ -1445,6 +1446,33 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             pai_sim::brain::agent_url(mind),
             bus_root.display()
         );
+        // Feelings and needs: the lamp's own lean, look and line for company come from pai-mood's impulses (brain.rs `mood`).
+        match pai_sim::brain::mood(&bin, &bus_root, &boot_id) {
+            Ok(part) => {
+                let child = watched_group(part.program).args(part.args).spawn()?;
+                extras.push((part.name, child));
+            }
+            Err(line) => eprintln!("pai-sim: {line}"),
+        }
+        // The listening signs and the feeling in the head are pai-expression's: with no kit, `--brain` starts it as the kit does
+        // (kit.rs `expression`); the container runs its own.
+        if kit_port.is_none() && !pai_sim::real_voice::services_outside(args) {
+            match pai_sim::kit::expression(&bin, &bus_root, dir, &boot_id)? {
+                Some((program, given)) => {
+                    let log = std::fs::File::create(dir.join("expression.log"))?;
+                    children.push(
+                        watched_group(program)
+                            .args(given)
+                            .stdout(log.try_clone()?)
+                            .stderr(log)
+                            .spawn()?,
+                    );
+                }
+                None => eprintln!(
+                    "pai-sim: no pai-expression beside pai-sim: no listening signs and no feeling in the head"
+                ),
+            }
+        }
     }
     if let Some(port) = kit_port {
         let run = pai_sim::kit::run_folder(dir)?;
