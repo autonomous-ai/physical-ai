@@ -934,6 +934,51 @@ async fn the_moves_are_the_contracts_named_moves_and_go_by_those_names() {
     );
 }
 
+/// "Look at me" is a body move: the head turned to the person (`look_at_face`, the contract's
+/// named move), asked of `body/move` with the line as its cause, so it ends with the body's
+/// `robot/outcome` under its ask id. The model is told it is for a person asking to be looked at.
+#[tokio::test]
+async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
+    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("move", json!({"move": "look_at_face"})),
+            Turn::says(&["Here I am."]),
+        ],
+        stage,
+    );
+    let (decision, out) = hear(&mind, line("l-50", "look at me")).await;
+    assert_eq!(out, ["Here I am."]);
+    let a1 = format!("{}-a1", decision.id);
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        (asked[0].0, asked[0].1.as_str()),
+        ("body/move", a1.as_str())
+    );
+    assert_eq!(asked[0].2["move"], "look_at_face");
+    assert_eq!(asked[0].2["cause"], "l-50");
+    assert_eq!(
+        decision.acts,
+        [Act::new("body", "move", Some("look_at_face".into()))]
+    );
+    assert!(model.asked()[0].tools.iter().any(|name| name == "move"));
+    let tools = acts::tools(&[]);
+    let tool = &tools[0]["function"];
+    assert!(
+        tool["description"]
+            .as_str()
+            .unwrap()
+            .contains("look_at_face")
+    );
+    assert!(
+        tool["parameters"]["properties"]["move"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("look_at_face"))
+    );
+}
+
 #[tokio::test]
 async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));

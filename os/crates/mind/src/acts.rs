@@ -105,7 +105,8 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
     let mut tools = vec![
         function(
             "move",
-            "Make one small move of your head: a nod for yes, a shake for no, or a look. Only when \
+            "Make one small move of your head: a nod for yes, a headshake for no, a look one way, \
+             or look_at_face to turn to the person when they ask you to look at them. Only when \
              it fits what was said.",
             json!({"type": "object", "properties": {"move": {"type": "string", "enum": MOVES}},
                    "required": ["move"]}),
