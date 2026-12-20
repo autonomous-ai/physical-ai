@@ -232,8 +232,9 @@ body's counts, for a scene played without the real body), `slide closed` and
 `slide open` (the privacy slide: the scene leaves its word in `DIR/scene-slide`, and
 pai-sim's stand-in voice and its `controls/state` say it at once, so `world/state`'s
 `privacy` and `gate/senses` agree; with neither word the lamp has no slide and reads
-open, and each scene starts so; the scene's eyes and ears go on while it is closed)
-and `end`.
+open, and each scene starts so; the scene's eyes and ears go on while it is closed; play such a
+scene at `--speed 10` at most, as `pai-gate` shuts the senses after a second of the
+scene with no word of a slide it has seen) and `end`.
 `scenes/desk-10min.scene` is ten minutes at the desk. `line`, `posture`,
 `posture-folded`, `hello` and `company-unanswered` are Brain v3's acceptance scenes
 (`docs/brain-v3-acceptance.md`):
@@ -256,7 +257,7 @@ pai-sim scene scenes/desk-10min.scene DIR
   pai-sim scene-clock DIR
   pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl &
   pai-posture --bus-root BUS --clock-file DIR/scene-clock --boot-id pai-sim-scene &
-  pai-sim scene scenes/hello.scene DIR [--speed N]
+  pai-sim scene scenes/hello.scene DIR --speed 10    # why ten: docs/brain-v3-acceptance.md, step 3
   ```
 
   With **`--mind`**, each `say` is also asked of `pai-mind` (`mind/hear`, the
