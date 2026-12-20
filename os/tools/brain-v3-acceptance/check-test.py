@@ -175,7 +175,7 @@ def main():
     expect("posture: a folded body fails", p.run("posture"), 1, "FAIL body-posture")
     view = lambda stand: check.WORLD_IN_PROMPT + json.dumps({"self": {"posture": {"stand": stand, "share": 100}}},
                                                             separators=(",", ":"))
-    recall = "\n\nWhat memory holds that may bear on this line, oldest first:\n- "
+    recall = check.RECALL_IN_PROMPT + "\n- "
     for name, content, status, needle in [
         ("posture: the world view's stand in the call passes", "You are a lamp.\n\n" + view("standing"), 0,
          "PASS posture-in-the-call"),
@@ -184,6 +184,10 @@ def main():
         ("posture: a recalled stand after a folded view is no stand in the call",
          view("folded") + recall + '{"stand":"standing"}', 1, "FAIL posture-in-the-call"),
         ("posture: a cut world view fails closed", view("standing")[:-12] + " (cut)", 1, "FAIL posture-in-the-call"),
+        ("posture: no world view, and a recalled copy of one, is no stand in the call",
+         "The lamp's world view is not available now." + recall + view("standing"), 1, "FAIL posture-in-the-call"),
+        ("posture: a view whose posture is not an object fails, not crashes",
+         check.WORLD_IN_PROMPT + '{"self":{"posture":"standing"}}', 1, "FAIL posture-in-the-call"),
     ]:
         p = line_scene(text="Hey Lamp, are you standing?")
         p.add(0.4, "body/posture", {"stand": "standing", "share": 100})

@@ -144,8 +144,10 @@ def request_text(request):
 
 
 # Where pai-mind's prompt puts the world view (`mind/src/lib.rs`, `prompt()`): this line, then the
-# view as one JSON object. Recalled memory may follow it, so only that object is read.
+# view as one JSON object. Recalled memory comes after it, under RECALL_IN_PROMPT, and may hold a copy
+# of an old prompt, so the view is looked for only before that header.
 WORLD_IN_PROMPT = "The moment, from the lamp's own senses and body (the world view, counts and states only):\n"
+RECALL_IN_PROMPT = "\n\nWhat memory holds that may bear on this line, oldest first:"
 
 
 def world_in_call(request):
@@ -153,7 +155,10 @@ def world_in_call(request):
     one, or one that is not JSON fails closed."""
     for message in (request.get("body", request).get("messages") or []):
         content = message.get("content")
-        if message.get("role") != "system" or not isinstance(content, str) or WORLD_IN_PROMPT not in content:
+        if message.get("role") != "system" or not isinstance(content, str):
+            continue
+        content = content.split(RECALL_IN_PROMPT, 1)[0]
+        if WORLD_IN_PROMPT not in content:
             continue
         try:
             view, _ = json.JSONDecoder().raw_decode(content, content.index(WORLD_IN_PROMPT) + len(WORLD_IN_PROMPT))
@@ -166,8 +171,12 @@ def world_in_call(request):
 def carries_stand(request, stand):
     """The world view in the call says `self.posture.stand` is `stand`: the word elsewhere
     ("not standing", or a recalled line after the view) is no match."""
-    view = world_in_call(request)
-    return ((((view or {}).get("self") or {}).get("posture") or {}).get("stand")) == stand
+    value = world_in_call(request)
+    for key in ("self", "posture", "stand"):
+        if not isinstance(value, dict):
+            return False
+        value = value.get(key)
+    return value == stand
 
 
 # The checks every scene shares.
