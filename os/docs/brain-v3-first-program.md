@@ -4,6 +4,8 @@ For a team that builds its first program on Brain v3. It walks through the small
 
 Read against `first/brain-v3` at `b22ab5d7b8` (20 Dec). The design is [brain-v3.md](brain-v3.md), the messages are [brain-v3-contract.md](brain-v3-contract.md), who owns what is [brain-v3-owners.md](brain-v3-owners.md), and how to run the whole brain is [brain-v3-try.md](brain-v3-try.md).
 
+Every rule a program meets, in one list, is [brain-v3-teams.md](brain-v3-teams.md).
+
 ## 1. `pai-posture`, walked through
 
 ### What it is for
