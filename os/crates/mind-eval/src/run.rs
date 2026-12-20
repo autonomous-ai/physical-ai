@@ -231,6 +231,12 @@ pub fn tally(rows: &[Row]) -> BTreeMap<String, BTreeMap<String, Tally>> {
 /// The report as Markdown: a table per arm by kind, then each failure and each
 /// unscored case with its reason.
 pub fn report(rows: &[Row]) -> String {
+    report_with(rows, &std::collections::BTreeMap::new())
+}
+
+/// [`report`], with a label per case id for why a failure is known to fail (`script`, `mind`,
+/// `runner`): text beside the failure only. It never changes a verdict or a count.
+pub fn report_with(rows: &[Row], causes: &std::collections::BTreeMap<String, String>) -> String {
     let mut out = String::new();
     for (arm, kinds) in tally(rows) {
         let _ = writeln!(
@@ -259,7 +265,10 @@ pub fn report(rows: &[Row]) -> String {
             match &row.verdict {
                 Verdict::Pass => {}
                 Verdict::Fail(why) => {
-                    let _ = writeln!(out, "- **{}** failed: {}", row.id, why.join("; "));
+                    let cause = causes
+                        .get(&row.id)
+                        .map_or(String::new(), |c| format!(" [cause: {c}]"));
+                    let _ = writeln!(out, "- **{}** failed{cause}: {}", row.id, why.join("; "));
                 }
                 Verdict::Unscored(why) => {
                     let _ = writeln!(out, "- {} unscored: {why}", row.id);

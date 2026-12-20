@@ -7,7 +7,7 @@ use pai_mind_eval::{
     run::{self, Arm, HttpArm},
 };
 
-const USAGE: &str = "pai-mind-eval --arm NAME=URL [--arm NAME=URL ...] [--token-file FILE] [--model NAME] [--moment field|system] [--provides NEED,..] [--offers ARM=verb,verb ...] [--quiet-status 400] [--bus-root DIR]\n  URL is http://127.0.0.1:PORT/v1 (loopback only). --moment field: send the moment as `pai_moment` (pai-mind); system: tell it in words (a plain model).";
+const USAGE: &str = "pai-mind-eval --arm NAME=URL [--arm NAME=URL ...] [--token-file FILE] [--model NAME] [--moment field|system] [--provides NEED,..] [--offers ARM=verb,verb ...] [--quiet-status 400] [--bus-root DIR] [--cause LABEL=id,id ...]\n  URL is http://127.0.0.1:PORT/v1 (loopback only). --moment field: send the moment as `pai_moment` (pai-mind); system: tell it in words (a plain model).";
 
 fn main() {
     if let Err(why) = go() {
@@ -24,6 +24,7 @@ fn go() -> Result<(), String> {
     let mut provides = Vec::new();
     let mut quiet_status = None;
     let mut bus_root = None;
+    let mut causes = std::collections::BTreeMap::new();
     let mut offered: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -55,6 +56,13 @@ fn go() -> Result<(), String> {
                 );
             }
             "--bus-root" => bus_root = Some(std::path::PathBuf::from(value()?)),
+            "--cause" => {
+                let spec = value()?;
+                let (label, ids) = spec.split_once('=').ok_or("--cause LABEL=id,id")?;
+                for id in ids.split(',') {
+                    causes.insert(id.to_owned(), label.to_owned());
+                }
+            }
             "--offers" => {
                 let spec = value()?;
                 let (arm, verbs) = spec.split_once('=').ok_or("--offers ARM=verb,verb")?;
@@ -89,6 +97,6 @@ fn go() -> Result<(), String> {
         }));
     }
     let rows = run::run(&cases, &mut played);
-    print!("{}", run::report(&rows));
+    print!("{}", run::report_with(&rows, &causes));
     Ok(())
 }

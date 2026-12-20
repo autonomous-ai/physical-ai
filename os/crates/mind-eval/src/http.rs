@@ -241,6 +241,9 @@ pub fn act_call(actor: &str, verb: &str, setting: &Value) -> (String, Value) {
     match (actor, verb) {
         ("body", "move") => ("move".into(), json!({"move": setting})),
         ("skills", "run") => ("run_skill".into(), json!({"skill": setting})),
+        // What it kept, in its words, if a decision lists it (the tip's does not yet: then a case
+        // that wants a `remember` fails, labelled, and is not made to pass).
+        ("memory", "remember") | (_, "remember") => ("remember".into(), json!({"text": setting})),
         ("actions", name) => (name.to_owned(), json!({"value": setting})),
         (_, verb) => (verb.to_owned(), json!({"setting": setting})),
     }

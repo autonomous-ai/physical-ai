@@ -559,3 +559,29 @@ acts_never = [{ verb = "run_skill" }]
     assert_eq!(rows[0].said.as_ref().unwrap().calls, ["light_on", "move"]);
     let _ = publish.join();
 }
+
+#[test]
+fn a_remember_on_a_decision_is_a_remember_call_and_a_cause_label_changes_no_verdict() {
+    let (name, args) = crate::http::act_call(
+        "memory",
+        "remember",
+        &serde_json::json!("my sister is Joan"),
+    );
+    assert_eq!(
+        (name.as_str(), args["text"].as_str()),
+        ("remember", Some("my sister is Joan"))
+    );
+    let rows = vec![run::Row {
+        arm: "a".into(),
+        id: "9".into(),
+        kind: "K".into(),
+        verdict: Verdict::Fail(vec!["x".into()]),
+        said: None,
+    }];
+    let causes = [("9".to_owned(), "script".to_owned())]
+        .into_iter()
+        .collect();
+    let text = run::report_with(&rows, &causes);
+    assert!(text.contains("- **9** failed [cause: script]: x"), "{text}");
+    assert!(text.contains("| **All** | **0** | **1** |"), "{text}");
+}
