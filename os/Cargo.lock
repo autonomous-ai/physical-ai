@@ -3408,6 +3408,7 @@ version = "0.1.0"
 dependencies = [
  "pai-actions",
  "pai-bus",
+ "pai-model-standin",
  "pai-msgs",
  "reqwest",
  "rustix",

@@ -15,7 +15,7 @@ chỗ liên quan.
 | Câu của người | giọng nói: cửa chat loopback, hoặc `mind/hear` | mỗi câu | có: tin nhắn của người dùng |
 | Góc nhìn thế giới (`world/state`, giữ lại) | `pai-world` | mỗi câu và mỗi khoảnh khắc; bản cũ coi như không có | có, dạng JSON, tối đa 3.000 byte (chỉ số đếm và trạng thái: không lời, không tên) |
 | Điều bộ nhớ gợi lại theo lời của câu | `memory/recall` (riêng tư) | mỗi câu, tối đa 400 ms, quá thì trả lời không có nó | có, tối đa 6 mục, 1.500 byte |
-| Điều bộ nhớ gợi lại trước lượt (`memory/ahead`) | `pai-memory` (#11841) | mỗi câu, khi nó báo `ready` cho một người quen: `memory/recall {ahead: true}` (nhánh `brain-mind/ahead`, mở bản nháp khi #11841 được gộp) | có |
+| Điều bộ nhớ gợi lại trước lượt (`memory/ahead`) | `pai-memory` (#11841) | được hỏi theo chính id của câu, `memory/recall {ahead: LINE}`, không bao giờ theo câu mới nhất | **chưa**: để ngoài lời gọi (`AHEAD_IN_THE_CALL`) cho đến khi bộ nhớ xác nhận lúc trao rằng câu đó là của chính người ấy; phần gợi lại theo lời vẫn vào như trước |
 | Các xung động đang chờ (`skills/impulses`, `mood/impulses`, giữ lại) | `pai-skills`, `pai-mood` | mỗi khoảnh khắc; chỉ các tập qua được kiểm tra của hợp đồng, chỉ xung động còn hạn | kỹ năng, loại và dữ kiện của các xung động được nhận (chỉ số và trạng thái) |
 | Lệnh giữ của cổng (`hold[]` trong góc nhìn thế giới) | `pai-gate` qua `pai-world` | trước mỗi hành động | không: kiểm tra trong mã |
 | Người đang làm gì (`world/doing`) | `pai-world` (#11858) | chưa đọc. Hợp đồng 0.5: chỉ dùng trên đèn, để giữ hay để yên, **không bao giờ vào prompt** cho đến khi chủ sản phẩm quyết định | không bao giờ |
@@ -96,8 +96,10 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 
 - **Dừng là dừng cả hành động.** Khi câu trả lời bị cắt (giọng nói gác máy: người nói chen, bảo
   dừng, chạm vào đèn) hoặc có câu mới hơn, không hành động nào được nhờ nữa.
-- **Lệnh giữ của cổng.** Hành động có phạm vi bị cổng giữ thì không được nhờ (`move`, `light`,
-  `all`), đọc lại trước mỗi hành động.
+- **Lệnh giữ của cổng.** Mỗi hành động được hỏi cổng như hành động của một người (`GateHold::holds`
+  với `person` và đầu ra của nó), đọc lại trước mỗi hành động. Mọi hành động trả lời một câu đều là
+  của người đó, và không phạm vi nào giữ nó (hợp đồng 0.9, 0.10), nên lượt của một người không bao
+  giờ bị giữ một phần.
 - **Chỉ cài đặt của chính đèn đến được mô hình**: âm lượng, đèn, hẹn giờ và lời nhắc của nó. Mọi thứ
   khác `pai-actions` có (gửi, tác vụ, quên, đổi tên) không được đưa và không được nhờ.
 - **Chỉ giọng nói đưa câu cho nó.** Trên Linux, cửa chat tìm người gọi đúng như kernel gọi tên (socket
@@ -150,7 +152,7 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 
 ## Chưa có
 
-- `memory/ahead` (chờ #11841) và `world/doing` (chờ #11858; chỉ trên đèn).
+- `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao) và `world/doing` (chờ #11858; chỉ trên đèn).
 - `mind/hear` trả lời một lần với cả câu trả lời; luồng qua bus chờ giọng nói chuyển sang nó.
 - `mind/thread` (phía bộ nhớ của cuộc trò chuyện) và các quyết định `repair`.
 - Cài đặt cần `pai-actions` nhận bộ óc; việc nhớ cần chủ bộ nhớ cho phép nó ghi.
