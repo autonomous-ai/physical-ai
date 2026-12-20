@@ -1819,8 +1819,8 @@ this room" until someone asks to be recognised.
   aside whole instead of recognising more widely and then dropping the
   field at its next save.
 - **Asked.** One call on the bus's private `eyes/who`, its body a line of
-  JSON as the who socket took (only lamp-4ace's pinned eyes still bind
-  `/run/pai-eyes/who.sock`), and its answer back:
+  JSON as the who socket took (no unit names that socket now, #10152),
+  and its answer back:
   - `{"remember":"Minh"}` takes five prints over the next looks while that
     one face is at the lamp and answers `{"remembered":"Minh","replaced":[]}`:
     `replaced` names the people that remembering forgot to keep it, as
@@ -2221,9 +2221,9 @@ on the bus, and the eyes bind no socket. `--who-socket` is taken once and
 ignored, with one journal line. The product's unit passed it one build
 more, since an older pai-eyes will not start with the recogniser and
 without it, and no longer does; that change goes up only once these eyes
-are in a promoted build ([updates.md](updates.md)). lamp-4ace's pinned
-units still name the socket, so its row in `paths.tsv` stays `move` until
-that lamp's pins move forward.
+are in a promoted build ([updates.md](updates.md)). lamp-4ace's units,
+the October prototype's record (that lamp runs the product's units),
+name it no longer either, so its row in `paths.tsv` is `moved`.
 
 - **Who may call.** The bus takes a call only from the parts that ask
   anything here, as the kernel names each call's sender

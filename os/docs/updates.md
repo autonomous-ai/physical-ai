@@ -79,9 +79,9 @@ digests.
 The eyes' known files are retired (#10686, #10152): `pai-eyes.service` (the
 product's and lamp-4ace's) drops `--known-file`, `pai-cloud.service` drops
 `PAI_CLOUD_KNOWN_FILE` and its comment, and `pai-skills.service` (both) loses
-`PAI_SKILLS_KNOWN_FILE` (`stable_writes.rs`, `EDITED`). lamp-4ace's is given
-`PAI_EYES_WHO_SOCKET` in its place; the product's was too, until the who
-socket went (below), and now has neither. An older binary on a newer unit, or a newer
+`PAI_SKILLS_KNOWN_FILE` (`stable_writes.rs`, `EDITED`). Both were given
+`PAI_EYES_WHO_SOCKET` in its place until the who socket went (below), and
+now have neither. An older binary on a newer unit, or a newer
 one on an older unit, takes the line it does not know or misses one it does
 not need, as updates.md's one-build-apart rule asks.
 
@@ -114,9 +114,13 @@ naming the service, no path, as the permit's line names its topic
 (`stable_writes.rs`: an `EDITED` piece for the eyes, the voice's digest
 pin). An older pai-eyes on that unit would not start, and an older voice
 would read `eyes/who` as a socket's path, reach no eyes and know nobody:
-hence the promoted build first. lamp-4ace's units stay as they are: its
-pinned binaries take them, and they still name `/run/pai-eyes/who.sock`,
-so its row in `paths.tsv` stays `move` until that lamp's pins move forward.
+hence the promoted build first. lamp-4ace's units, the October
+prototype's record (that lamp runs the product's units from the feed, the
+PM's c7879222928), follow in the same change: its `pai-eyes.service` drops
+`--who-socket`, its `pai-skills.service` drops `PAI_EYES_WHO_SOCKET` and
+its comment (pai-skills reads none), and its voice's line becomes
+`eyes/who` (unset, the voice would have no eyes). No unit names
+`/run/pai-eyes/who.sock` now, and its row in `paths.tsv` is `moved`.
 
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
@@ -3987,7 +3991,7 @@ Who is known at the lamp (#10152) is another. The eyes no longer write
 their known file and its siblings in `/run/pai-eyes`; they answer
 `{"known":true}` and `{"tellable_check":[ids]}` on the bus's `eyes/who`,
 and the waits on `eyes/known` (their who socket and its
-`{"known_subscribe":true}` until #10152's last step)
+`{"known_subscribe":true}` before #10152)
 ([eyes.md](eyes.md#who-is-known-asked-10152)). New eyes beside an older
 voice, pai-skills or pai-cloud: the old readers find no file, or no who
 socket, and read nobody known, and the cloud sends a named text unnamed,
