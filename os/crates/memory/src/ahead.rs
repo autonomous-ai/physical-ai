@@ -494,7 +494,13 @@ fn run(
                 kept.lock()
                     .is_ok_and(|mut kept| kept.confirm(who_now.as_deref(), clock.now_us()))
             });
-            say(&mut out, kept, &mut said, clock.now_us(), expired || dropped);
+            say(
+                &mut out,
+                kept,
+                &mut said,
+                clock.now_us(),
+                expired || dropped,
+            );
         }
         if !any {
             thread::sleep(REST);
