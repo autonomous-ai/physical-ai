@@ -297,6 +297,7 @@ impl Outcomes {
                 .position(|(held, _, _)| *held == request)
                 .and_then(|at| self.replies.remove(at))
                 .map_or((None, None), |(_, began, cause)| (Some(began), cause));
+            let cause = cause.or_else(|| began.and_then(|began| self.cause_after(began)));
             let outcome = if line.cut { Went::Cut } else { Went::Did };
             let ask = format!("voice-{request}");
             self.end_caused(
@@ -354,6 +355,23 @@ impl Outcomes {
         if said && pai_msgs::is_id(id) && !known {
             self.decision = Some((id.into(), at_us));
         }
+    }
+
+    /// The cause of a reply that began at `began` and ends with none: the
+    /// mind's decision, still held, that went out after its words had
+    /// begun, within [`DECISION_US`]. The mind hands its first words over
+    /// before its decision is published (#11952), so in a stall the voice
+    /// speaks first. Asked at the reply's end, so a decision the next reply
+    /// takes as it begins stays that reply's.
+    fn cause_after(&mut self, began: u64) -> Option<String> {
+        let (id, _) = self
+            .decision
+            .take_if(|(_, at)| *at >= began && *at - began <= DECISION_US)?;
+        self.decided.push_back(id.clone());
+        while self.decided.len() > DECIDED_KEPT {
+            self.decided.pop_front();
+        }
+        Some(id)
     }
 
     /// The cause of a line beginning at `at_us`: the mind's newest decision

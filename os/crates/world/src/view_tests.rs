@@ -1367,6 +1367,60 @@ fn the_body_doors_malformed_move_and_failures_are_told_and_only_its_busy_refusal
     );
 }
 
+/// A decision that goes out after its reply's words began (#11952: the
+/// first words are handed over before the decision is published) is still
+/// that reply's cause, once, within [`DECISION_US`]. A reply begun longer
+/// before, or one that has a cause, keeps what it has, and a skill's fixed
+/// line just before is not taken as the mind's.
+#[test]
+fn a_decision_that_lands_after_its_reply_began_is_still_its_cause() {
+    let mut run = Replay::new();
+    let decision = |id: &str| {
+        json!({ "id": id, "cause": "line", "cause_id": "line-1",
+                "acts": [{ "actor": "voice", "verb": "say", "setting": null }],
+                "said": true, "quiet": null })
+    };
+    let said = |request: u64| json!({ "text": "a", "finished": true, "request": request });
+    let line =
+        |request: u64| json!({ "text": "a", "by": "lamp", "source": "reply", "request": request });
+    // The words first, the decision 2 s after, the line's end after both.
+    run.feed(Input::Said, "voice", T0, said(9));
+    run.feed(Input::Decision, "mind", T0 + 2 * S, decision("dec-1"));
+    run.feed(Input::Line, "voice", T0 + 3 * S, line(9));
+    // A skill's fixed line, then a decision 1 s on with no reply begun: the
+    // decision waits for the mind's reply instead of taking the skill's.
+    run.voice(T0 + 10 * S, "speaking");
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 10 * S,
+        json!({ "text": "Time to drink.", "by": "skill", "source": "exact", "app": "water" }),
+    );
+    run.feed(Input::Decision, "mind", T0 + 11 * S, decision("dec-2"));
+    run.voice(T0 + 12 * S, "resting");
+    run.feed(Input::Said, "voice", T0 + 12 * S, said(10));
+    run.feed(Input::Line, "voice", T0 + 13 * S, line(10));
+    // A reply begun more than DECISION_US before the decision keeps none.
+    run.feed(Input::Said, "voice", T0 + 20 * S, said(11));
+    run.feed(Input::Decision, "mind", T0 + 26 * S, decision("dec-3"));
+    run.feed(Input::Line, "voice", T0 + 27 * S, line(11));
+    let causes: Vec<_> = run
+        .world
+        .take_outcomes()
+        .into_iter()
+        .map(|o| (o.what, o.cause))
+        .collect();
+    assert_eq!(
+        causes,
+        [
+            ("reply".to_string(), Some("dec-1".to_string())),
+            ("exact".to_string(), None),
+            ("reply".to_string(), Some("dec-2".to_string())),
+            ("reply".to_string(), None),
+        ]
+    );
+}
+
 #[test]
 fn a_decision_said_again_under_its_id_is_the_cause_of_one_line_only() {
     let mut run = Replay::new();
