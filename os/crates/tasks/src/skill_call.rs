@@ -36,7 +36,9 @@ pub const TOOLS_DIR: &str = "/run/pai-skills";
 pub const PROGRAM: &str = "/opt/pai/tasks/current/pai-tasks";
 /// The tool list, beside the socket.
 pub const CATALOG_FILE: &str = "tools.json";
-/// The call socket.
+/// The call socket, `/run/pai-skills/call.sock` on a lamp: pai-skills
+/// binds it, and this program dials it (not yet on the bus; the private
+/// path guard lists it as a move, the PM's c7879222928).
 pub const CALL_SOCKET: &str = "call.sock";
 /// The longest a call waits for its answer, connecting included: the
 /// voice's 1.5 s, and time to wait behind a voice call, as the socket

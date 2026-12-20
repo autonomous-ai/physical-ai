@@ -84,7 +84,7 @@ class Check(unittest.TestCase):
         self.assertTrue(any("new entry" in line for line in C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, head, base, other)))
 
     def test_a_bad_ruling_line_is_an_error(self):
-        for line in ("7643304063\t/run/pai-x\tkeep\tno c", "c7643304063\t/run/pai-x\tmove\tnot keep or own",
+        for line in ("7643304063\t/run/pai-x\tkeep\tno c", "c7643304063\t/run/pai-x\tmoved\tnot keep, own or move",
                      "c7643304063\t/run/pai-x\tkeep"):
             with self.assertRaises(ValueError):
                 C.rulings(line + "\n")
@@ -94,6 +94,25 @@ class Check(unittest.TestCase):
         self.assertEqual(C.problems({}, listed((SOCK, "moved", "body")), base), [])
         why = C.problems({SOCK: {"a.rs"}}, listed((SOCK, "keep", "a reason")), base)
         self.assertTrue(any("may only become moved" in line for line in why))
+
+    def test_a_wrongly_moved_row_becomes_move_again_only_with_a_listed_ruling(self):
+        # The PM's c7879222928: /run/pai-skills/call.sock was listed moved while still bound and dialled.
+        base = listed((SOCK, "moved", "body"))
+        ruled = C.rulings("c7879222928\t" + SOCK + "\tmove\tstill bound and dialled\n")
+        back = listed((SOCK, "move", "still bound and dialled (ruled c7879222928)"))
+        self.assertEqual(C.problems({SOCK: {"a.rs"}}, back, base, ruled), [])
+        cases = (
+            (listed((SOCK, "move", "still dialled (ruled c7879222928)")), set()),      # cited, not on the list
+            (listed((SOCK, "move", "still dialled, no ruling cited")), ruled),         # listed, not cited
+            (listed((SOCK, "move", "still dialled (ruled c1234567)")), ruled),         # another comment
+            (listed((SOCK, "keep", "still dialled (ruled c7879222928)")), ruled),      # listed for move, not keep
+        )
+        for head, rules in cases:
+            why = C.problems({SOCK: {"a.rs"}}, head, base, rules)
+            self.assertTrue(any("may only become moved" in line for line in why), (head, rules))
+        # A move ruling never opens a new entry.
+        why = C.problems({SOCK: {"a.rs"}}, back, {}, ruled)
+        self.assertTrue(any("a new entry" in line for line in why), why)
 
     def test_a_move_becomes_keep_only_with_a_listed_ruling_for_that_path(self):
         base = listed((SOCK, "move", "body"))
