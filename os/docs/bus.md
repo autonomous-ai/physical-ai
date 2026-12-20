@@ -903,11 +903,12 @@ and a Linux test build that had it would not compile), and no product service li
 `Writer::same_user()`. Every lamp runs Linux, where it does not exist.
 
 **The virtual lamp names its own parts (#11774).** `pai-sim` starts every
-part of the virtual lamp, so it keeps a table of them, `DIR/units.tsv`
-(its user's alone, mode 0600): each part's pid, that process's start time,
-and the lamp unit and user it stands for (the `User=` of its product unit
-file). It gives each part the table's path (`PAI_SIM_UNITS`) and rewrites
-the table as parts start; a row whose process has ended, or whose pid now
+part of the virtual lamp, so it keeps a table of them, `sim-units.tsv` in
+the bus root (its user's alone, mode 0600): each part's pid, that process's
+start time, and the lamp unit and user it stands for (the `User=` of its
+product unit file). Every part finds it by the bus root it is given already,
+so nobody is told where it is (no setting). pai-sim rewrites the table as
+parts start; a row whose process has ended, or whose pid now
 belongs to a later process, names nobody. In a build of `pai-bus` with the
 `sim-paths` feature, and only there, a caller or writer the table names is
 that part: by its own pid, or its nearest parent's (a lamp's cgroup holds a

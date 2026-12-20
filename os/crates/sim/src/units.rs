@@ -5,7 +5,7 @@
 //! developer's machine"). A part's own children (a shell's part, the voice's
 //! reminder consumer) are named through it, as a lamp's cgroup holds a
 //! service's children.
-use pai_bus::sim_units::{TABLE_VARIABLE, Table};
+use pai_bus::sim_units::{TABLE_FILE, Table};
 use std::io;
 use std::path::Path;
 use std::process::{Child, Command};
@@ -105,13 +105,13 @@ pub fn part_of(command: &Command) -> Option<(String, &'static str)> {
 
 static TABLE: Mutex<Option<Table>> = Mutex::new(None);
 
-/// The table at `dir/units.tsv`, made now (empty): every part started from
-/// here on with [`SpawnPart::spawn_part`] is written there, and given its
-/// path ([`TABLE_VARIABLE`]).
-pub fn open(dir: &Path) -> io::Result<()> {
-    let table = Table::at(dir.join("units.tsv"))?;
-    // pai-sim's own stand-ins answer from this process: it reads the table too.
-    pai_bus::sim_units::this_process_reads(Some(table.path().to_path_buf()));
+/// The table in the bus root at `bus_root` ([`TABLE_FILE`]), made now
+/// (empty): every part started from here on with [`SpawnPart::spawn_part`]
+/// is written there. Every part, and pai-sim's own stand-ins, find it by the
+/// bus root they have already: nobody is told where it is.
+pub fn open(bus_root: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(bus_root)?;
+    let table = Table::at(bus_root.join(TABLE_FILE))?;
     *TABLE.lock().unwrap_or_else(PoisonError::into_inner) = Some(table);
     Ok(())
 }
@@ -144,17 +144,14 @@ pub fn ended(pid: u32) {
 
 /// Starting a part of the virtual lamp.
 pub trait SpawnPart {
-    /// [`Command::spawn`], the child given the parts' table and, if it is a
-    /// part ([`part_of`]), written in it by its pid.
+    /// [`Command::spawn`], and the child, if it is a part ([`part_of`]),
+    /// written in the parts' table by its pid.
     fn spawn_part(&mut self) -> io::Result<Child>;
 }
 
 impl SpawnPart for Command {
     fn spawn_part(&mut self) -> io::Result<Child> {
         let mut table = TABLE.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(table) = table.as_ref() {
-            self.env(TABLE_VARIABLE, table.path());
-        }
         let child = self.spawn()?;
         if let (Some(table), Some((unit, user))) = (table.as_mut(), part_of(self))
             && let Err(error) = table.started(child.id(), &unit, user)
@@ -206,22 +203,12 @@ mod tests {
         // A shell standing in for the watching shell, run as pai-control
         // would be, alive long enough to be written.
         let mut command = Command::new("sh");
-        command.args([
-            "-c",
-            "printf %s \"$PAI_SIM_UNITS\"; sleep 1",
-            "lamp-part",
-            "pai-control",
-        ]);
-        command.stdout(std::process::Stdio::piped());
+        command.args(["-c", "sleep 1", "lamp-part", "pai-control"]);
         let child = command.spawn_part().unwrap();
         let pid = child.id();
         let rows =
-            pai_bus::sim_units::parse(&std::fs::read_to_string(dir.join("units.tsv")).unwrap());
-        let out = child.wait_with_output().unwrap();
-        assert_eq!(
-            String::from_utf8(out.stdout).unwrap(),
-            dir.join("units.tsv").display().to_string()
-        );
+            pai_bus::sim_units::parse(&std::fs::read_to_string(dir.join(TABLE_FILE)).unwrap());
+        child.wait_with_output().unwrap();
         assert!(
             rows.iter().any(|row| row.pid == pid
                 && row.unit == "pai-control.service"
@@ -230,10 +217,9 @@ mod tests {
         );
         ended(pid);
         let rows =
-            pai_bus::sim_units::parse(&std::fs::read_to_string(dir.join("units.tsv")).unwrap());
+            pai_bus::sim_units::parse(&std::fs::read_to_string(dir.join(TABLE_FILE)).unwrap());
         assert!(rows.iter().all(|row| row.pid != pid));
         *TABLE.lock().unwrap() = None;
-        pai_bus::sim_units::this_process_reads(None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -251,8 +237,8 @@ mod tests {
             .join(format!("stin-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        open(&dir).unwrap();
         let root = dir.join("b");
+        open(&root).unwrap();
         let bus = pai_bus::Bus::new(&root).unwrap();
         {
             let (folder, bus) = (dir.join("tasks"), bus.clone());
@@ -279,7 +265,6 @@ mod tests {
                     "--test-threads=1",
                 ])
                 .env("SIM_TEST_BUS", &root)
-                .env(TABLE_VARIABLE, dir.join("units.tsv"))
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .spawn()
@@ -314,13 +299,10 @@ mod tests {
     #[test]
     #[ignore = "run by the_pai_tasks_stand_in_answers_pai_control_on_the_bus_and_nobody_else"]
     fn as_pai_control_ask_tasks_status() {
-        let (Some(root), Some(table)) = (
-            std::env::var_os("SIM_TEST_BUS"),
-            std::env::var_os(TABLE_VARIABLE),
-        ) else {
+        let Some(root) = std::env::var_os("SIM_TEST_BUS") else {
             return;
         };
-        let go = Path::new(&table).with_file_name(format!("go-{}", std::process::id()));
+        let go = Path::new(&root).with_file_name(format!("go-{}", std::process::id()));
         let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while !go.exists() && std::time::Instant::now() < until {
             std::thread::sleep(std::time::Duration::from_millis(10));

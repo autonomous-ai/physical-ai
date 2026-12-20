@@ -18,7 +18,7 @@ và lần thử lại cùng `call_id` nhận đúng lời từ chối đó (#101
 không bao giờ phải chờ đến hết thời hạn.
 
 Đèn ảo (`pai-sim`) tự đặt tên cho các phần của nó (#11774): pai-sim ghi một
-bảng `DIR/units.tsv` (chỉ người dùng của nó đọc được) gồm pid, thời điểm bắt
+bảng `sim-units.tsv` trong thư mục gốc của bus (chỉ người dùng của nó đọc được; mọi phần tìm thấy nó qua thư mục gốc bus đã có, không cần thiết lập nào) gồm pid, thời điểm bắt
 đầu của tiến trình, và đơn vị cùng người dùng của đèn mà phần đó đại diện.
 Chỉ trong bản dựng `pai-bus` có tính năng `sim-paths` (bản dựng của đèn ảo,
 không bao giờ là của đèn thật), bên gọi mà bảng nêu tên được coi là phần đó;

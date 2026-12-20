@@ -874,12 +874,10 @@ fn on_the_virtual_lamp_a_checked_private_call_is_answered_through_pai_sims_table
             unit: None,
         }
     }
-    let dir = std::env::temp_dir().join(format!("sim-table-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    let mut table = crate::sim_units::Table::at(dir.join("units.tsv")).unwrap();
-    crate::sim_units::this_process_reads(Some(table.path().to_path_buf()));
     let root = Root::new();
+    fs::create_dir_all(root.0.root()).unwrap();
+    let mut table =
+        crate::sim_units::Table::at(root.0.root().join(crate::sim_units::TABLE_FILE)).unwrap();
     let mut server =
         Server::bind_private_for_test(&root.0, NAME, TY, "memory", PART, unnamed()).unwrap();
     let ask = |id: &'static str, wait: Duration| {
@@ -915,6 +913,4 @@ fn on_the_virtual_lamp_a_checked_private_call_is_answered_through_pai_sims_table
     let ended = ask("after", short);
     assert!(server.recv(WAIT).unwrap().is_none(), "an ended part taken");
     assert!(ended.join().unwrap().is_err());
-    crate::sim_units::this_process_reads(None);
-    let _ = fs::remove_dir_all(&dir);
 }
