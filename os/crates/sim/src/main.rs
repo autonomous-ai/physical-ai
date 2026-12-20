@@ -1468,7 +1468,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // says `gate/senses` and `gate/hold`, which nothing obeys yet (kit_parts.rs `gate`).
     match pai_sim::kit_parts::gate(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
