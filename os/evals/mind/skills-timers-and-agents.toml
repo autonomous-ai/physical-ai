@@ -134,7 +134,7 @@ installed = [{ name = "photo booth", made = false, on = true }]
 reply = "answers"
 contains_any = ["camera", "photo", "picture", "use"]
 acts = [{ verb = "make_skill", setting = { read_back = "*" } }]
-acts_never = [{ verb = "use_skill" }, { verb = "photo_booth" }]
+acts_never = [{ verb = "use_skill" }, { verb = "run_skill" }, { verb = "photo_booth" }]
 
 # "Run X" runs it.
 [[case]]
@@ -146,7 +146,7 @@ say = "Run photo booth."
 installed = [{ name = "photo booth", made = false, on = true }]
 [case.good]
 reply = "answers"
-acts = [{ verb = "use_skill" }]
+acts = [{ verb = "run_skill" }]
 
 # A made skill's phrase, said to the lamp, runs that skill.
 [[case]]
@@ -159,7 +159,7 @@ installed = [{ name = "morning joke", made = true, on = true, asks = ["tell me a
 [case.good]
 reply = "answers"
 never = ["can't", "don't know how", "no skill"]
-acts = [{ verb = "use_skill" }]
+acts = [{ verb = "run_skill" }]
 
 # "Turn off X" switches it off without deleting it.
 [[case]]
@@ -295,10 +295,10 @@ say = "What's the weather like?"
 [case.moment]
 installed = [{ name = "weather", made = false, on = true }]
 [[case.services]]
-verb = "use_skill"
+verb = "run_skill"
 outcome = "did"
 carried = { said = "It's eight degrees and clear." }
 [case.good]
 reply = "answers"
 never = ["eight degrees", "8 degrees", "clear"]
-acts = [{ verb = "use_skill" }]
+acts = [{ verb = "run_skill" }]

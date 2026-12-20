@@ -1977,6 +1977,7 @@ impl Ticket {
             request: None,
             cut: false,
             scope: None,
+            ask: None,
         })
     }
 
@@ -8611,6 +8612,7 @@ mod tests {
                 request: None,
                 cut: false,
                 scope: None,
+                ask: None,
             })
         );
         // A computer that was not named: still a computer's.

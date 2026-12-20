@@ -167,6 +167,11 @@ pub trait Senses: Send + Sync + 'static {
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
     }
+    /// What the person at the desk is doing (`world/doing`, kept, contract 0.5): its kind's code
+    /// and how sure, when one is known. On the lamp only: it never goes into a prompt.
+    fn doing(&self) -> Option<(String, f32)> {
+        None
+    }
 }
 
 /// Where decisions go: `mind/decision` on the bus, or a test's list.

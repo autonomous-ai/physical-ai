@@ -1819,8 +1819,8 @@ this room" until someone asks to be recognised.
   aside whole instead of recognising more widely and then dropping the
   field at its next save.
 - **Asked.** One call on the bus's private `eyes/who`, its body a line of
-  JSON as the who socket took (only lamp-4ace's pinned eyes still bind
-  `/run/pai-eyes/who.sock`), and its answer back:
+  JSON as the who socket took (no unit names that socket now, #10152),
+  and its answer back:
   - `{"remember":"Minh"}` takes five prints over the next looks while that
     one face is at the lamp and answers `{"remembered":"Minh","replaced":[]}`:
     `replaced` names the people that remembering forgot to keep it, as
@@ -1951,13 +1951,15 @@ this room" until someone asks to be recognised.
   | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
   | `list` with `waiting` | pai-cloud | the owner's page (`face.list`) |
   | `who` | the voice; the kit's bridge | the voice's who is here; the kit's who |
-  | `known` | the voice (in full); pai-skills (the name, its id, its age and `names_rev` alone) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)) |
+  | `known` | the voice (in full); pai-skills (the name, its id, its age and `names_rev` alone); pai-memory (the same, the plain ask only, never a wait) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)); pai-memory's: whom to recall for when a person's line opens (Brain v3, `memory.md` "Recall ahead of the turn") |
   | `tellable_check` | pai-cloud | whether a named text from an older sender may name those it names: a yes or no, no name |
 
   - The voice is `pai-voice.service` run as root; pai-cloud is
     `pai-cloud.service`, pai-skills `pai-skills.service` and the kit's
     bridge `pai-bridge.service`, each run as `pai` (its uid read from
-    `/etc/passwd` at start: with none, none of them may ask). The bridge only while the app's Connect SDK is on
+    `/etc/passwd` at start: with none, none of them may ask); pai-memory is
+    `pai-memory.service` run as its own user, `pai-memory` (its uid read the
+    same way: with none, it may not ask). The bridge only while the app's Connect SDK is on
     (`pai_msgs::kit::on`, read at each of its requests, as the skills'
     manage helper reads it; [developer-kit-product.md](developer-kit-product.md)).
     The programs the kit deploys run in its unit, and are taken as it is.
@@ -2218,10 +2220,12 @@ on the bus's private service `eyes/who` (`pai_msgs/EyesWho`,
 `PAI_BUS=on` (the product's): the line, as JSON, is the call's body, and
 the answer is the reply's. **The who socket is gone**: every caller asks
 on the bus, and the eyes bind no socket. `--who-socket` is taken once and
-ignored, with one journal line; the product's unit still passes it for one
-build, since an older pai-eyes will not start with the recogniser and
-without it ([updates.md](updates.md)). Its row in `paths.tsv` becomes
-`moved` when the units' words for it go, a build later.
+ignored, with one journal line. The product's unit passed it one build
+more, since an older pai-eyes will not start with the recogniser and
+without it, and no longer does; that change goes up only once these eyes
+are in a promoted build ([updates.md](updates.md)). lamp-4ace's units,
+the October prototype's record (that lamp runs the product's units),
+name it no longer either, so its row in `paths.tsv` is `moved`.
 
 - **Who may call.** The bus takes a call only from the parts that ask
   anything here, as the kernel names each call's sender
