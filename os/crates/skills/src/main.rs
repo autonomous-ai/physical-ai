@@ -2470,13 +2470,17 @@ impl ImpulseSide {
             return refuse("gone");
         }
         let now_us = clock::now_us();
-        let run = match engine.run_now(skill, now_us) {
+        let mut run = match engine.run_now(skill, now_us) {
             Ok(run) => run,
             Err(why) => {
                 eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
                 return refuse("not_runnable");
             }
         };
+        // The choice or the mind asked, not the person's voice.
+        for event in &mut run.events {
+            event.why = "let through on skills/run".into();
+        }
         // What waits for the person's own yes at its tool (rule R12: work
         // handed to an agent, a linked service written or read) is never
         // started on another part's word.
