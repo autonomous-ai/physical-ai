@@ -280,7 +280,7 @@ def by_time_test():
 def speed_test():
     """The aim's 200 ms is real time: on a scene played at ten times it is 2 s of the scene's clock (`--speed`), whose
     steps are a look's 200 ms. An aim two steps after its look passes at ten and fails at one; looks with no aim for
-    longer than the bound fail at any speed; a speed of nothing is refused."""
+    longer than the bound fail at any speed; the focus's 100 ms scales the same; a speed of nothing is refused."""
     late = aimed_scene()
     for row in late.rows:
         if row.get("header", {}).get("topic") == "body/gaze_command":
@@ -305,6 +305,13 @@ def speed_test():
            "FAIL aim-each-look: 6 of 60 looks had no aim within 200 ms (2000 ms on the scene's clock at 10 times)")
     expect("speed: one look's aim missed at ten times passes", long_scene(3.0, 3.1).run("line", "--speed", "10"), 0,
            "PASS aim-each-look")
+    # The focus moved to f2 and was said 500 ms of the scene's clock after the first aim at f2: 50 ms of real time at
+    # ten times, within the focus's 100 ms, and too late at one.
+    moved = aimed_scene(aim_at="f2").add(1.11, "attention/focus", {
+        "track": "f2", "why": "speaking", "since_us": int(1.11 * S), "aim": {"x": 0.25, "y": 0.45},
+        "at_us": int(1.11 * S)}, source="attention")
+    expect("speed: a focus said 500 ms after its aim fails at one", moved.run("line"), 1, "FAIL aims-the-focus")
+    expect("speed: the same at ten times passes", moved.run("line", "--speed", "10"), 0, "PASS aims-the-focus")
     try:
         with contextlib.redirect_stderr(io.StringIO()):
             got = late.run("line", "--speed", "0")

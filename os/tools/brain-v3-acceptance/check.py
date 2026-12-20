@@ -61,7 +61,7 @@ NEAR = 0.15
 AIM_WRITERS = ("attention", "skills")
 AIM_CLOSE = 0.01
 # The focus is said at most every 100 ms (pai-attention's least gap), so an aim may name a face a focus says
-# up to that much later.
+# up to that much later: real time, as the aim's bound (`--speed` times this on a played scene's clock).
 FOCUS_LAG_US = 100_000
 
 
@@ -354,16 +354,17 @@ def aims_the_focus(messages, report, speed=1.0):
                  f"each of {len(looks)} looks had pai-attention's aim within {bound}" if not unaimed
                  else f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)})")
     focuses = topic_times(messages, "attention/focus")
+    lag_us = int(FOCUS_LAG_US * speed)
 
     def tracks_at(at_us):
         """The focus as it stood at `at_us`, then each one said within the least gap after it."""
         if focuses.times is not None:
-            i, j = focuses.at_or_before(at_us), focuses.at_or_before(at_us + FOCUS_LAG_US)
+            i, j = focuses.at_or_before(at_us), focuses.at_or_before(at_us + lag_us)
             said = focuses.found[i - 1:j] if i else focuses.found[:j]
             return [f.payload.get("track") for f in said]
         return [f.payload.get("track") for f in focuses.found
                 if f.at_us <= at_us][-1:] + [f.payload.get("track") for f in focuses.found
-                                             if at_us < f.at_us <= at_us + FOCUS_LAG_US]
+                                             if at_us < f.at_us <= at_us + lag_us]
     wrong = []
     for aim in aims:
         look = latest_before(messages, "humans/faces/tracked", aim.at_us)
