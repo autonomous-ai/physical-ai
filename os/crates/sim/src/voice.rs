@@ -43,14 +43,17 @@ fn silent_time(text: &str) -> Duration {
 struct State {
     publisher: Publisher,
     now: Voice,
+    /// Its time is the bus's: the host's, or a scene's when the stand-in runs on one (`--brain` on a scene's clock).
+    bus: Bus,
 }
 
 impl State {
     fn say(&mut self, now: Voice) {
         self.now = now;
+        let at_us = self.bus.now().monotonic_us;
         let _ = self
             .publisher
-            .publish_json(pai_ipc::monotonic_us(), &VoiceState { state: now });
+            .publish_json(at_us, &VoiceState { state: now });
     }
 }
 
@@ -77,6 +80,7 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
             "voice",
         )?,
         now: Voice::Resting,
+        bus: bus.clone(),
     }));
     let mut leases = bus.publisher_declared(
         MicrophonePrivacy::TOPIC,
@@ -189,7 +193,7 @@ pub fn serve_say(path: &Path, bus: &Bus, for_expression: bool) -> std::io::Resul
 /// `by` `skill` with the skill's name (`pai say` is `bridge`). Nothing else is
 /// told: pai-control's line without `by` is a written turn for the model
 /// (there is none here), a cue has no words, and an empty line is none.
-fn tell(lines: &Mutex<Publisher>, asked: &Value) {
+fn tell(lines: &Mutex<Publisher>, asked: &Value, at_us: u64) {
     if asked["exact"] != true {
         return;
     }
@@ -215,7 +219,7 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value) {
         scope: None,
     };
     let mut lines = locked(lines);
-    let _ = lines.publish_json(pai_ipc::monotonic_us(), &line);
+    let _ = lines.publish_json(at_us, &line);
 }
 
 /// How often the voice tells pai-control how its stream is doing (`stats`).
@@ -490,7 +494,7 @@ fn say(
         "{}",
         json!({"event": "begun", "at_us": pai_ipc::monotonic_us(), "id": 1})
     )?;
-    tell(lines, &asked);
+    tell(lines, &asked, bus.now().monotonic_us);
     locked(state).say(Voice::Speaking);
     match (asked["text"].as_str(), asked["clip"].as_str()) {
         // Phonon first when it is up and heard; not up, or failing before a sound: the page's voice, else the host's engine or the silent
@@ -918,6 +922,7 @@ mod tests {
                 .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
                 .unwrap(),
             now: Voice::Resting,
+            bus: bus.clone(),
         });
         let phonon = crate::phonon_say::Phonon::at(&bus, dir.join("p.sock"), "Freya").unwrap();
         let (mut asker, lamp) = UnixStream::pair().unwrap();
@@ -948,17 +953,28 @@ mod tests {
         tell(
             &lines,
             &json!({"skill": "control", "text": " Hello there. ", "exact": true, "by": "c_7"}),
+            bus.now().monotonic_us,
         );
         // Not told: a written turn for the model (no `by`), a cue, an empty one.
-        tell(&lines, &json!({"skill": "control", "text": "no by"}));
+        tell(
+            &lines,
+            &json!({"skill": "control", "text": "no by"}),
+            bus.now().monotonic_us,
+        );
         tell(
             &lines,
             &json!({"skill": "control", "text": "no by", "exact": true}),
+            bus.now().monotonic_us,
         );
-        tell(&lines, &json!({"skill": "control", "cue": "hum"}));
+        tell(
+            &lines,
+            &json!({"skill": "control", "cue": "hum"}),
+            bus.now().monotonic_us,
+        );
         tell(
             &lines,
             &json!({"skill": "control", "text": "  ", "exact": true, "by": "c_7"}),
+            bus.now().monotonic_us,
         );
         let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
         let line: SaidLine = message.parse().unwrap();
@@ -979,6 +995,7 @@ mod tests {
         tell(
             &lines,
             &json!({"skill": "bridge", "text": "From a program.", "exact": true}),
+            bus.now().monotonic_us,
         );
         let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
         let line: SaidLine = message.parse().unwrap();
