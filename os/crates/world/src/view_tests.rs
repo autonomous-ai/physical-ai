@@ -1,0 +1,620 @@
+//! Recorded sequences of the bus's messages, replayed into [`World`] as
+//! pai-world reads them ([`read::feed`]), each with the outcomes, the view
+//! and the news the moment should give (Brain v3: the world view grows).
+use super::*;
+use crate::World;
+use crate::contract::{Actor, Doing, Open, Outcome, Stand};
+use crate::read::{Clock, Counts, Input, feed};
+use pai_bus::{Header, Kind, Message};
+use pai_msgs::{AirFeel, ClockStamp, TouchGesture, TouchIntent, TouchSource};
+use serde_json::{Value, json};
+
+const S: u64 = 1_000_000;
+const MS: u64 = 1_000;
+/// The lamp's monotonic clock at the start of every sequence.
+const T0: u64 = 1_000 * S;
+
+/// A message on `input`'s topic as the bus gives it, from `source`.
+fn message(input: Input, source: &str, at: u64, value: Value) -> Message {
+    let (topic, type_name) = input.topic_and_type();
+    Message {
+        header: Header {
+            topic: topic.into(),
+            kind: Kind::Event,
+            enc: pai_bus::JSON.into(),
+            type_name: type_name.map(Into::into),
+            source: source.into(),
+            boot: "0123456789abcdef".into(),
+            seq: 1,
+            at_us: at,
+            at_unix_ms: 1_900_000_000_000,
+            expires_ms: None,
+            clock: None,
+        },
+        payload: serde_json::to_vec(&value).unwrap(),
+        gap: 0,
+        publisher_restarted: false,
+        expired: false,
+    }
+}
+
+/// A recorded run: each message fed at its time, as pai-world takes it.
+struct Replay {
+    world: World,
+    counts: Counts,
+}
+
+impl Replay {
+    fn new() -> Self {
+        Self {
+            world: World::new(),
+            counts: Counts::default(),
+        }
+    }
+
+    fn feed(&mut self, input: Input, source: &str, at: u64, value: Value) -> &mut Self {
+        let message = message(input, source, at, value);
+        let clock = Clock {
+            boot: None,
+            now_us: at,
+            now_unix_ms: 1_900_000_000_000,
+        };
+        feed(&mut self.world, input, &message, clock, &mut self.counts);
+        self
+    }
+
+    fn gesture(&mut self, at: u64, value: Value) -> &mut Self {
+        self.feed(Input::Gesture, "body", at, value)
+    }
+
+    fn voice(&mut self, at: u64, state: &str) -> &mut Self {
+        self.feed(Input::VoiceState, "voice", at, json!({ "state": state }))
+    }
+
+    fn presence(&mut self, at: u64, someone: bool, nobody_s: u32) -> &mut Self {
+        self.feed(
+            Input::Presence,
+            "eyes",
+            at,
+            json!({ "someone": someone, "someone_now": someone, "nobody_s": nobody_s }),
+        )
+    }
+}
+
+fn touch_event(gesture: TouchGesture, enabled: bool) -> Value {
+    serde_json::to_value(TouchEvent {
+        stamp: ClockStamp {
+            clock_id: "controls".into(),
+            at_us: T0,
+            sequence: 1,
+        },
+        session_id: "s1".into(),
+        reader_session_id: "r1".into(),
+        enabled,
+        source: TouchSource::Head,
+        name: "head".into(),
+        contact_id: 1,
+        gesture,
+        when_speaking: TouchIntent::Stop,
+        when_quiet: TouchIntent::Attend,
+        when_asleep: None,
+        began_us: T0,
+        observed_us: T0,
+        released_us: None,
+        active_mask: 1,
+        active_names: vec!["front".into()],
+        position: None,
+        toward_pad: None,
+        distance: 0.0,
+        speed: 0.0,
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_nod_a_skill_asked_for_is_doing_while_it_plays_and_did_when_over() {
+    let mut run = Replay::new();
+    run.gesture(
+        T0,
+        json!({ "name": "nod", "state": "began", "source": "skill:hello" }),
+    );
+    let view = run.world.view(T0 + 200 * MS, false);
+    assert_eq!(
+        view.me.doing,
+        [Doing {
+            who: Actor::Body,
+            what: "nod".into(),
+            since_us: T0
+        }]
+    );
+    assert!(run.world.take_outcomes().is_empty());
+    run.gesture(T0 + 900 * MS, json!({ "name": "nod", "state": "over" }));
+    let outcomes = run.world.take_outcomes();
+    assert_eq!(outcomes.len(), 1, "{outcomes:?}");
+    let nod = &outcomes[0];
+    assert_eq!(
+        (nod.who, nod.what.as_str(), nod.outcome),
+        (Actor::Body, "nod", Outcome::Did)
+    );
+    assert_eq!(nod.took_ms, 900);
+    assert_eq!(nod.at_us, T0 + 900 * MS);
+    let view = run.world.view(T0 + S, false);
+    assert!(view.me.doing.is_empty());
+    assert_eq!(view.me.last.len(), 1);
+    assert_eq!(view.me.last[0].act, "nod");
+    let events = run.world.take_events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, EventKind::Outcome);
+    assert_eq!(events[0].reference.as_deref(), Some(nod.ask.as_str()));
+}
+
+#[test]
+fn the_bodys_own_moves_at_rest_are_no_ask_and_make_no_outcome() {
+    let mut run = Replay::new();
+    for (at, name, state) in [
+        (T0, "idle", "began"),
+        (T0 + S, "idle", "over"),
+        (T0 + S, "tilt_left", "began"),
+        (T0 + 2 * S, "tilt_left", "over"),
+        (T0 + 3 * S, "settle", "dropped"),
+    ] {
+        run.gesture(at, json!({ "name": name, "state": state }));
+    }
+    assert!(run.world.take_outcomes().is_empty());
+    assert!(run.world.view(T0 + 3 * S, false).me.last.is_empty());
+    // The same move asked by a skill is an ask.
+    run.gesture(
+        T0 + 4 * S,
+        json!({ "name": "look_up", "state": "began", "source": "skill:x" }),
+    );
+    run.gesture(T0 + 5 * S, json!({ "name": "look_up", "state": "over" }));
+    assert_eq!(run.world.take_outcomes().len(), 1);
+}
+
+#[test]
+fn a_gesture_refused_is_dropped_with_its_code_and_one_ended_for_a_higher_ask_is_cut() {
+    let mut run = Replay::new();
+    run.gesture(
+        T0,
+        json!({ "name": "dance_groove", "state": "dropped", "why": "dropped: busy, skill",
+                "by": "skill", "source": "skill:dance", "mark": "M42" }),
+    );
+    run.gesture(
+        T0 + S,
+        json!({ "name": "laugh", "state": "began", "source": "skill:joke" }),
+    );
+    run.gesture(
+        T0 + 2 * S,
+        json!({ "name": "laugh", "state": "dropped", "why": "ended: by conversation" }),
+    );
+    let outcomes = run.world.take_outcomes();
+    assert_eq!(outcomes.len(), 2, "{outcomes:?}");
+    let dropped = &outcomes[0];
+    assert_eq!(dropped.outcome, Outcome::Dropped);
+    assert_eq!(dropped.why.as_deref(), Some("busy"));
+    assert_eq!(dropped.by.as_deref(), Some("skill"));
+    assert_eq!(dropped.ask, "body:m42", "the body's mark names the ask");
+    let cut = &outcomes[1];
+    assert_eq!(cut.outcome, Outcome::Cut);
+    assert_eq!(cut.by.as_deref(), Some("conversation"));
+    assert_eq!(cut.took_ms, 1_000);
+    assert!(run.world.view(T0 + 2 * S, false).me.doing.is_empty());
+}
+
+#[test]
+fn a_reply_ends_as_its_line_says_played_or_cut_and_no_word_of_it_is_kept() {
+    let mut run = Replay::new();
+    run.voice(T0, "thinking");
+    for (at, text, finished) in [
+        (T0 + 300 * MS, "Secret ", false),
+        (T0 + 600 * MS, "words.", true),
+    ] {
+        run.feed(
+            Input::Said,
+            "voice",
+            at,
+            json!({ "text": text, "finished": finished, "request": 7 }),
+        );
+    }
+    run.voice(T0 + 700 * MS, "speaking");
+    let view = run.world.view(T0 + 800 * MS, false);
+    assert_eq!(view.me.doing[0].what, "speaking");
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 3 * S,
+        json!({ "text": "Secret words.", "by": "lamp", "source": "reply", "request": 7 }),
+    );
+    run.voice(T0 + 3 * S, "listening");
+    // A second reply, talked over.
+    run.feed(
+        Input::Said,
+        "voice",
+        T0 + 10 * S,
+        json!({ "text": "More", "finished": true, "request": 8 }),
+    );
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 11 * S,
+        json!({ "text": "More", "by": "lamp", "source": "reply", "request": 8, "cut": true }),
+    );
+    let outcomes = run.world.take_outcomes();
+    assert_eq!(outcomes.len(), 2, "{outcomes:?}");
+    assert_eq!(
+        (outcomes[0].ask.as_str(), outcomes[0].outcome),
+        ("voice-7", Outcome::Did)
+    );
+    assert_eq!(outcomes[0].what, "reply");
+    assert_eq!(
+        outcomes[0].took_ms, 2_700,
+        "from its first words to its line"
+    );
+    assert_eq!(
+        (outcomes[1].ask.as_str(), outcomes[1].outcome),
+        ("voice-8", Outcome::Cut)
+    );
+    let said = serde_json::to_string(&outcomes).unwrap()
+        + &serde_json::to_string(&run.world.view(T0 + 12 * S, false)).unwrap();
+    assert!(!said.contains("Secret") && !said.contains("More"), "{said}");
+}
+
+#[test]
+fn a_fixed_line_ends_when_the_voice_stops_speaking_or_the_next_line_begins() {
+    let mut run = Replay::new();
+    let exact =
+        json!({ "text": "Time to drink.", "by": "skill", "source": "exact", "app": "water" });
+    run.voice(T0, "speaking");
+    run.feed(Input::Line, "voice", T0, exact.clone());
+    assert!(run.world.take_outcomes().is_empty(), "it has only begun");
+    run.voice(T0 + 2 * S, "resting");
+    run.voice(T0 + 5 * S, "speaking");
+    run.feed(Input::Line, "voice", T0 + 5 * S, exact.clone());
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 6 * S,
+        json!({ "text": "x", "by": "lamp", "source": "cached" }),
+    );
+    let outcomes = run.world.take_outcomes();
+    assert_eq!(outcomes.len(), 2, "{outcomes:?}");
+    assert_eq!(
+        (outcomes[0].what.as_str(), outcomes[0].took_ms),
+        ("exact", 2_000)
+    );
+    assert_eq!(
+        (outcomes[1].what.as_str(), outcomes[1].took_ms),
+        ("exact", 1_000)
+    );
+    assert!(
+        outcomes
+            .iter()
+            .all(|o| o.who == Actor::Voice && o.outcome == Outcome::Did)
+    );
+}
+
+#[test]
+fn a_voice_gone_mid_line_fails_what_it_had_begun() {
+    let mut run = Replay::new();
+    run.voice(T0, "speaking");
+    run.feed(
+        Input::Said,
+        "voice",
+        T0,
+        json!({ "text": "a", "finished": false, "request": 3 }),
+    );
+    run.feed(
+        Input::Line,
+        "voice",
+        T0,
+        json!({ "text": "b", "by": "lamp", "source": "exact" }),
+    );
+    run.world.voice_gone(T0 + S);
+    let outcomes = run.world.take_outcomes();
+    assert_eq!(outcomes.len(), 2, "{outcomes:?}");
+    assert!(
+        outcomes
+            .iter()
+            .all(|o| o.outcome == Outcome::Failed && o.why.as_deref() == Some("voice_gone"))
+    );
+    assert!(run.world.view(T0 + S, false).me.doing.is_empty());
+}
+
+#[test]
+fn the_actions_acts_are_told_and_their_reads_are_not() {
+    let mut run = Replay::new();
+    let done = |server: &str, op: &str, outcome: &str, reason: Option<&str>, id: u64| {
+        let mut value = json!({ "server": server, "caller": "voice", "operation": op,
+            "outcome": outcome, "elapsed_us": 40_000, "request_id": id });
+        if let Some(reason) = reason {
+            value["reason"] = json!(reason);
+        }
+        value
+    };
+    run.feed(
+        Input::Action,
+        "actions",
+        T0,
+        done("actions", "light_on", "done", None, 1),
+    );
+    run.feed(
+        Input::Action,
+        "actions",
+        T0,
+        done("actions", "volume_level", "done", None, 2),
+    );
+    run.feed(
+        Input::Action,
+        "body_mood",
+        T0,
+        done("body_mood", "gesture", "done", None, 3),
+    );
+    run.feed(
+        Input::Action,
+        "body_mood",
+        T0,
+        done("body_mood", "gesture", "refused", Some("busy"), 4),
+    );
+    run.feed(
+        Input::Action,
+        "actions",
+        T0,
+        done("actions", "set_timer", "failed", Some("io"), 5),
+    );
+    // A receipt whose sender is not its server is not read.
+    run.feed(
+        Input::Action,
+        "voice",
+        T0,
+        done("actions", "light_off", "done", None, 6),
+    );
+    assert_eq!(run.counts.unreadable, 1);
+    let outcomes = run.world.take_outcomes();
+    let told: Vec<_> = outcomes
+        .iter()
+        .map(|o| {
+            (
+                o.ask.as_str(),
+                o.who,
+                o.what.as_str(),
+                o.outcome,
+                o.why.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("actions-1", Actor::Actions, "light_on", Outcome::Did, None),
+            (
+                "body_mood-4",
+                Actor::Body,
+                "gesture",
+                Outcome::Dropped,
+                Some("busy")
+            ),
+            (
+                "actions-5",
+                Actor::Actions,
+                "set_timer",
+                Outcome::Failed,
+                Some("io")
+            ),
+        ]
+    );
+    assert!(outcomes.iter().all(|o| o.took_ms == 40));
+}
+
+#[test]
+fn an_actors_own_outcome_is_taken_and_the_bridges_own_is_passed_over() {
+    let mut run = Replay::new();
+    let outcome = |ask: &str| {
+        json!({ "ask": ask, "cause": null, "who": "skills", "what": "sip_of_water",
+                "outcome": "did", "why": null, "by": null, "at_us": T0, "took_ms": 5 })
+    };
+    run.feed(Input::Outcome, "skills", T0, outcome("skills-1"));
+    run.feed(Input::Outcome, crate::OUTCOMES, T0, outcome("body-1"));
+    // Words where a code goes are refused.
+    run.feed(Input::Outcome, "skills", T0, outcome("You said hello"));
+    assert_eq!(run.counts.unreadable, 1);
+    let view = run.world.view(T0, false);
+    assert_eq!(view.me.last.len(), 1);
+    assert_eq!(view.me.last[0].act, "sip_of_water");
+    assert!(
+        run.world.take_outcomes().is_empty(),
+        "nothing to publish again"
+    );
+}
+
+#[test]
+fn the_last_acts_keep_the_newest_eight() {
+    let mut run = Replay::new();
+    for n in 0..12u64 {
+        run.gesture(
+            T0 + n * S,
+            json!({ "name": format!("move{n}"), "state": "dropped",
+            "why": "dropped: paused", "source": "skill:x" }),
+        );
+    }
+    let last = run.world.view(T0 + 12 * S, false).me.last;
+    assert_eq!(last.len(), 8);
+    assert_eq!(last[0].act, "move4");
+    assert_eq!(last[7].act, "move11");
+    assert_eq!(last[7].why.as_deref(), Some("paused"));
+}
+
+#[test]
+fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Posture,
+        "posture",
+        T0,
+        json!({ "stand": "standing", "share": 100, "aim": { "yaw_rad": 0.1, "pitch_rad": -0.2 },
+                "moving": false, "at_us": T0 }),
+    );
+    run.feed(
+        Input::Touch,
+        "controls",
+        T0,
+        touch_event(TouchGesture::Stroke, true),
+    );
+    run.feed(
+        Input::Air,
+        "air",
+        T0,
+        json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
+                "temperature": 24.0, "co2_ppm": 1_300, "feel": "stuffy" }),
+    );
+    let view = run.world.view(T0 + 2 * S, false);
+    let posture = view.me.posture.unwrap();
+    assert_eq!((posture.stand, posture.share), (Stand::Standing, 100));
+    let touch = view.touch.unwrap();
+    assert_eq!((touch.kind, touch.ms_ago), (TouchGesture::Stroke, 2_000));
+    let air = view.air.unwrap();
+    assert_eq!((air.feel, air.co2_ppm), (AirFeel::Stuffy, Some(1_300)));
+    assert_eq!(run.world.take_events()[0].kind, EventKind::Touch);
+    // Posture is said each second, the air each 5 s, a touch is a moment.
+    let later = run.world.view(T0 + 4 * S, false);
+    assert!(later.me.posture.is_none());
+    assert!(later.touch.is_some() && later.air.is_some());
+    let much_later = run.world.view(T0 + 61 * S, false);
+    assert!(much_later.touch.is_none() && much_later.air.is_none());
+    // A touch with touch controls off is not one.
+    run.feed(
+        Input::Touch,
+        "controls",
+        T0 + 62 * S,
+        touch_event(TouchGesture::Tap, false),
+    );
+    assert!(run.world.view(T0 + 62 * S, false).touch.is_none());
+}
+
+#[test]
+fn open_follows_a_person_from_away_to_arrived_settled_busy_and_to_me() {
+    let mut run = Replay::new();
+    assert_eq!(run.world.view(T0, false).open, None, "nothing known");
+    run.presence(T0, false, 300);
+    assert_eq!(run.world.view(T0, false).open, Some(Open::Away));
+    run.presence(T0 + S, true, 0);
+    assert_eq!(run.world.view(T0 + S, false).open, Some(Open::Arrived));
+    run.presence(T0 + 12 * S, true, 0);
+    assert_eq!(run.world.view(T0 + 12 * S, false).open, Some(Open::Settled));
+    // Talking, and not to the lamp.
+    run.feed(
+        Input::Heard,
+        "voice",
+        T0 + 13 * S,
+        json!({ "text": "hm", "finished": false }),
+    );
+    assert_eq!(run.world.view(T0 + 13 * S, false).open, Some(Open::Busy));
+    // A turn with the lamp.
+    run.voice(T0 + 14 * S, "listening");
+    assert_eq!(run.world.view(T0 + 14 * S, false).open, Some(Open::ToMe));
+    run.feed(
+        Input::HearingTurn,
+        "voice",
+        T0 + 14 * S + 500 * MS,
+        json!({ "line": "l1", "state": "pausing", "since_us": T0 + 14 * S }),
+    );
+    assert_eq!(
+        run.world.view(T0 + 14 * S + 600 * MS, false).open,
+        Some(Open::Paused)
+    );
+    assert_eq!(
+        run.world.view(T0 + 15 * S + 200 * MS, false).open,
+        Some(Open::ToMe),
+        "a pause not said again is over"
+    );
+    run.voice(T0 + 16 * S, "resting");
+    // Gone: held 20 s, then nobody.
+    for s in 17..=45 {
+        run.presence(T0 + s * S, false, u32::try_from(s - 16).unwrap());
+    }
+    assert_eq!(run.world.view(T0 + 45 * S, false).open, Some(Open::Away));
+    let kinds: Vec<_> = run.world.take_events().iter().map(|e| e.kind).collect();
+    assert_eq!(
+        kinds,
+        [EventKind::Arrived, EventKind::Paused, EventKind::Left]
+    );
+}
+
+#[test]
+fn a_reader_of_todays_world_state_reads_the_grown_one_as_before() {
+    let mut run = Replay::new();
+    run.presence(T0, true, 0);
+    run.gesture(
+        T0,
+        json!({ "name": "nod", "state": "began", "source": "skill:x" }),
+    );
+    let mut view = run.world.view(T0, false);
+    view.state.seq = 1;
+    let json = serde_json::to_value(&view).unwrap();
+    let today: WorldState = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(today, view.state);
+    assert!(today.check().is_ok());
+    assert_eq!(json["open"], "settled");
+    assert_eq!(json["self"]["doing"][0]["what"], "nod");
+    assert!(
+        json.get("touch").is_none() && json.get("air").is_none(),
+        "not known, left out"
+    );
+    let back: WorldView = serde_json::from_value(json).unwrap();
+    assert_eq!(back, view);
+}
+
+#[test]
+fn a_view_is_said_on_change_at_most_ten_times_a_second_and_each_second() {
+    let mut run = Replay::new();
+    let mut cadence = ViewCadence::default();
+    run.feed(
+        Input::Touch,
+        "controls",
+        T0,
+        touch_event(TouchGesture::Tap, true),
+    );
+    let first = cadence.take(run.world.view(T0, false), T0).unwrap();
+    assert_eq!(first.state.seq, 1);
+    // Only the touch's age moved: not news.
+    assert!(
+        cadence
+            .take(run.world.view(T0 + 300 * MS, false), T0 + 300 * MS)
+            .is_none()
+    );
+    // A change 50 ms after the last one said waits for the limit.
+    run.gesture(
+        T0 + 330 * MS,
+        json!({ "name": "nod", "state": "began", "source": "skill:x" }),
+    );
+    assert!(
+        cadence
+            .take(run.world.view(T0 + 350 * MS, false), T0 + 350 * MS)
+            .is_some(),
+        "300 ms since the last"
+    );
+    run.gesture(T0 + 360 * MS, json!({ "name": "nod", "state": "over" }));
+    assert!(
+        cadence
+            .take(run.world.view(T0 + 400 * MS, false), T0 + 400 * MS)
+            .is_none(),
+        "50 ms since the last"
+    );
+    let held = cadence
+        .take(run.world.view(T0 + 450 * MS, false), T0 + 450 * MS)
+        .unwrap();
+    assert_eq!(held.state.seq, 3);
+    assert!(held.me.doing.is_empty());
+    assert!(
+        cadence
+            .take(run.world.view(T0 + S, false), T0 + S)
+            .is_none()
+    );
+    assert_eq!(
+        cadence
+            .take(run.world.view(T0 + 1_450 * MS, false), T0 + 1_450 * MS)
+            .unwrap()
+            .state
+            .seq,
+        4
+    );
+}

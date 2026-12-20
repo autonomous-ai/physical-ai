@@ -3,8 +3,13 @@
 //! and moves nothing. Every input is read for counts, times and states only:
 //! a heard or said line's words are never kept, and no name, face id or
 //! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
+pub mod contract;
+pub mod outcome;
 pub mod read;
 pub mod replay;
+mod view;
+
+pub use view::{AIR_US, ARRIVED_US, MOST_OFTEN_US, TOUCH_US, ViewCadence, same_view};
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
 /// under. The bus takes `[a-z][a-z0-9_]{0,31}` and refuses a `-`:
@@ -14,7 +19,11 @@ pub const PUBLISHER: &str = "lamp_world";
 pub const SUBSCRIBER: &str = "world";
 /// Every name pai-world publishes under. A new one is added here, and a
 /// test holds each to the bus's own rule (`tests/program.rs`).
-pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
+pub const PUBLISHERS: [&str; 2] = [PUBLISHER, OUTCOMES];
+/// The bus name the bridge's `robot/outcome` is published under
+/// ([`outcome`]): pai-world reads that topic from every actor, and passes
+/// over what it published itself, which it took in as it made it.
+pub const OUTCOMES: &str = "world_outcomes";
 /// Every name pai-world subscribes under, held to the same rule.
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
@@ -94,6 +103,8 @@ pub struct World {
     tasks_running: u16,
     due_at: Option<u64>,
     hello_at: Option<u64>,
+    /// Brain v3's added parts of the moment ([`view`]).
+    grown: view::Grown,
 }
 
 impl World {
@@ -128,6 +139,7 @@ impl World {
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
         self.presence = Some((at_us, nobody_since));
+        self.grown.presence(presence.someone, at_us);
     }
 
     pub fn room(&mut self, room: &RoomState, at_us: u64) {
@@ -151,6 +163,7 @@ impl World {
     }
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
+        self.grown.outcomes.voice_state(state, at_us);
         let was = self.voice.replace((at_us, state.state));
         if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && state.state != Voice::Speaking
         {
@@ -163,6 +176,7 @@ impl World {
     /// itself is not known, and the window it kept went with it: a voice
     /// begun again keeps none (#9161).
     pub fn voice_gone(&mut self, at_us: u64) {
+        self.grown.outcomes.voice_gone(at_us);
         self.voice_unknown();
         if self.voice_gone_at.is_none_or(|gone| at_us > gone) {
             self.voice_gone_at = Some(at_us);
@@ -196,6 +210,7 @@ impl World {
     /// The lamp answered `request`: said to the lamp, when the voice says
     /// no verdicts of its own.
     pub fn said(&mut self, speech: &Speech, at_us: u64) {
+        self.grown.outcomes.said(speech, at_us);
         if let Some(request) = speech.request {
             let before = self.pending.len();
             self.pending.retain(|(_, pending)| *pending != request);
@@ -215,6 +230,7 @@ impl World {
     /// A line the lamp says (`voice/line`): a reply when it has played to
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
+        self.grown.outcomes.line(line, at_us);
         let kind = if line.by == LineBy::Lamp
             && line.source == LineSource::Reply
             && line.request.is_some()
@@ -282,6 +298,7 @@ impl World {
     /// The voice's hello on someone's arrival.
     pub fn arrival(&mut self, at_us: u64) {
         self.hello_at = Some(at_us);
+        self.grown.voice_arrival(at_us);
     }
 
     /// The ears' speech score in a fresh window: someone talking.
