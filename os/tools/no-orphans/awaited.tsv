@@ -5,9 +5,6 @@
 # before anything of Brain v3 goes to main.
 #
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
-hearing/turn	publisher	pai-voice (the Vision lead)
-hearing/line	publisher	pai-voice (the Vision lead)
-hearing/line	reader	pai-attention (hear-m2) and pai-world
 skills/impulses	publisher	pai-skills' impulses (Brain Choice, then Hear 2's skills)
 world/events	reader	pai-mood's needs (Quiet) and pai-skills
 learn/notes	publisher	pai-learn (Builder 3)

@@ -172,7 +172,7 @@ fn the_bodys_own_moves_at_rest_are_not_doing_nor_one_of_the_last_acts() {
     let mut run = Replay::new();
     run.gesture(T0, json!({ "name": "idle", "state": "began" }));
     assert!(run.world.view(T0, false).lamp.unwrap().doing.is_empty());
-    // As pai-body tells them: done, with no cause.
+    // Both completed and interrupted rest shifts stay out of the action history.
     for (n, name) in ["idle", "tilt_left", "settle"].iter().enumerate() {
         let at = T0 + (n as u64 + 1) * S;
         run.feed(
@@ -184,7 +184,7 @@ fn the_bodys_own_moves_at_rest_are_not_doing_nor_one_of_the_last_acts() {
                 &format!("body-1-{n}"),
                 None,
                 &format!("move.{name}"),
-                "did",
+                if n == 0 { "did" } else { "cut" },
                 at,
             ),
         );
@@ -1296,6 +1296,59 @@ fn the_body_doors_malformed_move_and_failures_are_told_and_only_its_busy_refusal
                 Went::Failed,
                 Some("io".to_string())
             ),
+        ]
+    );
+}
+
+#[test]
+fn a_decision_said_again_under_its_id_is_the_cause_of_one_line_only() {
+    let mut run = Replay::new();
+    let decision =
+        |id: &str| json!({ "id": id, "cause": "line", "cause_id": "l1", "acts": [], "said": true });
+    // pai-mind's ids carry its start tag, capitals included.
+    run.feed(Input::Decision, "mind", T0, decision("d-7F3A-a1"));
+    run.feed(
+        Input::Said,
+        "voice",
+        T0 + S,
+        json!({ "text": "a", "finished": true, "request": 1 }),
+    );
+    // The same decision said again: no cause for the next line.
+    run.feed(Input::Decision, "mind", T0 + 2 * S, decision("d-7F3A-a1"));
+    run.feed(
+        Input::Said,
+        "voice",
+        T0 + 3 * S,
+        json!({ "text": "b", "finished": true, "request": 2 }),
+    );
+    // A new decision is.
+    run.feed(Input::Decision, "mind", T0 + 4 * S, decision("d-7F3A-a2"));
+    run.feed(
+        Input::Said,
+        "voice",
+        T0 + 5 * S,
+        json!({ "text": "c", "finished": true, "request": 3 }),
+    );
+    for request in 1..=3u64 {
+        run.feed(
+            Input::Line,
+            "voice",
+            T0 + 6 * S,
+            json!({ "text": "x", "by": "lamp", "source": "reply", "request": request }),
+        );
+    }
+    let causes: Vec<_> = run
+        .world
+        .take_outcomes()
+        .into_iter()
+        .map(|o| (o.ask, o.cause))
+        .collect();
+    assert_eq!(
+        causes,
+        [
+            ("voice-1".to_string(), Some("d-7F3A-a1".to_string())),
+            ("voice-2".to_string(), None),
+            ("voice-3".to_string(), Some("d-7F3A-a2".to_string())),
         ]
     );
 }

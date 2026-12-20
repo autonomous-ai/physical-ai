@@ -689,7 +689,7 @@ physical contact latency, capture closure or applied Sleep/Wake/Stop on a lamp.
 
 ## The Brain v3 contract
 
-The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.4), in
+The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.5), in
 `src/brain_v3.rs` (topics), `src/brain_world.rs` (the world view's
 additions, its events, the notes and the gate) and `src/brain_asks.rs`
 (the asks), re-exported at the crate root. `brain_v3_topics()` lists every
@@ -717,13 +717,15 @@ cannot pass for one. A person is a `PersonSlot`, a number, never a name.
 | `LearnNote` | `learn/notes` | event | none / none | What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms` |
 | `GateSenses` | `gate/senses` | latest | 1 s / 3 s | Whether the senses may take anything in: `open`, `why` (always when shut) |
 | `GateHold` | `gate/hold` | latest | 1 s / 3 s | What every actor and the choice hold: at most 16 `scopes`, `why` (always when any) |
+| `WorldDoing` | `world/doing` | latest | none / 15 s | What the person at the desk is doing, for `pai-mind` alone (contract 0.5, the vision owner's rule): `track`, `kind` (as `humans/doing_now`'s `DoingNow`), `sure` 0 to 1, `since_s`. In `STAYS_ON_THE_LAMP`: no bridge carries it and no skill reads it; `world/state` never holds it. Kept out of the model's prompt until the product owner rules |
+| `MemoryAhead` | `memory/ahead` | latest | 1 s / none | Whether memory holds a recall for the open line (contract 0.5): `line` (null when none), `known`, `state` (`recalling`, `ready`, `none`), `entries`, `took_ms` (null until done), `at_us`. No words, no person's id: the lines come by the private ask `memory/recall {ahead: true}`. Written by `pai-memory`, read by `pai-mind` |
 | `MindHearRequest` | `mind/hear/request` | event | none / none | The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes), `who`, `called`, `start_us`. The one ask with a person's words: a private service, so no observer sees it. Answered within 100 ms |
 | `MindHearReply` | `mind/hear/reply` | event | none / none | `accepted`, or not with `why` `busy` |
 | `MindMomentRequest` | `mind/moment/request` | event | none / none | The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` |
 | `MindMomentReply` | `mind/moment/reply` | event | none / none | `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) |
-| `SkillsRunRequest` | `skills/run/request` | event | none / none | The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `skill`, `impulse`, `args` (facts, never words) |
+| `SkillsRunRequest` | `skills/run/request` | event | none / none | The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outcome of its own), `skill`, `impulse`, `args` (facts, never words) |
 | `SkillsRunReply` | `skills/run/reply` | event | none / none | `accepted`, or not with a `why`. How the run went is a `RobotOutcome` |
-| `BodyMoveRequest` | `body/move/request` | event | none / none | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `move` |
+| `BodyMoveRequest` | `body/move/request` | event | none / none | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move` |
 | `BodyMoveReply` | `body/move/reply` | event | none / none | `accepted`, or not with a `why`. How the move went is a `RobotOutcome` |
 
 `ImpulseDecision` and `WorldView` keep the type name and kind of the topic

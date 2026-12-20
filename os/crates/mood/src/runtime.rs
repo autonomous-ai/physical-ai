@@ -32,13 +32,12 @@ pub const SHUTDOWN_WAIT: Duration = Duration::from_millis(200);
 const MIN_PUBLISH_US: u64 = 20_000;
 const HEARTBEAT_US: u64 = 1_000_000;
 const OUTPUT_MAX_AGE_US: u64 = 250_000;
-/// The world view and the acts' outcomes, which the needs read.
+/// The world view, which the needs read. A step's `did` is read from its
+/// `self.last[]` (contract 0.1), not from `robot/outcome`: the kept view
+/// carries it within a tenth of a second, and each bus handle more lengthens
+/// the worker's stop past its bound.
 const WORLD_TOPIC: &str = "world/state";
 const WORLD_TYPE: &str = "pai_msgs/WorldState";
-const OUTCOME_TOPIC: &str = "robot/outcome";
-const OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
-/// The most outcomes read at one poll.
-const DRAIN_OUTCOMES: usize = 16;
 
 fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.into())
@@ -50,6 +49,10 @@ pub struct Config {
     pub zone: Option<String>,
     pub clock_id: Option<String>,
     pub run_for: Option<Duration>,
+    /// The virtual lamp's scene clock (`pai-sim scene-clock`): its file
+    /// ("MONOTONIC_US WALL_MS") and its boot id, as `pai-bus --clock-file
+    /// --boot-id` takes them. Both, or neither.
+    pub scene_clock: Option<(PathBuf, String)>,
 }
 
 impl Default for Config {
@@ -59,6 +62,7 @@ impl Default for Config {
             zone: None,
             clock_id: None,
             run_for: None,
+            scene_clock: None,
         }
     }
 }
@@ -73,6 +77,101 @@ pub struct Sample {
 pub trait Clock: Send + Sync + 'static {
     fn clock_id(&self) -> &str;
     fn sample(&self) -> io::Result<Sample>;
+    /// The bus at `root`, stamping and judging by this clock.
+    fn bus(&self, root: &Path) -> io::Result<Bus> {
+        Bus::new(root)
+    }
+}
+
+/// The virtual lamp's scene clock (`sim/src/scene.rs`): a file the scene
+/// player moves, "MONOTONIC_US WALL_MS", read at each use, so a desk played
+/// fast moves Mood's time too: company builds over the scene's hours, not the
+/// host's seconds. Its bus stamps and judges by it under the scene's boot id,
+/// as `pai-bus --clock-file --boot-id` does.
+pub struct SceneClock {
+    id: String,
+    boot: String,
+    zone: LocalTime,
+    reading: Arc<SceneReading>,
+}
+
+/// The scene clock's file, read at each use, with its last good reading kept:
+/// a file gone or half written mid-run (the scene's folder removed) holds the
+/// time where it was, never sends it back to nothing (as `pai-posture`, #11859).
+struct SceneReading {
+    path: PathBuf,
+    last: Mutex<(u64, u64)>,
+}
+
+impl SceneReading {
+    fn read(path: &Path) -> io::Result<(u64, u64)> {
+        let text = fs::read_to_string(path)?;
+        let mut words = text.split_whitespace();
+        let mut number = || -> io::Result<u64> {
+            words
+                .next()
+                .and_then(|word| word.parse().ok())
+                .ok_or_else(|| invalid("a scene clock is two numbers, MONOTONIC_US WALL_MS"))
+        };
+        Ok((number()?, number()?))
+    }
+
+    /// `(monotonic_us, wall_ms)` now, or the last good reading.
+    fn now(&self) -> (u64, u64) {
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Ok(read) = Self::read(&self.path) {
+            *last = read;
+        }
+        *last
+    }
+}
+
+impl SceneClock {
+    pub fn new(path: &Path, boot: &str, zone: &str, given_id: Option<&str>) -> io::Result<Self> {
+        let id = given_id.unwrap_or(boot).to_owned();
+        ClockStamp {
+            clock_id: id.clone(),
+            at_us: 0,
+            sequence: 0,
+        }
+        .check()
+        .map_err(io::Error::other)?;
+        let first = SceneReading::read(path)?;
+        Ok(Self {
+            id,
+            boot: boot.to_owned(),
+            zone: LocalTime::zone(zone)?,
+            reading: Arc::new(SceneReading {
+                path: path.to_owned(),
+                last: Mutex::new(first),
+            }),
+        })
+    }
+}
+
+impl Clock for SceneClock {
+    fn clock_id(&self) -> &str {
+        &self.id
+    }
+
+    fn sample(&self) -> io::Result<Sample> {
+        let (now_us, unix_ms) = self.reading.now();
+        Ok(Sample {
+            now_us,
+            unix_ms,
+            local_minute: Some(self.zone.minute_of_day(unix_ms)),
+        })
+    }
+
+    fn bus(&self, root: &Path) -> io::Result<Bus> {
+        let (wall, monotonic) = (Arc::clone(&self.reading), Arc::clone(&self.reading));
+        Ok(Bus::new(root)?
+            .clocks(move || wall.now().1, move || monotonic.now().0)
+            .boot_id(Some(&self.boot)))
+    }
 }
 
 pub struct SystemClock {
@@ -195,7 +294,9 @@ pub trait Transport: Send + 'static {
 pub enum WorldInput {
     /// One `world/state`.
     World(Seen),
-    /// An act ended with `did`: its ask's id and its cause.
+    /// An act ended with `did`: its ask's id and its cause. The bus gives
+    /// these through the world view's `self.last[]`; a transport may give
+    /// them sooner.
     Did(Vec<String>),
 }
 
@@ -205,6 +306,11 @@ pub struct Output {
     pub state: MoodState,
     pub needs: Needs,
     pub impulses: Impulses,
+    /// Whether `mood/impulses` is said with this state: each second while
+    /// an impulse stands, and once, empty, when the last ends (the
+    /// contract's renewal). With none standing nothing more is written, so
+    /// the worker keeps its stop bound.
+    pub say_impulses: bool,
 }
 
 /// `mood/state` as written: today's state, and the needs beside it as an
@@ -228,7 +334,6 @@ struct BusTransport<C> {
     output: Publisher,
     impulses: Publisher,
     world: Subscriber,
-    outcomes: Subscriber,
     diagnostic: Publisher,
     diagnostic_at: Option<u64>,
     // Fields drop in declaration order. Keep the lock until bus/socket Drops
@@ -262,11 +367,12 @@ fn owner_lock(root: &Path) -> io::Result<File> {
 impl<C: Clock> BusTransport<C> {
     fn new(root: &Path, clock: Arc<C>) -> io::Result<Self> {
         let owner = owner_lock(root)?;
-        let bus = Bus::new(root)?;
+        let bus = clock.bus(root)?;
         let output = bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")?;
+        // Written only while an impulse stands, and once when the last ends.
+        // A set a stopped mood left kept lapses by its own lifespan (3 s).
         let impulses = bus.publisher_declared(IMPULSES_TOPIC, &Impulses::declaration(), "mood")?;
         let world = bus.subscribe_typed(WORLD_TOPIC, "mood", WORLD_TYPE)?;
-        let outcomes = bus.subscribe_typed(OUTCOME_TOPIC, "mood", OUTCOME_TYPE)?;
         let diagnostic =
             bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "mood")?;
         let inputs = INPUTS
@@ -282,7 +388,6 @@ impl<C: Clock> BusTransport<C> {
             output,
             impulses,
             world,
-            outcomes,
             diagnostic,
             diagnostic_at: None,
         })
@@ -368,32 +473,6 @@ impl<C: Clock> Transport for BusTransport<C> {
                 }
             }
         }
-        for _ in 0..DRAIN_OUTCOMES {
-            let message = match self.outcomes.recv(Duration::ZERO) {
-                Ok(Some(message)) => message,
-                Ok(None) => break,
-                Err(_) => {
-                    counts.read_errors.fetch_add(1, Ordering::Relaxed);
-                    break;
-                }
-            };
-            counts.received.fetch_add(1, Ordering::Relaxed);
-            let Ok(outcome) = message.json() else {
-                counts.rejected.fetch_add(1, Ordering::Relaxed);
-                continue;
-            };
-            if outcome["outcome"] == "did" {
-                let ids = [outcome["ask"].as_str(), outcome["cause"].as_str()]
-                    .into_iter()
-                    .flatten()
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>();
-                if !ids.is_empty() {
-                    inputs.push(WorldInput::Did(ids));
-                }
-            }
-        }
-        let _ = self.outcomes.notices();
         Ok(inputs)
     }
 
@@ -407,9 +486,11 @@ impl<C: Clock> Transport for BusTransport<C> {
                 needs: &out.needs,
             },
         )?;
-        out.impulses.check().map_err(io::Error::other)?;
-        self.impulses
-            .publish_json(state.stamp.at_us, &out.impulses)?;
+        if out.say_impulses {
+            out.impulses.check().map_err(io::Error::other)?;
+            self.impulses
+                .publish_json(state.stamp.at_us, &out.impulses)?;
+        }
         self.diagnose(state, counts);
         Ok(())
     }
@@ -604,6 +685,7 @@ pub fn run<C: Clock, T: Transport>(
                 *slot = Some(Output {
                     state: state.clone(),
                     needs: needs.needs(),
+                    say_impulses: !impulses.impulses.is_empty() || impulses != last_impulses,
                     impulses: impulses.clone(),
                 });
                 last = Some(state);
@@ -642,6 +724,16 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
         .zone
         .as_deref()
         .ok_or_else(|| invalid("--zone is required"))?;
+    if let Some((file, boot)) = &config.scene_clock {
+        let clock = Arc::new(SceneClock::new(
+            file,
+            boot,
+            zone,
+            config.clock_id.as_deref(),
+        )?);
+        let transport = BusTransport::new(&config.bus_root, clock.clone())?;
+        return run(&config, clock, transport, stop);
+    }
     let clock = Arc::new(SystemClock::new(zone, config.clock_id.as_deref())?);
     let transport = BusTransport::new(&config.bus_root, clock.clone())?;
     run(&config, clock, transport, stop)
@@ -684,7 +776,27 @@ mod tests {
     }
 
     #[test]
-    fn needs_read_the_world_and_outcomes_and_go_out_beside_the_state() {
+    fn a_scene_clock_gone_mid_run_keeps_its_last_good_reading() {
+        let root = tempfile::Builder::new()
+            .prefix("mos")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let file = root.path().join("scene-clock");
+        fs::write(&file, "7000000 1766232000000\n").unwrap();
+        let clock = SceneClock::new(&file, "pai-sim-scene", "UTC", None).unwrap();
+        assert_eq!(clock.sample().unwrap().now_us, 7_000_000);
+        fs::write(&file, "9000000 1766232002000\n").unwrap();
+        assert_eq!(clock.sample().unwrap().now_us, 9_000_000);
+        fs::write(&file, "half").unwrap();
+        assert_eq!(clock.sample().unwrap().now_us, 9_000_000);
+        fs::remove_file(&file).unwrap();
+        let held = clock.sample().unwrap();
+        assert_eq!((held.now_us, held.unix_ms), (9_000_000, 1_766_232_002_000));
+        assert_eq!(clock.clock_id(), "pai-sim-scene");
+    }
+
+    #[test]
+    fn needs_read_the_world_and_go_out_beside_the_state() {
         let root = tempfile::Builder::new()
             .prefix("mod")
             .tempdir_in("/tmp")
@@ -703,36 +815,26 @@ mod tests {
         world
             .publish_json(
                 now.now_us,
-                &serde_json::json!({"open": "settled", "people": [{"facing": true, "near": true}]}),
+                &serde_json::json!({"open": "settled", "privacy": "open",
+                "people": [{"facing": true, "near": true}],
+                "self": {"last": [
+                    {"ask": "body-1", "cause": "company-x-1-lean", "act": "gesture",
+                        "outcome": "cut"},
+                    {"ask": "body-2", "cause": "company-x-1-lean", "act": "gesture",
+                        "outcome": "did"}
+                ]}}),
             )
             .unwrap();
-        let mut outcomes = bus
-            .publisher_declared(
-                OUTCOME_TOPIC,
-                &Declaration::new(OUTCOME_TYPE, 1, Kind::Event),
-                "world_outcomes",
-            )
-            .unwrap();
-        for (ask, outcome) in [("body-1", "cut"), ("body-2", "did")] {
-            outcomes
-                .publish_json(
-                    now.now_us,
-                    &serde_json::json!({"ask": ask, "cause": "company-x-1-lean",
-                        "who": "body", "what": "gesture", "outcome": outcome,
-                        "why": null, "by": null, "at_us": now.now_us, "took_ms": 3}),
-                )
-                .unwrap();
-        }
         let counts = Counters::default();
         let inputs = transport.poll_world(&counts).unwrap();
-        assert_eq!(inputs.len(), 2, "{inputs:?}");
+        assert_eq!(inputs.len(), 1, "{inputs:?}");
         let WorldInput::World(seen) = &inputs[0] else {
-            panic!("the world first: {inputs:?}")
+            panic!("the world: {inputs:?}")
         };
-        assert!(seen.looked_back);
+        assert!(seen.looked_back && !seen.held);
         assert_eq!(
-            inputs[1],
-            WorldInput::Did(vec!["body-2".into(), "company-x-1-lean".into()])
+            seen.done,
+            vec!["body-2".to_owned(), "company-x-1-lean".to_owned()]
         );
 
         let engine = Engine::new(clock.clock_id().into(), now.now_us, now.local_minute).unwrap();
@@ -747,6 +849,7 @@ mod tests {
                 .unwrap(),
             needs: needs.needs(),
             impulses: needs.impulses(),
+            say_impulses: true,
         };
         assert_eq!(out.impulses.impulses.len(), 1);
         transport.publish_needs(&out, &counts).unwrap();

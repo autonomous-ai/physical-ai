@@ -696,6 +696,11 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         // took back (piece 3b-2b), with a bus.
         // A removed app's facts in memory, forgotten until memory says so
         // (marks in --state-dir; those a restart left are tried at once).
+        // Asked on memory's `memory/forget` bus service (the bus program
+        // data goal); with no bus every mark stays until there is one.
+        if let Some(bus) = &bus {
+            shared.set_forgetter(pai_control::app_facts_forget::on_bus(bus.clone()));
+        }
         shared.start_facts_forget(state.clone(), pai_control::app_facts_forget::RETRY_EVERY);
         if let Some(bus) = &bus {
             pai_control::app_triggers::start(bus, shared.clone());

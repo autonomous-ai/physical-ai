@@ -174,7 +174,7 @@ fn every_scene_is_played() {
         .filter(|name| name.ends_with(".jsonl"))
         .collect();
     names.sort();
-    assert_eq!(names.len(), 8, "a scene added needs its test below");
+    assert_eq!(names.len(), 9, "a scene added needs its test below");
 }
 
 #[test]
@@ -213,6 +213,11 @@ fn sleep_meets_rest() {
 }
 
 #[test]
+fn a_slide_not_known_is_shut() {
+    play("slide-unknown.jsonl");
+}
+
+#[test]
 fn something_new_meets_curiosity() {
     play("new-meets-curiosity.jsonl");
 }
@@ -227,6 +232,15 @@ fn the_world_view_reads_before_and_after_the_contract() {
     }));
     assert_eq!(today.open, Some(pai_mood::needs::Open::Settled));
     assert!(today.looked_back && !today.held);
+    // The slide read open is the only slide that doesn't hold.
+    for privacy in [json!("closed"), json!("unknown"), Value::Null] {
+        let seen = Seen::from_world(&json!({
+            "people_in_view": 1, "facing_lamp": 1, "someone_talking": false,
+            "talking_to": "unknown", "conversation_open": false, "muted": false,
+            "privacy": privacy, "quiet_hours": false
+        }));
+        assert!(seen.held, "privacy {privacy} holds");
+    }
     // The grown view: `open`, people facing and near, a hold, `self.last`.
     let grown = Seen::from_world(&json!({
         "people_in_view": 1, "facing_lamp": 1, "open": "paused",
@@ -250,7 +264,7 @@ fn the_world_view_reads_before_and_after_the_contract() {
 fn ids_are_new_across_restarts_and_carry_no_words() {
     let raise = |session: &str| {
         let mut needs = NeedsState::new(session, 0).with_levels(0.9, 0.0, 0.0);
-        let world = json!({"open": "settled"});
+        let world = json!({"open": "settled", "privacy": "open"});
         for at in 0..=30 {
             needs.advance(at * 1_000_000, false);
             needs.world(Seen::from_world(&world));
