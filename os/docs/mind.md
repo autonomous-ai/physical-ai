@@ -14,7 +14,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | The person's line | the voice: the loopback chat door, or `mind/hear` | each line | yes: the user message |
 | The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names) |
 | What memory recalls for the line's words | `memory/recall` (private) | each line, at most 400 ms, then answered without it | yes, at most 6 entries, 1,500 bytes |
-| What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | each line, when it says `ready` for a known person: `memory/recall {ahead: true}` (branch `brain-mind/ahead`, opened once #11841 lands) | yes |
+| What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
 | The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
 | What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
@@ -148,7 +148,7 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 
 ## Not yet
 
-- `memory/ahead` (waits for #11841) and `world/doing` (waits for #11858; on the lamp only).
+- `memory/ahead` in the call (waits for memory to confirm the line's person at hand-over) and `world/doing` (waits for #11858; on the lamp only).
 - `mind/hear` replies once with the whole answer; streaming over the bus waits for the voice to move
   to it.
 - `mind/thread` (memory's side of the talk) and `repair` decisions.
