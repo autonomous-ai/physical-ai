@@ -10950,3 +10950,44 @@ fn a_retired_unit_whose_disable_fails_is_said_and_still_removed() {
         lamp.said
     );
 }
+
+/// The unit's file is the mark that a retirement is owed, so it goes last
+/// (Core Loop on #11999): an install cut short by a folder in the way fails
+/// and leaves the unit, the next one finishes (the drop-ins, the program and
+/// its decision logs all gone), and a third retires nothing.
+#[test]
+fn a_retirement_cut_short_is_finished_by_the_next_install() {
+    let mut lamp = Lamp::new(188, &[]);
+    let unit = "/etc/systemd/system/pai-policy.service";
+    let program = "/opt/pai/policy/current/pai-policy";
+    let logs = "/var/lib/pai-policy/decisions.jsonl";
+    let drop_ins = "/etc/systemd/system/pai-policy.service.d";
+    for path in [unit, program, logs] {
+        fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(path), "old").unwrap();
+    }
+    // A plain file where the drop-ins' folder is expected: it can't be
+    // removed as a folder, so the run stops there.
+    fs::write(lamp.on(drop_ins), "in the way").unwrap();
+    assert!(lamp.install().is_err());
+    assert!(
+        lamp.on(unit).exists(),
+        "the mark stays for the next install"
+    );
+    fs::remove_file(lamp.on(drop_ins)).unwrap();
+    lamp.install().unwrap();
+    for gone in [unit, drop_ins, "/opt/pai/policy", "/var/lib/pai-policy"] {
+        assert!(!lamp.on(gone).exists(), "{gone}");
+    }
+    lamp.host.calls.clear();
+    lamp.install().unwrap();
+    assert!(
+        !lamp
+            .host
+            .calls
+            .iter()
+            .any(|call| call.starts_with("retire ")),
+        "{:?}",
+        lamp.host.calls
+    );
+}

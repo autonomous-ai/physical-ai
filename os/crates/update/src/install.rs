@@ -2156,12 +2156,14 @@ pub fn install_with_robot(
 
     // The units the product no longer carries ([`RETIRED`]): on a lamp that
     // has one, systemd is owed a reload first, as for a unit written; it is
-    // stopped and disabled, and its file, its drop-ins and its program's
-    // folder go. A disable that fails is said and the rest goes on: a
-    // stopped-or-not old part never holds up an install. A file that can't be
-    // removed fails the install as a unit that can't be written does (the
-    // same folder); the next install finds the unit still there and retires
-    // it again.
+    // stopped and disabled, and its drop-ins, its program's folders and last
+    // its file go. A disable that fails is said and the rest goes on: a
+    // stopped-or-not old part never holds up an install. A folder or file
+    // that can't be removed fails the install as a unit that can't be written
+    // does (the same folder). The unit's file is the mark that a retirement
+    // is owed, so it goes last: a run cut short anywhere before (a power cut,
+    // a folder in the way) leaves it, and the next install retires the unit
+    // again and finishes (Core Loop on #11999).
     for (unit, folders) in RETIRED {
         let file = config.on(&format!("{UNITS}{unit}"));
         if !file.exists() {
@@ -2176,7 +2178,6 @@ pub fn install_with_robot(
                 "{unit}: not stopped and disabled ({why}); its files go anyway"
             ));
         }
-        fs::remove_file(&file).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {unit}: {why}"))?;
         let drop_ins = format!("{UNITS}{unit}.d");
         for gone in std::iter::once(drop_ins.as_str()).chain(folders.iter().copied()) {
             match fs::remove_dir_all(config.on(gone)) {
@@ -2186,6 +2187,7 @@ pub fn install_with_robot(
                 _ => {}
             }
         }
+        fs::remove_file(&file).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {unit}: {why}"))?;
         changed.push(format!("{UNITS}{unit}"));
         say(&format!(
             "{unit} retired: stopped, disabled, and removed with {}",

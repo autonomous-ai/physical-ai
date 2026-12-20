@@ -618,6 +618,10 @@ const EDITED: &[(&str, &str, &str)] = &[
          # eyes (19 Oct, before #11256) refuse to start with --recogniser and without it, but this lamp runs the product's\n\
          # units from the feed (the PM's #11258 c7879222928): this file is the October prototype's record.\n",
     ),
+    // The old decision model removed (the owner's split, 20 Dec 2026): health
+    // no longer expects the `policy` part, which no build has now (Builder 4
+    // on #11999).
+    ("product/pai-health.service", " --expect policy", ""),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.

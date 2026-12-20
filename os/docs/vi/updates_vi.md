@@ -212,6 +212,19 @@ Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.
 
+
+**Các unit sản phẩm không còn mang theo** (`install::RETIRED`, Brain v3, 20/12/2026:
+`pai-addons.service` cùng `/opt/pai/addons`, và `pai-policy.service` cùng
+`/opt/pai/policy` và nhật ký quyết định trong `/var/lib/pai-policy`) chỉ được
+gỡ khỏi đèn bằng `lamp-update install`: mỗi unit bị dừng và tắt, các drop-in
+và thư mục bị xoá, tệp unit bị xoá sau cùng, nên một lần cài bị ngắt giữa
+chừng sẽ được lần cài sau làm nốt. `plan` của một đợt cập nhật bỏ qua phần đã
+cài mà bản mới không có tệp chạy, nên **đèn chỉ nhận các đợt cập nhật vẫn
+chạy unit đã gỡ** cho đến khi `install` chạy một lần. Đèn chuyển từ 21233
+không bị ảnh hưởng: bước chuyển tự gỡ `lamp-addons.service` và
+`lamp-policy.service` (`catalog::RETIRED`). Các đèn phát triển trên 22896 cần
+chạy `lamp-update install` một lần sau bản dựng gỡ chúng; để đợt cập nhật tự
+làm việc này là việc tiếp theo (Reviewer 4 trên #11999).
 ## Giao dịch cài sản phẩm 21233 đã ký
 
 Khi trình cập nhật đã xác nhận thấy bản đổi tên có chữ ký trên kênh
