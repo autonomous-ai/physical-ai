@@ -50,7 +50,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   lời); câu bị cắt thì không; câu không nói gì và không làm gì nhận 502.
 - **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Bản này
   trả lời một lần, khi câu trả lời xong, kèm các mệnh đề của nó.
-- **`mind/moment`** (công khai, `pai-policy.service` với user `pai`): `{impulses, opening,
+- **`mind/moment`** (công khai, `pai-choice.service` với user `pai`): `{impulses, opening,
   deadline_ms}` trả về `{taken, said}`. Xem "Khoảnh khắc".
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
   `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
@@ -73,7 +73,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 
 ## Khoảnh khắc
 
-Bộ chọn (`pai-policy`) cho các xung động có lời đi qua ở một khoảng trống và hỏi `mind/moment`. Bộ
+Bộ chọn (`pai-choice`) cho các xung động có lời đi qua ở một khoảng trống và hỏi `mind/moment`. Bộ
 óc nhận những cái được hỏi thuộc loại `moment` hoặc `own` của nó (lời chào, câu của nó khi muốn có
 bạn), diễn đạt chúng trong một lần gọi mô hình (không công cụ; mô hình được dặn không bao giờ đọc
 to các con số trong dữ kiện), và nói mệnh đề đầu qua `voice/say`. Nó trả lời `{taken, said: true}`

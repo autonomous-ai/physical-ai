@@ -12,7 +12,6 @@ use pai_local_time::LocalTime;
 use serde_json::{Value, json};
 use std::{
     io,
-    sync::Arc,
     sync::mpsc::{self, Receiver, Sender},
     thread,
     time::{Duration, Instant},
@@ -76,30 +75,10 @@ enum Ask {
     },
 }
 
-/// Starts the choice on a thread of its own. `note` is told what is worth
-/// a line in the journal: decisions and failures, never words.
-/// `local` is the lamp's local time, for the people's kept rules about the
-/// time of day (`memory/rules`); without it such a rule holds all day.
-pub fn spawn(
-    bus: Bus,
-    local: Option<Arc<LocalTime>>,
-    note: impl Fn(String) + Send + 'static,
-) -> io::Result<thread::JoinHandle<()>> {
-    thread::Builder::new().name("choice".into()).spawn(move || {
-        // A failed start is tried again: the choice never stops for good
-        // while its process runs.
-        loop {
-            if let Err(error) = run(&bus, local.as_deref(), &note, &|| false) {
-                note(format!(
-                    "the choice stopped, starting again in 5 s: {error}"
-                ));
-            }
-            thread::sleep(Duration::from_secs(5));
-        }
-    })
-}
-
-/// The loop, until `stop` says so.
+/// The loop, until `stop` says so. `note` is told what is worth a line in
+/// the journal: decisions and failures, never words. `local` is the lamp's
+/// local time, for the people's kept rules about the time of day
+/// (`memory/rules`); without it such a rule holds all day.
 pub fn run(
     bus: &Bus,
     local: Option<&LocalTime>,

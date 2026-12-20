@@ -1458,7 +1458,7 @@ fn serve(
             bus.subscribe(Decision::TOPIC, "skills")?,
         ));
     }
-    // Brain v3's impulses: always on, as the choice in pai-policy is.
+    // Brain v3's impulses: always on, as the choice (pai-choice) is.
     match ImpulseSide::open(&bus, &waker) {
         Ok(side) => IMPULSES.with(|slot| *slot.borrow_mut() = Some(side)),
         Err(error) => eprintln!(
@@ -2386,7 +2386,8 @@ fn impulse_run_ended(skill: &str, why: &str) {
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     let mut callers = vec![
-        pai_bus::Writer::new("pai-policy.service", "pai"),
+        // The choice, its own program (pai-choice, split out of pai-policy).
+        pai_bus::Writer::new("pai-choice.service", "pai"),
         // The mind runs as root, as the voice does (its unit, #11810).
         pai_bus::Writer::new("pai-mind.service", "root"),
     ];

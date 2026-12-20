@@ -27,13 +27,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// The choice, the one caller of `mind/moment` on a lamp.
-pub const POLICY: Writer = Writer::new("pai-policy.service", "pai");
+/// The choice (pai-choice), the one caller of `mind/moment` on a lamp.
+pub const CHOICE: Writer = Writer::new("pai-choice.service", "pai");
 /// Who may ask: the choice; off Linux (the simulator) also the developer's own processes.
 #[cfg(target_os = "linux")]
-pub const CALLERS: &[Writer] = &[POLICY];
+pub const CALLERS: &[Writer] = &[CHOICE];
 #[cfg(not(target_os = "linux"))]
-pub const CALLERS: &[Writer] = &[POLICY, Writer::same_user()];
+pub const CALLERS: &[Writer] = &[CHOICE, Writer::same_user()];
 /// Kept back from the choice's deadline for the answer's way back.
 pub const MARGIN: Duration = Duration::from_millis(150);
 

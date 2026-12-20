@@ -49,7 +49,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   doesn't; a line with nothing said and nothing done gets a 502.
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. This version
   replies once, when the answer has ended, with its clauses.
-- **`mind/moment`** (public, `pai-policy.service` as `pai`): `{impulses, opening, deadline_ms}` gives
+- **`mind/moment`** (public, `pai-choice.service` as `pai`): `{impulses, opening, deadline_ms}` gives
   `{taken, said}`. See "Moments".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
   `MindDecision`, checked before it goes out. Names and closed settings, never words. The mind
@@ -75,7 +75,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 
 ## Moments
 
-The choice (`pai-policy`) lets the impulses with words through at an opening and asks
+The choice (`pai-choice`) lets the impulses with words through at an opening and asks
 `mind/moment`. The mind takes the asked ones that are a `moment` or its `own` (the hello, its line
 for company), words them in one model call (no tools; the model is told never to recite the facts'
 numbers), and says the first clause through `voice/say`. It answers `{taken, said: true}` as soon

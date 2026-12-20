@@ -1,4 +1,6 @@
-//! The choice (Brain v3, pieces 4 and 5, `docs/brain-v3.md`): what the lamp
+//! pai-choice: the choice (Brain v3, pieces 4 and 5, `docs/brain-v3.md`,
+//! `docs/choice.md`), its own program since the owner split it out of
+//! pai-policy (20 Dec 2026). What the lamp
 //! would start by itself is raised as an impulse (`skills/impulses`), and
 //! this one function lets each through at an opening, holds it or drops it.
 //!
@@ -19,6 +21,7 @@
 //! The shapes are the contract's (`docs/brain-v3-contract.md`), written
 //! here until they are in `pai_msgs`.
 
+pub mod rules;
 pub mod run;
 #[cfg(test)]
 mod tests;

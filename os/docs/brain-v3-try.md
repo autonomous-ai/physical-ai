@@ -30,7 +30,7 @@ target/debug/pai-sim run ~/.lampsim/brain --kit --full --brain
 |---|---|---|
 | `pai-world` | The world view. It now holds the lamp itself: its posture, what it is doing and how its last act went | On every virtual lamp, `--brain` or not |
 | `pai-posture` | Turns the body's joint angles into folded or standing (`body/posture`) | On every virtual lamp, as its unit does |
-| `pai-policy`, the choice | Lets a skill's impulse (a due reminder, the hello) through at an opening | Always on inside `pai-policy` (`--full`, or the container's own) |
+| `pai-choice`, the choice | Lets an impulse (a due reminder, the hello, the lamp's own needs from `pai-mood`) through at an opening | Its own program since the split out of `pai-policy` (`--full`, or the container's own, once the virtual lamp starts it: #11970) |
 | `pai-gate` | The hard stops: `gate/senses` shuts for a closed slide (or one it can't read), and `gate/hold` holds the lamp's own acts while it sleeps | On every virtual lamp, as its unit does |
 | `pai-attention` | One focus, where the lamp looks: `attention/focus`, from the faces, its name heard and the world view | On every virtual lamp, as its unit does |
 | `pai-mind` | Takes a heard line, reads the world view and memory, makes one model call and streams the answer back. Its rules are checked in code before each act: a stop or a newer line ends the acts, `gate/hold` holds them, and only the lamp's own settings are offered | Only with `--brain`: `--bus-root BUS --listen ADDR --second-config FILE`, as its unit does. ADDR is a free loopback port of this lamp's own, printed at start (or `--mind-listen`) |

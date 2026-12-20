@@ -453,11 +453,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             .as_ref()
             .map_or_else(String::new, |zone| format!(" zone={zone}")),
     ));
-    // Brain v3's choice, always on beside the rest: it only listens until a
-    // skill raises an impulse (`pai_policy::choice`).
-    pai_policy::choice::run::spawn(bus.clone(), local.clone(), |line| {
-        log(&format!("choice: {line}"))
-    })?;
     let options = Options {
         log_dir: arguments.log_dir.clone(),
         deadline: arguments.deadline,
