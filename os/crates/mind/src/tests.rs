@@ -373,6 +373,57 @@ fn recalled_entries_become_lines_for_the_model() {
     assert!(bus_door::recalled_lines(&json!({"ok": false})).is_empty());
 }
 
+/// What memory recalled ahead of the line (its `about_me`): who they are,
+/// then their kept, preference and profile lines.
+#[test]
+fn a_recall_made_ahead_becomes_lines_for_the_model() {
+    let reply = json!({"ok": true, "ahead": "voice-s1-4",
+    "summary": {"text": "Sails on weekends.", "night": "2026-12-19"},
+    "entries": [
+        {"kind": "kept", "id": 9, "at_unix_ms": 1, "text": "likes short answers"},
+        {"kind": "observation", "category": "preference", "id": 7, "at_unix_ms": 1, "text": "prefers tea"}
+    ]});
+    assert_eq!(
+        bus_door::ahead_lines(&reply),
+        [
+            "about them: Sails on weekends.",
+            "kept: likes short answers",
+            "known: prefers tea"
+        ]
+    );
+    assert!(bus_door::ahead_lines(&json!({"ok": true, "entries": []})).is_empty());
+}
+
+/// The mind asks for what was recalled ahead only while memory says it is
+/// ready for the line.
+#[test]
+fn the_recall_made_ahead_is_asked_only_while_memory_says_it_is_ready() {
+    let root = tempfile::Builder::new()
+        .prefix("mah")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert!(!senses.ahead_ready());
+    let mut ahead = bus
+        .publisher_declared(
+            bus_door::AHEAD_TOPIC,
+            &pai_bus::Declaration::new("pai_msgs/MemoryAhead", 1, pai_bus::Kind::Latest),
+            "memory",
+        )
+        .unwrap();
+    for (state, ready) in [("recalling", false), ("ready", true), ("none", false)] {
+        ahead
+            .publish_json(
+                pai_bus::monotonic_us(),
+                &json!({"line": "voice-s1-4", "known": true, "state": state,
+                    "entries": 1, "took_ms": null, "at_us": 1}),
+            )
+            .unwrap();
+        assert_eq!(senses.ahead_ready(), ready, "{state}");
+    }
+}
+
 #[test]
 fn the_chat_door_takes_the_last_user_message_and_loopback_hosts() {
     let body = json!({"messages": [
