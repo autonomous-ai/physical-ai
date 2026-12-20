@@ -3,12 +3,15 @@
 //! raises an impulse on `skills/impulses`, and the choice in pai-policy lets
 //! it through at an opening (`skills/run`), holds it or drops it.
 //!
-//! Three skills raise impulses: Reminders, whose due reminder is **owed**
+//! Four skills raise impulses: Reminders, whose due reminder is **owed**
 //! (kept until it is said, with plain words for when the mind is late),
 //! Welcome back, whose hello is a **moment** (it lives as long as its say
 //! would, a minute), and Music sway, whose sway is the lamp's **own** idea
 //! (no words, so the choice lets it through to the skill itself, never the
-//! mind; it lives as long as the skill kept a sway for a turn, a minute).
+//! mind; it lives as long as the skill kept a sway for a turn, a minute),
+//! and Seen drink, whose remark is also the lamp's **own** idea, with words:
+//! the mind words it (the skill only turns to the face), with what was seen
+//! as its one fact, for as long as the skill kept a rise, three minutes.
 //! Their runs no longer start on their own timers. Every other skill runs
 //! as before.
 //!
@@ -31,6 +34,7 @@ pub const RENEW_US: u64 = 1_000_000;
 pub const REMINDERS: &str = "reminders";
 pub const WELCOME_BACK: &str = "welcome-back";
 pub const MUSIC_SWAY: &str = "music-sway";
+pub const SEEN_DRINK: &str = "seen-drink";
 /// A due reminder is owed for as long as Schedule keeps it: two hours.
 pub const OWED_FOR_US: u64 = 2 * 3_600 * 1_000_000;
 /// The hello lives as long as its say would (`expires = "60s"`).
@@ -38,10 +42,13 @@ pub const MOMENT_FOR_US: u64 = 60 * 1_000_000;
 /// A sway lives as long as the skill kept one for a turn to end
 /// (`wait = "1m"`): the music may have stopped after that.
 pub const SWAY_FOR_US: u64 = 60 * 1_000_000;
+/// A remark on what was seen lives as long as the skill kept a rise for a
+/// turn to end (`wait = "3m"`): dropped three minutes after it was seen.
+pub const SEEN_FOR_US: u64 = 3 * 60 * 1_000_000;
 
 /// Whether `skill` raises an impulse in place of running on its trigger.
 pub fn raises(skill: &str) -> bool {
-    skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY
+    skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY || skill == SEEN_DRINK
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -153,6 +160,15 @@ impl Impulses {
                 Map::new(),
                 None,
             )
+        } else if skill == SEEN_DRINK {
+            // One light line about a drink seen at the desk: the lamp's own
+            // idea, with words, so the choice asks the mind to word it at an
+            // opening and the skill only turns to the face. What was seen is
+            // its one fact, a closed name; no count (the skill's own rule).
+            // No plain words: nothing is owed, and the mind late is silence.
+            let mut facts = Map::new();
+            facts.insert("seen".into(), json!("drink"));
+            (Kind::Own, false, now_us + SEEN_FOR_US, None, facts, None)
         } else if skill == REMINDERS {
             let due = schedule.and_then(Due::oldest);
             if due.as_ref().is_some_and(|due| self.said.contains(due)) {
@@ -537,11 +553,40 @@ mod tests {
         );
     }
 
+    /// Seen drink: the lamp's own idea with words, for three minutes, what
+    /// was seen its one fact, no count and no plain words.
     #[test]
-    fn only_reminders_welcome_back_and_music_sway_raise() {
+    fn a_drink_seen_is_the_lamps_own_idea_with_words_for_three_minutes() {
+        let mut impulses = Impulses::tagged("t1");
+        let mut run = Run::made(SEEN_DRINK, vec![], vec![]);
+        run.ask = Some(json!({"policy": "nudge", "skill": SEEN_DRINK}));
+        let id = impulses.raise(run, 10 * S, None).unwrap();
+        let message = impulses.due_message(10 * S).unwrap();
+        let impulse = &message["impulses"][0];
+        assert_eq!(impulse["id"], id);
+        assert_eq!(impulse["kind"], "own");
+        assert_eq!(impulse["words"], true);
+        assert!(impulse.get("plain").is_none(), "{impulse}");
+        assert_eq!(impulse["until_us"], 10 * S + SEEN_FOR_US);
+        assert_eq!(impulse["facts"], json!({"seen": "drink"}));
+        let read: pai_msgs::Impulses = serde_json::from_value(message).unwrap();
+        read.check().unwrap();
+        assert!(impulses.moments().is_empty());
+        assert!(impulses.take_run(&id).is_some());
+        assert!(impulses.get(&id).is_none());
+        let late = impulses
+            .raise(Run::made(SEEN_DRINK, vec![], vec![]), 100 * S, None)
+            .unwrap();
+        impulses.expire(100 * S + SEEN_FOR_US, None);
+        assert!(impulses.get(&late).is_none());
+    }
+
+    #[test]
+    fn only_the_skills_moved_to_impulses_raise() {
         assert!(raises("reminders"));
         assert!(raises("welcome-back"));
         assert!(raises("music-sway"));
+        assert!(raises("seen-drink"));
         assert!(!raises("stretch-break"));
         assert!(!raises("watch-you-leave"));
     }
