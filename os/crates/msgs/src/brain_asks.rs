@@ -144,9 +144,9 @@ pub enum AnswerEnd {
 ///
 /// The mind replies at once when it has more words or the answer has ended,
 /// else within [`Self::HOLD_MS`] with none. `stop` ends the answer (the lamp
-/// was talked over, told to stop, or touched). A caller that has begun to ask
-/// and then asks nothing for [`Self::GONE_MS`] has stopped it too. A line the
-/// mind is not answering is refused with [`Self::UNKNOWN`].
+/// was talked over, told to stop, or touched). A caller that asks nothing for
+/// [`Self::GONE_MS`], from the line's taking on, has stopped it too. A line
+/// the mind is not answering is refused with [`Self::UNKNOWN`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindWordsRequest {
     /// The line's id, as its `mind/hear` had it.
@@ -167,7 +167,7 @@ impl MindWordsRequest {
     pub const PRIVATE: bool = true;
     /// The longest an ask is held for words not written yet.
     pub const HOLD_MS: u32 = 500;
-    /// A caller silent this long between two asks is gone.
+    /// A caller silent this long, from the line's taking on, is gone.
     pub const GONE_MS: u32 = 3_000;
     /// The refusal for a line the mind is not answering.
     pub const UNKNOWN: &str = "unknown_line";

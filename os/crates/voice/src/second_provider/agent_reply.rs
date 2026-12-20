@@ -138,7 +138,11 @@ async fn stream_reply(
     }
     shared.services.open_speech_ahead(request);
     let why = called_why(playback, &said);
-    let mut stream = shared.services.agent_chat(AgentLine { words: said, why });
+    let mut stream = shared.services.agent_chat(AgentLine {
+        request,
+        words: said,
+        why,
+    });
     let mut speech = JoinSet::new();
     let mut splitter = Pieces {
         first: shared.first_words,

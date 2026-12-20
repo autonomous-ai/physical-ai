@@ -62,9 +62,9 @@
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
     Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, JointLimits, JointState,
-    MindHearReply, MindHearRequest, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence,
-    SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech,
-    StoodUp,
+    MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, NameHeard, OwnVoiceEvidence,
+    RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking,
+    SpeakingFrom, SpeakingState, Speech, StoodUp,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -528,6 +528,37 @@ fn ask_mind(client: &mut pai_bus::service::Client, request: &MindHearRequest) ->
     Ok(reply.accepted)
 }
 
+/// Asks for the answer's words until it ends, as the voice does, and leaves
+/// them: an answer nobody asks about is one the mind stops.
+fn hear_out(bus: Bus, line: String) {
+    std::thread::spawn(move || -> io::Result<()> {
+        let mut client = pai_bus::service::Client::new_private(
+            &bus,
+            MindWordsRequest::SERVICE,
+            MindWordsRequest::STEM,
+            "voice",
+        )?;
+        let mut from = 0;
+        loop {
+            let ask = serde_json::to_value(MindWordsRequest {
+                line: line.clone(),
+                from,
+                stop: false,
+            })?;
+            let reply = client.call(
+                &format!("{line}-{from}-{}", pai_bus::monotonic_us()),
+                &ask,
+                MIND_ANSWERS_WITHIN,
+            )?;
+            let reply: MindWordsReply = serde_json::from_value(reply)?;
+            from += u32::try_from(reply.words.len()).unwrap_or(u32::MAX);
+            if reply.ended.is_some() {
+                return Ok(());
+            }
+        }
+    });
+}
+
 /// How long the schedule has to answer, in real time.
 const SCHEDULE_ANSWERS_WITHIN: Duration = Duration::from_secs(3);
 
@@ -651,7 +682,10 @@ pub fn play_with(
                             start_us: now_us,
                         };
                         match ask_mind(client, &request) {
-                            Ok(true) => played.mind_taken += 1,
+                            Ok(true) => {
+                                played.mind_taken += 1;
+                                hear_out(bus.clone(), request.line.clone());
+                            }
                             Ok(false) => played.mind_busy += 1,
                             Err(error) => {
                                 eprintln!("pai-sim: scene: the mind did not take a line: {error}");

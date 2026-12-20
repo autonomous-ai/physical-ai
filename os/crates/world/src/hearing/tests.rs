@@ -79,6 +79,10 @@ fn a_line_is_speaking_pausing_resumed_and_ended_said_each_100_ms_and_once_as_it_
             .iter()
             .all(|t| t.line == "0123456789abcdef-line-1" && t.check().is_ok())
     );
+    assert!(
+        turns.iter().all(|t| t.request == Some(7)),
+        "the voice's number"
+    );
     // The line as it opened: not final, nothing called it yet.
     assert_eq!(lines.len(), 1);
     assert!(!lines[0].r#final && !lines[0].called.open && lines[0].start_us == S);

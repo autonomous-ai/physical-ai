@@ -560,6 +560,7 @@ mod sleep_name {
             line: "line-1".into(),
             state: pai_msgs::TurnState::Pausing,
             since_us: 9_500_000,
+            request: None,
         };
         let item = message(
             pai_msgs::HearingTurn::TOPIC,
@@ -977,6 +978,7 @@ mod sleep_name {
                         line: "line-1".into(),
                         state,
                         since_us: self.now_us - 50_000,
+                        request: None,
                     },
                 )
                 .unwrap();

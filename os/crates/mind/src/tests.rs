@@ -761,6 +761,14 @@ struct OnTheBus {
 
 impl OnTheBus {
     fn new(turns: Vec<Turn>) -> Self {
+        let (lamp, serve) = Self::waiting(turns);
+        serve.send(()).unwrap();
+        lamp
+    }
+
+    /// A lamp whose mind looks at its asks only once it is told to: what is asked before that
+    /// waits for it, in the order it was asked.
+    fn waiting(turns: Vec<Turn>) -> (Self, std::sync::mpsc::Sender<()>) {
         use pai_bus::service::{Caller, Client, Server};
         use pai_msgs::MindWordsRequest;
         let root = bus_root();
@@ -791,6 +799,7 @@ impl OnTheBus {
             .unwrap();
         let handle = runtime.handle().clone();
         let (driven, served) = (stop.clone(), stop.clone());
+        let (serve, told) = std::sync::mpsc::channel();
         let threads = vec![
             std::thread::spawn(move || {
                 runtime.block_on(async move {
@@ -799,10 +808,14 @@ impl OnTheBus {
                     }
                 });
             }),
-            std::thread::spawn(move || bus_door::serve_on(hear, words, mind, handle, &served)),
+            std::thread::spawn(move || {
+                if told.recv().is_ok() {
+                    bus_door::serve_on(hear, words, mind, handle, &served);
+                }
+            }),
         ];
         let client = |name, stem| Client::new_private(&bus, name, stem, "voice").unwrap();
-        Self {
+        let lamp = Self {
             hear: client(HEAR_SERVICE, HEAR_TYPE),
             words: client(MindWordsRequest::SERVICE, MindWordsRequest::STEM),
             model,
@@ -811,7 +824,8 @@ impl OnTheBus {
             stop,
             threads,
             _root: root,
-        }
+        };
+        (lamp, serve)
     }
 
     fn id(&mut self) -> String {
@@ -981,6 +995,42 @@ fn on_the_bus_a_caller_gone_stops_the_answer() {
         lamp.ask(json!({"line": "l-1", "from": 0})),
         Err("unknown_line".into())
     );
+}
+
+/// A line whose words are never asked for has no one to say them to: its answer stops too, so a
+/// voice gone as it handed the line over leaves no answer acting by itself.
+#[test]
+fn on_the_bus_a_line_nobody_asks_about_stops_too() {
+    let mut lamp = OnTheBus::new(vec![ten_seconds_long()]);
+    lamp.hand("l-1", "count to forty").unwrap();
+    let gone = Duration::from_millis(u64::from(pai_msgs::MindWordsRequest::GONE_MS) + 500);
+    std::thread::sleep(gone);
+    assert_eq!(
+        lamp.ask(json!({"line": "l-1", "from": 0})),
+        Err("unknown_line".into())
+    );
+}
+
+/// A person cutting in as the line is handed over: the stop, close behind its line, finds it.
+#[test]
+fn on_the_bus_a_stop_close_behind_its_line_is_not_refused() {
+    use pai_msgs::AnswerEnd;
+    let (mut lamp, serve) = OnTheBus::waiting(vec![ten_seconds_long()]);
+    let line = json!({"line": "l-1", "words": "count to forty", "start_us": 1,
+                      "called": {"open": true, "why": "name"}});
+    let stop = json!({"line": "l-1", "from": 0, "stop": true});
+    let (hear, words) = (&mut lamp.hear, &mut lamp.words);
+    let (handed, stopped) = std::thread::scope(|scope| {
+        let handed = scope.spawn(|| hear.call("c-1", &line, Duration::from_secs(5)));
+        let stopped = scope.spawn(|| words.call("c-2", &stop, Duration::from_secs(5)));
+        // Both asks are waiting by the time the mind looks.
+        std::thread::sleep(Duration::from_millis(300));
+        serve.send(()).unwrap();
+        (handed.join().unwrap(), stopped.join().unwrap())
+    });
+    assert_eq!(handed.unwrap(), json!({"accepted": true}));
+    let stopped: pai_msgs::MindWordsReply = serde_json::from_value(stopped.unwrap()).unwrap();
+    assert_eq!(stopped.ended, Some(AnswerEnd::Cut));
 }
 
 #[test]
