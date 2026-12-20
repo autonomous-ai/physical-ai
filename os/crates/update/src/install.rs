@@ -4484,7 +4484,14 @@ mod tests {
             usb(unit("pai-eyes-camera-helper.service")),
             usb(unit("pai-eyes.service"))
         );
-        assert!(unit("pai-eyes.service").contains("--camera-helper on "));
+        // The flag and its value as words: whatever follows them on the line.
+        assert!(
+            unit("pai-eyes.service")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .windows(2)
+                .any(|w| w == ["--camera-helper", "on"])
+        );
         let helper = unit("pai-eyes-camera-helper.service");
         assert!(helper.contains("pai-eyes camera-helper --usb"));
         // Root for sysfs, group pai for the eyes' reply socket, and the bus
