@@ -2173,6 +2173,9 @@ pub struct Permissions {
 /// The core-only grants a `kind = "core"` skill may list in `[permissions]
 /// core`: `onboarding`, a say from the voice's onboarding invitations
 /// (`say = { from = "onboarding" }`) and their first snapshot; and
+/// `own_move`, a small move the lamp's own need asks for (Brain v3, Mood's
+/// lean and look for company): the choice alone starts it, by name on
+/// `skills/run`, so it has no trigger and no tool, and it only moves; and
 /// `prepare_unplug`, the composite unplug operation (`body = {
 /// prepare_unplug = true }`), its reads and the reserved never-mind tool;
 /// and `sleep`, the night's sleep (#940, Night sleep): the creature's own,
@@ -2180,7 +2183,13 @@ pub struct Permissions {
 /// are its rest alone, no light, sound or words; and `startle`, the glance
 /// at a sudden sound (#2822): its `[startle]` is the move Expression plays
 /// as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 4] = ["onboarding", "prepare_unplug", "sleep", "startle"];
+pub const CORE_GRANTS: [&str; 5] = [
+    "onboarding",
+    "own_move",
+    "prepare_unplug",
+    "sleep",
+    "startle",
+];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -4955,6 +4964,33 @@ fn manifest(
         }
     } else if file.startle.is_some() {
         return Err("[startle] belongs only to a skill granted core = [\"startle\"]".into());
+    } else if file.permissions.grants("own_move") {
+        // The lamp's own small move (Brain v3): the choice let it through
+        // and starts it by name on `skills/run`, so nothing here may start
+        // it or hold it again, and it only moves.
+        if !triggers.is_empty()
+            || file.tool.is_some()
+            || !file.asks.is_empty()
+            || file.ask.is_some()
+            || !file.conditions.is_empty()
+        {
+            return Err(
+                "a skill granted core = [\"own_move\"] is started by the choice alone: no trigger, tool, asks, [ask] or [[while]]"
+                    .into(),
+            );
+        }
+        if file.steps.is_empty() || file.steps.iter().any(|step| step.body.is_none()) {
+            return Err(
+                "a skill granted core = [\"own_move\"] only moves: at least one [[do]], each with a body step"
+                    .into(),
+            );
+        }
+        if file.permissions.speak || file.permissions.light {
+            return Err(
+                "a skill granted core = [\"own_move\"] only moves: no speak or light in [permissions]"
+                    .into(),
+            );
+        }
     } else if file.limits.is_some()
         && kind == SkillKind::Core
         && triggers.is_empty()
@@ -14680,7 +14716,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 51);
+        assert_eq!(all.len(), 53);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14727,7 +14763,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 51);
+        assert_eq!(skills.len(), 53);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

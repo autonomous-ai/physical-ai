@@ -3481,6 +3481,80 @@ fn a_look_at_a_face_subscribes_to_the_faces_whatever_the_trigger() {
     assert_eq!(dims.topics(), ["air/state"]);
 }
 
+/// The lamp's own lean and look for company (Brain v3; `pai-mood` raises
+/// them, the choice asks `skills/run` by these names): nothing starts them
+/// here, each does its one move when run, and a look with no face in view
+/// is nothing to do.
+#[test]
+fn the_lean_and_the_look_for_company_run_only_when_asked_by_name() {
+    let root = skills_root();
+    let skills = ["company-lean", "company-look"]
+        .map(|name| load(&root.join(name)).unwrap())
+        .to_vec();
+    for skill in &skills {
+        assert!(skill.triggers.is_empty() && skill.tool.is_none());
+        assert_eq!(skill.kind, SkillKind::Core);
+    }
+    let mut engine = Engine::new(skills, true);
+    assert_eq!(engine.topics(), [Faces::TOPIC]);
+    assert!(engine.run_now("company-look", 1_000_000).is_err());
+    assert!(
+        engine
+            .observe(Faces::TOPIC, 2_000_000, FACE.as_bytes(), None)
+            .is_empty()
+    );
+    let look = engine.run_now("company-look", 2_100_000).unwrap();
+    assert_eq!(
+        look.calls,
+        [Call::Gaze {
+            face: Some((0.0, -0.25, 0.25)),
+        }]
+    );
+    let lean = engine.run_now("company-lean", 2_200_000).unwrap();
+    let [Call::Move(lean)] = lean.calls.as_slice() else {
+        panic!("{:?}", lean.calls);
+    };
+    assert_eq!(lean.name, "company-lean");
+}
+
+/// `core = ["own_move"]` is the choice's to start and only moves.
+#[test]
+fn an_own_move_has_no_start_of_its_own_and_only_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let skill = |name: &str, head: &str, grants: &str, steps: &str| {
+        let toml = format!(
+            "kind = \"core\"\nversion = \"1.0.0\"\n{head}\n[permissions]\nbody = true\n\
+             core = [\"own_move\"]\n{grants}\n{steps}\n"
+        );
+        load(&skill_with(dir.path(), name, &toml))
+    };
+    let nod = "[[do]]\nbody = { gesture = \"nod\" }";
+    skill("plain", "", "", nod).unwrap();
+    for (name, head, grants, steps, why) in [
+        ("tool", "tool = \"lean_in\"", "", nod, "the choice alone"),
+        ("no-step", "", "", "", "only moves"),
+        ("lights", "", "light = true", nod, "only moves"),
+        (
+            "says",
+            "",
+            "speak = true",
+            "[[do]]\nsay = \"Hi.\"",
+            "only moves",
+        ),
+        (
+            "by-trigger",
+            "",
+            "topics = [\"voice/state\"]",
+            "[trigger]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\n\
+             [ask]\npolicy = \"nudge\"\n[[do]]\nbody = { gesture = \"nod\" }",
+            "the choice alone",
+        ),
+    ] {
+        let refused = skill(name, head, grants, steps).unwrap_err();
+        assert!(refused.contains(why), "{name}: {refused}");
+    }
+}
+
 /// Air above the line, with a condition that someone has been at the desk
 /// for 30 s.
 fn sat_for_thirty(dir: &Path, name: &str, condition: &str) -> PathBuf {
@@ -16485,6 +16559,7 @@ fn an_installable_or_addon_declaring_a_core_grant_is_refused() {
         ("installable", "onboarding"),
         ("addon", "prepare_unplug"),
         ("installable", "prepare_unplug"),
+        ("installable", "own_move"),
     ] {
         let text = format!(
             "kind = \"{kind}\"\nversion = \"1.0.0\"\n\n[permissions]\nspeak = true\ncore = [\"{grant}\"]\n\n[[do]]\nsay = \"Hi.\"\n"
