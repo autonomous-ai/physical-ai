@@ -441,11 +441,11 @@ export class Office implements StageView {
 
   /** Show a room by its place id: the morning office, Live, or a lazy pack from src/rooms. Unknown ids are ignored,
       and a pack that fails to load leaves the room before it. */
-  select(id: string) {
+  select(id: string, refresh = false) {
     const room = roomOf(id);
-    if ((!room && id !== 'live') || id === this.asked || !this.scene) return;
+    if ((!room && id !== 'live') || (!refresh && id === this.asked) || !this.scene) return;
     this.asked = id;
-    this.people?.clear();
+    if (!refresh) this.people?.clear();
     const request = ++this.request;
     this.afterRoomDraw = undefined;
     if (room?.load) {
