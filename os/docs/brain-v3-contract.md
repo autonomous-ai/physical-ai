@@ -2,7 +2,7 @@
 
 The messages and services the Brain v3 programs share. The design is [brain-v3.md](brain-v3.md); the plan for the first working loop is [brain-v3-mvp.md](brain-v3-mvp.md).
 
-**Version 0.8, 20 Dec 2026** (0.8: a moment with a plain way goes plain once, as an owed impulse does. 0.7: what the choice decides and what asks its actor directly; a skill's brief for the mind. 0.6: a tasks act's setting is one code; whose an agent's news is. 0.5: what a person is doing, by the vision owner's rule; memory ahead of the turn; how a claim is renewed. 0.4: the agents' asks; who an actor takes asks from; consent as today. 0.3: an impulse carries no words, its skill keeps them; what a person is doing is not in the world view until the vision owner says how it may travel. 0.2: an id is unique across its maker's restarts; the gate starts shut. 0.1: the claim is today's `Claim`; the kept world view carries each outcome's ids; how a grown topic fits a lamp that runs today's build). Every component builds against this page. It changes only by a pull request to this file, read by the PM, so that two teams never build to two shapes. The types live in `pai_msgs` on this branch; where this page and the code differ, fix the code or change this page first.
+**Version 0.9, 20 Dec 2026** (0.9: `gate/hold`'s scopes, and that none holds what is owed or what a person asked. 0.8: a moment with a plain way goes plain once, as an owed impulse does. 0.7: what the choice decides and what asks its actor directly; a skill's brief for the mind. 0.6: a tasks act's setting is one code; whose an agent's news is. 0.5: what a person is doing, by the vision owner's rule; memory ahead of the turn; how a claim is renewed. 0.4: the agents' asks; who an actor takes asks from; consent as today. 0.3: an impulse carries no words, its skill keeps them; what a person is doing is not in the world view until the vision owner says how it may travel. 0.2: an id is unique across its maker's restarts; the gate starts shut. 0.1: the claim is today's `Claim`; the kept world view carries each outcome's ids; how a grown topic fits a lamp that runs today's build). Every component builds against this page. It changes only by a pull request to this file, read by the PM, so that two teams never build to two shapes. The types live in `pai_msgs` on this branch; where this page and the code differ, fix the code or change this page first.
 
 Kinds: **kept** (the latest value stays for a reader that starts later), **event** (may be lost when a reader is busy, so it is never the only carrier of something that must not be lost), **service** (an ask, acknowledged).
 
@@ -25,7 +25,7 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 | `world/doing` | kept; stays on the lamp, never read by a skill | `pai-world` | `pai-mind` alone | `{track, kind, sure, since_s}`. See "What a person is doing" |
 | `memory/ahead` | kept | `pai-memory` | `pai-mind` | `{line: id \| null, known: bool, state: "recalling" \| "ready" \| "none", entries: how many, took_ms \| null, at_us}`. No words and no person's id: what was recalled is fetched by the private ask `memory/recall {ahead: true}`, which answers at once from what is kept. Only for a known person in view |
 | `mind/thread` | kept; private to its two readers | `pai-mind` (later) | `pai-memory`, `pai-learn` | The thread of the talk. The one topic here that carries words, so it is private: only those two may read it |
-| `gate/senses`, `gate/hold` | kept; republished each second | `pai-gate` | every sense; every actor and the choice | `{open: bool, why}`; `{scopes: [..], why}`. **The gate starts shut** and opens only on a reading that says open: a slide not yet read, or read with a fault, is shut, as today's voice stays muted. A lamp built without a slide says open, with `why: "no_slide"`. The gate never says open where today's voice would stay muted |
+| `gate/senses`, `gate/hold` | kept; republished each second | `pai-gate` | every sense; every actor and the choice | `{open: bool, why}`; `{scopes: [..], why}`, each scope one of `own`, `speak`, `move`, `light`, `all` (see "What a hold holds"). **The gate starts shut** and opens only on a reading that says open: a slide not yet read, or read with a fault, is shut, as today's voice stays muted. A lamp built without a slide says open, with `why: "no_slide"`. The gate never says open where today's voice would stay muted |
 
 ## Services
 
@@ -59,6 +59,20 @@ The vision owner's rule (#10529, 20 Dec), kept exactly:
 - **`world/state` carries no activity kind.** `pai-world` uses the reading only to set `open` (on a call is `busy`), only while it is fresh (at most 15 s old), and drops it at once when the owner's seen-activity yes lapses.
 - **The kind itself travels on `world/doing`,** kept, written by `pai-world`, read by `pai-mind` alone, with the same two guards as the eyes' topic, and cleared on a lapse.
 - **It stays out of the model's prompt.** `pai-mind` may use it on the lamp only, for example to hold an impulse while the person is busy, until the product owner rules whether it may go to the model's provider.
+
+## What a hold holds
+
+`gate/hold`'s `scopes` are these five, and only these (`pai_msgs::GateScope`):
+
+| Scope | Holds, of the lamp's own acts |
+|---|---|
+| `own` | everything the lamp would start by itself, on every output: what `pai-gate` holds while the lamp sleeps |
+| `speak` | its own speech and sound |
+| `move` | its own moves |
+| `light` | its own light |
+| `all` | every output, as `own`; named for a reader that holds by output |
+
+**No scope ever holds what is owed (a reminder, a timer, an agent's news) or what a person asked** (a line said to the lamp, a tap, a hand, the app). `all` included. A reader asks `GateHold::holds(act, output)`, where `act` is `own`, `owed` or `person` and `output` is `speak`, `move` or `light`, and never weighs the scopes itself. A scope the contract does not name makes the hold fail its check, and a hold that fails its check holds nothing.
 
 ## What the choice decides, and what it does not
 

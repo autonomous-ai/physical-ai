@@ -693,7 +693,7 @@ physical contact latency, capture closure or applied Sleep/Wake/Stop on a lamp.
 
 ## The Brain v3 contract
 
-The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.8), in
+The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.9), in
 `src/brain_v3.rs` (topics), `src/brain_world.rs` (the world view's
 additions, its events, the notes and the gate) and `src/brain_asks.rs`
 (the asks), re-exported at the crate root. `brain_v3_topics()` lists every
@@ -721,7 +721,7 @@ cannot pass for one. A person is a `PersonSlot`, a number, never a name.
 | `WorldDoing` | `world/doing` | latest | 1 s / 3 s | What the person at the lamp is doing, for `pai-mind` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when cleared), `sure` (0 to 1), `since_s`. Written by `pai-world` while `humans/doing_now` is fresh (15 s at most) and the seen-activity yes holds, cleared at once when either ends. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`) |
 | `LearnNote` | `learn/notes` | event | none / none | What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms` |
 | `GateSenses` | `gate/senses` | latest | 1 s / 3 s | Whether the senses may take anything in: `open`, `why` (always when shut) |
-| `GateHold` | `gate/hold` | latest | 1 s / 3 s | What every actor and the choice hold: at most 16 `scopes`, `why` (always when any) |
+| `GateHold` | `gate/hold` | latest | 1 s / 3 s | What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; any other refuses the hold), `why` (always when any). Readers ask `holds(act, output)`: only the lamp's own acts are ever held; what is owed or a person asked never is (contract 0.9) |
 | `MemoryAhead` | `memory/ahead` | latest | 1 s / none | Whether memory holds a recall for the open line (contract 0.5): `line` (null when none), `known` (a recall under way or ready is only for a known person; an unknown one's is `none`), `state` (`recalling`, `ready`, `none`), `entries`, `took_ms` (null until done), `at_us`. No words, no person's id: the lines come by the private ask `memory/recall {ahead: true}`. Written by `pai-memory`, read by `pai-mind` |
 | `MindHearRequest` | `mind/hear/request` | event | none / none | The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes), `who`, `called`, `start_us`. The one ask with a person's words: a private service, so no observer sees it. Answered within 100 ms |
 | `MindHearReply` | `mind/hear/reply` | event | none / none | `accepted`, or not with `why` `busy` |

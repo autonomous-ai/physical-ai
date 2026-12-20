@@ -431,12 +431,73 @@ impl GateSenses {
     }
 }
 
-/// What every actor and the choice must hold (`gate/hold`). Written by
-/// `pai-gate` (later).
+/// A scope of `gate/hold` (contract 0.9): what of the lamp's own acts is
+/// held. No scope ever holds what is owed (a reminder, a timer, a task's
+/// news) or what a person asked: [`GateHold::holds`] says so for every
+/// reader.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GateScope {
+    /// Everything the lamp would start by itself, on every output: what
+    /// `pai-gate` holds while the lamp sleeps.
+    Own,
+    /// The lamp's own speech and sound.
+    Speak,
+    /// The lamp's own moves.
+    Move,
+    /// The lamp's own light.
+    Light,
+    /// Every output of the lamp's own: as `own`, named for a reader that
+    /// holds outputs.
+    All,
+}
+
+impl GateScope {
+    pub const EVERY: [Self; 5] = [Self::Own, Self::Speak, Self::Move, Self::Light, Self::All];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Own => "own",
+            Self::Speak => "speak",
+            Self::Move => "move",
+            Self::Light => "light",
+            Self::All => "all",
+        }
+    }
+
+    pub fn parse(scope: &str) -> Option<Self> {
+        Self::EVERY
+            .into_iter()
+            .find(|known| known.as_str() == scope)
+    }
+}
+
+/// Whose an act is, as the gate weighs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActFor {
+    /// Something the lamp starts by itself: the only kind a hold holds.
+    Own,
+    /// Something owed: never held.
+    Owed,
+    /// Something a person asked: never held.
+    Person,
+}
+
+/// An output an act uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Output {
+    Speak,
+    Move,
+    Light,
+}
+
+/// What every actor and the choice must hold (`gate/hold`), written by
+/// `pai-gate`. A reader asks [`GateHold::holds`], never the scopes itself,
+/// so that no reader holds what is owed or what a person asked.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateHold {
-    /// What is held, as short codes (`speak`, `move`, `light`); none when
-    /// nothing is.
+    /// What is held, by [`GateScope`]'s names (`own`, `speak`, `move`,
+    /// `light`, `all`); none when nothing is.
     pub scopes: Vec<String>,
     /// Why, as a short code; always given when anything is held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -464,13 +525,41 @@ impl GateHold {
             ));
         }
         for scope in &self.scopes {
-            check_code("scope", scope)?;
+            if GateScope::parse(scope).is_none() {
+                return invalid(format!(
+                    "scope {scope:?}: one of own, speak, move, light, all"
+                ));
+            }
         }
         match &self.why {
             Some(why) => check_code("why", why),
             None if self.scopes.is_empty() => Ok(()),
             None => invalid("a hold says why".into()),
         }
+    }
+
+    /// The scopes held, by name; any it does not know left out.
+    pub fn scope_list(&self) -> Vec<GateScope> {
+        self.scopes
+            .iter()
+            .filter_map(|scope| GateScope::parse(scope))
+            .collect()
+    }
+
+    /// Whether this hold holds an act `for` someone on `output` (contract
+    /// 0.9): only the lamp's own acts are ever held, by `own` or `all`
+    /// whatever their output, or by their output's own scope. What is owed
+    /// and what a person asked are never held, under any scope.
+    pub fn holds(&self, act: ActFor, output: Output) -> bool {
+        if act != ActFor::Own {
+            return false;
+        }
+        self.scope_list().into_iter().any(|scope| match scope {
+            GateScope::Own | GateScope::All => true,
+            GateScope::Speak => output == Output::Speak,
+            GateScope::Move => output == Output::Move,
+            GateScope::Light => output == Output::Light,
+        })
     }
 }
 
