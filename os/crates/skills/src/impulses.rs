@@ -63,6 +63,87 @@ pub const SWAY_FOR_US: u64 = 60 * 1_000_000;
 /// turn to end (`wait = "3m"`): dropped three minutes after it was seen.
 pub const SEEN_FOR_US: u64 = 3 * 60 * 1_000_000;
 
+/// A skill that never raises an impulse and asks its actor directly
+/// (contract 0.7, "What the choice decides, and what it does not"): a
+/// reflex (Laugh glance), a look or a change made for nobody (Watch you
+/// leave, Light out), and a warning (Smoky air). Each still carries a claim
+/// of its priority, obeys `gate/hold` (a warning apart) and ends with one
+/// `robot/outcome` whose cause is its own id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Direct {
+    /// The act, as `robot/outcome`'s `what` names it.
+    pub what: &'static str,
+    /// Its claim's priority: `skill`, or `safety` for a warning.
+    pub priority: &'static str,
+    /// Whether it speaks: `gate/hold`'s `speak` holds what does, `move` and
+    /// `light` what doesn't, as the choice reads them.
+    pub words: bool,
+    /// A warning: `gate/hold` doesn't hold it (its rule is settled when it
+    /// is calibrated for the product; until then it is as today).
+    pub warning: bool,
+}
+
+pub const LAUGH_GLANCE: &str = "laugh-glance";
+pub const WATCH_YOU_LEAVE: &str = "watch-you-leave";
+pub const LIGHT_OUT: &str = "light-out";
+pub const SMOKY_AIR: &str = "smoky-air";
+
+/// The skill's direct act, if it is one of the four.
+pub fn direct(skill: &str) -> Option<Direct> {
+    let (what, priority, words, warning) = match skill {
+        LAUGH_GLANCE => ("look", "skill", false, false),
+        WATCH_YOU_LEAVE => ("move", "skill", false, false),
+        LIGHT_OUT => ("light", "skill", false, false),
+        SMOKY_AIR => ("say", "safety", true, true),
+        _ => return None,
+    };
+    Some(Direct {
+        what,
+        priority,
+        words,
+        warning,
+    })
+}
+
+/// The output a direct act is held on: a say is `speak`, a move or a look
+/// `move`, the light `light`.
+pub fn output_of(direct: &Direct) -> pai_msgs::Output {
+    match direct.what {
+        "say" => pai_msgs::Output::Speak,
+        "light" => pai_msgs::Output::Light,
+        _ => pai_msgs::Output::Move,
+    }
+}
+
+/// Whether `hold` holds `direct`, as the contract's [`pai_msgs::GateHold::holds`]
+/// reads it for one of the lamp's own acts on its output (a scope it doesn't
+/// know holds nothing). Never a warning.
+pub fn held_by(hold: &pai_msgs::GateHold, direct: &Direct) -> bool {
+    !direct.warning && hold.holds(pai_msgs::ActFor::Own, output_of(direct))
+}
+
+/// The outcome of a direct act that wasn't made (held, or one already
+/// under way): `dropped`, `why`, its own id as ask and cause.
+pub fn dropped_outcome(
+    id: &str,
+    what: &str,
+    why: &str,
+    by: Option<&str>,
+    at_us: u64,
+) -> pai_msgs::RobotOutcome {
+    pai_msgs::RobotOutcome {
+        ask: id.to_owned(),
+        cause: Some(id.to_owned()),
+        who: pai_msgs::Actor::Skills,
+        what: what.to_owned(),
+        outcome: pai_msgs::Went::Dropped,
+        why: Some(why.to_owned()),
+        by: by.map(str::to_owned),
+        at_us,
+        took_ms: 0,
+    }
+}
+
 /// Whether `skill` raises an impulse in place of running on its trigger.
 pub fn raises(skill: &str) -> bool {
     skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY || seen_of(skill).is_some()
@@ -183,6 +264,13 @@ impl Impulses {
             // opening and the skill only turns to the face. What was seen is
             // its one fact, a closed name; no count (the skill's own rule).
             // No plain words: nothing is owed, and the mind late is silence.
+            // Seen tired has two triggers, a yawn then a stretch: its fact
+            // names the one that fired, so the remark names what was seen.
+            let seen = match (skill.as_str(), run.from.as_ref().map(|from| from.0)) {
+                (SEEN_TIRED, Some(0)) => "yawn",
+                (SEEN_TIRED, Some(1)) => "stretch",
+                _ => seen,
+            };
             let mut facts = Map::new();
             facts.insert("seen".into(), json!(seen));
             (Kind::Own, false, now_us + SEEN_FOR_US, None, facts, None)
@@ -614,6 +702,74 @@ mod tests {
         assert_eq!(seen_of(SEEN_TIRED), Some("tired"));
         assert_eq!(seen_of(SEEN_CELEBRATE), Some("celebrate"));
         assert_eq!(seen_of(MUSIC_SWAY), None);
+    }
+
+    /// Seen tired's fact is the trigger that fired: its first, a yawn; its
+    /// second, a stretch; `tired` with neither known.
+    #[test]
+    fn seen_tired_names_the_yawn_or_the_stretch_that_fired() {
+        let mut impulses = Impulses::tagged("t1");
+        for (from, seen) in [(Some(0), "yawn"), (Some(1), "stretch"), (None, "tired")] {
+            let mut run = Run::made(SEEN_TIRED, vec![], vec![]);
+            run.from = from.map(|index| (index, None));
+            let id = impulses.raise(run, 10 * S, None).unwrap();
+            assert_eq!(impulses.get(&id).unwrap().impulse.facts["seen"], seen);
+        }
+    }
+
+    /// The four that ask their actor directly never raise, carry their
+    /// claim's priority, and are held by `gate/hold` as the choice reads a
+    /// hold, a warning never.
+    #[test]
+    fn the_four_direct_acts_never_raise_and_gate_hold_holds_all_but_the_warning() {
+        for skill in [LAUGH_GLANCE, WATCH_YOU_LEAVE, LIGHT_OUT, SMOKY_AIR] {
+            assert!(direct(skill).is_some(), "{skill}");
+            assert!(!raises(skill), "{skill}");
+        }
+        assert_eq!(direct(MUSIC_SWAY), None);
+        assert_eq!(direct(REMINDERS), None);
+        let hold = |list: &[&str]| pai_msgs::GateHold {
+            scopes: list.iter().map(|s| s.to_string()).collect(),
+            why: Some("asleep".into()),
+        };
+        let watch = direct(WATCH_YOU_LEAVE).unwrap();
+        assert_eq!((watch.what, watch.priority), ("move", "skill"));
+        assert!(held_by(&hold(&["move"]), &watch));
+        // A light hold holds the light, not a move or a look.
+        assert!(!held_by(&hold(&["light"]), &watch));
+        assert!(!held_by(&hold(&["light"]), &direct(LAUGH_GLANCE).unwrap()));
+        assert!(held_by(&hold(&["move"]), &direct(LAUGH_GLANCE).unwrap()));
+        let light = direct(LIGHT_OUT).unwrap();
+        assert!(held_by(&hold(&["light"]), &light));
+        assert!(!held_by(&hold(&["move"]), &light));
+        assert!(held_by(&hold(&["own"]), &watch));
+        assert!(held_by(&hold(&["all"]), &watch));
+        // A scope the contract doesn't name holds nothing, alone or beside
+        // one that doesn't hold this act; beside one that does, it holds.
+        assert!(!held_by(&hold(&["sleep"]), &watch));
+        assert!(!held_by(&hold(&["light", "sleep"]), &watch));
+        assert!(held_by(&hold(&["own", "sleep"]), &watch));
+        assert!(!held_by(&hold(&["speak"]), &watch));
+        assert!(!held_by(&hold(&[]), &watch));
+        let smoke = direct(SMOKY_AIR).unwrap();
+        assert_eq!((smoke.what, smoke.priority), ("say", "safety"));
+        assert!(smoke.words && smoke.warning);
+        for scope in ["speak", "own", "move", "light", "all"] {
+            assert!(!held_by(&hold(&[scope]), &smoke), "{scope}");
+        }
+    }
+
+    /// A held or doubled direct act's outcome is the contract's, its id (the
+    /// longest skill's, with a start tag and a count) as ask and cause.
+    #[test]
+    fn a_direct_act_not_made_is_told_in_the_contracts_shape() {
+        let id = format!("{WATCH_YOU_LEAVE}-18f2a3b4c5d-1f2-4294967295");
+        let held = dropped_outcome(&id, "move", "gate_holds", Some("pai-gate"), 5);
+        assert_eq!(held.check(), Ok(()));
+        assert_eq!(held.cause.as_deref(), Some(id.as_str()));
+        assert_eq!(held.outcome, pai_msgs::Went::Dropped);
+        let doubled = dropped_outcome(&id, "move", "under_way", None, 5);
+        assert_eq!(doubled.check(), Ok(()));
     }
 
     #[test]
