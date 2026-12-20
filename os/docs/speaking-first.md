@@ -1065,6 +1065,37 @@ may start no later than `until_us`, or it ends `expired`. A claimed goal
 below a claim that another say holds now is refused, `outranked`. A goal
 with no claim gives way to none, as before.
 
+**Held by the gate.** The voice obeys `gate/hold`
+([what a hold holds](brain-v3-contract.md#what-a-hold-holds)) at this door: a
+goal the gate holds is not taken. It is refused `held`, and a Brain v3 ask is
+told `dropped`, with `why: "held"` and `by: "pai-gate"`, as `pai-actions` and
+`pai-skills` end a held act. What a hold holds is `GateHold::holds`' to say;
+the voice says only whose the say is, and its output is speech, so `own`,
+`all` and `speak` hold it, and `move` and `light` don't
+(`say/action/gate.rs`):
+
+| Whose say | Who, by the unit the kernel names | Held? |
+|---|---|---|
+| A person's | `pai-cloud` and `pai-control` (the app), the voice's own parts, or a claim at `person` from `pai-mind` (the line said to the lamp) or `pai-controls` | never |
+| Owed | `pai-seen` (the opt-in said back) | never |
+| Weighed already | `pai-skills`, which weighs each run before it begins, and `pai-mind` at `skill`, whose go the choice weighed | not here |
+| The lamp's own | every other: `pai-body`'s seat line, `pai-mind` at any other priority | by `own`, `all` or `speak` |
+
+The hold is read as each goal is read, on the action's own thread: one read
+of a kept topic, never on the speaking path. A hold that has lapsed (the gate
+says it each second, and it lasts 3 s), can't be read, or wasn't said by
+`pai-gate` holds nothing, so a lamp without the gate speaks as today. A reply
+to a person's line goes by the chat door and the turn, never by this door,
+and no hold reaches it. The socket (`say.sock`) is left as it is: its callers
+can't be told apart by unit (`pai-skills` and the add-ons share a user). The
+lamp's own lines on it come from `pai-skills` and the add-ons it runs, which
+it weighs first; the rest are a person's or owed (setup's, the app's, a moved
+lamp's first stand, the opt-in said back).
+The voice's own lines are a person's or owed (a language chosen in the app, a
+made skill's line, a run's name), except the body's plea for a hand, said
+once as the body lets go. It is said as today until the PM rules whether it
+is the lamp's own or a warning.
+
 A Brain v3 ask that is taken ends with exactly one `robot/outcome`
 (`who: voice`, `what: say`, its `ask` and `cause`), published as the
 voice. An outranked one is told once too, as the contract asks:
@@ -1078,6 +1109,7 @@ voice. An outranked one is told once too, as the contract asks:
 | Not begun in time, or its claim lapsed first | `dropped` | `expired` | |
 | Let go unsaid | `dropped` | `someone_talking`, `turned_away`, `stayed_quiet` | |
 | Below a claim held now (not taken) | `dropped` | `outranked` | the holder's source |
+| Held by the gate (not taken) | `dropped` | `held` | `pai-gate` |
 | The voice went without an end | `failed` once begun, else `dropped` | `unavailable` | |
 | The say action stopped | `failed` once begun, else `dropped` | `stopped` | |
 
