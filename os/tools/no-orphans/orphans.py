@@ -32,6 +32,8 @@ and which reading it got. This is a reading of the source, not Rust's.
 
     orphans.py [--root os] [--json FILE] [--markdown FILE]
     orphans.py --check BASE.json   # fail on an orphan the base's run hasn't
+                                   # and awaited.tsv doesn't promise, or on
+                                   # a promised end that has come
 
 Standard library only.
 """
@@ -768,11 +770,14 @@ def table(uses: list[Use]) -> dict[str, dict[str, dict[str, list[str]]]]:
     return out
 
 
-def orphans(uses: list[Use], unresolved: list[Unresolved], development: frozenset[str] = frozenset()) -> list[dict]:
+def orphans(uses: list[Use], unresolved: list[Unresolved], development: frozenset[str] = frozenset(),
+            ends: dict[str, set[str]] | None = None) -> list[dict]:
     """The orphans, by the rules in the module's doc. An unresolved call
     takes the names its own function names (see `scan`); a crate with an
     unresolved call whose function names none (`blind`) takes every name the
-    crate names, for that call's kind. Other mentions make `named-only`."""
+    crate names, for that call's kind. Other mentions make `named-only`.
+    `ends`, when given, is filled with each name's ends that are there:
+    publisher, reader (another program's), server, caller."""
     sort = sorts(uses)
     uses = [u for u in uses if u.crate not in development]
     by = table(uses)
@@ -805,6 +810,17 @@ def orphans(uses: list[Use], unresolved: list[Unresolved], development: frozense
 
     for name in names:
         kinds = by[name]
+        if ends is not None:
+            there = set()
+            if crates(name, "publish"):
+                there.add("publisher")
+            if readers(name)[0] or (not crates(name, "publish") and crates(name, "read")):
+                there.add("reader")
+            if crates(name, "serve"):
+                there.add("server")
+            if crates(name, "call"):
+                there.add("caller")
+            ends[name] = there
         if "publish" in kinds or "read" in kinds:
             pubs = crates(name, "publish")
             read, named = readers(name)
@@ -831,7 +847,46 @@ def orphans(uses: list[Use], unresolved: list[Unresolved], development: frozense
     return found
 
 
-def markdown(uses: list[Use], found: list[dict], unresolved: list[Unresolved], development: frozenset[str] = frozenset()) -> str:
+# ── promised ends ───────────────────────────────────────────────────────────
+
+ENDS = ("publisher", "reader", "server", "caller")
+# The end an orphan is missing.
+MISSING = {"unread": "reader", "unpublished": "publisher", "uncalled": "caller", "unserved": "server"}
+
+
+def missing(f: dict) -> str:
+    if f["orphan"] == "named-only":
+        return "reader" if f["kind"] == "topic" else "caller"
+    return MISSING[f["orphan"]]
+
+
+def read_awaited(path: Path) -> dict[tuple[str, str], str]:
+    """awaited.tsv: one row a promised end, `NAME<TAB>END<TAB>PIECE`, END one
+    of publisher, reader, server, caller; `#` starts a comment."""
+    rows: dict[tuple[str, str], str] = {}
+    for number, line in enumerate(path.read_text("utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 3 or parts[1] not in ENDS or not NAME.match(parts[0]) or not parts[2].strip():
+            raise ValueError(f"{path.name} line {number}: NAME, TAB, one of {', '.join(ENDS)}, TAB, the piece")
+        if (parts[0], parts[1]) in rows:
+            raise ValueError(f"{path.name} line {number}: {parts[0]} {parts[1]} twice")
+        rows[(parts[0], parts[1])] = parts[2].strip()
+    return rows
+
+
+def awaited_status(found: list[dict], ends: dict[str, set[str]], rows: dict[tuple[str, str], str]):
+    """The orphans the list excuses (each with its piece), and the rows whose
+    end has come (to be taken out)."""
+    excused = {key(f): rows[(f["name"], missing(f))] for f in found if (f["name"], missing(f)) in rows}
+    arrived = sorted(row for row in rows if row[1] in ends.get(row[0], set()))
+    return excused, arrived
+
+
+def markdown(uses: list[Use], found: list[dict], unresolved: list[Unresolved], development: frozenset[str] = frozenset(),
+             excused: dict[str, str] | None = None) -> str:
+    excused = excused or {}
     by = {n: k for n, k in table(uses).items() if set(k) - {"mention"}}
     lines = ["# Bus names: who puts each out, who takes it in", "",
              "Made by `os/tools/no-orphans/orphans.py` from the product code under "
@@ -853,7 +908,8 @@ def markdown(uses: list[Use], found: list[dict], unresolved: list[Unresolved], d
               "called, and nobody puts it out.", "",
               "| Name | Kind | Orphan | Put out or used by | Named by | Where |", "|---|---|---|---|---|---|"]
     for f in found:
-        lines.append(f"| `{f['name']}` | {f['kind']} | {f['orphan']} | {', '.join(f['by'])} | "
+        piece = excused.get(key(f))
+        lines.append(f"| `{f['name']}` | {f['kind']} | {f['orphan']}{f' (awaited: {piece})' if piece else ''} | {', '.join(f['by'])} | "
                      f"{', '.join(f.get('named', [])) or ''} | {'<br>'.join('`'+w+'`' for w in f['where'])} |")
     lines += ["", "## Every name", "", "| Name | Out (publish / serve) | In (read / call) |", "|---|---|---|"]
     for name in sorted(by):
@@ -886,14 +942,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", help="write every name, orphan and unresolved call as JSON here")
     ap.add_argument("--markdown", help="write the report here")
     ap.add_argument("--check", metavar="BASE_JSON",
-                    help="the base's --json output: fail when an orphan is not among the base's")
+                    help="the base's --json output: fail on an orphan neither the base nor the awaited list has, "
+                         "and on an awaited row whose end has come")
+    beside = Path(__file__).resolve().parent / "awaited.tsv"
+    ap.add_argument("--awaited", default=str(beside) if beside.is_file() else None,
+                    help="promised ends (default: awaited.tsv beside this script)")
     args = ap.parse_args(argv)
     root = Path(args.root)
     files = load(root)
     consts = collect_constants(files)
     uses, unresolved = scan(files, consts, root)
     development = frozenset(development_crates(root))
-    found = orphans(uses, unresolved, development)
+    ends: dict[str, set[str]] = {}
+    found = orphans(uses, unresolved, development, ends)
+    rows = read_awaited(Path(args.awaited)) if args.awaited else {}  # `--awaited ""`: none
+    excused, arrived = awaited_status(found, ends, rows)
     if args.json:
         Path(args.json).write_text(json.dumps({
             "names": table(uses),
@@ -901,21 +964,30 @@ def main(argv: list[str] | None = None) -> int:
             "unresolved": [u.__dict__ for u in unresolved],
         }, indent=1, sort_keys=True) + "\n", "utf-8")
     if args.markdown:
-        Path(args.markdown).write_text(markdown(uses, found, unresolved, development), "utf-8")
+        Path(args.markdown).write_text(markdown(uses, found, unresolved, development, excused), "utf-8")
     if args.check:
         base = json.loads(Path(args.check).read_text("utf-8"))
         known = {key(f) for f in base["orphans"]}
-        new = [f for f in found if key(f) not in known]
+        new = [f for f in found if key(f) not in known and key(f) not in excused]
+        waiting = [f for f in found if key(f) not in known and key(f) in excused]
         gone = sorted(known - {key(f) for f in found})
         for f in new:
             print(f"NEW ORPHAN: {f['kind']} `{f['name']}` is {f['orphan']} "
                   f"({', '.join(f['by'])}; {f['where'][0] if f['where'] else ''})")
+        for name, end in arrived:
+            print(f"ARRIVED: `{name}` has its {end} now; take its line out of awaited.tsv in this change")
+        for f in waiting:
+            print(f"awaited: {f['kind']} `{f['name']}` is {f['orphan']}, its {missing(f)} promised by {excused[key(f)]}")
         for k in gone:
             print(f"no longer an orphan: {k}")
-        print(f"{len(found)} orphans here, {len(known)} on the base: {len(new)} new, {len(gone)} gone")
-        return 1 if new else 0
+        print(f"{len(found)} orphans here, {len(known)} on the base: {len(new)} new, {len(waiting)} awaited, "
+              f"{len(arrived)} awaited ends arrived, {len(gone)} gone")
+        return 1 if new or arrived else 0
     for f in found:
-        print(f"{f['orphan']:12} {f['kind']:8} {f['name']}  ({', '.join(f['by'])})")
+        piece = excused.get(key(f))
+        print(f"{f['orphan']:12} {f['kind']:8} {f['name']}  ({', '.join(f['by'])})" + (f"  awaited: {piece}" if piece else ""))
+    for name, end in arrived:
+        print(f"arrived: `{name}` has its {end}; its awaited.tsv line can go")
     used = sum(1 for k in table(uses).values() if set(k) - {"mention"})
     print(f"{used} names, {len(found)} orphans, {len(unresolved)} unresolved calls")
     return 0

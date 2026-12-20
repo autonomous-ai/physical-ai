@@ -3,7 +3,9 @@ name: lampOS no orphans
 # Brain v3, step one (os/docs/brain-v3.md): every topic on the bus has a
 # reader in another program, and every service a caller. On a pull request
 # into first/brain-v3 the check reads the code at the base and at the change,
-# and fails when the change has an orphan the base hasn't. On a push the
+# and fails when the change has an orphan the base hasn't and
+# os/tools/no-orphans/awaited.tsv doesn't promise, or when a promised end has
+# come and its line is still there. On a push the
 # report goes to the run's summary. Python only: nothing is built.
 
 on:
