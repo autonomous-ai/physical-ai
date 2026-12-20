@@ -174,7 +174,7 @@ fn every_scene_is_played() {
         .filter(|name| name.ends_with(".jsonl"))
         .collect();
     names.sort();
-    assert_eq!(names.len(), 9, "a scene added needs its test below");
+    assert_eq!(names.len(), 10, "a scene added needs its test below");
 }
 
 #[test]
@@ -205,6 +205,13 @@ fn speaking_first_after_the_look_meets_the_want() {
 #[test]
 fn only_once_settled_and_never_at_night_or_held() {
     play("waits-to-settle.jsonl");
+}
+
+/// The gate holds a step only by its output, asked through
+/// `GateHold::holds` (#11791's whole read, point 1).
+#[test]
+fn the_gate_holds_a_step_only_by_its_output() {
+    play("hold-by-output.jsonl");
 }
 
 #[test]
