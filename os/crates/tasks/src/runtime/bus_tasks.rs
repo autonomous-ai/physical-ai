@@ -188,16 +188,33 @@ fn parse(op: &str, body: &Value) -> Result<Request, &'static str> {
     if request.name() != op {
         return Err("wrong_operation");
     }
+    // A Brain v3 ask's claim is the contract's `Claim`, checked as such.
+    let claim = match &request {
+        Request::Prepare { claim, .. } | Request::Confirm { claim, .. } => claim.as_ref(),
+        _ => None,
+    };
+    if claim.is_some_and(|claim| claim.check().is_err()) {
+        return Err("bad_request");
+    }
     Ok(request)
 }
 
 fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
     match unit {
-        Some(VOICE) | Some(MIND) if !request.app() => Ok(if request.trusted() {
+        // The mind only for its own ops (`MIND_OPS`), in the route itself as well as in the
+        // bus's writers, so neither alone admits it to more.
+        Some(VOICE) if !request.app() => Ok(if request.trusted() {
             Route::Voice
         } else {
             Route::Public
         }),
+        Some(MIND) if !request.app() && MIND_OPS.contains(&request.name()) => {
+            Ok(if request.trusted() {
+                Route::Voice
+            } else {
+                Route::Public
+            })
+        }
         Some(APP_CALLER_UNIT) if request.app() => Ok(Route::App),
         Some(u) if UPDATE_CALLER_UNITS.contains(&u) && update_read_may(request) => {
             Ok(Route::UpdateRead)
@@ -654,6 +671,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(route(&confirm, Some(MIND)), Ok(Route::Voice));
+        // The route admits the mind only for its own ops.
+        assert!(route(&parse("forget_sessions", &json!({})).unwrap(), Some(MIND)).is_err());
+        // A claim that is not the contract's `Claim` is refused.
+        let bad = parse(
+            "confirm",
+            &json!({"id":1,"guard":{"store_id":"s","revision":0,"request_id":"r"},
+                "prepared_digest":"d","session_id":"x",
+                "claim":{"source":"","priority":"person","clock_id":"b","until_us":1}}),
+        );
+        assert_eq!(bad.unwrap_err(), "bad_request");
         let Request::Confirm { cause, claim, .. } = &confirm else {
             panic!("a confirm")
         };

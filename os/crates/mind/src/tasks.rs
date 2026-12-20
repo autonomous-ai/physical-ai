@@ -118,6 +118,8 @@ pub(crate) struct Offer {
     pub who: Option<PersonSlot>,
     pub prepared: Prepared,
     pub at: Instant,
+    /// The revocation counter right after its start: kept only if no no or start moved it since.
+    pub generation: u64,
 }
 
 /// Codes of a [`CONFIRM_TASK`] the mind refused itself, told to the model and in the decision.

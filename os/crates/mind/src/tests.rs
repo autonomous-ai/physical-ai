@@ -2218,6 +2218,11 @@ async fn a_plain_no_drops_the_offer() {
     let (mind, model, _) = tasked(script, &handed);
     hear(&mind, said_by("l-110", "Build me a weather app", Some(1))).await;
     let (no, _) = hear(&mind, said_by("l-111", "No thanks.", Some(1))).await;
+    assert_eq!(
+        handed.asks().len(),
+        1,
+        "nothing more asked of pai-tasks after the no"
+    );
     // The mind dropped the offer: `accepted`, the contract's only code for a done act.
     assert_eq!(no.acts, [task("cancel", "accepted")]);
     let asked = &model.asked()[2];
@@ -2528,6 +2533,7 @@ async fn keeping_an_offer_replaces_an_older_one() {
             digest: "d".into(),
         },
         at: std::time::Instant::now(),
+        generation: mind.revoked.load(Ordering::SeqCst),
     };
     mind.keep(offer(20));
     mind.keep(offer(21));
@@ -2582,4 +2588,51 @@ async fn a_start_with_no_work_asks_nothing() {
         told["content"],
         json!({"ok": false, "why": "no_task"}).to_string()
     );
+}
+
+/// Words before the call are no read-back: an offer whose answer said something only before
+/// `start_agent_task`, and nothing after the prepare, is not kept, and the next line is offered
+/// no confirm.
+#[tokio::test]
+async fn an_offer_with_no_words_after_its_prepare_is_not_kept() {
+    let handed = Handed::answering(Ok(()));
+    let script = vec![
+        Turn::says(&["Sure, let me set that up."])
+            .calling(START_TASK, json!({"task": "Build me a weather app"})),
+        Turn::says(&[]),
+        Turn::says(&["Hm?"]),
+    ];
+    let (mind, model, _) = tasked(script, &handed);
+    let (offer, _) = hear(&mind, said_by("l-180", "Build me a weather app", Some(1))).await;
+    assert!(offer.said, "it spoke, before the call");
+    assert_eq!(offer.acts, [task("prepare", "accepted")]);
+    assert!(
+        mind.offer.lock().unwrap().is_none(),
+        "no read-back, no offer"
+    );
+    hear(&mind, said_by("l-181", "yes", Some(1))).await;
+    assert!(!model.asked()[2].tools.contains(&CONFIRM_TASK.to_owned()));
+    assert!(handed.runs().is_empty());
+}
+
+/// An offer whose answer was still running when a plain no or another start came is not kept:
+/// that line revoked it.
+#[tokio::test]
+async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
+    let handed = Handed::answering(Ok(()));
+    let (mind, _, _) = tasked(vec![], &handed);
+    let fresh = tasks::Offer {
+        line: "l-190".into(),
+        who: Some(1),
+        prepared: Prepared {
+            id: 30,
+            digest: "d".into(),
+        },
+        at: std::time::Instant::now(),
+        generation: mind.revoked.load(Ordering::SeqCst),
+    };
+    // A no (or a start) between its prepare and its answer's end.
+    mind.revoked.fetch_add(1, Ordering::SeqCst);
+    mind.keep(fresh);
+    assert!(mind.offer.lock().unwrap().is_none());
 }

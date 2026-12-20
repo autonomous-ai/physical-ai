@@ -110,7 +110,7 @@ talk the mind round them:
   which keeps the night's limits. Anything else in `pai-actions`' catalog (a send, a forget, a
   rename, an install) is neither given nor asked: an act in a person's name waits for that
   person's own yes at its tool, and reaches the mind only by a change to `rules.rs`. A task for an
-  agent is the one such act the mind has, and not through `pai-actions`:
+  agent is the one such act the mind has, and not through `pai-actions`.
 - **A task for an agent waits for its person's yes** (R12; [the mind's
   checklist](../../docs/brain-v3-mind-checklist.md), rows 33, 135 and 155): the one act in a
   person's name the mind has, checked in code in `src/tasks.rs` ("Long work" below).
@@ -132,8 +132,10 @@ and wire (`crates/voice/src/agent_tasks.rs`), only when it is given a place for 
 - `start_agent_task {task}` **offers** the work. Any offer before it is let go, whatever the new
   prepare answers. Then `tasks/status` for the store's guard and `tasks/prepare` with the work
   and the target. Nothing starts; told the answer, the model reads the work back and asks in its
-  second round. The new offer waits for a yes only if the line's answer ended whole: a read-back
-  cut, superseded or never said is let go, as the voice's `may_confirm` takes only a heard line. The offer
+  second round. The new offer waits for a yes only if the line's answer ended whole and said
+  something after the prepare: a read-back cut, superseded or never said (words before the call
+  are no read-back) is let go, as the voice's `may_confirm` takes only a heard line; so is one a
+  plain no or another start revoked while its answer ran. The offer
   holds its line, the person's slot (`who`) and what pai-tasks prepared.
 - While an offer waits and a yes on this line could start it (the checks below, with 8 s left for
   the model's answer), the line's model is told so with the voice's `pending_note` text (its

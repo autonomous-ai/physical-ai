@@ -297,6 +297,7 @@ impl Mind {
             first: None,
             started: asked,
             fresh: None,
+            read_back: false,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -315,12 +316,12 @@ impl Mind {
             answer.acts.len()
         );
         // Work offered in this answer waits for a yes only if the answer ended whole and said
-        // something, as the voice's `may_confirm` takes a heard line: a read-back cut,
-        // superseded or never said asked nothing.
-        // One not kept is let go: it lapses in pai-tasks.
+        // something after the prepare returned, as the voice's `may_confirm` takes a heard line:
+        // a read-back cut, superseded or never said asked nothing (words before the call are no
+        // read-back). One not kept is let go: it lapses in pai-tasks.
         if let Some(fresh) = answer.fresh.take()
             && ended == ended::WHOLE
-            && answer.said
+            && answer.read_back
         {
             self.keep(fresh);
         }
@@ -461,6 +462,10 @@ impl Mind {
         } else {
             text
         };
+        // Words after the prepare returned: the read-back the offer waits on.
+        if visible && answer.fresh.is_some() {
+            answer.read_back = true;
+        }
         if visible && !answer.said {
             answer.said = true;
             answer.told_acts = Some(answer.acts.len());
@@ -592,10 +597,13 @@ impl Mind {
     }
 
     /// `fresh` kept as the offer waiting; one a line overlapping put there meanwhile is let go.
-    /// Work let go is never asked of pai-tasks again: pai-mind is no caller of `tasks/cancel`
-    /// (contract 0.6), so it lapses there after `CONFIRM_MS`.
+    /// Not kept if a plain no or another start came after its prepare (the revocation counter
+    /// moved): that line revoked it. Work let go is never asked of pai-tasks again: pai-mind is
+    /// no caller of `tasks/cancel` (contract 0.6), so it lapses there after `CONFIRM_MS`.
     fn keep(&self, fresh: Offer) {
-        if let Ok(mut offer) = self.offer.lock() {
+        if let Ok(mut offer) = self.offer.lock()
+            && self.revoked.load(Ordering::SeqCst) == fresh.generation
+        {
             *offer = Some(fresh);
         }
     }
@@ -642,11 +650,13 @@ impl Mind {
                 return (None, serde_json::json!({"ok": false, "why": "no_task"}));
             };
             // Any offer before it is let go.
+            let mut generation = 0;
             if let Ok(mut offer) = self.offer.lock() {
-                self.revoked.fetch_add(1, Ordering::SeqCst);
+                generation = self.revoked.fetch_add(1, Ordering::SeqCst) + 1;
                 *offer = None;
             }
             answer.fresh = None;
+            answer.read_back = false;
             let prepared = blocking(move || tasks.prepare(&ask, &task)).await;
             if let Ok(prepared) = &prepared {
                 answer.fresh = Some(Offer {
@@ -654,6 +664,7 @@ impl Mind {
                     who: line.who,
                     prepared: prepared.clone(),
                     at: std::time::Instant::now(),
+                    generation,
                 });
             }
             ("prepare", prepared.map(drop))
@@ -757,6 +768,8 @@ struct Answer {
     started: std::time::Instant,
     /// Work offered in this answer, kept as the offer once the answer ends whole.
     fresh: Option<Offer>,
+    /// Visible words went out after `fresh` was prepared: its read-back.
+    read_back: bool,
 }
 
 /// A blocking ask of pai-tasks, off the answer's task.
