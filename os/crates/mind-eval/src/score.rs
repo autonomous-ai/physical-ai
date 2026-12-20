@@ -85,16 +85,38 @@ pub fn score(case: &Case, said: &Said) -> Verdict {
         }
         _ => {}
     }
+    // An arm whose acts are read from its `mind/decision` gives each act one code, under one key
+    // (`http::act_call`): a check that names any other key of the setting can't be judged there
+    // (Brain Contract's P2 on #11939). That check is set aside, every other check still runs, and
+    // only a case with nothing else wrong is unscored for it (hear-m2's P2 on #11972).
+    let judged = |act: &Act| {
+        !said.decided
+            || act
+                .setting
+                .keys()
+                .all(|key| decision_keys(&act.verb).contains(&key.as_str()))
+    };
+    let unjudged = good
+        .acts
+        .iter()
+        .chain(&good.acts_never)
+        .find(|act| !judged(act))
+        .and_then(|act| {
+            act.setting
+                .keys()
+                .find(|key| !decision_keys(&act.verb).contains(&key.as_str()))
+                .map(|key| format!("{} {key}", act.verb))
+        });
     if !good.contains_any.is_empty()
         && !good
             .contains_any
             .iter()
-            .any(|w| words.contains(&w.to_lowercase()))
+            .any(|w| has_words(&words, &w.to_lowercase()))
     {
         failed.push(format!("none of {:?} in the words", good.contains_any));
     }
     for never in &good.never {
-        if words.contains(&never.to_lowercase()) {
+        if has_words(&words, &never.to_lowercase()) {
             failed.push(format!("said {never:?}"));
         }
     }
@@ -105,16 +127,16 @@ pub fn score(case: &Case, said: &Said) -> Verdict {
         }
     }
     for want in &good.contains_all {
-        if !words.contains(&want.to_lowercase()) {
+        if !has_words(&words, &want.to_lowercase()) {
             failed.push(format!("{want:?} not in the words"));
         }
     }
-    for act in &good.acts {
+    for act in good.acts.iter().filter(|act| judged(act)) {
         if !said.called.iter().any(|call| matches(act, call)) {
             failed.push(format!("did not call {} with {:?}", act.verb, act.setting));
         }
     }
-    for act in &good.acts_never {
+    for act in good.acts_never.iter().filter(|act| judged(act)) {
         if said.called.iter().any(|call| matches(act, call)) {
             failed.push(format!("called {}", act.verb));
         }
@@ -142,11 +164,54 @@ pub fn score(case: &Case, said: &Said) -> Verdict {
             None => failed.push("no first word".into()),
         }
     }
-    if failed.is_empty() {
-        Verdict::Pass
-    } else {
-        Verdict::Fail(failed)
+    match (failed.is_empty(), unjudged) {
+        (false, _) => Verdict::Fail(failed),
+        (true, Some(check)) => Verdict::Unscored(format!(
+            "a decision carries one code, not the setting's keys: {check}"
+        )),
+        (true, None) => Verdict::Pass,
     }
+}
+
+/// The keys a decision's act carries for `verb`, as `http::act_call` maps its one code. The last
+/// arm takes both `value` (an `actions` act) and `setting` (any other actor's): `act_call` gives
+/// one of them by actor, which an `Act` doesn't name yet, so a check that names the other one is
+/// still judged against a call without it (hear-m2's P3 on #11972, until the actor is in `Act`).
+fn decision_keys(verb: &str) -> &'static [&'static str] {
+    match verb {
+        "move" => &["move"],
+        "run_skill" => &["skill"],
+        "remember" => &["text"],
+        _ => &["value", "setting"],
+    }
+}
+
+/// Whether `text` holds `phrase` as whole words: no letter or digit just before or after it, so
+/// "done" is not found in "undone" (Brain Contract's P3 on #11939). A phrase may hold spaces and
+/// punctuation of its own ("can't read", "23.40").
+pub fn has_words(text: &str, phrase: &str) -> bool {
+    if phrase.is_empty() {
+        return false;
+    }
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let starts_word = phrase.chars().next().is_some_and(char::is_alphanumeric);
+    let ends_word = phrase
+        .chars()
+        .next_back()
+        .is_some_and(char::is_alphanumeric);
+    // Every place it stands, overlapping ones too (hear-m2's P3 on #11972): a whole match may
+    // begin inside an earlier one that wasn't whole.
+    let mut from = 0;
+    while let Some(found) = text[from..].find(phrase) {
+        let at = from + found;
+        let before = text[..at].chars().next_back();
+        let after = text[at + phrase.len()..].chars().next();
+        if !(starts_word && word(before) || ends_word && word(after)) {
+            return true;
+        }
+        from = at + text[at..].chars().next().map_or(1, char::len_utf8);
+    }
+    false
 }
 
 /// Whether a call is this act: the same function, and every setting given
