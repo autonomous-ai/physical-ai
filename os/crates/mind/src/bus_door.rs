@@ -39,15 +39,26 @@ pub const RECALL_BYTES: u64 = 1_500;
 
 /// The world view and memory, read on the bus.
 pub struct BusSenses {
+    /// The topics read (the world view, the impulses), on the mind's clock.
     bus: Bus,
+    /// Memory's ask, on the host's clock, as `pai-memory` judges a request's time on its own.
+    asks: Bus,
     recall: Mutex<Option<Client>>,
     calls: AtomicU64,
 }
 
 impl BusSenses {
+    /// Topics on `bus`, and asks on the same bus.
     pub fn new(bus: Bus) -> Self {
+        Self::reading(bus.clone(), bus)
+    }
+
+    /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
+    /// a request stamped on another boot's clock is dropped by its server unseen.
+    pub fn reading(bus: Bus, asks: Bus) -> Self {
         Self {
             bus,
+            asks,
             recall: Mutex::new(None),
             calls: AtomicU64::new(0),
         }
@@ -56,7 +67,7 @@ impl BusSenses {
     fn client(&self) -> io::Result<Client> {
         #[cfg(target_os = "linux")]
         let client = Client::new_private_from(
-            &self.bus,
+            &self.asks,
             "memory/recall",
             "pai_msgs/Recall",
             SOURCE,
@@ -64,7 +75,7 @@ impl BusSenses {
         );
         // Off Linux no reply's sender is named, and a named server's reply is never taken.
         #[cfg(not(target_os = "linux"))]
-        let client = Client::new_private(&self.bus, "memory/recall", "pai_msgs/Recall", SOURCE);
+        let client = Client::new_private(&self.asks, "memory/recall", "pai_msgs/Recall", SOURCE);
         client
     }
 }
@@ -143,7 +154,7 @@ impl Senses for BusSenses {
 
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         // The skills' and the lamp's own (pai-mood's), each a kept set of its writer's, in date.
-        let now = pai_bus::monotonic_us();
+        let now = crate::clock::now_us();
         [pai_msgs::Impulses::TOPIC, "mood/impulses"]
             .into_iter()
             .filter_map(|topic| self.bus.latest(topic).ok().flatten())
@@ -256,7 +267,11 @@ pub struct BusDecisions {
 impl BusDecisions {
     pub fn new(bus: &Bus) -> io::Result<Self> {
         let declaration = pai_msgs::MindDecision::declaration();
-        let publisher = bus.publisher_declared(DECISION_TOPIC, &declaration, SOURCE)?;
+        let mut publisher = bus.publisher_declared(DECISION_TOPIC, &declaration, SOURCE)?;
+        if crate::clock::other() {
+            // Its stamps are that clock's, so a reader on it judges them by it.
+            publisher.stamp_monotonic_clock();
+        }
         Ok(Self {
             publisher: Mutex::new(publisher),
         })
@@ -287,7 +302,7 @@ impl Decisions for BusDecisions {
         match checked {
             Ok(said) => {
                 if let Ok(mut publisher) = self.publisher.lock() {
-                    let _ = publisher.publish_json(pai_bus::monotonic_us(), &said);
+                    let _ = publisher.publish_json(crate::clock::now_us(), &said);
                 }
             }
             Err(why) => eprintln!("pai-mind: decision {} not published: {why}", decision.id),

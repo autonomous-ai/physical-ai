@@ -293,9 +293,10 @@ fn a_clock_file_without_its_boot_id_is_refused() {
 /// On the scene clock only the scene's body is read. The virtual lamp's real
 /// pai-body says its own servos too, stamped with no clock: at the scene's
 /// speed 1 the bus can't pass those over by age, and they came in between
-/// the scene's (`lamp stands` read as folded). Here an unstamped body says
-/// folded five times for each standing the scene says, and every posture
-/// said is standing.
+/// the scene's (`lamp stands` read as folded). Here, after each standing the
+/// scene says, an unstamped body says folded five times, and every posture
+/// said is standing. Folded would be the newest reading: with the scene's
+/// last, the test passed without the check 7 times in 10 (#11936).
 #[test]
 fn on_the_scene_clock_only_the_scenes_body_is_read() {
     const BOOT: &str = "pai-sim-scene";
@@ -361,10 +362,12 @@ fn on_the_scene_clock_only_the_scenes_body_is_read() {
         look += 1;
         let at = AT_US + look * 200_000;
         std::fs::write(&clock, format!("{at} {}\n", 1_766_000_000_000 + look * 200)).unwrap();
+        // The scene first, then the real body: pai-posture keeps the newest
+        // of each batch, so only passing the real body over keeps it standing.
+        scene_joints.publish_json(at, &standing()).unwrap();
         for _ in 0..5 {
             real_joints.publish_json(at, &folded).unwrap();
         }
-        scene_joints.publish_json(at, &standing()).unwrap();
         while let Some(message) = said.recv(Duration::from_millis(40)).unwrap() {
             postures.push(message.parse::<BodyPosture>().unwrap());
         }

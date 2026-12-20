@@ -3397,6 +3397,7 @@ dependencies = [
  "pai-bus",
  "pai-ipc",
  "pai-local-time",
+ "pai-model-standin",
  "pai-msgs",
  "reqwest",
  "rustix",
