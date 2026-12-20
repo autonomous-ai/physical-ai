@@ -106,18 +106,13 @@ before anything here or below it. The channels below were checked on 20 December
 - Reuse tested protocol semantics, calibration data, safety rules and regression
   fixtures. Do not copy the old callback ownership or shared execution model.
   Confirm units and behavior on actual hardware before accepting a port.
-- Before designing a new subsystem, inspect the corresponding V1 behavior and
-  current maintained alternatives. Record keep/change/reuse decisions and their
+- Before designing a new subsystem, inspect the current maintained
+  alternatives. Record keep/change/reuse decisions and their
   evidence in [reuse decisions](docs/reuse-decisions.md). Reuse suitable Rust
   libraries; rewriting runtime policy does not require reimplementing every
   dependency. Compare failure behavior and measured workloads before replacement.
-- Owner instruction: V1 main is the behavioral baseline for the rewrite.
-  Before debugging a replacement, inspect V1's actual code, defaults and
-  tests for that path. Port useful safeguards, prove the corresponding
-  behavior in Rust, then compare one improvement at a time. Record which
-  protections are present, missing or deliberately changed; do not treat
-  a language rewrite or passing unit tests as behavioral parity. See the
-  [voice parity plan](docs/v1-voice-parity.md).
+- The baseline is the stable build customers run. A change works, does no
+  harm and beats what was there, shown on the same lamp before and after.
 - Keep capture and interruption independent of cloud, vision inference and
   presentation. Bound queues, buffers, worker counts and retry work.
 - Keep the interaction core small. Heavy inference runs in independent supervised
@@ -140,9 +135,6 @@ before anything here or below it. The channels below were checked on 20 December
   fillers, mandatory gestures, fabricated visual facts or forced eye contact.
 - Camera and microphone privacy controls remain authoritative. Never show
   listening readiness unless input can actually be retained.
-- Keep Harness, agent sessions, browsing and new long-term memory infrastructure
-  out of this release. Preserve only the future task and shared-context boundaries
-  in the architecture; do not implement them or make live chat depend on them.
 - Any pull request that adds or changes an SDK op, event, grant, refusal,
   limit or status updates [docs/control.md](docs/control.md) and
   `docs/control.schema.json` in the same pull request, and the SDK guide
