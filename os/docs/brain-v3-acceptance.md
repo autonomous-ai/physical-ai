@@ -6,6 +6,8 @@ Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Six 
 
 ## How a scene is run
 
+After each build, put the built-in skills beside `pai-sim`, from `os`: `cargo build --release --locked -p pai-update`, then `target/release/lamp-update product-skills --skills ../skills --out target/release/builtin-skills` (for a debug build, `debug` in place of `release`). `pai-sim run` copies skills into the lamp only from there. `cargo build` doesn't make the folder; the virtual lamp's bundle has it already. Without it `pai-skills` logs `loaded []`, nothing raises the reminder or the hello, and scenes 3 to 5 fail on any build (Bench M2 (b), 20 Dec).
+
 0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays.
 1. Start the whole loop on the virtual lamp (`pai-sim run DIR --kit --full --brain`, as `brain-v3-try.md` starts it: `--full` runs `pai-policy`, whose choice lets the impulses of scenes 3 to 6 through, and `--kit` the lamp's small services, `pai-schedule` among them, which makes a reminder fall due (`sim/src/kit_parts.rs`); `--brain` alone runs only the mind's parts, which is enough for scenes 1 and 2). Keep `DIR` short, such as `~/.lampsim/brain`: the mind's hand-over socket path must fit in a Unix socket name (about 103 bytes, Bench M2 (b)), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
 2. Start the recorder on that clock: `pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The clock flags are global, so they go before `record-all`. Scenes 6 and 7 also need `--max-mb 300`: the recorder stops at 64 MiB by default, about 1.7 h into them, and says so only in its own log, so the want looks as if it never came (the whole of scene 6 is about 140 MiB). Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
@@ -22,13 +24,13 @@ Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it 
 | Check | What must hold |
 |---|---|
 | `no-words` | No contract topic carries a person's words: none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions`, `world/doing`, `memory/ahead` or the others. |
-| `one-clock` | Every timed topic is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
+| `one-clock` | Every timed topic, `voice/heard` and `voice/state` among them, is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
 | `one-outcome-per-ask` | Each ask ends with exactly one `robot/outcome` (the contract's "an ask, a claim, an outcome"). |
 | `go-fits-the-opening` | Every `go` on `policy/decisions` came at an opening the contract's table allows for its impulse's kind (contract 0.10, "When the choice gives a go"), read from the `opening` the choice says it saw. A hello or the lamp's own idea goes only at `arrived` or `settled`. Something owed goes at any opening but `to_me`, at `busy` only once it has waited 120 s from its `since_us`, and with no world view (the choice says it saw `unknown`). A go with no opening, or for an impulse on neither `skills/impulses` nor `mood/impulses`, fails. Run only when the scene has a go. |
 | `one-aim-writer`, `aim-each-look` and `aims-the-focus` | The head's aim ([attention-focus.md](attention-focus.md), "Aiming the head"). Every `body/gaze_command` is `pai-attention`'s (`source` `attention`) or a skill's look (`skills`). Each look of the eyes on `humans/faces/tracked` has `pai-attention`'s aim within 200 ms. Each aim is the focused face's place in the look before it (`attention/focus`'s `track`, as it stood or as said within the next 100 ms; its box's middle from the picture's middle and its height, to 0.01), or no face when that face isn't in the look at 0.15 of the picture's height or more. Run only when a look has a face that near. Whether `pai-body` takes the aim in the scene waits on the virtual lamp naming its parts (#11782): until then the body can't name `pai-attention` there, and its unit test is the proof. |
 | `recording-gaps` | A warning, not a failure: the recorder missed messages on a contract topic, so the run is repeated before its result counts. |
 
-Times are the bus header's `at_us`, on the scene's clock. "Speaking" means `world/state.people[].speaking`, as the world view says it, or today's `someone_talking` while the view has no `people[]` (#11805). When the voice began speaking an act is its outcome's `at_us` minus `took_ms`.
+Times are the bus header's `at_us`, on the scene's clock. "Speaking" means `world/state.people[].speaking`, as the world view says it, or today's `someone_talking` while the view has no `people[]` (#11805). The voice began an act's words at the last change of `voice/state` to `speaking` recorded before the act's outcome. An outcome's `at_us` minus `took_ms` is not that: `took_ms` counts from the ask, so it is when the words were asked for.
 
 ## The six scenes
 
@@ -73,13 +75,12 @@ A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. 
 
 ### 4. The same, with the model stalled: `reminder-stalled`
 
-As scene 3, but the scripted model doesn't answer the moment (a silent turn). The lamp must say the reminder in its plain words, inside 3 s, once.
+As scene 3, but the scripted model never answers (every turn silent). The lamp must say the reminder in its plain words, inside 3 s, once. The mind never words a reminder: its words stay with its skill, so the mind leaves it at once and no model call is made for it. So this scene shows that a stalled model can't hold a reminder up. [Scene 9](#9-a-hello-with-the-model-stalled-hello-stalled) is where the mind itself waits on one.
 
 | Check | What must hold |
 |---|---|
 | Scene 3's checks | All of them, `said-once` included: the mind's late answer, if it comes, isn't said too. |
 | `plain-in-time` | The plain words began at most 3 s after the go. |
-| `mind-was-asked` | With `--asked`: the scripted model did get the call it stalled on. |
 
 ### 5. The person comes back: `hello`
 
@@ -110,6 +111,54 @@ The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The p
 | `no-line` | No `company-line` impulse, no `mind/decision` caused by any of the want's impulses, and nothing said that they caused: the voice's own outcome, or any `say` an actor or a skill writes (`say.<skill>`). |
 | `ends-there` | No impulse of the want is raised more than 2 s after the 8 s wait. |
 | `rests` | The recording goes on at least 30 min after the want ended, so `one-lean` shows the rest. |
+
+## Beyond the six: rules the audit found untested
+
+The six scenes are the first loop's bar. These scenes test rules of the contract and the design that none of the six reaches (the audit on #11876, c7886604384, list C). Whether one joins the bar is the PM's call.
+
+### 7. A lean the person answers: `company-answered`
+
+The audit's C5: decision 4's other branch, "one line only once the look is met" ([mood.md](mood.md), step 4). The person sits and works facing the lamp, near, and never talks. Facing feeds no need; only a talk with the lamp meets company. So company builds as in scene 6, and when the look is done the person is already looking back. The scene is `crates/sim/scenes/company-answered.scene`: 3 h 45 min of desk, played fast. Like scene 6, it needs a waking hour: on a night clock `pai-mood` sleeps and company stays at 0, so make the clock with `pai-sim scene-clock DIR --at 10:00` (#11991).
+
+| Check | What must hold |
+|---|---|
+| `want` … `looked` | As scene 6: one lean, raised when settled or paused, let through once and done, then one look done. |
+| `looked-back` | Someone near faced the lamp in the 8 s after the look. If nobody did, the scene didn't make the case. |
+| `one-line` | Exactly one `company-line` raised after the look was done. |
+| `line-when-met` | It was raised within the 8 s wait (and its 2 s grace). |
+| `line-has-words` | Its impulse says `words: true`. |
+| `line-let-through` | Exactly one `go` for it on `policy/decisions`. |
+| `line-to-the-mind` | The go is `to: mind`: an `own` line has no plain way, so only the mind words it. |
+| `one-moment` | Exactly one `mind/decision` whose `cause_id` is the line (contract 0.10: one decision for each moment). |
+| `said-once` | Exactly one `did` speaking outcome caused by the line or its decision. |
+| `not-kept-after` | The line isn't renewed more than 2 s after it was said. |
+| `rests-after-the-line` | No lean is raised again after the line: it rests 3 h. |
+| `rests` | The recording goes on at least 30 min after the line, so `rests-after-the-line` shows the rest. |
+
+### 8. A hello to a lamp asleep: `hello-asleep`
+
+The audit's C3: no other scene has the gate holding anything ([the contract](brain-v3-contract.md), "What a hold holds"). The events are scene 5's, `crates/sim/scenes/hello.scene`, with the clock made at night: `pai-sim scene-clock DIR --at 23:30` (#11991). `pai-mood` starts asleep, a face doesn't wake it, and `pai-gate` holds `own`. So the hello is raised and waits, and nothing is said, moved or lit for it.
+
+| Check | What must hold |
+|---|---|
+| `came-back`, `impulse` | As scene 5: the person left and came back, and the hello was raised. |
+| `asleep` | `gate/hold` held `own` (or `all`) from the hello to the end, never silent for more than 3 s (a hold lapses then). If not, the scene didn't make the case. |
+| `held` | `policy/decisions` says `wait` for the hello because the gate holds it (`gate_holds`). A wait for talk, shut senses or a gate not heard doesn't count. |
+| `no-go` | It never says `go` for it. |
+| `nothing-done` | No `did` outcome has the hello, or a decision made for it, as its cause: no word, move or light. |
+
+The other half of the rule, that a reminder is still said to a lamp asleep, has no scene: a reminder the person set may wake the lamp as it falls due, and then there is no hold left to show it passing.
+
+### 9. A hello with the model stalled: `hello-stalled`
+
+The mind words a hello, so a model that never answers does hold it up. It must give up by the choice's deadline (2 s), and the skill then says its own hello, inside 3 s of the go, once ([the contract](brain-v3-contract.md), "The times"). The scene is `crates/sim/scenes/hello-stalled.scene`: scene 5 without the talk, which would begin just as the plain hello is due. Its model is scene 4's: `--mind-script crates/sim/scenes/reminder-stalled.model.json`. Play it at real time (`--speed 1`, about seven minutes): the mind's 2 s are the host's, so at ten they would be 20 s of the scene.
+
+| Check | What must hold |
+|---|---|
+| Scene 5's checks | All of them, `one-go` and `said-once` included: going plain is no second go, and the mind's late words, if they come, aren't said too. |
+| `mind-was-late` | Every `mind/decision` for the hello says `quiet: late`. If it spoke, or the model failed at once, the scene didn't make the case. |
+| `plain-in-time` | The plain hello began at most 3 s after the go. |
+| `mind-was-asked` | With `--asked`: the scripted model got exactly one call for the hello. |
 
 ## What the scenes need
 

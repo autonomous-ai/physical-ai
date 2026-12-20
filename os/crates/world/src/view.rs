@@ -174,12 +174,6 @@ impl Grown {
         }
     }
 
-    /// The voice's hello on an arrival: an arrival, unless one was just
-    /// told.
-    pub(crate) fn voice_arrival(&mut self, at_us: u64) {
-        self.arrived(at_us);
-    }
-
     /// The faces in view: each kept by its track, a face the eyes say
     /// follows another kept as that one, with when it came into view.
     pub(crate) fn faces(&mut self, faces: &Faces, at_us: u64) {
