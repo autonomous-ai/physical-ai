@@ -39,10 +39,20 @@ def catalog():
 
 def listing(entry):
     info = entry["info"]
-    if "folder" not in entry:
-        return info
-    practice = read(entry["folder"] / "challenge.json")["practice"]
-    return {**info, "scored": any(bool(item.get("rubric")) for item in practice)}
+    rule = info.get("scored_by")
+    if rule is None:
+        scored = info.get("scored", False)
+        if "folder" in entry:
+            practice = read(entry["folder"] / "challenge.json")["practice"]
+            scored = any(bool(item.get("rubric")) for item in practice)
+        rule = "judge" if scored else "goals"
+    return {**info, "robot": info.get("robot", "lamp"), "scored_by": rule, "scored": rule == "judge"}
+
+
+def require_simulator(info):
+    robot = info.get("robot", "lamp")
+    if robot != "lamp":
+        raise ValueError(f"{info['name']} needs {robot}. This SDK cannot simulate {robot} yet.")
 
 
 def _fetch(url: str, path: Path, digest: str):
@@ -73,9 +83,10 @@ def resolve(name: str):
     if not isinstance(name, str) or not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", name) or name not in index["entries"]:
         raise ValueError(f"Unknown environment {name!r}. See pai env ls.")
     entry = index["entries"][name]
-    info = entry["info"]
+    info = listing(entry)
     if info["name"] != name:
         raise ValueError(f"Expected environment named {name}")
+    require_simulator(info)
     if "folder" in entry:
         return info, entry["folder"]
     revision = index["revision"]
