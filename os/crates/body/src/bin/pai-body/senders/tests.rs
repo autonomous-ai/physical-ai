@@ -86,12 +86,13 @@ fn a_unit_name_that_only_looks_like_a_part_is_refused() {
 #[test]
 fn the_voice_may_not_send_a_whole_move() {
     let mut judge = Judge::with(Some(LAMPOS), None, false);
-    for unit in ["pai-voice.service"] {
-        assert_eq!(
-            judge.allow(caller(LAMPOS, Some(unit)).as_ref(), Kind::Move),
-            Err(Refusal::Kind)
-        );
-    }
+    assert_eq!(
+        judge.allow(
+            caller(LAMPOS, Some("pai-voice.service")).as_ref(),
+            Kind::Move
+        ),
+        Err(Refusal::Kind)
+    );
     assert_eq!(
         judge.allow(caller(0, None).as_ref(), Kind::Move),
         Err(Refusal::Kind)
