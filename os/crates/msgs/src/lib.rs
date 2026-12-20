@@ -93,13 +93,17 @@ mod brain_world;
 pub use brain_world::*;
 mod brain_asks;
 pub use brain_asks::*;
+mod brain_vision;
+pub use brain_vision::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
 /// (`humans/seems`, #1671: a mood is read on the lamp and never sent out),
 /// and what the person at the desk is doing as the lamp's eyes read it
 /// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
-/// mind (`world/doing`, contract 0.5).
+/// mind (`world/doing`, contract 0.5), and the faces' marks, mouths and
+/// gazes as the vision programs pass them to each other (contract 0.12:
+/// landmarks and where a face looks are for the lamp's own parts).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -108,6 +112,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HumanSeems::TOPIC,
     HumanDoingNow::TOPIC,
     WorldDoing::TOPIC,
+    FacesMarks::TOPIC,
+    FacesSpeaking::TOPIC,
+    FacesGaze::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -3286,7 +3293,10 @@ mod tests {
                 super::LampDid::TOPIC,
                 super::HumanSeems::TOPIC,
                 super::HumanDoingNow::TOPIC,
-                super::WorldDoing::TOPIC
+                super::WorldDoing::TOPIC,
+                super::FacesMarks::TOPIC,
+                super::FacesSpeaking::TOPIC,
+                super::FacesGaze::TOPIC
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
