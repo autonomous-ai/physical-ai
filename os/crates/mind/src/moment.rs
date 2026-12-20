@@ -293,8 +293,8 @@ impl Mind {
         within: Duration,
     ) -> Result<String, String> {
         let actors = self.actors.clone();
-        let call_id = format!("{id}-s{n}");
-        tokio::task::spawn_blocking(move || actors.say(&call_id, &text, within))
+        let (call_id, cause) = (format!("{id}-s{n}"), id.to_owned());
+        tokio::task::spawn_blocking(move || actors.say(&call_id, &cause, &text, within))
             .await
             .unwrap_or_else(|_| Err("failed".to_owned()))
     }
