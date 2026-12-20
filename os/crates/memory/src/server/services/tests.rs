@@ -393,6 +393,8 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     };
     assert_eq!(ready.line.as_deref(), Some("voice-s1-4"));
     assert!(ready.known && ready.entries >= 1, "{ready:?}");
+    // From the line opening to the recall kept: what the mind no longer waits.
+    eprintln!("recall ahead took {:?} ms", ready.took_ms);
     let answer = recall.call("mind1", &ahead, WAIT).unwrap();
     assert_eq!(answer["ahead"], "voice-s1-4");
     assert!(
