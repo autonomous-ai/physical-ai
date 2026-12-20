@@ -6018,7 +6018,9 @@ after a take-over, but now for every turn:
         the `End`'s last slot), the speech to text's confidence is noted at
         the line's end (`same_caller::heard_with`, from Nova's finals), and
         `body/joint_states` and `voice/sound` are read every 100 ms
-        (`same_caller::Gate::read_own_acts`). A bare stop can
+        (`same_caller::Gate::read_own_acts`; the sound by a subscription,
+        since the bus keeps no last value of an event: journals from before
+        21 Dec say `sounding 0 ms` whatever the lamp played). A bare stop can
         still stop active playback or a running skill. **The
         gate's own prints** (the PM's ruling of 12 Dec, #9697 c7648286688;
         the owner's of 29 Nov: two people at the desk are told apart by
