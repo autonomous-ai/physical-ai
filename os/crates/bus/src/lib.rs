@@ -90,6 +90,7 @@ mod name;
 mod publish;
 mod room;
 pub mod service;
+pub mod sim_units;
 mod subscribe;
 mod wire;
 mod writers;
@@ -167,6 +168,8 @@ impl Bus {
     /// The bus under `root`. Nothing is created until somebody publishes a
     /// value that is kept, or subscribes.
     pub fn new(root: impl Into<PathBuf>) -> io::Result<Self> {
+        #[cfg(feature = "sim-paths")]
+        crate::sim_units::say_once();
         let root = root.into();
         // A socket is addressed by its path, and a relative one would mean
         // another place to every process with another working directory.
