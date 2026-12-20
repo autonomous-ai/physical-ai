@@ -4,9 +4,9 @@ name: PhysicalAI virtual lamp bundles
 # with an explicit draft tag can upload. The release owner publishes later.
 on:
   push:
-    # Brain v3's branch too, after each merge and not on each draft: too heavy for every draft.
-    # A newer merge waits for the running one (concurrency, below), so each run finishes.
-    branches: [main, first/brain-v3]
+    # Not after each merge into first/brain-v3 (21 Dec: GitHub runs about 55 of our jobs at once, and the four
+    # checks left out this way can take 12 of them). Run it by hand on that branch before it goes to main.
+    branches: [main]
     paths:
       - 'skills/**'
       - 'sdk/bridge/**'
