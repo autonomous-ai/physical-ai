@@ -11,6 +11,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROUND = os.path.join(HERE, "fixtures", "round")
@@ -134,6 +135,52 @@ class BrainV3Acts(unittest.TestCase):
         played = [{"id": "look", "start_ms": 1001000, "end_ms": 1002000, "said": "Hey Lamp, look at me."}]
         r = rec((1003000, "robot/outcome", {"ask": "d-1-a1", "who": "body", "what": "move.look_at", "outcome": "dropped"}))
         self.assertIs(side.analyze(r, [], played, self.spec)["lines"][0]["act_done"], False)
+
+
+class FakeLamp:
+    def __init__(self, fail_on=None):
+        self.calls, self.fail_on = [], fail_on
+
+    def side(self, *a, **k):
+        self.calls.append(a[0])
+        if a[0] == "can-hear":
+            return json.dumps({"muted": False, "permitted": True})
+        return "1"
+
+    def sh(self, command, **k):
+        self.calls.append(command.split()[3] if "barm-steps" in command else command)
+        if self.fail_on and self.fail_on in command:
+            return 1, "", "failed"
+        return 0, "", ""
+
+
+class Forgetting(unittest.TestCase):
+    """The recordings go with the run, whatever stops it (Reviewer 1's P2 on #11934)."""
+
+    def args(self, **k):
+        import types
+        a = types.SimpleNamespace(keep=False, trial="/opt/t", lamp="lamp-x", no_lock_check=True, order="A,B",
+                                  lines=os.path.join(HERE, "lines.json"), out=tempfile.mkdtemp())
+        a.__dict__.update(k)
+        return a
+
+    def test_a_failed_switch_back_still_forgets(self):
+        lamp = FakeLamp(fail_on=" back")
+        with mock.patch.object(bench, "Lamp", lambda ssh: lamp), mock.patch.object(bench, "SETTLE_S", 0), \
+                mock.patch.object(bench, "round_", lambda *x: {"arm": x[2], "round": x[3], "void": "test"}):
+            with self.assertRaises(RuntimeError):
+                bench.cmd_run(self.args(ssh="x"))
+        self.assertEqual(lamp.calls[-1], "forget")
+
+    def test_a_failed_round_forgets_and_keep_keeps(self):
+        def boom(*x):
+            raise RuntimeError("the round failed")
+        for keep, want in ((False, ["forget"]), (True, [])):
+            lamp = FakeLamp()
+            with mock.patch.object(bench, "Lamp", lambda ssh: lamp), mock.patch.object(bench, "round_", boom):
+                with self.assertRaises(RuntimeError):
+                    bench.cmd_round(self.args(ssh="x", arm="A", keep=keep))
+            self.assertEqual([c for c in lamp.calls if c == "forget"], want)
 
 
 class Checks(unittest.TestCase):

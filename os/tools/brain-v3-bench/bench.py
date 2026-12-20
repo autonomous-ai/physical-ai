@@ -152,6 +152,12 @@ def switch(lamp, args, to):
     time.sleep(SETTLE_S)
 
 
+def forget(lamp, args, run_dir):
+    """The run's recordings hold what people said: they go with the run, even one that failed."""
+    if not args.keep:
+        lamp.side("forget", run_dir)
+
+
 def lock_held(args):
     tool = os.path.join(HERE, "..", "lamp-lock.sh")
     p = subprocess.run([tool, args.lamp, "status"], capture_output=True, text=True)
@@ -180,10 +186,11 @@ def cmd_run(args):
                 json.dump(result, f, indent=1)
             print("round %d (%s): %s" % (i, arm, result.get("void") or "%d lines" % len(result["lines"])), flush=True)
     finally:
-        if on != "A":
-            switch(lamp, args, "A")
-        if not args.keep:
-            lamp.side("forget", run_dir)  # the recordings hold what people said: gone with the run
+        try:
+            if on != "A":
+                switch(lamp, args, "A")
+        finally:
+            forget(lamp, args, run_dir)
     print(table(args.out))
     with open(os.path.join(args.out, "table.md"), "w") as f:
         f.write(table(args.out))
@@ -196,7 +203,10 @@ def cmd_round(args):
         spec = json.load(f)["lines"]
     run_dir = "/var/lib/pai-bench/%s" % datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     os.makedirs(args.out, exist_ok=True)
-    result = round_(lamp, args, args.arm, 1, spec, run_dir)
+    try:
+        result = round_(lamp, args, args.arm, 1, spec, run_dir)
+    finally:
+        forget(lamp, args, run_dir)
     with open(os.path.join(args.out, "r1-%s.json" % args.arm), "w") as f:
         json.dump(result, f, indent=1)
     print(table(args.out))
@@ -279,13 +289,13 @@ def main(argv):
         p.add_argument("--lines", default=os.path.join(HERE, "lines.json"))
         p.add_argument("--out", default=os.path.join(os.getcwd(), "bench-out"))
         p.add_argument("--pai-bus", help="pai-bus on the lamp, for record-all (default: the one in --trial, as the B build carries it)")
+        p.add_argument("--keep", action="store_true", help="keep the run's recordings on the lamp (root's, 0700) to read again")
         p.add_argument("--call", help='the words that call this lamp alone, in place of "Hey Lamp" (its name)')
         p.add_argument("--voice", default="Karen")
         p.add_argument("--rate", type=int, default=150)
         if name == "run":
             p.add_argument("--trial", required=True, help="the folder on the lamp with B's binaries and barm-steps.sh")
             p.add_argument("--order", default="A,B,A,B")
-            p.add_argument("--keep", action="store_true", help="keep the run's recordings on the lamp (root's, 0700) to read again")
             p.add_argument("--no-lock-check", action="store_true", help="for a lamp with no lamp-lock.sh lock")
         else:
             p.add_argument("--arm", required=True, choices=["A", "B"])
