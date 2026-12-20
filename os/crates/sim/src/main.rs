@@ -975,6 +975,15 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             &say,
             &voice_bus,
         ));
+        // On a scene's clock pai-sim says `controls/state` itself: the real pai-controls keeps the host's (controls.rs).
+        if scene_clock.is_some() {
+            let bus = voice_bus.clone();
+            threads.push(spawn_named("scene controls", move || {
+                if let Err(error) = pai_sim::controls::on_a_scene(&bus) {
+                    eprintln!("pai-sim: controls/state on the scene's clock ended: {error}");
+                }
+            }));
+        }
         // `--brain` with no real voice: the stand-in hands each heard line to pai-mind over the voice's own wire, and says the answer.
         if let Some(mind) = mind.filter(|_| real_voice.is_none()) {
             let bus = voice_bus.clone();
@@ -1329,8 +1338,20 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut body = body_command(&bin, dir, &bus_root, expression, sounds)?.spawn()?;
     thread::sleep(Duration::from_secs(1));
     // `--controls`: the real pai-controls, which publishes `controls/state` for a real voice (controls.rs);
-    // off unless asked. It ends with the lamp, as the others do.
-    let mut controls: Option<Child> = if pai_sim::controls::wanted(args) || real_voice.is_some() {
+    // off unless asked. It ends with the lamp, as the others do. `--brain` in real time needs it too, where no kit starts one:
+    // pai-gate keeps the senses shut until it hears `controls/state`, and the choice then holds every impulse with words.
+    let mut brain_controls = mind.is_some()
+        && scene_clock.is_none()
+        && kit_port.is_none()
+        && !pai_sim::real_voice::services_outside(args);
+    if brain_controls && let Err(line) = pai_sim::controls::present(&bin) {
+        eprintln!("pai-sim: Brain v3: the gate keeps the senses shut: {line}");
+        brain_controls = false;
+    }
+    let mut controls: Option<Child> = if pai_sim::controls::wanted(args)
+        || real_voice.is_some()
+        || brain_controls
+    {
         let launch =
             pai_sim::controls::launch(&bin, &bus_root, &boot_id).map_err(std::io::Error::other)?;
         let mut command = watched_group(launch.program);
@@ -1572,8 +1593,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // The lamp's own schedule, expression and controls, where they are beside pai-sim (kit_parts.rs): before pai-actions,
         // which offers the timers when the schedule answers.
         if !pai_sim::real_voice::services_outside(args) {
+            // One publisher of `controls/state`: the one started above, or pai-sim itself on a scene's clock.
+            let kit_controls = controls.is_none() && scene_clock.is_none();
             let (parts, missing) =
-                pai_sim::kit_parts::parts(&bin, &bus_root, dir, &boot_id, controls.is_none())?;
+                pai_sim::kit_parts::parts(&bin, &bus_root, dir, &boot_id, kit_controls)?;
             for line in missing {
                 eprintln!("pai-sim: {line}");
             }
