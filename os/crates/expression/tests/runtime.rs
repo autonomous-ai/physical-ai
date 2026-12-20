@@ -1310,29 +1310,77 @@ fn asked_under_hold(source: &str, scopes: &[&str]) -> (bool, bool) {
     (output.body.is_some(), output.light.is_some())
 }
 
+/// The gate holds only the lamp's own acts, each by its output, asked of
+/// `GateHold::holds` (#11791's whole read, point 1): what Expression asks
+/// of the body and the light goes on under every hold, as under `own` (the
+/// breath, the turn's signs, a tap and a hand answered); a hold another
+/// program says is no hold.
 #[test]
-fn the_gate_holds_the_body_the_light_or_both_and_nothing_else_holds_them() {
-    assert_eq!(asked_under_hold(runtime::GATE_SOURCE, &[]), (true, true));
-    assert_eq!(
-        asked_under_hold(runtime::GATE_SOURCE, &["move"]),
-        (false, true)
-    );
-    assert_eq!(
-        asked_under_hold(runtime::GATE_SOURCE, &["light"]),
-        (true, false)
-    );
-    assert_eq!(
-        asked_under_hold(runtime::GATE_SOURCE, &["all"]),
-        (false, false)
-    );
-    // `own` holds only what the lamp would start itself: a resting lamp's
-    // requests go on.
-    assert_eq!(
-        asked_under_hold(runtime::GATE_SOURCE, &["own"]),
-        (true, true)
-    );
-    // A hold said by another program is not the gate's.
+fn the_gate_holds_only_the_lamps_own_acts_and_never_its_requests() {
+    for scopes in [
+        &[][..],
+        &["own"],
+        &["all"],
+        &["move"],
+        &["light"],
+        &["speak"],
+        &["move", "light"],
+    ] {
+        assert_eq!(
+            asked_under_hold(runtime::GATE_SOURCE, scopes),
+            (true, true),
+            "{scopes:?}"
+        );
+    }
     assert_eq!(asked_under_hold("voice", &["all"]), (true, true));
+}
+
+/// What each scope holds of the lamp's own acts, by output, as
+/// `GateHold::holds` says: `own` and `all` both, `move` its moves, `light`
+/// its light, `speak` neither (Expression does not speak), a scope this
+/// lamp does not know nothing.
+#[test]
+fn each_scope_holds_the_lamps_own_acts_by_their_output() {
+    let root = Root::new();
+    let (bus, _) = bus_on_its_own_clocks(&root.0);
+    let mut gate = bus
+        .publisher_declared(
+            pai_msgs::GateHold::TOPIC,
+            &pai_msgs::GateHold::declaration(),
+            runtime::GATE_SOURCE,
+        )
+        .unwrap();
+    let mut held = |scopes: &[&str]| -> runtime::GateHeld {
+        let hold = pai_msgs::GateHold {
+            scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+            why: (!scopes.is_empty()).then(|| "asleep".to_owned()),
+        };
+        gate.publish_json(bus.now().monotonic_us, &hold).unwrap();
+        runtime::gate_held_in(bus.latest(pai_msgs::GateHold::TOPIC).unwrap())
+    };
+    let both = runtime::GateHeld {
+        own_moves: true,
+        own_light: true,
+    };
+    assert_eq!(held(&["own"]), both);
+    assert_eq!(held(&["all"]), both);
+    assert_eq!(
+        held(&["move"]),
+        runtime::GateHeld {
+            own_moves: true,
+            own_light: false,
+        }
+    );
+    assert_eq!(
+        held(&["light"]),
+        runtime::GateHeld {
+            own_moves: false,
+            own_light: true,
+        }
+    );
+    assert_eq!(held(&["speak"]), runtime::GateHeld::default());
+    assert_eq!(held(&["warp"]), runtime::GateHeld::default());
+    assert_eq!(held(&[]), runtime::GateHeld::default());
 }
 
 #[test]
@@ -1374,9 +1422,8 @@ fn a_hold_read_holds_only_while_the_gate_says_it() {
     assert_eq!(
         runtime::gate_held_in(latest()),
         runtime::GateHeld {
-            own: true,
-            body: true,
-            light: true,
+            own_moves: true,
+            own_light: true,
         }
     );
     // A hold that can't be read holds nothing.

@@ -405,7 +405,8 @@ impl Called {
 
 /// A heard line (`hearing/line`), without its words: the words go only by
 /// `mind/hear`. Written by `pai-voice`; read by `pai-attention`,
-/// `pai-world` and `pai-learn`.
+/// `pai-world`, `pai-learn` and `pai-memory`. `who` is null unless the eyes
+/// saw that person saying the line: never just the one face in view.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingLine {
     /// The line's id.

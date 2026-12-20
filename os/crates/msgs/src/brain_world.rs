@@ -671,8 +671,9 @@ pub enum AheadState {
 /// Whether memory holds a recall for the line now open (`memory/ahead`,
 /// contract 0.5): kept, from `pai-memory`, for `pai-mind`. No words and no
 /// person's id: what was recalled is fetched by the private ask
-/// `memory/recall {ahead: true}`, answered at once from what is kept. Only
-/// for a known person in view.
+/// `memory/recall {ahead: line}`, the caller's own line, answered at once
+/// from what is kept. Only for a line placed on the one known person in
+/// view, while the eyes still know them there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryAhead {
     /// The line's id; null when no line is kept.
