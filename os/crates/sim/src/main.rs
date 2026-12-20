@@ -1355,7 +1355,15 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let expression = (kit_port.is_some() || mind.is_some())
         && !pai_sim::real_voice::services_outside(args)
         && bin.join(pai_sim::kit_parts::EXPRESSION_PROGRAM).is_file();
-    let mut body = body_command(&bin, dir, &bus_root, expression, sounds)?.spawn_part()?;
+    let mut body = body_command(
+        &bin,
+        dir,
+        &bus_root,
+        expression,
+        sounds,
+        scene_clock.as_deref(),
+    )?
+    .spawn_part()?;
     thread::sleep(Duration::from_secs(1));
     // `--controls`: the real pai-controls, which publishes `controls/state` for a real voice (controls.rs);
     // off unless asked. It ends with the lamp, as the others do.
@@ -1828,8 +1836,15 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ended = true;
             } else {
                 restarts.push(std::time::Instant::now());
-                match body_command(&bin, dir, &bus_root, expression, sounds)
-                    .and_then(|mut c| c.spawn_part())
+                match body_command(
+                    &bin,
+                    dir,
+                    &bus_root,
+                    expression,
+                    sounds,
+                    scene_clock.as_deref(),
+                )
+                .and_then(|mut c| c.spawn_part())
                 {
                     Ok(next) => {
                         body = next;
@@ -1934,6 +1949,7 @@ fn body_command(
     bus_root: &Path,
     expression: bool,
     sounds: bool,
+    scene_clock: Option<&Path>,
 ) -> std::io::Result<Command> {
     let counts = body_counts()?;
     let d = |name: &str| dir.join(name).display().to_string();
@@ -2014,6 +2030,10 @@ fn body_command(
     // The mood socket and `body/request` let in this user's own programs: a virtual lamp has no lamp user or units. The body
     // refuses it as root or as the lamp's user, so a product unit cannot carry it.
     command.args(["--accept-own-user", "on"]);
+    // On a scene's clock its `robot/outcome` is the scene's (`brain::SCENE_CLOCK_PARTS`); its pose and joints stay the host's.
+    let mut clock = Vec::new();
+    pai_sim::brain::on_scene_clock("pai-body", &mut clock, scene_clock);
+    command.args(clock);
     // With the real pai-name on the bus the body turns to a call, as the product unit has it.
     command.args(pai_sim::sounds::body_arguments(sounds));
     command
@@ -2275,6 +2295,44 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// On a scene's clock the body is given it, for its `robot/outcome` alone (`brain::SCENE_CLOCK_PARTS`); with none, nothing.
+    #[test]
+    fn on_a_scene_clock_the_body_is_given_it() {
+        let dir = std::env::temp_dir().join(format!("lsm-clock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let clock = dir.join("scene-clock");
+        let args = |clock: Option<&Path>| -> Vec<String> {
+            let command = body_command(
+                Path::new("/nowhere"),
+                &dir,
+                Path::new("/nowhere/bus"),
+                false,
+                false,
+                clock,
+            )
+            .unwrap();
+            command
+                .get_args()
+                .filter_map(|arg| arg.to_str().map(str::to_owned))
+                .collect()
+        };
+        let on = args(Some(&clock));
+        let at = on
+            .iter()
+            .position(|arg| arg == "--clock-file")
+            .expect("given the clock");
+        assert_eq!(
+            on[at + 1..at + 4],
+            [
+                clock.display().to_string(),
+                "--boot-id".to_owned(),
+                pai_sim::scene::BOOT_ID.to_owned()
+            ]
+        );
+        assert!(!args(None).iter().any(|arg| arg == "--clock-file"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// The virtual lamp's body gets a real V1 lamp's reach: its own map, read and holding (the file
     /// written into the run's folder, this user's), the app's reach under it, and the body's opt-in to a map owned by this user.
     #[test]
@@ -2287,6 +2345,7 @@ mod tests {
             Path::new("/nowhere/bus"),
             false,
             false,
+            None,
         )
         .unwrap();
         let env: std::collections::HashMap<_, _> = command
