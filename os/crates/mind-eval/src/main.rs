@@ -1,14 +1,13 @@
-//! `pai-mind-eval --cases DIR --arm NAME=URL [--arm ...]`: play every case
-//! against each arm and print the report.
+//! `pai-mind-eval --arm NAME=URL [--arm ...]`: play every case in
+//! `os/evals/mind/` against each arm and print the report.
 
 use pai_mind_eval::{
     case,
     http::{Endpoint, MomentIn},
     run::{self, Arm, HttpArm},
 };
-use std::path::PathBuf;
 
-const USAGE: &str = "pai-mind-eval --cases DIR --arm NAME=URL [--arm NAME=URL ...] [--token-file FILE] [--model NAME] [--moment field|system] [--provides NEED,..]\n  URL is http://127.0.0.1:PORT/v1 (loopback only). --moment field: send the moment as `pai_moment` (pai-mind); system: tell it in words (a plain model).";
+const USAGE: &str = "pai-mind-eval --arm NAME=URL [--arm NAME=URL ...] [--token-file FILE] [--model NAME] [--moment field|system] [--provides NEED,..]\n  URL is http://127.0.0.1:PORT/v1 (loopback only). --moment field: send the moment as `pai_moment` (pai-mind); system: tell it in words (a plain model).";
 
 fn main() {
     if let Err(why) = go() {
@@ -18,7 +17,6 @@ fn main() {
 }
 
 fn go() -> Result<(), String> {
-    let mut cases_dir = None;
     let mut arms = Vec::new();
     let mut token = None;
     let mut model = "lamp-mind".to_owned();
@@ -28,7 +26,6 @@ fn go() -> Result<(), String> {
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
-            "--cases" => cases_dir = Some(PathBuf::from(value()?)),
             "--arm" => arms.push(value()?),
             "--token-file" => {
                 let path = value()?;
@@ -51,7 +48,7 @@ fn go() -> Result<(), String> {
             _ => return Err(format!("{arg}: unknown")),
         }
     }
-    let cases = case::load(&cases_dir.ok_or("--cases DIR")?)?;
+    let cases = case::load_default()?;
     if arms.is_empty() {
         return Err("at least one --arm".into());
     }

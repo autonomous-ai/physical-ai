@@ -6,7 +6,8 @@ use pai_model_standin::{Script, Standin};
 use std::path::Path;
 
 fn cases() -> Vec<Case> {
-    case::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("cases")).expect("the cases load")
+    case::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../evals/mind"))
+        .expect("the cases load")
 }
 
 fn by_id<'a>(all: &'a [Case], id: &str) -> &'a Case {

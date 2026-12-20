@@ -4,7 +4,7 @@ Brain v3's mind eval ([`docs/brain-v3-mind-checklist.md`](../../docs/brain-v3-mi
 
 ## A case
 
-One `[[case]]` in a TOML file under `cases/`, one file per kind of the checklist, so each builder writes theirs without touching another's:
+One `[[case]]` in a TOML file under [`os/evals/mind/`](../../evals/mind/), one file per kind of the checklist, so each builder writes theirs without touching another's:
 
 ```toml
 [[case]]
@@ -32,11 +32,11 @@ contains_any = ["Berlin"]
 Per arm and kind: pass, fail, unscored. The rate is over what was scored; unscored is its own column. Each fail and each unscored case is listed with why.
 
 ```
-pai-mind-eval --cases os/crates/mind-eval/cases --arm mind=http://127.0.0.1:7740/v1 [--arm today=URL ...]
+pai-mind-eval --arm mind=http://127.0.0.1:7740/v1 [--arm today=URL ...]
               [--token-file FILE] [--model NAME] [--moment field|system] [--provides NEED,..]
 ```
 
-An arm is a loopback OpenAI-compatible chat endpoint, the wire the voice's hand-over to the mind uses (`PAI_SECOND_AGENT_URL`) and the scripted model (`pai-model-standin`) speaks. The case goes as `messages` (thread, then the line), streamed.
+It reads `os/evals/mind/*.toml` and nothing else (run it from the repository root or `os/`). An arm is a loopback OpenAI-compatible chat endpoint, the wire the voice's hand-over to the mind uses (`PAI_SECOND_AGENT_URL`) and the scripted model (`pai-model-standin`) speaks. The case goes as `messages` (thread, then the line), streamed.
 
 - `--moment field` (default) sends the moment as a top-level `pai_moment` object. **Provisional**: it is what `pai-mind` is asked to read until Brain Mind's endpoint says otherwise.
 - `--moment system` tells the moment in words in a system message, for a plain model that reads no world view. That arm is a baseline, not today's voice.
@@ -44,5 +44,5 @@ An arm is a loopback OpenAI-compatible chat endpoint, the wire the voice's hand-
 ## Not yet
 
 - **Today's voice as an arm.** It needs the voice's whole-turn harness (#11796), which plays a line through the real second-route worker. Until it lands there is no arm that is today's voice; the same runner scores it as soon as it can be asked a case. `HttpArm` is the one arm here.
-- The cases hold 18 of the checklist's 56 Test rows (Is it for me, The flow of a turn, Facts, Care, Setup). hear-m2's and banana's kinds go in their own files under `cases/`.
+- The cases hold 18 of the checklist's 56 Test rows (Is it for me, The flow of a turn, Facts, Care, Setup). hear-m2's and banana's kinds go in their own files under `os/evals/mind/`.
 - A case's reply is scored by words and calls. Who judges an answer's quality beyond these checks (a model as judge, or people) is not decided here.

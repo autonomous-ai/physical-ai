@@ -1,7 +1,7 @@
 //! A case: a line, the moment, the thread, and what a good answer does.
 //!
 //! Cases are TOML, one file per kind of the checklist's "The mind's tests"
-//! (`cases/*.toml`), so each builder writes the kinds they hold without
+//! (`os/evals/mind/*.toml`), so each builder writes the kinds they hold without
 //! touching another's file:
 //!
 //! ```toml
@@ -144,6 +144,20 @@ pub enum Reply {
     Answers,
     Silent,
     Asks,
+}
+
+/// Where the cases are, from the repository root or from `os/`: the one place
+/// the runner reads.
+pub const CASES_DIR: [&str; 2] = ["os/evals/mind", "evals/mind"];
+
+/// The cases of every `*.toml` in the cases' folder, in file then reading order.
+pub fn load_default() -> Result<Vec<Case>, String> {
+    let dir = CASES_DIR
+        .iter()
+        .map(std::path::Path::new)
+        .find(|dir| dir.is_dir())
+        .ok_or("os/evals/mind not found: run from the repository root or os/")?;
+    load(dir)
 }
 
 /// The cases of every `*.toml` in `dir`, in file then reading order.
