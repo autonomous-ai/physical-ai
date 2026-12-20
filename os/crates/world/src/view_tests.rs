@@ -111,8 +111,15 @@ fn touch_event(gesture: TouchGesture, enabled: bool) -> Value {
     .unwrap()
 }
 
+/// An outcome as an actor publishes it on `robot/outcome`.
+fn told(who: &str, ask: &str, cause: Option<&str>, what: &str, outcome: &str, at: u64) -> Value {
+    json!({ "ask": ask, "cause": cause, "who": who, "what": what, "outcome": outcome,
+            "why": if outcome == "failed" { Some("servo") } else { None }, "by": null,
+            "at_us": at, "took_ms": 5 })
+}
+
 #[test]
-fn a_nod_a_skill_asked_for_is_doing_while_it_plays_and_did_when_over() {
+fn a_nod_a_skill_asked_for_is_doing_while_it_plays_and_the_bodys_own_outcome_ends_it() {
     let mut run = Replay::new();
     run.gesture(
         T0,
@@ -127,90 +134,115 @@ fn a_nod_a_skill_asked_for_is_doing_while_it_plays_and_did_when_over() {
             since_us: T0
         }]
     );
-    assert!(run.world.take_outcomes().is_empty());
     run.gesture(T0 + 900 * MS, json!({ "name": "nod", "state": "over" }));
-    let outcomes = run.world.take_outcomes();
-    assert_eq!(outcomes.len(), 1, "{outcomes:?}");
-    let nod = &outcomes[0];
-    assert_eq!(
-        (nod.who, nod.what.as_str(), nod.outcome),
-        (Actor::Body, "nod", Went::Did)
+    assert!(
+        run.world.take_outcomes().is_empty(),
+        "the body tells its own (#11816)"
     );
-    assert_eq!(nod.took_ms, 900);
-    assert_eq!(nod.at_us, T0 + 900 * MS);
+    run.feed(
+        Input::Outcome,
+        "body",
+        T0 + 900 * MS,
+        told(
+            "body",
+            "m-1",
+            Some("imp-1"),
+            "move.nod",
+            "did",
+            T0 + 900 * MS,
+        ),
+    );
     let view = run.world.view(T0 + S, false);
-    assert!(view.lamp.clone().unwrap().doing.is_empty());
-    assert_eq!(view.lamp.clone().unwrap().last.len(), 1);
-    assert_eq!(view.lamp.clone().unwrap().last[0].act, "nod");
+    let lamp = view.lamp.unwrap();
+    assert!(lamp.doing.is_empty());
+    assert_eq!(lamp.last.len(), 1);
+    assert_eq!(
+        (lamp.last[0].ask.as_str(), lamp.last[0].act.as_str()),
+        ("m-1", "move.nod")
+    );
+    assert_eq!(lamp.last[0].cause.as_deref(), Some("imp-1"));
     let events = run.world.take_events();
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].kind, WorldEventKind::Outcome);
-    assert_eq!(events[0].r#ref.as_deref(), Some(nod.ask.as_str()));
+    assert_eq!(events[0].r#ref.as_deref(), Some("m-1"));
 }
 
 #[test]
-fn the_bodys_own_moves_at_rest_are_no_ask_and_make_no_outcome() {
+fn the_bodys_own_moves_at_rest_are_not_doing_nor_one_of_the_last_acts() {
     let mut run = Replay::new();
-    for (at, name, state) in [
-        (T0, "idle", "began"),
-        (T0 + S, "idle", "over"),
-        (T0 + S, "tilt_left", "began"),
-        (T0 + 2 * S, "tilt_left", "over"),
-        (T0 + 3 * S, "settle", "dropped"),
-    ] {
-        run.gesture(at, json!({ "name": name, "state": state }));
+    run.gesture(T0, json!({ "name": "idle", "state": "began" }));
+    assert!(run.world.view(T0, false).lamp.unwrap().doing.is_empty());
+    // As pai-body tells them: done, with no cause.
+    for (n, name) in ["idle", "tilt_left", "settle"].iter().enumerate() {
+        let at = T0 + (n as u64 + 1) * S;
+        run.feed(
+            Input::Outcome,
+            "body",
+            at,
+            told(
+                "body",
+                &format!("body-1-{n}"),
+                None,
+                &format!("move.{name}"),
+                "did",
+                at,
+            ),
+        );
     }
-    assert!(run.world.take_outcomes().is_empty());
-    assert!(
-        run.world
-            .view(T0 + 3 * S, false)
-            .lamp
-            .clone()
-            .unwrap()
-            .last
-            .is_empty()
+    let lamp = run.world.view(T0 + 4 * S, false).lamp.unwrap();
+    assert!(lamp.last.is_empty(), "{:?}", lamp.last);
+    assert!(run.world.take_events().is_empty());
+    // A rest move an ask caused, or one that failed, is an act.
+    run.feed(
+        Input::Outcome,
+        "body",
+        T0 + 5 * S,
+        told(
+            "body",
+            "m-2",
+            Some("d-1"),
+            "move.look_up",
+            "did",
+            T0 + 5 * S,
+        ),
     );
-    // The same move asked by a skill is an ask.
-    run.gesture(
-        T0 + 4 * S,
-        json!({ "name": "look_up", "state": "began", "source": "skill:x" }),
+    run.feed(
+        Input::Outcome,
+        "body",
+        T0 + 6 * S,
+        told("body", "body-1-9", None, "move.idle", "failed", T0 + 6 * S),
     );
-    run.gesture(T0 + 5 * S, json!({ "name": "look_up", "state": "over" }));
-    assert_eq!(run.world.take_outcomes().len(), 1);
+    assert_eq!(
+        run.world.view(T0 + 6 * S, false).lamp.unwrap().last.len(),
+        2
+    );
 }
 
 #[test]
-fn a_gesture_refused_is_dropped_with_its_code_and_one_ended_for_a_higher_ask_is_cut() {
+fn a_gesture_dropped_or_cut_makes_no_outcome_of_the_bridges_and_ends_what_it_is_doing() {
     let mut run = Replay::new();
     run.gesture(
         T0,
-        json!({ "name": "dance_groove", "state": "dropped", "why": "dropped: busy, skill",
-                "by": "skill", "source": "skill:dance", "mark": "M42" }),
+        json!({ "name": "dance_groove", "state": "dropped",
+        "why": "dropped: busy, skill", "by": "skill", "source": "skill:dance" }),
     );
     run.gesture(
         T0 + S,
         json!({ "name": "laugh", "state": "began", "source": "skill:joke" }),
     );
+    assert_eq!(
+        run.world.view(T0 + S, false).lamp.unwrap().doing[0].what,
+        "laugh"
+    );
     run.gesture(
         T0 + 2 * S,
         json!({ "name": "laugh", "state": "dropped", "why": "ended: by conversation" }),
     );
-    let outcomes = run.world.take_outcomes();
-    assert_eq!(outcomes.len(), 2, "{outcomes:?}");
-    let dropped = &outcomes[0];
-    assert_eq!(dropped.outcome, Went::Dropped);
-    assert_eq!(dropped.why.as_deref(), Some("busy"));
-    assert_eq!(dropped.by.as_deref(), Some("skill"));
-    assert_eq!(dropped.ask, "body:m42", "the body's mark names the ask");
-    let cut = &outcomes[1];
-    assert_eq!(cut.outcome, Went::Cut);
-    assert_eq!(cut.by.as_deref(), Some("conversation"));
-    assert_eq!(cut.took_ms, 1_000);
+    assert!(run.world.take_outcomes().is_empty());
     assert!(
         run.world
             .view(T0 + 2 * S, false)
             .lamp
-            .clone()
             .unwrap()
             .doing
             .is_empty()
@@ -373,11 +405,18 @@ fn the_actions_acts_are_told_and_their_reads_are_not() {
         T0,
         done("body_mood", "gesture", "done", None, 3),
     );
+    // The body tells a refused gesture itself (#11816); a refused mood it does not.
     run.feed(
         Input::Action,
         "body_mood",
         T0,
         done("body_mood", "gesture", "refused", Some("busy"), 4),
+    );
+    run.feed(
+        Input::Action,
+        "body_mood",
+        T0,
+        done("body_mood", "mood", "refused", Some("busy"), 7),
     );
     run.feed(
         Input::Action,
@@ -411,9 +450,9 @@ fn the_actions_acts_are_told_and_their_reads_are_not() {
         [
             ("actions-1", Actor::Actions, "light_on", Went::Did, None),
             (
-                "body_mood-4",
+                "body_mood-7",
                 Actor::Body,
-                "gesture",
+                "mood",
                 Went::Dropped,
                 Some("busy")
             ),
@@ -454,22 +493,22 @@ fn an_actors_own_outcome_is_taken_and_the_bridges_own_is_passed_over() {
 fn the_last_acts_keep_the_newest_eight() {
     let mut run = Replay::new();
     for n in 0..12u64 {
-        run.gesture(
-            T0 + n * S,
-            json!({ "name": format!("move{n}"), "state": "dropped",
-            "why": "dropped: paused", "source": "skill:x" }),
+        let at = T0 + n * S;
+        let mut outcome = told(
+            "skills",
+            &format!("s-{n}"),
+            None,
+            &format!("act{n}"),
+            "dropped",
+            at,
         );
+        outcome["why"] = json!("paused");
+        run.feed(Input::Outcome, "skills", at, outcome);
     }
-    let last = run
-        .world
-        .view(T0 + 12 * S, false)
-        .lamp
-        .clone()
-        .unwrap()
-        .last;
+    let last = run.world.view(T0 + 12 * S, false).lamp.unwrap().last;
     assert_eq!(last.len(), 8);
-    assert_eq!(last[0].act, "move4");
-    assert_eq!(last[7].act, "move11");
+    assert_eq!(last[0].act, "act4");
+    assert_eq!(last[7].act, "act11");
     assert_eq!(last[7].why.as_deref(), Some("paused"));
 }
 
@@ -724,30 +763,35 @@ fn a_line_the_voice_begins_after_the_minds_decision_carries_it_as_its_cause() {
 
 #[test]
 fn the_last_acts_carry_each_asks_id_and_cause_and_ids_come_again_on_a_replay() {
-    let run = || {
-        let mut run = Replay::new();
-        run.feed(
-            Input::Decision,
-            "mind",
-            T0,
-            json!({ "id": "dec-7", "cause": "line", "cause_id": "l1", "acts": [], "said": true }),
-        );
-        run.voice(T0 + S, "speaking");
-        run.feed(
-            Input::Line,
-            "voice",
-            T0 + S,
-            json!({ "text": "x", "by": "lamp", "source": "exact" }),
-        );
-        run.voice(T0 + 2 * S, "listening");
-        run.gesture(
-            T0 + 3 * S,
-            json!({ "name": "nod", "state": "began", "source": "skill:x" }),
-        );
-        run.gesture(T0 + 3 * S, json!({ "name": "shy", "state": "dropped", "why": "dropped: busy", "source": "skill:y" }));
-        run.gesture(T0 + 4 * S, json!({ "name": "nod", "state": "over" }));
-        run.world.view(T0 + 5 * S, false).lamp.clone().unwrap().last
-    };
+    let run =
+        || {
+            let mut run = Replay::new();
+            run.feed(Input::Decision, "mind", T0,
+            json!({ "id": "dec-7", "cause": "line", "cause_id": "l1", "acts": [], "said": true }));
+            run.voice(T0 + S, "speaking");
+            run.feed(
+                Input::Line,
+                "voice",
+                T0 + S,
+                json!({ "text": "x", "by": "lamp", "source": "exact" }),
+            );
+            run.voice(T0 + 2 * S, "listening");
+            run.feed(
+                Input::Line,
+                "voice",
+                T0 + 3 * S,
+                json!({ "text": "y", "by": "lamp", "source": "cached" }),
+            );
+            run.feed(
+                Input::Line,
+                "voice",
+                T0 + 3 * S,
+                json!({ "text": "z", "by": "lamp", "source": "cached" }),
+            );
+            run.voice(T0 + 4 * S, "speaking");
+            run.voice(T0 + 5 * S, "listening");
+            run.world.view(T0 + 6 * S, false).lamp.unwrap().last
+        };
     let last = run();
     let ids: Vec<_> = last
         .iter()
@@ -757,8 +801,8 @@ fn the_last_acts_carry_each_asks_id_and_cause_and_ids_come_again_on_a_replay() {
         ids,
         [
             (format!("voice-line-{}", T0 + S), Some("dec-7".to_string())),
-            (format!("body-{}-1", T0 + 3 * S), None),
-            (format!("body-{}", T0 + 3 * S), None),
+            (format!("voice-line-{}", T0 + 3 * S), None),
+            (format!("voice-line-{}-1", T0 + 3 * S), None),
         ]
     );
     assert_eq!(run(), last, "the same messages give the same ids");
@@ -1117,10 +1161,19 @@ fn a_full_view_passes_the_contracts_own_check() {
     );
     run.voice(T0, "thinking");
     for n in 0..12u64 {
-        run.gesture(
-            T0 + n * MS,
-            json!({ "name": format!("Clip {n}"), "state": "dropped",
-            "why": "dropped: busy", "source": "skill:x" }),
+        let at = T0 + n * MS;
+        run.feed(
+            Input::Outcome,
+            "body",
+            at,
+            told(
+                "body",
+                &format!("m-{n}"),
+                Some("d-1"),
+                &format!("move.clip{n}"),
+                "cut",
+                at,
+            ),
         );
     }
     let mut view = run.world.view(T0 + S, false);
