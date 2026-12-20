@@ -641,7 +641,7 @@ one is chosen) and kept in the thread as the lamp's:
   (`said_as_heard::unheard`, `second_provider::say_rest_of_cut`; the
   journal: "a line with no words cut request N's answer: its M words not
   yet played whole are said"). This is not the retired
-  `LAMP_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
+  `PAI_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
   no model asked to go on, only the words the route already sent.
 - **Words on the way** (#4938, lamp-06c1, 3 Nov 02:34): a "Stop Lamp." over
   a story committed on 760 ms of speech, and speech to text's final came
