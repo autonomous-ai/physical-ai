@@ -24,7 +24,7 @@ use std::{
 const SERVICE: &str = BodyMoveRequest::SERVICE;
 const TYPE: &str = BodyMoveRequest::STEM;
 pub(crate) const CALLERS: &[Writer] = &[
-    Writer::new("pai-mind.service", "root"),
+    Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
 ];
 

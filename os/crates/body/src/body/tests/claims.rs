@@ -27,14 +27,11 @@ impl Fixture {
             RUN.fetch_add(1, Ordering::Relaxed)
         ))
         .unwrap();
-        // Mind runs as root. Exercise the actual allowlist for its requests.
-        // The development host lacks the product's pai account for Skills.
-        let skills_fixture = [Writer::new("pai-skills.service", "root")];
-        let allowed = if unit == "pai-skills.service" {
-            &skills_fixture[..]
-        } else {
-            crate::claims::CALLERS
-        };
+        // Mind and Skills run as pai. The development host lacks the product's
+        // pai account, so each asks as root here, the only one in the list.
+        assert!(crate::claims::CALLERS.contains(&Writer::new(unit, "pai")));
+        let fixture = [Writer::new(unit, "root")];
+        let allowed = &fixture[..];
         let server = Server::bind_for_test(
             &bus,
             Request::SERVICE,

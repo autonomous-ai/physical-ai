@@ -1374,6 +1374,26 @@ async fn an_act_with_nothing_said_ends_whole_on_the_chat_door() {
     assert_eq!(kept.all()[0].quiet.as_deref(), Some(quiet::ACTED));
 }
 
+/// On a lamp the key comes from the unit's credential (`--key-file`), not the voice's root-only
+/// file the settings name: with it the model is made though the named key can't be read, and a
+/// credential copy (0400) passes the private-file checks.
+#[test]
+fn the_key_file_given_takes_the_place_of_the_one_the_settings_name() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("second");
+    let settings = json!({"llm_base_url": "http://127.0.0.1:1/v1", "llm_model": "m",
+        "llm_credential_file": dir.path().join("not-readable-here")});
+    std::fs::write(&file, settings.to_string()).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
+    let key = dir.path().join("key");
+    std::fs::write(&key, "k\n").unwrap();
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o400)).unwrap();
+    assert!(crate::model::ChatModel::from_config(&file).is_err());
+    assert!(crate::model::ChatModel::from_config_keyed(&file, Some(&key)).is_ok());
+    assert!(crate::model::ChatModel::from_config_keyed(&file, None).is_err());
+}
+
 /// The settings and the key are read as the voice reads its private files: a link, or a file
 /// others may write, is refused, and a file that doesn't parse is named without its contents.
 #[test]

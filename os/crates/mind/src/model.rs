@@ -274,7 +274,17 @@ fn tls() -> io::Result<rustls::ClientConfig> {
 impl ChatModel {
     /// From the second route's settings file.
     pub fn from_config(path: &Path) -> io::Result<Self> {
-        let settings = Settings::read(path)?;
+        Self::from_config_keyed(path, None)
+    }
+
+    /// From the second route's settings file, with the key from `key_file` in place of the file
+    /// the settings name: on a lamp both are the unit's credentials (systemd's copies, readable by
+    /// the mind's own user), while the settings name the voice's root-only key.
+    pub fn from_config_keyed(path: &Path, key_file: Option<&Path>) -> io::Result<Self> {
+        let mut settings = Settings::read(path)?;
+        if let Some(key_file) = key_file {
+            settings.llm_credential_file = key_file.to_path_buf();
+        }
         Self::new(settings.route()?, &settings.key()?)
     }
 

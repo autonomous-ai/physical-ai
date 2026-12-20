@@ -14,30 +14,36 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str =
-    "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE]";
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]]";
 
 #[derive(Debug)]
 struct Args {
     bus_root: PathBuf,
     listen: SocketAddr,
     second_config: Option<PathBuf>,
+    /// The key in place of the file the settings name (the unit's credential on a lamp).
+    key_file: Option<PathBuf>,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut listen = http::DEFAULT_LISTEN.to_owned();
     let mut second_config = None;
+    let mut key_file = None;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--listen" => listen = value()?,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
+            "--key-file" => key_file = Some(PathBuf::from(value()?)),
             _ => return Err(format!("unknown option {arg}")),
         }
     }
     let bus_root = bus_root.ok_or("--bus-root is required")?;
+    if key_file.is_some() && second_config.is_none() {
+        return Err("--key-file needs --second-config".into());
+    }
     if !bus_root.is_absolute() {
         return Err("--bus-root must be absolute".into());
     }
@@ -49,6 +55,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         bus_root,
         listen,
         second_config,
+        key_file,
     })
 }
 
@@ -77,7 +84,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut warmed = None;
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
-            let chat = ChatModel::from_config(path).map_err(|error| error.to_string())?;
+            let chat = ChatModel::from_config_keyed(path, args.key_file.as_deref())
+                .map_err(|error| error.to_string())?;
             eprintln!("pai-mind: the fast model is {}", chat.told());
             warmed = Some(chat.clone());
             Arc::new(chat)
@@ -195,6 +203,25 @@ mod tests {
         let args = given(&["--bus-root", "/run/pai-bus"]).unwrap();
         assert_eq!(args.listen.to_string(), http::DEFAULT_LISTEN);
         assert!(args.second_config.is_none());
+        assert!(args.key_file.is_none());
+        let keyed = given(&[
+            "--bus-root",
+            "/b",
+            "--second-config",
+            "/c/second",
+            "--key-file",
+            "/c/key",
+        ])
+        .unwrap();
+        assert_eq!(
+            keyed.key_file.as_deref(),
+            Some(std::path::Path::new("/c/key"))
+        );
+        assert!(
+            given(&["--bus-root", "/b", "--key-file", "/c/key"])
+                .unwrap_err()
+                .contains("--second-config")
+        );
         assert!(given(&[]).unwrap_err().contains("--bus-root"));
         assert!(
             given(&["--bus-root", "rel"])

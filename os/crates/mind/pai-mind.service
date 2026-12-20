@@ -15,13 +15,17 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-# Root, as the voice: it reads the second route's settings and its key in /etc/pai/voice (0600 root),
-# the same fast model the voice asks today.
-User=root
+# Its own user, not root: the second route's settings and key in /etc/pai/voice (0600 root, the same
+# fast model the voice asks today) reach it as this unit's credentials, systemd's copies that only its
+# user reads, as pai-cloud takes the same key.
+User=pai
+Group=pai
+LoadCredential=second:/etc/pai/voice/second.json
+LoadCredential=key:/etc/pai/voice/credential
 Slice=pai-parts.slice
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/mind/current/pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config /etc/pai/voice/second.json
+ExecStart=/opt/pai/mind/current/pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config %d/second --key-file %d/key
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
@@ -31,7 +35,6 @@ SyslogIdentifier=pai-mind
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/run/pai-bus
-ReadOnlyPaths=/etc/pai/voice
 ProtectHome=yes
 PrivateTmp=yes
 # Loopback and the model's address alone: no listening address off the lamp.

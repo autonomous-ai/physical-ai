@@ -78,7 +78,7 @@ const TYPE: &str = "pai_msgs/ActionsCall";
 const CALLERS: &[Writer] = &[
     Writer::new("pai-voice.service", "root"),
     // The mind asks as every actor's caller (brain-v3-contract.md 0.4).
-    Writer::new("pai-mind.service", "root"),
+    Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-control.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-cloud.service", "pai"),

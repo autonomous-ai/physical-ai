@@ -136,10 +136,14 @@ chỉ đến địa chỉ loopback, cho mô hình theo kịch bản.
 
 ## Chạy nó
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE [--key-file FILE]]
 
-Unit của nó, `crates/mind/pai-mind.service`, chạy với root (nó đọc `/etc/pai/voice`, như giọng nói),
-và nằm cạnh crate cho đến khi bộ óc vào bản dựng sản phẩm. `pai-sim run DIR --brain` khởi động nó
+Unit của nó, `crates/mind/pai-mind.service`, chạy với user `pai`, không phải root. `second.json` của
+giọng nói và khoá của nó trong `/etc/pai/voice` (chỉ root đọc được) đến với nó dưới dạng credential
+của unit (`LoadCredential=`, bản sao của systemd mà chỉ user của nó đọc được, như `pai-cloud` nhận
+cùng khoá đó): `--second-config` chỉ bản sao của tệp cài đặt và `--key-file` bản sao của khoá, thay
+cho tệp mà cài đặt ghi. Các actor nhận yêu cầu của nó (`actions/call`, `body/move`, `skills/run`,
+`voice/say`) ghi `pai-mind.service` với user `pai`. Unit nằm cạnh crate cho đến khi bộ óc vào bản dựng sản phẩm. `pai-sim run DIR --brain` khởi động nó
 trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 
 ## Chưa có

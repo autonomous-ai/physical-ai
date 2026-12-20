@@ -137,10 +137,14 @@ small); a file that doesn't parse is named by line and column, never with its co
 
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE [--key-file FILE]]
 
-Its unit, `crates/mind/pai-mind.service`, runs it as root (it reads `/etc/pai/voice`, like the
-voice), and stays beside the crate until the mind joins the product build. `pai-sim run DIR --brain`
+Its unit, `crates/mind/pai-mind.service`, runs it as `pai`, not root. The voice's `second.json` and
+its key in `/etc/pai/voice` (root's alone) reach it as the unit's credentials (`LoadCredential=`,
+systemd's copies that only its user reads, as `pai-cloud` takes the same key): `--second-config`
+names the settings' copy and `--key-file` the key's, in place of the file the settings name. The
+actors that take its asks (`actions/call`, `body/move`, `skills/run`, `voice/say`) name
+`pai-mind.service` as `pai`. The unit stays beside the crate until the mind joins the product build. `pai-sim run DIR --brain`
 starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 
 ## Not yet
