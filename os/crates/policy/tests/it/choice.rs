@@ -78,12 +78,6 @@ fn play(scene: &str) -> Played {
         .unwrap();
 
     let stop = Arc::new(AtomicBool::new(false));
-    let chooser = {
-        let (bus, stop) = (bus.clone(), stop.clone());
-        thread::spawn(move || {
-            choice::run::run(&bus, &|_| {}, &|| stop.load(Ordering::Relaxed)).unwrap();
-        })
-    };
     // The gate, open and holding nothing, said again as pai-gate says it.
     let gate = {
         let (bus, stop) = (bus.clone(), stop.clone());
@@ -110,6 +104,24 @@ fn play(scene: &str) -> Played {
             }
         })
     };
+    // The choice starts once the gate has spoken, as on a lamp where
+    // pai-gate runs: a scene is about the choice, not the gate's start.
+    let heard = Instant::now() + Duration::from_secs(5);
+    while bus
+        .latest(pai_msgs::GateHold::TOPIC)
+        .ok()
+        .flatten()
+        .is_none()
+    {
+        assert!(Instant::now() < heard, "the gate stand-in never spoke");
+        thread::sleep(Duration::from_millis(20));
+    }
+    let chooser = {
+        let (bus, stop) = (bus.clone(), stop.clone());
+        thread::spawn(move || {
+            choice::run::run(&bus, &|_| {}, &|| stop.load(Ordering::Relaxed)).unwrap();
+        })
+    };
     let runs = Arc::new(Mutex::new(Vec::new()));
     let server = {
         let (runs, stop) = (runs.clone(), stop.clone());
@@ -129,8 +141,9 @@ fn play(scene: &str) -> Played {
             }
         })
     };
-    // Give the choice a moment to subscribe before the scene starts.
-    thread::sleep(Duration::from_millis(100));
+    // Give the choice a moment to subscribe and hear the gate before the
+    // scene starts.
+    thread::sleep(Duration::from_millis(400));
 
     let start = Instant::now();
     let start_us = pai_ipc::monotonic_us();
@@ -157,7 +170,9 @@ fn play(scene: &str) -> Played {
             other => panic!("a scene's topic the test doesn't play: {other}"),
         }
     }
-    thread::sleep(Duration::from_millis(300));
+    // Past the mind's deadline, so a mind that never answers has been
+    // given up on, however slowly its failed call came back.
+    thread::sleep(Duration::from_millis(2_500));
     stop.store(true, Ordering::Relaxed);
     chooser.join().unwrap();
     server.join().unwrap();
@@ -205,7 +220,7 @@ fn a_due_reminder_with_no_mind_is_said_in_its_plain_words_once() {
         played.decisions,
         [
             row("reminders-r1", "go", "open", Some("mind")),
-            row("reminders-r1", "go", "mind_late", Some("skill")),
+            row("reminders-r1", "go", "mind_absent", Some("skill")),
         ]
     );
     // Asked of its skill once, for its plain words; renewed after it was
@@ -230,24 +245,22 @@ fn the_hello_waits_while_the_person_talks_to_the_lamp_and_is_dropped_when_they_g
 }
 
 #[test]
-fn at_an_arrival_the_hello_and_a_reminder_go_to_the_mind_and_only_the_reminder_falls_back() {
+fn at_an_arrival_with_no_mind_the_reminder_is_said_plain_and_the_hello_by_its_skill() {
     let played = play("hello-and-reminder-at-arrival");
     assert_eq!(
-        played.decisions[..3],
+        played.decisions[..4],
         [
             row("welcome-back-h1", "go", "open", Some("mind")),
             row("reminders-r1", "go", "open", Some("mind")),
-            row("reminders-r1", "go", "mind_late", Some("skill")),
+            row("welcome-back-h1", "go", "mind_absent", Some("skill")),
+            row("reminders-r1", "go", "mind_absent", Some("skill")),
         ]
-    );
-    // The hello has no plain words: it waits to go again, never said plain.
-    assert!(
-        played.decisions[3..]
-            .iter()
-            .all(|(impulse, choice, ..)| impulse == "welcome-back-h1" && choice == "wait")
     );
     assert_eq!(
         played.runs,
-        [("reminders".into(), "reminders-r1".into(), true)]
+        [
+            ("welcome-back".into(), "welcome-back-h1".into(), false),
+            ("reminders".into(), "reminders-r1".into(), true)
+        ]
     );
 }

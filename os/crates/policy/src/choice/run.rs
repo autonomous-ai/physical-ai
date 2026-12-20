@@ -88,6 +88,9 @@ pub fn run(bus: &Bus, note: &dyn Fn(String), stop: &dyn Fn() -> bool) -> io::Res
     let mut senses_at = None::<(u64, bool)>;
     let mut hold_at = None::<(u64, Vec<String>)>;
     let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "policy_choice")?;
+    // The mind's decisions on a moment name the impulse they word, so the
+    // voice's outcome of those words (caused by the decision) is matched.
+    let mut minds = bus.subscribe("mind/decision", "policy_choice")?;
     let mut decisions = bus.publisher_declared(
         ChoiceDecision::TOPIC,
         &pai_msgs::Decision::declaration(),
@@ -156,6 +159,11 @@ pub fn run(bus: &Bus, note: &dyn Fn(String), stop: &dyn Fn() -> bool) -> io::Res
             }
             _ => super::Gate::default(),
         });
+        while let Ok(Some(message)) = minds.recv(Duration::ZERO) {
+            if let Ok(decision) = serde_json::from_slice::<Value>(&message.payload) {
+                choice.mind_decided(&decision);
+            }
+        }
         while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
             if let Ok(outcome) = serde_json::from_slice::<RobotOutcome>(&message.payload) {
                 choice.outcome(now, &outcome);
@@ -298,11 +306,9 @@ fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
                 let claim = pai_msgs::Claim {
                     source: SOURCE.into(),
                     priority: pai_msgs::Priority::Skill,
-                    clock_id: bus
-                        .this_boot()
-                        .map(str::to_owned)
-                        .or_else(|| pai_bus::kernel_boot_id().map(str::to_owned))
-                        .unwrap_or_else(|| "host".into()),
+                    // The host's boot, as every part on one lamp names its
+                    // clock (the mind's too), or `host` where none is known.
+                    clock_id: pai_bus::kernel_boot_id().unwrap_or("host").to_owned(),
                     until_us: now + pai_msgs::Claim::MOST_US,
                 };
                 let body = json!({"id": call_id, "cause": impulse, "claim": claim,

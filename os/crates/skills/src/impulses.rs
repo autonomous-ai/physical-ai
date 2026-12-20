@@ -353,6 +353,37 @@ pub fn outcome_of_say(said: &str) -> (&'static str, Option<String>) {
     }
 }
 
+/// Why an ask's claim (contract: `{source, priority, clock_id, until_us}`,
+/// today's `pai_msgs::Claim`) is refused, if it is: missing or misshapen,
+/// on another host's clock, lapsed, or held past the longest a claim may
+/// (30 s and the read's margin). `local_clock` is this host's boot id, if
+/// known; a claim on the `host` clock is a host that knew none.
+pub fn claim_refused(
+    claim: &Value,
+    local_clock: Option<&str>,
+    now_us: u64,
+) -> Option<&'static str> {
+    let Ok(claim) = serde_json::from_value::<pai_msgs::Claim>(claim.clone()) else {
+        return Some("no_claim");
+    };
+    if claim.check().is_err() {
+        return Some("bad_claim");
+    }
+    if let Some(local) = local_clock
+        && claim.clock_id != local
+        && claim.clock_id != "host"
+    {
+        return Some("other_clock");
+    }
+    if claim.until_us <= now_us {
+        return Some("claim_lapsed");
+    }
+    if claim.until_us - now_us > pai_msgs::Claim::MOST_US + pai_msgs::Claim::READ_EARLY_US {
+        return Some("claim_too_long");
+    }
+    None
+}
+
 /// `robot/outcome`'s `outcome` for a run let through, from what its end
 /// said of each step: `did` unless a step was refused, dropped, let go or
 /// failed.
@@ -489,6 +520,32 @@ mod tests {
         assert_eq!(
             outcome_of_run("the body's socket was not reached").0,
             "failed"
+        );
+    }
+
+    #[test]
+    fn an_asks_claim_is_checked_before_anything_runs() {
+        let claim = |clock: &str, until_us: u64| json!({"source": "policy", "priority": "skill", "clock_id": clock, "until_us": until_us});
+        assert_eq!(
+            claim_refused(&claim("b1", 20 * S), Some("b1"), 10 * S),
+            None
+        );
+        assert_eq!(claim_refused(&claim("host", 20 * S), None, 10 * S), None);
+        assert_eq!(
+            claim_refused(&Value::Null, Some("b1"), 10 * S),
+            Some("no_claim")
+        );
+        assert_eq!(
+            claim_refused(&claim("b2", 20 * S), Some("b1"), 10 * S),
+            Some("other_clock")
+        );
+        assert_eq!(
+            claim_refused(&claim("b1", 10 * S), Some("b1"), 10 * S),
+            Some("claim_lapsed")
+        );
+        assert_eq!(
+            claim_refused(&claim("b1", 50 * S), Some("b1"), 10 * S),
+            Some("claim_too_long")
         );
     }
 

@@ -9,7 +9,7 @@ fn impulse(id: &str, skill: &str, kind: Kind, words: bool, since_s: u64, until_s
         skill: skill.into(),
         kind,
         words,
-        plain: (kind == Kind::Owed).then(|| "You asked me to remind you: {reminder}".into()),
+        plain: kind == Kind::Owed,
         person: None,
         since_us: since_s * S,
         until_us: until_s * S,
@@ -224,7 +224,7 @@ fn a_reminder_the_mind_does_not_begin_in_time_is_said_plain_and_kept_until_said(
     let acts = choice.step(10 * S + MIND_BEGINS_WITHIN);
     assert_eq!(
         verdicts(&acts),
-        [("reminders-1".into(), "go", "mind_late".into())]
+        [("reminders-1".into(), "go", "mind_absent".into())]
     );
     assert!(acts.contains(&Act::RunSkill {
         skill: "reminders".into(),
@@ -488,4 +488,186 @@ fn a_new_world_view_keeps_what_the_gate_said() {
     choice.gate(Gate::open());
     choice.world(Opening::from_world(&json!({"open": "settled"})));
     assert_eq!(choice.opening().gate, Gate::open());
+}
+
+fn nod(cause: &str) -> RobotOutcome {
+    RobotOutcome {
+        ask: "move-1".into(),
+        cause: Some(cause.into()),
+        who: "body".into(),
+        what: "move.nod".into(),
+        outcome: "did".into(),
+        why: None,
+    }
+}
+
+#[test]
+fn a_nod_never_discharges_a_reminder_only_words_said_do() {
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 0, &[reminder(0)]);
+    choice.step(1);
+    choice.mind_answered(1, &["reminders-1".into()], Some(&["reminders-1".into()]));
+    choice.outcome(2, &nod("reminders-1"));
+    assert!(!choice.is_idle());
+    // Nor a nod in the world view's last acts.
+    let world = json!({"self": {"last": [{"ask": "move-1", "cause": "reminders-1", "act": "move.nod", "outcome": "did"}]}});
+    for done in said_in_world(&world) {
+        choice.outcome(3, &done);
+    }
+    assert!(!choice.is_idle());
+    // A voice line in the world view does.
+    let world = json!({"self": {"last": [{"ask": "voice-line-9", "cause": "reminders-1", "act": "exact", "outcome": "did"}]}});
+    for done in said_in_world(&world) {
+        choice.outcome(4, &done);
+    }
+    choice.step(4);
+    assert!(choice.is_idle());
+    // A nod still ends a no-words impulse.
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    shown(
+        &mut choice,
+        0,
+        &[impulse("lean-1", "company-lean", Kind::Own, false, 0, 100)],
+    );
+    choice.step(1);
+    choice.outcome(2, &nod("lean-1"));
+    choice.step(2);
+    assert!(choice.is_idle());
+}
+
+#[test]
+fn a_reminder_held_after_its_go_is_not_said_plain_and_stays_owed() {
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[reminder(10)]);
+    choice.step(10 * S);
+    // Muted after the go: at the deadline, no plain words.
+    choice.world(Opening {
+        held: Some("muted".into()),
+        ..open(Open::Settled)
+    });
+    let acts = choice.step(10 * S + MIND_BEGINS_WITHIN);
+    assert_eq!(
+        verdicts(&acts),
+        [("reminders-1".into(), "wait", "held".into())]
+    );
+    assert!(!acts.iter().any(|act| matches!(act, Act::RunSkill { .. })));
+    // Nor on the mind's no.
+    let mut other = gated();
+    other.world(open(Open::Settled));
+    shown(&mut other, 10, &[reminder(10)]);
+    other.step(10 * S);
+    other.world(open(Open::ToMe));
+    assert!(
+        other
+            .mind_answered(11 * S, &["reminders-1".into()], Some(&[]))
+            .is_empty()
+    );
+    // Free again: it goes, to its plain words, as the mind never answered.
+    choice.world(open(Open::Settled));
+    let acts = choice.step(20 * S);
+    assert_eq!(
+        verdicts(&acts),
+        [("reminders-1".into(), "go", "mind_away".into())]
+    );
+}
+
+#[test]
+fn with_no_mind_the_hello_goes_to_its_skill_to_say_it_its_own_way() {
+    let mut choice = gated();
+    choice.world(open(Open::Arrived));
+    shown(&mut choice, 10, &[hello(10)]);
+    choice.step(10 * S);
+    let acts = choice.mind_answered(10 * S + 1_000, &["welcome-back-1".into()], None);
+    assert_eq!(
+        verdicts(&acts),
+        [("welcome-back-1".into(), "go", "mind_absent".into())]
+    );
+    assert!(acts.contains(&Act::RunSkill {
+        skill: "welcome-back".into(),
+        impulse: "welcome-back-1".into(),
+        plain: false,
+    }));
+}
+
+#[test]
+fn the_voices_outcome_of_the_minds_words_is_matched_through_its_decision() {
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[reminder(10)]);
+    choice.step(10 * S);
+    choice.mind_answered(
+        11 * S,
+        &["reminders-1".into()],
+        Some(&["reminders-1".into()]),
+    );
+    choice.mind_decided(&json!({"id": "d-7", "cause": "moment", "cause_id": "reminders-1", "acts": [], "said": true}));
+    choice.outcome(
+        12 * S,
+        &RobotOutcome {
+            ask: "voice-line-3".into(),
+            cause: Some("d-7".into()),
+            who: "voice".into(),
+            what: "reply".into(),
+            outcome: "did".into(),
+            why: None,
+        },
+    );
+    choice.step(12 * S);
+    assert!(choice.is_idle());
+}
+
+#[test]
+fn a_mind_that_never_answers_is_taken_as_away_and_skipped_for_a_while() {
+    let mut choice = gated();
+    choice.world(open(Open::Arrived));
+    shown(&mut choice, 10, &[hello(10)]);
+    choice.step(10 * S);
+    // No answer by the deadline: the hello goes to its skill.
+    let acts = choice.step(10 * S + MIND_BEGINS_WITHIN);
+    assert!(acts.contains(&Act::RunSkill {
+        skill: "welcome-back".into(),
+        impulse: "welcome-back-1".into(),
+        plain: false,
+    }));
+    // A reminder soon after goes straight to its plain words.
+    choice.outcome(13 * S, &outcome("welcome-back-1", "did"));
+    choice.step(13 * S);
+    shown(&mut choice, 14, &[reminder(14)]);
+    let acts = choice.step(14 * S);
+    assert_eq!(
+        verdicts(&acts),
+        [("reminders-1".into(), "go", "mind_away".into())]
+    );
+    assert!(acts.contains(&Act::RunSkill {
+        skill: "reminders".into(),
+        impulse: "reminders-1".into(),
+        plain: true,
+    }));
+    // Past MIND_AWAY_FOR the mind is asked again.
+    let mut later = reminder(100);
+    later.id = "reminders-2".into();
+    choice.outcome(15 * S, &outcome("reminders-1", "did"));
+    choice.step(15 * S);
+    shown(&mut choice, 100, &[later]);
+    let acts = choice.step(100 * S);
+    assert!(matches!(acts.last(), Some(Act::AskMind { .. })));
+}
+
+#[test]
+fn plain_is_read_as_the_bool_or_the_first_drafts_string() {
+    let read = |plain: Value| {
+        let impulse: Impulse = serde_json::from_value(json!({
+            "id": "r", "skill": "reminders", "kind": "owed", "words": true, "plain": plain,
+            "since_us": 0, "until_us": 1
+        }))
+        .unwrap();
+        impulse.plain
+    };
+    assert!(read(json!(true)));
+    assert!(!read(json!(false)));
+    assert!(read(json!("You asked me to remind you: {reminder}")));
+    assert!(!read(Value::Null));
 }

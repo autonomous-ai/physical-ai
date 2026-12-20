@@ -2076,6 +2076,8 @@ const ROBOT_OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
 /// How a plain say ended, from its thread.
 struct Plain {
     impulse: String,
+    /// The ask it answers, for its outcome.
+    asked: Asked,
     said: String,
     at_us: u64,
     took_ms: u64,
@@ -2118,11 +2120,7 @@ impl ImpulseSide {
                 SKILLS_RUN,
                 SKILLS_RUN_TYPE,
                 "skills",
-                &[
-                    pai_bus::Writer::new("pai-policy.service", "pai"),
-                    // The mind runs as root, as the voice does (its unit, #11810).
-                    pai_bus::Writer::new("pai-mind.service", "root"),
-                ],
+                &skills_run_callers(),
             )?,
             plain_to,
             plain,
@@ -2142,6 +2140,14 @@ impl ImpulseSide {
     ) -> serde_json::Value {
         use pai_skills::impulses::Kind as ImpulseKind;
         let refuse = |why: &str| json!({"accepted": false, "why": why});
+        // Every ask carries its claim; one that doesn't hold runs nothing.
+        if let Some(why) = pai_skills::impulses::claim_refused(
+            &body["claim"],
+            pai_bus::kernel_boot_id(),
+            pai_ipc::monotonic_us(),
+        ) {
+            return refuse(why);
+        }
         let Some(id) = body["impulse"].as_str() else {
             // The contract's `impulse: null`: the mind runs a skill a person
             // asked for, its cause the person's line.
@@ -2161,6 +2167,7 @@ impl ImpulseSide {
             else {
                 return refuse("no_plain_words");
             };
+            let asked = Asked::of(body, Some(id));
             let (id, say, back) = (
                 id.to_owned(),
                 runner.sockets.say.clone(),
@@ -2168,7 +2175,7 @@ impl ImpulseSide {
             );
             let spawned = std::thread::Builder::new()
                 .name("plain-say".into())
-                .spawn(move || say_plain(id, framing, due, &say, &back));
+                .spawn(move || say_plain(id, asked, framing, due, &say, &back));
             return match spawned {
                 Ok(_) => json!({"accepted": true}),
                 Err(_) => refuse("no_thread"),
@@ -2288,8 +2295,8 @@ impl ImpulseSide {
             plain.impulse
         );
         let told = json!({
-            "ask": format!("say-{}", plain.impulse),
-            "cause": plain.impulse,
+            "ask": plain.asked.ask,
+            "cause": plain.asked.cause,
             "who": "skills",
             "what": "say",
             "outcome": outcome,
@@ -2337,6 +2344,31 @@ fn impulse_run_ended(skill: &str, why: &str) {
             side.run_ended(skill, why);
         }
     });
+}
+
+/// A developer's switch for the virtual lamp, whose parts no unit names:
+/// `same-user` also takes `skills/run` from this program's own user.
+/// Honoured off Linux, and on Linux only in the container
+/// (`LAMPOS_CONTAINER=1`), as pai-tasks' `PAI_TASKS_SKILL_CALLER`; no
+/// product unit sets it.
+const SKILLS_RUN_CALLER: &str = "PAI_SKILLS_RUN_CALLER";
+
+/// Who may ask `skills/run`: the choice and the mind, by their units.
+fn skills_run_callers() -> Vec<pai_bus::Writer> {
+    let mut callers = vec![
+        pai_bus::Writer::new("pai-policy.service", "pai"),
+        // The mind runs as root, as the voice does (its unit, #11810).
+        pai_bus::Writer::new("pai-mind.service", "root"),
+    ];
+    let container = cfg!(not(target_os = "linux"))
+        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1");
+    if container && pai_env::var_os(SKILLS_RUN_CALLER).is_some_and(|value| value == "same-user") {
+        eprintln!(
+            "pai-skills: skills/run also takes this program's own user ({SKILLS_RUN_CALLER}=same-user)"
+        );
+        callers.push(pai_bus::Writer::same_user());
+    }
+    callers
 }
 
 /// A tag of this process's start for the ids it makes: its wall-clock
@@ -2413,6 +2445,7 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
 /// and acknowledged to Schedule once spoken. The text is never published.
 fn say_plain(
     impulse: String,
+    asked: Asked,
     framing: String,
     due: pai_skills::impulses::Due,
     say_socket: &Path,
@@ -2424,7 +2457,14 @@ fn say_plain(
     let exchange = |request: &serde_json::Value| {
         pai_schedule::client::exchange(&socket, request, Instant::now() + SCHEDULE_WAIT).ok()
     };
-    let text = exchange(&json!({"op": "get", "id": due.id}))
+    // Only the store the reminder was raised from: a store made again may
+    // reuse its numbers for another reminder.
+    let same_store = || {
+        exchange(&json!({"op": "status"}))
+            .filter(|status| status["store_id"].as_str() == Some(due.store_id.as_str()))
+    };
+    let text = same_store()
+        .and_then(|_| exchange(&json!({"op": "get", "id": due.id})))
         .filter(|reply| reply["item"]["delivery"].as_u64() == Some(due.delivery))
         .and_then(|reply| reply["item"]["text"].as_str().map(str::to_owned));
     let said = match text {
@@ -2447,11 +2487,11 @@ fn say_plain(
     };
     if said == "say: spoken" {
         // Only confirmed completion is acknowledged (Schedule's rule).
-        let acked = exchange(&json!({"op": "status"})).and_then(|status| {
+        let acked = same_store().and_then(|status| {
             exchange(&json!({
                 "op": "ack",
                 "guard": {
-                    "store_id": status["store_id"],
+                    "store_id": due.store_id,
                     "revision": status["revision"],
                     "request_id": format!("skills-plain-{}-{}", due.id, due.delivery),
                 },
@@ -2472,6 +2512,7 @@ fn say_plain(
     }
     let _ = back.send(Plain {
         impulse,
+        asked,
         said,
         at_us: pai_ipc::monotonic_us(),
         took_ms: u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),

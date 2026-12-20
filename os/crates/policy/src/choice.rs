@@ -37,6 +37,9 @@ pub const MIND_BEGINS_WITHIN: u64 = MIND_BEGINS_WITHIN_MS * 1_000;
 pub const OUTCOME_WITHIN: u64 = 30_000_000;
 /// After a refusal or a failure, the soonest the same impulse goes again.
 pub const AGAIN_AFTER: u64 = 5_000_000;
+/// After the mind was not there (no answer by its deadline, or a failed
+/// call), how long the choice goes straight to the skills without asking it.
+pub const MIND_AWAY_FOR: u64 = 30_000_000;
 /// An owed impulse held only because people are talking with each other
 /// goes anyway after this long: what a person asked to be told is told.
 pub const OWED_WAITS_AT_MOST: u64 = 120_000_000;
@@ -69,16 +72,27 @@ pub struct Impulse {
     pub kind: Kind,
     /// It needs words, so the mind words it.
     pub words: bool,
-    /// For an owed impulse, the words its skill says if the mind is late.
-    /// This side reads only whether there are some.
-    #[serde(default)]
-    pub plain: Option<String>,
+    /// Whether its skill has plain words to say if the mind is late
+    /// (contract 0.3: a bool; the skill keeps the words). Today's string,
+    /// the words' framing, is read as true.
+    #[serde(default, deserialize_with = "plain_words")]
+    pub plain: bool,
     #[serde(default)]
     pub person: Option<String>,
     pub since_us: u64,
     pub until_us: u64,
     #[serde(default)]
     pub facts: Map<String, Value>,
+}
+
+/// `plain` as a bool (contract 0.3), or as the string the first draft
+/// carried: any words there are plain words to say.
+fn plain_words<'de, D: serde::Deserializer<'de>>(given: D) -> Result<bool, D::Error> {
+    Ok(match Value::deserialize(given)? {
+        Value::Bool(plain) => plain,
+        Value::String(text) => !text.is_empty(),
+        _ => false,
+    })
 }
 
 /// Whether the person is open to a word, as `world/state`'s `open` says.
@@ -346,7 +360,16 @@ pub struct RobotOutcome {
 
 impl RobotOutcome {
     pub const TOPIC: &str = "robot/outcome";
+
+    /// Whether it was something said: a voice line, or a skill's say. Only
+    /// that discharges what is owed in words; a nod never does.
+    pub fn spoken(&self) -> bool {
+        self.who == "voice" || self.what == "say" || self.ask.starts_with("voice-")
+    }
 }
+
+/// The voice's line kinds, as the world view names their acts.
+const VOICE_ACTS: [&str; 4] = ["exact", "cached", "recording", "reply"];
 
 /// The acts the kept world view says were done (`world/state`'s
 /// `self.last[]{ask, cause, act, outcome, why}`, contract 0.1), as
@@ -359,11 +382,14 @@ pub fn said_in_world(world: &Value) -> Vec<RobotOutcome> {
         .flatten()
         .filter(|last| last["outcome"] == "did")
         .filter_map(|last| {
+            let ask = last["ask"].as_str()?.to_owned();
+            let act = last["act"].as_str().unwrap_or_default();
+            let voice = ask.starts_with("voice-") || VOICE_ACTS.contains(&act);
             Some(RobotOutcome {
-                ask: last["ask"].as_str()?.to_owned(),
+                ask,
                 cause: last["cause"].as_str().map(str::to_owned),
-                who: String::new(),
-                what: last["act"].as_str().unwrap_or_default().to_owned(),
+                who: if voice { "voice".into() } else { String::new() },
+                what: act.to_owned(),
                 outcome: "did".into(),
                 why: None,
             })
@@ -417,6 +443,12 @@ pub struct Choice {
     /// Ids it was told of, said or dropped, kept a while after the skill
     /// stops raising them so a late renewal is not taken anew.
     done: HashMap<String, u64>,
+    /// The mind's decisions on a moment, by their id: the impulse each was
+    /// for, so the voice's outcome of its words (whose cause is the
+    /// decision) is matched to it.
+    decided: HashMap<String, String>,
+    /// Until when the mind is taken to be away.
+    mind_away_until: u64,
 }
 
 impl Choice {
@@ -471,11 +503,16 @@ impl Choice {
         let id = [outcome.cause.as_deref(), Some(outcome.ask.as_str())]
             .into_iter()
             .flatten()
+            .map(|id| self.decided.get(id).map_or(id, String::as_str))
             .find(|id| self.tracks.contains_key(*id))
             .map(str::to_owned);
         let Some(id) = id else { return };
         let track = self.tracks.get_mut(&id).expect("found above");
         if !matches!(track.phase, Phase::AtMind { .. } | Phase::AtSkill { .. }) {
+            return;
+        }
+        // What is owed in words is discharged only by words said.
+        if track.impulse.kind == Kind::Owed && track.impulse.words && !outcome.spoken() {
             return;
         }
         if outcome.outcome == "did" {
@@ -486,6 +523,24 @@ impl Choice {
                 again_at: now_us + AGAIN_AFTER,
             };
             track.told = None;
+        }
+    }
+
+    /// A `mind/decision`: one on a moment (`cause: moment`) names the
+    /// impulse it words as its `cause_id`.
+    pub fn mind_decided(&mut self, decision: &Value) {
+        if decision["cause"] != "moment" {
+            return;
+        }
+        let (Some(id), Some(impulse)) = (decision["id"].as_str(), decision["cause_id"].as_str())
+        else {
+            return;
+        };
+        if self.tracks.contains_key(impulse) {
+            if self.decided.len() >= 256 {
+                self.decided.clear();
+            }
+            self.decided.insert(id.to_owned(), impulse.to_owned());
         }
     }
 
@@ -511,39 +566,50 @@ impl Choice {
                     begun: true,
                 };
             } else {
-                acts.extend(Self::late(track, now_us, &self.opening));
+                acts.extend(Self::late(track, now_us, &self.opening, taken.is_none()));
             }
+        }
+        if taken.is_none() {
+            self.mind_away_until = now_us + MIND_AWAY_FOR;
         }
         acts
     }
 
-    /// The mind did not begin it: an owed impulse goes to its skill's plain
-    /// words, anything else waits for the next opening.
-    fn late(track: &mut Track, now_us: u64, opening: &Opening) -> Vec<Act> {
-        if track.impulse.kind == Kind::Owed && track.impulse.plain.is_some() {
-            track.phase = Phase::AtSkill { asked: now_us };
-            track.told = None;
-            vec![
-                Act::Decided(ChoiceDecision::new(
-                    &track.impulse,
-                    Verdict::Go,
-                    "mind_late",
-                    Some(To::Skill),
-                    opening,
-                )),
-                Act::RunSkill {
-                    skill: track.impulse.skill.clone(),
-                    impulse: track.impulse.id.clone(),
-                    plain: true,
-                },
-            ]
-        } else {
+    /// The mind did not begin it (`absent`: it isn't there to ask). The
+    /// moment is decided again first: held, talked over or past its time,
+    /// it waits, still owed. Then an owed impulse goes to its skill's plain
+    /// words; with no mind at all, any other goes to its skill to do it its
+    /// own way (Welcome back says its own hello, as it did before the
+    /// mind); a mind that declined leaves it to the next opening.
+    fn late(track: &mut Track, now_us: u64, opening: &Opening, absent: bool) -> Vec<Act> {
+        track.told = None;
+        if decide(&track.impulse, opening, false, now_us).0 != Verdict::Go {
+            track.phase = Phase::Waiting { again_at: now_us };
+            return Vec::new();
+        }
+        let plain = track.impulse.kind == Kind::Owed && track.impulse.plain;
+        if !plain && !absent {
             track.phase = Phase::Waiting {
                 again_at: now_us + AGAIN_AFTER,
             };
-            track.told = None;
-            Vec::new()
+            return Vec::new();
         }
+        track.phase = Phase::AtSkill { asked: now_us };
+        let why = if absent { "mind_absent" } else { "mind_late" };
+        vec![
+            Act::Decided(ChoiceDecision::new(
+                &track.impulse,
+                Verdict::Go,
+                why,
+                Some(To::Skill),
+                opening,
+            )),
+            Act::RunSkill {
+                skill: track.impulse.skill.clone(),
+                impulse: track.impulse.id.clone(),
+                plain,
+            },
+        ]
     }
 
     /// The skill refused or could not be asked.
@@ -561,6 +627,7 @@ impl Choice {
     /// What to do now: deadlines first, then each impulse decided.
     pub fn step(&mut self, now_us: u64) -> Vec<Act> {
         let mut acts = Vec::new();
+        let mut away = false;
         // The mind's deadline, and outcomes that never came.
         for track in self.tracks.values_mut() {
             match track.phase {
@@ -568,7 +635,10 @@ impl Choice {
                     asked,
                     begun: false,
                 } if now_us >= asked + MIND_BEGINS_WITHIN => {
-                    acts.extend(Self::late(track, now_us, &self.opening));
+                    // No answer by the deadline: the mind may not begin it
+                    // now (the contract's deadline), so it is as if away.
+                    acts.extend(Self::late(track, now_us, &self.opening, true));
+                    away = true;
                 }
                 Phase::AtMind { asked, begun: true } | Phase::AtSkill { asked }
                     if now_us >= asked + OUTCOME_WITHIN =>
@@ -588,6 +658,10 @@ impl Choice {
                 _ => {}
             }
         }
+        if away {
+            self.mind_away_until = now_us + MIND_AWAY_FOR;
+        }
+        let mind_away = now_us < self.mind_away_until;
         let mut busy = self
             .tracks
             .values()
@@ -625,11 +699,21 @@ impl Choice {
             }
             match verdict {
                 Verdict::Go => {
-                    let to = if track.impulse.words {
+                    // Words go to the mind; with the mind away, to the
+                    // skill, its plain words or its own way.
+                    let to = if track.impulse.words && !mind_away {
                         To::Mind
                     } else {
                         To::Skill
                     };
+                    let why = if track.impulse.words && mind_away {
+                        "mind_away"
+                    } else {
+                        why
+                    };
+                    let plain = track.impulse.words
+                        && track.impulse.kind == Kind::Owed
+                        && track.impulse.plain;
                     acts.push(Act::Decided(ChoiceDecision::new(
                         &track.impulse,
                         Verdict::Go,
@@ -650,7 +734,7 @@ impl Choice {
                         acts.push(Act::RunSkill {
                             skill: track.impulse.skill.clone(),
                             impulse: id.clone(),
-                            plain: false,
+                            plain,
                         });
                     }
                 }
