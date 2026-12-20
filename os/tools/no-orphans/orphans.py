@@ -39,11 +39,17 @@ Each row must be a topic the kit's catalogs carry
 that excuses no orphan (a program reads it, or nothing publishes it) fails
 the check, so the list holds only the topics apps alone read.
 
+A topic in by-hand.tsv is read by a person finding a fault (`pai-bus record`,
+`pai-bus tap`), the same way and with the same rule for a row. A built-in
+skill's `[permissions] topics` (skills/*/skill.toml, beside the os folder)
+are read by pai-skills, which subscribes to what its skills name.
+
     orphans.py [--root os] [--json FILE] [--markdown FILE]
     orphans.py --check BASE.json   # fail on an orphan the base's run hasn't
                                    # and awaited.tsv doesn't promise, on
                                    # a promised end that has come, or on an
-                                   # sdk-read.tsv row no longer needed
+                                   # sdk-read.tsv or by-hand.tsv row no
+                                   # longer needed
 
 Standard library only.
 """
@@ -54,6 +60,7 @@ import argparse
 import json
 import re
 import sys
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -89,7 +96,11 @@ TEST_PARTS = {"tests", "benches", "examples", "test-support", "sound-fixtures"}
 # Who reads a topic of sdk-read.tsv, and the kit's catalogs that must carry it
 # (from the repository's root).
 SDK_READER = "the SDK's apps"
+# Who reads a topic of by-hand.tsv.
+HAND_READER = "a person finding a fault"
 SDK_CATALOGS = ("sdk/python/src/pai/catalog.json", "sdk/js/src/catalog.json")
+# The list each of them is in.
+LISTS = {SDK_READER: "sdk-read.tsv", HAND_READER: "by-hand.tsv"}
 # The bus itself: its own names (an action's `*/goal`, `*/done`) are the
 # transport's, not a program's.
 NOT_PROGRAMS = {"bus"}
@@ -860,15 +871,28 @@ def table(uses: list[Use]) -> dict[str, dict[str, dict[str, list[str]]]]:
     return out
 
 
+def skill_reads(root: Path) -> list[Use]:
+    """What the built-in skills read: pai-skills subscribes to the topics
+    each names in its `[permissions]` (`Skill::listens`), so no code says them."""
+    out = []
+    above = root.absolute().parent
+    for path in sorted((above / "skills").glob("*/skill.toml")):
+        named = tomllib.loads(path.read_text("utf-8")).get("permissions", {}).get("topics", [])
+        out += [Use("read", name, "pai-skills", str(path.relative_to(above))) for name in named if NAME.match(name)]
+    return out
+
+
 def orphans(uses: list[Use], unresolved: list[Unresolved], development: frozenset[str] = frozenset(),
-            ends: dict[str, set[str]] | None = None, sdk: frozenset[str] = frozenset()) -> list[dict]:
+            ends: dict[str, set[str]] | None = None, apart: dict[str, str] | None = None) -> list[dict]:
     """The orphans, by the rules in the module's doc. An unresolved call
     takes the names its own function names (see `scan`); a crate with an
     unresolved call whose function names none (`blind`) takes every name the
     crate names, for that call's kind. Other mentions make `named-only`.
     `ends`, when given, is filled with each name's ends that are there:
-    publisher, reader (another program's), server, caller. A topic in `sdk`
-    is read by the SDK's apps (sdk-read.tsv)."""
+    publisher, reader (another program's), server, caller. `apart` gives the
+    reader of each topic no program reads: the SDK's apps (sdk-read.tsv) or a
+    person (by-hand.tsv)."""
+    apart = apart or {}
     sort = sorts(uses)
     uses = [u for u in uses if u.crate not in development]
     by = table(uses)
@@ -891,8 +915,8 @@ def orphans(uses: list[Use], unresolved: list[Unresolved], development: frozense
         """Who reads it (a read call seen), and who only names it in code,
         other than a crate that publishes it."""
         read, named, own = crates(name, "read"), set(), set()
-        if name in sdk:
-            read.add(SDK_READER)
+        if name in apart:
+            read.add(apart[name])
         for other in related(name):
             named |= set(by[other].get("mention", {}))
             own |= set(by[other].get("publish", {}))
@@ -971,16 +995,17 @@ def read_awaited(path: Path) -> dict[tuple[str, str], str]:
     return rows
 
 
-def read_sdk(path: Path) -> dict[str, str]:
-    """sdk-read.tsv: one row a topic the SDK's apps read, `NAME<TAB>WHERE`,
-    WHERE the kit's entries for it; `#` starts a comment."""
+def read_apart(path: Path, what: str) -> dict[str, str]:
+    """sdk-read.tsv or by-hand.tsv: one row a topic no program reads,
+    `NAME<TAB>WHAT`, WHAT the kit's entries for it or what it shows; `#`
+    starts a comment."""
     rows: dict[str, str] = {}
     for number, line in enumerate(path.read_text("utf-8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
         parts = line.split("\t")
         if len(parts) != 2 or not NAME.match(parts[0]) or not parts[1].strip():
-            raise ValueError(f"{path.name} line {number}: NAME, TAB, the kit's entries for it")
+            raise ValueError(f"{path.name} line {number}: NAME, TAB, {what}")
         if parts[0] in rows:
             raise ValueError(f"{path.name} line {number}: {parts[0]} twice")
         rows[parts[0]] = parts[1].strip()
@@ -1011,8 +1036,9 @@ def awaited_status(found: list[dict], ends: dict[str, set[str]], rows: dict[tupl
 
 
 def markdown(uses: list[Use], found: list[dict], unresolved: list[Unresolved], development: frozenset[str] = frozenset(),
-             excused: dict[str, str] | None = None, sdk: frozenset[str] = frozenset()) -> str:
+             excused: dict[str, str] | None = None, apart: dict[str, str] | None = None) -> str:
     excused = excused or {}
+    apart = apart or {}
     by = {n: k for n, k in table(uses).items() if set(k) - {"mention"}}
     lines = ["# Bus names: who puts each out, who takes it in", "",
              "Made by `os/tools/no-orphans/orphans.py` from the product code under "
@@ -1047,8 +1073,8 @@ def markdown(uses: list[Use], found: list[dict], unresolved: list[Unresolved], d
         named = sorted(set(k.get("mention", {})) - set(out) - set(inn))
         if named:
             inn.append("named in " + ", ".join(named))
-        if name in sdk:
-            inn.append(SDK_READER + " (sdk-read.tsv)")
+        if name in apart:
+            inn.append(f"{apart[name]} ({LISTS[apart[name]]})")
         tag = " (service)" if ("serve" in k or "call" in k) else ""
         lines.append(f"| `{name}`{tag} | {', '.join(out) or '**none**'} | {', '.join(inn) or '**none**'} |")
     lines += ["", "## Unresolved calls", "",
@@ -1082,21 +1108,28 @@ def main(argv: list[str] | None = None) -> int:
     listed = Path(__file__).resolve().parent / "sdk-read.tsv"
     ap.add_argument("--sdk-read", default=str(listed) if listed.is_file() else None,
                     help="topics the SDK's apps read (default: sdk-read.tsv beside this script)")
+    hand = Path(__file__).resolve().parent / "by-hand.tsv"
+    ap.add_argument("--by-hand", default=str(hand) if hand.is_file() else None,
+                    help="topics a person reads to find a fault (default: by-hand.tsv beside this script)")
     args = ap.parse_args(argv)
     root = Path(args.root)
     files = load(root)
     consts = collect_constants(files)
     uses, unresolved = scan(files, consts, root)
+    uses += skill_reads(root)
     development = frozenset(development_crates(root))
-    apps = read_sdk(Path(args.sdk_read)) if args.sdk_read else {}  # `--sdk-read ""`: none
+    apps = read_apart(Path(args.sdk_read), "the kit's entries for it") if args.sdk_read else {}  # `--sdk-read ""`: none
     sdk_offered(root, apps, Path(args.sdk_read).name if args.sdk_read else "")
-    sdk = frozenset(apps)
+    people = read_apart(Path(args.by_hand), "what it shows") if args.by_hand else {}  # `--by-hand ""`: none
+    if both := sorted(set(apps) & set(people)):
+        raise ValueError(f"{', '.join(both)}: in sdk-read.tsv and by-hand.tsv; the SDK's apps are reader enough")
+    apart = {name: SDK_READER for name in apps} | {name: HAND_READER for name in people}
     # A row is needed while the topic, published, has no program reading it.
     alone = {f["name"] for f in orphans(uses, unresolved, development)
              if f["kind"] == "topic" and f["orphan"] in ("unread", "named-only")}
-    unneeded = sorted(sdk - alone)
+    unneeded = sorted(set(apart) - alone)
     ends: dict[str, set[str]] = {}
-    found = orphans(uses, unresolved, development, ends, sdk)
+    found = orphans(uses, unresolved, development, ends, apart)
     found += never_kept(uses, events(files, consts), development)
     rows = read_awaited(Path(args.awaited)) if args.awaited else {}  # `--awaited ""`: none
     excused, arrived = awaited_status(found, ends, rows)
@@ -1107,7 +1140,7 @@ def main(argv: list[str] | None = None) -> int:
             "unresolved": [u.__dict__ for u in unresolved],
         }, indent=1, sort_keys=True) + "\n", "utf-8")
     if args.markdown:
-        Path(args.markdown).write_text(markdown(uses, found, unresolved, development, excused, sdk), "utf-8")
+        Path(args.markdown).write_text(markdown(uses, found, unresolved, development, excused, apart), "utf-8")
     if args.check:
         base = json.loads(Path(args.check).read_text("utf-8"))
         known = {key(f) for f in base["orphans"]}
@@ -1123,11 +1156,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"awaited: {f['kind']} `{f['name']}` is {f['orphan']}, its {missing(f)} promised by {excused[key(f)]}")
         for name in unneeded:
             print(f"NOT NEEDED: `{name}` has a program reading it, or nothing publishes it; "
-                  "take its line out of sdk-read.tsv in this change")
+                  f"take its line out of {LISTS[apart[name]]} in this change")
         for k in gone:
             print(f"no longer an orphan: {k}")
         print(f"{len(found)} orphans here, {len(known)} on the base: {len(new)} new, {len(waiting)} awaited, "
-              f"{len(arrived)} awaited ends arrived, {len(gone)} gone, {len(sdk)} read by the SDK's apps")
+              f"{len(arrived)} awaited ends arrived, {len(gone)} gone, {len(apps)} read by the SDK's apps, {len(people)} by hand")
         return 1 if new or arrived or unneeded else 0
     for f in found:
         piece = excused.get(key(f))
@@ -1135,7 +1168,7 @@ def main(argv: list[str] | None = None) -> int:
     for name, end in arrived:
         print(f"arrived: `{name}` has its {end}; its awaited.tsv line can go")
     for name in unneeded:
-        print(f"not needed: `{name}`'s sdk-read.tsv line can go")
+        print(f"not needed: `{name}`'s {LISTS[apart[name]]} line can go")
     used = sum(1 for k in table(uses).values() if set(k) - {"mention"})
     print(f"{used} names, {len(found)} orphans, {len(unresolved)} unresolved calls")
     return 0
