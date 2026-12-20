@@ -27,7 +27,9 @@ BIN = "/opt/pai-brain-trial/bin"
 
 # The set the main test lamp runs (#11876): today's programs on B's
 # binaries, Brain v3's own parts added, and the recorder carried.
-SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-policy", "pai-skills",
+# Every program that takes pai-mind.service as a caller is swapped or added:
+# today's build refuses the mind's asks (arm-test.py, TheRepo).
+SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-policy", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory"]
 NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn"]
 # Today's programs kept down while B is on: none yet.

@@ -125,7 +125,7 @@ v3 adds one kind of message and changes five that exist. Each message is created
 
 | Message | Replaces today's | Written by | Read by | What the lamp does with it | Piece |
 |---|---|---|---|---|---|
-| How an act went<br>`robot/outcome` | `robot/did`, which only the skills write and no program reads | `pai-voice`, `pai-body`, `pai-light`, `pai-actions` | `pai-world`, `pai-learn`, `pai-choice`, `pai-mind` | It says so when something failed, and keeps a reminder until it has really been said | 1 |
+| How an act went<br>`robot/outcome` | `robot/did`, which only the skills wrote and no program read: no longer said | `pai-voice`, `pai-body`, `pai-light`, `pai-actions`, `pai-skills` | `pai-world`, `pai-learn`, `pai-choice`, `pai-mind` | It says so when something failed, and keeps a reminder until it has really been said | 1 |
 | The posture<br>`body/posture` | nothing: it is new | `pai-posture` | `pai-world` | It knows whether it is standing or folded | 2 |
 | The turn<br>`hearing/turn` | `voice/activity`, which cannot say "pausing" or "ended" | `pai-voice` | `pai-world`, `pai-expression` | It nods at your pause, looks away while it thinks, and stops talking when you cut in | 3 |
 | An impulse<br>`skills/impulses` | `skills/ask`, a single shout that can be lost | `pai-skills` | `pai-choice` | It starts things at a good moment, one at a time, and what it owes you is never lost | 4 and 5 |
