@@ -72,15 +72,16 @@ def _copy_assets(source, dest):
             shutil.copyfile(path, out)
 
 
-def _viewer(folder: Path, name: str):
+def _viewer(folder: Path, name: str, *, target=None, trusted=False):
     from . import env_preview, sim_background, testing
     pages = testing.mirror_pages()
     if not pages:
         raise ValueError("This SDK has no Mirror build. Install the SDK wheel or build sdk/apps/mirror.")
-    target = sim_background.folder().resolve() / "environment-viewer"
+    if target is None:
+        target = sim_background.folder().resolve() / "environment-viewer"
     # Serve a private copy. Never put a working program or an arbitrary repository under the web root.
     shutil.copytree(pages, target, dirs_exist_ok=True)
-    env_preview.select(folder, name, target)
+    env_preview.select(folder, name, target, trusted=trusted)
     for prefix in ("rooms", "mirror/rooms"):
         dest = target / prefix
         dest.mkdir(parents=True, exist_ok=True)

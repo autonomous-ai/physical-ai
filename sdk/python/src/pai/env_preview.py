@@ -37,12 +37,12 @@ def _status(target, name, revision, error=""):
     _write(target / "preview.json", json.dumps(state).encode())
 
 
-def select(folder: Path, name: str, target: Path):
+def select(folder: Path, name: str, target: Path, *, trusted=False):
     # The selection comes only from the CLI. Never accept a path from the browser.
     _status(target, "", "")
     for old in target.glob("local-room-*.js"):
         old.unlink()
-    if environments.created(name) != folder.resolve():
+    if not trusted and environments.created(name) != folder.resolve():
         return
     paths = _files(folder)
     revision = _revision(paths)

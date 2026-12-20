@@ -4,11 +4,16 @@ from pathlib import Path
 
 import pytest
 
-from pai import cli, env_check
+from pai import cli, env_check, env_render, testing
 
 
 @pytest.fixture
 def folder(tmp_path, monkeypatch):
+    # A source checkout can predate the viewer build. Browser integration is
+    # tested in test_env_render and required by the environment workflow.
+    pages = testing.mirror_pages()
+    if not pages or not (pages / "room-sources.json").is_file():
+        monkeypatch.setattr(env_render, "_chrome", lambda: None)
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("PAI_ENV_JUDGE", raising=False)
     assert cli.main(["env", "new", "welcome-desk", "--author", "Sam"]) == 0

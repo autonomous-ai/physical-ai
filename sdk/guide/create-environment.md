@@ -20,3 +20,14 @@ Review each room builder as executable code. It runs in Mirror with access
 to the simulator connection. The environment workflow runs Python examples
 from pull requests on GitHub-hosted runners. Keep unreviewed contributions
 off self-hosted runners.
+
+### Verify the room in a browser
+
+With Chrome or Chromium installed, `pai env check environments/porch-light`
+opens a temporary headless browser to check that the room and expected people
+appear. If Chrome is missing, local checks report that rendering was skipped.
+Add `--require-render` to fail in that case. The pull request workflow uses
+this flag and rebuilds Mirror from the candidate sources first.
+
+When working from a source checkout, run `npm ci && npm run build` in
+`sdk/apps/mirror` before checking rooms. The installed wheel includes the viewer.

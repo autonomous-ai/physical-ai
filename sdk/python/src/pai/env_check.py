@@ -24,6 +24,7 @@ def register(subparsers):
     cmd = subparsers.add_parser("check", help="validate a folder and run its good and weak examples locally")
     cmd.add_argument("folder", type=Path, nargs="?", default=Path("."))
     cmd.add_argument("--speed", type=float, default=1, help="practice speed, 0.1 to 100 (default 1)")
+    cmd.add_argument("--require-render", action="store_true", help="fail if Chrome cannot draw the room")
     cmd.add_argument("--require-score", action="store_true", help="fail if no comparison is available")
     cmd.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     cmd.set_defaults(run=run)
@@ -53,6 +54,24 @@ def _picture(folder):
         raise ValueError(f"Cannot render picture.jpg: {exc}") from exc
 
 
+def _allowed(path, folder):
+    name = folder.name
+    rel = path.as_posix()
+    if rel in {"environment.json", "scene.json", "challenge.json", "room.json", "picture.jpg", "NOTES.md", "AGENTS.md",
+               "starter/main.py", "starter/facts.json", "examples/good.py", "examples/weak.py", f"room/{name}.ts"}:
+        return True
+    if path.parent == Path("room"):
+        if path.suffix == ".ts" and path.name.startswith(name + "-"):
+            # A builder can import a companion module from its own room folder.
+            main = folder / "room" / f"{name}.ts"
+            return (not main.is_symlink() and main.is_file() and
+                    re.search(r"""from\s*['"]\./""" + re.escape(path.stem) + r"""(?:\.ts)?['"]""",
+                              main.read_text(encoding="utf-8")))
+        return path.suffix.lower() in {".glb", ".gltf", ".bin", ".hdr", ".webp", ".jpg", ".jpeg", ".png"}
+    return (len(path.parts) == 4 and path.parts[0] == "voices" and re.fullmatch(r"v[0-9]+", path.parts[2])
+            and (path.name == "manifest.json" or path.suffix.lower() in {".wav", ".mp3", ".ogg"}))
+
+
 def _validate(folder):
     name = folder.name
     if not sim_files.valid_id(name):
@@ -60,6 +79,8 @@ def _validate(folder):
     for path in folder.rglob("*"):
         if path.is_symlink():
             raise ValueError(f"Unexpected symlink: {path}")
+        if not path.is_dir() and (not path.is_file() or not _allowed(path.relative_to(folder), folder)):
+            raise ValueError(f"Unexpected file {path.relative_to(folder)}. Move it outside the environment folder.")
     info = data.read(folder / "environment.json")
     for key in ("name", "title", "author", "teaser", "version"):
         _text(info, key, "environment.json")
@@ -234,8 +255,11 @@ def run(args):
     results = []
     failures = []
     try:
+        from . import env_render
         size, cases = _validate(folder)
+        render = env_render.check(folder, cases, required=args.require_render)
         if not args.json:
+            print(render["message"], flush=True)
             print(f"{folder.name}: rendered {size[0]}×{size[1]} JPEG. {len(cases)} practice variation(s).")
         for index, (scene, moment, facts, item) in enumerate(cases):
             scores = {}
@@ -260,5 +284,5 @@ def run(args):
     except (OSError, KeyError, TypeError, AttributeError, SyntaxError, ValueError, LampError) as exc:
         raise ValueError(f"{folder}: {exc}") from exc
     if args.json:
-        print(json.dumps(dict(folder=str(folder), picture=size, results=results)))
+        print(json.dumps(dict(folder=str(folder), picture=size, render=render, results=results)))
     return 0
