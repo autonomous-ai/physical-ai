@@ -10736,7 +10736,7 @@ are byte for byte as before. Tests: `make_core_offer::tests`
 | Scope | What it holds |
 |---|---|
 | `own` (the lamp asleep), `all` | Every run of the lamp's own |
-| `speak`, `move`, `light` | A run of the lamp's own that would speak, move or light |
+| `speak`, `move`, `light` | A run of the lamp's own that would speak, move or light. A reminder it would set (`remind`) counts as speaking, as `pai-actions` counts it as sound; its outcome still never says the skill spoke |
 
 **What is owed is never held,** by any scope: an owed impulse's run, and a run that says what is owed (a reminder due, a task's news, an onboarding invitation: `say_from`).
 
