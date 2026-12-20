@@ -101,9 +101,12 @@ pub fn for_a_person(unit: Option<&str>, root: bool, priority: Option<&str>) -> b
     }
 }
 
-/// Whether `held` keeps the act `operation` from starting.
+/// Whether `held` keeps the act `operation` from starting. A person's ask is
+/// never held, and neither is a warning (a claim of `safety`), by any scope:
+/// the contract keeps a warning as today until its rule is calibrated.
 pub fn holds(held: Held, operation: &str, person: bool, priority: Option<&str>) -> bool {
     !person
+        && priority != Some("safety")
         && (held.all
             || (held.light && operation.starts_with("light_"))
             || (held.own && priority == Some("idle")))
@@ -178,6 +181,14 @@ mod tests {
             Some("skill")
         ));
         assert!(!holds(only(true, false, false), "volume_up", false, None));
+        // A warning (`safety`): no scope holds it, `all` included.
+        for held in [
+            only(true, false, false),
+            only(false, true, false),
+            only(false, false, true),
+        ] {
+            assert!(!holds(held, "light_on", false, Some("safety")));
+        }
         // Nothing held, nothing held.
         assert!(!holds(Held::default(), "light_on", false, Some("idle")));
         assert!(!Held::default().any());

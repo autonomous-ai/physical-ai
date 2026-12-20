@@ -108,6 +108,10 @@ fi
         "{reply}"
     );
     assert_eq!(raw().trim(), "50");
+    // A warning (a `safety` claim) is never held, `all` included.
+    let warning = json!({"op": "call", "name": "volume_up", "args": {}, "id": "ask-w",
+        "claim": {"source": "skill:smoky-air", "priority": "safety", "clock_id": "c", "until_us": 1}});
+    assert_eq!(ask(&socket, warning)["ok"], true);
     // `own` holds only an ask that says it is the idle life's.
     gate.publish_json(bus.now().monotonic_us, &hold(&["own"]))
         .unwrap();
@@ -127,7 +131,7 @@ fi
     assert_eq!(reply["ok"], true, "{reply}");
     let mut outcomes = Vec::new();
     let until = Instant::now() + Duration::from_secs(5);
-    while outcomes.len() < 4 && Instant::now() < until {
+    while outcomes.len() < 5 && Instant::now() < until {
         if let Some(message) = told.recv(Duration::from_millis(100)).unwrap() {
             outcomes.push(message.parse::<RobotOutcome>().unwrap());
         }
@@ -140,6 +144,7 @@ fi
         ended,
         [
             ("ask-1", Went::Dropped, Some("held"), Some("pai-gate")),
+            ("ask-w", Went::Did, None, None),
             ("ask-2", Went::Dropped, Some("held"), Some("pai-gate")),
             ("ask-3", Went::Did, None, None),
             ("ask-4", Went::Did, None, None),

@@ -352,6 +352,8 @@ Nothing is read for it; it says what the last call read. pai-control makes
 
 **A person's ask** comes from a unit that speaks for a person: `pai-voice` (a person's line), `pai-cloud` (the app), `pai-control`, `pai-tasks` (an agent's task the person said yes to), `pai-setup`, or a root shell at the lamp. Or its claim says `person`, from `pai-mind` or `pai-controls`, the parts [the contract](brain-v3-contract.md) lets say it. Every other caller's ask is the lamp's.
 
+**A warning is never held**, by any scope, `all` included: an ask whose claim says `safety`. The contract keeps a warning as it is today until its rule is calibrated for the product.
+
 The hold is read from the bus at each call. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it. The caller's unit is looked up only while something is held, so with nothing held a call costs one read of a kept topic and no more. Reads and the caps' own bookkeeping are no acts, and are never held.
 
 ## What was taken from V1, and what was not
