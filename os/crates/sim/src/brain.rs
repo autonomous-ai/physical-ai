@@ -39,6 +39,9 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-mind",
     "pai-choice",
 ];
+/// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
+/// stays the host's (`docs/skills.md`, "On a scene's clock").
+pub const SKILLS_PROGRAM: &str = "pai-skills";
 /// Feelings and needs (`mood/state`, its needs, and the lamp's own impulses on `mood/impulses`).
 pub const MOOD_PROGRAM: &str = "pai-mood";
 /// The voice's setting that names its second route's settings file, which the mind reads for its model (`--second-config`).
@@ -100,6 +103,21 @@ pub fn claim(given: Option<SocketAddr>) -> io::Result<SocketAddr> {
 pub fn scene_clock(dir: &Path) -> Option<PathBuf> {
     let path = crate::scene::clock_path(dir);
     path.is_file().then_some(path)
+}
+
+/// `pai-skills`' arguments on the scene's clock: `--clock-file CLOCK --clock-boot-id pai-sim-scene`, its claim's `--boot-id`
+/// left as it is; with no clock, nothing added.
+pub fn skills_on_scene_clock(args: &mut Vec<String>, clock: Option<&Path>) {
+    if let Some(clock) = clock
+        && !args.iter().any(|arg| arg == "--clock-file")
+    {
+        args.extend(words(&[
+            "--clock-file",
+            &clock.display().to_string(),
+            "--clock-boot-id",
+            crate::scene::BOOT_ID,
+        ]));
+    }
 }
 
 /// A part's arguments on the scene's clock: `--clock-file CLOCK --boot-id pai-sim-scene` added for a part that takes them
@@ -639,6 +657,36 @@ mod tests {
         let mut real_time = words(&["--bus-root", "/b"]);
         on_scene_clock("pai-world", &mut real_time, None);
         assert_eq!(real_time, ["--bus-root", "/b"]);
+    }
+
+    /// `pai-skills` takes its own pair on a scene's clock, its claim's `--boot-id` untouched, and its source takes them.
+    #[test]
+    fn pai_skills_takes_the_scene_clock_by_its_own_flags() {
+        let clock = Path::new("/l/scene-clock");
+        let mut args = words(&["--boot-id", "host-boot"]);
+        skills_on_scene_clock(&mut args, Some(clock));
+        assert_eq!(
+            args,
+            [
+                "--boot-id",
+                "host-boot",
+                "--clock-file",
+                "/l/scene-clock",
+                "--clock-boot-id",
+                "pai-sim-scene"
+            ]
+        );
+        skills_on_scene_clock(&mut args, Some(clock));
+        assert_eq!(args.len(), 6, "given once");
+        let mut real_time = words(&["--boot-id", "host-boot"]);
+        skills_on_scene_clock(&mut real_time, None);
+        assert_eq!(real_time, ["--boot-id", "host-boot"]);
+        let source = include_str!("../../skills/src/main.rs");
+        assert!(source.contains("\"--clock-file\"") && source.contains("\"--clock-boot-id\""));
+        assert!(
+            !SCENE_CLOCK_PARTS.contains(&SKILLS_PROGRAM),
+            "its --boot-id is the claim's"
+        );
     }
 
     /// Every part listed as taking the scene's clock takes both flags in its own source: a part is listed in the change that
