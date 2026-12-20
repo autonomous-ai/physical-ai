@@ -653,8 +653,8 @@ reads either, in a trigger or a `[[while]]`, either's `sooner` included
 less on the topics the bridge serves too (#1671). On `skills/events` it
 never names a trigger, what held one back or why a watch was reset, and a
 run one of its triggers held says only `made: what it did stays on the
-lamp` when it is done; the run's whole line goes to the journal and
-`robot/did`, which stay on the lamp. That run's moves reach the body, and so
+lamp` when it is done; the run's whole line goes to the journal, which
+stays on the lamp. That run's moves reach the body, and so
 `body/gesture`, as `unnamed`, and its light is asked on `light/request`, and
 said on `light/reached`, as `skill:unnamed`. Still told to a client: the
 skill's name on `skills/events` and its counts on `skills/holds`, and on

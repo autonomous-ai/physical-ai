@@ -2714,20 +2714,24 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             .inspect_err(|error| eprintln!("pai-body: gaze command topic unavailable: {error}"))
             .ok()
     });
+    // One aim a step: the topic's while it speaks (pai-attention's aim, a
+    // skill's look), else the eyes' datagram (`targets::Aims`).
+    let mut aims = pai_body::targets::Aims::default();
     let mut eyes = || {
         // Everything waiting, and only the newest of it counts.
         let sights = sights.as_ref()?;
-        let mut latest = gaze_targets.as_mut().and_then(Targets::newest);
+        let topic = gaze_targets.as_mut().and_then(Targets::newest);
+        let mut socket = None;
         let mut datagram = [0u8; 160];
         for _ in 0..32 {
             match sights.gaze(&mut datagram) {
-                Ok(intake::GazeIntake::Seen(seen)) => latest = Some(seen),
+                Ok(intake::GazeIntake::Seen(seen)) => socket = Some(seen),
                 Ok(intake::GazeIntake::Invalid) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
                 Err(_) => break,
             }
         }
-        latest
+        aims.pick(pai_ipc::monotonic_us(), topic, socket)
     };
     let standing = arguments
         .standing

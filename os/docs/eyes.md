@@ -280,7 +280,7 @@ together after it)
 
 **The camera still closes at once.** The sleep is the camera grant's own
 wait (`permit::Permit::wait`). Any grant the voice gives (a yes, a no, a
-receipt's ask), on `voice/camera_permit` or the `eyes/permit` service, ends
+receipt's ask), on `voice/camera_permit`, the one way a grant comes, ends
 it as it is taken (`permit::Permit::apply`), so a no is acted on as soon as
 it is heard, not at the sleep's end; and the sleep never outlasts the
 permission (`permit::Permit::remaining`), so one that runs out (the voice
