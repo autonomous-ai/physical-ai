@@ -143,6 +143,131 @@ fn lamp(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>) {
     (mind, model, kept)
 }
 
+/// A lamp whose clock reads a known time: the world view and memory as [`lamp`]'s.
+struct Timed(String);
+
+impl Senses for Timed {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn time(&self) -> Option<String> {
+        Some(self.0.clone())
+    }
+}
+
+/// The eval's time case (`evals/mind/looking.toml`, 149: "What time is it?"): the mind's call
+/// carries the lamp's local time and date, exactly and as it is said, so the model answers from
+/// it with no round for a tool, as today's voice tells its second route.
+#[tokio::test]
+async fn what_time_is_it_is_answered_from_the_lamps_clock_in_the_call() {
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    let told = crate::time::told(&zone, 1_797_769_920_000);
+    let model = Scripted::new(vec![Turn::says(&["It's seven thirty-two in the evening."])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Timed(told)),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let (decision, out) = hear(&mind, line("l-149", "What time is it?")).await;
+    assert_eq!(out, ["It's seven thirty-two in the evening."]);
+    assert!(decision.said);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1, "one call, no round for a tool");
+    let system = &asked[0].system;
+    assert!(
+        system.contains("The time\nIt is 7:32 in the evening, Sunday 20 December 2026. Said aloud: seven thirty-two in the evening."),
+        "{system}"
+    );
+    // After the moment, before memory: the moment's JSON is whole before it.
+    assert!(system.find("The time").unwrap() > system.find(r#""stand":"standing""#).unwrap());
+    // A lamp whose clock isn't set is told so, never a time.
+    let unset = prompt(Some(&standing()), Some(crate::time::TOLD_UNSET), &[]);
+    assert!(unset.contains("you do not know the time or the date"));
+    assert!(!prompt(Some(&standing()), None, &[]).contains("The time"));
+}
+
+/// Pipeline's P2 on #11984: "call list_reminders first" is told only to a call that can call it.
+/// A line offered `list_reminders` has it; a line offered none, and a moment (no tools), don't.
+#[tokio::test]
+async fn only_a_call_that_can_list_reminders_is_told_to_list_them_first() {
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    let told = crate::time::told(&zone, 1_797_769_920_000);
+    let asked_on = |settings: Vec<Value>| {
+        let told = told.clone();
+        async move {
+            let model = Scripted::new(vec![Turn::says(&["In ten minutes."])]);
+            let stage = Stage {
+                settings,
+                ..Stage::default()
+            };
+            let mind = Mind::new(
+                model.clone(),
+                Arc::new(Timed(told)),
+                Arc::new(Kept::default()),
+                Arc::new(stage),
+            );
+            hear(&mind, line("l-r", "When is my reminder?")).await;
+            model.asked()[0].system.clone()
+        }
+    };
+    let offered = asked_on(acts::settings()).await;
+    assert!(offered.contains(crate::time::REMINDERS_FIRST), "{offered}");
+    let none = asked_on(Vec::new()).await;
+    assert!(
+        none.contains("answer from it.") && !none.contains("list_reminders"),
+        "{none}"
+    );
+
+    struct TimedDesk(Desk, String);
+    impl Senses for TimedDesk {
+        fn world(&self) -> Option<Value> {
+            self.0.world()
+        }
+        fn recall(&self, line: &str, words: &str) -> Vec<String> {
+            self.0.recall(line, words)
+        }
+        fn impulses(&self) -> Vec<pai_msgs::Impulse> {
+            self.0.impulses()
+        }
+        fn time(&self) -> Option<String> {
+            Some(self.1.clone())
+        }
+    }
+    let model = Scripted::new(vec![Turn::says(&["Welcome back."])]);
+    let desk = Desk(
+        vec![impulse(
+            "welcome-1",
+            "welcome-back",
+            pai_msgs::ImpulseKind::Moment,
+            true,
+        )],
+        None,
+    );
+    let stage = Arc::new(Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    });
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(TimedDesk(desk, told)),
+        Arc::new(Kept::default()),
+        stage,
+    );
+    mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    let moment = &model.asked()[0];
+    assert!(moment.tools.is_empty());
+    assert!(
+        moment.system.contains("It is 7:32 in the evening")
+            && !moment.system.contains("list_reminders"),
+        "{}",
+        moment.system
+    );
+}
+
 fn line(id: &str, words: &str) -> Line {
     Line {
         line: id.to_owned(),
@@ -352,7 +477,7 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
 #[test]
 fn a_large_world_view_is_cut_to_its_bytes() {
     let world = json!({"big": "é".repeat(MOST_WORLD_BYTES)});
-    let text = prompt(Some(&world), &[]);
+    let text = prompt(Some(&world), None, &[]);
     assert!(text.ends_with(" (cut)"));
     assert!(text.len() < PERSONA.len() + MOST_WORLD_BYTES + 200);
 }
@@ -873,7 +998,10 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
         [(
             "actions/call",
             format!("{}-a1", decision.id),
-            json!({"op": "call", "name": "volume_down", "args": {"step": "small"}})
+            json!({"op": "call", "name": "volume_down", "args": {"step": "small"},
+                "id": format!("{}-a1", decision.id), "cause": "l-20",
+                "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
+                    "until_us": 1_000_000 + acts::CLAIM_US}})
         )]
     );
     assert_eq!(
@@ -2223,7 +2351,10 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
     assert_eq!(asked[0].0, "actions/call");
     assert_eq!(
         asked[0].2,
-        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60}})
+        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60},
+            "id": format!("{}-a1", decision.id), "cause": "l-70",
+            "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
+                "until_us": 1_000_000 + acts::CLAIM_US}})
     );
     assert_eq!(decision.acts[0].actor, "actions");
     assert_eq!(decision.acts[0].verb, "set_timer");
@@ -2238,4 +2369,72 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
             .unwrap()
             .contains("Not for timers")
     );
+}
+
+/// A key file that isn't there is named, by its path and the setting that
+/// names it, never by anything in it: on a guest with no account it took a
+/// source read to find (Bench M2 b on #11876).
+#[test]
+fn a_missing_key_file_is_named() {
+    use crate::model::Settings;
+    let dir = tempfile::Builder::new()
+        .prefix("mkf")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let file = dir.path().join("second.json");
+    let key = dir.path().join("missing.key");
+    std::fs::write(
+        &file,
+        json!({"llm_base_url": "http://127.0.0.1:7735/v1", "llm_model": "m",
+            "llm_credential_file": key})
+        .to_string(),
+    )
+    .unwrap();
+    let error = Settings::read(&file)
+        .unwrap()
+        .key()
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("llm_credential_file"), "{error}");
+    assert!(error.contains(&key.display().to_string()), "{error}");
+    // The settings themselves, missing, are named too.
+    let gone = Settings::read(&dir.path().join("gone.json"))
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(gone.contains("gone.json"), "{gone}");
+}
+
+/// Asked once at start, the model's answer is its HTTP status, and a model
+/// nobody listens for is no connection: what the journal and the B arm's
+/// check say.
+#[tokio::test]
+async fn whether_the_model_answers_is_its_status_or_why_not() {
+    use crate::model::{ChatModel, Route};
+    let route = |port: u16| Route {
+        url: format!("http://127.0.0.1:{port}/v1/chat/completions"),
+        model: "m".into(),
+        extra: serde_json::Map::new(),
+        deepseek: false,
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut asked = vec![0u8; 1024];
+        let _ = stream.read(&mut asked).await;
+        let _ = stream
+            .write_all(
+                b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            )
+            .await;
+    });
+    let chat = ChatModel::new(route(port), "k").unwrap();
+    assert_eq!(chat.reach().await, Ok(401));
+    // A port nobody listens on: bound, then let go.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = closed.local_addr().unwrap().port();
+    drop(closed);
+    let chat = ChatModel::new(route(port), "k").unwrap();
+    assert_eq!(chat.reach().await, Err("no connection"));
 }

@@ -271,7 +271,10 @@ pub fn act(
             } else {
                 json!({})
             };
-            let body = json!({"op": "call", "name": name, "args": args});
+            // The claim is how `pai-actions` knows a person asked, so no hold keeps it; the id
+            // and the cause are how its outcome is linked to the line.
+            let body = json!({"op": "call", "name": name, "args": args,
+                "id": ask, "cause": cause, "claim": claim});
             let act = Act::new("actions", name, closed(&args));
             (Some(act), told(actors.ask(ACTIONS_CALL, ask, &body)))
         }
