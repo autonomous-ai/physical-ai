@@ -2421,7 +2421,7 @@ fn serve_briefs(
 }
 
 /// The answer to one `skills/brief` ask: `{brief}` from the skill's
-/// manifest as loaded now, `{}` for a skill with none (or not loaded), a
+/// manifest as loaded now, `{"brief": null}` for a skill with none (or not loaded), a
 /// refusal for an ask not in the contract's shape. Only the skill's name is
 /// journalled, never its brief.
 fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json::Value, String> {
