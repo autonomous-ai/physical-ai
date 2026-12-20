@@ -219,7 +219,7 @@ impl Attention {
             .max_by(|(a_id, a), (b_id, b)| {
                 (a.speaking, a.facing)
                     .cmp(&(b.speaking, b.facing))
-                    .then(a.area.total_cmp(&b.area))
+                    .then(same_area(a.area).cmp(&same_area(b.area)))
                     .then(b_id.cmp(a_id))
             })
             .map(|(id, _)| id.clone());
@@ -268,7 +268,7 @@ impl Attention {
             .min_by(|(a_id, a, a_why), (b_id, b, b_why)| {
                 a_why
                     .cmp(b_why)
-                    .then(b.area.total_cmp(&a.area))
+                    .then(same_area(b.area).cmp(&same_area(a.area)))
                     .then(a_id.cmp(b_id))
             })
             .map(|(id, _, why)| (id.clone(), why))
@@ -366,6 +366,13 @@ impl Attention {
         self.said = Some((focus.track.clone(), focus.why, now_us));
         Some(focus)
     }
+}
+
+/// A face's area as a whole number of ten-thousandths of the picture, so two
+/// faces of one size compare equal whatever the box's float rounding (0.9 -
+/// 0.7 is not 0.3 - 0.1 in `f32`), and the tie goes to the next rule.
+fn same_area(area: f32) -> u32 {
+    (area * 10_000.0).round() as u32
 }
 
 #[cfg(test)]
