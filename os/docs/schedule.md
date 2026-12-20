@@ -13,8 +13,10 @@ no kernel names a caller there: `pai-sim scene`'s `remind` sets its reminder
 that way. On a lamp it takes the three units only.
 On a bus retry keep the same `call_id` and the original guarded request.
 A queued change must start before both the call and store deadlines.
-Only the receipt on `schedule/call/done` is public. Existing callers still
-use the socket.
+Only the receipt on `schedule/call/done` is public. Actions' reminder tools
+call `schedule/call` whenever pai-actions has `--bus-root` (#10152), taking
+answers only from `pai-schedule.service`. Voice and cloud still use the
+socket, which goes one build after its last caller.
 
 ## Evaluation request observation
 
@@ -1359,8 +1361,11 @@ delivery. The owner resolves the date and returns the
 actual local deadline. If Schedule cannot commit, the lamp must say it cannot
 set the reminder just now; it must not give a success confirmation anyway.
 
-Actions uses `PAI_SCHEDULE_SOCKET` (default
-`/run/pai-schedule/call.sock` when enabled). One tool call has one absolute
+Actions calls `schedule/call` on the bus when it has `--bus-root`, else
+`PAI_SCHEDULE_SOCKET` (default `/run/pai-schedule/call.sock` when enabled).
+On the bus a call that cannot have reached Schedule (no service, a caller it
+refuses) is unavailable; one that may have gone out and gets no answer is
+uncertain, as on the socket. One tool call has one absolute
 1,250 ms deadline across every Status/Get/mutation hop. Voice gives its new
 Schedule-only call 1,500 ms; ordinary tool transport keeps its old behavior.
 The healthy local target is 250 ms, measured separately from model/audio delay.

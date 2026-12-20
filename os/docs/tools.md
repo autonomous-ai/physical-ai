@@ -485,7 +485,8 @@ so is too wide to force a call on. Host tests:
 `one_word_short_never_forces_another_ask`.
 
 Actions validates arguments before IPC, owns Schedule's CAS guards, and calls
-the socket selected by `PAI_SCHEDULE_SOCKET` (enabled default
+Schedule's bus service `schedule/call` when it has `--bus-root`, else the
+socket selected by `PAI_SCHEDULE_SOCKET` (enabled default
 `/run/pai-schedule/call.sock`). Text is 1–300 UTF-8 bytes without controls;
 the adapter refuses unknown fields and invalid civil dates/zones. Model schemas
 use the provider's supported `parameters` subset; runtime checks enforce byte
