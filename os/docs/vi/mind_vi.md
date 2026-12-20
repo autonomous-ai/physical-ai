@@ -99,8 +99,10 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   khác `pai-actions` có (gửi, tác vụ, quên, đổi tên) không được đưa và không được nhờ.
 - **Chỉ giọng nói đưa câu cho nó.** Trên Linux, cửa chat tìm người gọi đúng như kernel gọi tên (socket
   trong `/proc/net/tcp`, tiến trình giữ nó, cgroup của nó). Người gọi trong bất kỳ dịch vụ systemd
-  nào khác nhận 403. Người gọi không thuộc dịch vụ nào (phiên đăng nhập của người, container của
-  trình mô phỏng) được nhận. `mind/hear` và `mind/moment` nhận unit theo danh sách người ghi của bus.
+  nào khác nhận 403. Người gọi không thuộc dịch vụ nào (một phiên đăng nhập) cũng nhận 403 ở nơi
+  systemd chạy máy, như trên đèn. Nó chỉ được nhận ở nơi không có systemd (container của trình mô
+  phỏng, máy của lập trình viên) hoặc với `--login-callers`, cờ mà một bài kiểm thử trên máy có
+  systemd truyền vào và unit của đèn không bao giờ truyền. `mind/hear` và `mind/moment` nhận unit theo danh sách người ghi của bus.
 - **Không lời nào rời nó ngoài câu trả lời.** Quyết định, nhật ký và mọi topic chỉ mang id, mã, số
   đếm và thời gian. Lỗi của mô hình được ghi bằng mã ngắn của client.
 - **Mọi id đều mới qua các lần khởi động lại** (hợp đồng 0.2): `<kind>-<start tag>-<n>`, start tag
