@@ -18,6 +18,7 @@ Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it 
 | Check | What must hold |
 |---|---|
 | `no-words` | No contract topic carries a person's words: none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions` or the others. |
+| `one-clock` | Every timed topic is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
 | `one-outcome-per-ask` | Each ask ends with exactly one `robot/outcome` (the contract's "an ask, a claim, an outcome"). |
 | `recording-gaps` | A warning, not a failure: the recorder missed messages on a contract topic, so the run is repeated before its result counts. |
 
@@ -97,6 +98,7 @@ Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. Thes
 5. **The outcome carries its cause (Brain World, Brain Choice).** The checker finds "said once" by `robot/outcome.cause`. The plain words go by `voice/say` with the impulse's id as `cause`. The moment goes by `mind/moment` and the mind's decision with `cause_id`. The outcome Brain World makes from `voice/said` must keep that cause. Without it, no reminder can be shown said, or said once.
 6. **The plain words inside 3 s (Brain Choice).** The PM's line is "said in plain words inside 3 s". Brain Choice's claim says the plain words come when the mind "has not begun within 3 s". Then speech begins after 3 s, and `plain-in-time` fails. The mind's deadline has to leave room for the voice to start, about 2 s by decision 7.
 7. **The body's pose (Hear 2, Brain Posture).** Scene 2 needs the virtual body standing, and folded for its second run: a player word, or pai-sim's own pose at start.
+8. **One clock (Brain Loop).** Every program of the loop attaches to the scene's clock, so their stamps are the scene's. On Linux, a program that isn't attached judges the scene's messages as another boot's, expired (`sim/src/scene.rs`). The recorder must keep the scene's order too (Builder 4's HOLD on #11799).
 
 ## The scene files
 

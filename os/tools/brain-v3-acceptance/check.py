@@ -29,8 +29,8 @@ RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outc
 
 
 class Message:
-    def __init__(self, n, at_us, topic, payload, gap):
-        self.n, self.at_us, self.topic, self.payload, self.gap = n, at_us, topic, payload, gap
+    def __init__(self, n, at_us, topic, payload, gap, clock):
+        self.n, self.at_us, self.topic, self.payload, self.gap, self.clock = n, at_us, topic, payload, gap, clock
 
 
 def read(path):
@@ -49,7 +49,7 @@ def read(path):
             except (ValueError, UnicodeDecodeError):
                 continue
             at = header.get("at_us") or row.get("recv_us") or 0
-            messages.append(Message(row.get("n"), at, header.get("topic"), payload, row.get("gap", 0)))
+            messages.append(Message(row.get("n"), at, header.get("topic"), payload, row.get("gap", 0), header.get("clock")))
     messages.sort(key=lambda m: (m.at_us, m.n or 0))
     return messages
 
@@ -127,6 +127,14 @@ def request_text(request):
 
 # The checks every scene shares.
 def common(messages, report):
+    timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic == "voice/heard"]
+    clocks = {}
+    for m in timed:
+        clocks.setdefault(m.clock or "wall", set()).add(m.topic)
+    report.check(len(clocks) <= 1, "one-clock",
+                 f"every timed topic is stamped on one clock ({next(iter(clocks), 'none')})" if len(clocks) <= 1
+                 else "times on more than one clock, so no time here can be compared: "
+                 + "; ".join(f"{clock}: {sorted(topics)}" for clock, topics in sorted(clocks.items())))
     texts = [m.payload["text"].lower() for m in heard_lines(messages) if len(m.payload["text"].split()) >= 2]
     leaks = [m for m in messages if m.topic in CONTRACT_TOPICS
              and any(t in json.dumps(m.payload, ensure_ascii=False).lower() for t in texts)]

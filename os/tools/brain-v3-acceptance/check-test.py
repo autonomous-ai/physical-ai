@@ -23,10 +23,10 @@ class Recording:
     def __init__(self):
         self.rows = [{"recording": {"format": 1, "boot": None, "recv_us": 0, "recv_unix_ms": 0}}]
 
-    def add(self, at_s, topic, payload, **extra):
+    def add(self, at_s, topic, payload, clock="pai-sim-scene", **extra):
         at = int(at_s * S)
         row = {"n": len(self.rows), "recv_us": at,
-               "header": {"topic": topic, "at_us": at},
+               "header": {"topic": topic, "at_us": at, "clock": clock},
                "payload_b64": base64.b64encode(json.dumps(payload).encode()).decode()}
         row.update(extra)
         self.rows.append(row)
@@ -116,6 +116,9 @@ def main():
     r = line_scene()
     r.add(1.1, "robot/outcome", {"ask": "a1", "who": "body", "outcome": "did", "at_us": int(1.1 * S), "took_ms": 0})
     expect("an ask ended twice fails", r.run("line"), 1, "FAIL one-outcome-per-ask")
+    r = line_scene()
+    r.add(1.3, "world/state", {"people": []}, clock="9f0c-kernel-boot")
+    expect("two clocks fail", r.run("line"), 1, "FAIL one-clock")
 
     p = line_scene(text="Hey Lamp, are you standing?")
     p.add(0.4, "body/posture", {"stand": "standing", "share": 100})
