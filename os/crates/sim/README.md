@@ -219,7 +219,8 @@ Each lamp folder has its own lamp name, `virtual-` and six hex digits of the fol
 Brain v3's rig, part 1 (`docs/brain-v3.md`, "The test rig"). A scene file is a
 scripted person: one event per line, `TIME WORD [TEXT]`, with `TIME` in seconds
 or `M:SS`, and the words `arrive`, `sit`, `say TEXT`, `talk UNTIL` (talking
-until that scene time: the face's `speaking`), `stand`, `leave`, `lamp stands`
+until that scene time: the face's `speaking`, and the ears' speech score on
+`ears/classes`, which `pai-world` reads as someone talking), `stand`, `leave`, `lamp stands`
 and `lamp folds` (the lamp's own body, as `pai-body` says it, at the virtual
 body's counts, for a scene played without the real body) and `end`.
 `scenes/desk-10min.scene` is ten minutes at the desk. `line`, `posture`,
