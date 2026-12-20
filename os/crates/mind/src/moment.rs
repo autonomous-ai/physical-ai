@@ -173,9 +173,8 @@ impl Mind {
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
-        let world = self.world().await;
-        let system = prompt(world.as_ref(), &[]);
-        let briefed = self.briefed(&taken).await;
+        let (world, time, briefed) = tokio::join!(self.world(), self.time(), self.briefed(&taken));
+        let system = prompt(world.as_ref(), time.as_deref(), &[]);
         let mut pieces = self
             .model
             .ask(Ask::line(&system, &ask_of(&briefed), Vec::new()));
