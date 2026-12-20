@@ -6,7 +6,9 @@
 //! SIGINT, and then says that it stops on purpose.
 use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER};
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_msgs::{CalledWhy, Diagnostic, Faces, HearingLine, Level, NameHeard, WorldState};
+use pai_msgs::{
+    Actor, CalledWhy, Diagnostic, Faces, HearingLine, Level, NameHeard, WorldState, WorldView,
+};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -202,9 +204,14 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             }
         });
         any |= take(&mut world, &mut counts, |message| {
-            match message.parse::<WorldState>() {
-                Ok(state) => {
-                    attention.conversation(state.conversation_open);
+            match message.parse::<WorldView>() {
+                Ok(view) => {
+                    attention.conversation(view.state.conversation_open);
+                    attention.lamp_speaks(view.lamp.as_ref().is_some_and(|lamp| {
+                        lamp.doing
+                            .iter()
+                            .any(|act| act.who == Actor::Voice && act.what == "speaking")
+                    }));
                     true
                 }
                 Err(_) => false,

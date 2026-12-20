@@ -58,18 +58,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/AppHelps"
   },
-  "apps/remember": {
-   "count": 0,
-   "lamp_kind": "event",
-   "seconds": 4.0,
-   "type": "pai_msgs/AppRemember"
-  },
-  "apps/remembered": {
-   "count": 0,
-   "lamp_kind": "event",
-   "seconds": 4.0,
-   "type": "pai_msgs/AppRemembered"
-  },
   "apps/took": {
    "count": 0,
    "lamp_kind": "event",

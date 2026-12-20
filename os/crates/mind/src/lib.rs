@@ -4,7 +4,8 @@
 //! chat-completions endpoint ([`http`], `docs/second-voice.md` "Local agent as the mind"), and the
 //! bus asks `mind/hear` and `mind/words` ([`bus_door`]). For each line it reads the kept
 //! `world/state`, asks `memory/recall`, calls the fast model once ([`model`]), sends the answer out clause by clause
-//! and publishes `mind/decision`.
+//! and publishes `mind/decision`. Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
+//! prepared on the model's call, started only on the same person's later yes (R12).
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
 //! with the contract's names and shapes, until they are.
@@ -18,6 +19,7 @@ pub mod model;
 pub mod moment;
 pub mod outcomes;
 pub mod rules;
+pub mod tasks;
 pub mod time;
 
 use acts::Actors;
@@ -27,6 +29,7 @@ use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+use tasks::{Offer, TaskAsk, Tasks};
 use tokio::sync::mpsc;
 
 /// The topic each line's decision goes on.
@@ -202,6 +205,15 @@ pub struct Mind {
     /// 20 Dec: first words at 3.6 to 8.1 s once the decision went before them on this thread).
     publishing: std::sync::Mutex<std::sync::mpsc::Sender<Publish>>,
     actors: Arc<dyn Actors>,
+    /// Where long work goes; none, and the model is offered no task function.
+    tasks: Option<Arc<dyn Tasks>>,
+    /// The work prepared last, until it is started, declined, lapses or another is prepared.
+    offer: std::sync::Mutex<Option<Offer>>,
+    /// Bumped, under the offer's lock, by every task start and every plain no, whether or not an
+    /// offer was in the slot: a confirm whose run proved nothing ran puts its offer back only if
+    /// no line revoked it meanwhile, and `keep()` keeps a fresh offer only if no line revoked it
+    /// since its start.
+    revoked: AtomicU64,
     /// The newest line's turn: an older answer still running stops at its next piece.
     newest: AtomicU64,
     /// The newest moment: an older one still running says nothing more.
@@ -258,6 +270,27 @@ impl Mind {
         decisions: Arc<dyn Decisions>,
         actors: Arc<dyn Actors>,
     ) -> Arc<Self> {
+        Self::build(model, senses, decisions, actors, None)
+    }
+
+    /// [`Self::new`], with long work going to `tasks`.
+    pub fn with_tasks(
+        model: Arc<dyn Model>,
+        senses: Arc<dyn Senses>,
+        decisions: Arc<dyn Decisions>,
+        actors: Arc<dyn Actors>,
+        tasks: Arc<dyn Tasks>,
+    ) -> Arc<Self> {
+        Self::build(model, senses, decisions, actors, Some(tasks))
+    }
+
+    fn build(
+        model: Arc<dyn Model>,
+        senses: Arc<dyn Senses>,
+        decisions: Arc<dyn Decisions>,
+        actors: Arc<dyn Actors>,
+        tasks: Option<Arc<dyn Tasks>>,
+    ) -> Arc<Self> {
         let (publishing, queue) = std::sync::mpsc::channel::<Publish>();
         let _ = std::thread::Builder::new()
             .name("mind-decisions".into())
@@ -276,6 +309,9 @@ impl Mind {
             senses,
             publishing: std::sync::Mutex::new(publishing),
             actors,
+            tasks,
+            offer: std::sync::Mutex::new(None),
+            revoked: AtomicU64::new(0),
             newest: AtomicU64::new(0),
             moments: AtomicU64::new(0),
         })
@@ -327,6 +363,8 @@ impl Mind {
             first: None,
             rounds: Vec::new(),
             started: asked,
+            fresh: None,
+            read_back: false,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -345,6 +383,16 @@ impl Mind {
             answer.acts.len(),
             told_rounds(&answer.rounds)
         );
+        // Work offered in this answer waits for a yes only if the answer ended whole and said
+        // something after the prepare returned, as the voice's `may_confirm` takes a heard line:
+        // a read-back cut, superseded or never said asked nothing (words before the call are no
+        // read-back). One not kept is let go: it lapses in pai-tasks.
+        if let Some(fresh) = answer.fresh.take()
+            && ended == ended::WHOLE
+            && answer.read_back
+        {
+            self.keep(fresh);
+        }
         let quiet = match ended {
             _ if answer.said => None,
             ended::WHOLE if answer.acts.is_empty() => Some(quiet::MODEL_EMPTY),
@@ -382,8 +430,23 @@ impl Mind {
             .iter()
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
-        let system = prompt(world.as_ref(), time.as_deref(), &recalled);
-        let mut ask = Ask::line(&system, &line.words, acts::tools(&settings));
+        let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        let mut tools = acts::tools(&settings);
+        if let Some(tasks) = &self.tasks {
+            let waiting = if self.declined(line, answer) {
+                system.push_str("\n\n");
+                system.push_str(tasks::DECLINED_NOTE);
+                false
+            } else if self.waiting(line) {
+                system.push_str("\n\n");
+                system.push_str(&tasks::pending_note(&tasks.target()));
+                true
+            } else {
+                false
+            };
+            tools.extend(tasks::tools(waiting));
+        }
+        let mut ask = Ask::line(&system, &line.words, tools);
         // The first round may ask acts; the second only words what they came to.
         for round in 0..2 {
             let calls = match self.round(turn, ask.clone(), answer).await {
@@ -394,9 +457,7 @@ impl Mind {
                 break;
             }
             let calls: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
-            let results = self
-                .act(turn, id, &line.line, &settings, &calls, answer)
-                .await;
+            let results = self.act(turn, id, line, &settings, &calls, answer).await;
             answer.after_acts = true;
             if self.newest.load(Ordering::SeqCst) != turn {
                 return quiet::SUPERSEDED;
@@ -495,6 +556,10 @@ impl Mind {
         } else {
             text
         };
+        // Words after the prepare returned: the read-back the offer waits on.
+        if visible && answer.fresh.is_some() {
+            answer.read_back = true;
+        }
         if visible && !answer.said {
             answer.said = true;
             answer.told_acts = Some(answer.acts.len());
@@ -525,11 +590,12 @@ impl Mind {
         &self,
         turn: u64,
         id: &str,
-        cause: &str,
+        line: &Line,
         settings: &[Value],
         calls: &[Call],
         answer: &mut Answer,
     ) -> Vec<Value> {
+        let cause = line.line.as_str();
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
@@ -545,6 +611,15 @@ impl Mind {
             };
             if let Some(why) = not_asked {
                 results.push(serde_json::json!({"ok": false, "why": why}));
+                continue;
+            }
+            if let Some(tasks) = &self.tasks
+                && matches!(call.name.as_str(), tasks::START_TASK | tasks::CONFIRM_TASK)
+            {
+                let ask = format!("{id}-a{}", at + 1);
+                let (act, result) = self.task_call(tasks, call, ask, line, answer).await;
+                answer.acts.extend(act);
+                results.push(result);
                 continue;
             }
             let actors = self.actors.clone();
@@ -583,6 +658,183 @@ impl Mind {
             results[at] = outcomes::told(results[at].take(), outcome.as_ref());
         }
         results
+    }
+
+    /// The person's plain no ([`tasks::plain_no`]) to the work waiting, on a line that could
+    /// have said yes to it: dropped at once, as the voice's `declined` does, so a later yes
+    /// starts nothing (R12, row 135); it lapses in pai-tasks. The model is told with
+    /// [`tasks::DECLINED_NOTE`], and the decision has the mind's `cancel`, `accepted`.
+    fn declined(&self, line: &Line, answer: &mut Answer) -> bool {
+        if !tasks::plain_no(&line.words) {
+            return false;
+        }
+        let dropped = self.offer.lock().ok().and_then(|mut offer| {
+            // A no revokes the offer even while a confirm has it out: bumped under the lock, so
+            // a confirm's put-back sees it.
+            self.revoked.fetch_add(1, Ordering::SeqCst);
+            offer
+                .as_ref()
+                .is_some_and(|held| {
+                    tasks::unconfirmable(held, &line.line, Duration::ZERO).is_none()
+                })
+                .then(|| offer.take())
+                .flatten()
+        });
+        if dropped.is_none() {
+            return false;
+        }
+        answer
+            .acts
+            .push(Act::new("tasks", "cancel", Some("accepted".to_owned())));
+        true
+    }
+
+    /// Whether a yes on this line could start the prepared work waiting
+    /// ([`tasks::unconfirmable`]), with time left for the model's answer
+    /// ([`tasks::ANSWER_MARGIN`]): only then is the model told of it and offered
+    /// [`tasks::CONFIRM_TASK`]. A lapsed offer is let go here.
+    fn waiting(&self, line: &Line) -> bool {
+        let Ok(mut offer) = self.offer.lock() else {
+            return false;
+        };
+        match offer.as_ref() {
+            None => false,
+            Some(held) if held.at.elapsed() <= tasks::CONFIRM_WITHIN => {
+                tasks::unconfirmable(held, &line.line, tasks::ANSWER_MARGIN).is_none()
+            }
+            Some(_) => {
+                *offer = None;
+                false
+            }
+        }
+    }
+
+    /// `fresh` kept as the offer waiting; one a line overlapping put there meanwhile is let go.
+    /// Not kept if a plain no or another start came after its prepare (the revocation counter
+    /// moved): that line revoked it. Work let go is never asked of pai-tasks again: pai-mind is
+    /// no caller of `tasks/cancel` (contract 0.6), so it lapses there after `CONFIRM_MS`.
+    fn keep(&self, fresh: Offer) {
+        if let Ok(mut offer) = self.offer.lock()
+            && self.revoked.load(Ordering::SeqCst) == fresh.generation
+        {
+            *offer = Some(fresh);
+        }
+    }
+
+    /// A task function the model called: its act for the decision (the answer's code as its
+    /// setting) and what the model is told. [`tasks::START_TASK`] with its work is prepared by
+    /// pai-tasks; any offer before it is let go first, whatever the prepare's answer, and the new
+    /// one waits for a yes once this answer ends whole. [`tasks::CONFIRM_TASK`] takes the offer
+    /// out, so no overlapping line can start or let it go while it runs, only on a later line than the
+    /// offer's, within [`tasks::CONFIRM_WITHIN`], with no check of who said it (R12, as the
+    /// voice's `may_confirm` and contract 0.6's consent); otherwise nothing is asked. A run refused with a code that proves nothing ran
+    /// ([`tasks::NOTHING_RAN`]) puts the offer back for the next yes, unless a start or a no
+    /// revoked it meanwhile (then it is let go); any other end forgets it, since the work may
+    /// run. Work let go is never cancelled in pai-tasks (pai-mind is no caller of
+    /// `tasks/cancel`): it lapses there. Each ask carries its id, its cause (this line) and a claim at the
+    /// person's priority, as the other acts' do.
+    async fn task_call(
+        &self,
+        tasks: &Arc<dyn Tasks>,
+        call: &Call,
+        id: String,
+        line: &Line,
+        answer: &mut Answer,
+    ) -> (Option<Act>, Value) {
+        let (now, clock_id) = self.actors.clock();
+        let ask = TaskAsk {
+            id,
+            cause: Some(line.line.clone()),
+            claim: pai_msgs::Claim {
+                source: "pai-mind".to_owned(),
+                priority: pai_msgs::Priority::Person,
+                clock_id,
+                until_us: now.saturating_add(acts::CLAIM_US),
+            },
+        };
+        let tasks = tasks.clone();
+        let (verb, outcome) = if call.name == tasks::START_TASK {
+            let Some(task) = call.args["task"]
+                .as_str()
+                .map(str::trim)
+                .filter(|task| !task.is_empty())
+                .map(str::to_owned)
+            else {
+                return (None, serde_json::json!({"ok": false, "why": "no_task"}));
+            };
+            // Any offer before it is let go.
+            let mut generation = 0;
+            if let Ok(mut offer) = self.offer.lock() {
+                generation = self.revoked.fetch_add(1, Ordering::SeqCst) + 1;
+                *offer = None;
+            }
+            answer.fresh = None;
+            answer.read_back = false;
+            let prepared = blocking(move || tasks.prepare(&ask, &task)).await;
+            if let Ok(prepared) = &prepared {
+                answer.fresh = Some(Offer {
+                    line: line.line.clone(),
+                    who: line.who,
+                    prepared: prepared.clone(),
+                    at: std::time::Instant::now(),
+                    generation,
+                });
+            }
+            ("prepare", prepared.map(drop))
+        } else {
+            let refused = |why: &str| {
+                let act = Act::new("tasks", "run", Some(why.to_owned()));
+                (Some(act), serde_json::json!({"ok": false, "why": why}))
+            };
+            if answer.fresh.is_some() {
+                // Offered in this very answer: no yes has come yet.
+                return refused(tasks::confirm_refused::SAME_LINE);
+            }
+            let mut generation = 0;
+            let taken = self.offer.lock().ok().map(|mut offer| {
+                // Read under the lock every revocation is bumped under.
+                generation = self.revoked.load(Ordering::SeqCst);
+                let why = match offer.as_ref() {
+                    None => Some(tasks::confirm_refused::NO_OFFER),
+                    Some(held) => tasks::unconfirmable(held, &line.line, Duration::ZERO),
+                };
+                match why {
+                    None => offer.take().ok_or(tasks::confirm_refused::NO_OFFER),
+                    Some(why) => Err(why),
+                }
+            });
+            let offer = match taken.unwrap_or(Err(tasks::confirm_refused::NO_OFFER)) {
+                Ok(offer) => offer,
+                Err(why) => return refused(why),
+            };
+            let prepared = offer.prepared.clone();
+            // Who offered and who said yes, by slot, for the record: consent checks neither
+            // (contract 0.6).
+            eprintln!(
+                "pai-mind: tasks: line {}: a yes from slot {:?} starts the work offered by slot {:?}",
+                line.line, line.who, offer.who
+            );
+            let ran = blocking(move || tasks.run(&ask, &prepared)).await;
+            if let Err(code) = &ran
+                && tasks::NOTHING_RAN.contains(&code.as_str())
+            {
+                // Revoked meanwhile, or replaced: let go.
+                if let Ok(mut held) = self.offer.lock() {
+                    let revoked = self.revoked.load(Ordering::SeqCst) != generation;
+                    if held.is_none() && !revoked {
+                        *held = Some(offer);
+                    }
+                }
+            }
+            ("run", ran)
+        };
+        let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
+        let setting = code.clone().unwrap_or_else(|| "accepted".to_owned());
+        let told = match code {
+            None => serde_json::json!({"ok": true}),
+            Some(why) => serde_json::json!({"ok": false, "why": why}),
+        };
+        (Some(Act::new("tasks", verb, Some(setting))), told)
     }
 
     async fn settings(&self) -> Vec<Value> {
@@ -640,6 +892,19 @@ struct Answer {
     /// How long after the line came its first words went.
     first: Option<std::time::Duration>,
     started: std::time::Instant,
+    /// Work offered in this answer, kept as the offer once the answer ends whole.
+    fresh: Option<Offer>,
+    /// Visible words went out after `fresh` was prepared: its read-back.
+    read_back: bool,
+}
+
+/// A blocking ask of pai-tasks, off the answer's task.
+async fn blocking<T: Send + 'static>(
+    ask: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tokio::task::spawn_blocking(ask)
+        .await
+        .unwrap_or_else(|_| Err("failed".to_owned()))
 }
 
 /// One ask of the model, timed from when the line came.
