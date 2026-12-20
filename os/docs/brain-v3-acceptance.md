@@ -7,7 +7,7 @@ Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Six 
 ## How a scene is run
 
 0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays.
-1. Start the whole loop on the virtual lamp (`pai-sim run DIR --brain`, Brain Loop's one command), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
+1. Start the whole loop on the virtual lamp (`pai-sim run DIR --kit --full --brain`, as `brain-v3-try.md` starts it: `--full` runs `pai-policy`, whose choice lets the impulses of scenes 3 to 6 through, and `--kit` the lamp's small services, `pai-schedule` among them, which makes a reminder fall due (`sim/src/kit_parts.rs`); `--brain` alone runs only the mind's parts, which is enough for scenes 1 and 2). Keep `DIR` short, such as `~/.lampsim/brain`: the mind's hand-over socket path must fit in a Unix socket name (about 103 bytes, Bench M2 (b)), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
 2. Start the recorder on that clock: `pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The clock flags are global, so they go before `record-all`. Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
 3. Play the scene on the clock already there: `pai-sim scene FILE DIR [--speed N]`.
 4. Check it: `python3 -I os/tools/brain-v3-acceptance/check.py SCENE REC.jsonl [--asked DIR/model.asked.jsonl]`.
@@ -114,7 +114,7 @@ The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The p
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.
 
-1. **The line reaches `pai-mind`: settled (Brain Loop, #11809).** Scenes run on the keyless virtual lamp (`pai-sim run DIR --brain`). There, pai-sim's stand-in voice takes each finished line on `voice/heard` (the player's `say`) and posts it to `pai-mind` on the voice's own wire (`POST /v1/chat/completions`, streamed). It then says the answer on the say socket. The real `pai-voice`, which hears `bus:mic1`, is for people trying it by voice. Its whole turn is tested on recorded sound (#11796).
+1. **The line reaches `pai-mind`: settled (Brain Loop, #11809).** Scenes run on the keyless virtual lamp (`pai-sim run DIR --kit --full --brain`). There, pai-sim's stand-in voice takes each finished line on `voice/heard` (the player's `say`) and posts it to `pai-mind` on the voice's own wire (`POST /v1/chat/completions`, streamed). It then says the answer on the say socket. The real `pai-voice`, which hears `bus:mic1`, is for people trying it by voice. Its whole turn is tested on recorded sound (#11796).
 2. **"Speaking" over time (Hear 2, Brain World).** Scenes 3 and 5 need a person talking for a span, not one line heard whole: a player word for a span of talk, and `world/state.people[].speaking` set from it.
 3. **A reminder due at a scene time (Hear 2).** A player word that sets a reminder through the schedule before the scene starts, due on the scene's clock.
 4. **A stalled model on the scene's clock (Quiet 2).** The stand-in's waits are the wall clock's (#11798, "Not yet"). Scene 4 then runs in real time, or the stand-in follows the scene clock.
