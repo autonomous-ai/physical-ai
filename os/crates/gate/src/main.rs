@@ -6,10 +6,10 @@
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_gate::Gate;
 use pai_msgs::{ControlsState, Diagnostic, GateHold, GateSenses, Level, MoodState};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -17,8 +17,12 @@ use std::time::Duration;
 const NAME: &str = "gate";
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "gate";
-const USAGE: &str = "usage: pai-gate [--bus-root ABSOLUTE_DIR]\n\
-  --bus-root  the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
+const USAGE: &str = "usage: pai-gate [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+  --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
+  --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted\n\
+                desk does (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): its\n\
+                stamps, its judging of others' and its own time are the file's\n\
+                (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id";
 /// Nothing waiting: rest this long before looking again. The slide's
 /// reading comes ten times a second.
 const REST: Duration = Duration::from_millis(20);
@@ -63,8 +67,63 @@ fn take(
     any
 }
 
-fn run(root: PathBuf) -> std::io::Result<()> {
-    let bus = Bus::new(root)?;
+/// Another clock to run on: a file of `MONOTONIC_US WALL_MS`, and its boot id.
+struct Clock {
+    file: PathBuf,
+    boot: String,
+}
+
+/// The clock file read at each use, its last good reading kept: a file gone
+/// or half there mid-run (the scene's folder removed) holds the time where it
+/// was, never sends it back to nothing (as `pai-posture`).
+struct Reading {
+    file: PathBuf,
+    last: Mutex<(u64, u64)>,
+}
+
+impl Reading {
+    fn read(file: &Path) -> Option<(u64, u64)> {
+        let text = std::fs::read_to_string(file).ok()?;
+        let mut words = text.split_whitespace();
+        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+    }
+
+    /// `(monotonic_us, wall_ms)` now.
+    fn now(&self) -> (u64, u64) {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(read) = Self::read(&self.file) {
+            *last = read;
+        }
+        *last
+    }
+}
+
+fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
+    let mut bus = Bus::new(root)?;
+    // This process's time: the host's monotonic clock, or the file's.
+    let clock_now: Box<dyn Fn() -> u64> = match &clock {
+        None => Box::new(monotonic_us),
+        Some(clock) => {
+            let Some(first) = Reading::read(&clock.file) else {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!(
+                        "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
+                        clock.file.display()
+                    ),
+                ));
+            };
+            let reading = Arc::new(Reading {
+                file: clock.file.clone(),
+                last: Mutex::new(first),
+            });
+            let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+            bus = bus
+                .clocks(move || wall.now().1, move || monotonic.now().0)
+                .boot_id(Some(&clock.boot));
+            Box::new(move || reading.now().0)
+        }
+    };
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
@@ -75,19 +134,27 @@ fn run(root: PathBuf) -> std::io::Result<()> {
     let mut hold_out = bus.publisher_declared(GateHold::TOPIC, &GateHold::declaration(), NAME)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
+    if clock.is_some() {
+        // Its stamps are that clock's, so a reader on it judges them by it,
+        // and the scene's checks see one clock (`one-clock`).
+        senses_out.stamp_monotonic_clock();
+        hold_out.stamp_monotonic_clock();
+        diagnostics.stamp_monotonic_clock();
+    }
     let mut gate = Gate::new();
     let mut counts = Counts::default();
     let mut said: Option<(GateSenses, GateHold, u64)> = None;
     let mut trouble_said = 0;
     eprintln!("pai-gate: started, gate/senses and gate/hold said on change and once a second");
     while !stop.load(Ordering::Relaxed) {
-        // Each input is timed by when it is read, on this host's clock: a
-        // publisher's stamp may be on another clock (the virtual lamp's),
-        // and a state arrives within milliseconds of being said.
+        // Each input is timed by when it is read, on this process's clock
+        // (the host's, or the scene's): a publisher's stamp may be on
+        // another clock, and a state arrives within milliseconds of being
+        // said.
         let mut any = take(&mut controls, &mut counts, |message| {
             match message.parse::<ControlsState>() {
                 Ok(state) if state.check().is_ok() => {
-                    gate.controls(&state, monotonic_us());
+                    gate.controls(&state, clock_now());
                     true
                 }
                 _ => false,
@@ -96,13 +163,13 @@ fn run(root: PathBuf) -> std::io::Result<()> {
         any |= take(&mut mood, &mut counts, |message| {
             match message.parse::<MoodState>() {
                 Ok(state) if state.check().is_ok() => {
-                    gate.mood(&state, monotonic_us());
+                    gate.mood(&state, clock_now());
                     true
                 }
                 _ => false,
             }
         });
-        let now = monotonic_us();
+        let now = clock_now();
         let senses = gate.senses(now);
         let hold = gate.hold(now);
         let due = match &said {
@@ -154,7 +221,7 @@ fn run(root: PathBuf) -> std::io::Result<()> {
     }
     // Stopped on purpose: pai-health forgets the part rather than count its
     // silence as a part that stopped working.
-    let _ = diagnostics.publish_json(monotonic_us(), &Diagnostic::stopping(HEALTH_NAME));
+    let _ = diagnostics.publish_json(clock_now(), &Diagnostic::stopping(HEALTH_NAME));
     eprintln!("pai-gate: stopped on purpose");
     Ok(())
 }
@@ -163,10 +230,13 @@ fn main() -> ExitCode {
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
+    let (mut clock_file, mut boot) = (None, None);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
+            ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
+            ("--boot-id", Some(value)) => boot = Some(value),
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -177,7 +247,15 @@ fn main() -> ExitCode {
         eprintln!("pai-gate: --bus-root must be absolute\n{USAGE}");
         return ExitCode::from(2);
     }
-    match run(root) {
+    let clock = match (clock_file, boot) {
+        (None, None) => None,
+        (Some(file), Some(boot)) => Some(Clock { file, boot }),
+        _ => {
+            eprintln!("pai-gate: --clock-file and --boot-id go together\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match run(root, clock) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-gate: stopped: {error}");

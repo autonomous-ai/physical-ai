@@ -3,8 +3,8 @@
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Programs on the lamp use `pai-bus` (`crates/bus`) to share data on topics,
-ask for a reply through a [service](#services) or follow a longer job
-through an [action](#following-an-action).
+ask for a reply through a [service](#services): two kinds. A longer job is
+[built from the two](#following-a-long-job).
 
 A sensor publishes its stream once
 (`mic2/audio`, `camera/image`, `body/joint_states`), any number of consumers
@@ -466,6 +466,7 @@ on who sent a message treats `None` as nobody it knows and drops it.
 
 ## Actions
 
+The library's name for a long job: services and topics under one name, not a third kind of traffic.
 Use `pai_bus::action` for work that can outlive the first answer. One
 server owns both services. For an action with stem `pai_msgs/Work`, all
 declarations use version 1. Clients and servers check the action name
@@ -626,14 +627,14 @@ Brain v3 uses the bus's two kinds:
 - **A topic** is news. One program publishes it, any program may read it, and nobody answers. A topic is `latest` (kept, so a reader that starts later gets the newest value) or `event` (it may be lost when a reader is busy, so it is never the only carrier of something that must not be lost).
 - **A service** is an ask. One program asks another and gets an answer within a deadline ([Services](#services)). A busy reader can miss a topic, but an ask can't go unnoticed.
 
-An [action](#actions) is built from a service and topics, and no new Brain v3 part uses one. The product's actions, such as `voice/say`, stay as they are.
+An [action](#actions) is built from a service and topics, and no new Brain v3 part uses one. The product's actions, such as `voice/say`, stay actions; a `voice/say` goal may carry the contract's `cause` and `claim`, and then ends with one `robot/outcome` ([speaking-first.md](speaking-first.md#asking-on-the-bus-10152)).
 
 **Its topics.** Each type is in `pai_msgs` ([msgs.md](msgs.md#the-brain-v3-contract)), with `declaration_of()` finding each one. Where a row says merged, the writer is on the branch; the others land with their pieces.
 
 | Topic | Kind | Declared | Written by | Read by |
 |---|---|---|---|---|
 | `body/posture` | latest | 1 s, each good for 3 s | `pai-posture` (merged on the branch) | `pai-world` |
-| `robot/outcome` | event | none | every actor: `pai-body` (merged on the branch); `pai-actions`, `pai-tasks` and `pai-skills` (draft #11829); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged) | `pai-world`, `pai-policy`, `pai-mind`, `pai-learn` |
+| `robot/outcome` | event | none | every actor: `pai-body` (merged on the branch); `pai-voice` for each `voice/say` goal that carries a cause or a claim (draft #11909, [speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); `pai-actions`, `pai-tasks` and `pai-skills` (draft #11829); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged), the voice's other lines included | `pai-world`, `pai-policy`, `pai-mind`, `pai-learn` |
 | `hearing/turn` | latest | no period (every 100 ms while a line is open), good for 500 ms | `pai-voice`; until it does, `pai-world` says it from today's voice topics (merged on the branch) | `pai-expression`, `pai-world` |
 | `hearing/line` | event | none | `pai-voice`; until it does, `pai-world` says it from today's voice topics (merged on the branch) | `pai-attention`, `pai-world`, `pai-learn` |
 | `skills/impulses` | latest | no period (each second while any stands), good for 3 s | `pai-skills` (draft #11808). `pai-mood`'s needs say theirs, in the same type, on `mood/impulses` (merged on the branch), until the needs join this topic | `pai-policy`, `pai-world` |
@@ -662,13 +663,14 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 
 **No orphans.** On every pull request into `first/brain-v3`, a check (`tools/no-orphans`) fails when the change adds a topic with no reader in another program, or a service with no caller. An end the contract promises to a later piece is listed in `tools/no-orphans/awaited.tsv` and passes until that piece lands; the list only shrinks.
 
-## Services and actions
+## Topics and services
 
 Your lamp is a set of programs. `pai-eyes` sees, `pai-ears` hears, `pai-voice` talks,
 `pai-body` moves and `pai-tasks` runs longer jobs. Yours can join them.
 
-Programs on the lamp share a bus. They can send news, ask a question or
-start a job. Here’s how each exchange works.
+Programs on the lamp share a bus, and it carries two kinds of traffic:
+topics and services. They send news, or ask and get an answer. A longer job,
+such as speaking a line, is built from those two. Here’s how each exchange works.
 
 ```text
   TOPICS    One program shares news with anyone listening. Nobody waits.
@@ -681,19 +683,23 @@ start a job. Here’s how each exchange works.
      pai-voice ──── schedule/call  "status" ──▶ pai-schedule
      pai-voice ◀─── 1 item ──────────────────── pai-schedule
 
-  ACTIONS   Start work, follow it and get one result. You can ask it to stop.
+  A LONG JOB   A service starts it, and topics follow it to its result.
 
-     pai-skills ─── voice/say  "Hi there" ────▶ pai-voice
-     pai-skills ◀── accepted, with a goal ID ── pai-voice
-     pai-skills ◀── feedback (begun) ────────── pai-voice
-     pai-skills ◀── result (spoken) ─────────── pai-voice
+     pai-skills ─── voice/say/goal  "Hi there" ─▶ pai-voice   (service)
+     pai-skills ◀── accepted, with a goal ID ──── pai-voice
+     pai-skills ◀── voice/say/feedback (begun) ── pai-voice   (topic)
+     pai-skills ◀── voice/say/result (spoken) ─── pai-voice   (topic)
 ```
 
 | Use | When | Does the sender wait? |
 |---|---|---|
 | A **topic** | Share a change or the latest state | No |
 | A **service** | Ask one program for a short answer | Yes, up to a time limit |
-| An **action** | Start longer work such as speaking or running a task | Only for acceptance. Progress and the result follow separately |
+| A **long job** (a service and topics) | Start longer work such as speaking or running a task | Only for acceptance. Progress and the result follow on topics |
+
+The bus code calls a long job an *action* (`pai_bus::action`, `pai-bus actions`): one name that declares two
+services and three topics together. It is not a third kind of traffic, and Brain v3 teaches only the two
+([brain-v3.md](brain-v3.md), "The words, one meaning each").
 
 ### How you build for it
 
@@ -711,7 +717,7 @@ start a job. Here’s how each exchange works.
 
 The bridge gives your laptop access to the lamp's [topics and services](../../sdk/reference/).
 For example, you can use the bridge's `voice/say` service to speak a line.
-On the lamp, the `voice/say` action lets a permitted program follow the speech
+On the lamp, `voice/say`'s services and topics let a permitted program follow the speech
 and ask it to stop.
 
 ### Finding programs on the bus
@@ -755,20 +761,20 @@ too large for one message is refused to the caller at once with the error
 server), and a retry of the same `call_id` gets the same refusal (#10152):
 the caller is never left to time out.
 
-### Following an action
+### Following a long job
 
-For an action such as `tasks/run`, the caller first asks if the task can
+For a long job such as `tasks/run`, the caller first asks if the task can
 start. Acceptance gives the caller a `goal_id` to follow through completion.
 The program doing the work decides which goals can run together.
 See [Actions](#actions) for the message types and server methods.
 
-| Under the action name | Kind | What happens |
+| Under the job's name | Kind | What happens |
 |---|---|---|
 | `goal` | Service | Accept with a goal ID or refuse with a reason |
-| `feedback` | Event | Report progress for that ID |
-| `status` | Latest | List active goal IDs, including for a reader joining late |
+| `feedback` | Topic (event) | Report progress for that ID |
+| `status` | Topic (latest) | List active goal IDs, including for a reader joining late |
 | `cancel` | Service | The goal owner asks to stop. Confirm success only once work has stopped |
-| `result` | Event | Finish an accepted goal once with `succeeded`, `cancelled` or `failed` |
+| `result` | Topic (event) | Finish an accepted goal once with `succeeded`, `cancelled` or `failed` |
 
 If the worker cannot confirm a stop, it can refuse cancellation and keep
 the goal active. A request to cancel alone does not finish a goal.
@@ -802,13 +808,13 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 
 | Service | Served by | Callers it names | On the bus | Still on a socket |
 |---|---|---|---|---|
-| `voice/say` (action) | pai-voice, root | pai-voice and pai-mind as root; pai-control, pai-cloud, pai-body, pai-skills and pai-seen as `pai` | pai-mind's moments, the hello and the lamp's own line (Brain v3, #11867); pai-body's seat line (#11755); pai-seen's opt-in line (#11752); pai-cloud's onboarding lines (#11757) | `/run/pai-say/say.sock`: pai-control and pai-skills (`--say-socket`); pai-cloud's voice preview and its `clear_mute` (`PAI_SAY_SOCKET`); pai-setup, its Wi-Fi helper as root and the setup steps that speak (`setup/src/wifi_change.rs` `SayService::product`, `PAI_SAY_SOCKET`): the voice gives the Wi-Fi helper powers of its own (`say.rs` `Caller::WifiHelper`, the shutdown line), and `voice/say` names no pai-setup unit yet; `pai-body-measure`, the factory's tool (`--say-socket`). pai-seen's unit still passes `--say-socket`, taken and ignored |
+| `voice/say` (action) | pai-voice, root | pai-voice and pai-mind as root; pai-control, pai-cloud, pai-body, pai-skills and pai-seen as `pai` | pai-mind's moments, the hello and the lamp's own line (Brain v3, #11867). A goal may carry Brain v3's optional `cause` and `claim` (within the caller's priority, as pai-body takes a claim: pai-mind up to `conversation` or `person` with a cause, pai-skills up to `skill`, pai-controls any; no other unit carries one, and the app's bridge is not named yet), and such an ask ends with one `robot/outcome` ([speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); pai-body's seat line (#11755); pai-seen's opt-in line (#11752); pai-cloud's onboarding lines (#11757) | `/run/pai-say/say.sock`: pai-control and pai-skills (`--say-socket`); pai-cloud's voice preview and its `clear_mute` (`PAI_SAY_SOCKET`); pai-setup, its Wi-Fi helper as root and the setup steps that speak (`setup/src/wifi_change.rs` `SayService::product`, `PAI_SAY_SOCKET`): the voice gives the Wi-Fi helper powers of its own (`say.rs` `Caller::WifiHelper`, the shutdown line), and `voice/say` names no pai-setup unit yet; `pai-body-measure`, the factory's tool (`--say-socket`). pai-seen's unit still passes `--say-socket`, taken and ignored |
 | `tasks/run` (action) and `tasks/<op>`, one service per op | pai-tasks, `pai` | pai-voice as root, for every op but the app's and `answer`; pai-control as `pai` for `status` and `targets`; pai-cloud as `pai` for `app_engine_default` and `app_engine_default_state`, and `lamp-update` and `lamp-update-harness` as root for the latter; pai-skills as `pai` for `answer` | pai-cloud, the app's default agent (#11769) | `request.sock`: pai-voice; pai-control's `agent.task`, with `app.sock` (#11758). `voice.sock`: pai-voice (`forget_sessions`, #11772). `app.sock`: pai-cloud's Harness sign-in (`harness_sign_in.rs`); lamp-update. `skill-task.sock`: pai-skills |
 | `actions/call` | pai-actions, `pai` | pai-voice as root; pai-control, pai-skills and pai-cloud as `pai` | pai-cloud, the app's volume (#11754) | `/run/pai-actions/call.sock`: pai-voice (`PAI_ACTIONS_DIR`); pai-control (`--actions-socket`, #11773); pai-skills (`--actions-socket`) |
 | `schedule/call` | pai-schedule, `pai` | pai-actions and pai-cloud as `pai`; pai-voice as root | none | `/run/pai-schedule/call.sock`: pai-actions' reminder tools (#11756); pai-voice (`PAI_SCHEDULE_SOCKET`, #11766); pai-cloud's timers page (#11761) |
 | `memory/remember`, `memory/recall` | pai-memory, `pai-memory` | pai-voice as root | none | `/run/pai-memory/memory.sock`: pai-voice (`PAI_MEMORY_SOCKET`); pai-cloud's face removal, a tool run as root by hand (`face_remove.rs`): its ask is memory's `forget_person`, a forget, so it moves to `memory/forget` |
 | `memory/forget` | pai-memory, `pai-memory` | pai-voice as root; pai-cloud and pai-control as `pai` | none | `/run/pai-memory/forget.sock`: pai-cloud (`PAI_MEMORY_FORGET_SOCKET`, #11760); pai-control (#11759). The face-removal tool's `forget_person` on `memory.sock` (row above) belongs here too, once the service names root by hand, as `eyes/who` does |
-| `eyes/who` | pai-eyes, `pai` | pai-voice as root; pai-cloud, pai-skills and pai-bridge as `pai`; root by hand (`Writer::by_hand`, a person's tool) | the four units (`pai_ipc::eyes_who`) | none: `who.sock` is gone (#11720); the units' `--who-socket` and `PAI_EYES_WHO_SOCKET` lines are kept one build and ignored |
+| `eyes/who` | pai-eyes, `pai` | pai-voice as root; pai-cloud, pai-skills and pai-bridge as `pai`; root by hand (`Writer::by_hand`, a person's tool) | the four units (`pai_ipc::eyes_who`) | none: `who.sock` is gone (#11720), and no unit names it (#10152): no unit passes pai-eyes `--who-socket`, and the voice's `PAI_EYES_WHO_SOCKET` is `eyes/who`, its on-switch for asking on the bus (`eyes_bus::root_from`: set and not empty) |
 | `eyes/known` | pai-eyes, `pai` | pai-voice as root; pai-skills as `pai`; root by hand | both units | none |
 | `eyes/photo` | pai-eyes, `pai` | pai-cloud as `pai` | pai-cloud | none (#11718) |
 | `npu/look`, `npu/asd`, `npu/body`, `npu/expression`, `npu/activity` | pai-npu, `pai` | pai-eyes as `pai` | pai-eyes | none |
@@ -926,7 +932,7 @@ The last column distinguishes working features from plans.
 | Liveliness and deadline: a publisher must show it is alive, a topic may promise a period, and missing either raises an event | Each publisher keeps a small entry it refreshes; the subscriber's library reports "the source has gone" and "this is late". This is how a part says whether it is ready | Yes: `pubs/`, a lease of 3 s, `Notice`. A subscriber is told when it asks, not called. The publishers call `alive()` between messages: the voice (`bus_out.rs`), the body, the ears, Controls, Expression, the eyes and the others |
 | Limit the lifetime of a message | The header says how long the value lasts. `recv` skips expired messages and counts them. A kept value is returned marked `expired` | Yes |
 | The graph: any tool can list topics, their types, who publishes and who subscribes | `pai-bus info TOPIC` and `pai-bus hz TOPIC` beside the tools there are | Yes, and `topics` shows each type. The same from a program: `Bus::declaration`, `publishers`, `subscribers`. Nothing says when the graph changes: a tool asks again |
-| Topics, services and actions | A topic shares news. [Services and actions](#services-and-actions) use request and reply pairs. Actions add feedback, a result and a snapshot of active goals. Brain v3 uses only the [two kinds](#brain-v3-two-kinds-on-the-bus), topics and services | All three are in the bus library. Existing sockets remain while callers move. |
+| Topics and services | A topic shares news. [Services](#topics-and-services) use request and reply pairs. A long job (the library's *action*) is two services and three topics under one name: feedback, a result and a snapshot of active goals. Brain v3 uses only the [two kinds](#brain-v3-two-kinds-on-the-bus) | Both kinds, and the long job built from them, are in the bus library. Existing sockets remain while callers move. |
 | Recordings store each message's type and when it was sent and received | `record` and `replay` exist; the type name is to be stored with each topic | Yes: a recording holds each topic's declaration and each message's type and send time, and `replay` declares the topic again. The time a message was received is not stored |
 | Track who is here with permanent person IDs, temporary face and voice IDs and five levels of engagement | The eyes and voice could share what they know about people (`humans/...`). Engagement is what "is this said to me?" needs ([attention.md](attention.md)) | No |
 | Several requesters, one actuator: priorities and time limits at the actuator's owner | For the ring, the servos and the speaker: the owner arbitrates, and a request that is not renewed lapses | The ring's light, with `PAI_LIGHT_REQUESTS=on` (#940); not the servos or the speaker yet |
