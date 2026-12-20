@@ -1266,6 +1266,7 @@ mod tests {
             limp: false,
             hand: false,
             tipping: Default::default(),
+            gesture_source: None,
             gesture_fates: Default::default(),
             handed_over: None,
             looks_dropped: None,
