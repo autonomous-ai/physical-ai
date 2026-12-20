@@ -63,6 +63,11 @@ def request(method, path, token, body=None):
     try:
         connection.request(method, path, body=body, headers=headers)
         response = connection.getresponse()
+        if response.status == 401 and path.startswith("/api/submit"):
+            raise LampError("Your sign-in expired. Run pai login --site, then retry pai env submit." if method == "POST"
+                            else "Your sign-in expired. Run pai login --site and open the run link above.")
+        if response.status >= 500:
+            raise http.client.HTTPException()
         result = json.loads(response.read(1_000_000))
         if not isinstance(result, dict):
             raise ValueError
@@ -70,7 +75,14 @@ def request(method, path, token, body=None):
             raise LampError(result.get("error") or f"Site returned HTTP {response.status}")
         return result
     except (OSError, http.client.HTTPException, ValueError) as error:
-        raise LampError(f"Could not get an answer from {site()}. Check your connection.") from error
+        why = "The site took too long to reply." if isinstance(error, TimeoutError) else f"Could not reach {site()}."
+        if method == "POST" and path.startswith("/api/submit"):
+            if isinstance(error, ConnectionRefusedError):
+                raise LampError(f"{why} Check the site address and retry pai env submit.") from error
+            raise LampError(f"{why} Check your runs on the site before submitting again.") from error
+        if method == "GET" and path.startswith("/api/submit/"):
+            raise LampError(f"{why} Open the run link above to check your score later.") from error
+        raise LampError(f"{why} Check your connection and try again.") from error
     finally:
         connection.close()
 
@@ -78,7 +90,7 @@ def request(method, path, token, body=None):
 def credential():
     token, _ = store.saved_token(site_account())
     if not token or not re.fullmatch("[A-Za-z0-9_-]{43}", token):
-        raise LampError("Run pai login --site first.")
+        raise LampError("Run pai login --site, then retry pai env submit.")
     return token
 
 
@@ -100,7 +112,10 @@ def sign_in(args, logout):
         else:
             url = f"{site()}/auth/cli"
             print(f"Get your one-time code at {url}", file=sys.stderr, flush=True)
-            webbrowser.open(url)
+            try:
+                webbrowser.open(url)
+            except (OSError, webbrowser.Error):
+                pass  # The link above also works in a browser on another device.
             code = getpass.getpass("Paste the code here: ").strip()
             if not re.fullmatch("[A-Za-z0-9_-]{20}", code):
                 raise ValueError("Paste the code from the sign-in page.")
@@ -143,7 +158,7 @@ def pack(root):
                     data = stream.read(left + 1)
                 left -= len(data)
                 if left < 0 or count > 60:
-                    raise ValueError("Submit at most 60 files and 5 MB.")
+                    raise ValueError("Move extra files out of this folder, then retry pai env submit with at most 60 files and 5 MB.")
                 archive.writestr(file.relative_to(root).as_posix(), data)
     return out.getvalue()
 
@@ -172,10 +187,14 @@ def run(args):
         body = pack(root)
     except OSError as error:
         raise LampError("Could not read the program or site sign-in.") from error
-    answer = request("POST", f"/api/submit?environment={environment}", token, body)
+    try:
+        answer = request("POST", f"/api/submit?environment={environment}", token, body)
+    except KeyboardInterrupt:
+        print("Submission interrupted. Check your runs on the site before submitting again.", file=sys.stderr)
+        return 130
     run_id = answer.get("run_id")
     if not isinstance(run_id, str) or not re.fullmatch("[a-zA-Z0-9_-]{1,64}", run_id):
-        raise LampError("The site did not return a run ID.")
+        raise LampError("No run ID received. Check your runs on the site before submitting again.")
     link = f"{site()}/{environment}/{run_id}"
     print(link, file=sys.stderr, flush=True)
     started = time.monotonic()
