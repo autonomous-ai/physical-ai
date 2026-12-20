@@ -255,6 +255,130 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
     }
 }
 
+/// `skills/brief` (contract 0.7), through the program: the mind asks a
+/// skill's brief and gets its manifest's line; a skill with none gets `{}`;
+/// an ask not in the contract's shape is refused.
+#[test]
+fn the_mind_is_given_a_skills_brief_from_its_manifest() {
+    let dir = tempfile::Builder::new()
+        .prefix("br")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let skills = root.join("skills");
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    for skill in ["seen-drink", "reminders"] {
+        copy(&shipped.join(skill), &skills.join(skill));
+    }
+    let manifest: toml::Value =
+        toml::from_str(&fs::read_to_string(skills.join("seen-drink/skill.toml")).unwrap()).unwrap();
+    let written = manifest["brief"].as_str().unwrap().to_owned();
+    assert!(
+        pai_msgs::SkillsBriefReply {
+            brief: Some(written.clone())
+        }
+        .check()
+        .is_ok()
+    );
+
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    // As the virtual lamp's container says it: no unit names this test's
+    // processes, so skills/brief takes pai-skills' own user (on Linux too).
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "brief-test".as_ref(),
+        "--dir".as_ref(),
+        skills.as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--mood-socket".as_ref(),
+        root.join("mood.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+
+    // The service is bound once the program is up: ask until it answers.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut client = loop {
+        match pai_bus::service::Client::new_private(
+            &bus,
+            pai_msgs::SkillsBriefRequest::SERVICE,
+            pai_msgs::SkillsBriefRequest::STEM,
+            "mind",
+        ) {
+            Ok(client) => break client,
+            Err(_) if Instant::now() < deadline => thread::sleep(Duration::from_millis(100)),
+            Err(error) => panic!("skills/brief not served: {error}"),
+        }
+    };
+    // Until the program has bound it, a call finds nobody, and until its
+    // loop runs, it answers busy: ask again, each time with a fresh id (a
+    // reply is kept by its call's id, so the same id gets the same answer).
+    let mut attempt = 0;
+    let mut ask = |client: &mut pai_bus::service::Client, id: &str, body: Value| loop {
+        attempt += 1;
+        match client.call(&format!("{id}-{attempt}"), &body, Duration::from_secs(2)) {
+            Err(error)
+                if Instant::now() < deadline
+                    && (matches!(
+                        error.kind(),
+                        std::io::ErrorKind::NotFound
+                            | std::io::ErrorKind::NotConnected
+                            | std::io::ErrorKind::ConnectionRefused
+                    ) || error.to_string() == "busy") =>
+            {
+                thread::sleep(Duration::from_millis(100))
+            }
+            other => break other,
+        }
+    };
+    let given = ask(&mut client, "b1", json!({"skill": "seen-drink"})).unwrap();
+    let reply: pai_msgs::SkillsBriefReply = serde_json::from_value(given).unwrap();
+    assert_eq!(reply.brief.as_deref(), Some(written.as_str()));
+    assert_eq!(reply.check(), Ok(()));
+    // A skill with no brief: none, as `{"brief": null}`.
+    let none = ask(&mut client, "b2", json!({"skill": "reminders"})).unwrap();
+    assert_eq!(none, json!({"brief": null}));
+    // Not the contract's shape: refused.
+    assert!(ask(&mut client, "b3", json!({"skill": "Not A Skill"})).is_err());
+    assert!(ask(&mut client, "b4", json!({"name": "seen-drink"})).is_err());
+}
+
+/// A manifest's `brief` is one line of 1 to 300 bytes: a longer one, or one
+/// of two lines, keeps the skill from loading, with why.
+#[test]
+fn a_brief_longer_than_300_bytes_or_of_two_lines_is_refused() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/seen-drink");
+    let loaded = pai_skills::load(&shipped).unwrap();
+    assert!(loaded.name == "seen-drink");
+    for bad in [
+        "a".repeat(301),
+        "one line\\ntwo lines".to_owned(),
+        " ".to_owned(),
+    ] {
+        let dir = tempfile::Builder::new()
+            .prefix("bb")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let skill = dir.path().join("seen-drink");
+        copy(&shipped, &skill);
+        let file = skill.join("skill.toml");
+        let text = fs::read_to_string(&file).unwrap();
+        let start = text.find("\nbrief = \"").unwrap() + 1;
+        let end = start + text[start..].find('\n').unwrap();
+        let text = format!("{}brief = \"{bad}\"{}", &text[..start], &text[end..]);
+        fs::write(&file, text).unwrap();
+        let error = pai_skills::load(&skill).unwrap_err();
+        assert!(error.contains("brief"), "{error}");
+    }
+}
+
 /// On a scene's clock (`--clock-file`, `--clock-boot-id`, the virtual
 /// lamp's `pai-sim scene-clock`): what the scene says, stamped minutes
 /// behind the host's clock, raises the impulse all the same, and

@@ -7,7 +7,10 @@
 //!
 //! It answers pai-control's requests as pai-tasks does, on
 //! `DIR/tasks/request.sock` (`status`, `targets`) and `DIR/tasks/app.sock`
-//! (`prepare`, `confirm`), one JSON line each way.
+//! (`prepare`, `confirm`), one JSON line each way; and `status` and
+//! `targets` on the bus's private `tasks/status` and `tasks/targets` too,
+//! as pai-tasks serves them to `pai-control.service` (#11774), pai-sim
+//! named in its parts' table as standing in for `pai-tasks.service`.
 use pai_bus::Bus;
 use pai_msgs::{StepKind, TaskSettled, TaskStatus, TaskStep};
 use serde_json::{Value, json};
@@ -58,6 +61,31 @@ pub fn serve(folder: &Path, bus: &Bus) -> io::Result<()> {
         Ok(listener)
     };
     let (public, app) = (listen("request.sock")?, listen("app.sock")?);
+    // pai-control's two reads on the bus, as pai-tasks binds them (its
+    // `bus_tasks.rs`: `tasks/<op>`, `pai_msgs/Tasks<Op>`), taken only from
+    // pai-control, as the table names it.
+    const CONTROL: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-control.service", "pai")];
+    let mut reads: Vec<pai_bus::service::Server> = Vec::new();
+    for (op, type_name) in [
+        ("status", "pai_msgs/TasksStatus"),
+        ("targets", "pai_msgs/TasksTargets"),
+    ] {
+        match pai_bus::service::Server::bind_private(
+            bus,
+            &format!("tasks/{op}"),
+            type_name,
+            "tasks",
+            CONTROL,
+        ) {
+            Ok(server) => reads.push(server),
+            Err(error) => {
+                eprintln!("pai-sim: --tasks: tasks/{op} is not served on the bus: {error}")
+            }
+        }
+    }
+    if !reads.is_empty() {
+        crate::units::standing_in("pai-tasks.service", "pai");
+    }
     let store = Arc::new(Mutex::new(Store {
         next: 1,
         ..Store::default()
@@ -74,6 +102,20 @@ pub fn serve(folder: &Path, bus: &Bus) -> io::Result<()> {
     )?));
     loop {
         let mut idle = true;
+        for server in &mut reads {
+            if let Ok(Some(request)) = server.recv(Duration::ZERO) {
+                idle = false;
+                let mut asked = request.body.clone();
+                if let (Some(fields), Some(op)) = (
+                    asked.as_object_mut(),
+                    request.header.topic.rsplit('/').nth(1),
+                ) {
+                    fields.entry("op").or_insert(json!(op));
+                }
+                let answer = reply(&asked, false, &store, |_, _| {});
+                let _ = server.reply(request, Ok(answer));
+            }
+        }
         for (listener, on_app) in [(&public, false), (&app, true)] {
             if let Ok((stream, _)) = listener.accept() {
                 idle = false;

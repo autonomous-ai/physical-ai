@@ -72,13 +72,12 @@ A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. 
 
 ### 4. The same, with the model stalled: `reminder-stalled`
 
-As scene 3, but the scripted model doesn't answer the moment (a silent turn). The lamp must say the reminder in its plain words, inside 3 s, once.
+As scene 3, but the scripted model never answers (every turn silent). The lamp must say the reminder in its plain words, inside 3 s, once. The mind never words a reminder: its words stay with its skill, so the mind leaves it at once and no model call is made for it. So this scene shows that a stalled model can't hold a reminder up. [Scene 9](#9-a-hello-with-the-model-stalled-hello-stalled) is where the mind itself waits on one.
 
 | Check | What must hold |
 |---|---|
 | Scene 3's checks | All of them, `said-once` included: the mind's late answer, if it comes, isn't said too. |
 | `plain-in-time` | The plain words began at most 3 s after the go. |
-| `mind-was-asked` | With `--asked`: the scripted model did get the call it stalled on. |
 
 ### 5. The person comes back: `hello`
 
@@ -109,6 +108,54 @@ The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The p
 | `no-line` | No `company-line` impulse, no `mind/decision` caused by any of the want's impulses, and nothing said that they caused: the voice's own outcome, or any `say` an actor or a skill writes (`say.<skill>`). |
 | `ends-there` | No impulse of the want is raised more than 2 s after the 8 s wait. |
 | `rests` | The recording goes on at least 30 min after the want ended, so `one-lean` shows the rest. |
+
+## Beyond the six: rules the audit found untested
+
+The six scenes are the first loop's bar. These scenes test rules of the contract and the design that none of the six reaches (the audit on #11876, c7886604384, list C). Whether one joins the bar is the PM's call.
+
+### 7. A lean the person answers: `company-answered`
+
+The audit's C5: decision 4's other branch, "one line only once the look is met" ([mood.md](mood.md), step 4). The person sits and works facing the lamp, near, and never talks. Facing feeds no need; only a talk with the lamp meets company. So company builds as in scene 6, and when the look is done the person is already looking back. The scene is `crates/sim/scenes/company-answered.scene`: 3 h 45 min of desk, played fast. Like scene 6, it needs a waking hour: on a night clock `pai-mood` sleeps and company stays at 0, so make the clock with `pai-sim scene-clock DIR --at 10:00` (#11991).
+
+| Check | What must hold |
+|---|---|
+| `want` … `looked` | As scene 6: one lean, raised when settled or paused, let through once and done, then one look done. |
+| `looked-back` | Someone near faced the lamp in the 8 s after the look. If nobody did, the scene didn't make the case. |
+| `one-line` | Exactly one `company-line` raised after the look was done. |
+| `line-when-met` | It was raised within the 8 s wait (and its 2 s grace). |
+| `line-has-words` | Its impulse says `words: true`. |
+| `line-let-through` | Exactly one `go` for it on `policy/decisions`. |
+| `line-to-the-mind` | The go is `to: mind`: an `own` line has no plain way, so only the mind words it. |
+| `one-moment` | Exactly one `mind/decision` whose `cause_id` is the line (contract 0.10: one decision for each moment). |
+| `said-once` | Exactly one `did` speaking outcome caused by the line or its decision. |
+| `not-kept-after` | The line isn't renewed more than 2 s after it was said. |
+| `rests-after-the-line` | No lean is raised again after the line: it rests 3 h. |
+| `rests` | The recording goes on at least 30 min after the line, so `rests-after-the-line` shows the rest. |
+
+### 8. A hello to a lamp asleep: `hello-asleep`
+
+The audit's C3: no other scene has the gate holding anything ([the contract](brain-v3-contract.md), "What a hold holds"). The events are scene 5's, `crates/sim/scenes/hello.scene`, with the clock made at night: `pai-sim scene-clock DIR --at 23:30` (#11991). `pai-mood` starts asleep, a face doesn't wake it, and `pai-gate` holds `own`. So the hello is raised and waits, and nothing is said, moved or lit for it.
+
+| Check | What must hold |
+|---|---|
+| `came-back`, `impulse` | As scene 5: the person left and came back, and the hello was raised. |
+| `asleep` | `gate/hold` held `own` (or `all`) from the hello to the end, never silent for more than 3 s (a hold lapses then). If not, the scene didn't make the case. |
+| `held` | `policy/decisions` says `wait` for the hello because the gate holds it (`gate_holds`). A wait for talk, shut senses or a gate not heard doesn't count. |
+| `no-go` | It never says `go` for it. |
+| `nothing-done` | No `did` outcome has the hello, or a decision made for it, as its cause: no word, move or light. |
+
+The other half of the rule, that a reminder is still said to a lamp asleep, has no scene: a reminder the person set may wake the lamp as it falls due, and then there is no hold left to show it passing.
+
+### 9. A hello with the model stalled: `hello-stalled`
+
+The mind words a hello, so a model that never answers does hold it up. It must give up by the choice's deadline (2 s), and the skill then says its own hello, inside 3 s of the go, once ([the contract](brain-v3-contract.md), "The times"). The scene is `crates/sim/scenes/hello-stalled.scene`: scene 5 without the talk, which would begin just as the plain hello is due. Its model is scene 4's: `--mind-script crates/sim/scenes/reminder-stalled.model.json`. Play it at real time (`--speed 1`, about seven minutes): the mind's 2 s are the host's, so at ten they would be 20 s of the scene.
+
+| Check | What must hold |
+|---|---|
+| Scene 5's checks | All of them, `one-go` and `said-once` included: going plain is no second go, and the mind's late words, if they come, aren't said too. |
+| `mind-was-late` | Every `mind/decision` for the hello says `quiet: late`. If it spoke, or the model failed at once, the scene didn't make the case. |
+| `plain-in-time` | The plain hello began at most 3 s after the go. |
+| `mind-was-asked` | With `--asked`: the scripted model got exactly one call for the hello. |
 
 ## What the scenes need
 
