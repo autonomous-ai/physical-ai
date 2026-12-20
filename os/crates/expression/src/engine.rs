@@ -365,6 +365,8 @@ pub struct Engine {
     rejected: u64,
     /// The idle layer, sleep and waking, when the catalogue has them.
     life: Option<Life>,
+    /// What the lamp feels, in the head (Brain v3, `feeling.rs`).
+    feeling: crate::feeling::Feeling,
     routine: Option<rest::Rest>,
     routine_paused: bool,
     privacy_muted: bool,
@@ -463,6 +465,7 @@ impl Engine {
             legacy_voice: None,
             rejected: 0,
             life,
+            feeling: crate::feeling::Feeling::default(),
             routine: None,
             routine_paused: false,
             privacy_muted: false,
@@ -878,6 +881,12 @@ impl Engine {
         if let Some(life) = &mut self.life {
             life.set_mood_breath(phase);
         }
+    }
+
+    /// What Mood's last fresh state says the lamp feels (`mood/state`'s
+    /// `felt`, #3691): shown in the head while it holds (`feeling.rs`).
+    pub fn set_mood_felt(&mut self, felt: Option<pai_msgs::Felt>) {
+        self.feeling.set(felt);
     }
 
     /// How lively the idle layer's moves are from the lamp's inner state, from
@@ -1651,6 +1660,7 @@ impl Engine {
             // The base tilt returns with the authored away layer.
             offsets = blend(self.catalogue.postures.speaking, offsets, return_scale);
         }
+        let before_clips = state.behaviours.len();
         for (index, clip) in self.catalogue.behaviours.iter().enumerate() {
             let clip_mode = if clip.trigger == Trigger::Playout {
                 body_mode
@@ -1796,6 +1806,21 @@ impl Engine {
             if weight > 0.0 {
                 state.behaviours.push(clip.name.clone());
             }
+        }
+        // What the lamp feels, in the head (Brain v3, `feeling.rs`): only while
+        // it rests or listens, awake, free and not cut in; it gives way to any
+        // behaviour of the catalogue shown this tick and never adds to one.
+        let may_feel = matches!(mode, Voice::Resting | Voice::Listening)
+            && !asleep
+            && !held
+            && !concentrating
+            && joints_fresh
+            && self.interruption.is_none();
+        let behaviour = state.behaviours.len() > before_clips;
+        let (feeling, felt) = self.feeling.step(now_us, may_feel, behaviour);
+        offsets = add(offsets, feeling, 1.0);
+        if let Some(felt) = felt {
+            state.behaviours.push(felt.to_owned());
         }
         // The lamp's own speech in its head (#933), when the catalogue says
         // how: in any room, never while held, concentrating, asleep or cut in.

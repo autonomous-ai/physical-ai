@@ -2224,3 +2224,79 @@ fn no_drift_begins_within_thirty_seconds_of_a_shift_of_the_body() {
     assert!(still.len() >= 9, "{still:?}");
     assert_eq!(drift_starts(leaping, 15), still);
 }
+
+/// Brain v3, the feeling in the head (`feeling.rs`): beside the same lamp
+/// that feels nothing, Mood's glad lifts and tilts the head by
+/// `feeling::GLAD` once it has come in, and low lowers it by
+/// `feeling::LOW`, each named in the state while it shows.
+#[test]
+fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
+    use pai_expression::feeling;
+    let held_in = |felt: Option<pai_msgs::FeltKind>| {
+        let mut lamp = Lamp::new(catalogue());
+        lamp.run(SECOND, |_, _| {});
+        lamp.engine.set_mood_breath(Some(0.5));
+        let until_us = lamp.now + MINUTE;
+        lamp.engine
+            .set_mood_felt(felt.map(|kind| pai_msgs::Felt { kind, until_us }));
+        lamp.run(3 * SECOND, |_, _| {});
+        let mut last = (BodyOffsets::ZERO, false);
+        lamp.run(SECOND, |output, _| {
+            last = (
+                asked(output),
+                named(output, feeling::GLAD_NAME) || named(output, feeling::LOW_NAME),
+            );
+        });
+        last
+    };
+    let (plain, named_plain) = held_in(None);
+    assert!(!named_plain);
+    for (kind, shape) in [
+        (pai_msgs::FeltKind::Glad, feeling::GLAD),
+        (pai_msgs::FeltKind::Low, feeling::LOW),
+    ] {
+        let (felt, named_felt) = held_in(Some(kind));
+        assert!(named_felt, "{kind:?}");
+        assert!(
+            (felt.head_pitch - plain.head_pitch - shape.head_pitch).abs() < 1e-9,
+            "{kind:?}: {felt:?} beside {plain:?}"
+        );
+        assert!(
+            (felt.head_roll - plain.head_roll - shape.head_roll).abs() < 1e-9,
+            "{kind:?}"
+        );
+        assert_eq!(
+            (felt.base_yaw, felt.shoulder, felt.elbow),
+            (plain.base_yaw, plain.shoulder, plain.elbow)
+        );
+    }
+    // Lively adds no pose: the idle layer's liveliness already shows it.
+    assert_eq!(held_in(Some(pai_msgs::FeltKind::Lively)), (plain, false));
+}
+
+/// The feeling never shows while the lamp thinks: the head is exactly the
+/// thinking lamp's, glad or not.
+#[test]
+fn the_feeling_gives_the_head_back_while_the_lamp_thinks() {
+    use pai_expression::feeling;
+    let thinking_with = |glad: bool| {
+        let mut lamp = Lamp::new(catalogue());
+        lamp.run(SECOND, |_, _| {});
+        let until_us = lamp.now + MINUTE;
+        if glad {
+            lamp.engine.set_mood_felt(Some(pai_msgs::Felt {
+                kind: pai_msgs::FeltKind::Glad,
+                until_us,
+            }));
+        }
+        lamp.voice(Voice::Thinking);
+        lamp.run(3 * SECOND, |_, _| {});
+        let mut last = (BodyOffsets::ZERO, false);
+        lamp.run(SECOND, |output, _| {
+            last = (asked(output), named(output, feeling::GLAD_NAME));
+        });
+        last
+    };
+    assert_eq!(thinking_with(true), thinking_with(false));
+    assert!(!thinking_with(true).1);
+}
