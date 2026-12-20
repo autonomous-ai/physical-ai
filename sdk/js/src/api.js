@@ -134,7 +134,7 @@ export const topics = Object.freeze({
   ears_sudden: new Topic("ears/sudden"),
   /** Relative radian offsets, hold or a normalized calibrated-owner gaze request */
   expression_body: new Topic("expression/body"),
-  /** Face and brightness multiplier preserving the lasting `Light` setting */
+  /** No longer published (Brain v3: no program read it); `pai-expression` still plans it. */
   expression_light: new Topic("expression/light"),
   /** Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode */
   expression_rest_request: new Topic("expression/rest_request"),
@@ -226,7 +226,7 @@ export const topics = Object.freeze({
   mind_decision: new Topic("mind/decision"),
   /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
   mind_moment_reply: new Topic("mind/moment/reply"),
-  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` */
+  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` */
   mind_moment_request: new Topic("mind/moment/request"),
   /** What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min… */
   mood_impulses: new Topic("mood/impulses"),
@@ -298,7 +298,7 @@ export const topics = Object.freeze({
   skills_impulses: new Topic("skills/impulses"),
   /** `accepted`, or not with a `why`. */
   skills_run_reply: new Topic("skills/run/reply"),
-  /** The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco… */
+  /** The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-choice` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco… */
   skills_run_request: new Topic("skills/run/request"),
   /** A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. */
   skills_tasks: new Topic("skills/tasks"),

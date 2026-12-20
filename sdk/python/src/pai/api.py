@@ -137,7 +137,7 @@ class topics:
     expression_body = Topic("expression/body")
     """Relative radian offsets, hold or a normalized calibrated-owner gaze request"""
     expression_light = Topic("expression/light")
-    """Face and brightness multiplier preserving the lasting `Light` setting"""
+    """No longer published (Brain v3: no program read it); `pai-expression` still plans it."""
     expression_rest_request = Topic("expression/rest_request")
     """Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode"""
     expression_rest_state = Topic("expression/rest_state")
@@ -229,7 +229,7 @@ class topics:
     mind_moment_reply = Topic("mind/moment/reply")
     """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken)"""
     mind_moment_request = Topic("mind/moment/request")
-    """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`"""
+    """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`"""
     mood_impulses = Topic("mood/impulses")
     """What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min…"""
     mood_nudge = Topic("mood/nudge")
@@ -306,7 +306,7 @@ class topics:
     skills_run_reply = Topic("skills/run/reply")
     """`accepted`, or not with a `why`."""
     skills_run_request = Topic("skills/run/request")
-    """The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco…"""
+    """The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-choice` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco…"""
     skills_tasks = Topic("skills/tasks")
     """A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`."""
     skills_tools = Topic("skills/tools")

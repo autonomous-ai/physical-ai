@@ -129,7 +129,7 @@ export declare const topics: {
   readonly ears_sudden: Topic<"ears/sudden", SuddenSound>;
   /** Relative radian offsets, hold or a normalized calibrated-owner gaze request */
   readonly expression_body: Topic<"expression/body", ExpressionBody>;
-  /** Face and brightness multiplier preserving the lasting `Light` setting */
+  /** No longer published (Brain v3: no program read it); `pai-expression` still plans it. */
   readonly expression_light: Topic<"expression/light", ExpressionLight>;
   /** Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode */
   readonly expression_rest_request: Topic<"expression/rest_request", ExpressionRestRequest>;
@@ -221,7 +221,7 @@ export declare const topics: {
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
   /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
-  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` */
+  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
   /** What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min… */
   readonly mood_impulses: Topic<"mood/impulses", Impulses>;
@@ -298,7 +298,7 @@ export declare const topics: {
   readonly skills_impulses: Topic<"skills/impulses", Impulses>;
   /** `accepted`, or not with a `why`. */
   readonly skills_run_reply: Topic<"skills/run/reply", SkillsRunReply>;
-  /** The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco… */
+  /** The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-choice` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco… */
   readonly skills_run_request: Topic<"skills/run/request", SkillsRunRequest>;
   /** A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. */
   readonly skills_tasks: Topic<"skills/tasks", SkillTask>;
