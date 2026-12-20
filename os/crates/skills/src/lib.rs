@@ -153,7 +153,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// the same reason: what the person at the desk is doing, as the lamp's own
 /// eyes read it, stays on the lamp. `world/doing` is the seventeenth, the same
 /// kind as Brain v3's world passes it to the mind alone (contract 0.5).
-pub const NEVER_READ: [&str; 17] = [
+/// `robot/outcome` is the eighteenth, for `robot/did`'s reason: each run ends
+/// with one, so a skill triggered by it would be triggered by its own runs.
+pub const NEVER_READ: [&str; 18] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -171,6 +173,7 @@ pub const NEVER_READ: [&str; 17] = [
     "humans/seems",
     "humans/doing_now",
     pai_msgs::WorldDoing::TOPIC,
+    pai_msgs::RobotOutcome::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
