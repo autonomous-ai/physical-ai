@@ -22,7 +22,6 @@ use pai_msgs::{Claim, Priority};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::io;
-use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -268,10 +267,9 @@ pub fn act(
     }
 }
 
-/// The actors on the bus, and the settings `pai-actions` offers in its `tools.json`.
+/// The actors on the bus, and the settings `pai-actions` can offer.
 pub struct BusActors {
     bus: Bus,
-    settings_file: Option<PathBuf>,
     clients: Mutex<HashMap<&'static str, Client>>,
 }
 
@@ -288,10 +286,9 @@ fn servers(service: Service) -> &'static [Writer] {
 }
 
 impl BusActors {
-    pub fn new(bus: Bus, settings_file: Option<PathBuf>) -> Self {
+    pub fn new(bus: Bus) -> Self {
         Self {
             bus,
-            settings_file,
             clients: Mutex::new(HashMap::new()),
         }
     }
@@ -353,14 +350,19 @@ impl Actors for BusActors {
             .map_err(|error| code(&error))
     }
 
+    /// Every setting `pai-actions` can offer, from its own catalog as a library: no other
+    /// program's file is read. One it doesn't offer now (no mixer, the light not its own yet) is
+    /// refused by `pai-actions`, and the model words that.
     fn settings(&self) -> Vec<Value> {
-        let Some(file) = &self.settings_file else {
-            return Vec::new();
-        };
-        std::fs::read(file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-            .and_then(|catalog| catalog["tools"].as_array().cloned())
-            .unwrap_or_default()
+        settings()
     }
+}
+
+/// `pai-actions`' whole catalog in its `tools.json` shape: the volume's and the light's functions.
+pub fn settings() -> Vec<Value> {
+    let catalog = pai_actions::catalog_file(&pai_actions::catalog(true, true));
+    serde_json::from_str::<Value>(&catalog)
+        .ok()
+        .and_then(|catalog| catalog["tools"].as_array().cloned())
+        .unwrap_or_default()
 }

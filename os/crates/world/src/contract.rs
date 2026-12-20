@@ -4,9 +4,10 @@
 //! `mood/state` before `pai-mood` says its needs. Counts, states and closed
 //! names only: no word a person said, and no name.
 pub use pai_msgs::{
-    Actor, BodyPosture, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision, Needs,
-    Opening, RobotOutcome, SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting, Went,
-    WorldAir, WorldEvent, WorldEventKind, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldView,
+    Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision,
+    Needs, Opening, RobotOutcome, SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting,
+    Went, WorldAir, WorldEvent, WorldEventKind, WorldFocus, WorldHold, WorldPerson, WorldSelf,
+    WorldTouch, WorldView,
 };
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +44,20 @@ pub fn wire_name<T: Serialize>(value: &T) -> Option<String> {
     serde_json::to_value(value)
         .ok()
         .and_then(|value| value.as_str().and_then(to_code))
+}
+
+/// What pai-world reads of the focus (`attention/focus`, kept, from
+/// `pai-attention`): the face and why. Its aim and times are passed over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FocusSeen {
+    pub track: Option<String>,
+    pub why: Option<FocusWhy>,
+}
+
+impl FocusSeen {
+    pub const TOPIC: &str = "attention/focus";
+    /// Said each second: three periods old, it is not known.
+    pub const LASTS_US: u64 = 3_000_000;
 }
 
 /// What pai-world reads of `mood/state`: the feeling, and the needs once

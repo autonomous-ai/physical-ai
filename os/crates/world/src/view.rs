@@ -4,9 +4,9 @@
 //! whether the person is open to a word. Each added part is left out while it
 //! is not known.
 use crate::contract::{
-    BodyPosture, GateHold, HearingTurn, Impulse, Impulses, LastAct, MoodSeen, Opening,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, MoodSeen, Opening,
     RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
-    WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldView, to_code,
+    WorldFocus, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldView, to_code,
 };
 use crate::outcome::Outcomes;
 use crate::{World, same};
@@ -70,6 +70,7 @@ pub(crate) struct Grown {
     health: Option<(u64, String)>,
     impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
+    focus: Option<(u64, FocusSeen)>,
 }
 
 impl Grown {
@@ -95,8 +96,20 @@ impl Grown {
         self.event(WorldEventKind::Arrived, at_us, None);
     }
 
-    /// An outcome, from the bridge or an actor: one of the last acts.
+    /// An outcome, from the bridge or an actor: one of the last acts. The
+    /// body's own moves at rest, done with no cause, are its life and not
+    /// an act: they would fill the last eight within a minute.
     fn outcome(&mut self, outcome: &RobotOutcome) {
+        if outcome.who == crate::contract::Actor::Body
+            && outcome.cause.is_none()
+            && outcome.outcome == crate::contract::Went::Did
+            && outcome
+                .what
+                .strip_prefix("move.")
+                .is_some_and(|name| crate::outcome::REST_MOVES.contains(&name))
+        {
+            return;
+        }
         self.last.push_back(LastAct {
             ask: outcome.ask.clone(),
             cause: outcome.cause.clone(),
@@ -248,6 +261,11 @@ impl World {
         self.grown.hold = Some((at_us, hold.clone()));
     }
 
+    /// `attention/focus`, from `pai-attention`.
+    pub fn focus(&mut self, focus: &FocusSeen, at_us: u64) {
+        self.grown.focus = Some((at_us, focus.clone()));
+    }
+
     /// `hearing/turn`: a pause begun is news.
     pub fn hearing_turn(&mut self, turn: &HearingTurn, at_us: u64) {
         let was = self.grown.turn.map(|(_, state)| state);
@@ -371,6 +389,16 @@ impl World {
                     .collect()
             })
             .unwrap_or_default();
+        let focus = grown
+            .focus
+            .as_ref()
+            .filter(|(at, _)| fresh(*at, FocusSeen::LASTS_US))
+            .and_then(|(_, focus)| {
+                Some(WorldFocus {
+                    track: to_code(focus.track.as_deref()?)?,
+                    why: focus.why?,
+                })
+            });
         WorldView {
             state,
             people,
@@ -387,6 +415,7 @@ impl World {
             touch,
             air,
             hold,
+            focus,
         }
     }
 
@@ -430,9 +459,8 @@ impl World {
                         _ => alone && state.someone_talking,
                     },
                     // What a person is doing stays out of the world view
-                    // (contract 0.3): the eyes' read of it stays on the lamp
-                    // (#10529) and away from skills and the bridge.
-                    doing: None,
+                    // (contract 0.3): `WorldPerson` has no field for it, and
+                    // the eyes' read of it stays on the lamp (#10529).
                     here_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000)
                         .unwrap_or(u32::MAX),
                 }
@@ -512,6 +540,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.hold == b.hold
         && people_same(&a.people, &b.people)
         && a.air == b.air
+        && a.focus == b.focus
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
 }
 
