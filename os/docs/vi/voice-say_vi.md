@@ -21,3 +21,59 @@ bắt đầu lượt nói (`at_us`), có thể sớm hơn âm thanh đầu tiên
 hoặc `failed` kèm mã lý do cố định. Sự kiện công khai không chứa lời nói hay
 văn bản lỗi tự do. Chỉ dịch vụ và người dùng đã gửi mới có quyền hủy.
 Giọng nói chờ hàng đợi hoặc loa kết thúc trước khi xác nhận đã dừng.
+Yêu cầu mà lần gọi còn dưới 20 ms khi giọng nói đọc tới bị từ chối với
+`too_late`, và không có gì được nói: nếu không, phản hồi có thể tới bên gửi
+sau khi bên gửi đã thôi chờ, khiến bên gửi không có mã yêu cầu để hủy trong
+khi câu vẫn được nói. Bus trả lời một lần gọi trong khoảng 0,1 ms
+([bus.md](../bus.md)), và các chương trình hiện nay cho mỗi yêu cầu 5 giây.
+
+**Yêu cầu Brain v3** (chỉ trên `first/brain-v3`; mục
+[an ask, a claim, an outcome](../brain-v3-contract.md#an-ask-a-claim-an-outcome)
+của hợp đồng). Một yêu cầu còn có thể mang `cause` (một mã, hoặc null) và
+`claim` (`pai_msgs::Claim`: `source`, `priority`, `clock_id`, `until_us`).
+Mã của yêu cầu là mã lần gọi của nó. Yêu cầu không mang cả hai là yêu cầu
+như hiện nay: được nhận, xếp hàng và trả lời đúng như trước, và không có gì
+được đăng lên `robot/outcome`. Giọng nói kiểm tra yêu cầu Brain v3 ngay khi
+nhận, như `pai-body` kiểm tra `body/move`:
+
+- mã lần gọi và `cause` là mã hợp lệ, và `source` của claim là một mã;
+- chỉ những phần nói thay một người mới được yêu cầu mức `person`, theo
+  dịch vụ mà nhân hệ điều hành xác định: `pai-mind` (kèm `cause`, là câu
+  người đó nói với đèn), `pai-controls`, hoặc cầu nối của ứng dụng,
+  `pai-cloud`;
+- claim theo đồng hồ của lần khởi động này và có hiệu lực từ bây giờ tối đa
+  30 giây.
+
+Nếu không, yêu cầu bị từ chối với `invalid_ask_id`, `invalid_cause`,
+`invalid_claim`, `person_not_allowed`, `person_needs_cause`,
+`claim_other_clock`, `claim_expired` hoặc `claim_too_long`, và không có
+kết quả nào được đăng. Claim không cho câu nào chen hàng và không cắt câu
+nào. Câu của nó phải bắt đầu trước `until_us`, nếu không thì kết thúc là
+`expired`. Yêu cầu có claim thấp hơn một claim mà câu khác đang giữ bị từ
+chối với `outranked`. Yêu cầu không có claim không nhường yêu cầu nào, như
+trước.
+
+Mỗi yêu cầu Brain v3 đã được nhận kết thúc bằng đúng một `robot/outcome`
+(`who: voice`, `what: say`, kèm `ask` và `cause` của nó), đăng với nguồn của
+giọng nói. Yêu cầu bị `outranked` cũng được đăng một lần, như hợp đồng yêu
+cầu:
+
+| Kết thúc thế nào | `outcome` | `why` | `by` |
+|---|---|---|---|
+| Nói trọn | `did` | | |
+| Bị dừng sau khi đã bắt đầu | `cut` | mã của lần dừng, như `user_interrupted` hoặc `ended` | `person` khi người nói chen vào |
+| Bên gửi hủy | `dropped` khi còn chờ, `cut` khi đã bắt đầu | `cancelled` | `source` của claim |
+| Bị từ chối sau khi đã nhận | `dropped` | `muted`, `paused`, `held` (lúc tạm giữ), `speaking`, `answer_owed` và các mã tương tự | |
+| Không bắt đầu kịp, hoặc claim hết hạn trước | `dropped` | `expired` | |
+| Bỏ qua, không nói | `dropped` | `someone_talking`, `turned_away`, `stayed_quiet` | |
+| Thấp hơn một claim đang được giữ (không nhận) | `dropped` | `outranked` | `source` của bên giữ |
+| Giọng nói dừng mà không báo kết thúc | `failed` khi đã bắt đầu, nếu không thì `dropped` | `unavailable` | |
+| Tác vụ nói dừng | `failed` khi đã bắt đầu, nếu không thì `dropped` | `stopped` | |
+
+`why` luôn là một mã cố định, không bao giờ là một câu hay lời đã nói. Kết
+quả đi qua một hàng đợi 64 chỗ tới một luồng riêng, nên cả đường nói lẫn
+luồng của tác vụ đều không chờ bus. Kết quả không vừa hàng đợi được đếm và
+ghi lại. Nếu giọng nói bị sập hoặc bị buộc dừng, không yêu cầu đang mở nào
+được báo kết thúc: bên gửi thấy yêu cầu biến mất khỏi `voice/say/status`, và
+câu còn nợ được yêu cầu lại, như mục "What must not be lost" của hợp đồng.
+Kiểm thử: `say::action::tests`.

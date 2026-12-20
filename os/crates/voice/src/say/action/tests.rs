@@ -1,10 +1,12 @@
 use super::*;
 use crate::say::{AS_WRITTEN, Says, Ticket};
 use pai_bus::{action::Client, service::Caller as Peer};
+use pai_msgs::{Actor, Priority, RobotOutcome, Went};
 use std::{fs, path::PathBuf, time::Instant};
 
 const WAIT: Duration = Duration::from_secs(4);
 const UNIT: &str = "pai-voice.service";
+const MIND: &str = "pai-mind.service";
 
 struct Root(PathBuf);
 impl Drop for Root {
@@ -14,14 +16,34 @@ impl Drop for Root {
 }
 
 struct Fixture {
-    _server: Endpoint,
+    server: Option<Endpoint>,
     client: Client,
+    outcomes: pai_bus::Subscriber,
     says: Says,
     _root: Root,
 }
 
 fn goal() -> Value {
     json!({"skill":"test","text":"Synthetic line.","priority":6,"expires_in_ms":30000})
+}
+
+/// [`goal`] as a Brain v3 ask: `cause`, and a claim by `source` at
+/// `priority` until `until_us` on this boot's clock.
+fn claimed(cause: Option<&str>, source: &str, priority: Priority, until_us: u64) -> Value {
+    let mut body = goal();
+    body["cause"] = json!(cause);
+    body["claim"] = json!({
+        "source": source,
+        "priority": priority,
+        "clock_id": pai_bus::kernel_boot_id().unwrap(),
+        "until_us": until_us,
+    });
+    body
+}
+
+/// 20 s from now, within a claim's 30.
+fn soon() -> u64 {
+    pai_ipc::monotonic_us() + 20_000_000
 }
 
 fn until(mut ready: impl FnMut() -> bool) {
@@ -34,6 +56,11 @@ fn until(mut ready: impl FnMut() -> bool) {
 
 impl Fixture {
     fn new() -> Self {
+        Self::as_unit(UNIT)
+    }
+
+    /// The action with every goal from `unit`, as the kernel would name it.
+    fn as_unit(unit: &'static str) -> Self {
         // Keep the bus subscriber socket paths below the Unix path bound.
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let path = PathBuf::from(format!(
@@ -49,14 +76,17 @@ impl Fixture {
             NAME,
             TYPE,
             crate::bus_out::SOURCE,
-            &[Writer::new(UNIT, "root")],
+            &[Writer::new(unit, "root")],
             Peer {
                 pid: std::process::id(),
                 uid: 0,
-                unit: Some(UNIT.into()),
+                unit: Some(unit.into()),
             },
         )
         .unwrap();
+        let outcomes = bus
+            .subscribe_typed(RobotOutcome::TOPIC, "observer", RobotOutcome::TYPE)
+            .unwrap();
         let (says, ask) = Says::by_hand();
         let lines = Lines {
             ask,
@@ -67,21 +97,28 @@ impl Fixture {
                 clips: path,
             }),
         };
-        let endpoint = Endpoint::serve(server, lines).unwrap();
+        let endpoint = Endpoint::serve(&bus, server, lines).unwrap();
         let client = Client::new_private(&bus, NAME, TYPE, "test").unwrap();
         Self {
-            _server: endpoint,
+            server: Some(endpoint),
             client,
+            outcomes,
             says,
             _root: root,
         }
     }
 
     fn start(&mut self) -> String {
-        let id = self.client.goal("one", &goal(), WAIT).unwrap().unwrap();
+        self.start_with("one", &goal())
+    }
+
+    /// `body` asked as the goal `call_id`, taken, and waiting in the queue.
+    fn start_with(&mut self, call_id: &str, body: &Value) -> String {
+        let waiting = self.says.waiting();
+        let id = self.client.goal(call_id, body, WAIT).unwrap().unwrap();
         until(|| {
             self.says.poll(pai_ipc::monotonic_us());
-            self.says.waiting() == 1
+            self.says.waiting() == waiting + 1
         });
         id
     }
@@ -93,6 +130,39 @@ impl Fixture {
         assert!(!quoted);
         ticket
     }
+
+    /// The next `robot/outcome`: the voice's, of a say, checked, and with
+    /// none of the line's words.
+    fn outcome(&mut self) -> RobotOutcome {
+        let message = self.outcomes.recv(WAIT).unwrap().expect("an outcome");
+        assert_eq!(message.header.source, crate::bus_out::SOURCE);
+        let outcome: RobotOutcome = message.parse().unwrap();
+        outcome.check().unwrap();
+        assert_eq!((outcome.who, outcome.what.as_str()), (Actor::Voice, "say"));
+        assert!(
+            !serde_json::to_string(&outcome)
+                .unwrap()
+                .contains("Synthetic")
+        );
+        outcome
+    }
+
+    /// No outcome comes within a while.
+    fn no_outcome(&mut self) {
+        let message = self.outcomes.recv(Duration::from_millis(150)).unwrap();
+        assert!(message.is_none(), "an outcome too many: {message:?}");
+    }
+}
+
+/// An outcome's ask, cause, end, why and by.
+fn told(outcome: &RobotOutcome) -> (&str, Option<&str>, Went, Option<&str>, Option<&str>) {
+    (
+        &outcome.ask,
+        outcome.cause.as_deref(),
+        outcome.outcome,
+        outcome.why.as_deref(),
+        outcome.by.as_deref(),
+    )
 }
 
 #[test]
@@ -214,4 +284,552 @@ fn a_cancelled_waiting_line_never_gets_a_ticket() {
         f.client.result(WAIT).unwrap().unwrap().outcome,
         ResultKind::Cancelled
     );
+}
+
+// Brain v3: the ask's cause and claim, and its one outcome
+// (`docs/brain-v3-contract.md`, "An ask, a claim, an outcome").
+
+#[test]
+fn todays_goals_carry_no_cause_or_claim_and_are_taken_and_told_as_before() {
+    let mut f = Fixture::new();
+    let id = f.start();
+    let ticket = f.take();
+    ticket.begun(45);
+    assert_eq!(
+        f.client.feedback(WAIT).unwrap().unwrap().body,
+        json!({"event":"begun","at_us":45})
+    );
+    ticket.answer(Outcome::Spoken);
+    let result = f.client.result(WAIT).unwrap().unwrap();
+    assert_eq!(
+        (result.goal_id, result.outcome, result.body),
+        (id, ResultKind::Succeeded, json!({"outcome":"spoken"}))
+    );
+    // A null cause and claim are none, as the contract's `cause: id | null`.
+    let mut nulls = goal();
+    nulls["cause"] = Value::Null;
+    nulls["claim"] = Value::Null;
+    f.start_with("two", &nulls);
+    f.says.poll(u64::MAX);
+    assert_eq!(
+        f.client.result(WAIT).unwrap().unwrap().body,
+        json!({"outcome":"expired"})
+    );
+    // Refused at the door as before.
+    let mut late = goal();
+    late["expires_in_ms"] = json!(0);
+    assert!(f.client.goal("three", &late, WAIT).unwrap().is_err());
+    f.no_outcome();
+}
+
+#[test]
+fn a_claimed_line_said_whole_is_one_did_under_its_call_id_with_its_cause() {
+    let mut f = Fixture::as_unit(MIND);
+    let body = claimed(Some("line-4"), "mind", Priority::Person, soon());
+    let id = f.start_with("mind.7.say-1", &body);
+    // A retry of the same call is the same goal, never a second ask.
+    assert_eq!(
+        f.client.goal("mind.7.say-1", &body, WAIT).unwrap(),
+        Ok(id.clone())
+    );
+    let ticket = f.take();
+    ticket.begun(45);
+    ticket.answer(Outcome::Spoken);
+    let result = f.client.result(WAIT).unwrap().unwrap();
+    assert_eq!(
+        (result.goal_id, result.outcome, result.body),
+        (id, ResultKind::Succeeded, json!({"outcome":"spoken"}))
+    );
+    let outcome = f.outcome();
+    assert_eq!(
+        told(&outcome),
+        ("mind.7.say-1", Some("line-4"), Went::Did, None, None)
+    );
+    assert!(outcome.took_ms < WAIT.as_millis() as u64);
+    f.no_outcome();
+}
+
+#[test]
+fn only_the_mind_the_touch_controls_and_the_apps_bridge_may_claim_person() {
+    for (unit, person) in [
+        ("pai-skills.service", Err("person_not_allowed".to_owned())),
+        ("pai-voice.service", Err("person_not_allowed".into())),
+        ("pai-control.service", Err("person_not_allowed".into())),
+        ("pai-controls.service", Ok(())),
+        ("pai-cloud.service", Ok(())),
+        (MIND, Ok(())),
+    ] {
+        let mut f = Fixture::as_unit(unit);
+        // Any unit may claim below `person`.
+        let skill = claimed(None, "skill:water", Priority::Skill, soon());
+        assert!(
+            f.client.goal("skill-1", &skill, WAIT).unwrap().is_ok(),
+            "{unit}"
+        );
+        let asked = f.client.goal(
+            "person-1",
+            &claimed(Some("line-1"), "asker", Priority::Person, soon()),
+            WAIT,
+        );
+        assert_eq!(asked.unwrap().map(|_| ()), person, "{unit}");
+    }
+    // The mind claims `person` for a line said to the lamp: its cause.
+    let mut f = Fixture::as_unit(MIND);
+    assert_eq!(
+        f.client
+            .goal(
+                "person-2",
+                &claimed(None, "mind", Priority::Person, soon()),
+                WAIT
+            )
+            .unwrap(),
+        Err("person_needs_cause".into())
+    );
+    f.says.poll(pai_ipc::monotonic_us());
+    assert_eq!(f.says.waiting(), 0);
+    f.no_outcome();
+}
+
+#[test]
+fn an_expired_foreign_or_malformed_ask_is_refused_at_the_door_and_tells_nothing() {
+    let mut f = Fixture::as_unit(MIND);
+    let now = pai_ipc::monotonic_us();
+    let mut other_clock = claimed(None, "mind", Priority::Skill, soon());
+    other_clock["claim"]["clock_id"] = json!("another-boot");
+    let mut spoken_source = claimed(None, "mind", Priority::Skill, soon());
+    spoken_source["claim"]["source"] = json!("Say this now");
+    let mut half_claim = goal();
+    half_claim["claim"] = json!({"source": "mind"});
+    let mut no_expiry = claimed(None, "mind", Priority::Skill, soon());
+    no_expiry.as_object_mut().unwrap().remove("expires_in_ms");
+    let mut number_cause = goal();
+    number_cause["cause"] = json!(5);
+    let mut renews = claimed(None, "mind", Priority::Skill, soon());
+    renews["renews"] = json!("mind.1");
+    for (call_id, body, why) in [
+        (
+            "at-now",
+            claimed(None, "mind", Priority::Skill, now),
+            "claim_expired",
+        ),
+        (
+            "past",
+            claimed(None, "mind", Priority::Skill, now - 1),
+            "claim_expired",
+        ),
+        ("clock", other_clock, "claim_other_clock"),
+        (
+            "far",
+            claimed(None, "mind", Priority::Skill, now + 40_000_000),
+            "claim_too_long",
+        ),
+        ("source", spoken_source, "invalid_claim"),
+        ("half", half_claim, "invalid_claim"),
+        (
+            "words",
+            claimed(Some("two words"), "mind", Priority::Skill, soon()),
+            "invalid_cause",
+        ),
+        ("number", number_cause, "invalid_cause"),
+        (
+            "a call id",
+            claimed(None, "mind", Priority::Skill, soon()),
+            "invalid_ask_id",
+        ),
+        ("line", no_expiry, "invalid say line"),
+        ("renews", renews, "invalid say line"),
+    ] {
+        assert_eq!(
+            f.client.goal(call_id, &body, WAIT).unwrap(),
+            Err(why.into()),
+            "{call_id}"
+        );
+    }
+    f.says.poll(pai_ipc::monotonic_us());
+    assert_eq!(f.says.waiting(), 0);
+    assert!(f.client.status().unwrap().is_empty());
+    f.no_outcome();
+}
+
+#[test]
+fn a_line_not_begun_before_its_claim_lapses_is_dropped_expired() {
+    let mut f = Fixture::as_unit(MIND);
+    let until_us = pai_ipc::monotonic_us() + 2_000_000;
+    // The line itself may wait 30 s; its claim holds for 2.
+    let id = f.start_with(
+        "lapse",
+        &claimed(Some("impulse-3"), "skill:water", Priority::Skill, until_us),
+    );
+    f.says.poll(until_us - 1);
+    assert_eq!(f.says.waiting(), 1);
+    f.says.poll(until_us);
+    assert_eq!(f.says.waiting(), 0);
+    let result = f.client.result(WAIT).unwrap().unwrap();
+    assert_eq!(
+        (result.goal_id, result.body),
+        (id, json!({"outcome":"expired"}))
+    );
+    assert_eq!(
+        told(&f.outcome()),
+        (
+            "lapse",
+            Some("impulse-3"),
+            Went::Dropped,
+            Some("expired"),
+            None
+        )
+    );
+    f.no_outcome();
+}
+
+#[test]
+fn each_way_a_taken_say_ends_is_one_outcome() {
+    let mut f = Fixture::as_unit(MIND);
+    let ask = |cause| claimed(Some(cause), "mind", Priority::Conversation, soon());
+    // Cut off by the person's cut-in, once begun.
+    f.start_with("cut", &ask("line-1"));
+    let ticket = f.take();
+    ticket.begun(10);
+    ticket.answer(Outcome::Dropped("user_interrupted".into()));
+    assert_eq!(
+        told(&f.outcome()),
+        (
+            "cut",
+            Some("line-1"),
+            Went::Cut,
+            Some("user_interrupted"),
+            Some("person")
+        )
+    );
+    // Refused after it was taken: muted, paused, the care hold while a
+    // conversation goes on.
+    for (call_id, why, code) in [
+        ("muted", "the lamp is muted", "muted"),
+        ("paused", "the lamp is paused", "paused"),
+        ("care", crate::say::CARE_HELD, "held"),
+        ("words", "the person's own words here", "refused"),
+    ] {
+        f.start_with(call_id, &ask("line-2"));
+        f.take().answer(Outcome::Refused(why.into()));
+        assert_eq!(
+            told(&f.outcome()),
+            (call_id, Some("line-2"), Went::Dropped, Some(code), None)
+        );
+    }
+    // Let go unsaid, its moment passed.
+    f.start_with("unsaid", &ask("line-3"));
+    f.take()
+        .answer(Outcome::Unsaid(crate::say::SOMEONE_TALKING.into()));
+    assert_eq!(
+        told(&f.outcome()),
+        (
+            "unsaid",
+            Some("line-3"),
+            Went::Dropped,
+            Some("someone_talking"),
+            None
+        )
+    );
+    // Begun, then let go unanswered by the voice's turn.
+    f.start_with("ended", &ask("line-4"));
+    let ticket = f.take();
+    ticket.begun(20);
+    drop(ticket);
+    assert_eq!(
+        told(&f.outcome()),
+        ("ended", Some("line-4"), Went::Cut, Some("ended"), None)
+    );
+    // Cancelled by its asker while it waits, and while it is said.
+    let id = f.start_with("waiting", &ask("line-5"));
+    thread::scope(|scope| {
+        let cancel = scope.spawn(|| f.client.cancel("stop-1", &id, WAIT));
+        until(|| {
+            f.says.poll(pai_ipc::monotonic_us());
+            f.says.waiting() == 0
+        });
+        cancel.join().unwrap().unwrap();
+    });
+    assert_eq!(
+        told(&f.outcome()),
+        (
+            "waiting",
+            Some("line-5"),
+            Went::Dropped,
+            Some("cancelled"),
+            Some("mind")
+        )
+    );
+    let id = f.start_with("speaking", &ask("line-6"));
+    let ticket = f.take();
+    ticket.begun(30);
+    thread::scope(|scope| {
+        let cancel = scope.spawn(|| f.client.cancel("stop-2", &id, WAIT));
+        until(|| ticket.stopped_by_asker());
+        ticket.answer(Outcome::Dropped(STOPPED_BY_ASKER.into()));
+        cancel.join().unwrap().unwrap();
+    });
+    assert_eq!(
+        told(&f.outcome()),
+        (
+            "speaking",
+            Some("line-6"),
+            Went::Cut,
+            Some("cancelled"),
+            Some("mind")
+        )
+    );
+    f.no_outcome();
+}
+
+#[test]
+fn a_claimed_ask_below_a_held_claim_is_refused_and_told_dropped_by_its_holder() {
+    let mut f = Fixture::as_unit(MIND);
+    f.start_with(
+        "person",
+        &claimed(Some("line-1"), "mind", Priority::Person, soon()),
+    );
+    let below = claimed(Some("impulse-2"), "skill:water", Priority::Skill, soon());
+    assert_eq!(
+        f.client.goal("below", &below, WAIT).unwrap(),
+        Err("outranked".into())
+    );
+    assert_eq!(
+        told(&f.outcome()),
+        (
+            "below",
+            Some("impulse-2"),
+            Went::Dropped,
+            Some("outranked"),
+            Some("mind")
+        )
+    );
+    // Today's asks hold no claim and give way to none, as before; an equal
+    // claim waits its turn in the queue, as any line does.
+    f.start();
+    f.start_with(
+        "equal",
+        &claimed(Some("line-3"), "mind", Priority::Person, soon()),
+    );
+    // In the queue's order: the person's line, today's, the equal claim.
+    f.take().answer(Outcome::Spoken);
+    assert_eq!(
+        told(&f.outcome()),
+        ("person", Some("line-1"), Went::Did, None, None)
+    );
+    f.take().answer(Outcome::Spoken);
+    let equal = f.take();
+    // `equal` still holds `person`: the skill's is refused again.
+    assert_eq!(
+        f.client.goal("below-2", &below, WAIT).unwrap(),
+        Err("outranked".into())
+    );
+    assert_eq!(told(&f.outcome()).0, "below-2");
+    equal.answer(Outcome::Spoken);
+    assert_eq!(told(&f.outcome()).0, "equal");
+    until(|| f.client.status().unwrap().is_empty());
+    // With no claim held above it, the lower claim is taken.
+    assert!(f.client.goal("below-3", &below, WAIT).unwrap().is_ok());
+    f.no_outcome();
+}
+
+#[test]
+fn stopping_the_say_action_ends_each_open_ask_once() {
+    let mut f = Fixture::as_unit(MIND);
+    let ask = |cause| claimed(Some(cause), "mind", Priority::Skill, soon());
+    f.start_with("speaking", &ask("line-1"));
+    f.start_with("waiting", &ask("line-2"));
+    f.start();
+    let ticket = f.take();
+    ticket.begun(40);
+    until(|| f.client.feedback(Duration::ZERO).unwrap().is_some());
+    // The stop waits for nothing the voice holds: only the action goes.
+    drop(f.server.take());
+    let mut ends = [f.outcome(), f.outcome()];
+    ends.sort_by(|a, b| a.ask.cmp(&b.ask));
+    assert_eq!(
+        told(&ends[0]),
+        (
+            "speaking",
+            Some("line-1"),
+            Went::Failed,
+            Some("stopped"),
+            None
+        )
+    );
+    assert_eq!(
+        told(&ends[1]),
+        (
+            "waiting",
+            Some("line-2"),
+            Went::Dropped,
+            Some("stopped"),
+            None
+        )
+    );
+    // Its ticket's late answer tells nothing more.
+    ticket.answer(Outcome::Spoken);
+    f.no_outcome();
+}
+
+#[test]
+fn an_outcome_says_only_closed_codes_and_never_a_reasons_words() {
+    let private = "say hello to Ana at the door";
+    for (outcome, begun, end) in [
+        (Some(Outcome::Spoken), true, (Went::Did, None, None)),
+        (
+            Some(Outcome::Expired),
+            false,
+            (Went::Dropped, Some("expired"), None),
+        ),
+        (
+            Some(Outcome::Refused(private.into())),
+            false,
+            (Went::Dropped, Some("refused"), None),
+        ),
+        (
+            Some(Outcome::Unsaid(private.into())),
+            false,
+            (Went::Dropped, Some("unsaid"), None),
+        ),
+        (
+            Some(Outcome::Dropped(private.into())),
+            true,
+            (Went::Cut, Some("interrupted"), None),
+        ),
+        (
+            Some(Outcome::Dropped(private.into())),
+            false,
+            (Went::Dropped, Some("dropped"), None),
+        ),
+        (
+            Some(Outcome::Dropped(crate::say::STREAM_REPLACED.into())),
+            true,
+            (Went::Cut, Some("replaced"), None),
+        ),
+        (
+            Some(Outcome::Refused(crate::say::NOT_ALONE.into())),
+            false,
+            (Went::Dropped, Some("owner_not_alone"), None),
+        ),
+        (None, true, (Went::Failed, Some("unavailable"), None)),
+        (None, false, (Went::Dropped, Some("unavailable"), None)),
+    ] {
+        let ask::End { outcome, why, by } = ask::End::of(outcome.as_ref(), begun, Some("mind"));
+        assert_eq!((outcome, why.as_deref(), by.as_deref()), end);
+    }
+}
+
+/// Rule 7: nothing on the speaking path waits on the bus. The coordinator
+/// only answers a ticket, as before; the action's thread hands the outcome
+/// to a bounded queue and never waits, even with the bus thread stuck.
+#[test]
+fn telling_an_outcome_never_waits_on_a_stuck_bus() {
+    let (release, stuck) = mpsc::channel::<()>();
+    let told = Arc::new(AtomicUsize::new(0));
+    let counted = told.clone();
+    let teller = ask::Teller::with(move |_| {
+        let _ = stuck.recv();
+        counted.fetch_add(1, Ordering::Relaxed);
+    });
+    let asked = ask::Ask::admit(
+        "mind.1",
+        Some("line-1".into()),
+        None,
+        MIND,
+        pai_ipc::monotonic_us(),
+    )
+    .unwrap()
+    .unwrap();
+    let end = || ask::End::of(Some(&Outcome::Spoken), true, None);
+    let mut took = Vec::new();
+    for _ in 0..1_000 {
+        let at = pai_ipc::monotonic_us();
+        let outcome = asked.ended(end(), at, at + 1);
+        let started = Instant::now();
+        teller.tell(outcome);
+        took.push(started.elapsed());
+    }
+    took.sort();
+    let (median, most) = (took[took.len() / 2], took[took.len() - 1]);
+    eprintln!("tell with the bus stuck: median {median:?}, most {most:?} of 1000");
+    assert!(most < Duration::from_millis(5), "a tell waited {most:?}");
+    // One in the bus thread's hands and the queue's 64 are kept; the rest
+    // are lost and counted, never waited for.
+    let lost = teller.lost();
+    assert!(
+        (1_000 - ask::QUEUE as u64 - 1..=1_000 - ask::QUEUE as u64).contains(&lost),
+        "{lost}"
+    );
+    for _ in 0..1_000 {
+        let _ = release.send(());
+    }
+    drop(teller);
+    assert_eq!(told.load(Ordering::Relaxed) as u64, 1_000 - lost);
+}
+
+/// Rule 7: what a Brain v3 ask adds per say on the action's thread, from
+/// its goal's body to its outcome handed on: split, checked, ended, told.
+#[test]
+fn a_brain_v3_ask_adds_microseconds_per_say() {
+    let teller = ask::Teller::with(|_| {});
+    let body = claimed(Some("line-1"), "mind", Priority::Person, soon());
+    let mut took = Vec::new();
+    for _ in 0..10_000 {
+        let started = Instant::now();
+        let now = pai_ipc::monotonic_us();
+        let (rest, cause, claim) = ask::split(&body).unwrap();
+        let asked = ask::Ask::admit("mind.1", cause, claim, MIND, now)
+            .unwrap()
+            .unwrap();
+        assert!(asked.outranked_by(std::iter::empty(), now).is_none());
+        let end = ask::End::of(Some(&Outcome::Spoken), true, asked.source());
+        teller.tell(asked.ended(end, now, pai_ipc::monotonic_us()));
+        took.push(started.elapsed());
+        assert!(rest.get("claim").is_none());
+        // Let the bus thread keep up: this measures the ask, not a full queue.
+        if took.len() % 16 == 0 {
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+    took.sort();
+    let at = |share: usize| took[(took.len() - 1) * share / 100];
+    eprintln!(
+        "a Brain v3 ask's added work per say: median {:?}, p99 {:?}, most {:?} of 10000",
+        at(50),
+        at(99),
+        at(100)
+    );
+    assert!(at(99) < Duration::from_millis(1), "p99 {:?}", at(99));
+}
+
+/// A goal taken in its call's last milliseconds could be answered after its
+/// caller stopped waiting: the caller would see no goal to cancel while the
+/// line is said, and ask again (the coordinator's P3 on #11867).
+#[test]
+fn a_goal_with_too_little_time_left_is_refused_and_nothing_is_said() {
+    let now = Instant::now();
+    assert!(too_late(now, now));
+    assert!(too_late(now + Duration::from_millis(5), now));
+    assert!(too_late(
+        now + ANSWER_MARGIN - Duration::from_micros(1),
+        now
+    ));
+    assert!(!too_late(now + ANSWER_MARGIN, now));
+    assert!(!too_late(now + Duration::from_secs(5), now));
+    let mut f = Fixture::as_unit(MIND);
+    let brain = claimed(Some("line-1"), "mind", Priority::Skill, soon());
+    for (call_id, body) in [("late-today", goal()), ("late-brain", brain.clone())] {
+        // The caller may stop waiting before even the refusal comes back:
+        // what matters is that nothing is said.
+        if let Ok(answer) = f.client.goal(call_id, &body, Duration::from_millis(5)) {
+            assert_eq!(answer, Err(TOO_LATE.into()), "{call_id}");
+        }
+    }
+    f.no_outcome();
+    f.says.poll(pai_ipc::monotonic_us());
+    assert_eq!(f.says.waiting(), 0);
+    assert!(f.client.status().unwrap().is_empty());
+    // With seconds left, as today's callers give (5 s), both are taken.
+    f.start_with("in-time-today", &goal());
+    f.start_with("in-time-brain", &brain);
 }
