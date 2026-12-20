@@ -1088,6 +1088,35 @@ impl Manager {
 /// The core skill that holds when the lamp sleeps at night (#940).
 pub const NIGHT_SLEEP: &str = "night-sleep";
 
+/// The journal's line for night sleep's claim, said only when it matters
+/// (Kai lamp-52e6 on 20 Dec: a "cannot rest … can rest again" pair every
+/// few minutes by day, each a moment of Expression's 200 ms receipts over
+/// 500 ms old). A rest path down when the claim falls `due` (its renewal
+/// missed, or never said) is told once, and again if why changes; a blip
+/// over before then says nothing, as it changes nothing: the last claim
+/// stays fresh. "Can rest again" only follows a "cannot" told. `told` is
+/// why the journal was last told it cannot. The claim itself is said and
+/// held back as before.
+pub fn claim_line(
+    told: &mut Option<String>,
+    cannot_rest: Option<&str>,
+    due: bool,
+) -> Option<String> {
+    match cannot_rest {
+        Some(why) if told.as_deref() != Some(why) && (due || told.is_some()) => {
+            *told = Some(why.to_owned());
+            Some(format!(
+                "night sleep cannot rest ({why}): its claim is not said, so Expression's own sleep takes the night once the last one goes stale"
+            ))
+        }
+        None if told.is_some() => {
+            *told = None;
+            Some("night sleep can rest again: its claim is said".to_owned())
+        }
+        _ => None,
+    }
+}
+
 /// What pai-skills says on `expression/sleep_claim` (#940): while the
 /// folder `dir/night-sleep` loads as a skill granted the night's sleep, a
 /// claim naming it, on while it is enabled and not `stopped` (turned off by a
@@ -1299,6 +1328,39 @@ fn cancel(publisher: &mut Publisher, source: &mut Source, now: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A rest path down for a moment between two renewals says nothing; one
+    /// still down when the claim falls due is told once, and its end after.
+    #[test]
+    fn only_a_rest_path_down_when_the_claim_falls_due_is_told() {
+        let mut told = None;
+        assert_eq!(
+            claim_line(&mut told, Some(NOT_CONNECTED), false),
+            None,
+            "a blip"
+        );
+        assert_eq!(claim_line(&mut told, None, false), None, "its end");
+        let line = claim_line(&mut told, Some(NOT_CONNECTED), true).unwrap();
+        assert!(
+            line.starts_with("night sleep cannot rest (Expression's rest receipts"),
+            "{line}"
+        );
+        assert_eq!(
+            claim_line(&mut told, Some(NOT_CONNECTED), true),
+            None,
+            "told once"
+        );
+        let other = claim_line(&mut told, Some(NOT_ANSWERED), false).unwrap();
+        assert!(
+            other.contains(NOT_ANSWERED),
+            "a new why is told at once: {other}"
+        );
+        assert_eq!(
+            claim_line(&mut told, None, false).as_deref(),
+            Some("night sleep can rest again: its claim is said")
+        );
+        assert_eq!(claim_line(&mut told, None, true), None);
+    }
 
     fn lease(clock: &str, at_us: u64, permitted: bool) -> MicrophonePrivacy {
         MicrophonePrivacy {

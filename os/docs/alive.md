@@ -242,8 +242,11 @@ fresh Expression, no answer in time, a spent bound). A refusal that passes
 with the moment (the voice in a turn, a hand, a lean) or an admitted rest
 clears it. Otherwise it says nothing, the last claim goes stale within
 180 s, and Expression's own sleep takes the night; a person's `on: false`
-is still said. pai-skills' journal says each change once (`night sleep
-cannot rest (...)`, `night sleep can rest again`); the test is
+is still said. pai-skills' journal says `night sleep cannot rest (...)`
+once the claim falls due while it cannot (a renewal missed), so a moment
+of stale receipts between renewals, which changes nothing, says nothing
+(Kai lamp-52e6, 20 Dec: a pair every few minutes by day), and `night
+sleep can rest again` only after it (`routine::claim_line`); the test is
 `a_rest_always_refused_gives_the_night_to_the_fallback`, which fails with
 the claim read from the file alone. The journal says each change once:
 `pai-expression: no skill claims the night's sleep: Expression sleeps by
