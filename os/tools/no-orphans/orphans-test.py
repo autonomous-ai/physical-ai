@@ -333,5 +333,71 @@ class Callers(unittest.TestCase):
         self.assertEqual(orphans.qualifier(text, text.index("new(3)")), "Self")
         self.assertIsNone(orphans.qualifier(text, text.index("new(4)")))
 
+
+# A name heard is an event, the room's state is kept; the voice looks both
+# up, one by its type and one by a declared pair, and the ears subscribe.
+KEPT_MSGS = """
+pub struct NameHeard;
+impl NameHeard {
+    pub const TOPIC: &str = "name/heard";
+    pub const NEAR_TOPIC: &str = "name/near";
+    pub fn declaration() -> Declaration { Declaration::new("t", 1, Kind::Event) }
+}
+pub struct Room;
+impl Room {
+    pub const TOPIC: &str = "room/state";
+    pub fn declaration() -> Declaration { Declaration::new("t", 1, Kind::Latest) }
+}
+pub fn topics() -> Vec<(&'static str, Declaration)> {
+    vec![(NameHeard::NEAR_TOPIC, NameHeard::declaration())]
+}
+"""
+KEPT_VOICE = """
+use pai_msgs::{NameHeard, Room};
+fn look(bus: &Bus) {
+    bus.latest(NameHeard::TOPIC);
+    bus.latest(NameHeard::NEAR_TOPIC);
+    bus.latest(Room::TOPIC);
+}
+#[cfg(test)]
+mod tests { fn t(bus: &Bus) { bus.latest("name/heard"); } }
+"""
+KEPT_EARS = """
+use pai_msgs::{NameHeard, Room};
+fn run(bus: &Bus) {
+    bus.publisher(NameHeard::TOPIC, "ears");
+    bus.publisher(NameHeard::NEAR_TOPIC, "ears");
+    bus.publisher(Room::TOPIC, "ears");
+}
+"""
+
+
+class NeverKept(unittest.TestCase):
+    def run_on(self, root: Path, voice: str, *more: str) -> tuple[int, dict]:
+        for crate, package, source in [("msgs", "pai-msgs", KEPT_MSGS), ("voice", "pai-voice", voice),
+                                       ("ears", "pai-ears", KEPT_EARS)]:
+            (root / "crates" / crate / "src").mkdir(parents=True, exist_ok=True)
+            (root / "crates" / crate / "Cargo.toml").write_text(f'[package]\nname = "{package}"\n')
+            (root / "crates" / crate / "src" / ("lib.rs" if crate == "msgs" else "main.rs")).write_text(source)
+        out = root / "out.json"
+        status = orphans.main(["--root", str(root), "--json", str(out), "--awaited", "", *more])
+        return status, json.loads(out.read_text())
+
+    def test_an_events_last_value_is_never_kept(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            _, report = self.run_on(root, KEPT_VOICE)
+            self.assertEqual([(f["orphan"], f["name"], f["by"]) for f in report["orphans"]],
+                             [("never-kept", "name/heard", ["pai-voice"]), ("never-kept", "name/near", ["pai-voice"])])
+            # Subscribed to instead, nothing is found; looked up again, the check fails.
+            fixed = KEPT_VOICE.replace("bus.latest(NameHeard::", "bus.subscribe(NameHeard::")
+            _, report = self.run_on(root, fixed)
+            self.assertEqual(report["orphans"], [])
+            base = root / "base.json"
+            base.write_text(json.dumps(report))
+            self.assertEqual(self.run_on(root, fixed, "--check", str(base))[0], 0)
+            self.assertEqual(self.run_on(root, KEPT_VOICE, "--check", str(base))[0], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
