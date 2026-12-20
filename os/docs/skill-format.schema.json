@@ -865,6 +865,7 @@
           "items": {
             "enum": [
               "onboarding",
+              "own_move",
               "prepare_unplug",
               "sleep",
               "startle"

@@ -836,7 +836,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `ears/level` | ears | onboarding | kept value |
 | `ears/sudden` | ears | expression, mood | events |
 | `expression/body` | expression | body | kept value |
-| `expression/light` | expression | — | kept value |
+| `expression/light` | — (Brain v3: no longer published) | — | kept value |
 | `expression/rest_request` | — | expression | events |
 | `expression/rest_state` | expression | — | kept value |
 | `expression/sleep_claim` | — | — | kept value |

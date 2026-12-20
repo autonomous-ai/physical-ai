@@ -53,13 +53,32 @@ reader. A row must be a topic that both of the kit's catalogs carry
 script refuses the list. A row that excuses no orphan, because a program reads
 the topic or nothing publishes it, fails the check, so the draft that brings
 a program's reader takes the line out. Being in the catalogs is not enough by
-itself: 21 of the 39 orphans on 21 Dec are unread topics the catalogs carry,
-so each row is a decision. Today it lists `voice/link`, which `pai.api` and
-the JS `api` offer and a lamp read through the bridge showed.
+itself: an unread topic the catalogs carry is still an orphan until somebody
+decides, so each row is a decision. The script reads the list of the tree it
+scans (`--root`): CI's read of the base takes the base's list and checks it
+against the base's catalogs, so a draft that adds a topic, its catalog entries
+and its row together passes.
+
+## Read by the built-in skills
+
+pai-skills subscribes to the topics its skills name, so its code names none
+of them. The check reads them from each built-in skill's
+`[permissions] topics` (`skills/*/skill.toml`) and counts pai-skills as their
+reader. There is no list to keep.
+
+## Read by hand
+
+`by-hand.tsv` lists the topics only a person reads, to find a fault, with
+`pai-bus record` or `pai-bus tap`: `NAME`, a tab, and what it shows. Today it
+holds the slow brain's copies (`brain/turn` and the rest), which the PM keeps
+until the mind has replaced the voice's own deciding code. A row follows the
+same rules as the SDK's: one that excuses no orphan fails the check, and the
+list read is the scanned tree's own.
 
 CI (`.github/workflows/lampos-no-orphans.yml`) runs on every pull request
 into `first/brain-v3`. It reads the base and the change, and it fails when
 the change has an orphan that neither the base nor `awaited.tsv` has, when
-a row's end has come, or when an `sdk-read.tsv` row is no longer needed. A
-change to either catalog runs it too. On a push, the report goes
+a row's end has come, or when an `sdk-read.tsv` or `by-hand.tsv` row is no
+longer needed. A change to either catalog or to a built-in skill's
+`skill.toml` runs it too. On a push, the report goes
 to the run's summary.

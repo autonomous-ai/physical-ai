@@ -96,7 +96,9 @@ def reminder_scene(say_at=6.0, took_ms=1000, twice=False, go_while_speaking=Fals
     return r
 
 
-def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", choice_saw=None):
+def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", choice_saw=None, mind="worded"):
+    """Scene 5's hello. `mind`: `worded` (the mind's words), `refused` (the mind never asked: no decision, and
+    the skill says it plain), `late` (the mind gave it up, and the skill says it plain), or `both`."""
     r = Recording()
     r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
     r.world(400.5, speaking=speaking_at_go, open_=go_open)
@@ -104,7 +106,14 @@ def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", c
     r.add(401, "skills/impulses", hello).add(402, "skills/impulses", hello)
     r.add(402.5, "policy/decisions", {"impulse": "h1", "verdict": "go", "why": "opening", "to": "mind",
                                       "opening": go_open if choice_saw is None else choice_saw})
-    r.add(402.6, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": True, "quiet": None})
+    if mind in ("worded", "both"):
+        r.add(402.6, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": True, "quiet": None})
+    if mind == "late":
+        r.add(404.4, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": False, "quiet": "late"})
+    if mind == "both":
+        r.add(402.7, "mind/decision", {"id": "m2", "cause": "moment", "cause_id": "h1", "acts": [], "said": True, "quiet": None})
+    if mind in ("refused", "late"):
+        return r.outcome(404.5, "a9", "h1", took_ms=500, who="skills", what="say.welcome-back")
     return r.outcome(404, "a9", "m1", took_ms=1000)
 
 
@@ -167,7 +176,7 @@ def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=
 
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
                   opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
-                  said_times=1, moments=1):
+                  said_times=1, moments=1, pieces=1):
     """Scene 6: settled, turned away; a lean at 0:10, a look at 0:13, nobody looks back."""
     r = Recording()
     def world(at_s, facing=False, last=None):
@@ -210,8 +219,14 @@ def company_scene(looked_back=False, line=False, second_lean=False, renewed_afte
             r.add(17.3 + k * 0.1, "mind/decision", {"id": f"m-line-{k}", "cause": "moment",
                                                     "cause_id": "company-ab12-3-line", "acts": [],
                                                     "said": True, "quiet": None})
+        # The mind's moment, said in `pieces` asks of the voice, each caused by its decision; a saying past the
+        # first is the plain way's, caused by the line itself.
         for k in range(said_times):
-            r.outcome(19.0 + k * 3, f"voice-{k}", "m-line-0")
+            if k == 0:
+                for j in range(pieces):
+                    r.outcome(19.0 + j * 1.5, f"m-line-0-s{j + 1}", "m-line-0")
+            else:
+                r.outcome(19.0 + pieces * 1.5 + k * 3, f"voice-{k}", "company-ab12-3-line")
         own(18, "company-ab12-3-line", "company-line", words=True)
         r.add(20.0, "mood/impulses", {"impulses": []})
     if renewed_after:
@@ -240,7 +255,30 @@ def said_plain(**how):
         cause="i1", ask="plain-i1", who="skills", what="say.reminders", **how)
 
 
+def by_time_test():
+    """`latest_before` by bisection gives what reading every message gives: in order, with times the same, and out of
+    order (then read whole); and the kept topics follow the recording asked about, never an earlier one."""
+    def message(n, at_us, topic):
+        return check.Message(n, at_us, topic, {}, 0, "c")
+
+    def plain(messages, topic, at_us):
+        found = [m for m in messages if m.topic == topic and m.at_us <= at_us]
+        return found[-1].n if found else None
+
+    ordered = [message(n, at, t) for n, (at, t) in enumerate(
+        [(1, "a"), (2, "b"), (2, "a"), (2, "a"), (5, "b"), (7, "a"), (7, "b"), (9, "a")])]
+    unordered = [message(n, at, t) for n, (at, t) in enumerate([(5, "a"), (1, "a"), (9, "b"), (3, "a"), (4, "b")])]
+    for name, messages in (("in order", ordered), ("out of order", unordered)):
+        wrong = [(topic, at) for topic in ("a", "b", "c") for at in range(0, 11)
+                 if (lambda m: m.n if m else None)(check.latest_before(messages, topic, at)) != plain(messages, topic, at)]
+        expect(f"latest_before, {name}, as read whole", (1 if wrong else 0, str(wrong)), 0)
+    other = [message(0, 1, "a")]
+    expect("on: the topics of the recording asked about",
+           (0 if [m.n for m in check.on(other, "a")] == [0] and len(check.on(ordered, "a")) == 5 else 1, ""), 0)
+
+
 def main():
+    by_time_test()
     expect("line: passes", line_scene().run("line"), 0)
     expect("line: words nobody saw begin are no answer", line_scene().without("voice/state").run("line"), 1, "FAIL spoken")
     r = line_scene().without("robot/outcome").without("voice/state")
@@ -369,6 +407,12 @@ def main():
            "FAIL go-fits-the-opening")
     expect("hello: a go the choice made at paused fails", hello_scene(choice_saw="paused").run("hello"), 1,
            "FAIL go-fits-the-opening")
+    expect("hello: passes, and the words are the mind's", hello_scene().run("hello"), 0, "PASS said-by-the-mind")
+    expect("hello: a plain hello with the mind never asked fails (#12053)", hello_scene(mind="refused").run("hello"), 1,
+           "FAIL mind-worded")
+    expect("hello: a plain hello after the mind gave it up fails here (scene 9's case)", hello_scene(mind="late").run("hello"), 1,
+           "FAIL said-by-the-mind")
+    expect("hello: two decisions of the mind for it fail", hello_scene(mind="both").run("hello"), 1, "FAIL mind-worded")
     expect("hello: another skill whose name has 'hello' is not the hello",
            hello_scene(skill="say-hello-to-the-cat").run("hello"), 1, "FAIL impulse")
 
@@ -431,6 +475,8 @@ def main():
     expect("company-answered: the line to the skill fails", answered(line_to="skill").run("company-answered"), 1,
            "FAIL line-to-the-mind")
     expect("company-answered: said twice fails", answered(said_times=2).run("company-answered"), 1, "FAIL said-once")
+    expect("company-answered: a moment said in two pieces is said once", answered(pieces=2).run("company-answered"), 0,
+           "PASS said-once")
     expect("company-answered: never said fails", answered(said_times=0).run("company-answered"), 1, "FAIL said-once")
     expect("company-answered: two moments fail", answered(moments=2).run("company-answered"), 1, "FAIL one-moment")
     expect("company-answered: a lean again after the line fails",

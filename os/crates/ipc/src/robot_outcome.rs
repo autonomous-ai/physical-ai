@@ -4,7 +4,8 @@
 //! by the actor itself.
 //!
 //! One teller per process, started once beside the actor's other
-//! publishers ([`start`]). Until it is started, and in a process that never
+//! publishers ([`start`], or [`start_on_bus_clock`] for a process on a
+//! scene's clock). Until it is started, and in a process that never
 //! starts it, [`begin`] and [`Act::end`] do nothing, so code shared with
 //! tests and tools stays as it was. As with the receipts
 //! (`actions_done`), the reply path only tries a bounded queue; one worker
@@ -35,6 +36,8 @@ struct Teller {
     dropped: AtomicU64,
     /// Outcomes the contract's check refused: never sent.
     refused: AtomicU64,
+    /// The monotonic clock an act's times are read on, in µs.
+    clock: Box<dyn Fn() -> u64 + Send + Sync>,
 }
 
 static TELLER: OnceLock<Teller> = OnceLock::new();
@@ -42,11 +45,36 @@ static TELLER: OnceLock<Teller> = OnceLock::new();
 /// Starts this process's teller: `robot/outcome` declared on `bus` as
 /// `source`, said for `who`. Once per process; a second start is refused.
 pub fn start(bus: &Bus, who: Actor, source: &str) -> io::Result<()> {
+    begin_telling(bus, who, source, false)
+}
+
+/// [`start`], on `bus`'s own clocks (`docs/brain-v3-contract.md`, "On a
+/// scene's clock"): an act's times are read on the bus's monotonic clock,
+/// and every outcome's header names the bus's boot, so a reader on that
+/// clock judges them by it. For a process whose bus follows a scene's
+/// clock; on a lamp, [`start`].
+pub fn start_on_bus_clock(bus: &Bus, who: Actor, source: &str) -> io::Result<()> {
+    begin_telling(bus, who, source, true)
+}
+
+fn begin_telling(bus: &Bus, who: Actor, source: &str, on_bus_clock: bool) -> io::Result<()> {
     if TELLER.get().is_some() {
         return Err(already());
     }
     let mut publisher =
         bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), source)?;
+    let clock: Box<dyn Fn() -> u64 + Send + Sync> = if on_bus_clock {
+        if !publisher.stamp_monotonic_clock() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "robot/outcome on the bus's clock needs the bus's boot",
+            ));
+        }
+        let bus = bus.clone();
+        Box::new(move || bus.now().monotonic_us)
+    } else {
+        Box::new(monotonic_us)
+    };
     let (send, receive) = mpsc::sync_channel::<RobotOutcome>(QUEUE_CAPACITY);
     // The worker first: a teller is installed only with a worker behind its
     // queue (Core Loop's P3 on #11829). If it is installed by another start
@@ -65,6 +93,7 @@ pub fn start(bus: &Bus, who: Actor, source: &str) -> io::Result<()> {
         next: AtomicU64::new(0),
         dropped: AtomicU64::new(0),
         refused: AtomicU64::new(0),
+        clock,
     };
     TELLER.set(teller).map_err(|_| already())
 }
@@ -103,6 +132,14 @@ fn base36(mut n: u64) -> String {
     }
     out.reverse();
     String::from_utf8(out).unwrap_or_default()
+}
+
+/// Now on the teller's clock in µs: the host's monotonic clock until it
+/// is started, or when started with [`start`].
+pub fn now_us() -> u64 {
+    TELLER
+        .get()
+        .map_or_else(monotonic_us, |teller| (teller.clock)())
 }
 
 /// Whether this process tells its outcomes.
@@ -160,10 +197,11 @@ pub struct Act {
 /// is not used: a bad name makes the act unknown (`unknown`), a bad id a new
 /// one, a bad cause none.
 pub fn begin(what: &str, ask: Option<&str>, cause: Option<&str>) -> Act {
-    begin_at(what, ask, cause, monotonic_us())
+    begin_at(what, ask, cause, now_us())
 }
 
-/// [`begin`], for an act that began at `began_us` on the monotonic clock:
+/// [`begin`], for an act that began at `began_us` on the teller's clock
+/// ([`now_us`]):
 /// for an actor that knows the act's name only once it has read the ask.
 pub fn begin_at(what: &str, ask: Option<&str>, cause: Option<&str>, began_us: u64) -> Act {
     let ask = ask
@@ -199,7 +237,7 @@ impl Act {
         let Some(teller) = TELLER.get() else {
             return;
         };
-        let at_us = monotonic_us().max(1);
+        let at_us = (teller.clock)().max(1);
         let why = why
             .filter(|why| is_code(why))
             .map(str::to_owned)

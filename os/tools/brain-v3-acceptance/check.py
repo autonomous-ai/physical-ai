@@ -15,6 +15,7 @@ header has none. Shapes are the contract's (docs/brain-v3-contract.md).
 """
 import argparse
 import base64
+import bisect
 import json
 import os
 import sys
@@ -102,8 +103,43 @@ class Report:
         return ok
 
 
+# The recording's messages by topic, made once (a scene's recording holds half a million): by `id` of the list, the
+# list itself (so that id stays its own while kept), its length when sorted out, and its topics.
+_TOPICS = {}
+
+
+class Times:
+    """One topic's messages, in the recording's order, and their times when those are in order (else None): a time's
+    place is then found by bisection, with the same answer as reading them all."""
+
+    def __init__(self, found):
+        self.found = found
+        times = [m.at_us for m in found]
+        self.times = times if all(a <= b for a, b in zip(times, times[1:])) else None
+
+    def at_or_before(self, at_us):
+        """How many of them are at `at_us` or before, when in order."""
+        return bisect.bisect_right(self.times, at_us)
+
+
+def topic_times(messages, topic):
+    """`topic`'s messages in `messages`, kept: never changed by a caller (`on` gives a copy)."""
+    kept = _TOPICS.get(id(messages))
+    if kept is None or kept[0] is not messages or kept[1] != len(messages):
+        by = {}
+        for m in messages:
+            by.setdefault(m.topic, []).append(m)
+        kept = (messages, len(messages), by, {})
+        _TOPICS.clear()  # one recording at a time: an earlier one is let go
+        _TOPICS[id(messages)] = kept
+    _, _, by, made = kept
+    if topic not in made:
+        made[topic] = Times(by.get(topic, []))
+    return made[topic]
+
+
 def on(messages, topic):
-    return [m for m in messages if m.topic == topic]
+    return list(topic_times(messages, topic).found)
 
 
 def ns(found):
@@ -111,7 +147,11 @@ def ns(found):
 
 
 def latest_before(messages, topic, at_us):
-    found = [m for m in on(messages, topic) if m.at_us <= at_us]
+    kept = topic_times(messages, topic)
+    if kept.times is not None:
+        n = kept.at_or_before(at_us)
+        return kept.found[n - 1] if n else None
+    found = [m for m in kept.found if m.at_us <= at_us]
     return found[-1] if found else None
 
 
@@ -292,12 +332,28 @@ def aims_the_focus(messages, report):
                  else f"another writer aims the head: {sorted({str(m.source) for m in others})} ({ns(others)})")
     aims = [m for m in gazes if m.source == "attention"]
     end = messages[-1].at_us if messages else 0
-    unaimed = [look for look in looks if look.at_us + AIM_WITHIN_US <= end
-               and not any(look.at_us <= a.at_us <= look.at_us + AIM_WITHIN_US for a in aims)]
+    # Whether an aim came within the bound after a look, by bisection on the aims' times (a recording holds tens of
+    # thousands of each).
+    aim_times = sorted(a.at_us for a in aims)
+
+    def aimed(look):
+        i = bisect.bisect_left(aim_times, look.at_us)
+        return i < len(aim_times) and aim_times[i] <= look.at_us + AIM_WITHIN_US
+    unaimed = [look for look in looks if look.at_us + AIM_WITHIN_US <= end and not aimed(look)]
     report.check(not unaimed, "aim-each-look",
                  f"each of {len(looks)} looks had pai-attention's aim within {AIM_WITHIN_US // 1000} ms" if not unaimed
                  else f"{len(unaimed)} of {len(looks)} looks had no aim within {AIM_WITHIN_US // 1000} ms ({ns(unaimed)})")
-    focuses = on(messages, "attention/focus")
+    focuses = topic_times(messages, "attention/focus")
+
+    def tracks_at(at_us):
+        """The focus as it stood at `at_us`, then each one said within the least gap after it."""
+        if focuses.times is not None:
+            i, j = focuses.at_or_before(at_us), focuses.at_or_before(at_us + FOCUS_LAG_US)
+            said = focuses.found[i - 1:j] if i else focuses.found[:j]
+            return [f.payload.get("track") for f in said]
+        return [f.payload.get("track") for f in focuses.found
+                if f.at_us <= at_us][-1:] + [f.payload.get("track") for f in focuses.found
+                                             if at_us < f.at_us <= at_us + FOCUS_LAG_US]
     wrong = []
     for aim in aims:
         look = latest_before(messages, "humans/faces/tracked", aim.at_us)
@@ -305,9 +361,7 @@ def aims_the_focus(messages, report):
             continue
         faces = {f.get("id"): f for f in look.payload.get("faces") or []}
         # The focus as it stood at the aim, or one said within the least gap after it.
-        tracks = [f.payload.get("track") for f in focuses
-                  if f.at_us <= aim.at_us][-1:] + [f.payload.get("track") for f in focuses
-                                                   if aim.at_us < f.at_us <= aim.at_us + FOCUS_LAG_US]
+        tracks = tracks_at(aim.at_us)
         wanted = [sight_of(faces[t]) for t in tracks if t in faces and near(faces[t])]
         face = (aim.payload or {}).get("face")
         if face is None:
@@ -400,6 +454,20 @@ def owed_said(messages, report, kind, pick):
     return ident, first, impulses[ident], decisions, caused
 
 
+def sayings(messages, caused):
+    """The sayings among `did` speaking outcomes. The mind says a moment in pieces, each its own ask of the voice
+    and each caused by its decision (`mind/decision`'s id): one saying. Any other outcome is a saying of its own, so
+    a line said by the mind and again by the plain way is said twice."""
+    minds = {d.payload.get("id") for d in on(messages, "mind/decision")}
+    keys = []
+    for m in caused:
+        cause = m.payload.get("cause")
+        key = ("decision", cause) if cause in minds else ("ask", m.payload.get("ask"))
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
 def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     spans = speaking_spans(messages)
     got = owed_said(messages, report, kind, pick)
@@ -416,7 +484,8 @@ def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     report.check(len(goes) == 1, "one-go", f"`policy/decisions` go: {len(goes)} ({ns(goes)})")
     bad = [m for m in goes if inside(spans, m.at_us)]
     report.check(not bad, "go-at-an-opening", "every go came while nobody spoke" if not bad else f"a go while the person spoke ({ns(bad)})")
-    report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by it: {len(caused)} ({ns(caused)})")
+    report.check(len(sayings(messages, caused)) == 1, "said-once",
+                 f"sayings caused by it: {len(sayings(messages, caused))}, in `did` speaking outcomes {ns(caused)}")
     began = [(m, words_began(messages, m)) for m in caused]
     unseen = [m for m, at_us in began if at_us is None]
     over = [m for m, at_us in began if at_us is not None and inside(spans, at_us)]
@@ -460,7 +529,8 @@ def came_back(messages, report):
                         f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}")
 
 
-def scene_hello(messages, report, args, requests):
+def hello_said(messages, report):
+    """Scenes 5 and 9: the person came back, and one hello was said at an opening."""
     if not came_back(messages, report):
         return None
     got = said_once_at_an_opening(messages, report, "moment",
@@ -475,9 +545,29 @@ def scene_hello(messages, report, args, requests):
     return got
 
 
+def scene_hello(messages, report, args, requests):
+    """Scene 5: the hello is the mind's words. A plain hello is scene 9's way, when the model stalls; here it
+    would mean the mind was never let word it (on a Mac, `mind/moment` refusing the choice, #12053)."""
+    got = hello_said(messages, report)
+    if not got:
+        return
+    ident, _, caused = got
+    mind = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == ident]
+    worded = [m for m in mind if m.payload.get("said") and not m.payload.get("quiet")]
+    report.check(len(mind) == 1 and len(worded) == 1, "mind-worded",
+                 f"`mind/decision` for the hello: {[(m.payload.get('said'), m.payload.get('quiet')) for m in mind]} "
+                 f"({ns(mind)}; want one, `said` with no `quiet`)")
+    ids = {m.payload.get("id") for m in worded}
+    plain = [m for m in caused if m.payload.get("cause") not in ids]
+    report.check(bool(caused) and not plain, "said-by-the-mind",
+                 "the hello said is the mind's decision's" if caused and not plain
+                 else f"the hello said is not the mind's: cause {[m.payload.get('cause') for m in plain]} ({ns(plain)})"
+                 if plain else "no hello said")
+
+
 def scene_hello_stalled(messages, report, args, requests):
     """Scene 5's hello with a model that never answers: the mind gives up in time, and the skill says it plain."""
-    got = scene_hello(messages, report, args, requests)
+    got = hello_said(messages, report)
     if not got:
         return
     ident, goes, caused = got
@@ -663,7 +753,8 @@ def scene_company_answered(messages, report, args, requests):
     caused = [m for m in on(messages, "robot/outcome")
               if m.payload.get("outcome") == "did" and says(m)
               and m.payload.get("cause") in {line} | {d.payload.get("id") for d in moments}]
-    report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by the line: {len(caused)} ({ns(caused)})")
+    report.check(len(sayings(messages, caused)) == 1, "said-once",
+                 f"sayings caused by the line: {len(sayings(messages, caused))}, in `did` speaking outcomes {ns(caused)}")
     if caused:
         after = [m for m in lines[line] if m.at_us > caused[0].at_us + RENEW_GRACE_US]
         report.check(not after, "not-kept-after", "the line stopped once it was said" if not after
