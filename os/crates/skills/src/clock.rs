@@ -9,8 +9,21 @@
 //! [`SLICE`]. Bus stamps, the freshness of what other parts said, a light's
 //! claim and the socket timeouts against other parts stay on the host's
 //! clocks, which those parts read too.
+//!
+//! On a scene's clock (`--clock-file FILE --clock-boot-id ID`, the virtual
+//! lamp's `pai-sim scene-clock`) the clock is that file's instead
+//! ([`follow`]): the skills' waits, the times of what it reads and says
+//! on its topics (every `robot/outcome` among them), the freshness of what
+//! others said and the time of day ([`wall_ms`]) are the scene's, as every
+//! part on the scene judges them (`docs/brain-v3-contract.md`, "On a
+//! scene's clock"). Its asks, tasks, a light's claim and the socket
+//! timeouts stay on the host's clocks. On a
+//! lamp there is no file, and nothing here changes.
 use std::{
+    io,
+    path::{Path, PathBuf},
     sync::{
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
@@ -69,16 +82,118 @@ fn skipped() -> Duration {
     Duration::from_micros(SKIPPED_US.load(Ordering::SeqCst))
 }
 
+/// A scene's clock file, read at each use: `MONOTONIC_US WALL_MS`. A file
+/// gone or half written mid-run (the scene's folder removed) holds the time
+/// where it was, never sends it back (as `pai-gate` and `pai-posture`).
+pub struct Reading {
+    file: PathBuf,
+    last: Mutex<(u64, u64)>,
+    /// The host's `Instant` and the file's µs when it was first read, so
+    /// that [`now`] can be an `Instant` that moves as the file moves.
+    began: (Instant, u64),
+}
+
+impl Reading {
+    fn read(file: &Path) -> Option<(u64, u64)> {
+        let text = std::fs::read_to_string(file).ok()?;
+        let mut words = text.split_whitespace();
+        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+    }
+
+    /// The file as a clock, or why it is not one.
+    pub fn attach(file: &Path) -> io::Result<Arc<Self>> {
+        let first = Self::read(file).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
+                    file.display()
+                ),
+            )
+        })?;
+        Ok(Arc::new(Self {
+            file: file.to_owned(),
+            last: Mutex::new(first),
+            began: (Instant::now(), first.0),
+        }))
+    }
+
+    /// `(monotonic_us, wall_ms)` now.
+    pub fn now(&self) -> (u64, u64) {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(read) = Self::read(&self.file) {
+            // Monotonic: a reading older than the last is not taken.
+            if read.0 >= last.0 {
+                *last = read;
+            }
+        }
+        *last
+    }
+}
+
+/// The scene's clock, once [`follow`] has been called.
+static SCENE: OnceLock<Arc<Reading>> = OnceLock::new();
+
+/// From now on the clock is `reading`'s: [`now_us`], [`now`] and
+/// [`stamp_us`] read it, and every wait looks at it in slices, as under a
+/// test's skips. Once only.
+pub fn follow(reading: Arc<Reading>) -> Result<(), String> {
+    SCENE
+        .set(reading)
+        .map_err(|_| "the clock already follows a file".to_owned())?;
+    stepped();
+    Ok(())
+}
+
+/// Whether the clock follows a scene's file.
+pub fn follows() -> bool {
+    SCENE.get().is_some()
+}
+
 /// Now, on this clock.
 pub fn now() -> Instant {
+    if let Some(scene) = SCENE.get() {
+        let (began, began_us) = scene.began;
+        let since = Duration::from_micros(scene.now().0.saturating_sub(began_us));
+        return began.checked_add(since).unwrap_or(began);
+    }
     let host = Instant::now();
     // Never past what an `Instant` holds: [`skip`] keeps the total small.
     host.checked_add(skipped()).unwrap_or(host)
 }
 
-/// Now in µs, on the host's monotonic clock and what was skipped.
+/// Now in µs, on the host's monotonic clock and what was skipped, or on
+/// the scene's clock when it follows one.
 pub fn now_us() -> u64 {
+    if let Some(scene) = SCENE.get() {
+        return scene.now().0;
+    }
     pai_ipc::monotonic_us().saturating_add(SKIPPED_US.load(Ordering::SeqCst))
+}
+
+/// A stamp for what the skills say on a topic of the contract's: the
+/// host's monotonic clock, as every reader of it runs on, or the scene's
+/// when it follows one. A test's skips never move it.
+pub fn stamp_us() -> u64 {
+    match SCENE.get() {
+        Some(scene) => scene.now().0,
+        None => pai_ipc::monotonic_us(),
+    }
+}
+
+/// The wall clock in ms since 1970 that the time of day and the freshness
+/// of what others said are judged by: the host's, or the scene's when the
+/// clock follows one (its publishers stamp their wall time on it). Asks and
+/// tasks keep the host's.
+pub fn wall_ms() -> u64 {
+    match SCENE.get() {
+        Some(scene) => scene.now().1,
+        None => std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| {
+                u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+            }),
+    }
 }
 
 /// How long a poll for something else waits: no longer than a slice while
@@ -144,6 +259,28 @@ mod tests {
         );
         assert!(began.elapsed() >= wait, "{:?}", began.elapsed());
         assert_eq!(poll(wait), wait);
+    }
+
+    /// A scene's clock file is read at each use, never goes back, and
+    /// holds its last reading when the file goes; anything but two numbers
+    /// is not a clock.
+    #[test]
+    fn a_scene_clock_file_is_read_at_each_use_and_never_goes_back() {
+        let dir = std::env::temp_dir().join(format!("skills-clock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("scene-clock");
+        std::fs::write(&file, "not a clock").unwrap();
+        assert!(Reading::attach(&file).is_err());
+        std::fs::write(&file, "5000000 1700000000000\n").unwrap();
+        let reading = Reading::attach(&file).unwrap();
+        assert_eq!(reading.now(), (5_000_000, 1_700_000_000_000));
+        std::fs::write(&file, "7000000 1700000002000\n").unwrap();
+        assert_eq!(reading.now(), (7_000_000, 1_700_000_002_000));
+        std::fs::write(&file, "6000000 1700000001000\n").unwrap();
+        assert_eq!(reading.now().0, 7_000_000, "never back");
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(reading.now().0, 7_000_000, "held when the file goes");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A skip the total cannot hold is refused and leaves the clock.

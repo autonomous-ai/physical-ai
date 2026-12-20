@@ -47,6 +47,7 @@ const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--gaze-sock
                      [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] \
                      [--tools-dir DIR] [--state-dir DIR] [--boot-id ID] [--clock-control PATH] \
                      [--daily-state PATH] (or PAI_SKILLS_DAILY_FILE)\n       \
+                     [--clock-file FILE --clock-boot-id ID] (a scene's clock: the virtual lamp's pai-sim scene-clock)\n       \
                      [--dev-dir DIR] (or PAI_SKILLS_DEV_DIR) [--tasks-socket PATH] (or PAI_SKILLS_TASKS_SOCKET)\n       \
                      [--zone system|NAME | --utc-offset-minutes N|environment] [--trust-clock]\n       \
                      pai-skills test SKILL_DIR...\n       \
@@ -226,6 +227,7 @@ fn main() -> ExitCode {
     let mut state = None;
     let mut boot_id = None;
     let mut clock_control = None;
+    let (mut clock_file, mut clock_boot) = (None, None);
     let mut known_given = false;
     let mut dev_dir = None;
     let mut tasks_socket = None;
@@ -299,6 +301,8 @@ fn main() -> ExitCode {
             "--state-dir" => state = Some(value),
             "--boot-id" => boot_id = value.to_str().map(str::to_owned),
             "--clock-control" => clock_control = Some(value),
+            "--clock-file" => clock_file = Some(value),
+            "--clock-boot-id" => clock_boot = value.to_str().map(str::to_owned),
             "--known-file" if !known_given => {
                 // Units from before the eyes' known ask still pass it
                 // (#10152): skills must start under them. Taken once.
@@ -317,6 +321,17 @@ fn main() -> ExitCode {
             }
         }
     }
+    // A scene's clock (the virtual lamp's `pai-sim scene-clock`): its file
+    // and its boot id go together. Not `--boot-id`, which names the boot a
+    // light's claim is on: a claim stays on the host's clock.
+    let scene_clock = match (clock_file, clock_boot) {
+        (None, None) => None,
+        (Some(file), Some(boot)) if !boot.is_empty() => Some((file, boot)),
+        _ => {
+            eprintln!("--clock-file and --clock-boot-id go together\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
     // One or the other; a zone that can't be read ends the start, never a
     // silent UTC, as in memory, Expression and the Policy.
     let local_time = match (zone, offset) {
@@ -362,6 +377,7 @@ fn main() -> ExitCode {
         addons: pai_env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         boot_id,
         clock_control,
+        scene_clock,
         daily_state,
         trust_clock,
         local_time,
@@ -850,7 +866,7 @@ fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
         if !did.on {
             return;
         }
-        let at = pai_ipc::monotonic_us();
+        let at = clock::stamp_us();
         let told = did.teller.refused(skill, made, calls, held, at);
         RUN_TOLD.with(|flag| flag.set(ended));
         did_told(told);
@@ -893,7 +909,7 @@ fn did_ended(skill: &str, last: &str) {
         if !did.on {
             return;
         }
-        let at = pai_ipc::monotonic_us();
+        let at = clock::stamp_us();
         let told = did.teller.ended(skill, last, at);
         did_told(told);
     });
@@ -971,9 +987,8 @@ fn said_lately<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str) -> Option
 /// The same, said within `most_ms`.
 fn said_within<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str, most_ms: u64) -> Option<T> {
     let message = bus.latest(topic).ok()??;
-    let now_ms = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64);
+    // The publishers' wall clock: the scene's on a scene's clock.
+    let now_ms = clock::wall_ms();
     (now_ms.saturating_sub(message.header.at_unix_ms) <= most_ms)
         .then(|| message.parse().ok())
         .flatten()
@@ -1005,6 +1020,9 @@ struct Options {
     /// `--clock-control`: a test's socket to skip the program's clock
     /// ([`clock_control`]).
     clock_control: Option<PathBuf>,
+    /// `--clock-file FILE --clock-boot-id ID`: a scene's clock, which the
+    /// topics and the program's own clock follow ([`clock::follow`]).
+    scene_clock: Option<(PathBuf, String)>,
     /// Durable consumption of named daily chances. Optional: without it,
     /// daily triggers fail quiet while ordinary skills keep working.
     daily_state: Option<PathBuf>,
@@ -1280,10 +1298,28 @@ fn serve(
             pai_skills::journal::LABELS
         );
     }
-    let bus = match root {
+    let mut bus = match root {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
+    // Asks, as caller and as server, stay on the host's clock, the one every
+    // actor runs on: a server drops unseen a request stamped on another
+    // boot's clock (`docs/brain-v3-contract.md`, "On a scene's clock").
+    let asks = bus.clone();
+    // On a scene's clock the topics take the scene's messages as this boot's
+    // and are stamped on it, and the program's own clock is the scene's.
+    if let Some((file, boot)) = &options.scene_clock {
+        let reading = clock::Reading::attach(file)?;
+        let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+        bus = bus
+            .clocks(move || wall.now().1, move || monotonic.now().0)
+            .boot_id(Some(boot));
+        clock::follow(reading).map_err(io::Error::other)?;
+        eprintln!(
+            "pai-skills: on the clock in {} (boot {boot}); asks stay on the host's",
+            file.display()
+        );
+    }
     if pai_skills::service_read::on() {
         hear_voices(&bus);
     }
@@ -1498,7 +1534,7 @@ fn serve(
         ));
     }
     // Brain v3's impulses: always on, as the choice (pai-choice) is.
-    match ImpulseSide::open(&bus, &waker) {
+    match ImpulseSide::open(&bus, &asks, &waker) {
         Ok(side) => IMPULSES.with(|slot| *slot.borrow_mut() = Some(side)),
         Err(error) => eprintln!(
             "pai-skills: impulses not raised, Reminders and Welcome back run on their own: {error}"
@@ -1617,7 +1653,15 @@ fn serve(
         DID.with(|did| did.borrow_mut().on = true);
         // Brain v3: a run `gate/hold` holds is not started.
         pai_skills::gate::start(&bus);
-        if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Skills, "skills") {
+        // Brain v3: and each is this actor's own robot/outcome. On a scene's
+        // clock its times are the scene's and its headers say so, as the
+        // impulses' own outcome (`one-clock`).
+        let told = if clock::follows() {
+            pai_ipc::robot_outcome::start_on_bus_clock(&bus, pai_msgs::Actor::Skills, "skills")
+        } else {
+            pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Skills, "skills")
+        };
+        if let Err(error) = told {
             eprintln!("pai-skills: robot/outcome is not said: {error}");
         }
     }
@@ -2163,11 +2207,13 @@ struct ImpulseSide {
 }
 
 impl ImpulseSide {
-    fn open(bus: &Bus, waker: &Arc<std::os::fd::OwnedFd>) -> io::Result<Self> {
+    /// `bus` for its topics, `asks_bus` (the host's clock) for `skills/run`
+    /// and `skills/brief`.
+    fn open(bus: &Bus, asks_bus: &Bus, waker: &Arc<std::os::fd::OwnedFd>) -> io::Result<Self> {
         // Private: it checks both ends, and off Linux (the simulator on a
         // developer's machine) it can take its own user's processes.
         let mut server = pai_bus::service::Server::bind_private(
-            bus,
+            asks_bus,
             SKILLS_RUN,
             SKILLS_RUN_TYPE,
             "skills",
@@ -2205,19 +2251,27 @@ impl ImpulseSide {
                     }
                 }
             })?;
-        let briefs = serve_briefs(bus, waker)?;
+        let briefs = serve_briefs(asks_bus, waker)?;
+        let mut topic = bus.publisher_declared(
+            pai_skills::impulses::TOPIC,
+            &pai_msgs::Impulses::declaration(),
+            "skills",
+        )?;
+        let mut outcomes = bus.publisher_declared(
+            ROBOT_OUTCOME,
+            &Declaration::new(ROBOT_OUTCOME_TYPE, 1, Kind::Event),
+            "skills",
+        )?;
+        if clock::follows() {
+            // Stamped on the scene's clock, so a reader on it judges them by
+            // it, and the scene's checks see one clock (`one-clock`).
+            topic.stamp_monotonic_clock();
+            outcomes.stamp_monotonic_clock();
+        }
         Ok(Self {
             impulses: pai_skills::impulses::Impulses::tagged(&start_tag()),
-            topic: bus.publisher_declared(
-                pai_skills::impulses::TOPIC,
-                &pai_msgs::Impulses::declaration(),
-                "skills",
-            )?,
-            outcomes: bus.publisher_declared(
-                ROBOT_OUTCOME,
-                &Declaration::new(ROBOT_OUTCOME_TYPE, 1, Kind::Event),
-                "skills",
-            )?,
+            topic,
+            outcomes,
             asks,
             briefs,
             tag: start_tag(),
@@ -2459,7 +2513,7 @@ impl ImpulseSide {
             return false;
         };
         let (outcome, code, what, spoke) = pai_skills::impulses::run_ended(why);
-        let at_us = pai_ipc::monotonic_us();
+        let at_us = clock::stamp_us();
         let told = json!({
             "ask": asked.ask,
             "cause": asked.cause,
@@ -2699,7 +2753,7 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
     IMPULSES.with(|slot| {
         let mut slot = slot.borrow_mut();
         let Some(side) = slot.as_mut() else { return };
-        let now = pai_ipc::monotonic_us();
+        let now = clock::stamp_us();
         let schedule = engine.newest("schedule/due").cloned();
         // A hello is for whom the memory knows at the lamp (a known face's
         // id, as the eyes last pushed it, never on a topic): once an hour to
@@ -3390,7 +3444,7 @@ const KNOWN_FRESH: Duration = Duration::from_secs(5);
 /// The lamp's local minute of the day, if its time is known.
 fn local_minute(runner: &Runner) -> Option<u16> {
     let local = runner.local_time.as_ref()?;
-    let now_ms = unix_ms();
+    let now_ms = clock::wall_ms();
     Some(watch::minute_of(now_ms, local.offset_minutes_at(now_ms)))
 }
 
@@ -3819,7 +3873,7 @@ fn sample_clock(engine: &mut Engine, runner: &Runner, now_us: u64) -> Option<u64
             engine,
             local,
             now_us,
-            unix_ms(),
+            clock::wall_ms(),
             runner.trust_clock,
             pai_ipc::clock_synced,
         )
@@ -4529,7 +4583,7 @@ fn run_now_call(
         return refuse(why);
     }
     let asked_aloud = pai_skills::task_call_asked_aloud(true, has_task, named.aloud());
-    let now_ms = unix_ms();
+    let now_ms = clock::wall_ms();
     let read_day = runner.local_time.as_ref().map(|local| local.day(now_ms));
     if let Some(why) = run_now_refused(
         &skill,
@@ -7310,7 +7364,7 @@ fn read_service(
     {
         return why;
     }
-    let day = local_time.as_ref().map(|local| local.day(unix_ms()));
+    let day = local_time.as_ref().map(|local| local.day(clock::wall_ms()));
     {
         let mut days = READ_DAYS
             .lock()
@@ -12331,7 +12385,8 @@ mod tests {
             }),
             proposals: None,
         };
-        IMPULSES.with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &waker).unwrap()));
+        IMPULSES
+            .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
         let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
@@ -12418,7 +12473,8 @@ mod tests {
             }),
             proposals: None,
         };
-        IMPULSES.with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &waker).unwrap()));
+        IMPULSES
+            .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
         pai_skills::gate::start(&bus);
         let mut hold = bus
             .publisher_declared(
@@ -12484,7 +12540,7 @@ mod tests {
         let (_woken, waker) = wake_pipe().unwrap();
         let bus = Bus::new(dir.path().join("bus")).unwrap();
         IMPULSES.with(|slot| {
-            let mut side = ImpulseSide::open(&bus, &Arc::new(waker)).unwrap();
+            let mut side = ImpulseSide::open(&bus, &bus, &Arc::new(waker)).unwrap();
             side.running.insert(
                 "small-wave".to_owned(),
                 Asked {
