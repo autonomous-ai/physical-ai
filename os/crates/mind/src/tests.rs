@@ -1652,6 +1652,67 @@ async fn the_decision_is_said_with_the_first_words() {
     assert_eq!(kept.all()[0], heard.decision);
 }
 
+/// A slow answer says where its time went: each ask of the model is kept with when it was asked
+/// and when it came back, and the line's journal line tells them.
+#[tokio::test]
+async fn each_ask_of_the_model_is_timed_for_the_journal() {
+    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Sure. ", "Here goes. "])
+                .every(Duration::from_millis(150))
+                .calling("run_skill", json!({"skill": "dance"})),
+            Turn::says(&["Done."]).every(Duration::from_millis(300)),
+        ],
+        stage,
+    );
+    let (out, mut rx) = mpsc::channel(16);
+    let mut answer = Answer {
+        out,
+        said: false,
+        acts: Vec::new(),
+        spaced: true,
+        after_acts: false,
+        id: "d-1".into(),
+        cause_id: "l-41".into(),
+        told_acts: None,
+        first: None,
+        rounds: Vec::new(),
+        started: std::time::Instant::now(),
+    };
+    let ended = mind
+        .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
+        .await;
+    assert_eq!(ended, ended::WHOLE);
+    assert_eq!(rx.try_recv().unwrap(), "Sure. ");
+    let [first, second] = answer.rounds[..] else {
+        panic!("{:?}", answer.rounds);
+    };
+    let ms = Duration::from_millis;
+    let words = first.came.unwrap();
+    assert!(answer.first.unwrap() >= words);
+    assert!(words - first.asked >= ms(150));
+    // Words, then an act 150 ms later in the same ask: the model's time, up to its end.
+    assert!(first.done.unwrap() - words >= ms(150));
+    assert!(second.asked >= first.done.unwrap());
+    assert!(second.came.unwrap() - second.asked >= ms(300));
+    assert!(second.done >= second.came);
+    let round = |asked, came, done| Round {
+        asked: ms(asked),
+        came,
+        done,
+    };
+    assert_eq!(
+        told_rounds(&[
+            round(40, Some(ms(400)), Some(ms(2_000))),
+            round(2_010, None, None)
+        ]),
+        "; model 1: asked at 40 ms, begun at 400 ms, done at 2000 ms; \
+         model 2: asked at 2010 ms, not begun, not done"
+    );
+    assert_eq!(told_rounds(&[]), "");
+}
+
 /// An act with nothing said is a whole answer on the chat door, with no words: not a 502 the
 /// voice would say its failure line for.
 #[tokio::test]
