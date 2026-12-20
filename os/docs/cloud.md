@@ -579,8 +579,11 @@ this scoped Eyes erasure as forgetting everywhere.
   `forget_person` for each. Memory then tells the lamp's other parts on
   `memory/forgot`, as for "forget everything" by voice. `memory` says
   `forgotten` only when each was done, else `kept` with a `reason`: memory
-  not reached, refused, or not given to pai-cloud (no
-  `PAI_MEMORY_FORGET_SOCKET`), so the app never says gone when it isn't.
+  not reached or refused, so the app never says gone when it isn't. Each
+  `forget_person` is a call on memory's `memory/forget` bus service, on the
+  same bus as the eyes (the bus program data goal), called only on a socket
+  `pai-memory` owns; memory's twin takes `pai-cloud.service` as `pai` for
+  that op alone, with the forget socket's own checks.
   "Forget my face" at the lamp stays the face only (eyes.md), but with the Days memory it takes the known person's memory
   too (#2850).
 - **`entirely`** (agreed with the mobile app): `true`, or left out as
@@ -599,14 +602,13 @@ this scoped Eyes erasure as forgetting everywhere.
   before `entirely` refuses it plainly (and would forget memory too on a
   face-only remove), and a lamp without `face.remove` answers `not on this
   lamp`.
-- **`PAI_MEMORY_FORGET_SOCKET`** is memory's narrow socket
-  (`pai-memory --forget-socket … --forget-group …`): mode 0660 for one
-  group, taking `forget_person` only, so pai-cloud can forget a person and
-  read nothing; pai-cloud's user must be in that group. Memory's own
-  socket (`PAI_MEMORY_SOCKET`, 0600) is no longer asked by pai-cloud,
-  with no fallback to it. The product units set both (A8, #6852):
-  `/run/pai-memory/forget.sock`, for `pai`, pai-cloud's own group,
-  and asked on every removal. A lamp without them answers
+- **`PAI_MEMORY_FORGET_SOCKET`**, memory's narrow socket
+  (`pai-memory --forget-socket … --forget-group …`), is no longer read by
+  pai-cloud: the app's removal asks `memory/forget` on the bus instead,
+  which likewise takes `forget_person` only, so pai-cloud can forget a
+  person and read nothing. The product unit may still set it; it is
+  ignored. Memory's own socket (`PAI_MEMORY_SOCKET`, 0600) is not asked by
+  the app's removal either. A lamp whose memory can't be reached on the bus answers
   `kept`, and the app shows that the person's memories stay on the lamp,
   never "removed" alone.
 - **A face already gone can't take its memories from the page.** After
