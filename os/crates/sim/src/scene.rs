@@ -61,10 +61,10 @@
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, JointLimits, JointState,
-    MindHearReply, MindHearRequest, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence,
-    SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech,
-    StoodUp,
+    Activity, BodyLimits, Called, CalledWhy, ClockStamp, EyesNear, Face, Faces, JointLimits,
+    JointState, MICROPHONE_PRIVACY_FRESH_US, MicrophonePrivacy, MindHearReply, MindHearRequest,
+    NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores,
+    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -183,6 +183,8 @@ pub enum Act {
     LampStands(bool),
     /// A reminder due at that scene time, of that text.
     Remind(Duration, String),
+    /// The privacy slide read open (true) or closed, as the voice says it.
+    Slide(bool),
     End,
 }
 
@@ -227,6 +229,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                     }
                 }
             }
+            ("slide", "open") => Act::Slide(true),
+            ("slide", "closed") => Act::Slide(false),
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
             ("lamp", "stands") => Act::LampStands(true),
@@ -236,7 +240,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, remind AT TEXT and end",
+                    "the words are arrive, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, remind AT TEXT and end",
                 ));
             }
         };
@@ -311,6 +315,12 @@ struct Out {
     body: Option<(Publisher, Publisher)>,
     /// The ears' room sound, said while someone talks.
     ears: Publisher,
+    /// The privacy slide, as the voice says it (`voice/privacy`), from the
+    /// first `slide` word: the virtual lamp has no slide of its own, so a
+    /// scene says it, and `pai-world`'s `privacy` follows.
+    slide: Publisher,
+    /// Its messages said, for each lease's `stamp.sequence` (the header's).
+    slide_said: u64,
 }
 
 impl Out {
@@ -355,7 +365,49 @@ impl Out {
                 &SoundClasses::declaration(),
                 "ears",
             ))?,
+            slide: stamped(bus.publisher_declared(
+                MicrophonePrivacy::TOPIC,
+                &MicrophonePrivacy::declaration(),
+                "voice",
+            ))?,
+            slide_said: 0,
         })
+    }
+
+    /// The slide `open` or not, said now as the voice says it: a lease of
+    /// [`MICROPHONE_PRIVACY_FRESH_US`] acquired now, on the scene's clock,
+    /// its session this publisher's own mark and its sequence the header's,
+    /// so `pai-world` takes it (`MicrophonePrivacy::from_message`).
+    fn say_slide(&mut self, now_us: u64, open: bool) -> io::Result<()> {
+        let lease = slide_lease(self.slide.boot(), self.slide_said + 1, now_us, open);
+        lease
+            .check()
+            .map_err(|why| io::Error::other(why.to_string()))?;
+        self.slide.publish_json(now_us, &lease)?;
+        self.slide_said += 1;
+        Ok(())
+    }
+}
+
+/// A controller boot for the scene's slide: any 32 hex digits not all zero.
+const SLIDE_CONTROLLER: &str = "5ce5ce5ce5ce5ce5ce5ce5ce5ce5ce50";
+
+/// The voice's lease for a slide read `open` or closed at `now_us`.
+fn slide_lease(session: &str, sequence: u64, now_us: u64, open: bool) -> MicrophonePrivacy {
+    MicrophonePrivacy {
+        stamp: ClockStamp {
+            clock_id: BOOT_ID.to_owned(),
+            at_us: now_us,
+            sequence,
+        },
+        session_id: session.to_owned(),
+        controller_boot: SLIDE_CONTROLLER.to_owned(),
+        microphone_generation: 1,
+        observed_us: now_us,
+        expires_at_us: now_us + MICROPHONE_PRIVACY_FRESH_US,
+        permitted: open,
+        physical_muted: Some(!open),
+        no_slide: false,
     }
 }
 
@@ -456,6 +508,8 @@ pub struct Played {
     pub poses: u64,
     /// Looks with the ears hearing speech.
     pub talking: u64,
+    /// Looks with the slide said (`voice/privacy`).
+    pub slides: u64,
     /// Reminders set in the schedule.
     pub reminders: u64,
     /// Lines asked of the mind (`--mind`): taken, busy, or not answered.
@@ -607,6 +661,7 @@ pub fn play_with(
     let mut said: Option<(u64, bool)> = None;
     let mut activity_said: Option<(u64, Activity)> = None;
     let mut stands: Option<bool> = None;
+    let mut slide: Option<bool> = None;
     let mut limits_said: Option<u64> = None;
     let mut elapsed = Duration::ZERO;
     loop {
@@ -696,6 +751,7 @@ pub fn play_with(
                     played.reminders += 1;
                 }
                 Act::LookAway(away) => person.looking_away = *away,
+                Act::Slide(open) => slide = Some(*open),
                 Act::LampStands(up) => {
                     if out.body.is_none() {
                         out.body = Some(body_publishers(bus)?);
@@ -748,6 +804,12 @@ pub fn play_with(
         };
         out.faces.publish_json(now_us, &Faces { faces })?;
         played.looks += 1;
+        // The slide, each look once a `slide` word is said: its lease is
+        // short, as the voice's is, so it is said again with every look.
+        if let Some(open) = slide {
+            out.say_slide(now_us, open)?;
+            played.slides += 1;
+        }
         // While they talk, the ears hear speech in the window just ended.
         if person.talking_until_us.is_some_and(|until| now_us < until) {
             let window = SoundWindow {
@@ -1152,6 +1214,57 @@ mod tests {
             played
         });
         assert_eq!(played.reminders, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `slide open`: each look says the voice's lease, taken as `pai-world`
+    /// takes it (`MicrophonePrivacy::from_message` on the scene's clock),
+    /// open and permitted; `slide closed` says it closed.
+    #[test]
+    fn the_slide_is_said_as_the_voice_says_it_and_a_reader_on_the_clock_takes_it() {
+        let dir = folder("slide");
+        let events = parse("0 arrive\n0 slide open\n0:02 slide closed\n0:03 end\n").unwrap();
+        assert_eq!(events[1].act, Act::Slide(true));
+        assert_eq!(events[2].act, Act::Slide(false));
+        assert!(parse("0 slide ajar").is_err());
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let reader = Clock::attach(&dir.join("clock"))
+            .unwrap()
+            .bus(&dir.join("bus"))
+            .unwrap();
+        let mut slides = reader
+            .subscribe_typed(
+                MicrophonePrivacy::TOPIC,
+                "scene_test",
+                MicrophonePrivacy::TYPE,
+            )
+            .unwrap();
+        let mut taken = Vec::new();
+        let played = play(&events, &clock, &bus, |_| {
+            // Read as it comes, before the next look moves the clock.
+            while let Some(message) = slides.recv(Duration::ZERO).unwrap() {
+                let now = clock.read().unwrap();
+                let lease = MicrophonePrivacy::from_message(
+                    &message,
+                    BOOT_ID,
+                    now.monotonic_us,
+                    now.wall_ms,
+                )
+                .unwrap();
+                taken.push((lease.permitted, lease.physical_muted));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(played.slides, taken.len() as u64);
+        assert!(taken.len() >= 14, "{}", taken.len());
+        assert!(
+            taken[..10]
+                .iter()
+                .all(|lease| *lease == (true, Some(false)))
+        );
+        assert_eq!(taken.last(), Some(&(false, Some(true))));
         let _ = fs::remove_dir_all(&dir);
     }
 

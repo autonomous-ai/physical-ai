@@ -228,7 +228,11 @@ until that scene time: the face's `speaking`, and the ears' speech score on
 `ears/classes`, which `pai-world` reads as someone talking), `look away` and `look back`
 (the face turns from the lamp, `facing` false, and back), `stand`, `leave`, `lamp stands`
 and `lamp folds` (the lamp's own body, as `pai-body` says it, at the virtual
-body's counts, for a scene played without the real body) and `end`.
+body's counts, for a scene played without the real body), `slide open` and
+`slide closed` (the privacy slide as the voice says it, `voice/privacy`, a
+50 ms lease said with every look from then on, so `pai-world`'s `privacy` is
+`open` or `closed`: the virtual lamp has no slide, and without one the lamp's
+own impulses are held) and `end`.
 `scenes/desk-10min.scene` is ten minutes at the desk. `line`, `posture`,
 `posture-folded`, `hello` and `company-unanswered` are Brain v3's acceptance scenes
 (`docs/brain-v3-acceptance.md`):
