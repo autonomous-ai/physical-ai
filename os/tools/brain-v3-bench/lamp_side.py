@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""Brain v3's A/B bench, the part that runs on the lamp.
+
+It is sent over ssh and run as root with `python3 -I - COMMAND ...`. Everything
+it reads stays on the lamp: the bus recording, what was heard and what was
+said. What it prints is verdicts, times and counts, never words.
+
+    can-hear                       voice/mute and voice/privacy, as true/false
+    record PAI_BUS FILE SECONDS    start `pai-bus record-all FILE` in the background; prints its pid
+    stop PID                       stop that recorder
+    analyze FILE SPEC_B64 PLAYED_B64
+                                   one round's verdicts, as JSON (see `analyze`)
+    forget DIR                     remove a run's folder under /var/lib/pai-bench
+
+FILE and DIR must be under /var/lib/pai-bench, which is root's alone (0700).
+"""
+import base64
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+HOME = "/var/lib/pai-bench"
+VOICE, ACTIONS = "pai-voice.service", "pai-actions.service"
+HEAR_TOPICS = ("voice/mute", "voice/privacy")
+# A line's turn is the first one the voice says it heard within this of the played line's end.
+TAKE_BEFORE_MS, TAKE_AFTER_MS = 1500, 8000
+# After a reminder comes due, how long its words may take to be said.
+SAY_DUE_WITHIN_MS = 30000
+HOUR_WORDS = ["twelve", "one", "two", "three", "four", "five", "six", "seven", "eight",
+              "nine", "ten", "eleven"]
+LEAD_WORDS = {"hey", "lamp", "a", "the", "to", "is", "it", "you", "your", "me", "of", "in", "or", "at"}
+
+# The voice's own lines (pai-voice), the same in A and B: the voice is today's in both.
+HEARD = re.compile(r"request (\d+) heard (\d+) words, the last (\d+) ms after the line ended")
+FIRST_AUDIO = re.compile(r"request (\d+) first answer audio (\d+) ms after the words were heard")
+PLAYED = re.compile(r"request (\d+): its answer is played")
+HELD = re.compile(r"request (\d+): its answer is held back")
+CUT = re.compile(r"request (\d+): (\d+) of its answer's (\d+) words were played, .*before it was cut")
+CALLED = re.compile(r"request (\d+) chat round \d+ called ([a-z_]+)")
+DUE_SAID = re.compile(r"reminder id (\d+) delivery \d+: said")
+# pai-actions' own line when an act is done, the same whichever part asked for it.
+ACT_DONE = re.compile(r"^pai-actions: ([a-z_]+): done in (\d+) ms")
+LOOK_CALLS = {"take_a_look"}
+REMINDER_ACTS = {"set_reminder", "set_timer"}
+
+
+def under_home(path):
+    real, home = os.path.realpath(path), os.path.realpath(HOME)
+    return real == home or real.startswith(home + "/")
+
+
+# ---------------------------------------------------------------- reading
+
+
+def read_recording(lines):
+    """The recording's messages as (unix_ms, topic, payload dict), and how many lines could not be read.
+
+    Times are the wall clock: the recording's first line ties `recv_us` to it."""
+    out, unreadable, base = [], 0, None
+    for raw in lines:
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            unreadable += 1  # a line cut off when the recorder stopped
+            continue
+        if not isinstance(row, dict):
+            unreadable += 1
+            continue
+        if "recording" in row:
+            head = row["recording"] or {}
+            base = (head.get("recv_us") or 0, head.get("recv_unix_ms") or 0)
+            continue
+        header = row.get("header")
+        if not isinstance(header, dict) or "payload_b64" not in row:
+            continue  # declarations, notices, payloads left out
+        try:
+            payload = json.loads(base64.b64decode(row["payload_b64"]))
+        except (ValueError, TypeError, UnicodeDecodeError):
+            unreadable += 1
+            continue
+        if base and row.get("recv_us") is not None:
+            ms = base[1] + (row["recv_us"] - base[0]) / 1000.0
+        else:
+            ms = header.get("at_unix_ms") or 0
+        out.append((ms, header.get("topic"), payload))
+    out.sort(key=lambda m: m[0])
+    return out, unreadable
+
+
+def read_journal(rows):
+    """journalctl -o json rows as (unix_ms, unit, pid, message)."""
+    out = []
+    for raw in rows:
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        msg = d.get("MESSAGE")
+        if not isinstance(msg, str):
+            continue
+        out.append((int(d["__REALTIME_TIMESTAMP"]) / 1000.0, d.get("_SYSTEMD_UNIT", ""), str(d.get("_PID", "")), msg))
+    out.sort(key=lambda e: e[0])
+    return out
+
+
+# ---------------------------------------------------------------- checks
+
+
+def words(text):
+    return re.findall(r"[a-z0-9']+", (text or "").lower())
+
+
+def heard_share(played, heard):
+    """How much of the played line's own words the voice heard, in percent."""
+    want = [w for w in words(played) if w not in LEAD_WORDS]
+    if not want:
+        return None
+    got = set(words(heard))
+    return round(100 * sum(w in got for w in want) / len(want))
+
+
+def names_the_hour(text, unix_ms, tz_min):
+    """Whether `text` names the hour it was at `unix_ms` on the lamp's clock, or the next one
+    (a time said as "ten to eight"), by digits or by word."""
+    t = time.gmtime(unix_ms / 1000.0 + tz_min * 60)
+    said = (text or "").lower()
+    for h24 in (t.tm_hour, (t.tm_hour + 1) % 24):
+        h12 = h24 % 12
+        if re.search(r"\b0?%d(:|\s*h\b|\s*o'?clock|\s|\.|,|$)" % (h12 or 12), said) or re.search(r"\b%02d:\d\d\b" % h24, said):
+            return True
+        if re.search(r"\b%s\b" % HOUR_WORDS[h12], said):
+            return True
+    return False
+
+
+def said_matches(expect, texts, unix_ms, tz_min):
+    if not texts:
+        return None
+    if expect.get("said_time"):
+        return any(names_the_hour(t, unix_ms, tz_min) for t in texts)
+    pats = expect.get("said_any")
+    if pats:
+        return any(re.search(r"\b" + re.escape(p.lower()), (t or "").lower()) for t in texts for p in pats)
+    return None
+
+
+def outcomes_in(messages, start_ms, end_ms):
+    """The contract's robot/outcome in the window: (who, what, outcome) for each act that ended."""
+    return [(pl.get("who"), pl.get("what") or "", pl.get("outcome")) for ms, t, pl in messages
+            if t == "robot/outcome" and start_ms <= ms < end_ms]
+
+
+def look_done(outcomes):
+    return any(o == "did" and "look" in what for _, what, o in outcomes)
+
+
+def light_changed(messages, start_ms, end_ms):
+    before = None
+    for ms, topic, payload in messages:
+        if topic != "light/state":
+            continue
+        if ms < start_ms:
+            before = payload
+        elif ms <= end_ms:
+            if before is not None and payload != before:
+                return True
+            before = payload if before is None else before
+    return False if before is not None else None
+
+
+# ---------------------------------------------------------------- the round
+
+
+def analyze(recording_lines, journal_rows, played, spec):
+    """One round's verdicts.
+
+    played: [{"id", "start_ms", "end_ms", "said"}...] on the lamp's clock, plus "tz_min" on each.
+    spec:   lines.json's lines, by id.
+    Returns {"lines": [...], "unreadable": N}; each line: id, request, heard_pct, turn_end_ms,
+    first_sound_ms, outcome (played / held / cut / not taken), cut_words, said_n, said_ok, act,
+    act_done, and for a reminder: reminder_set, due, said_after_due."""
+    messages, unreadable = read_recording(recording_lines)
+    journal = read_journal(journal_rows)
+    voice = [e for e in journal if e[1] == VOICE]
+    actions = [e for e in journal if e[1] == ACTIONS]
+    by_id = {s["id"]: s for s in spec}
+    taken, results = set(), []
+    for i, p in enumerate(played):
+        s = by_id.get(p["id"], {})
+        expect = s.get("expect", {})
+        nxt = played[i + 1]["start_ms"] if i + 1 < len(played) else p["end_ms"] + 60000
+        r = {"id": p["id"], "request": None, "heard_pct": None, "turn_end_ms": None,
+             "first_sound_ms": None, "outcome": "not taken", "cut_words": None,
+             "said_n": 0, "said_ok": None, "act": expect.get("act"), "act_done": None}
+        # The turn: the first heard line of the voice's near the played line's end, not taken by another.
+        key = None
+        for ms, _, pid, msg in voice:
+            m = HEARD.search(msg)
+            if m and p["end_ms"] - TAKE_BEFORE_MS <= ms <= p["end_ms"] + TAKE_AFTER_MS and (pid, m.group(1)) not in taken:
+                key = (pid, m.group(1))
+                r["request"], r["turn_end_ms"] = int(m.group(1)), int(m.group(3))
+                break
+        calls = set()
+        if key:
+            taken.add(key)
+            pid, req = key
+            mine = [(ms, msg) for ms, _, p2, msg in voice if p2 == pid and re.search(r"request %s\b" % req, msg)]
+            audio = played_ = held = cut = None
+            for _, msg in mine:
+                if (m := FIRST_AUDIO.search(msg)) and m.group(1) == req and audio is None:
+                    audio = int(m.group(2))
+                if (m := PLAYED.search(msg)) and m.group(1) == req:
+                    played_ = True
+                if (m := HELD.search(msg)) and m.group(1) == req:
+                    held = True
+                if (m := CUT.search(msg)) and m.group(1) == req:
+                    cut = "%s/%s" % (m.group(2), m.group(3))
+                if (m := CALLED.search(msg)) and m.group(1) == req:
+                    calls.add(m.group(2))
+            if audio is not None and r["turn_end_ms"] is not None:
+                r["first_sound_ms"] = r["turn_end_ms"] + audio
+            if cut:
+                r["outcome"], r["cut_words"] = "cut", cut
+            elif held:
+                r["outcome"] = "held"
+            elif audio is not None or played_:
+                r["outcome"] = "played"
+            # What was heard, against what was played: a share, not the words.
+            heard = [pl for ms, t, pl in messages if t == "voice/heard" and pl.get("finished")
+                     and str(pl.get("request")) == req and ms >= p["start_ms"] - 1000]
+            if heard:
+                r["heard_pct"] = heard_share(p.get("said", ""), heard[0].get("text"))
+        # What was said in answer: the voice's words tied to the request, or, when they carry
+        # none (a mind's words), every finished thing said before the next played line.
+        said = [pl.get("text") for ms, t, pl in messages if t == "voice/said" and pl.get("finished")
+                and p["end_ms"] <= ms < nxt
+                and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"])]
+        r["said_n"] = len(said)
+        r["said_ok"] = said_matches(expect, said, p["end_ms"], p.get("tz_min", 0))
+        done = [(ms, m.group(1)) for ms, _, _, msg in actions if (m := ACT_DONE.search(msg)) and p["end_ms"] <= ms < nxt]
+        outcomes = outcomes_in(messages, p["end_ms"], nxt)
+        # Act names and how they went, counted: what B's actors did, by the contract's topic.
+        r["outcomes"] = {}
+        for who, what, o in outcomes:
+            k = "%s.%s:%s" % (who, what, o)
+            r["outcomes"][k] = r["outcomes"].get(k, 0) + 1
+        act = expect.get("act")
+        if act == "light":
+            r["act_done"] = light_changed(messages, p["end_ms"], nxt)
+        elif act == "look":
+            by_voice = bool(calls & LOOK_CALLS) or any(a in LOOK_CALLS for _, a in done)
+            r["act_done"] = by_voice or look_done(outcomes)
+            r["act_by"] = "voice call" if by_voice else ("robot/outcome" if r["act_done"] else None)
+        elif act == "reminder":
+            set_at = [ms for ms, a in done if a in REMINDER_ACTS]
+            set_at += [ms for ms, t, pl in messages if t == "robot/outcome" and p["end_ms"] <= ms < nxt
+                       and pl.get("outcome") == "did" and pl.get("what") in REMINDER_ACTS]
+            set_at.sort()
+            r["act_done"] = r["reminder_set"] = bool(set_at)
+            due_by = p["end_ms"] + 1000 * expect.get("due_within_s", 110)
+            dues = [ms for ms, t, _ in messages if t == "schedule/due" and set_at and set_at[0] < ms <= due_by]
+            r["due"] = bool(dues)
+            want = [w.lower() for w in expect.get("reminder_words", [])]
+            if dues:
+                said_due = [pl.get("text") for ms, t, pl in messages if t == "voice/said" and pl.get("finished")
+                            and dues[0] <= ms <= dues[0] + SAY_DUE_WITHIN_MS]
+                r["said_after_due"] = sum(any(w in (x or "").lower() for w in want) for x in said_due)
+                r["said_once_lines"] = sum(1 for ms, _, _, msg in voice if DUE_SAID.search(msg) and dues[0] <= ms <= dues[0] + SAY_DUE_WITHIN_MS)
+            else:
+                r["said_after_due"] = None
+        results.append(r)
+    return {"lines": results, "unreadable": unreadable}
+
+
+# ---------------------------------------------------------------- commands
+
+
+def latest(topic):
+    try:
+        with open("/run/pai-bus/%s/latest" % topic, "rb") as f:
+            last = f.read().strip().splitlines()[-1]
+        return json.loads(last)
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def main(argv):
+    if not argv:
+        print(__doc__, file=sys.stderr)
+        return 2
+    cmd = argv[0]
+    if cmd == "can-hear":
+        mute, privacy = latest("voice/mute"), latest("voice/privacy")
+        print(json.dumps({"muted": (mute or {}).get("muted"), "permitted": (privacy or {}).get("permitted")}))
+        return 0
+    if cmd == "record" and len(argv) == 4:
+        pai_bus, path, secs = argv[1], argv[2], argv[3]
+        if not under_home(path):
+            print("not under %s" % HOME, file=sys.stderr)
+            return 2
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        os.chmod(HOME, 0o700)
+        with open(os.devnull, "wb") as null:
+            proc = subprocess.Popen([pai_bus, "record-all", path, "--seconds", str(int(secs))],
+                                    stdout=null, stderr=null, start_new_session=True)
+        time.sleep(1.0)
+        if proc.poll() is not None:
+            print("record-all stopped at once (exit %s)" % proc.returncode, file=sys.stderr)
+            return 1
+        print(proc.pid)
+        return 0
+    if cmd == "stop" and len(argv) == 2:
+        try:
+            os.kill(int(argv[1]), signal.SIGINT)
+        except ProcessLookupError:
+            pass
+        return 0
+    if cmd == "analyze" and len(argv) == 4:
+        path = argv[1]
+        if not under_home(path):
+            print("not under %s" % HOME, file=sys.stderr)
+            return 2
+        spec = json.loads(base64.b64decode(argv[2]))
+        played = json.loads(base64.b64decode(argv[3]))
+        since = int(min(p["start_ms"] for p in played) / 1000) - 30
+        until = int(max(p["end_ms"] for p in played) / 1000) + 300
+        rows = subprocess.run(["journalctl", "-u", VOICE, "-u", ACTIONS, "--since", "@%d" % since,
+                               "--until", "@%d" % until, "--no-pager", "-o", "json"],
+                              capture_output=True, text=True).stdout.splitlines()
+        with open(path, encoding="utf-8", errors="replace") as f:
+            out = analyze(f, rows, played, spec)
+        print(json.dumps(out))
+        return 0
+    if cmd == "forget" and len(argv) == 2:
+        if not under_home(argv[1]) or os.path.realpath(argv[1]) == os.path.realpath(HOME):
+            print("not a run's folder under %s" % HOME, file=sys.stderr)
+            return 2
+        subprocess.run(["rm", "-rf", "--", os.path.realpath(argv[1])], check=False)
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

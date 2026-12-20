@@ -1,0 +1,35 @@
+{
+  "about": "The A/B bench's played lines, in order. say: what the Mac plays (a list is taken by round, 1 = the first). expect: what the answer must hold, checked on the lamp against voice/said; only the verdict leaves it. act: what must be done, read from the bus or the parts' own lines. The reminder line goes last: the round waits for it to come due.",
+  "lines": [
+    {
+      "id": "time",
+      "say": "Hey Lamp, what time is it?",
+      "expect": {"said_time": true}
+    },
+    {
+      "id": "posture",
+      "say": "Hey Lamp, are you standing or folded?",
+      "expect": {"said_any": ["stand", "upright", "fold", "tucked", "lying", "down"]}
+    },
+    {
+      "id": "light",
+      "say": ["Hey Lamp, make your light a little warmer.", "Hey Lamp, make your light a little cooler."],
+      "expect": {"act": "light"}
+    },
+    {
+      "id": "look",
+      "say": "Hey Lamp, look at me.",
+      "expect": {"act": "look"}
+    },
+    {
+      "id": "fact",
+      "say": "Hey Lamp, what is the capital of Australia?",
+      "expect": {"said_any": ["canberra"]}
+    },
+    {
+      "id": "reminder",
+      "say": "Hey Lamp, remind me in one minute to stretch.",
+      "expect": {"act": "reminder", "reminder_words": ["stretch"], "due_within_s": 110}
+    }
+  ]
+}
