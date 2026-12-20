@@ -538,6 +538,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
 | `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
+| `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second. `own` holds what the lamp would start itself, `move` the body, `light` the light, `all` both (below) |
 | `expression/rest_request`, `expression/sleep_claim` | A part's rest asked for, and the `night-sleep` skill's claim on the night (#940) |
 | `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 
@@ -873,6 +874,25 @@ pause"), the service publishes neither `expression/body` nor
 The planner still takes its inputs and says its state, and what it sent
 before runs out with its lease. Nothing kept on the topic, or a bus it
 cannot reach, is not paused.
+
+**Held by the gate (Brain v3).** The service reads `gate/hold`
+([the contract](brain-v3-contract.md)) at most ten times a second, so a hold
+on the body is followed within a tenth of a second:
+
+- **`own`** (the lamp asleep, `mood/state`): nothing the lamp would start
+  itself begins. No glance at a sudden sound (the sound is let go, and the
+  hold ending brings no late glance), no rest clip, and no drift in the idle
+  layer. What is under way ends as it would. The breath goes on, as a
+  sleeping creature's does. A tap, a hand on the head and a person's turn
+  are a person's, and are answered as before.
+- **`move`**: no `expression/body`. **`light`**: no `expression/light`.
+  **`all`**: neither. As with the keeper's pause, what was sent runs out with
+  its lease.
+
+A hold that has lapsed (the gate says it each second, and it lasts 3 s, by
+the clock its header names), can't be read, or wasn't said by `pai-gate`
+holds nothing, as `pai-world` reads it. A lamp without the gate is held as
+before. Each change is said once in the journal: `the gate holds own`.
 
 The planner publishes light before body, but the bus promises no cross-topic
 ordering. Compare requested apply times and actual ring/joint observations;

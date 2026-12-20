@@ -86,7 +86,8 @@ pub struct Focus {
     pub since_us: u64,
     /// Where that face is in the picture.
     pub aim: Option<Aim>,
-    /// When it was said, on the host's monotonic clock.
+    /// When it was said, on the host's monotonic clock (on the scene's with
+    /// `--clock-file`).
     pub at_us: u64,
 }
 

@@ -36,6 +36,11 @@ as `pai`, with `pai.target`, after `pai-world`. It reports on `diagnostics`
 once a second as `learn`, with `received`, `unreadable`, `failing`, `noted`,
 `watching` and `let_go`, and it says that it stops on purpose on SIGTERM.
 
+The virtual lamp (`pai-sim run`) starts it the same way when `pai-learn` is
+beside `pai-sim`, as it starts `pai-world`, `pai-posture`, `pai-gate` and
+`pai-attention`, so a `pai-bus record-all` of a scene holds its notes beside
+what they came from.
+
 ## Replaying a recording
 
 ```sh
