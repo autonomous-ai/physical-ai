@@ -67,7 +67,9 @@ talk the mind round them:
   it) or a newer line has come, no act the model asked is asked any more. The model is told
   `cut` or `superseded`.
 - **The gate's hold** (`gate/hold`, as the world view's `hold[]` carries it): `move` holds the
-  body's moves, `light` the light's settings, `all` every act. The model is told `held`. The
+  body's moves, `light` the light's settings, `all` every act. The holds are read afresh before
+  each act, so a hold that begins between two acts of one line holds the second. The model is told
+  `held`. The
   gate's `own` (the lamp's own acts while it sleeps) never holds a person's line.
 - **Only the lamp's own settings** (R11, R12): of `pai-actions`' catalog, the model gets only the
   volume, the light and the six timer and reminder functions. They go through `pai-actions`,

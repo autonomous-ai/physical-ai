@@ -295,7 +295,6 @@ impl Mind {
             tokio::join!(self.world(), self.recall(&line.words), self.settings());
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let settings = rules::settings(&offered);
-        let held = rules::held(world.as_ref());
         let system = prompt(world.as_ref(), &recalled);
         let mut ask = Ask::line(&system, &line.words, acts::tools(&settings));
         // The first round may ask acts; the second only words what they came to.
@@ -309,7 +308,7 @@ impl Mind {
             }
             let calls: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
             let results = self
-                .act(turn, id, &line.line, &settings, &held, &calls, answer)
+                .act(turn, id, &line.line, &settings, &calls, answer)
                 .await;
             if self.newest.load(Ordering::SeqCst) != turn {
                 return quiet::SUPERSEDED;
@@ -411,16 +410,16 @@ impl Mind {
 
     /// Each call asked of its actor, in order, off the answer's task: what the model is told of
     /// each. Before each ask the rules are checked again (`rules`): once the answer is cut or a
-    /// newer line has come, nothing more is asked, and an act whose scope the gate holds is not
-    /// asked at all.
-    #[allow(clippy::too_many_arguments)]
+    /// newer line has come, nothing more is asked, and an act whose scope the gate holds now is
+    /// not asked. The holds are read afresh before each act (a local read of the newest world
+    /// view), so a hold that began during the line's earlier acts (the lamp falling asleep, a
+    /// hand on its head) holds the acts after it.
     async fn act(
         &self,
         turn: u64,
         id: &str,
         cause: &str,
         settings: &[Value],
-        held: &[String],
         calls: &[Call],
         answer: &mut Answer,
     ) -> Vec<Value> {
@@ -430,7 +429,7 @@ impl Mind {
                 Some(rules::why::CUT)
             } else if self.newest.load(Ordering::SeqCst) != turn {
                 Some(rules::why::SUPERSEDED)
-            } else if rules::is_held(&call.name, held) {
+            } else if rules::is_held(&call.name, &rules::held(self.world().await.as_ref())) {
                 Some(rules::why::HELD)
             } else {
                 None
