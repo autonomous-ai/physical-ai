@@ -253,15 +253,24 @@ pai-sim scene scenes/desk-10min.scene DIR
   counted: taken, busy or unanswered. In a fast scene the real voice can't
   hear a line, because its microphone and capture go at real time, so this
   is how a played line reaches the mind. `voice/heard` is said as well.
-  The ask is stamped on the scene's clock, so a `pai-mind` on real time lets
+  On a Mac only: in the Linux container `mind/hear` takes only
+  `pai-voice.service`, so the scene player is refused there whatever the
+  clock. The ask is stamped on the scene's clock, so a `pai-mind` on real time lets
   it run out: against a `--brain` lamp on Mac 3, 0 lines were taken and 1
   went unanswered. It needs `pai-mind` on the scene's clock, like the rest
   of the loop. Don't use it on a lamp whose stand-in voice already hands
   `voice/heard` to the mind (`--brain` with no key) once that lamp is on the
   scene's clock, or the mind is handed each line twice.
 
-  **`remind AT TEXT`** sets a reminder of `TEXT` in the real `pai-schedule`
+  **`remind AT TEXT`** asks `pai-schedule` to set a reminder of `TEXT`
   (`schedule/call`, as `pai-actions` sets one), due at the scene time `AT`.
+  **Today the real schedule refuses it:** its callers are `pai-actions`,
+  `pai-voice` and `pai-cloud` by unit, with no developer's own process
+  (`Writer::same_user()`) even off Linux, and in the container pai-sim isn't
+  one of those units. So `remind` fails the scene until the schedule lets
+  the scene player through (on a Mac, the two lines `pai-mind`'s door has,
+  `bus_door.rs` `CALLERS`: the schedule owner's call). Only its test, against
+  a stand-in schedule, runs it now.
   The schedule keeps the host's time and refuses requests stamped on another
   clock, so it's asked on real time, and a scene with a `remind` plays at
   real time: `--speed 1`, never faster.
