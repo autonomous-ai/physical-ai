@@ -7,9 +7,7 @@
 //! [`WorldView`] writes them. A reader of today's state reads a view as
 //! one and passes over the fields it does not know; a reader of the view
 //! reads today's state with every addition absent.
-use crate::brain_v3::{
-    Opening, Stand, Went, check_code, check_id, check_name, check_unit,
-};
+use crate::brain_v3::{Opening, Stand, Went, check_code, check_id, check_name, check_unit};
 use crate::{AirFeel, FamiliarLevel, FeltKind, Invalid, WorldState, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -245,7 +243,10 @@ impl WorldView {
         }
         for (at, person) in self.people.iter().enumerate() {
             check_id("people.track", &person.track)?;
-            if self.people[..at].iter().any(|before| before.track == person.track) {
+            if self.people[..at]
+                .iter()
+                .any(|before| before.track == person.track)
+            {
                 return invalid(format!("track {} twice", person.track));
             }
             if person.familiar.is_some() && !person.known {

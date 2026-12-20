@@ -517,7 +517,10 @@ impl Impulses {
         }
         for (at, impulse) in self.impulses.iter().enumerate() {
             impulse.check()?;
-            if self.impulses[..at].iter().any(|before| before.id == impulse.id) {
+            if self.impulses[..at]
+                .iter()
+                .any(|before| before.id == impulse.id)
+            {
                 return invalid(format!("impulse {} twice", impulse.id));
             }
         }
@@ -625,7 +628,11 @@ impl ImpulseDecision {
             decision: Decision {
                 about: Self::ABOUT.into(),
                 choice: verdict.as_str().into(),
-                probability: if verdict == ImpulseVerdict::Go { 1.0 } else { 0.0 },
+                probability: if verdict == ImpulseVerdict::Go {
+                    1.0
+                } else {
+                    0.0
+                },
                 answers: BTreeMap::new(),
                 by: "rule".into(),
                 took_ms,
