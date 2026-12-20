@@ -12,8 +12,8 @@ use pai_tasks::{
     progress::SETTLED_FOR_MS,
     readiness::{Computer, engines_path, read_engines},
     runtime::{
-        Adapter, Clock, Config, EnginesLane, LampSide, SessionLane, SetUpLater, WaitLane,
-        lamp_side, request, serve_with_adapter,
+        Adapter, Clock, Config, EnginesLane, LampSide, MACHINES_EVERY_LOOKS, SessionLane,
+        SetUpLater, WaitLane, lamp_side, request, serve_with_adapter,
     },
     start_check::Started,
     store::Store,
@@ -145,6 +145,9 @@ struct Counts {
     /// What `harness machines` lists, and how often it was asked (#1676).
     machines: Mutex<Vec<AccountMachine>>,
     machine_reads: AtomicUsize,
+    /// How many machines reads still go unanswered, as while Harness's
+    /// daemon starts again after an install (Nova lamp-74ff, 20 Dec).
+    machines_fail: AtomicUsize,
     /// Harness's sign-in lines still to come, the answers written and how
     /// many sign-ins were started (#1676).
     sign_in_lines: Arc<Mutex<std::collections::VecDeque<SignInRead>>>,
@@ -452,6 +455,16 @@ impl Adapter for Script {
     }
     fn machines(&self) -> Result<Vec<AccountMachine>, String> {
         self.counts.machine_reads.fetch_add(1, Ordering::SeqCst);
+        if self
+            .counts
+            .machines_fail
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok()
+        {
+            return Err("daemon not running".into());
+        }
         Ok(self.counts.machines.lock().unwrap().clone())
     }
     fn start_daemon(&self) -> Result<(), String> {
@@ -2864,6 +2877,60 @@ fn a_restart_with_its_targets_settles_when_the_machines_answer_not_at_the_next_l
             "still starting 10 s after the machines answered: {told}"
         );
         thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A machines read Harness did not answer, as while its daemon starts again
+/// after an install, is read again at the next look, not five looks on:
+/// Nova lamp-74ff on 20 Dec was refused with `target` for five minutes
+/// after 22896's install, until the next read put its own target back.
+#[test]
+fn a_machines_read_not_answered_is_read_again_at_the_next_look() {
+    let mut s = Running::unstarted(false, false, false, false);
+    let path = s.root.path().join("targets.json");
+    s.config.targets = BTreeMap::new();
+    // Five looks are 2 s here, one look 400 ms.
+    let every = Duration::from_millis(400);
+    s.config.set_up_later = Some(SetUpLater {
+        targets: path,
+        every,
+        from_machines: Some(EngineKind::Claude),
+        engines: false,
+        lamp: None,
+    });
+    *s.counts.machines.lock().unwrap() = vec![AccountMachine {
+        machine_id: "b".repeat(32),
+        label: "Office iMac".into(),
+        current: false,
+        status: None,
+    }];
+    s.counts.machines_fail.store(1, Ordering::SeqCst);
+    s.start();
+    let start = Instant::now();
+    while s.counts.machine_reads.load(Ordering::SeqCst) == 0 {
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "machines not read"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+    let failed = Instant::now();
+    while s.counts.machine_reads.load(Ordering::SeqCst) < 2 {
+        assert!(
+            failed.elapsed() < every * MACHINES_EVERY_LOOKS * 4 / 5,
+            "a read not answered waited for the fifth look"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+    let start = Instant::now();
+    while s.ask(json!({"op":"targets"}))["targets"]
+        != json!([{"alias":"office","engine":"claude","name":"Office iMac"}])
+    {
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "no target after the retry"
+        );
+        thread::sleep(Duration::from_millis(10));
     }
 }
 
