@@ -133,6 +133,20 @@ The audit's C5: decision 4's other branch, "one line only once the look is met" 
 | `rests-after-the-line` | No lean is raised again after the line: it rests 3 h. |
 | `rests` | The recording goes on at least 30 min after the line, so `rests-after-the-line` shows the rest. |
 
+### 8. A hello to a lamp asleep: `hello-asleep`
+
+The audit's C3: no other scene has the gate holding anything ([the contract](brain-v3-contract.md), "What a hold holds"). The events are scene 5's, `crates/sim/scenes/hello.scene`, with the clock made at night: `pai-sim scene-clock DIR --at 23:30` (#11991). `pai-mood` starts asleep, a face doesn't wake it, and `pai-gate` holds `own`. So the hello is raised and waits, and nothing is said, moved or lit for it.
+
+| Check | What must hold |
+|---|---|
+| `came-back`, `impulse` | As scene 5: the person left and came back, and the hello was raised. |
+| `asleep` | `gate/hold` held `own` (or `all`) from the hello to the end. If not, the scene didn't make the case. |
+| `held` | `policy/decisions` says `wait` for the hello. |
+| `no-go` | It never says `go` for it. |
+| `nothing-done` | No `did` outcome has the hello, or a decision made for it, as its cause: no word, move or light. |
+
+The other half of the rule, that a reminder is still said to a lamp asleep, has no scene: a reminder the person set may wake the lamp as it falls due, and then there is no hold left to show it passing.
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.

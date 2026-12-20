@@ -96,6 +96,23 @@ def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", c
     return r.outcome(404, "a9", "m1", took_ms=1000)
 
 
+def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=False, gate=True):
+    """Scene 5's events on a lamp asleep: the hello is raised and held, and nothing is done."""
+    r = Recording()
+    r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
+    if gate:
+        for t in range(399, 411):
+            held = [] if wakes and t >= 405 else list(scopes)
+            r.add(t, "gate/hold", {"scopes": held, "why": "asleep" if held else None})
+    if raised:
+        r.add(401, "skills/impulses", {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment",
+                                                     "words": True, "plain": None}]})
+        r.add(401.5, "policy/decisions", {"impulse": "h1", "verdict": verdict, "why": "x", "to": None, "opening": "arrived"})
+    if done:
+        r.outcome(403, "a9", "h1", who="skills", what=done)
+    return r
+
+
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
                   opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
                   said_times=1, moments=1):
@@ -272,6 +289,18 @@ def main():
            "FAIL go-fits-the-opening")
     expect("hello: another skill whose name has 'hello' is not the hello",
            hello_scene(skill="say-hello-to-the-cat").run("hello"), 1, "FAIL impulse")
+
+    expect("hello-asleep: passes", asleep_scene().run("hello-asleep"), 0)
+    expect("hello-asleep: `all` holds it too", asleep_scene(scopes=("all",)).run("hello-asleep"), 0)
+    expect("hello-asleep: a hold of speech alone is not a lamp asleep",
+           asleep_scene(scopes=("speak",)).run("hello-asleep"), 1, "FAIL asleep")
+    expect("hello-asleep: no gate fails the scene", asleep_scene(gate=False).run("hello-asleep"), 1, "FAIL asleep")
+    expect("hello-asleep: a lamp that wakes fails the scene", asleep_scene(wakes=True).run("hello-asleep"), 1, "FAIL asleep")
+    expect("hello-asleep: no hello raised fails", asleep_scene(raised=False).run("hello-asleep"), 1, "FAIL impulse")
+    expect("hello-asleep: a go fails", asleep_scene(verdict="go").run("hello-asleep"), 1, "FAIL no-go")
+    expect("hello-asleep: never decided fails", asleep_scene(verdict="dropped").run("hello-asleep"), 1, "FAIL held")
+    for what in ("say.welcome-back", "move.welcome-back", "light.warm_glow"):
+        expect(f"hello-asleep: {what} done fails", asleep_scene(done=what).run("hello-asleep"), 1, "FAIL nothing-done")
 
     expect("company-unanswered: passes", company_scene().run("company-unanswered"), 0)
     expect("company-unanswered: the look's did from self.last passes",

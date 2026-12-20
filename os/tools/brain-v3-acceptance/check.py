@@ -9,7 +9,7 @@ numbers (`n`) it rests on; any FAIL makes the exit status 1.
     check.py SCENE RECORDING [--asked model.asked.jsonl] [--line TEXT] [--stand standing]
 
 SCENE is one of: line, posture, reminder, reminder-stalled, hello,
-company-unanswered.
+company-unanswered, company-answered, hello-asleep.
 Times are the bus header's `at_us` (the scene's clock); `recv_us` when a
 header has none. Shapes are the contract's (docs/brain-v3-contract.md).
 """
@@ -19,7 +19,8 @@ import json
 import os
 import sys
 
-SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered")
+SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
+          "hello-asleep")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -362,11 +363,17 @@ def scene_reminder_stalled(messages, report, args, requests):
         report.check(bool(requests), "mind-was-asked", f"the scripted model got {len(requests)} call(s) (it stalls)")
 
 
-def scene_hello(messages, report, args, requests):
+def came_back(messages, report):
+    """Scene 5's case: the person left and arrived again (`world/events`)."""
     events = on(messages, "world/events")
     left = [m for m in events if m.payload.get("kind") == "left"]
     back = [m for m in events if m.payload.get("kind") == "arrived" and left and m.at_us > left[0].at_us]
-    if not report.check(bool(back), "came-back", f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}"):
+    return report.check(bool(back), "came-back",
+                        f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}")
+
+
+def scene_hello(messages, report, args, requests):
+    if not came_back(messages, report):
         return
     got = said_once_at_an_opening(messages, report, "moment",
                                   lambda i: i.get("skill") == HELLO_SKILL, need_wait=False)
@@ -377,6 +384,42 @@ def scene_hello(messages, report, args, requests):
         world = latest_before(messages, "world/state", go.at_us)
         opening = world.payload.get("open") if world else None
         report.check(opening in ("arrived", "settled"), "hello-opening", f"`world/state.open` at the go: {opening} (want arrived or settled)")
+
+
+def holds_own(hold):
+    """Whether a `gate/hold` holds the lamp's own acts on every output (contract 0.9, "What a hold holds")."""
+    return hold is not None and bool({"own", "all"} & set(hold.payload.get("scopes") or []))
+
+
+def scene_hello_asleep(messages, report, args, requests):
+    """Scene 5's events on a lamp asleep: the gate holds `own`, so the hello waits and nothing of it is done."""
+    if not came_back(messages, report):
+        return
+    raised = {}
+    for m in on(messages, "skills/impulses"):
+        for i in m.payload.get("impulses") or []:
+            if i.get("kind") == "moment" and i.get("skill") == HELLO_SKILL:
+                raised.setdefault(i.get("id"), []).append(m)
+    if not report.check(bool(raised), "impulse", f"a `moment` impulse on `skills/impulses`: {sorted(raised)}"):
+        return
+    first = min(found[0].at_us for found in raised.values())
+    at_first = latest_before(messages, "gate/hold", first)
+    holds = [m for m in [at_first] + [m for m in on(messages, "gate/hold") if m.at_us > first] if m]
+    awake = [m for m in holds if not holds_own(m)]
+    report.check(bool(at_first) and not awake, "asleep",
+                 f"`gate/hold` held `own` from the hello to the end ({len(holds)} said)" if at_first and not awake
+                 else "the lamp wasn't held asleep, so the scene doesn't make the case: make the clock with --at 23:30 "
+                 + (f"({ns(awake)})" if awake else "(no `gate/hold` before the hello)"))
+    decisions = [m for m in on(messages, "policy/decisions") if m.payload.get("impulse") in raised]
+    waits = [m for m in decisions if m.payload.get("verdict") == "wait"]
+    report.check(bool(waits), "held", f"`policy/decisions` wait for the hello: {len(waits)} ({ns(waits)})")
+    goes = [m for m in decisions if m.payload.get("verdict") == "go"]
+    report.check(not goes, "no-go", "the choice let no hello through" if not goes else f"a go for a held hello ({ns(goes)})")
+    # `own` holds every output, so a look or a glow for it counts as much as a word.
+    causes = set(raised) | {m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("cause_id") in raised}
+    acts = [m for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "did" and m.payload.get("cause") in causes]
+    report.check(not acts, "nothing-done", "nothing was said, moved or lit for it" if not acts
+                 else f"done for a held hello: {sorted({m.payload.get('what') or '' for m in acts})} ({ns(acts)})")
 
 
 def own_impulses(messages, skill):
