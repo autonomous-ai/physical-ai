@@ -60,7 +60,7 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
 - `pai-bus` is built with `sim-paths` for the virtual lamp: pai-sim writes a table of the parts it starts
-  (`DIR/units.tsv`, each pid with the lamp unit and user it stands for), and a checked bus service or writer
+  (`sim-units.tsv` in the bus root, each pid with the lamp unit and user it stands for), and a checked bus service or writer
   takes a part the table names as that unit, as a lamp's kernel names it (#11774, [bus.md](bus.md), "On a
   developer's machine"). No lamp build has it.
 - Real body logic: `pai-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by pai-sim, the V1 map with the virtual lamp's frame), the app's reach and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).

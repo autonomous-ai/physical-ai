@@ -181,7 +181,7 @@ impl Client {
         source: &str,
         servers: &'static [Writer],
     ) -> io::Result<Self> {
-        let servers = crate::writers::Writers::new(servers, None);
+        let servers = crate::writers::Writers::new(servers, None).on(bus.root());
         Self::open(bus, name, type_name, source, true, Some(servers))
     }
     /// [`Self::new_private_from`], each reply's sender named by `namer` in
@@ -195,7 +195,7 @@ impl Client {
         servers: &'static [Writer],
         namer: crate::Namer,
     ) -> io::Result<Self> {
-        let servers = crate::writers::Writers::new(servers, Some(namer));
+        let servers = crate::writers::Writers::new(servers, Some(namer)).on(bus.root());
         Self::open(bus, name, type_name, source, true, Some(servers))
     }
     fn open(
@@ -484,7 +484,8 @@ impl Calls {
             return Ok(client);
         }
         let servers =
-            crate::writers::Writers::new(self.servers, self.namer.as_ref().map(|make| make()));
+            crate::writers::Writers::new(self.servers, self.namer.as_ref().map(|make| make()))
+                .on(self.bus.root());
         Client::open(
             &self.bus,
             &self.name,
@@ -838,7 +839,7 @@ impl Server {
         let allowed = allowed
             || kernel
                 .as_ref()
-                .and_then(|caller| crate::sim_units::named(caller.pid))
+                .and_then(|caller| crate::sim_units::named(self.bus.root(), caller.pid))
                 .is_some_and(|(unit, user)| {
                     self.named
                         .iter()

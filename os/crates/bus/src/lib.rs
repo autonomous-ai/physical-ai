@@ -362,7 +362,7 @@ impl Bus {
         type_name: &str,
         writers: &'static [Writer],
     ) -> io::Result<Subscriber> {
-        let writers = writers::Writers::new(writers, None);
+        let writers = writers::Writers::new(writers, None).on(&self.root);
         Subscriber::new(self, topic, name, Some(type_name), Some(writers))
     }
 
@@ -380,7 +380,7 @@ impl Bus {
         writers: &'static [Writer],
         name_sender: Namer,
     ) -> io::Result<Subscriber> {
-        let writers = writers::Writers::new(writers, Some(name_sender));
+        let writers = writers::Writers::new(writers, Some(name_sender)).on(&self.root);
         Subscriber::new(self, topic, name, Some(type_name), Some(writers))
     }
 

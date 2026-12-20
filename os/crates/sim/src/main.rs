@@ -1144,7 +1144,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }));
     // The parts' table (#11774): every part started from here on is written there with the lamp unit and user it stands
     // for, so a `sim-paths` build of pai-bus names its callers as a lamp's kernel would.
-    pai_sim::units::open(dir)?;
+    pai_sim::units::open(&bus_root)?;
     // The real body, then the real door.
     let mut children: Vec<Child> = Vec::new();
     let d = |name: &str| dir.join(name).display().to_string();

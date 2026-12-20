@@ -19,9 +19,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The environment variable pai-sim sets on every part it starts: the
-/// table's absolute path.
-pub const TABLE_VARIABLE: &str = "PAI_SIM_UNITS";
+/// The table's name in the bus root (`<bus root>/sim-units.tsv`): the root
+/// every part is given already fixes where the table is, so no part needs
+/// to be told (the PM's ruling of 20 Dec 13:00: no new setting).
+pub const TABLE_FILE: &str = "sim-units.tsv";
 
 /// How many parents up a process is still a part's: a lamp's cgroup holds a
 /// service's children (the voice's reminder consumer, its workers) too.
@@ -218,17 +219,13 @@ pub fn parse(text: &str) -> Vec<Row> {
         .collect()
 }
 
-/// The table this process was given ([`TABLE_VARIABLE`]): its rows, if the
-/// path is absolute and the file is this user's own and nobody else's to
-/// write. Read anew each time, so a part that ended is never named.
+/// The table at `root` ([`TABLE_FILE`]): its rows, if the file is this
+/// user's own and nobody else's to write. Read anew each time, so a part
+/// that ended is never named.
 #[cfg(feature = "sim-paths")]
-fn given() -> Option<Vec<Row>> {
+fn given(root: &Path) -> Option<Vec<Row>> {
     use std::os::unix::fs::MetadataExt as _;
-    let path = table_path()?;
-    if !path.is_absolute() {
-        return None;
-    }
-    let file = std::fs::File::open(&path).ok()?;
+    let file = std::fs::File::open(root.join(TABLE_FILE)).ok()?;
     let meta = file.metadata().ok()?;
     if !meta.is_file()
         || meta.uid() != rustix::process::geteuid().as_raw()
@@ -245,8 +242,8 @@ fn given() -> Option<Vec<Row>> {
 /// nearest of its parents', each only while that very process still runs
 /// (its start time the row's). `sim-paths` builds only.
 #[cfg(feature = "sim-paths")]
-pub(crate) fn named(pid: u32) -> Option<(String, String)> {
-    let rows = given()?;
+pub(crate) fn named(root: &Path, pid: u32) -> Option<(String, String)> {
+    let rows = given(root)?;
     named_in(&rows, pid, process)
 }
 
@@ -288,38 +285,14 @@ const ANCESTORS_OR_TEST: usize = 16;
 /// private service's guess of its caller by its reply socket).
 /// `sim-paths` builds only.
 #[cfg(feature = "sim-paths")]
-pub(crate) fn running(unit: &str, user: &str) -> bool {
-    given().is_some_and(|rows| {
+pub(crate) fn running(root: &Path, unit: &str, user: &str) -> bool {
+    given(root).is_some_and(|rows| {
         rows.iter().any(|row| {
             row.unit == unit
                 && row.user == user
                 && process(row.pid).is_some_and(|now| now.start == row.start)
         })
     })
-}
-
-/// The table's path: the one this process said it keeps
-/// ([`this_process_reads`]), else [`TABLE_VARIABLE`].
-#[cfg(feature = "sim-paths")]
-fn table_path() -> Option<PathBuf> {
-    if let Some(path) = HERE.lock().ok()?.clone() {
-        return Some(path);
-    }
-    pai_env::var_os(TABLE_VARIABLE).map(PathBuf::from)
-}
-
-/// The table this process reads, given by the process itself.
-static HERE: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
-
-/// This process reads its callers' names from the table at `path` (`None`:
-/// back to [`TABLE_VARIABLE`]). For pai-sim itself, which writes the table
-/// and gives its path to its children but is not its own child: its
-/// stand-ins answer from its own process. Read by `sim-paths` builds alone;
-/// any other build keeps it and never reads it.
-pub fn this_process_reads(path: Option<PathBuf>) {
-    *HERE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = path;
 }
 
 /// Said once, the first time a `sim-paths` build opens a bus: this binary
@@ -329,7 +302,7 @@ pub(crate) fn say_once() {
     static SAID: std::sync::Once = std::sync::Once::new();
     SAID.call_once(|| {
         eprintln!(
-            "pai-bus: built for the virtual lamp (sim-paths): a caller pai-sim's table names ({TABLE_VARIABLE}) is that part, never named by its user; never a lamp's build"
+            "pai-bus: built for the virtual lamp (sim-paths): a caller pai-sim's table names (<bus root>/{TABLE_FILE}) is that part, never named by its user; never a lamp's build"
         );
     });
 }
@@ -433,7 +406,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("sim-units-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let mut table = Table::at(dir.join("units.tsv")).unwrap();
+        let mut table = Table::at(dir.join(TABLE_FILE)).unwrap();
         assert_eq!(std::fs::read_to_string(table.path()).unwrap(), "");
         let me = std::process::id();
         table.started(me, "pai-control.service", "pai").unwrap();
