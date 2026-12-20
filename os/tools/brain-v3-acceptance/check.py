@@ -19,7 +19,7 @@ import json
 import os
 import sys
 
-SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered")
+SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -410,11 +410,12 @@ def looked_back(world):
     return (world.payload.get("facing_lamp") or 0) > 0
 
 
-def scene_company_unanswered(messages, report, args, requests):
-    """Scene 6: a lean, then a look, nobody looks back, and it ends there."""
+def lean_then_look(messages, report):
+    """Scenes 6 and 7: the want's first two steps, a lean let through and done, then a look done.
+    Gives the leans, the looks, and when the look was done, or None when a step is missing."""
     leans = own_impulses(messages, "company-lean")
     if not report.check(bool(leans), "want", f"an `own` `company-lean` impulse on {' or '.join(OWN_TOPICS)}: {sorted(leans)}"):
-        return
+        return None
     report.check(len(leans) == 1, "one-lean", f"`company-lean` raised {len(leans)} time(s) ({sorted(leans)})")
     lean = sorted(leans, key=lambda k: leans[k][0].at_us)[0]
     first = leans[lean][0]
@@ -428,15 +429,24 @@ def scene_company_unanswered(messages, report, args, requests):
     lean_done = done(messages, lean)
     if not report.check(lean_done is not None, "leaned", f"the lean was done at n={lean_done.n}" if lean_done
                         else "no `did` names the lean (on `robot/outcome` or in `self.last[]`)"):
-        return
+        return None
     looks = {k: v for k, v in own_impulses(messages, "company-look").items() if v[0].at_us >= lean_done.at_us}
     if not report.check(len(looks) == 1, "then-a-look", f"one `company-look` raised after the lean was done: {sorted(looks)}"):
-        return
+        return None
     look = next(iter(looks))
     look_done = done(messages, look)
     if not report.check(look_done is not None, "looked", f"the look was done at n={look_done.n}" if look_done
                         else "no `did` names the look"):
+        return None
+    return leans, looks, look_done
+
+
+def scene_company_unanswered(messages, report, args, requests):
+    """Scene 6: a lean, then a look, nobody looks back, and it ends there."""
+    got = lean_then_look(messages, report)
+    if not got:
         return
+    leans, looks, look_done = got
     until = look_done.at_us + LOOK_BACK_US
     met = [m for m in on(messages, "world/state") if look_done.at_us <= m.at_us <= until and looked_back(m)]
     report.check(not met, "nobody-looked-back",
@@ -459,6 +469,51 @@ def scene_company_unanswered(messages, report, args, requests):
     report.check(last - until >= RESTS_SHOWN_US, "rests",
                  f"the recording goes on {(last - until) / 60e6:.0f} min after the want ended with no lean again"
                  f" (at least {RESTS_SHOWN_US // 60_000_000} min, so one lean shows the rest)")
+
+
+def scene_company_answered(messages, report, args, requests):
+    """Scene 7: a lean, then a look, the person looks back, and the mind words one line, said once."""
+    got = lean_then_look(messages, report)
+    if not got:
+        return
+    leans, looks, look_done = got
+    until = look_done.at_us + LOOK_BACK_US
+    met = [m for m in on(messages, "world/state") if look_done.at_us <= m.at_us <= until and looked_back(m)]
+    report.check(bool(met), "looked-back",
+                 f"someone near faced the lamp in the 8 s after the look ({ns(met)})" if met
+                 else "nobody near faced the lamp in the 8 s after the look: the scene doesn't make the case")
+    lines = {k: v for k, v in own_impulses(messages, "company-line").items() if v[0].at_us >= look_done.at_us}
+    if not report.check(len(lines) == 1, "one-line", f"one `company-line` raised after the look was done: {sorted(lines)}"):
+        return
+    line = next(iter(lines))
+    first = lines[line][0]
+    report.check(first.at_us <= until + RENEW_GRACE_US, "line-when-met",
+                 f"the line was raised {(first.at_us - look_done.at_us) / 1e6:.1f} s after the look was done"
+                 f" (within the {LOOK_BACK_US // 1_000_000} s wait)")
+    raised = next(i for i in first.payload.get("impulses") or [] if i.get("id") == line)
+    report.check(raised.get("words") is True, "line-has-words", f"the line's impulse says `words: {raised.get('words')}`")
+    goes = [m for m in on(messages, "policy/decisions")
+            if m.payload.get("impulse") == line and m.payload.get("verdict") == "go"]
+    report.check(len(goes) == 1, "line-let-through", f"`policy/decisions` go for the line: {len(goes)} ({ns(goes)})")
+    report.check(bool(goes) and all(m.payload.get("to") == "mind" for m in goes), "line-to-the-mind",
+                 f"the go is to {[m.payload.get('to') for m in goes]} (want mind: an own line has no plain way)")
+    moments = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == line]
+    report.check(len(moments) == 1, "one-moment", f"`mind/decision` for the line: {len(moments)} ({ns(moments)})")
+    caused = [m for m in on(messages, "robot/outcome")
+              if m.payload.get("outcome") == "did" and says(m)
+              and m.payload.get("cause") in {line} | {d.payload.get("id") for d in moments}]
+    report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by the line: {len(caused)} ({ns(caused)})")
+    if caused:
+        after = [m for m in lines[line] if m.at_us > caused[0].at_us + RENEW_GRACE_US]
+        report.check(not after, "not-kept-after", "the line stopped once it was said" if not after
+                     else f"still renewed after it was said ({ns(after)})")
+        again = [k for k, v in leans.items() if v[0].at_us > caused[0].at_us]
+        report.check(not again, "rests-after-the-line", "no lean again after the line" if not again
+                     else f"a lean again after the line: {sorted(again)}")
+        last = messages[-1].at_us if messages else 0
+        report.check(last - caused[0].at_us >= RESTS_SHOWN_US, "rests",
+                     f"the recording goes on {(last - caused[0].at_us) / 60e6:.0f} min after the line"
+                     f" (at least {RESTS_SHOWN_US // 60_000_000} min, so no lean again shows the rest)")
 
 
 def main(argv):

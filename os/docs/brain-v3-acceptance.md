@@ -110,6 +110,29 @@ The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The p
 | `ends-there` | No impulse of the want is raised more than 2 s after the 8 s wait. |
 | `rests` | The recording goes on at least 30 min after the want ended, so `one-lean` shows the rest. |
 
+## Beyond the six: rules the audit found untested
+
+The six scenes are the first loop's bar. These scenes test rules of the contract and the design that none of the six reaches (the audit on #11876, c7886604384, list C). Whether one joins the bar is the PM's call.
+
+### 7. A lean the person answers: `company-answered`
+
+The audit's C5: decision 4's other branch, "one line only once the look is met" ([mood.md](mood.md), step 4). The person sits and works facing the lamp, near, and never talks. Facing feeds no need; only a talk with the lamp meets company. So company builds as in scene 6, and when the look is done the person is already looking back. The scene is `crates/sim/scenes/company-answered.scene`: 3 h 45 min of desk, played fast.
+
+| Check | What must hold |
+|---|---|
+| `want` … `looked` | As scene 6: one lean, raised when settled or paused, let through once and done, then one look done. |
+| `looked-back` | Someone near faced the lamp in the 8 s after the look. If nobody did, the scene didn't make the case. |
+| `one-line` | Exactly one `company-line` raised after the look was done. |
+| `line-when-met` | It was raised within the 8 s wait (and its 2 s grace). |
+| `line-has-words` | Its impulse says `words: true`. |
+| `line-let-through` | Exactly one `go` for it on `policy/decisions`. |
+| `line-to-the-mind` | The go is `to: mind`: an `own` line has no plain way, so only the mind words it. |
+| `one-moment` | Exactly one `mind/decision` whose `cause_id` is the line (contract 0.10: one decision for each moment). |
+| `said-once` | Exactly one `did` speaking outcome caused by the line or its decision. |
+| `not-kept-after` | The line isn't renewed more than 2 s after it was said. |
+| `rests-after-the-line` | No lean is raised again after the line: it rests 3 h. |
+| `rests` | The recording goes on at least 30 min after the line, so `rests-after-the-line` shows the rest. |
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.

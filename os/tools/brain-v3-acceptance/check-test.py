@@ -97,7 +97,8 @@ def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", c
 
 
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
-                  opening="settled", done_in_world=False, lean_go_at="settled"):
+                  opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
+                  said_times=1, moments=1):
     """Scene 6: settled, turned away; a lean at 0:10, a look at 0:13, nobody looks back."""
     r = Recording()
     def world(at_s, facing=False, last=None):
@@ -132,6 +133,18 @@ def company_scene(looked_back=False, line=False, second_lean=False, renewed_afte
     r.add(15.0, "mood/impulses", {"impulses": []})
     if line:
         own(17, "company-ab12-3-line", "company-line", words=True)
+    if answered:
+        # Scene 7: looked back at, so the line goes to the mind, which words it once.
+        r.add(17.2, "policy/decisions", {"impulse": "company-ab12-3-line", "verdict": "go", "why": "open",
+                                         "to": line_to, "opening": "settled"})
+        for k in range(moments):
+            r.add(17.3 + k * 0.1, "mind/decision", {"id": f"m-line-{k}", "cause": "moment",
+                                                    "cause_id": "company-ab12-3-line", "acts": [],
+                                                    "said": True, "quiet": None})
+        for k in range(said_times):
+            r.outcome(19.0 + k * 3, f"voice-{k}", "m-line-0")
+        own(18, "company-ab12-3-line", "company-line", words=True)
+        r.add(20.0, "mood/impulses", {"impulses": []})
     if renewed_after:
         own(30, "company-ab12-2-look", "company-look")
     if second_lean:
@@ -283,6 +296,24 @@ def main():
            company_scene(lean_go_at="paused").run("company-unanswered"), 1, "FAIL go-fits-the-opening")
     expect("company-unanswered: the lean raised at paused, let through at settled, passes",
            company_scene(opening="paused", lean_go_at="settled").run("company-unanswered"), 0, "PASS lean-when-settled")
+    answered = lambda **kw: company_scene(looked_back=True, line=True, answered=True, minutes_after=40, **kw)
+    expect("company-answered: passes", answered().run("company-answered"), 0)
+    expect("company-answered: nobody looked back fails the scene",
+           company_scene(line=True, answered=True).run("company-answered"), 1, "FAIL looked-back")
+    expect("company-answered: no line fails", company_scene(looked_back=True).run("company-answered"), 1,
+           "FAIL one-line")
+    expect("company-answered: the line to the skill fails", answered(line_to="skill").run("company-answered"), 1,
+           "FAIL line-to-the-mind")
+    expect("company-answered: said twice fails", answered(said_times=2).run("company-answered"), 1, "FAIL said-once")
+    expect("company-answered: never said fails", answered(said_times=0).run("company-answered"), 1, "FAIL said-once")
+    expect("company-answered: two moments fail", answered(moments=2).run("company-answered"), 1, "FAIL one-moment")
+    expect("company-answered: a lean again after the line fails",
+           answered(second_lean=True).run("company-answered"), 1, "FAIL rests-after-the-line")
+    expect("company-answered: too short to show the rest fails",
+           company_scene(looked_back=True, line=True, answered=True, minutes_after=10).run("company-answered"), 1,
+           "FAIL rests")
+    expect("company-unanswered: the same answered recording fails there",
+           answered().run("company-unanswered"), 1, "FAIL nobody-looked-back")
     expect("company-unanswered: no want at all fails", Recording().world(1.0).run("company-unanswered"), 1, "FAIL want")
 
     print(f"{len(FAILED)} failed")
