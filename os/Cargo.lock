@@ -3353,6 +3353,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-model-standin"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pai-mood"
 version = "0.1.0"
 dependencies = [
@@ -3680,6 +3688,7 @@ dependencies = [
  "pai-env",
  "pai-eyes",
  "pai-ipc",
+ "pai-model-standin",
  "pai-msgs",
  "pai-tasks",
  "pai-voice",
@@ -3905,6 +3914,7 @@ dependencies = [
  "pai-ipc",
  "pai-local-time",
  "pai-memory",
+ "pai-model-standin",
  "pai-msgs",
  "pai-near-call",
  "pai-policy",

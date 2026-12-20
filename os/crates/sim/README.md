@@ -346,6 +346,27 @@ As with `pai-sim speech`, the real pai-voice reaches it only with ten's
 loopback switch (step 3), and `pai-sim run --real-voice=local` (step 4)
 starts both.
 
+
+## A scripted model (`pai-sim model`)
+
+```sh
+pai-sim model ~/.lampsim/b --script crates/model-standin/scripts/desk.json [--listen 127.0.0.1:7735]   # token in ~/.lampsim/b/model.token (0600)
+```
+
+Brain v3's test rig, part 3 (`docs/brain-v3.md`, "The test rig"): a stand-in
+for the fast model that answers from a script, not a model. It speaks the
+OpenAI-compatible `POST {base}/chat/completions` the voice's second route calls
+(streamed, or whole) and `GET {base}/models`, so the mind's tests, and the
+voice's second route beside a virtual lamp, get the words, the tool calls and
+the timing the script names: when the first word comes, how fast the rest
+follow, and a failure in place of an answer (an HTTP error, a stream cut short,
+or silence, for the three-second rule). Every request it is sent goes to
+`~/.lampsim/b/model.asked.jsonl` in order of arrival, so a test can check what
+the mind sent. A request no turn fits is answered 500 and kept, so a test that
+strays fails at once. Loopback only, and only for a caller holding the token as
+its `Authorization: Bearer` key. The script's form and the library a Rust test
+uses in-process (`pai_model_standin::Standin`) are in
+[`crates/model-standin/README.md`](../model-standin/README.md).
 ## Known gaps
 
 - No ears or eyes models run: hands, sound classes and phrases are made by hand (above); no name, touch or real face events.
