@@ -199,7 +199,7 @@ def carried_due(messages, voice, p):
     """A reminder set in the round before, falling due in this one: how often it was said, and its outcome."""
     start, end = p["start_ms"], p["end_ms"]
     want = [w.lower() for w in p.get("words", [])]
-    dues = [ms for ms, t, _ in messages if t == "schedule/due" and start <= ms <= end]
+    dues = due_moments(messages, start, end)
     impulses = set()
     for ms, t, pl in messages:
         if t == "skills/impulses" and start <= ms <= end:
@@ -217,6 +217,20 @@ def carried_due(messages, voice, p):
          "outcomes": outcomes, "consumer_said": sum(1 for ms, _, _, msg in voice if DUE_SAID.search(msg) and start <= ms <= end)}
     r["result"] = "not due" if not dues else ("said once" if says == 1 else ("not said" if says == 0 else "said %d times" % says))
     return r
+
+
+def due_moments(messages, start_ms, end_ms):
+    """When a reminder or timer came due: schedule/due is the schedule's state, said every second
+    (pai_msgs/ScheduleDue, kind latest), so a thing comes due where its `pending` count rises."""
+    before, out = None, []
+    for ms, topic, payload in messages:
+        if topic != "schedule/due":
+            continue
+        pending = payload.get("pending") if isinstance(payload.get("pending"), int) else 0
+        if before is not None and pending > before and start_ms <= ms <= end_ms:
+            out.append(ms)
+        before = pending
+    return out
 
 
 def outcomes_in(messages, start_ms, end_ms):
@@ -358,7 +372,7 @@ def analyze(recording_lines, journal_rows, played, spec):
                 results.append(r)
                 continue
             due_by = p["end_ms"] + 1000 * expect.get("due_within_s", 110)
-            dues = [ms for ms, t, _ in messages if t == "schedule/due" and set_at and set_at[0] < ms <= due_by]
+            dues = due_moments(messages, set_at[0], due_by) if set_at else []
             r["due"] = bool(dues)
             want = [w.lower() for w in expect.get("reminder_words", [])]
             if dues:

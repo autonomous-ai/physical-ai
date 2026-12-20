@@ -125,7 +125,7 @@ class BrainV3Acts(unittest.TestCase):
         r = rec((1003000, "robot/outcome", {"ask": "d-1-a1", "who": "body", "what": "move.look_at", "outcome": "did"}),
                 (1003500, "robot/outcome", {"ask": "d-1-s1", "who": "voice", "what": "say", "outcome": "cut", "by": "pai-voice"}),
                 (1013000, "robot/outcome", {"ask": "d-2-a1", "who": "actions", "what": "set_reminder", "outcome": "did"}),
-                (1073000, "schedule/due", {"id": 3}),
+                (1072000, "schedule/due", {"pending": 0}), (1073000, "schedule/due", {"pending": 1}),
                 (1075000, "voice/said", {"text": "Time to stretch.", "finished": True}))
         out = side.analyze(r, [], played, self.spec)["lines"]
         self.assertEqual((out[0]["act_done"], out[0]["act_by"]), (True, "robot/outcome"))
@@ -250,7 +250,7 @@ class CarriedReminder(unittest.TestCase):
         self.impulse = (1050000, "skills/impulses", {"impulses": [{"id": "i-skills-1", "skill": "reminders", "kind": "owed"}]})
 
     def test_said_once_with_its_outcome(self):
-        r = side.analyze(rec((1049000, "schedule/due", {"id": 4}), self.impulse,
+        r = side.analyze(rec((1048000, "schedule/due", {"pending": 0}), (1049000, "schedule/due", {"pending": 1}), self.impulse,
                              (1052000, "voice/said", {"text": "Time to drink some water.", "finished": True}),
                              (1054000, "robot/outcome", {"ask": "d-1-s1", "cause": "i-skills-1", "who": "voice", "what": "say", "outcome": "did"})),
                          [], [self.due], self.spec)["lines"][0]
@@ -260,13 +260,21 @@ class CarriedReminder(unittest.TestCase):
     def test_said_twice_by_two_routes(self):
         rows = [json.dumps({"__REALTIME_TIMESTAMP": str(1052500 * 1000), "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "7",
                             "MESSAGE": "pai-voice schedule-consumer: reminder id 4 delivery 1: said; its completion is kept, to be acknowledged"})]
-        r = side.analyze(rec((1049000, "schedule/due", {"id": 4}), self.impulse,
+        r = side.analyze(rec((1048000, "schedule/due", {"pending": 0}), (1049000, "schedule/due", {"pending": 1}), self.impulse,
                              (1052000, "voice/said", {"text": "Water time.", "finished": True}),
                              (1060000, "voice/said", {"text": "Remember to drink some water.", "finished": True})),
                          rows, [self.due], self.spec)["lines"][0]
         self.assertEqual((r["result"], r["consumer_said"]), ("said 2 times", 1))
         self.assertIn("**said 2 times**", bench.cell(r))
         self.assertIn("the voice's own route said it 1", bench.cell(r))
+
+    def test_the_schedule_said_every_second_is_not_a_due(self):
+        # schedule/due is the schedule's state, said once a second: only a rise in pending is a thing come due.
+        steady = [(1000000 + k * 1000, "schedule/due", {"pending": 0}) for k in range(90)]
+        self.assertEqual(side.analyze(rec(*steady), [], [self.due], self.spec)["lines"][0]["result"], "not due")
+        self.assertEqual(side.due_moments([(ms, t, pl) for ms, t, pl in steady] + [(1095000, "schedule/due", {"pending": 2}),
+                                           (1096000, "schedule/due", {"pending": 2}), (1097000, "schedule/due", {"pending": 1}),
+                                           (1098000, "schedule/due", {"pending": 2})], 0, 2000000), [1095000, 1098000])
 
     def test_not_due_and_void(self):
         r = side.analyze(rec(), [], [self.due, dict(self.due, id="late", void="due before this round was recording")], self.spec)["lines"]

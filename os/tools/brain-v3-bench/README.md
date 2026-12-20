@@ -53,6 +53,10 @@ Each pass's verdicts are also kept as `live-N.json`.
 
 **PASS** means every line was taken and answered aloud, said right where words are expected, and its act done, with the reminder said once. A held answer passes, as the voice may hold one. A turn heard and left silent (`no answer`) fails, and so does an answer with nothing on `voice/said` where words are expected.
 
+**On the lamp today, nothing writes `robot/outcome` yet.** On lamp-dbda under build `4b98f89a81`, `pai-bus info` shows the topic declared with no publisher. The contract moves its writers over one by one. Each act is read from both columns whatever the arm, so until then B's acts count from the same lines as A's: `pai-actions`' "done" lines and `light/state`.
+
+**A reminder comes due where `schedule/due`'s `pending` rises.** The topic is the schedule's state, said every second (kind latest), so a message on it alone is not a reminder come due.
+
 **Until #11888 and #11875 are in, a B pass's task cell reads `none` and the pass is CHECK.** In #11888, pai-tasks ends its act with a `robot/outcome`. In #11875, the mind starts a task on a later yes. That CHECK is a true finding about B, not a fault of the test.
 
 **Restarts** are the change in the parts' `NRestarts` since the pass before (`total N` on the first pass), so a restart shows in the pass it happened in.
