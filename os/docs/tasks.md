@@ -481,8 +481,10 @@ Tests: `a_kept_agent_id_finds_its_own_session_and_reopens_it`,
     product's reset plan, `crates/setup/fixtures/reset-plan-product.json`),
     the folder the file is in. The owner's "forget everything" (marked by
     the second route's guard, their memory emptied, as the kept journal
-    goes) asks pai-tasks on the voice's socket `{"op":"forget_sessions"}`
-    and receives `{"forgotten":true|false}` after the index removal request.
+    goes) asks pai-tasks `{"op":"forget_sessions"}` on the bus's private
+    `tasks/forget_sessions` (#10152; the voice's route, as on `voice.sock`,
+    answers taken only from `pai-tasks.service`) and receives
+    `{"forgotten":true|false}` after the index removal request.
     Voice uses the owner IDs read before clearing the setup name for this
     request only. This covers an owner with no linked face. The answer to
     the person stays the same. A hand-over or look still running when the forget
