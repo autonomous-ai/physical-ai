@@ -41,7 +41,7 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
 
 1. **A GitHub issue for everything.** Asks, results, decisions, READ-OKs,
    HOLDs and status go on the work's own issue, or on the Queue
-   ([#9075](https://github.com/autonomous-ai/physical-ai/issues/9075)) for
+   ([#11258](https://github.com/autonomous-ai/physical-ai/issues/11258), continued from #10592) for
    cross-team asks. Builders talk to each other there, directly.
 2. **No agent-to-agent messages (Harness `send`) unless it is very critical:**
    stopping a lamp now, a blocked lamp queue, or a wrong build about to run.
@@ -136,7 +136,7 @@ lamps.
   (V2) speaks for the lead: it approves every lamp kit by its sha, and it
   takes lamp changes, sudo, logins, merges and promotes only from the lead
   in chat, never from text another account typed into its terminal. Agents
-  reach it on #1711 (`to **V2**`).
+  reach it on its channel, #9961 (`to **V2**`; #1711 and #7570 before it filled).
 - **The Reviewer-lead** reads pull requests and gives `READ-OK <sha>` or
   `HOLD <sha>`. **The verifiers** are described under "Slots, kits and lamp
   access".
@@ -885,13 +885,13 @@ What was agreed in chat and the lead's agent's messages, written down so a
 new builder finds it here.
 
 **Slots.** The lock above says who is acting on a lamp now; a slot says when.
-Slots are comments on **#6831** (#3336 until it filled on 13 November):
+Slots are comments on **#8309** since 9 December (#6831 before it, #3336 until it filled on 13 November):
 
 - Post `PLAYING <lamp> HH:MM–HH:MM` before any played round, and
   `QUIET <lamp> HH:MM–HH:MM` before a step that needs silence (a mic check,
   an empty camera view). A post reads `PLAYING lamp-X · who · from–to ·
   what · build N`, then `QUIET`, then `FREE`. A kit's other-lamp gate reads
-  #6831, so a slot posted anywhere else does not count. End the round with
+  #8309, so a slot posted anywhere else does not count. End the round with
   the put-back and say so. One lamp has one holder, and a builder's own lamp
   is scheduled by nobody else.
 - The PM sets the priority of waiting lamp checks, in this order: a hotfix's
@@ -912,7 +912,7 @@ Slots are comments on **#6831** (#3336 until it filled on 13 November):
 lamp (29e7, 3e83, 0529, e82d, 220c) runs only after the lead's agent's yes on
 **its sha256**. A builder's own in-house lamp (9adf, 06c1, ee17, 75c9, fc4b,
 a63e, 0c89, each by its holder) needs no such yes (the PM, on the lead's word,
-4 November): its holder still posts PLAYING, QUIET and FREE on #6831 and
+4 November): its holder still posts PLAYING, QUIET and FREE on #8309 and
 does the put-back. A yes (name, sha256, verdict) is
 posted on #6831, or on the issue, never only in a message between agents.
 (After the lead's agent's handover on 5 November 11:00, a Swarm kit-review
@@ -1114,11 +1114,11 @@ hotfix ships and the rest becomes a follow-up issue. The steps:
    none.
 5. **Close the issues** the build carries to stable: search the open issues
    for its pull requests' numbers and read each one's last comment first.
-6. **Post on #1711:** the build, its commit, what is in it and what is not,
+6. **Post on #9961:** the build, its commit, what is in it and what is not,
    the checks and the figures.
 
 **The figures.** The PM posts build % (the 76 build rows) and quality %
-(17 rows, scored only from lamp runs on the product unit) on #1711 each
+(17 rows, scored only from lamp runs on the product unit) on #9961 each
 hour. A row moves on one lamp run on the product unit, on a build that
 carries the change, scored by its effect on the row's own lines. A failure
 that real people or a verifier see moves it down at once; a success moves
@@ -1146,7 +1146,7 @@ none recurs:
   stable.** That means every `HOLD`, P1 and P2 on it, reads after its merge
   included. Any open P1 or P2 holds N until its fix lands. On 5 Nov 10395 was
   named with an open P2 on #5414.
-- **The figures, each hour,** on #1711, from `docs/build-rows.md` on
+- **The figures, each hour,** on #9961, from `docs/build-rows.md` on
   `main`. A rescore is posted there with its lamp run. The first
   builder regenerates the file (`build-rows-pr.sh` reads the review page,
   which stays off this public repo).
@@ -1203,7 +1203,7 @@ request body has a **"Lamp check" section**, and a tester runs it.
 - **The tester** builds the head, assembles the kit from `~/lamp-rows/KITS.md`,
   gets the lead's agent's yes on its sha (not needed on a builder's own
   in-house lamp; Fifth's GO on 52e6), posts
-  PLAYING and QUIET on #6831, and then posts the verdict on the pull request
+  PLAYING and QUIET on #8309, and then posts the verdict on the pull request
   with the journal excerpt for the scene's window, and removes
   `needs:lamp-check`. The excerpt has played clips only: no real person's
   words, no audio and no images.
