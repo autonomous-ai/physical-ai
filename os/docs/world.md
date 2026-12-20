@@ -73,7 +73,7 @@ words through every input and checks none reaches the snapshot
 
 ## Brain v3: what it adds (first/brain-v3 only)
 
-On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these fields after the ones above. A field is left out while it is not known, so a reader of today's `WorldState` reads the message as before. The types are in `crates/world/src/contract.rs` until they move into `pai_msgs`.
+On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these fields after the ones above. A field is left out while it is not known, so a reader of today's `WorldState` reads the message as before. The types are `pai_msgs`' (`WorldView`, `crates/msgs/src/brain_world.rs`).
 
 | Field | What it is | From |
 |---|---|---|
@@ -81,10 +81,16 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `self.doing[]` | `{who, what, since_us}`: the voice `listening`, `thinking` or `speaking`, and the gesture the body is playing for an ask | `voice/state`, `body/gesture` |
 | `self.last[]` | The newest 8 outcomes, oldest first: `{ask, cause, act, outcome, why}`. A skill can check that something it owed was said from the stored state as well as from the event (contract 0.1) | `robot/outcome` |
 | `self.posture` | `{stand, share}`, when said within 3 s | `body/posture` |
+| `self.mood` | `{awake, energy, warmth, felt}`, each from 0 to 1, while `mood/state` is fresh (2.5 s) | `mood/state` |
+| `self.needs` | `{company, rest, curiosity}`, each from 0 (met) to 1, once `pai-mood` says them in `mood/state`; a value outside 0 to 1 is not taken | `mood/state` |
+| `self.health` | A short code: `ok`, or the level and the worst part (`warn:body`). Never the message's words. Said within 15 s | `robot/health` |
+| `self.waiting[]` | `{kind, since_us}`: each impulse held, as its kind and skill (`owed:reminders`), while `skills/impulses` is renewed (3 s); and `answer` while the voice thinks | `skills/impulses`, `voice/state` |
+| `people[]` | At most 4, nearest (tallest face) first: `{track, known, familiar, near, facing, speaking, doing, here_s}`. `track` is the eyes' passing id for the face, made a code, kept across a new track the eyes say follows it. `known`, `familiar` and `doing` are the nearest person's only (the eyes recognise and read the person at the lamp). `near` is a face at least 0.14 of the picture's height, the voice's own bar for someone come to sit. `speaking` is the eyes' read of the mouth; when the mouth was not judged, it is true while a person is heard and only one face is in view. `here_s` counts from when the face came into view. Gone with the faces after 5 s | `humans/faces/tracked`, `humans/familiar`, `humans/doing_now`, `voice/heard`, `ears/classes` |
+| `hold[]` | `{scope, why}` for each scope `gate/hold` holds, while it is renewed (3 s) | `gate/hold` |
 | `touch` | `{kind, ms_ago}`: the newest touch for 60 s, only with touch controls on | `controls/touch` |
 | `air` | `{feel, co2_ppm}`, when said within 15 s | `air/state` |
 
-`world/state` is still sent at once on a change and once a second, but at most 10 times a second. A change to `touch.ms_ago` alone does not count as a change.
+`world/state` is still sent at once on a change and once a second, but at most 10 times a second. A change to `touch.ms_ago` or a person's `here_s` alone does not count as a change. Each view is checked by `WorldView::check` before it is sent.
 
 `world/events` is an event topic: `{kind, at_us, ref}`. `kind` is `arrived`, `left` (when the held presence says nobody), `paused`, `touch` or `outcome` (`ref` is the ask's id). Every event also shows in `world/state`, so a lost event costs nothing.
 
