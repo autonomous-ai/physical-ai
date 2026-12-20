@@ -1,0 +1,198 @@
+//! pai-posture: reads `body/joint_states` and `body/limits` and says where
+//! the lamp's own body is on `body/posture`, on change and once a second
+//! (`docs/brain-v3.md`, `docs/brain-v3-contract.md`). It runs until SIGTERM
+//! or SIGINT, and then says that it stops on purpose.
+use pai_bus::{Bus, Message, Subscriber, monotonic_us};
+use pai_msgs::{BodyLimits, Diagnostic, JointState, Level};
+use pai_posture::{BodyPosture, PUBLISHER, Posture, SUBSCRIBER, Silent};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::Duration;
+
+/// The part's name in its `diagnostics` reports.
+const HEALTH_NAME: &str = "posture";
+const USAGE: &str = "usage: pai-posture [--bus-root ABSOLUTE_DIR]\n\
+  --bus-root  the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
+/// Nothing waiting on either topic: rest this long before looking again.
+/// The joints come 10 to 25 times a second.
+const REST: Duration = Duration::from_millis(20);
+/// The most messages taken from one topic before looking at the other.
+const MOST_AT_ONCE: usize = 64;
+/// How often pai-posture says how it is on `diagnostics`.
+const DIAGNOSTIC_US: u64 = 1_000_000;
+
+/// What was read since it started.
+#[derive(Debug, Default)]
+struct Counts {
+    received: u64,
+    unreadable: u64,
+    failing: u64,
+}
+
+/// Takes what is waiting on `subscriber`, without waiting, and gives each
+/// message to `feed`. True if anything was read.
+fn take(
+    subscriber: &mut Subscriber,
+    counts: &mut Counts,
+    mut feed: impl FnMut(&Message) -> bool,
+) -> bool {
+    let mut any = false;
+    for _ in 0..MOST_AT_ONCE {
+        match subscriber.recv(Duration::ZERO) {
+            Ok(Some(message)) => {
+                any = true;
+                if feed(&message) {
+                    counts.received += 1;
+                } else {
+                    counts.unreadable += 1;
+                }
+            }
+            Ok(None) => break,
+            Err(_) => {
+                counts.failing += 1;
+                break;
+            }
+        }
+    }
+    any
+}
+
+fn limits_of(message: &Message) -> Option<BodyLimits> {
+    message
+        .parse::<BodyLimits>()
+        .ok()
+        .filter(|limits| limits.check().is_ok())
+}
+
+fn run(root: PathBuf) -> std::io::Result<()> {
+    let bus = Bus::new(root)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
+    signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
+    let mut joints = bus.subscribe_typed(JointState::TOPIC, SUBSCRIBER, JointState::TYPE)?;
+    let mut limits = bus.subscribe_typed(BodyLimits::TOPIC, SUBSCRIBER, BodyLimits::TYPE)?;
+    let mut out =
+        bus.publisher_declared(BodyPosture::TOPIC, &BodyPosture::declaration(), PUBLISHER)?;
+    let mut diagnostics =
+        bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
+    let mut posture = Posture::new();
+    let mut counts = Counts::default();
+    // The body says its limits every 10 s: the kept one, so a posture is
+    // said from the first reading of the joints.
+    if let Ok(Some(message)) = bus.latest(BodyLimits::TOPIC)
+        && let Some(kept) = limits_of(&message)
+    {
+        posture.limits(&kept);
+    }
+    let mut said_at: Option<u64> = None;
+    let mut trouble_said = 0;
+    let mut silent_said: Option<Silent> = None;
+    eprintln!("pai-posture: started, body/posture said on change and once a second");
+    while !stop.load(Ordering::Relaxed) {
+        let mut any = take(&mut limits, &mut counts, |message| {
+            match limits_of(message) {
+                Some(newest) => {
+                    posture.limits(&newest);
+                    true
+                }
+                None => false,
+            }
+        });
+        // Of the joints' readings waiting, the newest is where the body is.
+        // It is timed by when it is read, on this host's clock: a publisher's
+        // stamp may be on another clock (the virtual lamp's), and a reading
+        // arrives within milliseconds of being said.
+        let mut newest = None;
+        any |= take(&mut joints, &mut counts, |message| {
+            match message.parse::<JointState>() {
+                Ok(state) if state.check().is_ok() => {
+                    newest = Some(state);
+                    true
+                }
+                _ => false,
+            }
+        });
+        if let Some(state) = newest {
+            posture.joints(&state, monotonic_us());
+        }
+        let now = monotonic_us();
+        if let Some(said) = posture.take(now)
+            && said.check().is_ok()
+        {
+            let _ = out.publish_json(now, &said);
+        }
+        let silent = posture.silent(now);
+        if silent != silent_said {
+            match silent {
+                Some(why) => eprintln!("pai-posture: says nothing: {}", words(why)),
+                None => eprintln!("pai-posture: says the posture"),
+            }
+            silent_said = silent;
+        }
+        if said_at.is_none_or(|at| now.saturating_sub(at) >= DIAGNOSTIC_US) {
+            let trouble = counts.unreadable + counts.failing;
+            let diagnostic = match silent {
+                _ if trouble > trouble_said => Diagnostic::new(
+                    Level::Warn,
+                    HEALTH_NAME,
+                    "a message of the body could not be read",
+                ),
+                Some(why) => Diagnostic::new(Level::Warn, HEALTH_NAME, words(why)),
+                None => Diagnostic::ok(HEALTH_NAME),
+            }
+            .with("received", counts.received)
+            .with("unreadable", counts.unreadable)
+            .with("failing", counts.failing);
+            trouble_said = trouble;
+            let _ = diagnostics.publish_json(now, &diagnostic);
+            said_at = Some(now);
+        }
+        if !any {
+            thread::sleep(REST);
+        }
+    }
+    // Stopped on purpose: pai-health forgets the part rather than count its
+    // silence as a part that stopped working.
+    let _ = diagnostics.publish_json(monotonic_us(), &Diagnostic::stopping(HEALTH_NAME));
+    eprintln!("pai-posture: stopped on purpose");
+    Ok(())
+}
+
+fn words(why: Silent) -> &'static str {
+    match why {
+        Silent::NoLimits => "no body/limits yet",
+        Silent::NoPoses => "body/limits has no folded and stand poses for the arm",
+        Silent::NoJoints => "no body/joint_states with the arm's joints yet",
+        Silent::Stale => "body/joint_states is more than a second old",
+    }
+}
+
+fn main() -> ExitCode {
+    let mut root = pai_env::var_os("PAI_BUS_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.next()) {
+            ("--bus-root", Some(value)) => root = PathBuf::from(value),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    if !root.is_absolute() {
+        eprintln!("pai-posture: --bus-root must be absolute\n{USAGE}");
+        return ExitCode::from(2);
+    }
+    match run(root) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("pai-posture: stopped: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

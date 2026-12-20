@@ -121,7 +121,7 @@ page with `--page-audio`. `PAI_SIM_SPEAKER=silent` (an unattended run) leaves it
 ## Run it
 
 ```sh
-cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-expression -p pai-world
+cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-expression -p pai-world -p pai-posture
 target/debug/pai-sim run ~/.lampsim/b            # the whole lamp, on 127.0.0.1:7731
 target/debug/pai-sim code ~/.lampsim/b           # a pairing code and pin, then pair as for any lamp
 ```
@@ -176,7 +176,7 @@ microphone).
 
 | | |
 |---|---|
-| Real | `pai-control` (pairing, grants, leases, rates, refusals, events), `pai-body` (limits, caps, speeds, gestures, the body lease, `body/joint_states`), `pai-world` (`world/state` from the senses' topics, as on a lamp; started with every run when it is in `--bin-dir`, under the container's entrypoint too, and the lamp goes on without it), the bus |
+| Real | `pai-control` (pairing, grants, leases, rates, refusals, events), `pai-body` (limits, caps, speeds, gestures, the body lease, `body/joint_states`), `pai-world` (`world/state` from the senses' topics, as on a lamp; started with every run when it is in `--bin-dir`, under the container's entrypoint too, and the lamp goes on without it), `pai-posture` (`body/posture` from the real body's joints and poses, started the same way), the bus |
 | `servo` | five simulated STS3215 servos on a pty (`servo.rs`): the packets, registers, a goal followed at the servo's speed; found folded at the body counts' home: lamp-fc4b's measured home, or lamp-75c9's with `PAI_SIM_ARM=75c9` (the default with `--mujoco`) |
 | Ring (`ring.rs`) | light claims by priority, `light/state` and `light/drawn`, the camera and microphone marks drawn and said (`light/mark_drawn`) as the real ring does; the 32 pixels are written to `DIR/ring.json` (whole files, about 25 times a second) for a viewer. A light asked with a pattern moves as pai-voice's ring draws it (`breathe`, `candle`, `pulse`: shapes, periods and bounds from `ring_face.rs` `moving`; the sim plays every pulse, not one a minute) and `ring.json` then also carries `"pattern": "<name>"` and the pixels as drawn at that moment; the pattern ends with its light. The real ring draws a pattern only while its face rests, and after a pulse it shows its slow breath, where the sim shows a steady light and draws the pattern whatever the lamp is doing. A light with none has no `pattern` key and steady pixels, as before. No quiet hours or current cap |
 | Skills manage socket (`manage.rs`) | `DIR/manage.sock`, as systemd's `pai-skills-manage.socket`: one REAL `pai-skills asked` per connection (on the lamp folder's own `skills`, `skills-state`, `skills-dev`, `state/push`), so `skill.push`, `skill.list` and `skill.remove` are checked by the lamp's own code. As on no lamp: it runs as the developer, any peer may ask (`PAI_SKILLS_ANY_ASKER=on`), the Store is off, and a pushed skill is not run by pai-sim. On only when `pai-skills` is beside `pai-sim` |
