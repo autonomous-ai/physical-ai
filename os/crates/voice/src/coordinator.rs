@@ -15457,6 +15457,7 @@ fn tell_line(bus: Option<&mut crate::bus_out::BusOut>, ticket: &crate::say::Tick
             line.by,
             line.source,
             line.app.as_deref(),
+            line.ask.as_deref(),
             monotonic_us(),
         );
     }

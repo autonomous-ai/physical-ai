@@ -107,6 +107,7 @@ mod tests {
                 memory_days: false,
                 bus_root: None,
                 forget: None,
+                scene_clock: None,
             }))
         );
         assert_eq!(
@@ -129,6 +130,7 @@ mod tests {
                 memory_days: false,
                 bus_root: None,
                 forget: None,
+                scene_clock: None,
             }))
         );
         let west = arguments(&[
@@ -258,6 +260,29 @@ mod tests {
             ],
             &["--forget-socket"],
             &["--forget-group", "g", "--help"],
+        ] {
+            assert!(with(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_scenes_clock_is_both_its_file_and_its_boot_id_and_needs_the_bus() {
+        let base = ["--dir", "/m", "--socket", "/s"];
+        let with = |more: &[&str]| arguments(&[&base[..], more].concat());
+        let clock = ["--clock-file", "/d/scene-clock", "--boot-id", "scene"];
+        assert_eq!(
+            with(&[&["--bus-root", "/b"][..], &clock].concat())
+                .unwrap()
+                .unwrap()
+                .scene_clock,
+            Some(("/d/scene-clock".into(), "scene".into()))
+        );
+        for bad in [
+            &clock[..],
+            &["--bus-root", "/b", "--clock-file", "/d/scene-clock"],
+            &["--bus-root", "/b", "--boot-id", "scene"],
+            &["--bus-root", "/b", "--clock-file", "/c", "--boot-id", ""],
+            &["--clock-file", "/c", "--help"],
         ] {
             assert!(with(bad).is_err(), "{bad:?}");
         }

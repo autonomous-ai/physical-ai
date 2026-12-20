@@ -1217,14 +1217,12 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
   khi quên hết. Không gì ghi nó xuống đĩa, vào mạch chuyện, nhật ký hay trí
   nhớ.
 - **Nhật ký** ghi thao tác, id của người và số lượng, không bao giờ một lời.
-- **Không có công tắc ở đây.** Bên ghi là `apps.remember` ở cửa (C166,
-  [apps.md](../apps.md), "What an app tells Lamp's memory"), sau công tắc
-  riêng `PAI_APP_REMEMBER` trong pai-control, tắt trong sản phẩm cho đến khi
-  corpus ký ức cho thấy cải thiện (trưởng nhóm, 5/12). pai-control kiểm tra quyền của app, lời của nó
-  (`app_fact::tidy`), công tắc riêng tư và giới hạn ba lần một phút, rồi báo
-  cho voice trên `apps/remember`; voice thử các id trí nhớ của chủ, id của
-  khuôn mặt trước, mỗi id qua `app_fact::whose`, chuyển sang id kế khi gặp
-  `not_known`, và gửi `remember_app_fact` với nguồn `app:<name>`. Khi gỡ một
+- **Hiện không phần nào trên đèn ghi một dòng như vậy.** pai-control từ chối mọi
+  `apps.remember` của app ([apps.md](../apps.md), "What an app tells Lamp's
+  memory"), và voice không còn chờ trên `apps/remember`: không phần nào phục vụ
+  chủ đề này hay `apps/remembered`. Nếu sau này app lại được thêm ký ức, đường
+  đi là một lời gọi tới pai-memory với app là bên gọi có tên, không qua voice.
+  Khi gỡ một
   app, pai-control gửi `forget_app_facts` cho nguồn của nó bằng một lời gọi trên
   `memory/forget` của bus (chỉ nhận `pai-control.service` cho việc này; trước
   mục tiêu dữ liệu chương trình qua bus là forget socket), giữ một dấu chờ và thử lại
@@ -1259,7 +1257,7 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
     (first builder, 11:14 trên #8072). Ngoài phòng riêng, chỉ khi phạm vi của
     lượt là một người quen đang trong tầm nhìn (cổng mà các ghi chú bên cạnh
     dùng, không bao giờ là của phòng hay của khoảng hở) và là một trong các id
-    trí nhớ của chủ (`app_remember::owners_face_first`): lượt của khách hay
+    trí nhớ của chủ (`known_faces::owners_face_first`): lượt của khách hay
     của phòng không bao giờ nghe dòng app của chủ.
   - **Quên hết sẽ xoá chúng** (`app_context::forget_with_everything`, nơi
     `forget_everything` chạy trong `tools.rs`), và một `forget` nghe được

@@ -21,12 +21,13 @@ puts it out and who takes it in. Then it lists the orphans:
 | `unpublished` | A topic is read, and no program publishes it. |
 | `uncalled` | A service is served, and nobody calls it on the bus. |
 | `unserved` | A service is called, and no program serves it. |
+| `never-kept` | A program looks up (`latest`) the last value of a topic declared an event. The bus keeps none, so it always finds nothing. Subscribe to the topic instead. |
 
 A crate stands for its program. Crates that only build development
 binaries (`os/deploy/package-binaries.json`) are listed but never count,
 since they are never on a lamp. A name passed in a variable is followed
-through `let`s, tables, `for` loops, closures, function parameters and
-returned tuples. A call that still can't be followed is listed at the end
+through `let`s, tables, `for` loops, closures, function parameters,
+returned tuples and `Self::` (the type whose `impl` the call is in). A call that still can't be followed is listed at the end
 of the report.
 
 ## Promised ends

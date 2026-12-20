@@ -357,6 +357,24 @@ class TheRepo(unittest.TestCase):
         for name in arm.NEW:
             self.assertIn("ExecStart=%s/%s" % (arm.BIN, name), arm.unit_text(arm.ROOT, name))
 
+    def test_every_program_that_takes_the_minds_asks_runs_from_b(self):
+        """A program whose code names pai-mind.service (a caller it admits) is swapped or
+        added: today's build of it has no such caller and refuses every ask the mind makes,
+        as pai-tasks did the mind's agent tasks (#11875)."""
+        crates = os.path.join(arm.ROOT, "os", "crates")
+        takers = set()
+        for crate in sorted(os.listdir(crates)):
+            if crate == "mind":
+                continue
+            for top, _, files in os.walk(os.path.join(crates, crate, "src")):
+                for file in files:
+                    if file.endswith(".rs"):
+                        with open(os.path.join(top, file), encoding="utf-8") as f:
+                            if '"pai-mind.service"' in f.read():
+                                takers.add("pai-" + crate)
+        self.assertIn("pai-actions", takers, "the search finds today's takers")
+        self.assertEqual(sorted(takers - set(arm.SWAP + arm.NEW)), [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

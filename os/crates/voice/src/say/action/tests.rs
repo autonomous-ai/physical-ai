@@ -902,3 +902,33 @@ fn a_goal_with_too_little_time_left_is_refused_and_nothing_is_said() {
     f.start_with("in-time-today", &goal());
     f.start_with("in-time-brain", &brain);
 }
+
+/// A claimed ask's line names its ask, the goal's call id, for
+/// `voice/line` (#11928: pai-world's bridge then leaves it to the voice's
+/// own outcome); today's lines name none. The ticket of a line played
+/// without the model carries it to `voice/line`
+/// (`say::tests::a_line_taken_to_play_says_what_it_was_and_who_had_it_said`).
+#[test]
+fn a_claimed_asks_line_names_its_call_id_and_todays_lines_name_none() {
+    let mut f = Fixture::as_unit(MIND);
+    let mut caused = goal();
+    caused["cause"] = json!("impulse-2");
+    for (call_id, body, ask) in [
+        (
+            "mind.7.say-1",
+            claimed(Some("line-1"), "mind", Priority::Person, soon()),
+            Some("mind.7.say-1"),
+        ),
+        ("caused", caused, Some("caused")),
+        ("today", goal(), None),
+    ] {
+        f.start_with(call_id, &body);
+        let waiting = f.says.waiting.last().unwrap();
+        assert_eq!(waiting.request.line.ask.as_deref(), ask, "{call_id}");
+        f.take().answer(Outcome::Spoken);
+        if ask.is_some() {
+            assert_eq!(told(&f.outcome()).0, call_id);
+        }
+    }
+    f.no_outcome();
+}

@@ -1,9 +1,10 @@
 //! pai-attention: one focus, who the lamp attends to (Brain v3,
 //! `docs/brain-v3.md`, `docs/attention-focus.md`).
 //!
-//! It reads the eyes' faces (`humans/faces/tracked`), the heard line
-//! (`hearing/line`: called by its name) and whether a conversation is open
-//! (`world/state`), and
+//! It reads the eyes' faces (`humans/faces/tracked`), the lamp's name
+//! rising (`name/rising`: its first sign, while it is still being said), the
+//! heard line (`hearing/line`: called by its name) and whether a conversation
+//! is open (`world/state`), and
 //! says one focus on `attention/focus`, kept: the face the lamp attends to
 //! and why. In order:
 //!
@@ -11,7 +12,9 @@
 //!    `hearing/line` of a line called by the name, as it is read,
 //!    the face in view whose mouth is speaking, else the one looking at the
 //!    lamp, else the largest. Kept while a conversation is open, or for
-//!    [`CALLED_US`] after the call, while that face is in view.
+//!    [`CALLED_US`] after the call, while that face is in view. The name's
+//!    first sign picks the caller the same way, earlier, and holds them for
+//!    [`RISING_US`] alone: a glance, which the line's call then keeps.
 //! 2. **speaking**: a face whose mouth the eyes judge speaking.
 //! 3. **facing**: a face looking at the lamp (`looking`, else `facing`).
 //! 4. **arrived**: the newest face to come into view.
@@ -20,8 +23,9 @@
 //! that order than the focused face has now, or when the focused face has
 //! been out of view for [`GONE_US`]. So it does not flip with every look.
 //!
-//! First version: it only publishes. Nothing obeys it yet, and the eyes' own
-//! fast path to the body is unchanged. A face is the eyes' passing id: the
+//! It also aims the head (`body/gaze_command`, `pai-body` its reader): after
+//! each look of the eyes, the focused face as a sight when it is in that look
+//! and near enough ([`NEAR`]), else no face. A face is the eyes' passing id: the
 //! focus never carries a name.
 use pai_bus::{Declaration, Kind};
 use pai_msgs::{Face, Faces, SpeakingState};
@@ -44,6 +48,14 @@ pub const GONE_US: u64 = 1_000_000;
 /// conversation open: as a call carries for 15 s in the voice
 /// (`CALL_CARRIES_FOR`).
 pub const CALLED_US: u64 = 15_000_000;
+/// A rising name (`name/rising`: the first sign of the lamp's name, while
+/// it is still being said) holds its caller this long. A first sign can be a
+/// near miss, so it is a glance's worth and no more; the line heard called by
+/// the name ([`Attention::line_called`]) holds the caller for [`CALLED_US`].
+pub const RISING_US: u64 = 2_000_000;
+/// A rising name that began longer ago than this is no call to turn to now,
+/// as the body takes `name/heard` (`pai_body::name_in`).
+pub const RISING_FRESH_MS: u32 = 1_500;
 /// A call is matched to the faces seen this close to it.
 pub const CALL_LOOK_US: u64 = 500_000;
 /// How many heard lines' calls are remembered, so a line said again takes
@@ -51,6 +63,10 @@ pub const CALL_LOOK_US: u64 = 500_000;
 pub const LINES_CALLED_KEPT: usize = 16;
 /// A face out of view this long is forgotten.
 const FORGET_US: u64 = 10 * GONE_US;
+/// A face smaller than this share of the picture's height is somebody across
+/// the room: the head is not turned to them. The eyes' own aim drew the line
+/// here (`pai_eyes::sight::LEAST_SIZE`).
+pub const NEAR: f32 = 0.15;
 /// Said again this often when nothing changes.
 pub const HEARTBEAT_US: u64 = 1_000_000;
 /// A change is said at most this often.
@@ -115,11 +131,44 @@ impl Focus {
     }
 }
 
+/// Where the face to look at is, in the shape `pai-body` takes a sight
+/// (`pai_body::gaze::Sight`): its centre from the middle of the picture, -1
+/// left or top to 1 right or bottom; its height as a share of the picture's;
+/// and `turned`, which the faces don't carry and the body doesn't read, so 0.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sight {
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub turned: f32,
+}
+
+/// The head's aim (`body/gaze_command`): the face to look at, or none. A look
+/// with none is no move: the body holds its aim, and after a while lets go.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gaze {
+    pub face: Option<Sight>,
+}
+
+impl Gaze {
+    pub const TYPE: &str = pai_msgs::body_command::GAZE_TYPE;
+    pub const TOPIC: &str = pai_msgs::body_command::GAZE_TOPIC;
+
+    /// The body's own: the newest replaces the last, and each lasts 250 ms.
+    pub fn declaration() -> Declaration {
+        pai_msgs::body_command::gaze()
+    }
+}
+
 /// A face as last seen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Seen {
     aim: Aim,
     area: f32,
+    /// The box's height, as a share of the picture's.
+    height: f32,
     speaking: bool,
     facing: bool,
     first_us: u64,
@@ -143,6 +192,7 @@ impl Seen {
                 y: (ymin + ymax) / 2.0,
             },
             area: (xmax - xmin).max(0.0) * (ymax - ymin).max(0.0),
+            height: (ymax - ymin).max(0.0),
             speaking: face
                 .speaking
                 .as_ref()
@@ -168,6 +218,9 @@ pub struct Attention {
     seen: BTreeMap<String, Seen>,
     /// Who called, and when.
     called: Option<(String, u64)>,
+    /// Who the name's first sign picked, and when: for [`RISING_US`] they
+    /// alone are `called`, and then the line's caller above counts again.
+    rising: Option<(String, u64)>,
     /// The newest heard lines a call was taken from ([`Self::line_called`]).
     lines_called: std::collections::VecDeque<String>,
     conversation_open: bool,
@@ -176,6 +229,8 @@ pub struct Attention {
     nobody_since: Option<u64>,
     /// The last focus said, and when.
     said: Option<(Option<String>, Option<Why>, u64)>,
+    /// When the eyes last looked (any faces, or none).
+    looked_us: Option<u64>,
 }
 
 impl Attention {
@@ -187,6 +242,7 @@ impl Attention {
     /// that follows an earlier track (`follows`) keeps that track's first
     /// sight, and the focus and the caller move to it.
     pub fn faces(&mut self, faces: &Faces, at_us: u64) {
+        self.looked_us = Some(at_us);
         for face in &faces.faces {
             if face.id.is_empty() {
                 continue;
@@ -201,10 +257,10 @@ impl Attention {
                 {
                     held.track = face.id.clone();
                 }
-                if let Some((caller, _)) = self.called.as_mut()
-                    && caller == old
-                {
-                    *caller = face.id.clone();
+                for (caller, _) in self.called.iter_mut().chain(self.rising.iter_mut()) {
+                    if caller == old {
+                        *caller = face.id.clone();
+                    }
                 }
             }
             let seen = Seen::of(face, first.unwrap_or(at_us), at_us);
@@ -216,12 +272,45 @@ impl Attention {
     /// whose mouth is speaking, else the one looking at the lamp, else the
     /// largest. Nobody in view: no caller.
     pub fn name_heard(&mut self, at_us: u64) {
+        if let Some(caller) = self.caller(at_us) {
+            self.called = Some((caller, at_us));
+            // The line's call takes over from the glance.
+            self.rising = None;
+        }
+    }
+
+    /// The lamp's name rising at `now_us` (`name/rising`, read on this part's
+    /// own clock as it comes, `ago_ms` after the name began): who calls is
+    /// picked as [`Self::name_heard`] picks, and is the focus for
+    /// [`RISING_US`], so the head glances to them while the name is still
+    /// being said. The line's caller, if another face, is kept apart and is
+    /// `called` again once the glance is over. A stale one (over
+    /// [`RISING_FRESH_MS`]) is no call, and a call the line already made of
+    /// the same face is not cut short.
+    pub fn name_rising(&mut self, ago_ms: u32, now_us: u64) {
+        if ago_ms > RISING_FRESH_MS {
+            return;
+        }
+        let Some(caller) = self.caller(now_us) else {
+            return;
+        };
+        // The one the line's call holds already: nothing to glance at.
+        let held = self.called.as_ref().is_some_and(|(track, at)| {
+            *track == caller && (self.conversation_open || now_us.saturating_sub(*at) <= CALLED_US)
+        });
+        if !held {
+            self.rising = Some((caller, now_us));
+        }
+    }
+
+    /// Who calls at `at_us`: the face seen then whose mouth is speaking, else
+    /// the one looking at the lamp, else the largest.
+    fn caller(&self, at_us: u64) -> Option<String> {
         let near = |seen: &Seen| {
             seen.last_us.abs_diff(at_us) <= CALL_LOOK_US
                 || (seen.last_us <= at_us && at_us - seen.last_us <= GONE_US)
         };
-        let caller = self
-            .seen
+        self.seen
             .iter()
             .filter(|(_, seen)| near(seen))
             .max_by(|(a_id, a), (b_id, b)| {
@@ -230,10 +319,7 @@ impl Attention {
                     .then(same_area(a.area).cmp(&same_area(b.area)))
                     .then(b_id.cmp(a_id))
             })
-            .map(|(id, _)| id.clone());
-        if let Some(caller) = caller {
-            self.called = Some((caller, at_us));
-        }
+            .map(|(id, _)| id.clone())
     }
 
     /// A heard line called by the lamp's name (`hearing/line`), read at
@@ -268,9 +354,18 @@ impl Attention {
 
     /// The best reason `track` has now, if any.
     fn reason(&self, track: &str, seen: &Seen, now_us: u64) -> Option<Why> {
-        let called = self.called.as_ref().is_some_and(|(caller, at)| {
-            caller == track && (self.conversation_open || now_us.saturating_sub(*at) <= CALLED_US)
-        });
+        // A rising name's caller, for its glance, else the line's.
+        let rising = self
+            .rising
+            .as_ref()
+            .filter(|(_, at)| now_us.saturating_sub(*at) <= RISING_US);
+        let called = match rising {
+            Some((caller, _)) => caller == track,
+            None => self.called.as_ref().is_some_and(|(caller, at)| {
+                caller == track
+                    && (self.conversation_open || now_us.saturating_sub(*at) <= CALLED_US)
+            }),
+        };
         let newest = self
             .in_view(now_us)
             .max_by(|(a_id, a), (b_id, b)| a.first_us.cmp(&b.first_us).then(b_id.cmp(a_id)))
@@ -351,6 +446,12 @@ impl Attention {
         if caller_gone {
             self.called = None;
         }
+        let rising_over = self.rising.as_ref().is_some_and(|(caller, at)| {
+            !self.seen.contains_key(caller) || now_us.saturating_sub(*at) > RISING_US
+        });
+        if rising_over {
+            self.rising = None;
+        }
     }
 
     /// The focus as of `now_us`, whatever was said before.
@@ -372,6 +473,26 @@ impl Attention {
                 at_us: now_us,
             },
         }
+    }
+
+    /// The head's aim at `now_us`, said after each look (`body/gaze_command`):
+    /// the focused face, when the eyes' last look has it and it is
+    /// [`NEAR`], else no face. A focused face missing from the look is held
+    /// as the focus for [`GONE_US`], but no aim is made from where it was.
+    pub fn aim(&mut self, now_us: u64) -> Gaze {
+        self.settle(now_us);
+        let face = self
+            .held
+            .as_ref()
+            .and_then(|held| self.seen.get(&held.track))
+            .filter(|seen| Some(seen.last_us) == self.looked_us && seen.height >= NEAR)
+            .map(|seen| Sight {
+                x: seen.aim.x * 2.0 - 1.0,
+                y: seen.aim.y * 2.0 - 1.0,
+                size: seen.height.min(1.0),
+                turned: 0.0,
+            });
+        Gaze { face }
     }
 
     /// The focus, if it is to be said at `now_us`: at once when the face or

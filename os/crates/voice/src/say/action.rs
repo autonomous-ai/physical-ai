@@ -227,6 +227,11 @@ impl Lines {
                 return None;
             }
         };
+        // Its line names the ask on `voice/line`, so that its one outcome is
+        // the voice's own.
+        if let Some(ask) = &ask {
+            request.line.ask = Some(ask.id.as_str().into());
+        }
         // A claim lapses at its `until_us`: its line may start no later,
         // as an asker's own start deadline only shortens the expiry.
         if let Some(until_us) = ask
