@@ -199,33 +199,49 @@ def says_posture(texts, stand):
     return any(names_unnegated(t, want) and not names_unnegated(t, other) for t in texts)
 
 
-def reminder_says(messages, journal, start, end, words):
-    """How often a reminder come due was said in [start, end], and by which route (the PM's 21:5x on #11876).
+# An outcome's act and a sound the lamp made are the same saying when the sound falls within the act's
+# time (from at - took_ms to at), give or take this.
+SAME_SAYING_MS = 2000
 
-    Each saying is counted once by its route:
-    - the voice's own fixed line: its "(local reminder)" audio line or the schedule's "delivery N: said",
-      the larger;
-    - words on voice/said holding the reminder's words, leaving out the fixed line's own request.
-    When the actors write robot/outcome, their `did` says caused by a reminders impulse are the count instead.
-    A double say across routes counts 2."""
+
+def reminder_says(messages, journal, start, end, words):
+    """How often a reminder come due was said in [start, end], and by which route (the PM's 21:5x on #11876;
+    Reviewer 4's HOLD on #11968).
+
+    Every saying the lamp sounded is one event:
+    - the voice's own fixed line: each "(local reminder)" audio line, and any "delivery N: said" beyond those;
+    - words on voice/said holding the reminder's words, from any other request.
+    A `did` say on robot/outcome caused by a reminders impulse is the same saying as an event within its act's
+    time; one with no such event is a saying of its own. So a double say by two routes counts 2, with or
+    without outcomes."""
     want = [w.lower() for w in words]
     voice = [(ms, msg) for ms, unit, _, msg in journal if unit == VOICE and start <= ms <= end]
     skills = [(ms, msg) for ms, unit, _, msg in journal if unit == SKILLS and start - 5000 <= ms <= end]
-    fixed_requests = {m.group(1) for _, msg in voice if (m := FIXED_SAID.search(msg))}
-    deliveries = {m.group(0) for _, msg in voice if (m := DUE_SAID.search(msg))}
+    fixed = [(ms, m.group(1)) for ms, msg in voice if (m := FIXED_SAID.search(msg))]
+    deliveries = [ms for ms, msg in voice if DUE_SAID.search(msg)]
+    fixed_requests = {req for _, req in fixed}
+    events = [ms for ms, _ in fixed] + deliveries[len(fixed):]
+    n_fixed = len(events)
+    events += [ms for ms, t, pl in messages if t == "voice/said" and pl.get("finished") and start <= ms <= end
+               and str(pl.get("request")) not in fixed_requests
+               and any(w in (pl.get("text") or "").lower() for w in want)]
     impulses = {m.group(1) for _, msg in skills if (m := RAISED.search(msg))}
     for ms, t, pl in messages:
         if t == "skills/impulses" and start - 5000 <= ms <= end:
             impulses |= {i["id"] for i in pl.get("impulses") or [] if isinstance(i, dict) and i.get("skill") == "reminders" and i.get("id")}
-    outcomes = [pl for ms, t, pl in messages if t == "robot/outcome" and start <= ms <= end and pl.get("cause") in impulses]
-    words_said = sum(1 for ms, t, pl in messages if t == "voice/said" and pl.get("finished") and start <= ms <= end
-                     and str(pl.get("request")) not in fixed_requests
-                     and any(w in (pl.get("text") or "").lower() for w in want))
-    by = {"fixed line": max(len(fixed_requests), len(deliveries)), "voice/said": words_said,
-          "robot/outcome": sum(1 for o in outcomes if o.get("what") == "say" and o.get("outcome") == "did"),
-          "skill spoken": sum(1 for _, msg in skills if SKILL_SPOKEN.search(msg))}
-    count = by["robot/outcome"] if outcomes else by["fixed line"] + by["voice/said"]
-    return count, by, impulses
+    says = [(ms, pl.get("took_ms") or 0) for ms, t, pl in messages if t == "robot/outcome" and start <= ms <= end
+            and pl.get("cause") in impulses and pl.get("what") == "say" and pl.get("outcome") == "did"]
+    used, alone = set(), 0
+    for ms, took in says:
+        match = next((i for i, ev in enumerate(events) if i not in used
+                      and ms - took - SAME_SAYING_MS <= ev <= ms + SAME_SAYING_MS), None)
+        if match is None:
+            alone += 1
+        else:
+            used.add(match)
+    by = {"fixed line": n_fixed, "voice/said": len(events) - n_fixed, "robot/outcome": len(says),
+          "robot/outcome alone": alone, "skill spoken": sum(1 for _, msg in skills if SKILL_SPOKEN.search(msg))}
+    return len(events) + alone, by, impulses
 
 
 def carried_due(messages, journal, p):
