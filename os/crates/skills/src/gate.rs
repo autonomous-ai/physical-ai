@@ -1,25 +1,29 @@
 //! Brain v3: `gate/hold`, obeyed (`docs/brain-v3-contract.md`; `docs/skills.md`,
 //! "Held by the gate"). A run the gate holds is not started: it is told
 //! refused on `robot/did`, and its `robot/outcome` is `dropped`, with `by` the
-//! gate. What a person asked for is never held: the owner's spoken ask
-//! (`run_now`) and a model's call in a conversation are a person's; a
-//! trigger's run is the lamp's.
+//! gate. The rule is the contract's, [`GateHold::holds`]: no scope holds what
+//! a person asked for or what is owed.
 //!
-//! - `own` (the lamp asleep) holds the lamp's own runs, never an owed one:
-//!   a run that says what is owed (a reminder due, a task's news, an
-//!   onboarding invitation: [`Call::SayFrom`]) still says it.
-//! - `speak`, `move` and `light` hold a run that would speak, move or light;
-//!   `all` holds every run of the lamp's.
+//! - **A person's:** the owner's spoken ask (`run_now`), a model's call in a
+//!   conversation, and a `skills/run` ask whose claim says `person` (the mind
+//!   for a line said to the lamp).
+//! - **Owed:** an owed impulse's run, or a run that says what is owed (a
+//!   reminder due, a task's news, an onboarding invitation:
+//!   [`Call::SayFrom`]).
+//! - **The lamp's own** is every other run. `own` and `all` hold it; `speak`,
+//!   `move` and `light` hold it when it would speak, move or light.
 //! - **A warning is never held**, by any scope, `all` included (Smoky air:
 //!   its manifest has "smoke at night matters most", and the contract keeps a
 //!   warning as today until its rule is calibrated for the product).
 //!
 //! The hold is read from the bus as a run begins: one read of a kept topic.
+//! `skills/run` asks it before it takes an ask ([`keeps`]), and refuses one
+//! that is held with [`HELD`], so no ask is left open for a run never made.
 //! The bus is kept for the thread that starts the runs, as the `robot/did`
 //! teller is (`main.rs`, `DID`), so a test's gate is its own.
 use crate::{Call, did};
 use pai_bus::{Bus, Message};
-use pai_msgs::DidWhat;
+use pai_msgs::{ActFor, DidWhat, GateHold, Output};
 use std::cell::RefCell;
 
 /// The name pai-gate publishes under (`gate/src/main.rs`).
@@ -49,50 +53,26 @@ pub fn warning(skill: &str) -> bool {
     WARNINGS.contains(&skill)
 }
 
-/// What `gate/hold` holds of pai-skills.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Held {
-    pub own: bool,
-    pub speak: bool,
-    pub moves: bool,
-    pub light: bool,
-    pub all: bool,
-}
-
 /// What the gate holds, from the last `gate/hold`: nothing when there is
 /// none, it has expired (the gate said nothing for 3 s, by the clock its
 /// header names), it can't be read, or another program said it. So read,
 /// as pai-world reads it, a lamp without the gate is held as before.
-pub fn held_in(message: Option<Message>) -> Held {
-    let Some(message) = message else {
-        return Held::default();
-    };
+pub fn held_in(message: Option<Message>) -> Option<GateHold> {
+    let message = message?;
     if message.expired || message.header.source != SOURCE {
-        return Held::default();
+        return None;
     }
-    let Some(hold) = message
-        .parse::<pai_msgs::GateHold>()
+    message
+        .parse::<GateHold>()
         .ok()
         .filter(|hold| hold.check().is_ok())
-    else {
-        return Held::default();
-    };
-    let has = |name: &str| hold.scopes.iter().any(|scope| scope == name);
-    Held {
-        own: has("own"),
-        speak: has("speak"),
-        moves: has("move"),
-        light: has("light"),
-        all: has("all"),
-    }
 }
 
 /// What the gate holds now.
-pub fn held() -> Held {
+pub fn held() -> Option<GateHold> {
     GATE.with(|gate| {
-        gate.borrow().as_ref().map_or_else(Held::default, |bus| {
-            held_in(bus.latest(pai_msgs::GateHold::TOPIC).ok().flatten())
-        })
+        let gate = gate.borrow();
+        held_in(gate.as_ref()?.latest(GateHold::TOPIC).ok().flatten())
     })
 }
 
@@ -102,19 +82,41 @@ pub fn owed(calls: &[Call]) -> bool {
     calls.iter().any(|call| matches!(call, Call::SayFrom(..)))
 }
 
-/// Whether `held` keeps a run of the lamp's, of `skill` with `calls`, from
-/// starting. A person's run is never asked; a warning is never held.
-pub fn holds(held: Held, skill: &str, calls: &[Call]) -> bool {
-    if warning(skill) {
-        return false;
+/// Whose a run of the lamp's with `calls` is: owed when it says what is owed,
+/// else its own.
+pub fn lamps(calls: &[Call]) -> ActFor {
+    if owed(calls) {
+        ActFor::Owed
+    } else {
+        ActFor::Own
     }
-    if held.all || (held.own && !owed(calls)) {
+}
+
+/// Whether `hold` keeps a run of `skill` with `calls`, done `act` for, from
+/// starting. A warning is never held.
+pub fn holds(hold: Option<&GateHold>, act: ActFor, skill: &str, calls: &[Call]) -> bool {
+    let Some(hold) = hold.filter(|_| !warning(skill)) else {
+        return false;
+    };
+    // Every output held is `own` or `all`: those hold a run with no output of
+    // its own too (a task handed over).
+    let outputs = [
+        (Output::Speak, DidWhat::Spoke),
+        (Output::Move, DidWhat::Moved),
+        (Output::Light, DidWhat::Lit),
+    ];
+    if outputs.iter().all(|(output, _)| hold.holds(act, *output)) {
         return true;
     }
     let kinds = did::kinds(calls);
-    (held.speak && kinds.contains(&DidWhat::Spoke))
-        || (held.moves && kinds.contains(&DidWhat::Moved))
-        || (held.light && kinds.contains(&DidWhat::Lit))
+    outputs
+        .iter()
+        .any(|(output, kind)| kinds.contains(kind) && hold.holds(act, *output))
+}
+
+/// [`holds`], by what the gate holds now.
+pub fn keeps(act: ActFor, skill: &str, calls: &[Call]) -> bool {
+    holds(held().as_ref(), act, skill, calls)
 }
 
 #[cfg(test)]
@@ -122,51 +124,56 @@ mod tests {
     use super::*;
     use crate::Source;
 
-    fn only(scope: &str) -> Held {
-        held_from(&[scope])
-    }
-
-    fn held_from(scopes: &[&str]) -> Held {
-        let has = |name: &str| scopes.contains(&name);
-        Held {
-            own: has("own"),
-            speak: has("speak"),
-            moves: has("move"),
-            light: has("light"),
-            all: has("all"),
+    fn hold(scope: &str) -> GateHold {
+        GateHold {
+            scopes: vec![scope.into()],
+            why: Some("asleep".into()),
         }
     }
+
+    fn held_by(scope: &str, act: ActFor, skill: &str, calls: &[Call]) -> bool {
+        holds(Some(&hold(scope)), act, skill, calls)
+    }
+
+    const SCOPES: [&str; 5] = ["own", "speak", "move", "light", "all"];
 
     #[test]
-    fn asleep_the_lamps_own_runs_are_held_and_what_is_owed_is_said() {
+    fn the_lamps_own_runs_are_held_and_what_is_owed_or_asked_never_is() {
         let nudge = [Call::Say("Time for some water.".into())];
-        assert!(holds(only("own"), "water", &nudge));
-        for source in [Source::Schedule, Source::Tasks, Source::Onboarding] {
-            assert!(!holds(only("own"), "water", &[Call::SayFrom(source, None)]));
+        assert_eq!(lamps(&nudge), ActFor::Own);
+        for scope in ["own", "all", "speak"] {
+            assert!(held_by(scope, ActFor::Own, "water", &nudge), "{scope}");
         }
-        // `all` holds even what is owed: every run of the lamp's.
-        assert!(holds(
-            only("all"),
-            "water",
-            &[Call::SayFrom(Source::Schedule, None)]
-        ));
+        for source in [Source::Schedule, Source::Tasks, Source::Onboarding] {
+            assert_eq!(lamps(&[Call::SayFrom(source, None)]), ActFor::Owed);
+        }
+        for scope in SCOPES {
+            for act in [ActFor::Owed, ActFor::Person] {
+                assert!(!held_by(scope, act, "water", &nudge), "{scope} {act:?}");
+            }
+        }
     }
 
     #[test]
     fn a_warning_is_held_by_no_scope() {
         let smoke = [Call::Say("I smell smoke.".into())];
-        for scope in ["own", "speak", "move", "light", "all"] {
-            assert!(!holds(only(scope), "smoky-air", &smoke), "{scope}");
+        for scope in SCOPES {
+            assert!(!held_by(scope, ActFor::Own, "smoky-air", &smoke), "{scope}");
         }
-        assert!(holds(only("own"), "stuffy-air", &smoke));
+        assert!(held_by("own", ActFor::Own, "stuffy-air", &smoke));
     }
 
     #[test]
     fn speak_move_and_light_hold_a_run_that_would_do_it() {
         let say = [Call::Say("Hello.".into())];
-        assert!(holds(only("speak"), "water", &say));
-        assert!(!holds(only("move"), "water", &say));
-        assert!(!holds(only("light"), "water", &say));
-        assert!(!holds(Held::default(), "water", &say));
+        assert!(held_by("speak", ActFor::Own, "water", &say));
+        assert!(!held_by("move", ActFor::Own, "water", &say));
+        assert!(!held_by("light", ActFor::Own, "water", &say));
+        assert!(!holds(None, ActFor::Own, "water", &say));
+        // A run with no output of its own is held by `own` and `all` alone.
+        for scope in SCOPES {
+            let whole = matches!(scope, "own" | "all");
+            assert_eq!(held_by(scope, ActFor::Own, "water", &[]), whole, "{scope}");
+        }
     }
 }

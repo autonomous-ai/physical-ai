@@ -16,9 +16,9 @@ macro_rules! eprintln {
 
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
-    BodyGesture, Decision, GestureState, Hand, LampDid, Light, LightOutranked, LightReached,
-    LightRequest, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation, SkillEvent,
-    SkillStage, Speech, StandAsked, Voice, VoiceState,
+    ActFor, BodyGesture, Decision, GestureState, Hand, LampDid, Light, LightOutranked,
+    LightReached, LightRequest, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation,
+    SkillEvent, SkillStage, Speech, StandAsked, Voice, VoiceState,
 };
 use pai_skills::glow::{GLOW_EVERY, Glow, Glows, REQUESTS_ENVIRONMENT};
 use pai_skills::requested_audio::{self, Authority};
@@ -2229,6 +2229,18 @@ impl ImpulseSide {
         if body["args"]["plain"] == true && (!owed || !raised.impulse.plain) {
             return refuse("no_plain_words");
         }
+        // The gate is asked before the run is taken: a moment it holds stays
+        // raised, for the choice to let through once it may.
+        let mut would = raised
+            .run
+            .as_ref()
+            .map(|run| run.calls.clone())
+            .unwrap_or_default();
+        leave_out_the_say(body, &mut would);
+        let act = asked_for(body, if owed { ActFor::Owed } else { ActFor::Own });
+        if pai_skills::gate::keeps(act, skill, &would) {
+            return refuse(pai_skills::gate::HELD);
+        }
         // Something owed stays raised until it is said: its run is made
         // again from the one held, its steps where the face is now. A
         // moment's run is let through once.
@@ -2251,18 +2263,11 @@ impl ImpulseSide {
         };
         let mut calls = calls;
         // The mind words it itself: the look and the light, without the say.
-        if body["args"]["say"] == false {
-            calls.retain(|call| {
-                !matches!(
-                    call,
-                    Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
-                )
-            });
-        }
+        leave_out_the_say(body, &mut calls);
         engine.made(skill, clock::now_us());
         self.running
             .insert(skill.to_owned(), Asked::of(body, Some(id)));
-        start_or_queue(run, calls, runs, out, runner);
+        start_or_queue(run, calls, true, runs, out, runner);
         json!({"accepted": true})
     }
 
@@ -2305,17 +2310,14 @@ impl ImpulseSide {
             return refuse("needs_owner");
         }
         let mut calls = run.calls.clone();
-        if body["args"]["say"] == false {
-            calls.retain(|call| {
-                !matches!(
-                    call,
-                    Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
-                )
-            });
+        leave_out_the_say(body, &mut calls);
+        let act = asked_for(body, pai_skills::gate::lamps(&calls));
+        if pai_skills::gate::keeps(act, skill, &calls) {
+            return refuse(pai_skills::gate::HELD);
         }
         engine.ran_now(skill, now_us);
         self.running.insert(skill.to_owned(), Asked::of(body, id));
-        start_or_queue(run, calls, runs, out, runner);
+        start_or_queue(run, calls, true, runs, out, runner);
         json!({"accepted": true})
     }
 
@@ -2352,6 +2354,28 @@ impl ImpulseSide {
         if spoke && let Some(impulse) = &asked.impulse {
             self.impulses.said(impulse);
         }
+    }
+}
+
+/// The mind words it itself (`args.say` false): `calls` without the say.
+fn leave_out_the_say(body: &serde_json::Value, calls: &mut Vec<Call>) {
+    if body["args"]["say"] == false {
+        calls.retain(|call| {
+            !matches!(
+                call,
+                Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
+            )
+        });
+    }
+}
+
+/// Whose a `skills/run` ask is, as the gate weighs it: a person's when its
+/// claim says so (the mind, for a line said to the lamp), else `lamps`.
+fn asked_for(body: &serde_json::Value, lamps: ActFor) -> ActFor {
+    if body["claim"]["priority"] == "person" {
+        ActFor::Person
+    } else {
+        lamps
     }
 }
 
@@ -2689,7 +2713,7 @@ fn handle(mut run: Run, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
         }
     } else if !run.calls.is_empty() {
         let calls = std::mem::take(&mut run.calls);
-        start_or_queue(run, calls, runs, out, runner);
+        start_or_queue(run, calls, false, runs, out, runner);
     }
 }
 
@@ -2760,10 +2784,12 @@ impl Runs {
 /// Starts a run with `calls`, or, for an item's run (`queue`) while the
 /// skill's last is under way, keeps the run for when that one is done: an
 /// item's news is its own, never let go or put together with the run before
-/// it. Its calls are made again when it starts ([`Runs::done`]).
+/// it. Its calls are made again when it starts ([`Runs::done`]). `let_go`: the
+/// gate was asked already (`skills/run`, before it took the ask).
 fn start_or_queue(
     run: pai_skills::Run,
     calls: Vec<Call>,
+    let_go: bool,
     runs: &mut Runs,
     out: &mut Publisher,
     runner: &Runner,
@@ -2778,7 +2804,7 @@ fn start_or_queue(
         let begun = start(
             run.skill,
             calls,
-            (run.held, moment, false),
+            (run.held, moment, let_go),
             hides,
             &mut runs.busy,
             out,
@@ -3525,10 +3551,11 @@ fn unix_ms() -> u64 {
 fn start(
     skill: String,
     calls: Vec<Call>,
-    // What held its trigger; whether it is a moment; and whether a person
-    // asked for it (the owner's spoken ask, a model's call in a
-    // conversation), which the gate never holds. A trigger's run is the lamp's.
-    (held, moment, person): (Option<String>, bool, bool),
+    // What held its trigger; whether it is a moment; and whether the gate has
+    // no say here: a person asked for it (the owner's spoken ask, a model's
+    // call in a conversation), or `skills/run` asked the gate already. A
+    // trigger's run is the lamp's.
+    (held, moment, let_go): (Option<String>, bool, bool),
     hides: bool,
     busy: &mut HashSet<String>,
     out: &mut Publisher,
@@ -3537,7 +3564,7 @@ fn start(
     let (made, made_rx) = mpsc::channel();
     let made_here = runner.made.borrow().contains(&skill);
     // Brain v3: a run of the lamp's that `gate/hold` holds is not started.
-    if !person && pai_skills::gate::holds(pai_skills::gate::held(), &skill, &calls) {
+    if !let_go && pai_skills::gate::keeps(pai_skills::gate::lamps(&calls), &skill, &calls) {
         did_held(&skill, made_here, &calls, held.as_deref());
         publish(
             out,
@@ -3953,7 +3980,7 @@ fn answer_asks(
         if let Some(calls) = calls.filter(|calls| !calls.is_empty()) {
             // A `[rest]` watches from here whether it is noticed (#1685).
             engine.made(&run.skill, clock::now_us());
-            start_or_queue(run, calls, runs, out, runner);
+            start_or_queue(run, calls, false, runs, out, runner);
         }
     }
     give_up_late(waiting, out);
