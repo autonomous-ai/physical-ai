@@ -1609,6 +1609,16 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   5.8 starts a minute by its code (an emotion clip per answer and `idle.csv` after each). At rest
   nothing is added at any level: the shifts at rest as in the first table, no clip of its own, and
   no V1-style return clip after a gesture (a lamp that fidgets alone reads as a machine).
+- **Held while it answers (the PM's finding on #11876, 20 Dec).** While the voice thinks or speaks,
+  the body holds the lamp's own fills: an acknowledge, a curious, a lively nod and the turn to a call
+  that the voice asks on the mood socket as its own (`conversation`, naming no asker; a skill's, a
+  person's claim or a paired computer's is never held here) are dropped as asked, said `held: it answers` (a `robot/outcome` `dropped`, `held`). On the main
+  test lamp a `curious` met resistance in the same second the voice cut its own answer, taking the
+  motor's sound for someone speaking. A plain nod (the small nod on its own voice), a headshake for
+  a no and a skill's or a person's gesture play as before (`body::held_while_answering`, test
+  `the_lamp_holds_its_own_fills_while_it_answers`, `only_the_voices_own_fill_is_held_while_it_answers`).
+  A fill already playing when the answer begins
+  plays out.
 - **Clip size and pace (#8153).** A built-in clip (`clips::ALL`) asked of the body under the switch
   is played at the level's `clip_size` and `clip_pace` (`energy::livelier`, from the level taken when
   it is asked): each joint that many times as far, held to the gesture's reach (`GESTURE_REACH`,
