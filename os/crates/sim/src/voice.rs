@@ -39,21 +39,44 @@ fn silent_time(text: &str) -> Duration {
     Duration::from_millis(chars.saturating_mul(70).saturating_add(1000)).min(SILENT_MAX)
 }
 
+/// How often `voice/state` is said again, as the real voice says it: its declared period, on the bus's time.
+const STATE_EVERY_US: u64 = 1_000_000;
+
 /// `voice/state`: what the stand-in last said, said again once a second.
 struct State {
     publisher: Publisher,
     now: Voice,
     /// Its time is the bus's: the host's, or a scene's when the stand-in runs on one (`--brain` on a scene's clock).
     bus: Bus,
+    /// When it was last said, on the bus's time.
+    said_us: Option<u64>,
 }
 
 impl State {
+    fn new(publisher: Publisher, bus: &Bus) -> Self {
+        Self {
+            publisher,
+            now: Voice::Resting,
+            bus: bus.clone(),
+            said_us: None,
+        }
+    }
+
     fn say(&mut self, now: Voice) {
         self.now = now;
         let at_us = self.bus.now().monotonic_us;
+        self.said_us = Some(at_us);
         let _ = self
             .publisher
             .publish_json(at_us, &VoiceState { state: now });
+    }
+
+    /// Whether a second has gone by on the bus's time since it was last said. Counted on that clock, not in turns of
+    /// the loop that says it: a turn that is slow (the lease it writes each time) would stretch the second past the
+    /// topic's period, and its readers would take the voice for gone in the middle of a line.
+    fn due(&self) -> bool {
+        self.said_us
+            .is_none_or(|said| self.bus.now().monotonic_us.saturating_sub(said) >= STATE_EVERY_US)
     }
 }
 
@@ -73,15 +96,10 @@ fn locked<T>(shared: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// of it (`voice/progress`, `room/state`). Where another pai-expression runs (the container's, which
 /// the real voice feeds), nothing is said: with no voice it keeps still, and a feed moves the head.
 fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>>> {
-    let state = Arc::new(Mutex::new(State {
-        publisher: bus.publisher_declared(
-            VoiceState::TOPIC,
-            &VoiceState::declaration(),
-            "voice",
-        )?,
-        now: Voice::Resting,
-        bus: bus.clone(),
-    }));
+    let state = Arc::new(Mutex::new(State::new(
+        bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")?,
+        bus,
+    )));
     let mut leases = bus.publisher_declared(
         MicrophonePrivacy::TOPIC,
         &MicrophonePrivacy::declaration(),
@@ -151,10 +169,12 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
                     let _ = room.publish_json(at_us, &quiet);
                 }
             }
-            if sequence % 100 == 1 {
+            {
                 let mut state = locked(&told);
-                let now = state.now;
-                state.say(now);
+                if state.due() {
+                    let now = state.now;
+                    state.say(now);
+                }
             }
             thread::sleep(Duration::from_millis(10));
         }
@@ -918,13 +938,11 @@ mod tests {
             bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
                 .unwrap(),
         );
-        let state = Mutex::new(State {
-            publisher: bus
-                .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        let state = Mutex::new(State::new(
+            bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
                 .unwrap(),
-            now: Voice::Resting,
-            bus: bus.clone(),
-        });
+            &bus,
+        ));
         let phonon = crate::phonon_say::Phonon::at(&bus, dir.join("p.sock"), "Freya").unwrap();
         let (mut asker, lamp) = UnixStream::pair().unwrap();
         writeln!(asker, "{}", json!({"text": "Hello", "exact": true})).unwrap();
@@ -1016,6 +1034,36 @@ mod tests {
             assert!((ours - lamp_s).abs() <= 0.3, "{line}: {ours} s");
         }
         assert_eq!(silent_time(&"a".repeat(10_000)), SILENT_MAX);
+    }
+
+    #[test]
+    fn the_voice_state_is_said_again_by_the_bus_time_not_by_turns_of_the_loop() {
+        let dir = crate::test_root().join(format!("lsd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let clock =
+            crate::scene::Clock::create(&dir.join("scene-clock"), 5_000_000, 1_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut state = State::new(
+            bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+                .unwrap(),
+            &bus,
+        );
+        assert!(state.due(), "never said: said at once");
+        state.say(Voice::Speaking);
+        assert_eq!(
+            state.said_us,
+            Some(5_000_000),
+            "stamped on the scene's time"
+        );
+        // Real time going by is not the bus's: a scene that stands still says nothing again.
+        thread::sleep(Duration::from_millis(30));
+        assert!(!state.due());
+        clock.advance(Duration::from_millis(999)).unwrap();
+        assert!(!state.due());
+        clock.advance(Duration::from_millis(1)).unwrap();
+        assert!(state.due(), "a second of the scene: said again");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
