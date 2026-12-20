@@ -20,7 +20,7 @@ import os
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
-          "hello-asleep", "hello-stalled")
+          "hello-asleep", "hello-stalled", "hello-slide-closed")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -46,8 +46,6 @@ GO_AT = {
     "own": ("arrived", "settled"),
 }
 OWED_WAITS_AT_MOST_US = 120_000_000
-# With no world view the choice says it saw `unknown`; then what is owed goes and the rest waits.
-NO_WORLD = "unknown"
 
 
 class Message:
@@ -219,8 +217,8 @@ def goes_fit_the_opening(messages, report):
     for go in goes:
         kind, since = impulses.get(go.payload.get("impulse"), (None, None))
         opening = go.payload.get("opening")
-        fits = opening in GO_AT.get(kind, ()) or kind == "owed" and (
-            opening == NO_WORLD or opening == "busy" and go.at_us - since >= OWED_WAITS_AT_MOST_US)
+        fits = opening in GO_AT.get(kind, ()) or (
+            kind == "owed" and opening == "busy" and go.at_us - since >= OWED_WAITS_AT_MOST_US)
         if not fits:
             what = f"an impulse of kind {kind}" if kind else "an impulse on neither topic"
             bad.append(f"n={go.n}: {what}, at {opening}")
@@ -427,8 +425,11 @@ def scene_hello_stalled(messages, report, args, requests):
 
 # The mind's code for a moment whose first words weren't ready by the choice's deadline (`mind/src/moment.rs`, `quiet`).
 MIND_LATE = "late"
-# The choice's code for a wait the gate's hold made (`choice/src/lib.rs`, `decide`), and how long a hold lasts.
+# The choice's codes for a wait the gate's hold made, and one its shut senses made (`choice/src/lib.rs`, `decide`),
+# how long what the gate says lasts, and the gate's code for a closed slide (`gate/src/lib.rs`).
 GATE_HOLDS = "gate_holds"
+SENSES_SHUT = "senses_shut"
+SLIDE_CLOSED = "slide"
 GATE_LASTS_US = 3_000_000
 
 
@@ -439,34 +440,69 @@ def holds_own(hold):
 
 def scene_hello_asleep(messages, report, args, requests):
     """Scene 5's events on a lamp asleep: the gate holds `own`, so the hello waits and nothing of it is done."""
-    if not came_back(messages, report):
+    raised = hello_raised(messages, report)
+    if not raised:
         return
+    at_first, holds, awake = gate_kept(messages, "gate/hold", raised, holds_own)
+    report.check(bool(at_first) and not awake, "asleep",
+                 f"`gate/hold` held `own` from the hello to the end ({len(holds)} said)" if at_first and not awake
+                 else "the lamp wasn't held asleep, so the scene doesn't make the case: make the clock with --at 23:30 "
+                 + (f"({ns(awake)})" if awake else "(no `gate/hold` before the hello)"))
+    hello_held(messages, report, raised, GATE_HOLDS)
+
+
+def scene_hello_slide_closed(messages, report, args, requests):
+    """Scene 5's return with the privacy slide closed: the gate's senses are shut, so the hello waits, unsaid."""
+    raised = hello_raised(messages, report)
+    if not raised:
+        return
+    at_first, said, bad = gate_kept(messages, "gate/senses", raised,
+                                    lambda m: m.payload.get("open") is False and m.payload.get("why") == SLIDE_CLOSED)
+    report.check(bool(at_first) and not bad, "slide-closed",
+                 f"`gate/senses` was shut by the slide from the hello to the end ({len(said)} said)" if at_first and not bad
+                 else "the gate didn't read the slide closed all through, so the scene doesn't make the case "
+                 + (f"(why {sorted({str(m.payload.get('why')) for m in bad})}, {ns(bad)})" if bad else "(no `gate/senses` before the hello)"))
+    world = latest_before(messages, "world/state", min(found[0].at_us for found in raised.values()))
+    seen = world.payload.get("privacy") if world else None
+    report.check(seen == "closed", "world-agrees", f"`world/state.privacy` at the hello: {seen} (want closed)")
+    hello_held(messages, report, raised, SENSES_SHUT)
+
+
+def hello_raised(messages, report):
+    """The hellos raised once the person came back, by id, each with the messages that raised it."""
+    if not came_back(messages, report):
+        return None
     raised = {}
     for m in on(messages, "skills/impulses"):
         for i in m.payload.get("impulses") or []:
             if i.get("kind") == "moment" and i.get("skill") == HELLO_SKILL:
                 raised.setdefault(i.get("id"), []).append(m)
-    if not report.check(bool(raised), "impulse", f"a `moment` impulse on `skills/impulses`: {sorted(raised)}"):
-        return
+    report.check(bool(raised), "impulse", f"a `moment` impulse on `skills/impulses`: {sorted(raised)}")
+    return raised
+
+
+def gate_kept(messages, topic, raised, wanted):
+    """What the gate said on `topic` at the first hello and since, and where it wasn't `wanted`. What it says
+    lapses after 3 s (`GateHold`), so a gate gone silent says nothing."""
     first = min(found[0].at_us for found in raised.values())
-    at_first = latest_before(messages, "gate/hold", first)
-    holds = [m for m in [at_first] + [m for m in on(messages, "gate/hold") if m.at_us > first] if m]
-    awake = [m for m in holds if not holds_own(m)]
-    # A hold lapses 3 s after it was last said (`GateHold`), so a gate gone silent holds nothing.
-    said = [m.at_us for m in holds] + [max(m.at_us for m in messages)]
-    awake += [m for m, after in zip(holds, said[1:]) if after - m.at_us > GATE_LASTS_US and m not in awake]
-    report.check(bool(at_first) and not awake, "asleep",
-                 f"`gate/hold` held `own` from the hello to the end ({len(holds)} said)" if at_first and not awake
-                 else "the lamp wasn't held asleep, so the scene doesn't make the case: make the clock with --at 23:30 "
-                 + (f"({ns(awake)})" if awake else "(no `gate/hold` before the hello)"))
+    at_first = latest_before(messages, topic, first)
+    said = [m for m in [at_first] + [m for m in on(messages, topic) if m.at_us > first] if m]
+    bad = [m for m in said if not wanted(m)]
+    times = [m.at_us for m in said] + [max(m.at_us for m in messages)]
+    bad += [m for m, after in zip(said, times[1:]) if after - m.at_us > GATE_LASTS_US and m not in bad]
+    return at_first, said, bad
+
+
+def hello_held(messages, report, raised, code):
+    """The hello waited because of `code`, never went, and nothing was done for it."""
     decisions = [m for m in on(messages, "policy/decisions") if m.payload.get("impulse") in raised]
     waits = [m for m in decisions if m.payload.get("verdict") == "wait"]
-    held = [m for m in waits if m.payload.get("why") == GATE_HOLDS]
-    report.check(bool(held), "held", f"`policy/decisions` wait, `{GATE_HOLDS}`, for the hello: {len(held)} ({ns(held)})" if held
-                 else f"the gate never held it: waits for {sorted({m.payload.get('why') or '' for m in waits})} ({ns(waits)})")
+    held = [m for m in waits if m.payload.get("why") == code]
+    report.check(bool(held), "held", f"`policy/decisions` wait, `{code}`, for the hello: {len(held)} ({ns(held)})" if held
+                 else f"no wait for `{code}`: waits for {sorted({m.payload.get('why') or '' for m in waits})} ({ns(waits)})")
     goes = [m for m in decisions if m.payload.get("verdict") == "go"]
     report.check(not goes, "no-go", "the choice let no hello through" if not goes else f"a go for a held hello ({ns(goes)})")
-    # `own` holds every output, so a look or a glow for it counts as much as a word.
+    # A hello is one run, so a look or a glow for it counts as much as a word.
     causes = set(raised) | {m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("cause_id") in raised}
     acts = [m for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "did" and m.payload.get("cause") in causes]
     report.check(not acts, "nothing-done", "nothing was said, moved or lit for it" if not acts

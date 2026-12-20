@@ -145,6 +145,22 @@ def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=
     return r
 
 
+def slide_scene(why="slide", verdict="wait", code="senses_shut", done=None, opens=False, privacy="closed", gate_until=411):
+    """Scene 5's return with the slide closed: the hello is raised and waits, and nothing is said."""
+    r = Recording()
+    r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
+    for t in range(399, gate_until):
+        now_open = opens and t >= 405
+        r.add(t, "gate/senses", {"open": now_open, "why": None if now_open else why})
+    r.add(400.5, "world/state", {"open": "arrived", "privacy": privacy})
+    r.add(401, "skills/impulses", {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment", "words": True, "plain": True}]})
+    r.add(401.5, "policy/decisions", {"impulse": "h1", "verdict": verdict, "why": code, "to": None, "opening": "arrived"})
+    r.add(410.5, "world/state", {"open": "settled", "privacy": privacy})
+    if done:
+        r.outcome(403, "a9", "h1", who="skills", what=done)
+    return r
+
+
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
                   opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
                   said_times=1, moments=1):
@@ -296,7 +312,7 @@ def main():
             row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
     expect("reminder: a go over others' talk once it has waited 120 s fits", r.run("reminder"), 0,
            "PASS go-fits-the-opening")
-    expect("reminder: a go with no world view (unknown) fits", reminder_scene(go_open="unknown").run("reminder"), 0,
+    expect("reminder: a go with no world view (the choice says away) fits", reminder_scene(go_open="away").run("reminder"), 0,
            "PASS go-fits-the-opening")
     expect("reminder: a go with no opening fails", reminder_scene(go_open=None).run("reminder"), 1,
            "FAIL go-fits-the-opening")
@@ -333,7 +349,7 @@ def main():
     expect("hello: passes", hello_scene().run("hello"), 0)
     expect("hello: at the wrong opening fails", hello_scene(go_open="busy").run("hello"), 1, "FAIL hello-opening")
     expect("hello: while they speak fails", hello_scene(speaking_at_go=True).run("hello"), 1, "FAIL go-at-an-opening")
-    expect("hello: a go with no world view (unknown) fails", hello_scene(choice_saw="unknown").run("hello"), 1,
+    expect("hello: a go with no world view (the choice says away) fails", hello_scene(choice_saw="away").run("hello"), 1,
            "FAIL go-fits-the-opening")
     expect("hello: a go the choice made at paused fails", hello_scene(choice_saw="paused").run("hello"), 1,
            "FAIL go-fits-the-opening")
@@ -351,6 +367,16 @@ def main():
            stalled_hello(quiet="model_failed").run("hello-stalled", *asked), 1, "FAIL mind-was-late")
     expect("hello-stalled: no word from the mind fails", stalled_hello(quiet="none").run("hello-stalled", *asked), 1, "FAIL mind-was-late")
     expect("hello-stalled: a model never asked fails", stalled_hello(asked=False).run("hello-stalled", *asked), 1, "FAIL mind-was-asked")
+
+    expect("hello-slide-closed: passes", slide_scene().run("hello-slide-closed"), 0)
+    expect("hello-slide-closed: senses shut by a silent controls is not the slide",
+           slide_scene(why="controls_gone").run("hello-slide-closed"), 1, "FAIL slide-closed")
+    expect("hello-slide-closed: a slide opened again fails the scene", slide_scene(opens=True).run("hello-slide-closed"), 1, "FAIL slide-closed")
+    expect("hello-slide-closed: a gate gone silent fails the scene", slide_scene(gate_until=403).run("hello-slide-closed"), 1, "FAIL slide-closed")
+    expect("hello-slide-closed: a world view that reads open fails", slide_scene(privacy="open").run("hello-slide-closed"), 1, "FAIL world-agrees")
+    expect("hello-slide-closed: a go fails", slide_scene(verdict="go").run("hello-slide-closed"), 1, "FAIL no-go")
+    expect("hello-slide-closed: a wait for talk is not the slide's", slide_scene(code="talking").run("hello-slide-closed"), 1, "FAIL held")
+    expect("hello-slide-closed: a word said fails", slide_scene(done="say.welcome-back").run("hello-slide-closed"), 1, "FAIL nothing-done")
 
     expect("hello-asleep: passes", asleep_scene().run("hello-asleep"), 0)
     expect("hello-asleep: `all` holds it too", asleep_scene(scopes=("all",)).run("hello-asleep"), 0)

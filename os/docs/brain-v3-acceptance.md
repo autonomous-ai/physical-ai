@@ -26,7 +26,7 @@ Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it 
 | `no-words` | No contract topic carries a person's words: none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions`, `world/doing`, `memory/ahead` or the others. |
 | `one-clock` | Every timed topic, `voice/heard` and `voice/state` among them, is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
 | `one-outcome-per-ask` | Each ask ends with exactly one `robot/outcome` (the contract's "an ask, a claim, an outcome"). |
-| `go-fits-the-opening` | Every `go` on `policy/decisions` came at an opening the contract's table allows for its impulse's kind (contract 0.10, "When the choice gives a go"), read from the `opening` the choice says it saw. A hello or the lamp's own idea goes only at `arrived` or `settled`. Something owed goes at any opening but `to_me`, at `busy` only once it has waited 120 s from its `since_us`, and with no world view (the choice says it saw `unknown`). A go with no opening, or for an impulse on neither `skills/impulses` nor `mood/impulses`, fails. Run only when the scene has a go. |
+| `go-fits-the-opening` | Every `go` on `policy/decisions` came at an opening the contract's table allows for its impulse's kind (contract 0.10, "When the choice gives a go"), read from the `opening` the choice says it saw. A hello or the lamp's own idea goes only at `arrived` or `settled`. Something owed goes at any opening but `to_me`, at `busy` only once it has waited 120 s from its `since_us`, and with no world view (the choice then says `away`). A go with no opening, or for an impulse on neither `skills/impulses` nor `mood/impulses`, fails. Run only when the scene has a go. |
 | `recording-gaps` | A warning, not a failure: the recorder missed messages on a contract topic, so the run is repeated before its result counts. |
 
 Times are the bus header's `at_us`, on the scene's clock. "Speaking" means `world/state.people[].speaking`, as the world view says it, or today's `someone_talking` while the view has no `people[]` (#11805). The voice began an act's words at the last change of `voice/state` to `speaking` recorded before the act's outcome. An outcome's `at_us` minus `took_ms` is not that: `took_ms` counts from the ask, so it is when the words were asked for.
@@ -158,6 +158,18 @@ The mind words a hello, so a model that never answers does hold it up. It must g
 | `mind-was-late` | Every `mind/decision` for the hello says `quiet: late`. If it spoke, or the model failed at once, the scene didn't make the case. |
 | `plain-in-time` | The plain hello began at most 3 s after the go. |
 | `mind-was-asked` | With `--asked`: the scripted model got exactly one call for the hello. |
+
+### 10. A hello with the slide closed: `hello-slide-closed`
+
+With the privacy slide closed the lamp starts no talk of its own ([the contract](brain-v3-contract.md), "When the choice gives a go"). The scene is `crates/sim/scenes/hello-slide-closed.scene`: scene 5's return without the talk, the slide closed while the person is away (`slide closed`) and left closed. Play it at ten times at most, as any scene: the gate shuts by itself (`controls_gone`) after 1 s of the scene without a word from the controls. The player's eyes and ears go on while the slide is closed, so the hello is raised and the choice is what holds it. On a real lamp the eyes would be shut too.
+
+| Check | What must hold |
+|---|---|
+| `came-back`, `impulse` | As scene 5: the person left and came back, and the hello was raised. |
+| `slide-closed` | `gate/senses` was shut because of the slide (`slide`) from the hello to the end, never silent for more than 3 s. If not, the scene didn't make the case. |
+| `world-agrees` | `world/state.privacy` was `closed` at the hello: the gate and the world view read one slide. |
+| `held` | `policy/decisions` says `wait` for the hello because the senses are shut (`senses_shut`). |
+| `no-go`, `nothing-done` | As scene 8: no go for it, and no word, move or light. |
 
 ## What the scenes need
 
