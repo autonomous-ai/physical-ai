@@ -169,10 +169,26 @@ def posture_at(messages, end_ms):
     return stand
 
 
+# A "not" up to two words before, with no stop between: "not standing, folded" says folded.
+NEGATION = re.compile(r"\b(not|never|no longer|n't)( +[\w']+){0,2} *$")
+
+
+def names_unnegated(text, words):
+    """Whether one of `words` is said in `text` without a "not" just before it."""
+    low = (text or "").lower().replace("\u2019", "'")
+    for w in words:
+        for m in re.finditer(r"\b" + re.escape(w), low):
+            if not NEGATION.search(low[max(0, m.start() - 24):m.start()].replace("n't", " n't")):
+                return True
+    return False
+
+
 def says_posture(texts, stand):
-    """Whether what was said names the stand body/posture gave: the right words, in any of the things said."""
+    """Whether what was said names the stand body/posture gave, and not the other one: a word
+    with "not" before it doesn't count ("not standing, folded" says folded)."""
     want = POSTURE_WORDS.get(stand, [])
-    return any(re.search(r"\b" + re.escape(w), (t or "").lower()) for t in texts for w in want)
+    other = sorted({w for k, ws in POSTURE_WORDS.items() for w in ws if w not in want})
+    return any(names_unnegated(t, want) and not names_unnegated(t, other) for t in texts)
 
 
 def carried_due(messages, voice, p):

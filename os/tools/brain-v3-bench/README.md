@@ -45,7 +45,7 @@ The bench runs on the Mac beside the lamp, and the lines are played from that Ma
 | light | `light/state` changed after the line |
 | look | A: the voice called `take_a_look`. B: a `robot/outcome` with `did` and a `what` that names a look. `act_by` says which |
 | reminder | set: `pai-actions`' "set_timer/set_reminder: done", or a `robot/outcome` with `did` for one. Due: `schedule/due` within `due_within_s`. Said once: things said holding the reminder's words within 30 s of it coming due |
-| posture | `said_ok` is checked against `body/posture`'s `stand` when the line ended, if it was said in the 3 s it lasts: standing or rising wants "stand"/"upright", folded or folding wants "fold"/"tucked"/"lying"/"down". B's `pai-posture` writes it and A has none, so under A `posture` is null and either word passes. The cell shows `body/posture: standing` or `none` |
+| posture | `said_ok` is checked against `body/posture`'s `stand` when the line ended, if it was said in the 3 s it lasts: standing or rising wants "stand"/"upright", folded or folding wants "fold"/"tucked"/"lying"/"down", and the other stand's words must not be said. A word with "not" up to two words before it, and no stop between, doesn't count. B's `pai-posture` writes it and A has none, so under A `posture` is null and either word passes. The cell shows `body/posture: standing` or `none` |
 | `outcomes` | each `robot/outcome` in the line's window, counted by actor, act and how it went (the contract's topic: B's actors write it) |
 
 The voice is the same program in A and B, so its lines read the same way in both. B's acts are read from the contract's `robot/outcome` (`docs/brain-v3-contract.md`).

@@ -204,6 +204,15 @@ class Posture(unittest.TestCase):
         r = self.run_with("standing", "I'm folded away.")
         self.assertEqual((r["posture"], r["said_ok"]), ("standing", False))
 
+    def test_a_negated_word_does_not_count(self):
+        # Reviewer 1's P3 on #11934.
+        self.assertFalse(side.says_posture(["Not standing, folded."], "standing"))
+        self.assertTrue(side.says_posture(["Not standing, folded."], "folded"))
+        self.assertTrue(side.says_posture(["I'm standing, not folded."], "standing"))
+        self.assertTrue(side.says_posture(["I\u2019m not folded, I'm standing tall."], "standing"))
+        self.assertFalse(side.says_posture(["I'm folded, so I'm not standing."], "standing"))
+        self.assertFalse(side.says_posture(["I'm standing. Well, folded."], "standing"))
+
     def test_a_stale_posture_is_not_the_truth(self):
         msgs = [(990000, "body/posture", {"stand": "folded"}), (1005000, "voice/said", {"text": "I'm standing.", "finished": True})]
         r = side.analyze(rec(*msgs), [], self.played, self.spec)["lines"][0]
