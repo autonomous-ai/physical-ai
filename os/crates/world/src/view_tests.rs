@@ -3,7 +3,7 @@
 //! and the news the moment should give (Brain v3: the world view grows).
 use super::*;
 use crate::World;
-use crate::contract::{Actor, Doing, Open, Outcome, Stand};
+use crate::contract::{Actor, Opening, SelfDoing, Stand, Went, WorldEventKind};
 use crate::read::{Clock, Counts, Input, feed};
 use pai_bus::{Header, Kind, Message};
 use pai_msgs::{AirFeel, ClockStamp, TouchGesture, TouchIntent, TouchSource};
@@ -120,8 +120,8 @@ fn a_nod_a_skill_asked_for_is_doing_while_it_plays_and_did_when_over() {
     );
     let view = run.world.view(T0 + 200 * MS, false);
     assert_eq!(
-        view.me.doing,
-        [Doing {
+        view.lamp.clone().unwrap().doing,
+        [SelfDoing {
             who: Actor::Body,
             what: "nod".into(),
             since_us: T0
@@ -134,18 +134,18 @@ fn a_nod_a_skill_asked_for_is_doing_while_it_plays_and_did_when_over() {
     let nod = &outcomes[0];
     assert_eq!(
         (nod.who, nod.what.as_str(), nod.outcome),
-        (Actor::Body, "nod", Outcome::Did)
+        (Actor::Body, "nod", Went::Did)
     );
     assert_eq!(nod.took_ms, 900);
     assert_eq!(nod.at_us, T0 + 900 * MS);
     let view = run.world.view(T0 + S, false);
-    assert!(view.me.doing.is_empty());
-    assert_eq!(view.me.last.len(), 1);
-    assert_eq!(view.me.last[0].act, "nod");
+    assert!(view.lamp.clone().unwrap().doing.is_empty());
+    assert_eq!(view.lamp.clone().unwrap().last.len(), 1);
+    assert_eq!(view.lamp.clone().unwrap().last[0].act, "nod");
     let events = run.world.take_events();
     assert_eq!(events.len(), 1);
-    assert_eq!(events[0].kind, EventKind::Outcome);
-    assert_eq!(events[0].reference.as_deref(), Some(nod.ask.as_str()));
+    assert_eq!(events[0].kind, WorldEventKind::Outcome);
+    assert_eq!(events[0].r#ref.as_deref(), Some(nod.ask.as_str()));
 }
 
 #[test]
@@ -161,7 +161,15 @@ fn the_bodys_own_moves_at_rest_are_no_ask_and_make_no_outcome() {
         run.gesture(at, json!({ "name": name, "state": state }));
     }
     assert!(run.world.take_outcomes().is_empty());
-    assert!(run.world.view(T0 + 3 * S, false).me.last.is_empty());
+    assert!(
+        run.world
+            .view(T0 + 3 * S, false)
+            .lamp
+            .clone()
+            .unwrap()
+            .last
+            .is_empty()
+    );
     // The same move asked by a skill is an ask.
     run.gesture(
         T0 + 4 * S,
@@ -190,15 +198,23 @@ fn a_gesture_refused_is_dropped_with_its_code_and_one_ended_for_a_higher_ask_is_
     let outcomes = run.world.take_outcomes();
     assert_eq!(outcomes.len(), 2, "{outcomes:?}");
     let dropped = &outcomes[0];
-    assert_eq!(dropped.outcome, Outcome::Dropped);
+    assert_eq!(dropped.outcome, Went::Dropped);
     assert_eq!(dropped.why.as_deref(), Some("busy"));
     assert_eq!(dropped.by.as_deref(), Some("skill"));
     assert_eq!(dropped.ask, "body:m42", "the body's mark names the ask");
     let cut = &outcomes[1];
-    assert_eq!(cut.outcome, Outcome::Cut);
+    assert_eq!(cut.outcome, Went::Cut);
     assert_eq!(cut.by.as_deref(), Some("conversation"));
     assert_eq!(cut.took_ms, 1_000);
-    assert!(run.world.view(T0 + 2 * S, false).me.doing.is_empty());
+    assert!(
+        run.world
+            .view(T0 + 2 * S, false)
+            .lamp
+            .clone()
+            .unwrap()
+            .doing
+            .is_empty()
+    );
 }
 
 #[test]
@@ -218,7 +234,7 @@ fn a_reply_ends_as_its_line_says_played_or_cut_and_no_word_of_it_is_kept() {
     }
     run.voice(T0 + 700 * MS, "speaking");
     let view = run.world.view(T0 + 800 * MS, false);
-    assert_eq!(view.me.doing[0].what, "speaking");
+    assert_eq!(view.lamp.clone().unwrap().doing[0].what, "speaking");
     run.feed(
         Input::Line,
         "voice",
@@ -243,7 +259,7 @@ fn a_reply_ends_as_its_line_says_played_or_cut_and_no_word_of_it_is_kept() {
     assert_eq!(outcomes.len(), 2, "{outcomes:?}");
     assert_eq!(
         (outcomes[0].ask.as_str(), outcomes[0].outcome),
-        ("voice-7", Outcome::Did)
+        ("voice-7", Went::Did)
     );
     assert_eq!(outcomes[0].what, "reply");
     assert_eq!(
@@ -252,7 +268,7 @@ fn a_reply_ends_as_its_line_says_played_or_cut_and_no_word_of_it_is_kept() {
     );
     assert_eq!(
         (outcomes[1].ask.as_str(), outcomes[1].outcome),
-        ("voice-8", Outcome::Cut)
+        ("voice-8", Went::Cut)
     );
     let said = serde_json::to_string(&outcomes).unwrap()
         + &serde_json::to_string(&run.world.view(T0 + 12 * S, false)).unwrap();
@@ -289,7 +305,7 @@ fn a_fixed_line_ends_when_the_voice_stops_speaking_or_the_next_line_begins() {
     assert!(
         outcomes
             .iter()
-            .all(|o| o.who == Actor::Voice && o.outcome == Outcome::Did)
+            .all(|o| o.who == Actor::Voice && o.outcome == Went::Did)
     );
 }
 
@@ -315,9 +331,17 @@ fn a_voice_gone_mid_line_fails_what_it_had_begun() {
     assert!(
         outcomes
             .iter()
-            .all(|o| o.outcome == Outcome::Failed && o.why.as_deref() == Some("voice_gone"))
+            .all(|o| o.outcome == Went::Failed && o.why.as_deref() == Some("voice_gone"))
     );
-    assert!(run.world.view(T0 + S, false).me.doing.is_empty());
+    assert!(
+        run.world
+            .view(T0 + S, false)
+            .lamp
+            .clone()
+            .unwrap()
+            .doing
+            .is_empty()
+    );
 }
 
 #[test]
@@ -385,19 +409,19 @@ fn the_actions_acts_are_told_and_their_reads_are_not() {
     assert_eq!(
         told,
         [
-            ("actions-1", Actor::Actions, "light_on", Outcome::Did, None),
+            ("actions-1", Actor::Actions, "light_on", Went::Did, None),
             (
                 "body_mood-4",
                 Actor::Body,
                 "gesture",
-                Outcome::Dropped,
+                Went::Dropped,
                 Some("busy")
             ),
             (
                 "actions-5",
                 Actor::Actions,
                 "set_timer",
-                Outcome::Failed,
+                Went::Failed,
                 Some("io")
             ),
         ]
@@ -418,8 +442,8 @@ fn an_actors_own_outcome_is_taken_and_the_bridges_own_is_passed_over() {
     run.feed(Input::Outcome, "skills", T0, outcome("You said hello"));
     assert_eq!(run.counts.unreadable, 1);
     let view = run.world.view(T0, false);
-    assert_eq!(view.me.last.len(), 1);
-    assert_eq!(view.me.last[0].act, "sip_of_water");
+    assert_eq!(view.lamp.clone().unwrap().last.len(), 1);
+    assert_eq!(view.lamp.clone().unwrap().last[0].act, "sip_of_water");
     assert!(
         run.world.take_outcomes().is_empty(),
         "nothing to publish again"
@@ -436,7 +460,13 @@ fn the_last_acts_keep_the_newest_eight() {
             "why": "dropped: paused", "source": "skill:x" }),
         );
     }
-    let last = run.world.view(T0 + 12 * S, false).me.last;
+    let last = run
+        .world
+        .view(T0 + 12 * S, false)
+        .lamp
+        .clone()
+        .unwrap()
+        .last;
     assert_eq!(last.len(), 8);
     assert_eq!(last[0].act, "move4");
     assert_eq!(last[7].act, "move11");
@@ -467,16 +497,16 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
                 "temperature": 24.0, "co2_ppm": 1_300, "feel": "stuffy" }),
     );
     let view = run.world.view(T0 + 2 * S, false);
-    let posture = view.me.posture.unwrap();
+    let posture = view.lamp.clone().unwrap().posture.unwrap();
     assert_eq!((posture.stand, posture.share), (Stand::Standing, 100));
     let touch = view.touch.unwrap();
     assert_eq!((touch.kind, touch.ms_ago), (TouchGesture::Stroke, 2_000));
     let air = view.air.unwrap();
     assert_eq!((air.feel, air.co2_ppm), (AirFeel::Stuffy, Some(1_300)));
-    assert_eq!(run.world.take_events()[0].kind, EventKind::Touch);
+    assert_eq!(run.world.take_events()[0].kind, WorldEventKind::Touch);
     // Posture is said each second, the air each 5 s, a touch is a moment.
     let later = run.world.view(T0 + 4 * S, false);
-    assert!(later.me.posture.is_none());
+    assert!(later.lamp.clone().unwrap().posture.is_none());
     assert!(later.touch.is_some() && later.air.is_some());
     let much_later = run.world.view(T0 + 61 * S, false);
     assert!(much_later.touch.is_none() && much_later.air.is_none());
@@ -495,11 +525,14 @@ fn open_follows_a_person_from_away_to_arrived_settled_busy_and_to_me() {
     let mut run = Replay::new();
     assert_eq!(run.world.view(T0, false).open, None, "nothing known");
     run.presence(T0, false, 300);
-    assert_eq!(run.world.view(T0, false).open, Some(Open::Away));
+    assert_eq!(run.world.view(T0, false).open, Some(Opening::Away));
     run.presence(T0 + S, true, 0);
-    assert_eq!(run.world.view(T0 + S, false).open, Some(Open::Arrived));
+    assert_eq!(run.world.view(T0 + S, false).open, Some(Opening::Arrived));
     run.presence(T0 + 12 * S, true, 0);
-    assert_eq!(run.world.view(T0 + 12 * S, false).open, Some(Open::Settled));
+    assert_eq!(
+        run.world.view(T0 + 12 * S, false).open,
+        Some(Opening::Settled)
+    );
     // Talking, and not to the lamp.
     run.feed(
         Input::Heard,
@@ -507,10 +540,10 @@ fn open_follows_a_person_from_away_to_arrived_settled_busy_and_to_me() {
         T0 + 13 * S,
         json!({ "text": "hm", "finished": false }),
     );
-    assert_eq!(run.world.view(T0 + 13 * S, false).open, Some(Open::Busy));
+    assert_eq!(run.world.view(T0 + 13 * S, false).open, Some(Opening::Busy));
     // A turn with the lamp.
     run.voice(T0 + 14 * S, "listening");
-    assert_eq!(run.world.view(T0 + 14 * S, false).open, Some(Open::ToMe));
+    assert_eq!(run.world.view(T0 + 14 * S, false).open, Some(Opening::ToMe));
     run.feed(
         Input::HearingTurn,
         "voice",
@@ -519,11 +552,11 @@ fn open_follows_a_person_from_away_to_arrived_settled_busy_and_to_me() {
     );
     assert_eq!(
         run.world.view(T0 + 14 * S + 600 * MS, false).open,
-        Some(Open::Paused)
+        Some(Opening::Paused)
     );
     assert_eq!(
         run.world.view(T0 + 15 * S + 200 * MS, false).open,
-        Some(Open::ToMe),
+        Some(Opening::ToMe),
         "a pause not said again is over"
     );
     run.voice(T0 + 16 * S, "resting");
@@ -531,11 +564,15 @@ fn open_follows_a_person_from_away_to_arrived_settled_busy_and_to_me() {
     for s in 17..=45 {
         run.presence(T0 + s * S, false, u32::try_from(s - 16).unwrap());
     }
-    assert_eq!(run.world.view(T0 + 45 * S, false).open, Some(Open::Away));
+    assert_eq!(run.world.view(T0 + 45 * S, false).open, Some(Opening::Away));
     let kinds: Vec<_> = run.world.take_events().iter().map(|e| e.kind).collect();
     assert_eq!(
         kinds,
-        [EventKind::Arrived, EventKind::Paused, EventKind::Left]
+        [
+            WorldEventKind::Arrived,
+            WorldEventKind::Paused,
+            WorldEventKind::Left
+        ]
     );
 }
 
@@ -603,7 +640,7 @@ fn a_view_is_said_on_change_at_most_ten_times_a_second_and_each_second() {
         .take(run.world.view(T0 + 450 * MS, false), T0 + 450 * MS)
         .unwrap();
     assert_eq!(held.state.seq, 3);
-    assert!(held.me.doing.is_empty());
+    assert!(held.lamp.clone().unwrap().doing.is_empty());
     assert!(
         cadence
             .take(run.world.view(T0 + S, false), T0 + S)
@@ -693,7 +730,7 @@ fn the_last_acts_carry_each_asks_id_and_cause_and_ids_come_again_on_a_replay() {
             Input::Decision,
             "mind",
             T0,
-            json!({ "id": "dec-7", "said": true }),
+            json!({ "id": "dec-7", "cause": "line", "cause_id": "l1", "acts": [], "said": true }),
         );
         run.voice(T0 + S, "speaking");
         run.feed(
@@ -709,7 +746,7 @@ fn the_last_acts_carry_each_asks_id_and_cause_and_ids_come_again_on_a_replay() {
         );
         run.gesture(T0 + 3 * S, json!({ "name": "shy", "state": "dropped", "why": "dropped: busy", "source": "skill:y" }));
         run.gesture(T0 + 4 * S, json!({ "name": "nod", "state": "over" }));
-        run.world.view(T0 + 5 * S, false).me.last
+        run.world.view(T0 + 5 * S, false).lamp.clone().unwrap().last
     };
     let last = run();
     let ids: Vec<_> = last
@@ -919,7 +956,7 @@ fn the_lamps_mood_needs_and_health_show_while_fresh() {
                           { "name": "eyes", "level": "ok", "message": "", "age_ms": 100 }],
                 "missing": [] }),
     );
-    let me = run.world.view(T0 + S, false).me;
+    let me = run.world.view(T0 + S, false).lamp.clone().unwrap();
     let felt = me.mood.unwrap();
     assert_eq!((felt.awake, felt.energy, felt.warmth), (0.8, 0.5, 0.6));
     assert_eq!(felt.felt, Some(pai_msgs::FeltKind::Glad));
@@ -937,7 +974,14 @@ fn the_lamps_mood_needs_and_health_show_while_fresh() {
             json!({ "company": 0.7, "rest": 0.1, "curiosity": 0.3 }),
         )),
     );
-    let needs = run.world.view(T0 + 2 * S, false).me.needs.unwrap();
+    let needs = run
+        .world
+        .view(T0 + 2 * S, false)
+        .lamp
+        .clone()
+        .unwrap()
+        .needs
+        .unwrap();
     assert_eq!(
         (needs.company, needs.rest, needs.curiosity),
         (0.7, 0.1, 0.3)
@@ -951,10 +995,26 @@ fn the_lamps_mood_needs_and_health_show_while_fresh() {
             json!({ "company": 7.0, "rest": 0.1, "curiosity": 0.3 }),
         )),
     );
-    assert!(run.world.view(T0 + 3 * S, false).me.needs.is_none());
-    let later = run.world.view(T0 + 10 * S, false).me;
+    assert!(
+        run.world
+            .view(T0 + 3 * S, false)
+            .lamp
+            .clone()
+            .unwrap()
+            .needs
+            .is_none()
+    );
+    let later = run.world.view(T0 + 10 * S, false).lamp.clone().unwrap();
     assert!(later.mood.is_none() && later.health.is_some());
-    assert!(run.world.view(T0 + 20 * S, false).me.health.is_none());
+    assert!(
+        run.world
+            .view(T0 + 20 * S, false)
+            .lamp
+            .clone()
+            .unwrap()
+            .health
+            .is_none()
+    );
 }
 
 #[test]
@@ -971,7 +1031,7 @@ fn the_lamp_waits_on_each_impulse_it_holds_and_on_the_minds_answer() {
               "person": null, "since_us": T0, "until_us": T0 + 10 * S, "facts": {} } ] }),
     );
     run.voice(T0 + S, "thinking");
-    let waiting = run.world.view(T0 + S, false).me.waiting;
+    let waiting = run.world.view(T0 + S, false).lamp.clone().unwrap().waiting;
     let kinds: Vec<_> = waiting
         .iter()
         .map(|w| (w.kind.as_str(), w.since_us))
@@ -988,7 +1048,15 @@ fn the_lamp_waits_on_each_impulse_it_holds_and_on_the_minds_answer() {
     assert!(!json.contains("Time."), "no words of a plain line: {json}");
     // Impulses not renewed, and the voice speaking: nothing waited on.
     run.voice(T0 + 5 * S, "speaking");
-    assert!(run.world.view(T0 + 5 * S, false).me.waiting.is_empty());
+    assert!(
+        run.world
+            .view(T0 + 5 * S, false)
+            .lamp
+            .clone()
+            .unwrap()
+            .waiting
+            .is_empty()
+    );
 }
 
 #[test]
@@ -1024,4 +1092,41 @@ fn each_scope_the_gate_holds_is_a_hold_while_it_is_renewed() {
         json.get("hold").is_none() && json.get("people").is_none(),
         "empty lists are left out"
     );
+}
+
+#[test]
+fn a_full_view_passes_the_contracts_own_check() {
+    let mut run = Replay::new();
+    run.presence(T0, true, 0);
+    let faces: Vec<Value> = (0..6)
+        .map(|n| face_json(&format!("F-{n}"), 0.05 + 0.03 * n as f32, n % 2 == 0, None))
+        .collect();
+    run.feed(Input::Faces, "eyes", T0, json!({ "faces": faces }));
+    run.feed(Input::Familiar, "eyes", T0, json!({ "level": "close" }));
+    run.feed(
+        Input::DoingNow,
+        "eyes",
+        T0,
+        json!({ "doing": "working", "confidence": 0.9 }),
+    );
+    run.feed(
+        Input::GateHold,
+        "gate",
+        T0,
+        json!({ "scopes": ["speak", "Move Now"], "why": "Asleep!" }),
+    );
+    run.voice(T0, "thinking");
+    for n in 0..12u64 {
+        run.gesture(
+            T0 + n * MS,
+            json!({ "name": format!("Clip {n}"), "state": "dropped",
+            "why": "dropped: busy", "source": "skill:x" }),
+        );
+    }
+    let mut view = run.world.view(T0 + S, false);
+    view.state.seq = 1;
+    assert_eq!(view.people.len(), 4);
+    assert_eq!(view.people[0].track, "f-5", "the eyes' id made a code");
+    assert_eq!(view.hold[1].scope, "move_now");
+    assert_eq!(view.check(), Ok(()));
 }
