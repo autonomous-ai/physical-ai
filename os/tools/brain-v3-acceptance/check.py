@@ -36,6 +36,15 @@ LOOK_BACK_US = 8_000_000
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
 RESTS_SHOWN_US = 30 * 60 * 1_000_000
+# When the choice gives a go (contract 0.10, "When the choice gives a go"): the
+# openings each kind of impulse may go at, and how long something owed waits
+# over others' talk (`busy`) before it goes anyway, counted from its `since_us`.
+GO_AT = {
+    "moment": ("arrived", "settled"),
+    "owed": ("away", "arrived", "settled", "paused"),
+    "own": ("arrived", "settled"),
+}
+OWED_WAITS_AT_MOST_US = 120_000_000
 
 
 class Message:
@@ -180,6 +189,31 @@ def carries_stand(request, stand):
 
 
 # The checks every scene shares.
+def goes_fit_the_opening(messages, report):
+    """Every go on `policy/decisions` came at an opening the contract's table allows for its impulse's kind,
+    read from the `opening` the choice says it saw."""
+    goes = [m for m in on(messages, "policy/decisions") if m.payload.get("verdict") == "go"]
+    if not goes:
+        return
+    impulses = {}
+    for m in messages:
+        if m.topic in OWN_TOPICS:
+            for i in m.payload.get("impulses") or []:
+                since = i.get("since_us")
+                impulses.setdefault(i.get("id"), (i.get("kind"), since if isinstance(since, int) else m.at_us))
+    bad = []
+    for go in goes:
+        kind, since = impulses.get(go.payload.get("impulse"), (None, None))
+        opening = go.payload.get("opening")
+        fits = opening in GO_AT.get(kind, ()) or (
+            kind == "owed" and opening == "busy" and go.at_us - since >= OWED_WAITS_AT_MOST_US)
+        if not fits:
+            bad.append(f"n={go.n}: a {kind or 'unknown'} impulse at {opening}")
+    report.check(not bad, "go-fits-the-opening",
+                 f"each of {len(goes)} go(es) came at an opening its kind may go at (contract 0.10)" if not bad
+                 else "a go the contract's table doesn't allow: " + "; ".join(bad))
+
+
 def common(messages, report):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic == "voice/heard"]
     clocks = {}
@@ -435,6 +469,7 @@ def main(argv):
     messages = read(args.recording)
     report = Report()
     common(messages, report)
+    goes_fit_the_opening(messages, report)
     globals()["scene_" + args.scene.replace("-", "_")](messages, report, args, asked(args.asked))
     print("FAIL" if report.failed else "PASS", args.scene)
     return 1 if report.failed else 0
