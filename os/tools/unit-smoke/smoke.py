@@ -13,8 +13,8 @@ DAEMONS = """actions control expression health memory mood npu
 policy schedule seen skills tasks update world
 attention gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
-# addons and peek are disabled without owner drop-ins. play is a compatibility stub.
-CLEAN_EXIT = {"addons", "peek", "play"}
+# peek is disabled without an owner drop-in. play is a compatibility stub.
+CLEAN_EXIT = {"peek", "play"}
 RECOVERY = {"update", "update-apply", "update-back"}
 UPDATE_ROOT = Path("/opt/lampOS/update")
 UPDATE_KEY = Path("/etc/lampOS/update/key.pub")

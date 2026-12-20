@@ -48,8 +48,6 @@ macro_rules! embedded {
     };
 }
 
-/// Every unit of the product, by name, as `deploy/product/` has it at the
-/// commit this program was built from.
 /// Units the product no longer carries, each with its program's folder: an
 /// install takes them off a lamp that has them, stopped and disabled, then
 /// the unit, its drop-ins and the folder removed. `pai-addons`, the add-ons'
@@ -57,6 +55,8 @@ macro_rules! embedded {
 /// turned add-ons on.
 pub const RETIRED: &[(&str, &str)] = &[("pai-addons.service", "/opt/pai/addons")];
 
+/// Every unit of the product, by name, as `deploy/product/` has it at the
+/// commit this program was built from.
 pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-bridge.service"),
     embedded!("pai.target"),
@@ -2148,8 +2148,11 @@ pub fn install_with_robot(
     // The units the product no longer carries ([`RETIRED`]): on a lamp that
     // has one, systemd is owed a reload first, as for a unit written; it is
     // stopped and disabled, and its file, its drop-ins and its program's
-    // folder go. A disable that fails is said and the rest goes on: an old
-    // part's leftovers never hold up an install.
+    // folder go. A disable that fails is said and the rest goes on: a
+    // stopped-or-not old part never holds up an install. A file that can't be
+    // removed fails the install as a unit that can't be written does (the
+    // same folder); the next install finds the unit still there and retires
+    // it again.
     for (unit, folder) in RETIRED {
         let file = config.on(&format!("{UNITS}{unit}"));
         if !file.exists() {

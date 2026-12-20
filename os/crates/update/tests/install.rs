@@ -47,6 +47,8 @@ struct FakeHost {
     /// How many of the next `enable`s fail, as a `systemctl` that is not
     /// there yet or refuses.
     failing_enables: u32,
+    /// `systemctl disable --now` of a retired unit fails.
+    retire_refuses: bool,
     /// `harness service install` refuses, as for a user it cannot serve.
     harness_refuses: bool,
     /// Each command `harness-off`'s steps ran, as its arguments.
@@ -193,6 +195,9 @@ impl Host for FakeHost {
 
     fn retire(&mut self, unit: &str) -> Result<(), String> {
         self.calls.push(format!("retire {unit}"));
+        if self.retire_refuses {
+            return Err("refused".into());
+        }
         Ok(())
     }
 
@@ -365,6 +370,7 @@ impl Lamp {
             root: root.clone(),
             calls: Vec::new(),
             failing_enables: 0,
+            retire_refuses: false,
             harness_refuses: false,
             steps: Vec::new(),
             boot_steps: Vec::new(),
@@ -10932,5 +10938,28 @@ fn a_retired_unit_is_stopped_disabled_and_removed_with_its_folder() {
             .calls
             .iter()
             .any(|call| call.starts_with("retire "))
+    );
+}
+
+/// A retired unit whose disable fails is said, and its files still go: the
+/// install goes on.
+#[test]
+fn a_retired_unit_whose_disable_fails_is_said_and_still_removed() {
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.host.retire_refuses = true;
+    let unit = "/etc/systemd/system/pai-addons.service";
+    let program = "/opt/pai/addons/current/pai-addons";
+    for path in [unit, program] {
+        fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(path), "old").unwrap();
+    }
+    lamp.install().unwrap();
+    assert!(!lamp.on(unit).exists());
+    assert!(!lamp.on("/opt/pai/addons").exists());
+    assert!(
+        lamp.said.iter().any(|line| line
+            == "pai-addons.service: not stopped and disabled (refused); its files go anyway"),
+        "{:?}",
+        lamp.said
     );
 }
