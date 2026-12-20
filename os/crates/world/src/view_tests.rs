@@ -680,7 +680,49 @@ fn a_line_the_voice_begins_after_the_minds_decision_carries_it_as_its_cause() {
         [
             ("voice-9".to_string(), Some("dec-1".to_string())),
             ("voice-10".to_string(), None),
-            ("voice-line-1".to_string(), None),
+            (format!("voice-line-{}", T0 + 13 * S), None),
         ]
     );
+}
+
+#[test]
+fn the_last_acts_carry_each_asks_id_and_cause_and_ids_come_again_on_a_replay() {
+    let run = || {
+        let mut run = Replay::new();
+        run.feed(
+            Input::Decision,
+            "mind",
+            T0,
+            json!({ "id": "dec-7", "said": true }),
+        );
+        run.voice(T0 + S, "speaking");
+        run.feed(
+            Input::Line,
+            "voice",
+            T0 + S,
+            json!({ "text": "x", "by": "lamp", "source": "exact" }),
+        );
+        run.voice(T0 + 2 * S, "listening");
+        run.gesture(
+            T0 + 3 * S,
+            json!({ "name": "nod", "state": "began", "source": "skill:x" }),
+        );
+        run.gesture(T0 + 3 * S, json!({ "name": "shy", "state": "dropped", "why": "dropped: busy", "source": "skill:y" }));
+        run.gesture(T0 + 4 * S, json!({ "name": "nod", "state": "over" }));
+        run.world.view(T0 + 5 * S, false).me.last
+    };
+    let last = run();
+    let ids: Vec<_> = last
+        .iter()
+        .map(|l| (l.ask.clone(), l.cause.clone()))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            (format!("voice-line-{}", T0 + S), Some("dec-7".to_string())),
+            (format!("body-{}-1", T0 + 3 * S), None),
+            (format!("body-{}", T0 + 3 * S), None),
+        ]
+    );
+    assert_eq!(run(), last, "the same messages give the same ids");
 }

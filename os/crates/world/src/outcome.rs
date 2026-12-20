@@ -47,8 +47,8 @@ const TASK_ACTS: [&str; 4] = ["work", "cancel", "stop", "confirm"];
 /// The bridge's state: what began and has not ended.
 #[derive(Debug, Default)]
 pub struct Outcomes {
-    /// Ids given so far.
-    given: u64,
+    /// The newest time an id was made of, and how many were made of it.
+    given: (u64, u32),
     /// The body's gesture playing: its ask, name and when it began.
     making: Option<(String, String, u64)>,
     /// The voice's state and since when.
@@ -101,9 +101,17 @@ impl Outcomes {
         doing
     }
 
-    fn id(&mut self, who: &str) -> String {
-        self.given += 1;
-        format!("{who}-{}", self.given)
+    /// A new id, made of the time of the message that began the act, so a
+    /// replay of a recording gives the same ids as the lamp did. A second
+    /// one of the same time is told apart by a count.
+    fn id(&mut self, who: &str, at_us: u64) -> String {
+        if self.given.0 == at_us {
+            self.given.1 += 1;
+            format!("{who}-{at_us}-{}", self.given.1)
+        } else {
+            self.given = (at_us, 0);
+            format!("{who}-{at_us}")
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -172,7 +180,7 @@ impl Outcomes {
                     );
                 }
                 if !rest {
-                    let ask = self.ask_of(gesture);
+                    let ask = self.ask_of(gesture, at_us);
                     self.making = Some((ask, name.into(), at_us));
                 }
             }
@@ -192,7 +200,7 @@ impl Outcomes {
                 making => {
                     self.making = making;
                     if !rest {
-                        let ask = self.ask_of(gesture);
+                        let ask = self.ask_of(gesture, at_us);
                         self.end(
                             ask,
                             Actor::Body,
@@ -223,7 +231,7 @@ impl Outcomes {
                 }
                 let (ask, began_us) = match began {
                     Some((ask, _, began)) => (ask, Some(began)),
-                    None => (self.ask_of(gesture), None),
+                    None => (self.ask_of(gesture, at_us), None),
                 };
                 let (outcome, why) = if ended {
                     (Outcome::Cut, None)
@@ -236,10 +244,10 @@ impl Outcomes {
     }
 
     /// A gesture's ask: its mark when the body says one, else a new id.
-    fn ask_of(&mut self, gesture: &BodyGesture) -> String {
+    fn ask_of(&mut self, gesture: &BodyGesture, at_us: u64) -> String {
         match gesture.mark.as_deref().and_then(to_code) {
             Some(mark) if code(&format!("body:{mark}")) => format!("body:{mark}"),
-            _ => self.id("body"),
+            _ => self.id("body", at_us),
         }
     }
 
@@ -366,7 +374,7 @@ impl Outcomes {
             LineSource::Recording => "recording",
             LineSource::Reply => "reply",
         };
-        let ask = self.id("voice-line");
+        let ask = self.id("voice-line", at_us);
         let cause = self.cause(at_us);
         self.line = Some((ask, kind.into(), at_us, cause));
     }

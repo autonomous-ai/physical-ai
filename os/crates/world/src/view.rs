@@ -67,6 +67,8 @@ impl Grown {
     /// An outcome, from the bridge or an actor: one of the last acts.
     fn outcome(&mut self, outcome: &RobotOutcome) {
         self.last.push_back(Last {
+            ask: outcome.ask.clone(),
+            cause: outcome.cause.clone(),
             act: outcome.what.clone(),
             outcome: outcome.outcome,
             why: outcome.why.clone(),
@@ -83,6 +85,11 @@ impl Grown {
         for outcome in self.outcomes.take() {
             self.outcome(&outcome);
             self.made.push(outcome);
+        }
+        // Taken each look by the program; a reader that never takes them
+        // (a replay) keeps only the newest.
+        if self.made.len() > EVENTS_KEPT {
+            self.made.drain(..self.made.len() - EVENTS_KEPT);
         }
     }
 
