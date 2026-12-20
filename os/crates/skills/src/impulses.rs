@@ -105,21 +105,6 @@ pub fn direct(skill: &str) -> Option<Direct> {
     })
 }
 
-/// Whether `gate/hold`'s `scopes` hold `direct`, by its act, as Expression
-/// and pai-skills' runs read a hold: `own` holds the lamp's own acts,
-/// `speak` what speaks, `move` a move or a look, `light` the light, any
-/// other scope (`all`) everything. Never a warning.
-pub fn held_by(scopes: &[String], direct: &Direct) -> bool {
-    !direct.warning
-        && scopes.iter().any(|scope| match scope.as_str() {
-            "own" => true,
-            "speak" => direct.words,
-            "move" => matches!(direct.what, "move" | "look"),
-            "light" => direct.what == "light",
-            _ => true,
-        })
-}
-
 /// The outcome of a direct act that wasn't made (held, or one already
 /// under way): `dropped`, `why`, its own id as ask and cause.
 pub fn dropped_outcome(
@@ -702,43 +687,6 @@ mod tests {
         assert_eq!(seen_of(MUSIC_SWAY), None);
     }
 
-    /// The four that ask their actor directly never raise, carry their
-    /// claim's priority, and are held by `gate/hold` as the choice reads a
-    /// hold, a warning never.
-    #[test]
-    fn the_four_direct_acts_never_raise_and_gate_hold_holds_all_but_the_warning() {
-        for skill in [LAUGH_GLANCE, WATCH_YOU_LEAVE, LIGHT_OUT, SMOKY_AIR] {
-            assert!(direct(skill).is_some(), "{skill}");
-            assert!(!raises(skill), "{skill}");
-        }
-        assert_eq!(direct(MUSIC_SWAY), None);
-        assert_eq!(direct(REMINDERS), None);
-        let scopes = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let watch = direct(WATCH_YOU_LEAVE).unwrap();
-        assert_eq!((watch.what, watch.priority), ("move", "skill"));
-        assert!(held_by(&scopes(&["move"]), &watch));
-        // A light hold holds the light, not a move or a look.
-        assert!(!held_by(&scopes(&["light"]), &watch));
-        assert!(!held_by(
-            &scopes(&["light"]),
-            &direct(LAUGH_GLANCE).unwrap()
-        ));
-        assert!(held_by(&scopes(&["move"]), &direct(LAUGH_GLANCE).unwrap()));
-        let light = direct(LIGHT_OUT).unwrap();
-        assert!(held_by(&scopes(&["light"]), &light));
-        assert!(!held_by(&scopes(&["move"]), &light));
-        assert!(held_by(&scopes(&["own"]), &watch));
-        assert!(held_by(&scopes(&["sleep"]), &watch));
-        assert!(!held_by(&scopes(&["speak"]), &watch));
-        assert!(!held_by(&[], &watch));
-        let smoke = direct(SMOKY_AIR).unwrap();
-        assert_eq!((smoke.what, smoke.priority), ("say", "safety"));
-        assert!(smoke.words && smoke.warning);
-        for scope in ["speak", "own", "move", "light", "all"] {
-            assert!(!held_by(&scopes(&[scope]), &smoke), "{scope}");
-        }
-    }
-
     /// Seen tired's fact is the trigger that fired: its first, a yawn; its
     /// second, a stretch; `tired` with neither known.
     #[test]
@@ -750,6 +698,27 @@ mod tests {
             let id = impulses.raise(run, 10 * S, None).unwrap();
             assert_eq!(impulses.get(&id).unwrap().impulse.facts["seen"], seen);
         }
+    }
+
+    /// The four that ask their actor directly never raise, and carry their
+    /// act and their claim's priority; the warning is the gate's warning.
+    #[test]
+    fn the_four_direct_acts_never_raise_and_carry_their_act_and_priority() {
+        for skill in [LAUGH_GLANCE, WATCH_YOU_LEAVE, LIGHT_OUT, SMOKY_AIR] {
+            assert!(direct(skill).is_some(), "{skill}");
+            assert!(!raises(skill), "{skill}");
+        }
+        assert_eq!(direct(MUSIC_SWAY), None);
+        assert_eq!(direct(REMINDERS), None);
+        let watch = direct(WATCH_YOU_LEAVE).unwrap();
+        assert_eq!((watch.what, watch.priority), ("move", "skill"));
+        assert_eq!(direct(LAUGH_GLANCE).unwrap().what, "look");
+        assert_eq!(direct(LIGHT_OUT).unwrap().what, "light");
+        let smoke = direct(SMOKY_AIR).unwrap();
+        assert_eq!((smoke.what, smoke.priority), ("say", "safety"));
+        assert!(smoke.words && smoke.warning);
+        // The gate's own list of warnings names the same one (#11902).
+        assert!(crate::gate::WARNINGS.contains(&SMOKY_AIR));
     }
 
     /// A held or doubled direct act's outcome is the contract's, its id (the

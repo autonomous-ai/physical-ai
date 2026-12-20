@@ -131,8 +131,9 @@ mind joins the product build. `pai-sim run DIR` starts it when the binary is bes
 
 ## Not yet
 
-- Memory takes `memory/recall` from the voice's unit alone today, so on a lamp the mind's recall is
-  refused and it answers without memory until memory names `pai-mind.service`.
+- Memory takes `memory/recall` from `pai-mind.service` once #11841 lands (recall only). The mind
+  then also reads `memory/ahead`: while it says `ready`, it takes `{"ahead": true}` (what memory
+  recalled when the line opened, for the one the eyes knew at the lamp) before its words recall.
 - On a lamp, `actions/call` and `memory/remember` take today's callers alone (the voice, control,
   skills, cloud), so the mind's settings and remembering are refused (`not_allowed`) until those
   servers name `pai-mind.service`; `body/move` and `skills/run` are served once their pieces land.

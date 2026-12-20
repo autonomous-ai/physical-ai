@@ -283,3 +283,61 @@ fn private_calls_and_socket_share_one_mixer_and_the_same_refusals() {
     stop.store(true, Ordering::Release);
     handle.join().unwrap().unwrap();
 }
+
+/// The mind is an `actions/call` caller, as every actor's (contract 0.4);
+/// a unit the list does not name is still refused before the executive.
+#[test]
+fn private_calls_take_the_mind_and_refuse_a_stranger() {
+    use pai_bus::service::{Caller, Client};
+    use serde_json::json;
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = pai_bus::Bus::new(root.path().join("b")).unwrap();
+    let wait = Duration::from_secs(3);
+    let up = json!({"op":"call","name":"volume_up","args":{}});
+    let as_unit = |unit: &str| Caller {
+        pid: std::process::id(),
+        uid: 0,
+        unit: Some(unit.into()),
+    };
+    let ask = |id: &'static str| {
+        let bus = bus.clone();
+        let up = up.clone();
+        std::thread::spawn(move || {
+            Client::new_private(&bus, SERVICE, TYPE, "mind")
+                .unwrap()
+                .call(id, &up, wait)
+        })
+    };
+
+    let mut server = Server::bind_private_for_test(
+        &bus,
+        SERVICE,
+        TYPE,
+        "actions",
+        CALLERS,
+        as_unit("pai-mind.service"),
+    )
+    .unwrap();
+    let asked = ask("mind");
+    let request = server.recv(wait).unwrap().expect("the mind is taken");
+    assert_eq!(request.caller.unit.as_deref(), Some("pai-mind.service"));
+    server.reply(request, Ok(json!({"ok": true}))).unwrap();
+    assert_eq!(asked.join().unwrap().unwrap(), json!({"ok": true}));
+    drop(server);
+
+    let mut server = Server::bind_private_for_test(
+        &bus,
+        SERVICE,
+        TYPE,
+        "actions",
+        CALLERS,
+        as_unit("pai-stranger.service"),
+    )
+    .unwrap();
+    let denied = ask("stranger");
+    assert!(server.recv(Duration::from_millis(500)).unwrap().is_none());
+    assert_eq!(
+        denied.join().unwrap().unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+}

@@ -1088,6 +1088,82 @@ impl Manager {
 /// The core skill that holds when the lamp sleeps at night (#940).
 pub const NIGHT_SLEEP: &str = "night-sleep";
 
+/// Night sleep's claim on its clock (#940, #2744): when it is said, and the
+/// journal's line about its rest path. The claim is tried at a change of the
+/// rest path and every [`EXPRESSION_SLEEP_CLAIM_EVERY_US`], as before; it is
+/// said only while the skill can rest ([`sleep_claim`]). The journal says
+/// "cannot rest" once a renewal was missed while it cannot: that long after
+/// the last claim said, counted from what was said and not from what was
+/// tried, so a lasting outage is told before the last claim goes stale,
+/// whatever its reasons do meanwhile. A moment of stale receipts between
+/// two renewals changes nothing and says nothing (Kai lamp-52e6 on 20 Dec:
+/// a "cannot … can rest again" pair every few minutes by day). "Can rest
+/// again" only follows a "cannot" told.
+#[derive(Default)]
+pub struct ClaimClock {
+    tried: Option<u64>,
+    said: Option<u64>,
+    down: Option<String>,
+    told: bool,
+}
+
+/// What one [`ClaimClock::tick`] asks of its caller.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ClaimTick {
+    /// The journal's line, if one is due.
+    pub line: Option<String>,
+    /// Whether to try saying the claim now.
+    pub say: bool,
+}
+
+impl ClaimClock {
+    /// The rest path at `at`: why the skill cannot rest, or none.
+    pub fn tick(&mut self, at: u64, cannot_rest: Option<String>) -> ClaimTick {
+        let every = pai_msgs::EXPRESSION_SLEEP_CLAIM_EVERY_US;
+        let missed = self
+            .said
+            .is_none_or(|said| at.saturating_sub(said) >= every);
+        let line = match cannot_rest.as_deref() {
+            Some(why) if missed && !self.told => {
+                self.told = true;
+                Some(format!(
+                    "night sleep cannot rest ({why}): its claim is not said, so Expression's own sleep takes the night once the last one goes stale"
+                ))
+            }
+            None if self.told => {
+                self.told = false;
+                Some("night sleep can rest again: its claim is said".to_owned())
+            }
+            _ => None,
+        };
+        let due = self
+            .tried
+            .is_none_or(|tried| at.saturating_sub(tried) >= every);
+        let changed = cannot_rest != self.down;
+        self.down = cannot_rest;
+        let say = changed || due;
+        if say {
+            self.tried = Some(at);
+        }
+        ClaimTick { line, say }
+    }
+
+    /// Why the skill cannot rest, as of the last tick.
+    pub fn cannot_rest(&self) -> Option<&str> {
+        self.down.as_deref()
+    }
+
+    /// The claim was said at `at`.
+    pub fn said(&mut self, at: u64) {
+        self.said = Some(at);
+    }
+
+    /// A changed skills folder: the claim is tried at the next tick.
+    pub fn reload(&mut self) {
+        self.tried = None;
+    }
+}
+
 /// What pai-skills says on `expression/sleep_claim` (#940): while the
 /// folder `dir/night-sleep` loads as a skill granted the night's sleep, a
 /// claim naming it, on while it is enabled and not `stopped` (turned off by a
@@ -1299,6 +1375,94 @@ fn cancel(publisher: &mut Publisher, source: &mut Source, now: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The caller's loop, a tick a second from `from` to `to` seconds: the
+    /// claim said whenever it is tried while the skill can rest, as
+    /// [`sleep_claim`] gives it. The lines told, with their second.
+    fn claim_ticks(
+        clock: &mut ClaimClock,
+        seconds: std::ops::RangeInclusive<u64>,
+        down: impl Fn(u64) -> Option<&'static str>,
+    ) -> Vec<(u64, String)> {
+        let mut lines = Vec::new();
+        for second in seconds {
+            let at = second * 1_000_000;
+            let tick = clock.tick(at, down(second).map(str::to_owned));
+            if let Some(line) = tick.line {
+                lines.push((second, line));
+            }
+            if tick.say && clock.cannot_rest().is_none() {
+                clock.said(at);
+            }
+        }
+        lines
+    }
+
+    /// Core Loop's timeline on #11937: said at 0 s; from 10 s a refusal kept,
+    /// with Expression's receipts stale one second in every 30. The outage
+    /// is told at the first renewal missed (60 s), once, not after the last
+    /// claim went stale (180 s), and its end is told once.
+    #[test]
+    fn a_lasting_outage_is_told_at_the_first_renewal_missed_whatever_its_reasons() {
+        let mut clock = ClaimClock::default();
+        let lines = claim_ticks(&mut clock, 0..=201, |second| match second {
+            0..10 => None,
+            _ if second % 30 == 0 => Some(NOT_CONNECTED),
+            _ => Some(NOT_ANSWERED),
+        });
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert_eq!(lines[0].0, 60, "{lines:?}");
+        assert!(
+            lines[0].1.starts_with("night sleep cannot rest ("),
+            "{lines:?}"
+        );
+        let ended = claim_ticks(&mut clock, 202..=203, |_| None);
+        assert_eq!(
+            ended,
+            [(
+                202,
+                "night sleep can rest again: its claim is said".to_owned()
+            )]
+        );
+    }
+
+    /// A steady outage from 59 s is told at 60 s, the renewal it misses.
+    #[test]
+    fn a_steady_outage_is_told_at_the_renewal_it_misses() {
+        let mut clock = ClaimClock::default();
+        let lines = claim_ticks(&mut clock, 0..=130, |second| {
+            (second >= 59).then_some(NOT_CONNECTED)
+        });
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert_eq!(lines[0].0, 60, "{lines:?}");
+    }
+
+    /// A moment of stale receipts between two renewals, each over within a
+    /// second, says nothing, and the claim is still renewed each minute.
+    #[test]
+    fn a_blip_between_renewals_says_nothing() {
+        let mut clock = ClaimClock::default();
+        let mut oldest = 0;
+        for second in 0..=600 {
+            let lines = claim_ticks(&mut clock, second..=second, |second| {
+                (second % 60 == 30).then_some(NOT_CONNECTED)
+            });
+            assert_eq!(lines, [], "at {second} s");
+            let said = clock.said.expect("said at 0 s");
+            oldest = oldest.max(second * 1_000_000 - said);
+        }
+        // Each blip moves the next renewal (as before), never past a minute.
+        assert!(oldest <= 60_000_000, "the claim went {oldest} us unsaid");
+    }
+
+    /// The first tick with the rest path down, nothing said yet, is told at
+    /// once (a start with Expression not there).
+    #[test]
+    fn a_start_with_no_claim_said_is_told_at_once() {
+        let mut clock = ClaimClock::default();
+        let lines = claim_ticks(&mut clock, 0..=0, |_| Some(NOT_CONNECTED));
+        assert_eq!(lines.len(), 1, "{lines:?}");
+    }
 
     fn lease(clock: &str, at_us: u64, permitted: bool) -> MicrophonePrivacy {
         MicrophonePrivacy {

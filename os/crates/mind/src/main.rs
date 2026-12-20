@@ -88,11 +88,22 @@ fn run(args: Args) -> Result<(), String> {
         }
     };
     let bus = pai_bus::Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
-    let decisions = BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?;
+    let decisions =
+        Arc::new(BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?);
+    {
+        let decisions = Arc::clone(&decisions);
+        std::thread::Builder::new()
+            .name("mind-alive".into())
+            // A third of the lease the mind's bus keeps (the default), so it stays listed.
+            .spawn(move || {
+                decisions.keep_alive(pai_bus::DEFAULT_LEASE / 3, &AtomicBool::new(false))
+            })
+            .map_err(|error| format!("mind/decision thread: {error}"))?;
+    }
     let mind = Mind::new(
         model,
         Arc::new(BusSenses::new(bus.clone())),
-        Arc::new(decisions),
+        decisions,
         Arc::new(BusActors::new(bus.clone())),
     );
     if let Some(chat) = warmed {

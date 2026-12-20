@@ -1,0 +1,33 @@
+name: lampOS brain v3 tools
+
+# Brain v3's test rig tools (os/tools/brain-v3-*) are Python, run on a Mac or
+# on a lamp. On a pull request into first/brain-v3 that changes one, each
+# tool's own tests run here. Python only: nothing is built.
+
+on:
+  pull_request:
+    branches: ['first/brain-v3']
+    paths:
+      - 'os/tools/brain-v3-*/**'
+      - '.github/workflows/lampos-brain-v3-tools.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-brain-v3-tools-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: brain v3 tools' own tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: the A/B bench, on a recorded round
+        run: python3 -B -I os/tools/brain-v3-bench/bench-test.py
+      - name: the why tool
+        run: python3 -B -I os/tools/brain-v3-why/why-test.py

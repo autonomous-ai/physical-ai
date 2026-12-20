@@ -328,7 +328,10 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
         ("/run/pai-say", "voice/say"),
         ("/run/pai-schedule", "schedule/call"),
         ("/run/pai-body", "body/mood and body/gaze"),
-        ("/run/pai-eyes", "eyes/who"),
+        (
+            "/run/pai-eyes",
+            "nothing now: the eyes' folder holds no file and their who socket is gone, eyes/who is asked on the bus (#10152); left open as before",
+        ),
         (
             "/run/pai-eyes-image",
             "camera/jpeg: the eyes' newest camera/image frame, read while a client subscribes, the kit is on, the lamp is not private and the ring shows its mark (#10152, c7719145864 ruling 2)",
