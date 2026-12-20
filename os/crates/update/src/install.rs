@@ -94,6 +94,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-gate.service"),
     // What a person did after each act, for the choice and the mood (Brain v3, docs/learn.md).
     embedded!("pai-learn.service"),
+    // Brain v3's choice: which impulse goes, when, and how (docs/brain-v3.md), split out of pai-policy.
+    embedded!("pai-choice.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
@@ -195,6 +197,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
+    "pai-choice.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",

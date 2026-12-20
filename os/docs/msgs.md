@@ -729,9 +729,9 @@ cannot pass for one. A person is a `PersonSlot`, a number, never a name.
 | `MindHearReply` | `mind/hear/reply` | event | none / none | `accepted`, or not with `why` `busy` |
 | `MindWordsRequest` | `mind/words/request` | event | none / none | The ask `mind/words` (stem `pai_msgs/MindWords`), from `pai-voice` to `pai-mind`, for the answer to a line it took: `line`, `from` (how many pieces the caller has), `stop`. Private. Held at most 500 ms |
 | `MindWordsReply` | `mind/words/reply` | event | none / none | `words` (the pieces after `from`, as the model wrote them), `ended` (`whole`, `cut`, `failed`), given with the last of them |
-| `MindMomentRequest` | `mind/moment/request` | event | none / none | The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` |
+| `MindMomentRequest` | `mind/moment/request` | event | none / none | The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` |
 | `MindMomentReply` | `mind/moment/reply` | event | none / none | `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) |
-| `SkillsRunRequest` | `skills/run/request` | event | none / none | The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outcome of its own), `skill`, `impulse`, `args` (facts, never words) |
+| `SkillsRunRequest` | `skills/run/request` | event | none / none | The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-choice` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outcome of its own), `skill`, `impulse`, `args` (facts, never words) |
 | `SkillsRunReply` | `skills/run/reply` | event | none / none | `accepted`, or not with a `why`. How the run went is a `RobotOutcome` |
 | `BodyMoveRequest` | `body/move/request` | event | none / none | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move` |
 | `BodyMoveReply` | `body/move/reply` | event | none / none | `accepted`, or not with a `why`. How the move went is a `RobotOutcome` |
