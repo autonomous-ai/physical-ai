@@ -320,9 +320,33 @@ def speed_test():
     expect("speed: a speed of nothing is refused", got, 2)
 
 
+def unrecorded_test():
+    """An aim said and not in the recording: the recorder passes over what expired before it read it, and
+    pai-attention numbers its aims. A look with no aim recorded, where the aims either side skip a number, is a WARN
+    and not judged; with no number skipped, or the numbers from a part started again, it fails."""
+    def numbered(after_boot="b1", renumber=False):
+        r = aimed_scene()
+        aims = [row for row in r.rows if row.get("header", {}).get("topic") == "body/gaze_command"]
+        for k, row in enumerate(aims):
+            row["header"].update(seq=k + 1, boot="b1" if k < 3 else after_boot)
+        r.rows.remove(aims[3])
+        if renumber:
+            for k, row in enumerate(aims[:3] + aims[4:]):
+                row["header"]["seq"] = k + 1
+        return r
+    expect("unrecorded: an aim said and passed over by the recorder is a warning", numbered().run("line"), 0,
+           "WARN aim-each-look: 1 looks with no aim in the recording within 200 ms")
+    expect("unrecorded: counted on the pass", numbered().run("line"), 0,
+           "PASS aim-each-look: each of 7 looks had pai-attention's aim within 200 ms; 1 aims said aren't in the recording")
+    expect("unrecorded: no number skipped fails", numbered(renumber=True).run("line"), 1, "FAIL aim-each-look: 1 of 8")
+    expect("unrecorded: numbers of a part started again fail", numbered(after_boot="b2").run("line"), 1,
+           "FAIL aim-each-look: 1 of 8")
+
+
 def main():
     by_time_test()
     speed_test()
+    unrecorded_test()
     expect("line: passes", line_scene().run("line"), 0)
     expect("line: words nobody saw begin are no answer", line_scene().without("voice/state").run("line"), 1, "FAIL spoken")
     r = line_scene().without("robot/outcome").without("voice/state")

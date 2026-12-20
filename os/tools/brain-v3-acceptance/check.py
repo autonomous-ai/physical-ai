@@ -66,9 +66,10 @@ FOCUS_LAG_US = 100_000
 
 
 class Message:
-    def __init__(self, n, at_us, topic, payload, gap, clock, source=None):
+    def __init__(self, n, at_us, topic, payload, gap, clock, source=None, seq=None, boot=None):
         self.n, self.at_us, self.topic, self.payload, self.gap, self.clock = n, at_us, topic, payload, gap, clock
-        self.source = source
+        # The publisher's own count of what it said (`seq`), under its `boot`: a number skipped was said and isn't here.
+        self.source, self.seq, self.boot = source, seq, boot
 
 
 def read(path):
@@ -88,7 +89,7 @@ def read(path):
                 continue
             at = header.get("at_us") or row.get("recv_us") or 0
             messages.append(Message(row.get("n"), at, header.get("topic"), payload, row.get("gap", 0), header.get("clock"),
-                                    header.get("source")))
+                                    header.get("source"), header.get("seq"), header.get("boot")))
     messages.sort(key=lambda m: (m.at_us, m.n or 0))
     return messages
 
@@ -342,17 +343,39 @@ def aims_the_focus(messages, report, speed=1.0):
     # thousands of each). pai-attention aims once each time it reads, from the newest look read, so one aim may
     # follow two looks. The scene's clock moves a look's step (200 ms) at a time: at ten times, a look read a step
     # late is aimed two steps after it, 40 ms of real time.
-    aim_times = sorted(a.at_us for a in aims)
+    by_time = sorted(aims, key=lambda a: (a.at_us, a.n or 0))
+    aim_times = [a.at_us for a in by_time]
 
     def aimed(look):
         i = bisect.bisect_left(aim_times, look.at_us)
         return i < len(aim_times) and aim_times[i] <= look.at_us + within_us
-    unaimed = [look for look in looks if look.at_us + within_us <= end and not aimed(look)]
+
+    # An aim said and not recorded: the recorder's subscriber passes over a message read more than 50 ms after its
+    # `expires_ms` (an aim's 250 ms is 25 ms of real time at ten times), so a recorder a moment behind loses aims that
+    # pai-attention said. It numbers them (`seq`, under its `boot`): where the aims recorded either side of a look skip
+    # a number, an aim the recording doesn't hold was said between them, and the look isn't judged on it.
+    def skipped(i):
+        before, after = by_time[i - 1], by_time[i]
+        return (before.boot == after.boot and isinstance(before.seq, int) and isinstance(after.seq, int)
+                and after.seq - before.seq - 1)
+
+    def unrecorded(look):
+        i = bisect.bisect_left(aim_times, look.at_us)
+        return 0 < i < len(by_time) and skipped(i) > 0
+    missing = sum(max(skipped(i), 0) for i in range(1, len(by_time)))
+    late = [look for look in looks if look.at_us + within_us <= end and not aimed(look)]
+    unaimed = [look for look in late if not unrecorded(look)]
+    unknown = [look for look in late if unrecorded(look)]
     bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
                                              if speed != 1 else "")
+    lost = f"; {missing} aims said aren't in the recording" if missing else ""
     report.check(not unaimed, "aim-each-look",
-                 f"each of {len(looks)} looks had pai-attention's aim within {bound}" if not unaimed
-                 else f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)})")
+                 f"each of {len(looks) - len(unknown)} looks had pai-attention's aim within {bound}{lost}"
+                 if not unaimed else f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)})")
+    if unknown:
+        report.say("WARN", "aim-each-look",
+                   f"{len(unknown)} looks with no aim in the recording within {bound}, where pai-attention's aims skip"
+                   f" a number: aimed by one the recorder passed over as expired, so not judged ({ns(unknown)})")
     focuses = topic_times(messages, "attention/focus")
     lag_us = int(FOCUS_LAG_US * speed)
 
