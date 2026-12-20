@@ -45,7 +45,7 @@ pub async fn serve(listener: TcpListener, mind: Arc<Mind>) -> io::Result<()> {
         if !peer.ip().is_loopback() {
             continue;
         }
-        tokio::spawn(connection(stream, mind.clone(), lines.clone()));
+        tokio::spawn(checked(stream, peer, mind.clone(), lines.clone()));
     }
 }
 
@@ -55,6 +55,31 @@ struct Request {
     json: bool,
     local_host: bool,
     body: Vec<u8>,
+}
+
+/// A connection taken only from the voice ([`crate::caller`]): any other service is refused with
+/// a 403 before its request is read.
+async fn checked(mut stream: TcpStream, peer: SocketAddr, mind: Arc<Mind>, lines: Arc<AtomicU64>) {
+    let Ok(local) = stream.local_addr() else {
+        return;
+    };
+    let caller = tokio::task::spawn_blocking(move || crate::caller::of(peer, local))
+        .await
+        .unwrap_or(crate::caller::Caller::Unknown);
+    if !crate::caller::allowed(&caller) {
+        eprintln!(
+            "pai-mind: a line refused from {caller:?}: only {} hands the mind a line",
+            crate::caller::VOICE_UNIT
+        );
+        let _ = respond(
+            &mut stream,
+            403,
+            &json!({"error": {"message": "the voice only"}}),
+        )
+        .await;
+        return;
+    }
+    connection(stream, mind, lines).await;
 }
 
 async fn connection(mut stream: TcpStream, mind: Arc<Mind>, lines: Arc<AtomicU64>) {
@@ -154,14 +179,9 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
     };
     let n = lines.fetch_add(1, Ordering::SeqCst) + 1;
     let line = Line {
-        line: format!("h-{n}"),
+        line: crate::new_id("h"),
         words,
         who: None,
-        // The voice hands over only a line its own checks opened.
-        called: crate::Called {
-            open: true,
-            why: None,
-        },
         start_us: pai_bus::monotonic_us(),
     };
     let (tx, mut rx) = mpsc::channel(16);

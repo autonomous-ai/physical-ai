@@ -10,6 +10,7 @@
 //! with the contract's names and shapes, until they are.
 pub mod acts;
 pub mod bus_door;
+pub mod caller;
 pub mod clauses;
 pub mod http;
 pub mod model;
@@ -43,29 +44,51 @@ pub const RECALL_WITHIN: Duration = Duration::from_millis(400);
 /// The most of the world view, in bytes of JSON, the model is told.
 pub const MOST_WORLD_BYTES: usize = 3_000;
 
-/// Why the person's line opened a turn (`hearing/line`'s `called`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Called {
-    pub open: bool,
-    #[serde(default)]
-    pub why: Option<String>,
-}
-
-/// `mind/hear`'s ask, as the contract shapes it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// A line as the handler takes it, from either door: from `mind/hear`'s ask
+/// (`pai_msgs::MindHearRequest`), or the chat door's one user message.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     /// The line's id, carried to its decision.
     pub line: String,
     /// The person's words: only on this ask, never on a topic or in a log.
     pub words: String,
-    #[serde(default)]
-    pub who: Option<String>,
-    #[serde(default)]
-    pub called: Called,
-    #[serde(default)]
+    /// The person's slot in the world view, when the voice knows it.
+    pub who: Option<pai_msgs::PersonSlot>,
     pub start_us: u64,
+}
+
+impl From<pai_msgs::MindHearRequest> for Line {
+    fn from(asked: pai_msgs::MindHearRequest) -> Self {
+        Self {
+            line: asked.line,
+            words: asked.words,
+            who: asked.who,
+            start_us: asked.start_us,
+        }
+    }
+}
+
+/// This process's start, as a tag every id it makes carries (contract 0.2): a bus server answers
+/// a repeated call id from what it kept, so an id made again after a restart would be answered
+/// with the old act's reply and never done. The wall clock's milliseconds and the pid, in hex.
+pub fn start_tag() -> &'static str {
+    static TAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TAG.get_or_init(|| {
+        let ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis());
+        format!("{ms:x}.{:x}", std::process::id())
+    })
+}
+
+/// A new id: `<kind>-<start tag>-<n>`, never made twice in this process or after a restart.
+pub fn new_id(kind: &str) -> String {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    format!(
+        "{kind}-{}-{}",
+        start_tag(),
+        MADE.fetch_add(1, Ordering::SeqCst) + 1
+    )
 }
 
 /// One act the mind asked of an actor: the actor, the verb, and a closed setting.
@@ -154,8 +177,6 @@ pub struct Mind {
     actors: Arc<dyn Actors>,
     /// The newest line's turn: an older answer still running stops at its next piece.
     newest: AtomicU64,
-    /// Decisions made, for their ids.
-    made: AtomicU64,
 }
 
 /// How the lamp is asked to speak. Short and plain: the voice says every word of it.
@@ -210,7 +231,6 @@ impl Mind {
             decisions,
             actors,
             newest: AtomicU64::new(0),
-            made: AtomicU64::new(0),
         })
     }
 
@@ -220,7 +240,7 @@ impl Mind {
     /// line, from either door, stops this one at its next piece; a closed `out` stops it too.
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        let id = format!("d-{}", self.made.fetch_add(1, Ordering::SeqCst) + 1);
+        let id = new_id("d");
         let mut answer = Answer {
             out,
             clauses: Clauses::default(),

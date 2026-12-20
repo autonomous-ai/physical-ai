@@ -102,10 +102,6 @@ fn line(id: &str, words: &str) -> Line {
         line: id.to_owned(),
         words: words.to_owned(),
         who: None,
-        called: Called {
-            open: true,
-            why: Some("name".to_owned()),
-        },
         start_us: 1,
     }
 }
@@ -156,10 +152,11 @@ async fn a_line_is_answered_clause_by_clause_from_the_moment_and_memory() {
         asked[0].system
     );
     assert!(asked[0].system.contains("- kept: takes coffee black"));
+    assert!(decision.id.starts_with(&format!("d-{}-", start_tag())));
     assert_eq!(
         decision,
         Decision {
-            id: "d-1".into(),
+            id: decision.id.clone(),
             cause: "line".into(),
             cause_id: "l-1".into(),
             acts: vec![],
@@ -396,7 +393,11 @@ async fn the_chat_door_streams_the_answer_as_the_voice_asks_for_it() {
         "stop"
     );
     assert_eq!(model.asked()[0].words, "Are you up?");
-    assert_eq!(kept.all()[0].cause_id, "h-1");
+    assert!(
+        kept.all()[0]
+            .cause_id
+            .starts_with(&format!("h-{}-", start_tag()))
+    );
     // A model that fails before a word: a status the voice reads as the mind's failure.
     let (status, _) = post(address, "localhost:1", "application/json", &ask).await;
     assert_eq!(status, "HTTP/1.1 502 Bad Gateway");
@@ -622,7 +623,8 @@ fn the_bus_ask_is_answered_by_the_same_handler() {
     std::thread::sleep(Duration::from_millis(200));
     let mut client =
         pai_bus::service::Client::new_private(&bus, HEAR_SERVICE, HEAR_TYPE, "voice").unwrap();
-    let ask = serde_json::to_value(line("l-13", "can you hear me")).unwrap();
+    let ask = json!({"line": "l-13", "words": "can you hear me", "called": {"open": true, "why": "name"},
+                     "start_us": 1, "grown": "an unknown field is passed over"});
     let reply = client.call("c-1", &ask, Duration::from_secs(3)).unwrap();
     assert_eq!(reply["accepted"], true);
     assert_eq!(
@@ -683,7 +685,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
         stage.asked(),
         [(
             "actions/call",
-            "d-1-a1".to_owned(),
+            format!("{}-a1", decision.id),
             json!({"op": "call", "name": "volume_down", "args": {"step": "small"}})
         )]
     );
@@ -731,19 +733,20 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     );
     let (decision, out) = hear(&mind, line("l-21", "nod and dance")).await;
     assert_eq!(out, ["Here is a calm dance."]);
-    let claim = json!({"source": "mind", "priority": "person", "clock_id": "boot-1", "until_us": 11_000_000});
+    let claim = json!({"source": "pai-mind", "priority": "person", "clock_id": "boot-1", "until_us": 11_000_000});
+    let (a1, a2) = (format!("{}-a1", decision.id), format!("{}-a2", decision.id));
     assert_eq!(
         stage.asked(),
         [
             (
                 "body/move",
-                "d-1-a1".to_owned(),
-                json!({"id": "d-1-a1", "cause": "l-21", "claim": claim, "move": "nod"})
+                a1.clone(),
+                json!({"id": a1, "cause": "l-21", "claim": claim, "move": "nod"})
             ),
             (
                 "skills/run",
-                "d-1-a2".to_owned(),
-                json!({"id": "d-1-a2", "cause": "l-21", "claim": claim, "skill": "dance",
+                a2.clone(),
+                json!({"id": a2, "cause": "l-21", "claim": claim, "skill": "dance",
                     "args": {"style": "calm", "times": 2}})
             ),
         ]
@@ -892,4 +895,56 @@ fn a_streams_tool_calls_are_read_whole_from_their_fragments() {
         ]))
     );
     assert_eq!(calls.take(), None);
+}
+
+/// Contract 0.2: no id is made twice, by two minds one after the other in one process or after a
+/// restart (each id carries the process's start), so no actor answers a new act from what it kept.
+#[tokio::test]
+async fn two_minds_one_after_the_other_never_make_the_same_act_id() {
+    let stage = || Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let turns = || {
+        vec![
+            Turn::says(&[]).calling("run_skill", json!({"skill": "dance"})),
+            Turn::says(&["Done."]),
+        ]
+    };
+    let (first, _, _, first_stage) = acting(turns(), stage());
+    hear(&first, line("l-30", "dance")).await;
+    drop(first);
+    let (second, _, _, second_stage) = acting(turns(), stage());
+    hear(&second, line("l-30", "dance")).await;
+    let (a, b) = (
+        first_stage.asked()[0].1.clone(),
+        second_stage.asked()[0].1.clone(),
+    );
+    assert_ne!(a, b);
+    for id in [&a, &b] {
+        assert!(id.contains(start_tag()), "{id}");
+        assert!(id.len() <= 64, "{id}");
+    }
+    assert_ne!(new_id("d"), new_id("d"));
+}
+
+/// What goes on the bus is the contract's own `MindDecision`, and passes its checks.
+#[test]
+fn the_decision_is_the_contracts_and_passes_its_checks() {
+    let decision = Decision {
+        id: new_id("d"),
+        cause: "line".into(),
+        cause_id: "l-31".into(),
+        acts: vec![Act::new("actions", "volume_down", Some("small".into()))],
+        said: true,
+        quiet: None,
+    };
+    let said = bus_door::contract(&decision).unwrap();
+    said.check().unwrap();
+    assert_eq!(
+        serde_json::to_value(&said).unwrap(),
+        serde_json::to_value(&decision).unwrap()
+    );
+    let unknown = Decision {
+        acts: vec![Act::new("memory", "remember", None)],
+        ..decision
+    };
+    assert!(bus_door::contract(&unknown).is_err());
 }

@@ -183,10 +183,11 @@ fn closed(args: &Value) -> Option<String> {
 fn told(reply: Result<Value, String>) -> Value {
     match reply {
         Ok(body) => {
+            // A reply that says neither is not taken as done.
             let taken = body["accepted"]
                 .as_bool()
                 .or(body["ok"].as_bool())
-                .unwrap_or(true);
+                .unwrap_or(false);
             let mut told = json!({"ok": taken});
             for field in ["why", "error", "result", "say", "message"] {
                 if !body[field].is_null() {
@@ -210,7 +211,7 @@ pub fn act(
 ) -> (Option<Act>, Value) {
     let (now, clock_id) = actors.clock();
     let claim = Claim {
-        source: "mind".to_owned(),
+        source: "pai-mind".to_owned(),
         priority: Priority::Person,
         clock_id,
         until_us: now.saturating_add(CLAIM_US),

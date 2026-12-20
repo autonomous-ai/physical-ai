@@ -5,10 +5,10 @@
 //! In this first version the reply comes once, when the answer has ended, with its clauses in
 //! order. Streaming them back over the bus waits for the voice to move from its chat door to this
 //! ask; until then the chat door ([`crate::http`]) is the one that streams.
-use crate::{DECISION_TOPIC, DECISION_TYPE, Decision, Decisions, HEAR_SERVICE, HEAR_TYPE, Line};
+use crate::{DECISION_TOPIC, Decision, Decisions, HEAR_SERVICE, HEAR_TYPE, Line};
 use crate::{Mind, Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Request, Server, Writer};
-use pai_bus::{Bus, Declaration, Kind, Publisher};
+use pai_bus::{Bus, Publisher};
 use serde_json::{Value, json};
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -111,11 +111,8 @@ impl Senses for BusSenses {
         let Some(client) = held.as_mut() else {
             return Vec::new();
         };
-        let id = format!(
-            "mind-recall-{}-{}",
-            std::process::id(),
-            self.calls.fetch_add(1, Ordering::SeqCst)
-        );
+        let _ = self.calls.fetch_add(1, Ordering::SeqCst);
+        let id = crate::new_id("recall");
         let ask = json!({
             "op": "recall",
             "query": words,
@@ -130,6 +127,45 @@ impl Senses for BusSenses {
     }
 }
 
+/// A decision as the contract's `pai_msgs::MindDecision`.
+pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
+    use pai_msgs::{Actor, MindAct, MindCause, MindDecision};
+    let cause = match decision.cause.as_str() {
+        "line" => MindCause::Line,
+        "moment" => MindCause::Moment,
+        "repair" => MindCause::Repair,
+        other => return Err(format!("cause {other}")),
+    };
+    let acts = decision
+        .acts
+        .iter()
+        .map(|act| {
+            let actor = match act.actor.as_str() {
+                "voice" => Actor::Voice,
+                "body" => Actor::Body,
+                "light" => Actor::Light,
+                "actions" => Actor::Actions,
+                "skills" => Actor::Skills,
+                "tasks" => Actor::Tasks,
+                other => return Err(format!("actor {other}")),
+            };
+            Ok(MindAct {
+                actor,
+                verb: act.verb.clone(),
+                setting: act.setting.clone(),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(MindDecision {
+        id: decision.id.clone(),
+        cause,
+        cause_id: decision.cause_id.clone(),
+        acts,
+        said: decision.said,
+        quiet: decision.quiet.clone(),
+    })
+}
+
 /// `mind/decision` on the bus.
 pub struct BusDecisions {
     publisher: Mutex<Publisher>,
@@ -137,7 +173,7 @@ pub struct BusDecisions {
 
 impl BusDecisions {
     pub fn new(bus: &Bus) -> io::Result<Self> {
-        let declaration = Declaration::new(DECISION_TYPE, 1, Kind::Event);
+        let declaration = pai_msgs::MindDecision::declaration();
         let publisher = bus.publisher_declared(DECISION_TOPIC, &declaration, SOURCE)?;
         Ok(Self {
             publisher: Mutex::new(publisher),
@@ -147,8 +183,18 @@ impl BusDecisions {
 
 impl Decisions for BusDecisions {
     fn publish(&self, decision: &Decision) {
-        if let Ok(mut publisher) = self.publisher.lock() {
-            let _ = publisher.publish_json(pai_bus::monotonic_us(), decision);
+        // Held to the contract's own type and checks before it goes out.
+        let checked = contract(decision).and_then(|said| {
+            said.check().map_err(|error| error.to_string())?;
+            Ok(said)
+        });
+        match checked {
+            Ok(said) => {
+                if let Ok(mut publisher) = self.publisher.lock() {
+                    let _ = publisher.publish_json(pai_bus::monotonic_us(), &said);
+                }
+            }
+            Err(why) => eprintln!("pai-mind: decision {} not published: {why}", decision.id),
         }
         eprintln!(
             "pai-mind: decision {} for {}: said {}, quiet {}",
@@ -178,9 +224,10 @@ pub fn serve_hear(
         let Some(request) = server.recv(Duration::from_millis(20))? else {
             continue;
         };
-        let line = match serde_json::from_value::<Line>(request.body.clone()) {
-            Ok(line) => line,
-            Err(_) => {
+        let asked = serde_json::from_value::<pai_msgs::MindHearRequest>(request.body.clone());
+        let line = match asked {
+            Ok(asked) if asked.check().is_ok() => Line::from(asked),
+            _ => {
                 server.reply(request, Err("bad_request".into()))?;
                 continue;
             }

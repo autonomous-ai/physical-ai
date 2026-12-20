@@ -293,6 +293,12 @@ pub fn data_piece(data: &str) -> Option<Piece> {
     }
 }
 
+/// Whether a chunk says why the answer stopped (`finish_reason`).
+pub fn stops(data: &str) -> bool {
+    serde_json::from_str::<Value>(data)
+        .is_ok_and(|chunk| chunk["choices"][0]["finish_reason"].is_string())
+}
+
 /// Tool calls as a stream gives them: in fragments keyed by `index`, handed out whole at the end.
 #[derive(Default)]
 pub struct Calls {
@@ -410,6 +416,8 @@ impl Model for ChatModel {
                         continue;
                     };
                     calls.read(data.trim_start());
+                    // A chunk that says why it stopped, words in it or not, ends it whole.
+                    finished |= stops(data.trim_start());
                     match data_piece(data.trim_start()) {
                         Some(Piece::Done) if data.trim() == "[DONE]" => {
                             if let Some(asked) = calls.take() {
