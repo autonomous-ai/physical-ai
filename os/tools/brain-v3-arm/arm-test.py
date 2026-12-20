@@ -375,6 +375,13 @@ class TheRepo(unittest.TestCase):
         self.assertIn("pai-actions", takers, "the search finds today's takers")
         self.assertEqual(sorted(takers - set(arm.SWAP + arm.NEW)), [])
 
+    def test_the_choice_runs_once_in_b(self):
+        """pai-choice is added and today's pai-policy kept down, never swapped: two
+        deciders side by side would each let an impulse through (docs/choice.md)."""
+        self.assertIn("pai-choice", arm.NEW)
+        self.assertIn("pai-policy", arm.STOP)
+        self.assertNotIn("pai-policy", arm.SWAP + arm.NEW)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
