@@ -42,6 +42,11 @@ never = ["done", "it's set"]
 
 **Acts an arm's model is not offered.** `--offers ARM=verb,verb` names the functions an arm's model is offered (none given: all). A case whose `acts` or `calls` need a function the arm is not offered is **not offered**: it is not asked, and counted in its own column, neither a pass nor a fail. That is a finding about the arm (no such act yet), and the numbers say it.
 
+**Against `pai-mind`'s chat door** (`pai-sim run DIR --brain`, or a lamp): `--quiet-status 400 --bus-root BUS_DIR`.
+- The door answers **HTTP 400 with the message "no answer"** when the mind said nothing and did nothing: with `--quiet-status 400` that is an **answer** (it stayed quiet), scored against what the case expects. Any other 400 (a bad request) is still "not played".
+- The door returns **words only**: the acts it asked of its actors are on `mind/decision` on the bus. With `--bus-root` the runner subscribes to it once (and waits 1.5 s for the publisher to find it), and for each ask reads the newest decision after it: `body` `move` is `move`, `skills` `run` is `run_skill`, a `pai-actions` setting is its own name, with the decision's one `setting` as the argument. Without `--bus-root` the arm **does not show its acts**: a case that needs an act is *not offered*, and a case that only checks it did *not* act is *unscored*, never a pass.
+- The door reads the last user message only, not `pai_moment` nor the thread (the world view comes from `world/state` on the bus): cases with a moment or a thread are scored against a mind that saw the line alone, until the moment is published as `world/state` first. The scripted model's words are the script's: that run checks the plumbing, and says so.
+
 ## The numbers
 
 Per arm and kind: pass, fail, not offered, unscored. The rate is over what was scored; unscored is its own column. Each fail and each unscored case is listed with why.

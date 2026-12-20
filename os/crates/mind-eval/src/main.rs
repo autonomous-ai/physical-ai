@@ -7,7 +7,7 @@ use pai_mind_eval::{
     run::{self, Arm, HttpArm},
 };
 
-const USAGE: &str = "pai-mind-eval --arm NAME=URL [--arm NAME=URL ...] [--token-file FILE] [--model NAME] [--moment field|system] [--provides NEED,..] [--offers ARM=verb,verb ...]\n  URL is http://127.0.0.1:PORT/v1 (loopback only). --moment field: send the moment as `pai_moment` (pai-mind); system: tell it in words (a plain model).";
+const USAGE: &str = "pai-mind-eval --arm NAME=URL [--arm NAME=URL ...] [--token-file FILE] [--model NAME] [--moment field|system] [--provides NEED,..] [--offers ARM=verb,verb ...] [--quiet-status 400] [--bus-root DIR]\n  URL is http://127.0.0.1:PORT/v1 (loopback only). --moment field: send the moment as `pai_moment` (pai-mind); system: tell it in words (a plain model).";
 
 fn main() {
     if let Err(why) = go() {
@@ -22,6 +22,8 @@ fn go() -> Result<(), String> {
     let mut model = "lamp-mind".to_owned();
     let mut moment_in = MomentIn::Field;
     let mut provides = Vec::new();
+    let mut quiet_status = None;
+    let mut bus_root = None;
     let mut offered: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -45,6 +47,14 @@ fn go() -> Result<(), String> {
                     other => return Err(format!("--moment {other}: field or system")),
                 };
             }
+            "--quiet-status" => {
+                quiet_status = Some(
+                    value()?
+                        .parse::<u16>()
+                        .map_err(|e| format!("--quiet-status: {e}"))?,
+                );
+            }
+            "--bus-root" => bus_root = Some(std::path::PathBuf::from(value()?)),
             "--offers" => {
                 let spec = value()?;
                 let (arm, verbs) = spec.split_once('=').ok_or("--offers ARM=verb,verb")?;
@@ -66,9 +76,14 @@ fn go() -> Result<(), String> {
         let (name, url) = spec
             .split_once('=')
             .ok_or_else(|| format!("{spec}: NAME=URL"))?;
+        let mut endpoint = Endpoint::parse(url, token.clone(), &model, moment_in)?;
+        endpoint.quiet_status = quiet_status;
+        if let Some(root) = &bus_root {
+            endpoint.watch_decisions(root.clone())?;
+        }
         played.push(Box::new(HttpArm {
             name: name.to_owned(),
-            endpoint: Endpoint::parse(url, token.clone(), &model, moment_in)?,
+            endpoint,
             provides: provides.clone(),
             offered: offered.get(name).cloned(),
         }));

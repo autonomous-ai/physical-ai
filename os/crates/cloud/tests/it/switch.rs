@@ -364,5 +364,8 @@ fn the_unit_names_memorys_forget_socket_for_its_own_group() {
         Some(pai_bus::DEFAULT_ROOT.into()),
     )
     .unwrap();
-    assert_eq!(eyes.memory, Some(socket.into()));
+    // The bus program data goal: pai-cloud asks memory's `memory/forget` on
+    // its bus, and the forget socket's variable is no longer read.
+    assert_eq!(eyes.memory, None);
+    assert!(eyes.memory_on_bus);
 }

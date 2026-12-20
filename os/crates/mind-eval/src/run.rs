@@ -20,6 +20,13 @@ pub trait Arm {
     fn offers(&self, _verb: &str) -> bool {
         true
     }
+    /// Whether the arm lets the runner see the acts it made. One that does
+    /// not (the mind's chat door returns words only, and its acts are on
+    /// `mind/decision`) cannot pass a case that needs an act, and a check
+    /// that it did not act would pass whatever it did.
+    fn shows_acts(&self) -> bool {
+        true
+    }
     fn play(&mut self, case: &Case) -> Result<Said, String>;
 }
 
@@ -33,12 +40,23 @@ pub struct HttpArm {
     pub offered: Option<Vec<String>>,
 }
 
+impl HttpArm {
+    /// An arm that returns its acts as `tool_calls` (a plain model, the
+    /// scripted one), or whose acts are read from the bus (`bus_root`).
+    pub fn acts_visible(&self) -> bool {
+        self.endpoint.bus_root.is_some() || self.endpoint.quiet_status.is_none()
+    }
+}
+
 impl Arm for HttpArm {
     fn name(&self) -> &str {
         &self.name
     }
     fn can(&self, need: &str) -> bool {
         self.provides.iter().any(|p| p == need)
+    }
+    fn shows_acts(&self) -> bool {
+        self.acts_visible()
     }
     fn offers(&self, verb: &str) -> bool {
         self.offered
@@ -81,6 +99,7 @@ impl Arm for HttpArm {
             called: first.called.clone(),
             raw_args: first.raw_args.clone(),
             first_ms: first.first_ms,
+            ..Said::default()
         };
         for (name, args) in then.called {
             said.calls.push(name.clone());
@@ -119,7 +138,26 @@ pub fn run(cases: &[Case], arms: &mut [Box<dyn Arm>]) -> Vec<Row> {
                 .chain(case.good.calls.iter().map(String::as_str))
                 .filter(|verb| !arm.offers(verb))
                 .collect();
-            let (verdict, said) = if !absent.is_empty() {
+            let wants_acts = !case.good.acts.is_empty() || !case.good.calls.is_empty();
+            let checks_no_acts =
+                !case.good.acts_never.is_empty() || !case.good.calls_never.is_empty();
+            let (verdict, said) = if !arm.shows_acts() && wants_acts {
+                (
+                    Verdict::NotOffered(format!(
+                        "{} does not show its acts (give it --bus-root)",
+                        arm.name()
+                    )),
+                    None,
+                )
+            } else if !arm.shows_acts() && checks_no_acts {
+                (
+                    Verdict::Unscored(format!(
+                        "{} does not show its acts: a check that it did not act would pass whatever it did",
+                        arm.name()
+                    )),
+                    None,
+                )
+            } else if !absent.is_empty() {
                 (
                     Verdict::NotOffered(format!(
                         "{} is not offered {}",

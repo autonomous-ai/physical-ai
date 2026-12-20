@@ -1,6 +1,6 @@
 # Brain v3: the first loop's acceptance
 
-Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Five scenes the team runs on Monday. Each is played on the virtual lamp with the bus recorded (`pai-bus record-all`), and a checker reads the recording and says whether what must be on the bus afterwards is there. The shapes are [the contract](brain-v3-contract.md)'s.
+Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Six scenes the team runs on Monday (the sixth, the lamp's own want for company, added with piece 8). Each is played on the virtual lamp with the bus recorded (`pai-bus record-all`), and a checker reads the recording and says whether what must be on the bus afterwards is there. The shapes are [the contract](brain-v3-contract.md)'s.
 
 **Status, 20 Dec.** The checker and its tests are here. The scene files are Hear 2's, on the scene player (`pai-sim scene`). Some of what the scenes need isn't in the rig yet: see [What the scenes need](#what-the-scenes-need).
 
@@ -11,6 +11,7 @@ Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Five
 2. Start the recorder on that clock: `pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The clock flags are global, so they go before `record-all`. Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
 3. Play the scene on the clock already there: `pai-sim scene FILE DIR [--speed N]`.
 4. Check it: `python3 -I os/tools/brain-v3-acceptance/check.py SCENE REC.jsonl [--asked DIR/model.asked.jsonl]`.
+5. When a check fails, the why tool shows one act's chain: `python3 -I os/tools/brain-v3-why/why.py REC.jsonl ID`, with the id from the check's line or from `--list`. It runs from the impulse or the line, through the choice and the mind, to the ask, its outcome and what `pai-learn` noted ([its page](../tools/brain-v3-why/README.md)).
 
 Steps 0, 2 and 3 were run on Mac 3 by Hear 2 (#11806, `98edf69403`): `hello.scene` recorded 3,555 messages with none missed, every header on `pai-sim-scene`.
 
@@ -27,7 +28,7 @@ Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it 
 
 Times are the bus header's `at_us`, on the scene's clock. "Speaking" means `world/state.people[].speaking`, as the world view says it, or today's `someone_talking` while the view has no `people[]` (#11805). When the voice began speaking an act is its outcome's `at_us` minus `took_ms`.
 
-## The five scenes
+## The six scenes
 
 ### 1. A line gets an answer from `pai-mind`: `line`
 
@@ -90,6 +91,24 @@ The person leaves, stays away 6 minutes, and comes back and sits. Within seconds
 | `hello-opening` | `world/state.open` at the go is `arrived` or `settled`. |
 | `said-once` and `not-over-the-person` | One hello, not begun while they spoke. |
 
+### 6. A lean nobody answers ends there: `company-unanswered`
+
+The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The person sits and works, turned from the lamp, and never talks. Company builds over three waking hours with no talk. Then the lamp leans, then looks, and nobody looks back, so it ends there. The scene is `crates/sim/scenes/company-unanswered.scene`: 3 h 45 min of desk, played fast. Company starts at nothing when pai-mood starts and reaches 0.75 after three hours, so the want ends a little after 3:00, leaving about 44 min to show the rest.
+
+| Check | What must hold |
+|---|---|
+| `want` | An `own` impulse `company-lean` on `mood/impulses` (or `skills/impulses`). |
+| `one-lean` | Exactly one lean in the whole recording: after an unanswered look it rests 2 h. |
+| `lean-when-settled` | `world/state.open` was `settled` or `paused` when the lean was raised. |
+| `lean-let-through` | Exactly one `go` for the lean on `policy/decisions`. |
+| `leaned` | A `did` names the lean (`ask` or `cause`), on `robot/outcome` or in `self.last[]`. |
+| `then-a-look` | One `company-look` raised after the lean was done. |
+| `looked` | A `did` names the look. |
+| `nobody-looked-back` | Nobody near faced the lamp in the 8 s after the look. If someone did, the scene didn't make the case, and that is a failure of the scene. |
+| `no-line` | No `company-line` impulse, no `mind/decision` caused by any of the want's impulses, and nothing said that they caused: the voice's own outcome, or any `say` an actor or a skill writes (`say.<skill>`). |
+| `ends-there` | No impulse of the want is raised more than 2 s after the 8 s wait. |
+| `rests` | The recording goes on at least 30 min after the want ended, so `one-lean` shows the rest. |
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.
@@ -102,6 +121,9 @@ Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. Thes
 6. **The plain words inside 3 s (Brain Choice).** The PM's line is "said in plain words inside 3 s". Brain Choice's claim says the plain words come when the mind "has not begun within 3 s". Then speech begins after 3 s, and `plain-in-time` fails. The mind's deadline has to leave room for the voice to start, about 2 s by decision 7.
 7. **The body's pose (Hear 2, Brain Posture).** Scene 2 needs the virtual body standing, and folded for its second run: a player word, or pai-sim's own pose at start.
 8. **One clock (Brain Loop, Hear 2).** Every program of the loop attaches to the scene's clock, so their stamps are the scene's. On Linux, a program that isn't attached judges the scene's messages as another boot's, expired (`sim/src/scene.rs`). The clock is made first (`pai-sim scene-clock DIR`, #11806), and the recorder records on it (`--clock-file`, `--boot-id`, #11799): see [How a scene is run](#how-a-scene-is-run). What's left is the loop's programs attaching to it under `pai-sim run --brain`.
+9. **Scene 6: the face turned away (done here).** The player's `look away` and `look back` turn the face from the lamp (`Face::facing` false, yaw 0.8) and back. Until then, the scripted face always faced the lamp, so it always looked back.
+10. **Scene 6: Mood on the scene clock (done here; started by Brain Loop).** `pai-mood serve --clock-file DIR/scene-clock --boot-id pai-sim-scene` takes Mood's time from the scene clock, so company builds over the scene's hours. `pai-sim run --brain` has to start it so.
+11. **Scene 6: the lean and the look let through (Brain Choice, #11808).** The choice reads `mood/impulses`, and `skills/run` serves `company-lean` (a small lean) and `company-look` (the head up to the person). Each ends with a `robot/outcome` whose `cause` is the impulse's id.
 
 ## The scene files
 

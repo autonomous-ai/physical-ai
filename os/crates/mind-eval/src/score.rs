@@ -12,6 +12,11 @@ pub struct Said {
     pub called: Vec<(String, Value)>,
     /// Each call's arguments as the model wrote them, a JSON string.
     pub raw_args: Vec<String>,
+    /// The arm answered with its quiet status (the mind's 400, "no answer"):
+    /// a deliberate silence.
+    pub quiet_status: bool,
+    /// The acts were read from the arm's `mind/decision`.
+    pub decided: bool,
     /// Milliseconds from the ask to the first word or call; none if neither came.
     pub first_ms: Option<u64>,
 }

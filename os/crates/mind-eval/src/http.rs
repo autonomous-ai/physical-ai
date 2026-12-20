@@ -22,7 +22,6 @@ pub enum MomentIn {
 }
 
 /// An endpoint and how to ask it.
-#[derive(Clone, Debug)]
 pub struct Endpoint {
     pub address: SocketAddr,
     /// The path before `/chat/completions`, as the base URL has it (`/v1`).
@@ -31,6 +30,17 @@ pub struct Endpoint {
     pub model: String,
     pub moment_in: MomentIn,
     pub timeout: Duration,
+    /// An HTTP status that is the arm's way of saying "I stayed quiet" (the
+    /// mind's chat door answers 400, "no answer", when it said nothing and did
+    /// nothing): read as a silent answer, not a failure to play.
+    pub quiet_status: Option<u16>,
+    /// The bus of the lamp the arm runs on. When given, the acts the arm
+    /// asked are read from its `mind/decision`, since its door returns words only.
+    pub bus_root: Option<std::path::PathBuf>,
+    /// The subscriber to `mind/decision`, made once by [`Endpoint::watch_decisions`]:
+    /// a publisher finds a new subscriber at its next look, so one made per
+    /// ask would miss the decision it was made for.
+    decisions: std::sync::Mutex<Option<pai_bus::Subscriber>>,
 }
 
 impl Endpoint {
@@ -61,7 +71,25 @@ impl Endpoint {
             model: model.to_owned(),
             moment_in,
             timeout: Duration::from_secs(30),
+            quiet_status: None,
+            bus_root: None,
+            decisions: std::sync::Mutex::new(None),
         })
+    }
+
+    /// Subscribe to `mind/decision` on `bus_root`, and wait for the publisher
+    /// to find the subscriber. Call once, before the first ask.
+    pub fn watch_decisions(&mut self, root: std::path::PathBuf) -> Result<(), String> {
+        let subscriber = pai_bus::Bus::new(&root)
+            .and_then(|bus| bus.subscribe(DECISIONS, "mind_eval"))
+            .map_err(|e| format!("{}: mind/decision: {e}", root.display()))?;
+        *self
+            .decisions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(subscriber);
+        self.bus_root = Some(root);
+        std::thread::sleep(FIND_SUBSCRIBER);
+        Ok(())
     }
 
     /// The request body for `case`.
@@ -99,6 +127,23 @@ impl Endpoint {
     }
 
     fn ask_body(&self, body: Value) -> Result<Said, String> {
+        let mut guard = self
+            .decisions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // What came before this ask is not its decision.
+        if let Some(decisions) = guard.as_mut() {
+            while let Ok(Some(_)) = decisions.recv(Duration::ZERO) {}
+        }
+        let mut said = self.ask_wire(body)?;
+        if let Some(decisions) = guard.as_mut() {
+            read_decision(decisions, &mut said);
+        }
+        said.finish();
+        Ok(said)
+    }
+
+    fn ask_wire(&self, body: Value) -> Result<Said, String> {
         let body = body.to_string();
         let auth = self
             .token
@@ -122,6 +167,16 @@ impl Endpoint {
         let mut reader = BufReader::new(stream);
         let (status, chunked, length) = read_head(&mut reader)?;
         if status != 200 {
+            // The quiet status counts only with the door's own words, so a
+            // bad request on the same status is still not played.
+            if Some(status) == self.quiet_status
+                && error_message(&mut reader, chunked, length) == "no answer"
+            {
+                return Ok(Said {
+                    quiet_status: true,
+                    ..Said::default()
+                });
+            }
             return Err(format!("status {status}"));
         }
         let mut said = Said::default();
@@ -147,9 +202,66 @@ impl Endpoint {
             .map_err(|e| e.to_string())?;
             read_whole_or_events(&all, started, &mut said, &mut pending, &mut take);
         }
-        said.finish();
         Ok(said)
     }
+}
+
+/// How long a publisher may take to find a new subscriber (its rescan).
+const FIND_SUBSCRIBER: Duration = Duration::from_millis(1500);
+
+/// The topic the mind's decisions go out on.
+pub const DECISIONS: &str = "mind/decision";
+
+/// The acts of the newest `mind/decision` that has come, as calls: the mind's
+/// door never returns them. The wait is short: the decision is published as
+/// the first words go, and again, whole, if it acted after them.
+fn read_decision(decisions: &mut pai_bus::Subscriber, said: &mut Said) {
+    let mut newest = None;
+    while let Ok(Some(message)) = decisions.recv(Duration::from_millis(400)) {
+        if let Ok(value) = message.json() {
+            newest = Some(value);
+        }
+    }
+    let Some(decision) = newest else { return };
+    said.decided = true;
+    for act in decision["acts"].as_array().into_iter().flatten() {
+        let (name, args) = act_call(
+            act["actor"].as_str().unwrap_or(""),
+            act["verb"].as_str().unwrap_or(""),
+            &act["setting"],
+        );
+        said.calls.push(name.clone());
+        said.raw_args.push(args.to_string());
+    }
+}
+
+/// A decision's act as the function the case names: `body` `move` is `move`,
+/// `skills` `run` is `run_skill`, a setting of `pai-actions` is its own name.
+pub fn act_call(actor: &str, verb: &str, setting: &Value) -> (String, Value) {
+    match (actor, verb) {
+        ("body", "move") => ("move".into(), json!({"move": setting})),
+        ("skills", "run") => ("run_skill".into(), json!({"skill": setting})),
+        ("actions", name) => (name.to_owned(), json!({"value": setting})),
+        (_, verb) => (verb.to_owned(), json!({"setting": setting})),
+    }
+}
+
+/// The `error.message` of a non-200 answer, or empty.
+fn error_message(reader: &mut impl BufRead, chunked: bool, length: Option<usize>) -> String {
+    let mut all = Vec::new();
+    if chunked {
+        while let Ok(Some(chunk)) = read_chunk(reader) {
+            all.extend(chunk);
+        }
+    } else if let Some(n) = length {
+        let _ = reader.take(n as u64).read_to_end(&mut all);
+    } else {
+        let _ = reader.read_to_end(&mut all);
+    }
+    serde_json::from_slice::<Value>(&all)
+        .ok()
+        .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 fn read_whole_or_events(

@@ -8,9 +8,10 @@ use std::{
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() != Some("serve") {
-        return Err("usage: pai-mood serve [--zone IANA|system] [--bus-root ABS] [--clock-id TEST_ID] [--run-for-ms N]".into());
+        return Err("usage: pai-mood serve [--zone IANA|system] [--bus-root ABS] [--clock-id TEST_ID] [--run-for-ms N] [--clock-file FILE --boot-id ID]".into());
     }
     let mut config = Config::default();
+    let (mut clock_file, mut boot_id) = (None, None);
     let mut seen = std::collections::BTreeSet::new();
     while let Some(arg) = args.next() {
         if !seen.insert(arg.clone()) {
@@ -35,9 +36,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 config.run_for = Some(Duration::from_millis(ms));
             }
+            // The virtual lamp's scene clock, as pai-bus takes it.
+            "--clock-file" => {
+                clock_file = Some(PathBuf::from(
+                    args.next().ok_or("--clock-file needs a path")?,
+                ))
+            }
+            "--boot-id" => boot_id = Some(args.next().ok_or("--boot-id needs an id")?),
             _ => return Err("unknown option".into()),
         }
     }
+    config.scene_clock = match (clock_file, boot_id) {
+        (Some(file), Some(boot)) => Some((file, boot)),
+        (None, None) => None,
+        _ => return Err("--clock-file and --boot-id go together".into()),
+    };
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, stop.clone())?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, stop.clone())?;

@@ -92,6 +92,11 @@ pub fn of(peer: SocketAddr, local: SocketAddr) -> Caller {
     let Ok(processes) = std::fs::read_dir("/proc") else {
         return Caller::Unknown;
     };
+    // Each process with its cgroup's service. The voice's own are looked at first (a cgroup file
+    // is one small read; a process's fds are many), so the voice is found at once and the rest
+    // are scanned only for a caller that isn't it.
+    let mut voice = Vec::new();
+    let mut others = Vec::new();
     for process in processes.flatten() {
         let name = process.file_name();
         let Some(pid) = name
@@ -100,6 +105,16 @@ pub fn of(peer: SocketAddr, local: SocketAddr) -> Caller {
         else {
             continue;
         };
+        let service = std::fs::read_to_string(format!("/proc/{pid}/cgroup"))
+            .ok()
+            .and_then(|cgroup| service_of(&cgroup));
+        if service.as_deref() == Some(VOICE_UNIT) {
+            voice.push((pid.to_owned(), service));
+        } else {
+            others.push((pid.to_owned(), service));
+        }
+    }
+    for (pid, service) in voice.into_iter().chain(others) {
         let Ok(fds) = std::fs::read_dir(format!("/proc/{pid}/fd")) else {
             continue;
         };
@@ -107,10 +122,7 @@ pub fn of(peer: SocketAddr, local: SocketAddr) -> Caller {
             std::fs::read_link(fd.path()).is_ok_and(|target| target.as_os_str() == wanted.as_str())
         });
         if holds {
-            return match std::fs::read_to_string(format!("/proc/{pid}/cgroup")) {
-                Ok(cgroup) => service_of(&cgroup).map_or(Caller::NoService, Caller::Service),
-                Err(_) => Caller::Unknown,
-            };
+            return service.map_or(Caller::NoService, Caller::Service);
         }
     }
     Caller::Unknown

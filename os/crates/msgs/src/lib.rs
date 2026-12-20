@@ -98,7 +98,8 @@ pub use brain_asks::*;
 /// (#7685), what the lamp did and why (#7757), how the near face seems
 /// (`humans/seems`, #1671: a mood is read on the lamp and never sent out),
 /// and what the person at the desk is doing as the lamp's eyes read it
-/// (`humans/doing_now`, #10529).
+/// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
+/// mind (`world/doing`, contract 0.5).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -106,6 +107,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     LampDid::TOPIC,
     HumanSeems::TOPIC,
     HumanDoingNow::TOPIC,
+    WorldDoing::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -3265,11 +3267,13 @@ mod tests {
                 super::BodySound::TOPIC,
                 super::LampDid::TOPIC,
                 super::HumanSeems::TOPIC,
-                super::HumanDoingNow::TOPIC
+                super::HumanDoingNow::TOPIC,
+                super::WorldDoing::TOPIC
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
         assert_eq!(super::HumanDoingNow::TOPIC, "humans/doing_now");
+        assert_eq!(super::WorldDoing::TOPIC, "world/doing");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state

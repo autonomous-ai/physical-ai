@@ -423,3 +423,139 @@ fn an_act_the_arms_model_is_not_offered_is_counted_apart_and_never_asked() {
     assert!(text.contains("0 of 0 scored passed."), "{text}");
     assert!(text.contains("35a not offered"), "{text}");
 }
+
+/// A door that answers every request with this status and error message.
+fn fake_door(status: u16, message: &'static str) -> std::net::SocketAddr {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut buffer = [0u8; 8192];
+            let _ = stream.read(&mut buffer);
+            let body = format!(r#"{{"error":{{"message":"{message}"}}}}"#);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    address
+}
+
+fn door_arm(address: std::net::SocketAddr, bus_root: Option<std::path::PathBuf>) -> Box<dyn Arm> {
+    let mut endpoint = Endpoint::parse(
+        &format!("http://{address}/v1"),
+        None,
+        "lamp-mind",
+        MomentIn::Field,
+    )
+    .unwrap();
+    endpoint.quiet_status = Some(400);
+    endpoint.bus_root = bus_root;
+    Box::new(HttpArm {
+        name: "mind".into(),
+        endpoint,
+        provides: vec![],
+        offered: None,
+    })
+}
+
+#[test]
+fn the_minds_quiet_400_is_an_answer_but_another_400_is_not_played() {
+    let all = cases();
+    let silent = vec![by_id(&all, "2b").clone(), by_id(&all, "2a").clone()];
+    let rows = run::run(&silent, &mut [door_arm(fake_door(400, "no answer"), None)]);
+    // It stayed quiet: right for 2b, wrong for 2a, which wanted words.
+    assert_eq!(rows[0].verdict, Verdict::Pass, "{rows:?}");
+    assert!(matches!(&rows[1].verdict, Verdict::Fail(_)), "{rows:?}");
+    // A 400 that is a bad request is not an answer.
+    let rows = run::run(
+        &silent[..1],
+        &mut [door_arm(fake_door(400, "bad JSON"), None)],
+    );
+    assert!(
+        matches!(&rows[0].verdict, Verdict::Unscored(why) if why.contains("400")),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn an_arm_that_shows_no_acts_cannot_pass_one_nor_pass_a_check_that_it_did_not() {
+    let all = cases();
+    let door = fake_door(400, "no answer");
+    let wants = one(TIMER_FAILED);
+    let never_only = by_id(&all, "142a").clone();
+    let rows = run::run(&[wants, never_only], &mut [door_arm(door, None)]);
+    assert!(
+        matches!(&rows[0].verdict, Verdict::NotOffered(why) if why.contains("--bus-root")),
+        "{rows:?}"
+    );
+    assert!(
+        matches!(&rows[1].verdict, Verdict::Unscored(why) if why.contains("whatever it did")),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn the_acts_the_mind_asked_are_read_from_its_decision_on_the_bus() {
+    use pai_bus::{Bus, Declaration, Kind};
+    let root = tempfile::tempdir().unwrap();
+    let door = Standin::start(script(
+        r#"{"turns": [{"again": true, "first_ms": 20, "say": "Light on."}]}"#,
+    ))
+    .expect("starts");
+    let case = one(r#"
+[[case]]
+id = "L1"
+kind = "Acts and their outcomes"
+rule = "test"
+say = "turn the light on"
+[case.good]
+reply = "answers"
+acts = [{ verb = "light_on" }, { verb = "move", setting = { move = "nod" } }]
+acts_never = [{ verb = "run_skill" }]
+"#);
+    let bus_root = root.path().to_path_buf();
+    // The mind's own part: it publishes its decision as its answer streams.
+    let publish = std::thread::spawn(move || {
+        let bus = Bus::new(&bus_root).unwrap();
+        let mut out = bus
+            .publisher_declared(
+                "mind/decision",
+                &Declaration::new("pai_msgs/MindDecision", 1, Kind::Event),
+                "mind",
+            )
+            .unwrap();
+        for _ in 0..120 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let decision = serde_json::json!({"id": "d-1", "cause": "line", "cause_id": "h-1", "said": true,
+                "acts": [{"actor": "actions", "verb": "light_on", "setting": "on"},
+                         {"actor": "body", "verb": "move", "setting": "nod"}]});
+            let _ = out.publish_json(pai_bus::monotonic_us(), &decision);
+        }
+    });
+    let endpoint = {
+        let mut e = Endpoint::parse(
+            &door.base_url(),
+            Some(door.token().to_owned()),
+            "lamp-mind",
+            MomentIn::Field,
+        )
+        .unwrap();
+        e.watch_decisions(root.path().to_path_buf()).unwrap();
+        e
+    };
+    let mut arm: Vec<Box<dyn Arm>> = vec![Box::new(HttpArm {
+        name: "mind".into(),
+        endpoint,
+        provides: vec![],
+        offered: None,
+    })];
+    let rows = run::run(&[case], &mut arm);
+    assert_eq!(rows[0].verdict, Verdict::Pass, "{rows:?}");
+    assert_eq!(rows[0].said.as_ref().unwrap().calls, ["light_on", "move"]);
+    let _ = publish.join();
+}

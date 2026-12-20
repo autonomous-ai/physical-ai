@@ -55,6 +55,9 @@ pai-checked-replace = { path = "../checked-replace" }
 tempfile = "3"
 
 [dev-dependencies]
+# A stand-in pai-tasks named in the kernel's place (openclaw_install's
+# bus test, #10152).
+pai-bus = { path = "../bus", features = ["test-seam"] }
 # Exercise the real reminder store across a move and return.
 pai-schedule = { path = "../schedule" }
 # Read installed Store records and stop marks across a migration.
