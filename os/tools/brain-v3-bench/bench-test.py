@@ -299,6 +299,114 @@ class CarriedReminder(unittest.TestCase):
                                 ("A", "carry", None), ("B", None, {"due_ms": 5003, "words": ["water"]}), ("A", None, None)])
 
 
+def jrow(ms, unit, msg, pid="7"):
+    return json.dumps({"__REALTIME_TIMESTAMP": str(int(ms * 1000)), "_SYSTEMD_UNIT": unit, "_PID": pid, "MESSAGE": msg})
+
+
+class LivePass(unittest.TestCase):
+    """The 20-minute live test: Brain v3's acts from robot/outcome, today's from the voice's lines."""
+
+    def setUp(self):
+        with open(os.path.join(HERE, "lines.json")) as f:
+            self.live = json.load(f)["live"]
+        self.task = [{"id": "task", "start_ms": 1001000, "end_ms": 1004000, "said": "Hey Lamp, ask Hermes to write a two line poem about the evening."}]
+
+    def test_a_task_by_today_s_voice(self):
+        V = "pai-voice.service"
+        rows = [jrow(1004300, V, "pai-voice second: request 21 heard 12 words, the last 250 ms after the line ended"),
+                jrow(1005000, V, "pai-voice second: request 21 asked for start_agent_task; the tasks part answered in 12 ms; the answer was sent"),
+                jrow(1015000, V, "pai-voice: task 9 handed over with no known person's yes: no linked record (PAI_SERVICE_RECORDS_TASKS)"),
+                jrow(1174000, V, "pai-voice: task news told: task 9, 900 ms after it landed")]
+        r = side.analyze(rec(), rows, self.task, self.live)["lines"][0]
+        self.assertEqual((r["task_started"], r["task_handed"], r["task_news"], r["act_by"]), (True, True, True, "voice"))
+        self.assertEqual(bench.live_cell(r), "no answer task started/handed/news")  # heard as a turn; no "first answer audio" line here
+
+    def test_news_after_the_window_is_not_counted(self):
+        rows = [jrow(1004000 + 181000, "pai-voice.service", "pai-voice: task news told: task 9, 900 ms after it landed")]
+        self.assertFalse(side.analyze(rec(), rows, self.task, self.live)["lines"][0]["task_news"])
+
+    def test_a_task_by_brain_v3_from_robot_outcome(self):
+        r = side.analyze(rec((1012000, "robot/outcome", {"ask": "d-4-a1", "who": "tasks", "what": "hand_over", "outcome": "did"})),
+                         [], self.task, self.live)["lines"][0]
+        self.assertEqual((r["task_started"], r["task_handed"], r["act_by"]), (True, True, "robot/outcome"))
+        self.assertIn("task started/handed (robot/outcome)", bench.live_cell(r))
+
+    def test_a_dropped_task_is_not_handed(self):
+        r = side.analyze(rec((1012000, "robot/outcome", {"who": "tasks", "what": "hand_over", "outcome": "dropped"})),
+                         [], self.task, self.live)["lines"][0]
+        self.assertEqual((r["task_started"], r["task_handed"], r["act_done"]), (True, False, False))
+        self.assertIn("task started", bench.live_cell(r))
+
+    def test_the_row(self):
+        ok = {"outcome": "played", "said_ok": None, "act": "look", "act_done": True}
+        lines = [dict(ok, id=i) for i in ("time", "light", "look", "task")] + [
+            {"id": "reminder", "outcome": "played", "act": "reminder", "reminder_set": True, "due": True, "said_after_due": 1}]
+        state = {"arm": "B", "restarts": 0, "health": "ok", "controls": 0}
+        self.assertEqual(bench.live_row("t", 3, state, {"lines": lines})[:4], ["t", "3", "B", "PASS"])
+        lines[-1]["said_after_due"] = 2
+        self.assertEqual(bench.live_row("t", 3, state, {"lines": lines})[3], "CHECK")
+        self.assertIn("said x2", bench.live_row("t", 3, state, {"lines": lines})[6])
+        row = bench.live_row("t", 4, {}, {"void": "the lamp's lock is held"})
+        self.assertEqual((row[3], row[-1], len(row)), ("VOID", "the lamp's lock is held", len(bench.LIVE_HEAD)))
+
+    def live_args(self, out):
+        return types.SimpleNamespace(ssh="x", lines=os.path.join(HERE, "lines.json"), out=out, pai_bus="/opt/t/pai-bus",
+                                     passes=2, every=0, no_lock_check=False, keep=False, lamp="lamp-x", session="s")
+
+    def test_a_held_lock_skips_the_pass(self):
+        class Held:
+            def __init__(self, a): pass
+            def take(self): return 1
+        rounds = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bench, "Lamp", lambda ssh: FakeLamp()), \
+                mock.patch.object(bench, "Lease", Held), mock.patch.object(bench, "round_", lambda *a, **k: rounds.append(a)):
+            bench.cmd_live(self.live_args(d))
+            with open(os.path.join(d, "live.tsv")) as f:
+                rows = [line.rstrip("\n").split("\t") for line in f]
+        self.assertEqual(rounds, [])
+        self.assertEqual(rows[0], bench.LIVE_HEAD)
+        self.assertEqual([(r[1], r[3], r[-1]) for r in rows[1:]], [("1", "VOID", "the lamp's lock is held"), ("2", "VOID", "the lamp's lock is held")])
+
+    def test_a_pass_runs_on_the_lamp_s_arm_and_always_releases_and_forgets(self):
+        events = []
+
+        class Free:
+            def __init__(self, a): pass
+            def take(self): events.append("take"); return 0
+            def release(self): events.append("release")
+
+        lamp = FakeLamp()
+        lamp.side = lambda *a, **k: (events.append(a[0]), '{"arm": "B", "restarts": 0, "health": "ok", "controls": 0}')[1]
+
+        def fake_round(l, a, arm, n, spec, run_dir, **k):
+            events.append("round " + arm)
+            if n == 2:
+                raise RuntimeError("the recorder stopped")
+            return {"lines": [], "arm": arm, "round": n}
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bench, "Lamp", lambda ssh: lamp), \
+                mock.patch.object(bench, "Lease", Free), mock.patch.object(bench, "round_", fake_round):
+            bench.cmd_live(self.live_args(d))
+            with open(os.path.join(d, "live.tsv")) as f:
+                rows = [line.rstrip("\n").split("\t") for line in f][1:]
+        self.assertEqual(events, ["take", "state", "round B", "forget", "release"] * 2)
+        self.assertEqual([(r[2], r[3]) for r in rows], [("B", "PASS"), ("B", "VOID")])
+        self.assertIn("the recorder stopped", rows[1][-1])
+
+    def test_the_yes_is_played_after_the_read_back(self):
+        said = []
+        lamp = FakeLamp()
+        lamp.now_ms = lambda: (0.0, 0.0)
+        lamp.sh = lambda command, **k: (0, "+0700\n", "")
+        lamp.side = lambda *a, **k: ('{"muted": false, "permitted": true}' if a[0] == "can-hear" else
+                                     json.dumps({"lines": [], "unreadable": 0}) if a[0] == "analyze" else "1")
+        args = types.SimpleNamespace(pai_bus="/x", call=None, voice="K", rate=150)
+        with mock.patch.object(bench, "say", lambda text, *a: said.append(text)), mock.patch.object(bench, "wait_done", lambda l: True), \
+                mock.patch.object(bench, "in_nap", lambda: False), mock.patch.object(bench.time, "sleep", lambda s: None):
+            bench.round_(lamp, args, "B", 1, [l for l in self.live if l["id"] == "task"], "/var/lib/pai-bench/t")
+        self.assertEqual(said, ["Hey Lamp, ask Hermes to write a two line poem about the evening.", "Yes, go ahead."])
+
+
 class Checks(unittest.TestCase):
     def test_the_call_word_replaces_hey_lamp(self):
         self.assertEqual(bench.with_call("Hey Lamp, look at me.", "Hey Nova"), "Hey Nova, look at me.")

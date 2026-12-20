@@ -6,6 +6,7 @@ it reads stays on the lamp: the bus recording, what was heard and what was
 said. What it prints is verdicts, times and counts, never words.
 
     can-hear                       voice/mute and voice/privacy, as true/false
+    state                          which arm runs, the parts' restarts, health, the person's controls (a count)
     record PAI_BUS FILE SECONDS    start `pai-bus record-all FILE` in the background; prints its pid
     stop PID                       stop that recorder
     analyze FILE SPEC_B64 PLAYED_B64
@@ -41,6 +42,9 @@ PLAYED = re.compile(r"request (\d+): its answer is played")
 HELD = re.compile(r"request (\d+): its answer is held back")
 CUT = re.compile(r"request (\d+): (\d+) of its answer's (\d+) words were played, .*before it was cut")
 CALLED = re.compile(r"request (\d+) chat round \d+ called ([a-z_]+)")
+ASKED_FOR = re.compile(r"request (\d+) asked for ([a-z_]+);")
+TASK_HANDED = re.compile(r"^pai-voice: task \d+ handed over")
+TASK_NEWS = re.compile(r"^pai-voice: task news told")
 DUE_SAID = re.compile(r"reminder id (\d+) delivery \d+: said")
 # pai-actions' own line when an act is done, the same whichever part asked for it.
 ACT_DONE = re.compile(r"^pai-actions: ([a-z_]+): done in (\d+) ms")
@@ -248,7 +252,7 @@ def analyze(recording_lines, journal_rows, played, spec):
     played: [{"id", "start_ms", "end_ms", "said"}...] on the lamp's clock, plus "tz_min" on each.
     spec:   lines.json's lines, by id.
     Returns {"lines": [...], "unreadable": N}; each line: id, request, heard_pct, turn_end_ms,
-    first_sound_ms, outcome (played / held / cut / not taken), cut_words, said_n, said_ok, act,
+    first_sound_ms, outcome (played / held / cut / no answer / not taken), cut_words, said_n, said_ok, act,
     act_done, and for a reminder: reminder_set, due, said_after_due."""
     messages, unreadable = read_recording(recording_lines)
     journal = read_journal(journal_rows)
@@ -262,7 +266,8 @@ def analyze(recording_lines, journal_rows, played, spec):
             continue
         s = by_id.get(p["id"], {})
         expect = s.get("expect", {})
-        nxt = played[i + 1]["start_ms"] if i + 1 < len(played) else p["end_ms"] + 60000
+        # The line's window: to the next played line, or for the last, its own window_s (default 60 s).
+        nxt = played[i + 1]["start_ms"] if i + 1 < len(played) else p["end_ms"] + 1000 * expect.get("window_s", 60)
         r = {"id": p["id"], "request": None, "heard_pct": None, "turn_end_ms": None,
              "first_sound_ms": None, "outcome": "not taken", "cut_words": None,
              "said_n": 0, "said_ok": None, "act": expect.get("act"), "act_done": None}
@@ -289,7 +294,7 @@ def analyze(recording_lines, journal_rows, played, spec):
                     held = True
                 if (m := CUT.search(msg)) and m.group(1) == req:
                     cut = "%s/%s" % (m.group(2), m.group(3))
-                if (m := CALLED.search(msg)) and m.group(1) == req:
+                if (m := CALLED.search(msg) or ASKED_FOR.search(msg)) and m.group(1) == req:
                     calls.add(m.group(2))
             if audio is not None and r["turn_end_ms"] is not None:
                 r["first_sound_ms"] = r["turn_end_ms"] + audio
@@ -299,6 +304,8 @@ def analyze(recording_lines, journal_rows, played, spec):
                 r["outcome"] = "held"
             elif audio is not None or played_:
                 r["outcome"] = "played"
+            else:
+                r["outcome"] = "no answer"  # heard as a turn, and nothing was sounded for it
             # What was heard, against what was played: a share, not the words.
             heard = [pl for ms, t, pl in messages if t == "voice/heard" and pl.get("finished")
                      and str(pl.get("request")) == req and ms >= p["start_ms"] - 1000]
@@ -330,6 +337,15 @@ def analyze(recording_lines, journal_rows, played, spec):
             by_voice = bool(calls & LOOK_CALLS) or any(a in LOOK_CALLS for _, a in done)
             r["act_done"] = by_voice or look_done(outcomes)
             r["act_by"] = "voice call" if by_voice else ("robot/outcome" if r["act_done"] else None)
+        elif act == "task":
+            # A: the voice's calls and its hand-over and news lines. B: pai-tasks' robot/outcome (who: tasks).
+            mine = [msg for ms, _, _, msg in voice if p["end_ms"] <= ms < nxt]
+            by_tasks = [o for who, _, o in outcomes if who == "tasks"]
+            r["task_started"] = "start_agent_task" in calls or bool(by_tasks)
+            r["task_handed"] = any(TASK_HANDED.search(m) for m in mine) or "did" in by_tasks
+            r["task_news"] = any(TASK_NEWS.search(m) for m in mine)
+            r["act_done"] = r["task_handed"]
+            r["act_by"] = "robot/outcome" if "did" in by_tasks else ("voice" if r["task_handed"] else None)
         elif act == "reminder":
             set_at = [ms for ms, a in done if a in REMINDER_ACTS]
             set_at += [ms for ms, t, pl in messages if t == "robot/outcome" and p["end_ms"] <= ms < nxt
@@ -375,6 +391,24 @@ def main(argv):
     if cmd == "can-hear":
         mute, privacy = latest("voice/mute"), latest("voice/privacy")
         print(json.dumps({"muted": (mute or {}).get("muted"), "permitted": (privacy or {}).get("permitted")}))
+        return 0
+    if cmd == "state":
+        # Which arm runs (B's pai-mind is active only under B), the parts' restarts, health, and how many of
+        # the person's controls are set (a count, never which).
+        def run(*a):
+            return subprocess.run(a, capture_output=True, text=True).stdout.strip()
+        units = run("systemctl", "list-units", "pai-*.service", "--all", "--no-legend", "--plain").splitlines()
+        restarts = 0
+        for line in units:
+            n = run("systemctl", "show", "-p", "NRestarts", "--value", line.split()[0])
+            restarts += int(n) if n.isdigit() else 0
+        health = (latest("robot/health") or {}).get("level")
+        try:
+            controls = len(os.listdir("/run/pai-controls"))
+        except OSError:
+            controls = None
+        arm = "B" if run("systemctl", "is-active", "pai-mind") == "active" else "A"
+        print(json.dumps({"arm": arm, "restarts": restarts, "health": health, "controls": controls}))
         return 0
     if cmd == "record" and len(argv) == 4:
         pai_bus, path, secs = argv[1], argv[2], argv[3]

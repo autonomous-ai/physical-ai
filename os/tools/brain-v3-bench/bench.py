@@ -6,6 +6,7 @@ Run on the Mac beside the lamp, under the lamp's lock (os/tools/lamp-lock.sh run
     bench.py run   --lamp lamp-XXXX --trial DIR [--order A,B,A,B] [--out OUT] ...
     bench.py table OUT                 the A against B table of a run's rounds
     bench.py round --lamp ... --arm A  one round on the arm the lamp is on now (no switch)
+    bench.py live  --lamp lamp-XXXX    Brain v3's continuous real-use test: a pass every 20 minutes
 
 Per round: check the lamp can hear, start `pai-bus record-all` on the lamp, play each line
 of lines.json from this Mac's speakers, wait for the lamp to finish, then have
@@ -19,7 +20,9 @@ import os
 import shlex
 import statistics
 import subprocess
+import socket
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,6 +32,7 @@ SETTLE_S = 90  # after a switch, before the first line
 QUIET_FOR_S = 1.5  # the lamp is done when it has spoken and then been quiet this long
 LINE_MAX_S = 30
 GAP_S = 2.0
+LEASE_RENEW_S = 240  # a live pass renews the lamp's lock this often (its lease is 600 s)
 CARRY_WAIT_S = 45  # after a carried reminder falls due, how long its saying is waited for
 CARRY_EARLY_MS = 20000  # a carried reminder due sooner than this after the round's recorder starts is void
 
@@ -113,7 +117,8 @@ def round_(lamp, args, arm, number, spec, run_dir, carry=None, carried=None):
     if hear.get("muted") is not False or hear.get("permitted") is not True:
         return {"arm": arm, "round": number, "void": "the lamp can't hear: %s" % hear}
     rec = "%s/r%d-%s.jsonl" % (run_dir, number, arm)
-    seconds = len(spec) * (LINE_MAX_S + 10) + 240 + (carried and CARRY_WAIT_S or 0) + (carry and LINE_MAX_S + 10 or 0)
+    seconds = (len(spec) * (LINE_MAX_S + 10) + 240 + (carried and CARRY_WAIT_S or 0) + (carry and LINE_MAX_S + 10 or 0)
+               + sum(line.get("expect", {}).get("due_within_s", 0) + line.get("expect", {}).get("window_s", 0) for line in spec))
     if carried:
         seconds += max(0, int((carried["due_ms"] - lamp.now_ms()[0]) / 1000))
     pid = lamp.side("record", args.pai_bus, rec, str(seconds))
@@ -130,6 +135,12 @@ def round_(lamp, args, arm, number, spec, run_dir, carry=None, carried=None):
         end = time.time() * 1000 + off
         played.append({"id": line["id"], "start_ms": start, "end_ms": end, "said": text, "tz_min": tz_min})
         wait_done(lamp)
+        if line.get("then"):
+            # The person's answer to what the lamp read back (a task's yes), once it has gone quiet.
+            time.sleep(0.8)
+            say(line["then"], args.voice, args.rate)
+            played[-1]["then_ms"] = time.time() * 1000 + off
+            wait_done(lamp)
         time.sleep(GAP_S)
         return end, off
 
@@ -145,7 +156,7 @@ def round_(lamp, args, arm, number, spec, run_dir, carry=None, carried=None):
             played.append(entry)
         for line in spec:
             end, off = play(line)
-            due = line.get("expect", {}).get("due_within_s")
+            due = line.get("expect", {}).get("due_within_s") or line.get("expect", {}).get("window_s")
             if due:
                 time.sleep(max(0, due - (time.time() * 1000 + off - end) / 1000))
         if carry:
@@ -239,6 +250,125 @@ def cmd_run(args):
     print(table(args.out))
     with open(os.path.join(args.out, "table.md"), "w") as f:
         f.write(table(args.out))
+    return 0
+
+
+LIVE_HEAD = ["start", "pass", "arm", "result", "time", "light", "reminder", "look", "task",
+             "restarts", "health", "controls", "why"]
+
+
+def live_cell(r):
+    """One line of a live pass, short: how it was taken, what was said, the act."""
+    parts = [r["outcome"]]  # what followed a line no turn took still shows (B's mind acts on it)
+    if r.get("said_ok") is not None:
+        parts.append("said " + ("ok" if r["said_ok"] else "WRONG"))
+    if r.get("act") == "task":
+        parts.append("task " + ("/".join(k for k in ("started", "handed", "news") if r.get("task_" + k)) or "none"))
+    elif r.get("act") == "reminder":
+        parts.append("reminder " + ("not set" if not r.get("reminder_set") else
+                                    "set, not due" if not r.get("due") else "said x%s" % r.get("said_after_due")))
+    elif r.get("act"):
+        parts.append("%s %s" % (r["act"], "done" if r.get("act_done") else "NOT done"))
+    if r.get("act_by") == "robot/outcome":
+        parts.append("(robot/outcome)")
+    return " ".join(parts)
+
+
+def live_ok(r):
+    if r["outcome"] == "not taken" or r.get("said_ok") is False:
+        return False
+    if r.get("act") == "reminder":
+        return bool(r.get("reminder_set")) and r.get("said_after_due") == 1
+    if r.get("act"):
+        return bool(r.get("act_done"))
+    return True
+
+
+def live_row(start, n, state, result):
+    """The pass's row: PASS when every line was taken, said right and its act done; VOID when it didn't run."""
+    by = {x["id"]: x for x in result.get("lines", [])}
+    if result.get("void"):
+        verdict, why = "VOID", result["void"]
+    else:
+        verdict, why = ("PASS" if all(live_ok(x) for x in by.values()) else "CHECK"), ""
+    row = [start, str(n), state.get("arm", "?"), verdict]
+    row += [live_cell(by[i]) if i in by else "" for i in ("time", "light", "reminder", "look", "task")]
+    row += [str(state.get(k)) for k in ("restarts", "health", "controls")] + [why]
+    return row
+
+
+class Lease:
+    """The lamp's own lock (os/tools/lamp-lock.sh) for one live pass: taken if free, renewed, released."""
+
+    def __init__(self, args):
+        self.tool = os.path.join(HERE, "..", "lamp-lock.sh")
+        self.who = [args.lamp]
+        self.mine = ["brain-v3-live", args.session]
+        self.stop = threading.Event()
+
+    def lock(self, step, *rest):
+        return subprocess.run([self.tool] + self.who + [step] + self.mine + list(rest), capture_output=True, text=True).returncode
+
+    def take(self):
+        code = self.lock("try", "the 20-minute live test")
+        if code == 0:
+            threading.Thread(target=self.renew, daemon=True).start()
+        return code
+
+    def renew(self):
+        while not self.stop.wait(LEASE_RENEW_S):
+            self.lock("renew")
+
+    def release(self):
+        self.stop.set()
+        self.lock("release")
+
+
+def cmd_live(args):
+    """Brain v3's continuous real-use test: a live pass every --every seconds on whichever arm the lamp runs."""
+    lamp = Lamp(args.ssh)
+    with open(args.lines) as f:
+        spec = json.load(f)["live"]
+    rc, _, _ = lamp.sh("sudo -n test -x %s" % shlex.quote(args.pai_bus), timeout=30)
+    if rc != 0:
+        print("%s isn't there or can't run: the live test records with it" % args.pai_bus, file=sys.stderr)
+        return 1
+    os.makedirs(args.out, exist_ok=True)
+    table_path = os.path.join(args.out, "live.tsv")
+    if not os.path.exists(table_path):
+        with open(table_path, "w") as f:
+            f.write("\t".join(LIVE_HEAD) + "\n")
+    n = 0
+    while not args.passes or n < args.passes:
+        n += 1
+        began, start = time.time(), datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        lease = None if args.no_lock_check else Lease(args)
+        code = lease.take() if lease else 0
+        state, result = {}, {}
+        if code != 0:
+            result = {"void": "the lamp's lock is held" if code == 1 else "the lamp's lock could not be read"}
+        else:
+            run_dir = "/var/lib/pai-bench/live-%s" % datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+            try:
+                state = json.loads(lamp.side("state"))
+                result = round_(lamp, args, state["arm"], n, spec, run_dir)
+            except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
+                result = {"void": "the pass failed: %s" % str(e)[:200]}
+            finally:
+                try:
+                    forget(lamp, args, run_dir)
+                finally:
+                    if lease:
+                        lease.release()
+            with open(os.path.join(args.out, "live-%d.json" % n), "w") as f:
+                json.dump(dict(result, state=state), f, indent=1)
+        row = live_row(start, n, state, result)
+        with open(table_path, "a") as f:
+            f.write("\t".join(x.replace("\t", " ") for x in row) + "\n")
+        print("\t".join(row), flush=True)
+        if args.passes and n >= args.passes:
+            break
+        time.sleep(max(0, args.every - (time.time() - began)))
     return 0
 
 
@@ -343,7 +473,7 @@ def table(out_dir):
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("run", "round"):
+    for name in ("run", "round", "live"):
         p = sub.add_parser(name)
         p.add_argument("--lamp", required=True, help="the lamp's name, as lamp-lock.sh takes it")
         p.add_argument("--ssh", help="the ssh command to the lamp (default: ssh -o BatchMode=yes orangepi@LAMP.local)")
@@ -358,20 +488,28 @@ def main(argv):
             p.add_argument("--trial", required=True, help="the folder on the lamp with B's binaries and barm-steps.sh")
             p.add_argument("--order", default="A,B,A,B")
             p.add_argument("--no-lock-check", action="store_true", help="for a lamp with no lamp-lock.sh lock")
-        else:
+        elif name == "round":
             p.add_argument("--arm", required=True, choices=["A", "B"])
+        else:
+            p.add_argument("--trial", default="/opt/pai-brain-trial", help="the trial folder, for its pai-bus")
+            p.add_argument("--every", type=int, default=1200, help="seconds from one pass's start to the next's")
+            p.add_argument("--passes", type=int, default=0, help="stop after this many (0: keep going)")
+            p.add_argument("--session", default="%s-%d" % (socket.gethostname().split(".")[0], os.getpid()))
+            p.add_argument("--no-lock-check", action="store_true", help="for a lamp with no lamp-lock.sh lock")
     t = sub.add_parser("table")
     t.add_argument("out")
     args = ap.parse_args(argv)
     if args.cmd == "table":
         print(table(args.out))
         return 0
+    if args.cmd == "live" and args.out == os.path.join(os.getcwd(), "bench-out"):
+        args.out = os.path.join(os.getcwd(), "live-out")
     if not args.pai_bus:
         if args.cmd == "round":
             ap.error("round needs --pai-bus: the lamp's pai-bus, for record-all")
         args.pai_bus = args.trial.rstrip("/") + "/pai-bus"
     args.ssh = args.ssh or "ssh -o BatchMode=yes -o ConnectTimeout=15 orangepi@%s.local" % args.lamp
-    return cmd_run(args) if args.cmd == "run" else cmd_round(args)
+    return {"run": cmd_run, "round": cmd_round, "live": cmd_live}[args.cmd](args)
 
 
 if __name__ == "__main__":
