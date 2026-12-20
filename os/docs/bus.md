@@ -619,7 +619,7 @@ header.
 
 ## Brain v3: two kinds on the bus
 
-**On the branch `first/brain-v3` only, as of 20 Dec 2026** ([brain-v3.md](brain-v3.md), decision 8; the shapes are in [brain-v3-contract.md](brain-v3-contract.md), version 0.2). Nothing here is in the product.
+**On the branch `first/brain-v3` only, as of 20 Dec 2026** ([brain-v3.md](brain-v3.md), decision 8; the shapes are in [brain-v3-contract.md](brain-v3-contract.md), version 0.5). Nothing here is in the product.
 
 Brain v3 uses the bus's two kinds:
 
@@ -628,32 +628,35 @@ Brain v3 uses the bus's two kinds:
 
 An [action](#actions) is built from a service and topics, and no new Brain v3 part uses one. The product's actions, such as `voice/say`, stay as they are.
 
-**Its topics.** Each type is in `pai_msgs` ([msgs.md](msgs.md#the-brain-v3-contract)), with `declaration_of()` finding each one. Nothing publishes them yet unless a row says otherwise.
+**Its topics.** Each type is in `pai_msgs` ([msgs.md](msgs.md#the-brain-v3-contract)), with `declaration_of()` finding each one. Where a row says merged, the writer is on the branch; the others land with their pieces.
 
 | Topic | Kind | Declared | Written by | Read by |
 |---|---|---|---|---|
 | `body/posture` | latest | 1 s, each good for 3 s | `pai-posture` (merged on the branch) | `pai-world` |
-| `robot/outcome` | event | none | every actor (`pai-body` merged on the branch); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged on the branch) | `pai-world`, `pai-policy`, `pai-mind`, `pai-learn` |
+| `robot/outcome` | event | none | every actor: `pai-body` (merged on the branch); `pai-actions`, `pai-tasks` and `pai-skills` (draft #11829); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged) | `pai-world`, `pai-policy`, `pai-mind`, `pai-learn` |
 | `hearing/turn` | latest | no period (every 100 ms while a line is open), good for 500 ms | `pai-voice` | `pai-expression`, `pai-world` |
 | `hearing/line` | event | none | `pai-voice` | `pai-attention`, `pai-world`, `pai-learn` |
-| `skills/impulses` | latest | no period (each second while any stands), good for 3 s | `pai-skills` | `pai-policy` |
+| `skills/impulses` | latest | no period (each second while any stands), good for 3 s | `pai-skills` (draft #11808). `pai-mood`'s needs say theirs, in the same type, on `mood/impulses` (merged on the branch), until the needs join this topic | `pai-policy`, `pai-world` |
 | `policy/decisions` (grown) | event | as today | `pai-policy` | `pai-learn`, the why tool |
-| `mind/decision` | event | none | `pai-mind` | `pai-learn`, `pai-world` |
+| `mind/decision` | event | none | `pai-mind` (merged on the branch) | `pai-learn`, `pai-world` |
 | `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-mood`, `pai-skills` |
-| `learn/notes` | event | none | `pai-learn` (later) | `pai-policy`, `pai-mood` |
-| `gate/senses`, `gate/hold` | latest | 1 s, each good for 3 s | `pai-gate` (merged on the branch, no unit yet). The gate starts shut and opens only on a reading that says open (contract 0.2) | every sense; every actor and the choice |
+| `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |
+| `world/doing` | latest | no period, good for 15 s | `pai-world` (next, contract 0.5) | `pai-mind` alone. In `STAYS_ON_THE_LAMP`: never off the lamp, never read by a skill |
+| `memory/ahead` | latest | 1 s | `pai-memory` (draft #11841) | `pai-mind` |
+| `learn/notes` | event | none | `pai-learn` (draft #11836) | `pai-policy`, `pai-mood` |
+| `gate/senses`, `gate/hold` | latest | 1 s, each good for 3 s | `pai-gate` (merged on the branch, with its unit). The gate starts shut and opens only on a reading that says open | every sense; every actor and the choice |
 
 **Its asks**, each a service as `pai_bus::service` makes one: `<name>/request` carries `<stem>Request` and `<name>/reply` carries `<stem>Reply`, both version 1 events.
 
 | Service | Stem | Served by | Called by |
 |---|---|---|---|
-| `mind/hear` | `pai_msgs/MindHear` | `pai-mind` | `pai-voice`. Private (`Server::bind_private`): the only ask with a person's words. Accepted or busy within 100 ms. In the first loop the voice uses its existing hand-over to a local endpoint, which `pai-mind` serves with the same handler |
-| `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` | `pai-policy` |
-| `skills/run` | `pai_msgs/SkillsRun` | `pai-skills` | `pai-policy`, `pai-mind` |
+| `mind/hear` | `pai_msgs/MindHear` | `pai-mind` (merged on the branch) | `pai-voice`. Private (`Server::bind_private`): the only ask with a person's words. Accepted or busy within 100 ms. In the first loop the voice uses its existing hand-over to a local endpoint, which `pai-mind` serves with the same handler and takes from `pai-voice.service` alone |
+| `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` (not yet: it decides lines only) | `pai-policy` |
+| `skills/run` | `pai_msgs/SkillsRun` | `pai-skills` (draft #11808) | `pai-policy`, `pai-mind` |
 | `body/move` | `pai_msgs/BodyMove` | `pai-body` (merged on the branch) | `pai-mind`, `pai-skills` |
 
-**An ask, a claim, an outcome.** Every ask to an actor carries `{id, cause, claim}`, and the claim is today's `Claim` (`arbitration.rs`). An id is never made twice, across restarts of its maker too: a server keeps its last 128 outcomes by the caller's unit, uid and call id, with no caller boot, and answers a repeated id from them without acting again (contract 0.2). An actor that takes an ask ends it with exactly one `robot/outcome` whose `ask` is that id. A higher claim cuts what it ends (`cut`, with `by` set to the new claim's source). An ask that can't be taken is `dropped`, with `by` set to whoever holds the actor.
+**An ask, a claim, an outcome.** Every ask to an actor carries `{id, cause, claim}`, and the claim is today's `Claim` (`arbitration.rs`). A renewal is a new call with a fresh id that names the ask it extends (`renews`, contract 0.5), with the same source, cause and priority and a later `until_us`: the actor extends the act, and the act still ends with one outcome under the first ask's id. An id is never made twice, across restarts of its maker too: a server keeps its last 128 outcomes by the caller's unit, uid and call id, with no caller boot, and answers a repeated id from them without acting again (contract 0.2). An actor that takes an ask ends it with exactly one `robot/outcome` whose `ask` is that id. A higher claim cuts what it ends (`cut`, with `by` set to the new claim's source). An ask that can't be taken is `dropped`, with `by` set to whoever holds the actor.
 
 **A topic that grows keeps its type name and its kind,** because the bus refuses a publisher that names another for a topic until the lamp restarts. So `policy/decisions` stays `pai_msgs/Decision` and `world/state` stays `pai_msgs/WorldState`. Brain v3's fields travel beside today's, all optional, and today's readers pass over them. `robot/did` stays as it is, and `robot/outcome` is a new topic beside it.
 
