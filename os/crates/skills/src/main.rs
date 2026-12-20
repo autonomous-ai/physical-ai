@@ -2208,8 +2208,12 @@ impl ImpulseSide {
             return refuse("another_skill");
         }
         let owed = raised.impulse.kind == ImpulseKind::Owed;
-        if body["args"]["plain"] == true && (!owed || !raised.impulse.plain) {
-            return refuse("no_plain_words");
+        if let Some(why) = pai_skills::impulses::plain_refused(
+            raised.impulse.kind,
+            raised.impulse.plain,
+            body["args"]["plain"] == true,
+        ) {
+            return refuse(why);
         }
         // Something owed stays raised until it is said: its run is made
         // again from the one held, its steps where the face is now. A
@@ -2227,6 +2231,7 @@ impl ImpulseSide {
                 return refuse("under_way");
             };
             let Some(calls) = engine.still(&run, clock::now_us()) else {
+                self.impulses.forget_greeting(id);
                 return refuse("no_longer_holds");
             };
             (run, calls)
@@ -2324,8 +2329,12 @@ impl ImpulseSide {
         if let Err(error) = self.outcomes.publish_json(at_us, &told) {
             eprintln!("pai-skills: robot/outcome not written: {error}");
         }
-        if spoke && let Some(impulse) = &asked.impulse {
-            self.impulses.said(impulse, at_us);
+        if let Some(impulse) = &asked.impulse {
+            if spoke {
+                self.impulses.said(impulse, at_us);
+            } else {
+                self.impulses.forget_greeting(impulse);
+            }
         }
     }
 }

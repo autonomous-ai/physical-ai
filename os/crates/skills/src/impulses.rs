@@ -215,9 +215,12 @@ impl Impulses {
             }
             // The contract's person slot is not known to the skills yet.
             let person = None;
+            // The hello has a plain way: Welcome back's own hello, which the
+            // choice runs once when the mind is late or leaves it (contract
+            // 0.8), as the lamp says it today.
             (
                 Kind::Moment,
-                false,
+                true,
                 now_us + MOMENT_FOR_US,
                 None,
                 facts,
@@ -293,9 +296,15 @@ impl Impulses {
             }
             self.changed = true;
         }
-        if self.greeting.len() > 64 {
-            self.greeting.clear();
-        }
+        // A person greeted over an hour ago is free to be greeted again.
+        self.greeted
+            .retain(|_, at| now_us.saturating_sub(*at) < HELLO_EVERY_US);
+    }
+
+    /// A hello let through and not said (refused, or its say not spoken):
+    /// whom it would have greeted is forgotten, so they can be greeted.
+    pub fn forget_greeting(&mut self, id: &str) {
+        self.greeting.remove(id);
     }
 
     /// Let go of `skill`'s impulse, if it has one.
@@ -363,6 +372,13 @@ impl Impulses {
     fn skill_of(&self, id: &str) -> Option<String> {
         self.get(id).map(|raised| raised.impulse.skill.clone())
     }
+}
+
+/// Why `skills/run` asked for an impulse's plain way is refused, if it is:
+/// only an owed impulse, or a moment that has a plain way (the hello,
+/// contract 0.8), has one; never the lamp's own.
+pub fn plain_refused(kind: Kind, plain: bool, asked_plain: bool) -> Option<&'static str> {
+    (asked_plain && (!plain || kind == Kind::Own)).then_some("no_plain_words")
 }
 
 /// Whether `skill`'s impulse is a hello (once an hour to each person).
@@ -524,7 +540,10 @@ mod tests {
         let id = impulses.raise(hello_run(), 10 * S, None).unwrap();
         let raised = impulses.get(&id).unwrap();
         assert_eq!(raised.impulse.kind, Kind::Moment);
-        assert!(!raised.impulse.plain);
+        assert!(
+            raised.impulse.plain,
+            "the hello has a plain way (contract 0.8)"
+        );
         assert_eq!(raised.impulse.facts["away_min"], 12);
         assert_eq!(impulses.moments(), [(WELCOME_BACK.to_owned(), id.clone())]);
         // Its id carries the process's start, and fits a contract id.
@@ -628,6 +647,41 @@ mod tests {
                 .raise_for(hello_run(), 12 * S + HELLO_EVERY_US, None, ana)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn the_hello_has_a_plain_way_and_the_door_takes_it() {
+        let mut impulses = Impulses::new();
+        let id = impulses.raise(hello_run(), 10 * S, None).unwrap();
+        let raised = impulses.get(&id).unwrap();
+        assert!(raised.impulse.plain);
+        assert_eq!(
+            plain_refused(raised.impulse.kind, raised.impulse.plain, true),
+            None
+        );
+        assert_eq!(plain_refused(Kind::Owed, true, true), None);
+        assert_eq!(plain_refused(Kind::Own, true, true), Some("no_plain_words"));
+        assert_eq!(
+            plain_refused(Kind::Moment, false, true),
+            Some("no_plain_words")
+        );
+        assert_eq!(plain_refused(Kind::Moment, false, false), None);
+        // The topic still reads as the contract's (0.8: a plain moment).
+        let read: pai_msgs::Impulses = serde_json::from_value(impulses.message()).unwrap();
+        read.check().unwrap();
+    }
+
+    #[test]
+    fn a_hello_not_said_greets_nobody() {
+        let mut impulses = Impulses::new();
+        let ana = Some("p-0123456789abcdef".to_owned());
+        let id = impulses
+            .raise_for(hello_run(), 10 * S, None, ana.clone())
+            .unwrap();
+        assert!(impulses.take_run(&id).is_some());
+        impulses.forget_greeting(&id);
+        impulses.said(&id, 12 * S);
+        assert!(impulses.raise_for(hello_run(), 20 * S, None, ana).is_some());
     }
 
     #[test]
