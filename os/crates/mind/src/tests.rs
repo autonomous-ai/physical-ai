@@ -24,6 +24,23 @@ impl Senses for Given {
     }
 }
 
+/// Senses whose world view changes as it is read: each read takes the next, and the last stays.
+struct Changing(Mutex<Vec<Value>>);
+
+impl Senses for Changing {
+    fn world(&self) -> Option<Value> {
+        let mut worlds = self.0.lock().unwrap();
+        if worlds.len() > 1 {
+            Some(worlds.remove(0))
+        } else {
+            worlds.first().cloned()
+        }
+    }
+    fn recall(&self, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
 #[derive(Default)]
 struct Kept(Mutex<Vec<Decision>>);
 
@@ -1226,4 +1243,37 @@ async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
     let decision = &kept.all()[0];
     assert!(decision.acts.is_empty());
     assert_eq!(decision.quiet.as_deref(), Some(quiet::CUT));
+}
+
+#[tokio::test]
+async fn a_hold_that_begins_between_two_acts_holds_the_second() {
+    // The line's world view and the first act's read see no hold; the gate holds the body's moves
+    // (a hand on the head) before the second act is asked.
+    let mut held = standing();
+    held["hold"] = json!([{"scope": "move", "why": "hand"}]);
+    let senses = Changing(Mutex::new(vec![standing(), standing(), held]));
+    let stage = Arc::new(
+        Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        }
+        .answering(acts::ACTIONS_CALL, Ok(json!({"ok": true}))),
+    );
+    let model = Scripted::new(vec![
+        Turn::says(&[])
+            .calling("volume_down", json!({"step": "small"}))
+            .calling("move", json!({"move": "nod"})),
+        Turn::says(&["It is quieter."]),
+    ]);
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept, stage.clone());
+    let (decision, _) = hear(&mind, line("l-45", "turn it down and nod")).await;
+    let asked: Vec<_> = stage.asked().into_iter().map(|(name, _, _)| name).collect();
+    assert_eq!(asked, ["actions/call"]);
+    assert_eq!(
+        decision.acts,
+        [Act::new("actions", "volume_down", Some("small".into()))]
+    );
+    let told = told_of(&model);
+    assert_eq!(told[1], json!({"ok": false, "why": "held"}));
 }
