@@ -1,7 +1,7 @@
 //! pai-attention as the virtual lamp runs it on a scene: the program itself
 //! started on a bus of its own and on the scene's clock, fed the eyes' faces
 //! as the scene's stand-in eyes say them.
-use pai_attention::{Focus, Why};
+use pai_attention::{Focus, Gaze, Why};
 use pai_bus::Bus;
 use pai_msgs::Faces;
 use serde_json::json;
@@ -42,7 +42,9 @@ impl Running {
 /// (`pai-sim scene-clock`): the eyes' faces stamped on a clock file under its
 /// boot id reach a pai-attention given `--clock-file` and `--boot-id` (one on
 /// the host's clock passes them over as another boot's), and it says the
-/// focus on that clock, at the file's time.
+/// focus on that clock, at the file's time. After each look it aims the head
+/// at the focused face on `body/gaze_command`, on that clock too, each aim
+/// lasting the body's 250 ms.
 #[test]
 fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time() {
     const BOOT: &str = "pai-sim-scene";
@@ -71,6 +73,9 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
     let mut said = bus
         .subscribe_typed(Focus::TOPIC, "test", Focus::TYPE)
         .unwrap();
+    let mut aims = bus
+        .subscribe_typed(Gaze::TOPIC, "test", Gaze::TYPE)
+        .unwrap();
     let mut faces = bus
         .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
         .unwrap();
@@ -95,6 +100,7 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
                                  "ymax": 0.5, "confidence": 0.9}]});
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut at_us = AT_US;
+    let (mut found, mut aimed) = (None, None);
     let (header, focus) = loop {
         at_us += 100_000;
         tick(at_us);
@@ -102,8 +108,17 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
         if let Some(message) = said.recv(Duration::from_millis(40)).unwrap() {
             let focus: Focus = message.parse().unwrap();
             if focus.track.is_some() {
-                break (message.header, focus);
+                found.get_or_insert((message.header, focus));
             }
+        }
+        while let Some(message) = aims.recv(Duration::ZERO).unwrap() {
+            let gaze: Gaze = message.parse().unwrap();
+            if gaze.face.is_some() {
+                aimed.get_or_insert((message.header, gaze));
+            }
+        }
+        if found.is_some() && aimed.is_some() {
+            break found.take().unwrap();
         }
         if let Some(status) = attention.0.try_wait().unwrap() {
             panic!(
@@ -113,7 +128,7 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
         }
         assert!(
             Instant::now() < deadline,
-            "no focus on the scene's face in 20 s"
+            "no focus and aim on the scene's face in 20 s: focus {found:?}, aim {aimed:?}"
         );
     };
     assert_eq!(header.clock.as_deref(), Some(BOOT));
@@ -127,6 +142,21 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
         (focus.track.as_deref(), focus.why),
         (Some("f1"), Some(Why::Arrived))
     );
+    // The aim: f1's middle (0.3, 0.4) is 0.4 left of the picture's middle
+    // and 0.2 above it, 0.2 of its height; said by pai-attention, on the
+    // scene's clock, lasting 250 ms.
+    let (header, gaze) = aimed.unwrap();
+    let sight = gaze.face.unwrap();
+    assert!(
+        (sight.x + 0.4).abs() < 1e-5
+            && (sight.y + 0.2).abs() < 1e-5
+            && (sight.size - 0.2).abs() < 1e-5,
+        "{sight:?}"
+    );
+    assert_eq!(header.source, "attention");
+    assert_eq!(header.clock.as_deref(), Some(BOOT));
+    assert_eq!(header.expires_ms, Some(250));
+    assert!((AT_US..=at_us).contains(&header.at_us), "{}", header.at_us);
 }
 
 #[test]

@@ -20,8 +20,9 @@
 //! that order than the focused face has now, or when the focused face has
 //! been out of view for [`GONE_US`]. So it does not flip with every look.
 //!
-//! First version: it only publishes. Nothing obeys it yet, and the eyes' own
-//! fast path to the body is unchanged. A face is the eyes' passing id: the
+//! It also aims the head (`body/gaze_command`, `pai-body` its reader): after
+//! each look of the eyes, the focused face as a sight when it is in that look
+//! and near enough ([`NEAR`]), else no face. A face is the eyes' passing id: the
 //! focus never carries a name.
 use pai_bus::{Declaration, Kind};
 use pai_msgs::{Face, Faces, SpeakingState};
@@ -51,6 +52,10 @@ pub const CALL_LOOK_US: u64 = 500_000;
 pub const LINES_CALLED_KEPT: usize = 16;
 /// A face out of view this long is forgotten.
 const FORGET_US: u64 = 10 * GONE_US;
+/// A face smaller than this share of the picture's height is somebody across
+/// the room: the head is not turned to them. The eyes' own aim drew the line
+/// here (`pai_eyes::sight::LEAST_SIZE`).
+pub const NEAR: f32 = 0.15;
 /// Said again this often when nothing changes.
 pub const HEARTBEAT_US: u64 = 1_000_000;
 /// A change is said at most this often.
@@ -115,11 +120,44 @@ impl Focus {
     }
 }
 
+/// Where the face to look at is, in the shape `pai-body` takes a sight
+/// (`pai_body::gaze::Sight`): its centre from the middle of the picture, -1
+/// left or top to 1 right or bottom; its height as a share of the picture's;
+/// and `turned`, which the faces don't carry and the body doesn't read, so 0.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sight {
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub turned: f32,
+}
+
+/// The head's aim (`body/gaze_command`): the face to look at, or none. A look
+/// with none is no move: the body holds its aim, and after a while lets go.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gaze {
+    pub face: Option<Sight>,
+}
+
+impl Gaze {
+    pub const TYPE: &str = pai_msgs::body_command::GAZE_TYPE;
+    pub const TOPIC: &str = pai_msgs::body_command::GAZE_TOPIC;
+
+    /// The body's own: the newest replaces the last, and each lasts 250 ms.
+    pub fn declaration() -> Declaration {
+        pai_msgs::body_command::gaze()
+    }
+}
+
 /// A face as last seen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Seen {
     aim: Aim,
     area: f32,
+    /// The box's height, as a share of the picture's.
+    height: f32,
     speaking: bool,
     facing: bool,
     first_us: u64,
@@ -143,6 +181,7 @@ impl Seen {
                 y: (ymin + ymax) / 2.0,
             },
             area: (xmax - xmin).max(0.0) * (ymax - ymin).max(0.0),
+            height: (ymax - ymin).max(0.0),
             speaking: face
                 .speaking
                 .as_ref()
@@ -176,6 +215,8 @@ pub struct Attention {
     nobody_since: Option<u64>,
     /// The last focus said, and when.
     said: Option<(Option<String>, Option<Why>, u64)>,
+    /// When the eyes last looked (any faces, or none).
+    looked_us: Option<u64>,
 }
 
 impl Attention {
@@ -187,6 +228,7 @@ impl Attention {
     /// that follows an earlier track (`follows`) keeps that track's first
     /// sight, and the focus and the caller move to it.
     pub fn faces(&mut self, faces: &Faces, at_us: u64) {
+        self.looked_us = Some(at_us);
         for face in &faces.faces {
             if face.id.is_empty() {
                 continue;
@@ -372,6 +414,26 @@ impl Attention {
                 at_us: now_us,
             },
         }
+    }
+
+    /// The head's aim at `now_us`, said after each look (`body/gaze_command`):
+    /// the focused face, when the eyes' last look has it and it is
+    /// [`NEAR`], else no face. A focused face missing from the look is held
+    /// as the focus for [`GONE_US`], but no aim is made from where it was.
+    pub fn aim(&mut self, now_us: u64) -> Gaze {
+        self.settle(now_us);
+        let face = self
+            .held
+            .as_ref()
+            .and_then(|held| self.seen.get(&held.track))
+            .filter(|seen| Some(seen.last_us) == self.looked_us && seen.height >= NEAR)
+            .map(|seen| Sight {
+                x: seen.aim.x * 2.0 - 1.0,
+                y: seen.aim.y * 2.0 - 1.0,
+                size: seen.height.min(1.0),
+                turned: 0.0,
+            });
+        Gaze { face }
     }
 
     /// The focus, if it is to be said at `now_us`: at once when the face or
