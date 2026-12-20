@@ -1396,12 +1396,24 @@ fn the_ring_is_handed_by_a_private_call_to_the_vision_programs_alone() {
     assert_eq!(CameraRingRequest::CALLERS.len(), 8);
     let asked: CameraRingRequest = contract(json!({}), &[]);
     assert_eq!(asked, CameraRingRequest::default());
+    // The design's ring as the bench lays it out: a page for the ring's own
+    // head, 16 JPEG slots of a page and 1 MiB, then 3 look slots of a page,
+    // the planes and the full frame.
     let ring = json!({"accepted": true, "gen": 2, "layout": {
-        "bytes": 28655616u64, "head_bytes": 4096, "jpeg_slots": 16, "jpeg_slot_bytes": 1048576,
-        "look_slots": 3, "planes": {"width": 320, "height": 256},
+        "bytes": 28_655_616u64, "ring_head_bytes": 4096, "slot_head_bytes": 4096,
+        "jpegs": {"at": 4096, "count": 16, "stride": 1_052_672},
+        "looks": {"at": 16_846_848u64, "count": 3, "stride": 3_936_256},
+        "planes": {"width": 320, "height": 256},
         "frame": {"width": 1280, "height": 960}}});
     let read: CameraRingReply = contract(ring, &["accepted"]);
     assert_eq!(read.check(), Ok(()));
+    let layout = read.layout.clone().unwrap();
+    assert_eq!(layout.jpeg_at(0), 8192);
+    assert_eq!(layout.jpeg_at(17), 4096 + 1_052_672 + 4096);
+    assert_eq!(layout.jpeg_most(), 1 << 20);
+    assert_eq!(layout.planes_at(4), 16_846_848 + 3_936_256 + 4096);
+    assert_eq!(layout.frame_at(4), layout.planes_at(4) + 245_760);
+    assert_eq!(layout.frame_at(2) + layout.frame.bytes(), layout.bytes);
     let closed = CameraRingReply {
         accepted: false,
         why: Some(CameraRingReply::CLOSED.into()),
@@ -1409,9 +1421,20 @@ fn the_ring_is_handed_by_a_private_call_to_the_vision_programs_alone() {
         layout: None,
     };
     assert_eq!(closed.check(), Ok(()));
-    let mut empty_part = read.clone();
-    empty_part.layout.as_mut().unwrap().look_slots = 0;
+    let laid = |change: fn(&mut RingLayout)| {
+        let mut bad = read.clone();
+        change(bad.layout.as_mut().unwrap());
+        bad
+    };
     for bad in [
+        laid(|l| l.looks.count = 0),
+        laid(|l| l.looks.count = 4),
+        laid(|l| l.jpegs.at = 0),
+        laid(|l| l.bytes -= 1),
+        laid(|l| l.looks.stride -= 1),
+        laid(|l| l.jpegs.stride = 4096),
+        laid(|l| l.looks.at = 4096 + 15 * 1_052_672),
+        laid(|l| l.looks.stride = u64::MAX),
         CameraRingReply {
             layout: None,
             ..read.clone()
@@ -1428,7 +1451,6 @@ fn the_ring_is_handed_by_a_private_call_to_the_vision_programs_alone() {
             r#gen: Some(0),
             ..read.clone()
         },
-        empty_part,
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
@@ -1464,8 +1486,16 @@ fn the_faces_marks_mouths_and_gazes_are_their_own_topics_and_stay_on_the_lamp() 
         declared(topic, declaration);
         assert!(STAYS_ON_THE_LAMP.contains(&topic), "{topic}");
     }
+    // A face half out of the picture keeps its marks where the model put
+    // them, but not past a picture beyond the edge, and never no number.
+    let mut at_the_edge = marks.clone();
+    at_the_edge.faces[0].marks[4] = [1.25, -0.125];
+    assert_eq!(at_the_edge.check(), Ok(()));
     let mut outside = marks.clone();
-    outside.faces[0].marks[4] = [1.25, 0.46875];
+    outside.faces[0].marks[4] = [2.5, 0.46875];
+    let mut no_number = marks.clone();
+    no_number.faces[0].marks[0] = [f32::NAN, 0.3125];
+    assert!(no_number.check().is_err());
     let mut twice = gaze.clone();
     twice.faces.push(twice.faces[0].clone());
     let mut words = gaze.clone();

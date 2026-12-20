@@ -5,18 +5,23 @@
 //! topics (`humans/faces/marks`, `humans/faces/speaking`,
 //! `humans/faces/gaze`), so each vision detector can run as its own
 //! program. Nothing publishes, serves or calls them yet: each lands with
-//! the vision team's step that sends it.
-use crate::brain_v3::{check_id, check_unit};
+//! the vision team's step that sends it. Until step 11 moves capture out,
+//! `pai-eyes` holds the ring: it says `camera/decoded` and serves
+//! `camera/ring` itself, and `pai-eyes-capture` does from then on.
+use crate::brain_v3::check_id;
 use crate::{Invalid, Speaking, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// The most faces one look's marks, mouths or gazes carry.
+/// The most faces one look's marks, mouths or gazes carry: with more in
+/// view, the writer keeps the 16 it is surest of, so a seventeenth face
+/// never fails the look.
 pub const VISION_FACES_MOST: usize = 16;
 
-/// The decoded look the ring holds now (`camera/decoded`), from
-/// `pai-eyes-capture` to the vision programs (faces, speaking, gaze, who,
+/// The decoded look the ring holds now (`camera/decoded`), from the ring's
+/// holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision
+/// programs (faces, speaking, gaze, who,
 /// hands, bodies, seems and activity). The look's pixels are in the frame
 /// ring, never here: a reader maps the ring once, by `camera/ring`, and
 /// copies its crop from the look's slot (`look` mod [`Self::LOOK_SLOTS`]).
@@ -26,7 +31,7 @@ pub struct CameraDecoded {
     /// reader whose map is of another generation asks `camera/ring` again.
     pub r#gen: u64,
     /// The camera frame the look was decoded from, as `camera/image`'s
-    /// `frame` names its JPEG slot.
+    /// `frame` names its JPEG slot (that field comes with step 2).
     pub frame: u64,
     /// The look's number: its slot is `look` mod 3.
     pub look: u64,
@@ -86,8 +91,8 @@ impl CameraDecoded {
 }
 
 /// The ask for the frame ring (`camera/ring`): a private service
-/// (`Server::bind_private`, `Client::new_private`) served by
-/// `pai-eyes-capture`, called once by each vision program in
+/// (`Server::bind_private`, `Client::new_private`) served by the ring's
+/// holder (`pai-eyes` until step 11, then `pai-eyes-capture`), called once by each vision program in
 /// [`Self::CALLERS`]. It carries nothing: who asks is the bus's to know.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CameraRingRequest {}
@@ -125,24 +130,140 @@ pub struct Pixels {
     pub height: u32,
 }
 
-/// How the ring is laid out, so a reader finds each slot in its map.
+impl Pixels {
+    /// The picture's size at three bytes a pixel, as both of a look
+    /// slot's pictures are.
+    pub fn bytes(&self) -> u64 {
+        u64::from(self.width) * u64::from(self.height) * 3
+    }
+}
+
+/// A run of like slots in the ring: the first at byte `at`, each `stride`
+/// bytes after the one before. Slot `n` is at `at + (n mod count) * stride`,
+/// and its data starts after the slot's head.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RingSlots {
+    pub at: u64,
+    pub count: u32,
+    pub stride: u64,
+}
+
+impl RingSlots {
+    /// Where slot `n` begins (its head), counted around the run.
+    pub fn slot_at(&self, n: u64) -> u64 {
+        self.at + (n % u64::from(self.count.max(1))) * self.stride
+    }
+
+    /// The first byte after the run, unless it overflows.
+    fn end(&self) -> Option<u64> {
+        self.stride
+            .checked_mul(u64::from(self.count))?
+            .checked_add(self.at)
+    }
+}
+
+/// Where everything is in the ring, so a reader finds a slot without
+/// working it out. The ring begins with its own head (`magic`, `gen`,
+/// `open`, and the newest frame and look), then the JPEG slots, then the
+/// look slots. Each slot begins with its head (`seq`, odd while written;
+/// `frame`; `at_us`; `bytes`). A JPEG slot's data is one camera frame as it
+/// came, at most `jpegs.stride - slot_head_bytes`; a look slot's is the
+/// faces model's picture (`planes`), then the full frame (`frame`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RingLayout {
     /// The whole memfd's size.
     pub bytes: u64,
-    /// Each slot's head (`seq`, odd while written; `frame`; `at_us`;
-    /// `bytes`), before its data.
-    pub head_bytes: u32,
+    /// The ring's own head, at byte 0.
+    pub ring_head_bytes: u32,
+    /// Each slot's head, before its data.
+    pub slot_head_bytes: u32,
     /// The JPEG slots, each holding one camera frame as it came.
-    pub jpeg_slots: u32,
-    pub jpeg_slot_bytes: u32,
-    /// The look slots, each the faces model's planar picture and the full
-    /// frame for crops.
-    pub look_slots: u32,
+    pub jpegs: RingSlots,
+    /// The look slots, as many as [`CameraDecoded::LOOK_SLOTS`].
+    pub looks: RingSlots,
     /// The faces model's picture: BGR planes, one byte a value.
     pub planes: Pixels,
     /// The full frame: RGB, one byte a value.
     pub frame: Pixels,
+}
+
+impl RingLayout {
+    /// Where camera frame `frame`'s JPEG begins (after its slot's head).
+    pub fn jpeg_at(&self, frame: u64) -> u64 {
+        self.jpegs.slot_at(frame) + u64::from(self.slot_head_bytes)
+    }
+
+    /// The most a JPEG slot holds.
+    pub fn jpeg_most(&self) -> u64 {
+        self.jpegs
+            .stride
+            .saturating_sub(u64::from(self.slot_head_bytes))
+    }
+
+    /// Where look `look`'s planes begin (after its slot's head).
+    pub fn planes_at(&self, look: u64) -> u64 {
+        self.looks.slot_at(look) + u64::from(self.slot_head_bytes)
+    }
+
+    /// Where look `look`'s full frame begins (after its planes).
+    pub fn frame_at(&self, look: u64) -> u64 {
+        self.planes_at(look) + self.planes.bytes()
+    }
+
+    /// Every part is there; the slots begin after the ring's head, hold
+    /// their head and data, run past neither each other nor the ring's
+    /// end; and the look slots are as many as `camera/decoded` counts.
+    pub fn check(&self) -> Result<(), Invalid> {
+        let counts = [
+            self.ring_head_bytes,
+            self.slot_head_bytes,
+            self.jpegs.count,
+            self.looks.count,
+            self.planes.width,
+            self.planes.height,
+            self.frame.width,
+            self.frame.height,
+        ];
+        if self.bytes == 0
+            || self.jpegs.stride == 0
+            || self.looks.stride == 0
+            || counts.contains(&0)
+        {
+            return invalid("a ring's layout has no empty part".into());
+        }
+        if self.looks.count != u32::from(CameraDecoded::LOOK_SLOTS) {
+            return invalid(format!(
+                "{} look slots: camera/decoded counts {}",
+                self.looks.count,
+                CameraDecoded::LOOK_SLOTS
+            ));
+        }
+        let head = u64::from(self.ring_head_bytes);
+        let slot_head = u64::from(self.slot_head_bytes);
+        if self.jpegs.at < head || self.looks.at < head {
+            return invalid("a slot begins inside the ring's own head".into());
+        }
+        if self.jpegs.stride <= slot_head {
+            return invalid("a JPEG slot has no room after its head".into());
+        }
+        let look = self.planes.bytes() + self.frame.bytes() + slot_head;
+        if self.looks.stride < look {
+            return invalid(format!(
+                "a look slot of {} bytes holds less than its head and pictures ({look})",
+                self.looks.stride
+            ));
+        }
+        let (Some(jpegs_end), Some(looks_end)) = (self.jpegs.end(), self.looks.end()) else {
+            return invalid("a run of slots overflows".into());
+        };
+        if jpegs_end > self.bytes || looks_end > self.bytes {
+            return invalid(format!("slots run past the ring's {} bytes", self.bytes));
+        }
+        if jpegs_end > self.looks.at && looks_end > self.jpegs.at {
+            return invalid("the JPEG slots and the look slots overlap".into());
+        }
+        Ok(())
+    }
 }
 
 /// The answer to `camera/ring`: the ring's generation and layout, with the
@@ -184,33 +305,30 @@ impl CameraRingReply {
             return invalid("gen is 0: the first ring is 1".into());
         }
         if let Some(layout) = &self.layout {
-            let counts = [
-                layout.head_bytes,
-                layout.jpeg_slots,
-                layout.jpeg_slot_bytes,
-                layout.look_slots,
-                layout.planes.width,
-                layout.planes.height,
-                layout.frame.width,
-                layout.frame.height,
-            ];
-            if layout.bytes == 0 || counts.contains(&0) {
-                return invalid("a ring's layout has no empty part".into());
-            }
+            layout.check()?;
         }
         Ok(())
     }
 }
 
-/// One face's five marks: each `[x, y]` a fraction of the picture from 0
-/// to 1, (0, 0) the top left, in the faces model's order: the eye on the
-/// left of the picture, the eye on the right, the nose, the mouth's left
-/// corner and its right.
+/// One face's five marks: each `[x, y]` a fraction of the picture, (0, 0)
+/// the top left and (1, 1) the bottom right, in the faces model's order:
+/// the eye on the left of the picture, the eye on the right, the nose, the
+/// mouth's left corner and its right. A face half out of the picture has
+/// marks outside it: they are kept where the model put them, never moved
+/// in, up to a picture's width or height beyond each edge
+/// ([`Self::REACH`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FaceMarks {
     /// The face's passing id, as `humans/faces/tracked` has it.
     pub id: String,
     pub marks: [[f32; 2]; 5],
+}
+
+impl FaceMarks {
+    /// How far a mark may lie: from a picture before its top left to a
+    /// picture past its bottom right.
+    pub const REACH: (f32, f32) = (-1.0, 2.0);
 }
 
 /// The faces' marks of one look (`humans/faces/marks`), from `pai-eyes` to
@@ -237,9 +355,14 @@ impl FacesMarks {
     pub fn check(&self) -> Result<(), Invalid> {
         check_look(self.at_us, self.faces.iter().map(|face| face.id.as_str()))?;
         for face in &self.faces {
-            for [x, y] in face.marks {
-                check_unit("a mark's x", x)?;
-                check_unit("a mark's y", y)?;
+            let (from, to) = FaceMarks::REACH;
+            for value in face.marks.iter().flatten() {
+                if !(from..=to).contains(value) {
+                    return invalid(format!(
+                        "face {:?} has a mark at {value}: {from} to {to}",
+                        face.id
+                    ));
+                }
             }
         }
         Ok(())
