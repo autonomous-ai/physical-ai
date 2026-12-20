@@ -556,11 +556,12 @@ def table(out_dir):
         sounds = [x["first_sound_ms"] for x in lines if x["first_sound_ms"] is not None]
         said = [x["said_ok"] for x in lines if x["said_ok"] is not None]
         acts = [x["act_done"] for x in lines if x.get("act") and x["act_done"] is not None]
-        rows.append("- **%s:** first sound median %s over %d answers; said as expected %d of %d; acts done %d of %d; not taken %d, no answer %d, held %d, cut %d." % (
+        rows.append("- **%s:** first sound median %s over %d answers; said as expected %d of %d; acts done %d of %d; not taken %d, not taken as called %d, no answer %d, held %d, cut %d." % (
             arm, "%.2f s" % (statistics.median(sounds) / 1000) if sounds else "none", len(sounds),
             sum(said), len(said), sum(acts), len(acts),
-            sum(x["outcome"] == "not taken" for x in lines), sum(x["outcome"] == "no answer" for x in lines),
-            sum(x["outcome"] == "held" for x in lines),
+            sum(x["outcome"] == "not taken" for x in lines), sum(bool(x.get("not_called")) for x in lines),
+            sum(x["outcome"] == "no answer" for x in lines),
+            sum(x["outcome"] == "held" and not x.get("not_called") for x in lines),
             sum(x["outcome"] == "cut" for x in lines)))
         if dues:
             rows[-1] += " Carried reminders said once: %d of %d." % (sum(x["result"] == "said once" for x in dues), len(dues))
