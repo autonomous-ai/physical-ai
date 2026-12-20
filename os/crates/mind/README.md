@@ -124,7 +124,15 @@ the voice warms its chat.
 
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--clock-file FILE --boot-id ID]
+
+`--clock-file` with `--boot-id` (both or neither) runs it on another clock, as the virtual lamp's
+scripted desk does (`pai-sim scene-clock DIR`: `DIR/scene-clock` and `pai-sim-scene`), as
+`pai-posture`, `pai-attention` and `pai-world` take them: the bus takes the scene's messages as this
+boot's, the decision is stamped on that clock, and the mind's own times (a line's `start_us`, an
+impulse's date) are its. What an actor judges stays on the host's clock, as the actors run on it: a
+claim's `until_us` and `clock_id` (the kernel's boot id), and `voice/say`'s `start_before_us`. `pai-sim run --brain` passes them when the run's scene
+clock was made ahead (#11949, Brain Loop's).
 
 `pai-mind.service` here is its unit. It stays beside the crate, not in `deploy/product`, until the
 mind joins the product build. `pai-sim run DIR` starts it when the binary is beside pai-sim, with
@@ -132,9 +140,10 @@ mind joins the product build. `pai-sim run DIR` starts it when the binary is bes
 
 ## Not yet
 
-- Memory takes `memory/recall` from `pai-mind.service` once #11841 lands (recall only). The mind
-  then also reads `memory/ahead`: while it says `ready`, it takes `{"ahead": true}` (what memory
-  recalled when the line opened, for the one the eyes knew at the lamp) before its words recall.
+- Memory takes `memory/recall` from `pai-mind.service` (#11841, recall only). What memory recalled
+  ahead of a line is asked by that line's own id (`{"ahead": LINE}`, never the newest line's), and
+  is left out of the model's call for now (`bus_door::AHEAD_IN_THE_CALL`): it goes in once memory
+  confirms at hand-over that the line is its person's. The words recall is taken as before.
 - On a lamp, `actions/call` and `memory/remember` take today's callers alone (the voice, control,
   skills, cloud), so the mind's settings and remembering are refused (`not_allowed`) until those
   servers name `pai-mind.service`; `body/move` and `skills/run` are served once their pieces land.

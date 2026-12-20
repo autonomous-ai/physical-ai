@@ -225,17 +225,26 @@ With `--bus-root`, memory recalls when a person's line opens, so the mind
 reads what it knows of them at the end of the line with no search on the
 answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
 
-- **A line opens** on `hearing/turn` (`speaking`, a line not seen before),
-  once the voice says it; until then on `voice/activity`, the person's speech
-  starting in a voice turn not seen before (line `voice-<session>-<turn>`).
-- **For whom:** the one the eyes know at the lamp when the line opens
-  (`eyes/who` `{"known": true}`, asked as `pai-memory.service` within 300 ms;
-  their memory id, or the id of their name as the voice keys it), and only
-  while `world/state` counts one person in view and that person known
-  (`people_in_view` and `known_in_view` both 1). So the line's speaker is
-  the one recalled for, never whoever spoke before. With no world view, no
-  answer from the eyes, or nobody known, nothing is recalled. The name is
-  read and never kept or said; the id stays in pai-memory.
+- **A line opens** on `hearing/line`, a line id not seen before: the id
+  `mind/hear` carries for the same line.
+- **For whom:** only the person the line is placed on. `hearing/line`'s
+  `who` is that person's slot, and the voice gives it only for the one seen
+  saying the line (the contract). The slot must be the one person in view
+  and known in `world/state` (`people_in_view` and `known_in_view` both 1,
+  and `people[who].known`), and the eyes must know them at the lamp
+  (`eyes/who` `{"known": true}`, asked as `pai-memory.service` within
+  300 ms; their memory id, or the id of their name as the voice keys it).
+  A line placed on nobody (someone speaking off camera), a room of more
+  than one, no world view or no eyes' answer: nothing is recalled. A line
+  placed only after it opened is recalled then; a later message of the line
+  that takes its placement back, or moves it to another slot, drops what was
+  kept (and recalls again for the new slot). Until the voice says
+  `hearing/line`, nothing is recalled ahead. The name is read and never
+  kept or said; the id stays in pai-memory.
+- **Still them:** while a recall is kept, memory asks the eyes again every
+  0.5 s, on its watcher's thread (never the store's loop), with the same
+  world view check. Another person or nobody at that slot drops what was
+  kept at once.
 - **The recall** is the person's own `about_me` (their summary and newest
   kept, preference and profile lines), sent on memory's own socket, so the
   one loop that owns the store serves it in order with every other request.
@@ -245,15 +254,14 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   `pai_msgs/MemoryAhead`): `{line, known, state: "recalling" | "ready" |
   "none", entries, took_ms, at_us}`. No words and no id: the recall is a
   person's words, and no topic carries those.
-- **Taken** with `memory/recall` and `{"ahead": true}` (the newest line) or
-  `{"ahead": "<line>"}`: the kept `about_me` answer with `"ahead": "<line>"`
-  added, or the error `none` (nothing kept for that line), `not_ready` (still
+- **Taken** with `memory/recall` and `{"ahead": "<line>"}`, the caller's
+  own line: the kept `about_me` answer with `"ahead": "<line>"` added, only
+  while the eyes said within the last 1.5 s that it is still the same
+  person. Otherwise the error `none` (nothing kept for that line, another
+  line's id, `{"ahead": true}`, or not confirmed lately), `not_ready` (still
   recalling) or `bad_ahead`. A caller that names whose turn it is
   (`"person": "<id>"`, as the voice can) gets it only if it is that same
-  person. The mind names nobody: it holds a person slot, never memory's id,
-  and what it takes was recalled for that line's own speaker (Reviewer 4 and
-  Brain Mind on #11841). The store is not asked. pai-voice and pai-mind may
-  ask.
+  person. The store is not asked. pai-voice and pai-mind may ask.
 
 ## Forgets told on the bus (`memory/forgot`)
 
