@@ -7,10 +7,9 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, Faces, Health, HumanDoingNow, HumanFamiliar,
-    MicrophonePrivacy, MoodState, NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue,
-    SoundClasses, Speech, TaskStatus, TouchEvent, VoiceArrival, VoiceMute, VoicePlayout,
-    VoiceState, VoiceTurn,
+    ActionDone, AirState, BodyGesture, Faces, Health, HumanFamiliar, MicrophonePrivacy, MoodState,
+    NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus,
+    TouchEvent, VoiceArrival, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -53,8 +52,6 @@ pub enum Input {
     Outcome,
     /// Brain v3: `mind/decision`, the cause of the voice's next line.
     Decision,
-    /// Brain v3: `humans/doing_now`, for each person.
-    DoingNow,
     /// Brain v3: `mood/state`, the feeling and the needs.
     Mood,
     /// Brain v3: `robot/health`.
@@ -66,7 +63,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 30] = [
+    pub const ALL: [Input; 29] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -92,7 +89,6 @@ impl Input {
         Input::HearingTurn,
         Input::Outcome,
         Input::Decision,
-        Input::DoingNow,
         Input::Mood,
         Input::Health,
         Input::Impulses,
@@ -111,7 +107,6 @@ impl Input {
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
-            Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
@@ -252,9 +247,6 @@ pub fn feed(
         Input::HearingTurn => message
             .parse::<HearingTurn>()
             .map(|v| world.hearing_turn(&v, at)),
-        Input::DoingNow => message
-            .parse::<HumanDoingNow>()
-            .map(|v| world.doing_now(&v, at)),
         Input::Mood => message.parse::<MoodSeen>().map(|v| world.mood(&v, at)),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),

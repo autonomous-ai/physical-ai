@@ -47,14 +47,12 @@ pub fn wire_name<T: Serialize>(value: &T) -> Option<String> {
 
 /// What pai-world reads of `mood/state`: the feeling, and the needs once
 /// `pai-mood` says them (each from 0 to 1, [`Needs`]). The rest is passed
-/// over.
+/// over, `felt` with it: it never reaches the world view.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MoodSeen {
     pub awake: f32,
     pub energy: f32,
     pub warmth: f32,
-    #[serde(default)]
-    pub felt: Option<pai_msgs::Felt>,
     #[serde(default)]
     pub needs: Option<Needs>,
 }
