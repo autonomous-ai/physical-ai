@@ -119,10 +119,11 @@ on:
   # Docs Markdown skips builds. Embedded docs still require a reader
   # (READ_DOCS) and force full coverage in a mixed change. Skills still build.
   pull_request:
-    # Brain v3's draft pull requests (PM, 20 Dec 14:15) are built, linted and
-    # tested too, at once and with no READ ASK, as voice-cascade-gemini's are.
-    # Nothing on that branch is published: publishing runs on main's push only.
-    branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini', 'first/brain-v3']
+    # Brain v3's draft pull requests are linted (lampos-clippy.yml) but not built
+    # here (PM, 20 Dec 15:40): two dozen drafts an hour queued ahead of the
+    # migration's trains on the one ARM64 machine. The branch itself is built
+    # by hand (workflow_dispatch) when a lamp needs its binaries.
+    branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
