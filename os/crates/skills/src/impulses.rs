@@ -95,7 +95,13 @@ pub struct Raised {
     /// until it is said.
     pub run: Option<Run>,
     pub due: Option<Due>,
+    /// The hello's person, as the memory knows them (never on a topic): the
+    /// hello once an hour to each person.
+    pub greets: Option<String>,
 }
+
+/// One hello an hour to each person, as the old gate held it.
+pub const HELLO_EVERY_US: u64 = 3_600_000_000;
 
 /// Every impulse raised, at most one a skill.
 #[derive(Debug, Default)]
@@ -105,6 +111,10 @@ pub struct Impulses {
     /// The reminders said, so a renewed `schedule/due` raises none again
     /// before Schedule moves on.
     said: Vec<Due>,
+    /// When each person was last greeted, as the memory knows them.
+    greeted: std::collections::HashMap<String, u64>,
+    /// Hellos let through and not yet said, by impulse: whom each greets.
+    greeting: std::collections::HashMap<String, String>,
     /// The last time they were said, and whether they changed since.
     told_us: Option<u64>,
     changed: bool,
@@ -131,7 +141,29 @@ impl Impulses {
     /// last. `schedule` is `schedule/due`'s newest value, for a reminder.
     /// None if nothing is raised (a reminder already said).
     pub fn raise(&mut self, run: Run, now_us: u64, schedule: Option<&Value>) -> Option<String> {
+        self.raise_for(run, now_us, schedule, None)
+    }
+
+    /// [`Self::raise`], with the person a hello is for as the memory knows
+    /// them: one greeted within the hour gets no hello.
+    pub fn raise_for(
+        &mut self,
+        run: Run,
+        now_us: u64,
+        schedule: Option<&Value>,
+        greets: Option<String>,
+    ) -> Option<String> {
         let skill = run.skill.clone();
+        let greets = greets.filter(|_| skill_greets(&skill));
+        if skill == WELCOME_BACK
+            && let Some(person) = &greets
+            && self
+                .greeted
+                .get(person)
+                .is_some_and(|at| now_us.saturating_sub(*at) < HELLO_EVERY_US)
+        {
+            return None;
+        }
         let (kind, plain, until_us, due, facts, person) = if skill == REMINDERS {
             let due = schedule.and_then(Due::oldest);
             if due.as_ref().is_some_and(|due| self.said.contains(due)) {
@@ -210,6 +242,7 @@ impl Impulses {
                 },
                 run: Some(run),
                 due,
+                greets,
             },
         );
         self.changed = true;
@@ -231,6 +264,9 @@ impl Impulses {
         // A moment let through is over; an owed one waits to be said.
         if raised.impulse.kind != Kind::Owed {
             let skill = raised.impulse.skill.clone();
+            if let Some(person) = raised.greets.take() {
+                self.greeting.insert(id.to_owned(), person);
+            }
             self.held.remove(&skill);
             self.changed = true;
         }
@@ -239,17 +275,26 @@ impl Impulses {
 
     /// The impulse `id` was said: it is let go, and its reminder is not
     /// raised again.
-    pub fn said(&mut self, id: &str) {
+    pub fn said(&mut self, id: &str, now_us: u64) {
+        if let Some(person) = self.greeting.remove(id) {
+            self.greeted.insert(person, now_us);
+        }
         if let Some(skill) = self.skill_of(id) {
-            if let Some(raised) = self.held.remove(&skill)
-                && let Some(due) = raised.due
-            {
-                self.said.push(due);
-                if self.said.len() > 64 {
-                    self.said.remove(0);
+            if let Some(raised) = self.held.remove(&skill) {
+                if let Some(person) = raised.greets {
+                    self.greeted.insert(person, now_us);
+                }
+                if let Some(due) = raised.due {
+                    self.said.push(due);
+                    if self.said.len() > 64 {
+                        self.said.remove(0);
+                    }
                 }
             }
             self.changed = true;
+        }
+        if self.greeting.len() > 64 {
+            self.greeting.clear();
         }
     }
 
@@ -318,6 +363,28 @@ impl Impulses {
     fn skill_of(&self, id: &str) -> Option<String> {
         self.get(id).map(|raised| raised.impulse.skill.clone())
     }
+}
+
+/// Whether `skill`'s impulse is a hello (once an hour to each person).
+fn skill_greets(skill: &str) -> bool {
+    skill == WELCOME_BACK
+}
+
+/// How a run `skills/run` let through ended, from what its end said of each
+/// step (`say: spoken; …`): `outcome` and its code for `robot/outcome`, its
+/// act (`say` for a run with a say), and whether its say was spoken. A say
+/// that ended any other way, an outcome lost included ("the voice ended
+/// without an outcome"), is never `did`.
+pub fn run_ended(why: &str) -> (&'static str, Option<String>, &'static str, bool) {
+    let parts = || why.split("; ");
+    let spoke = parts().any(|part| part.starts_with("say: spoken"));
+    let has_say = parts().any(|part| part.starts_with("say:"));
+    let (outcome, code) = match (spoke, has_say, outcome_of_run(why)) {
+        (true, _, _) => ("did", None),
+        (false, true, ("did", _)) => ("failed", Some("unsaid".to_owned())),
+        (_, _, other) => other,
+    };
+    (outcome, code, if has_say { "say" } else { "run" }, spoke)
 }
 
 /// Why an ask's claim (contract: `{source, priority, clock_id, until_us}`,
@@ -419,7 +486,7 @@ mod tests {
         // Let through without its plain words, it stays until said.
         assert!(impulses.take_run(&id).is_some());
         assert!(impulses.get(&id).is_some());
-        impulses.said(&id);
+        impulses.said(&id, 13 * S);
         assert!(impulses.get(&id).is_none());
         assert_eq!(impulses.due_message(13 * S).unwrap()["impulses"], json!([]));
         // Said: Schedule's same reminder raises nothing again.
@@ -513,6 +580,53 @@ mod tests {
         assert_eq!(
             claim_refused(&claim("b1", 50 * S), Some("b1"), 10 * S),
             Some("claim_too_long")
+        );
+    }
+
+    #[test]
+    fn a_say_that_ended_with_no_outcome_is_never_did() {
+        assert_eq!(
+            run_ended("body.gaze: sent; say: spoken"),
+            ("did", None, "say", true)
+        );
+        assert_eq!(
+            run_ended("body.gaze: sent; say: the voice ended without an outcome"),
+            ("failed", Some("unsaid".into()), "say", false)
+        );
+        assert_eq!(run_ended("say: refused (the lamp is muted)").0, "dropped");
+        assert_eq!(run_ended("gesture: played"), ("did", None, "run", false));
+    }
+
+    #[test]
+    fn the_hello_goes_once_an_hour_to_a_person() {
+        let mut impulses = Impulses::new();
+        let ana = Some("p-0123456789abcdef".to_owned());
+        let id = impulses
+            .raise_for(hello_run(), 10 * S, None, ana.clone())
+            .unwrap();
+        assert!(impulses.take_run(&id).is_some());
+        impulses.said(&id, 12 * S);
+        // Within the hour: no hello for the same person, one for another.
+        assert!(
+            impulses
+                .raise_for(hello_run(), 600 * S, None, ana.clone())
+                .is_none()
+        );
+        assert!(
+            impulses
+                .raise_for(
+                    hello_run(),
+                    600 * S,
+                    None,
+                    Some("p-fedcba9876543210".into())
+                )
+                .is_some()
+        );
+        // An hour on, again.
+        assert!(
+            impulses
+                .raise_for(hello_run(), 12 * S + HELLO_EVERY_US, None, ana)
+                .is_some()
         );
     }
 
