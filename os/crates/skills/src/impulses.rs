@@ -183,6 +183,13 @@ impl Impulses {
             // opening and the skill only turns to the face. What was seen is
             // its one fact, a closed name; no count (the skill's own rule).
             // No plain words: nothing is owed, and the mind late is silence.
+            // Seen tired has two triggers, a yawn then a stretch: its fact
+            // names the one that fired, so the remark names what was seen.
+            let seen = match (skill.as_str(), run.from.as_ref().map(|from| from.0)) {
+                (SEEN_TIRED, Some(0)) => "yawn",
+                (SEEN_TIRED, Some(1)) => "stretch",
+                _ => seen,
+            };
             let mut facts = Map::new();
             facts.insert("seen".into(), json!(seen));
             (Kind::Own, false, now_us + SEEN_FOR_US, None, facts, None)
@@ -614,6 +621,19 @@ mod tests {
         assert_eq!(seen_of(SEEN_TIRED), Some("tired"));
         assert_eq!(seen_of(SEEN_CELEBRATE), Some("celebrate"));
         assert_eq!(seen_of(MUSIC_SWAY), None);
+    }
+
+    /// Seen tired's fact is the trigger that fired: its first, a yawn; its
+    /// second, a stretch; `tired` with neither known.
+    #[test]
+    fn seen_tired_names_the_yawn_or_the_stretch_that_fired() {
+        let mut impulses = Impulses::tagged("t1");
+        for (from, seen) in [(Some(0), "yawn"), (Some(1), "stretch"), (None, "tired")] {
+            let mut run = Run::made(SEEN_TIRED, vec![], vec![]);
+            run.from = from.map(|index| (index, None));
+            let id = impulses.raise(run, 10 * S, None).unwrap();
+            assert_eq!(impulses.get(&id).unwrap().impulse.facts["seen"], seen);
+        }
     }
 
     #[test]
