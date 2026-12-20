@@ -2,12 +2,15 @@
 //! each message is taken, and what a source gone means for the states that
 //! only it says.
 use crate::World;
-use crate::contract::{BodyPosture, HearingTurn, MindDecision, RobotOutcome};
+use crate::contract::{
+    BodyPosture, GateHold, HearingTurn, Impulses, MindDecision, MoodSeen, RobotOutcome,
+};
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, Faces, HumanFamiliar, MicrophonePrivacy, NameHeard,
-    RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent,
-    VoiceArrival, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    ActionDone, AirState, BodyGesture, Faces, Health, HumanDoingNow, HumanFamiliar,
+    MicrophonePrivacy, MoodState, NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue,
+    SoundClasses, Speech, TaskStatus, TouchEvent, VoiceArrival, VoiceMute, VoicePlayout,
+    VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -50,10 +53,20 @@ pub enum Input {
     Outcome,
     /// Brain v3: `mind/decision`, the cause of the voice's next line.
     Decision,
+    /// Brain v3: `humans/doing_now`, for each person.
+    DoingNow,
+    /// Brain v3: `mood/state`, the feeling and the needs.
+    Mood,
+    /// Brain v3: `robot/health`.
+    Health,
+    /// Brain v3: `skills/impulses`, what the lamp waits on.
+    Impulses,
+    /// Brain v3: `gate/hold`.
+    GateHold,
 }
 
 impl Input {
-    pub const ALL: [Input; 25] = [
+    pub const ALL: [Input; 30] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -79,6 +92,11 @@ impl Input {
         Input::HearingTurn,
         Input::Outcome,
         Input::Decision,
+        Input::DoingNow,
+        Input::Mood,
+        Input::Health,
+        Input::Impulses,
+        Input::GateHold,
     ];
 
     /// Its topic, and the type it is read as. The contract's topics not yet
@@ -91,6 +109,11 @@ impl Input {
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::Outcome => return (RobotOutcome::TOPIC, None),
             Input::Decision => return (MindDecision::TOPIC, None),
+            Input::Impulses => return (Impulses::TOPIC, None),
+            Input::GateHold => return (GateHold::TOPIC, None),
+            Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
+            Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
+            Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
             Input::Action => (ActionDone::TOPIC, ActionDone::TYPE),
             Input::Touch => (TouchEvent::TOPIC, TouchEvent::TYPE),
@@ -229,6 +252,13 @@ pub fn feed(
         Input::HearingTurn => message
             .parse::<HearingTurn>()
             .map(|v| world.hearing_turn(&v, at)),
+        Input::DoingNow => message
+            .parse::<HumanDoingNow>()
+            .map(|v| world.doing_now(&v, at)),
+        Input::Mood => message.parse::<MoodSeen>().map(|v| world.mood(&v, at)),
+        Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
+        Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
+        Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
         Input::Decision => message
             .parse::<MindDecision>()
             .map(|v| world.decision(&v, at)),

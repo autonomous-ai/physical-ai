@@ -231,19 +231,148 @@ pub struct Posture {
     pub share: u8,
 }
 
-/// The lamp itself (`world/state`'s `self`). The parts other pieces add
-/// (mood, needs, health, waiting) join here when they are built.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// The lamp's feeling, as `mood/state` holds it, each from 0 to 1.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Mood {
+    pub awake: f32,
+    pub energy: f32,
+    pub warmth: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub felt: Option<pai_msgs::FeltKind>,
+}
+
+/// The lamp's needs, each from 0 (met) to 1 (built up all the way), as
+/// `mood/state` says them once `pai-mood` has them.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Needs {
+    pub company: f32,
+    pub rest: f32,
+    pub curiosity: f32,
+}
+
+impl Needs {
+    /// Each is from 0 to 1.
+    pub fn sound(&self) -> bool {
+        [self.company, self.rest, self.curiosity]
+            .iter()
+            .all(|need| (0.0..=1.0).contains(need))
+    }
+}
+
+/// Something the lamp is waiting on: an impulse held, an answer from the
+/// mind.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waiting {
+    pub kind: String,
+    pub since_us: u64,
+}
+
+/// The lamp itself (`world/state`'s `self`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SelfView {
     pub doing: Vec<Doing>,
     /// Newest last, at most [`SelfView::LAST`].
     pub last: Vec<Last>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mood: Option<Mood>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Needs>,
+    /// Its health, as a short code: `ok`, or the level and the worst part
+    /// (`warn:body`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub health: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<Posture>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting: Vec<Waiting>,
 }
 
 impl SelfView {
     pub const LAST: usize = 8;
+    /// The most acts under way, and things waited on.
+    pub const LIST_MOST: usize = 16;
+}
+
+/// One person the world view holds (`world/state`'s `people[]`): states
+/// only, never who.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    /// The eyes' passing track id for the face, kept across a new track
+    /// the eyes say follows it. It does not say who it is.
+    pub track: String,
+    /// The eyes recognise them.
+    pub known: bool,
+    /// How familiar, while known (`humans/familiar`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub familiar: Option<pai_msgs::FamiliarLevel>,
+    /// Near enough to sit at the lamp: the face at least
+    /// [`crate::NEAR_SHARE`] of the picture's height.
+    pub near: bool,
+    pub facing: bool,
+    /// Talking now.
+    pub speaking: bool,
+    /// What they are at, as a short code (`reading`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doing: Option<String>,
+    /// How long they have been in view, in seconds.
+    pub here_s: u32,
+}
+
+/// A hold in force (`world/state`'s `hold[]`), as `gate/hold` says it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hold {
+    pub scope: String,
+    pub why: String,
+}
+
+/// What pai-world reads of `gate/hold` (kept, each second, from
+/// `pai-gate`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateHold {
+    pub scopes: Vec<String>,
+    #[serde(default)]
+    pub why: Option<String>,
+}
+
+impl GateHold {
+    pub const TOPIC: &str = "gate/hold";
+    /// Republished each second: three periods old, not known.
+    pub const LASTS_US: u64 = 3_000_000;
+}
+
+/// What pai-world reads of one impulse on `skills/impulses`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImpulseSeen {
+    pub skill: String,
+    /// `owed`, `moment` or `own`.
+    pub kind: String,
+    pub since_us: u64,
+}
+
+/// What pai-world reads of `skills/impulses` (kept, renewed each second
+/// while any stands, from `pai-skills`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Impulses {
+    pub impulses: Vec<ImpulseSeen>,
+}
+
+impl Impulses {
+    pub const TOPIC: &str = "skills/impulses";
+    /// Not renewed for three periods, the impulses mean nothing.
+    pub const LASTS_US: u64 = 3_000_000;
+}
+
+/// What pai-world reads of `mood/state`: the feeling, and the needs once
+/// `pai-mood` says them. The rest is passed over.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MoodSeen {
+    pub awake: f32,
+    pub energy: f32,
+    pub warmth: f32,
+    #[serde(default)]
+    pub felt: Option<pai_msgs::Felt>,
+    #[serde(default)]
+    pub needs: Option<Needs>,
 }
 
 /// What a touch was (`touch.kind`): the controls' own gesture names.
@@ -267,10 +396,13 @@ pub struct Air {
 /// What `world/state` is: today's fields, and the contract's added ones,
 /// each left out while not known, so a reader of today's
 /// [`pai_msgs::WorldState`] reads it as before.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldView {
     #[serde(flatten)]
     pub state: pai_msgs::WorldState,
+    /// At most [`WorldView::PEOPLE_MOST`], nearest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<Person>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open: Option<Open>,
     #[serde(rename = "self")]
@@ -279,6 +411,13 @@ pub struct WorldView {
     pub touch: Option<Touch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub air: Option<Air>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hold: Vec<Hold>,
+}
+
+impl WorldView {
+    pub const PEOPLE_MOST: usize = 4;
+    pub const HOLDS_MOST: usize = 16;
 }
 
 /// What happened (`world/events`' `kind`).
