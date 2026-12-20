@@ -18,14 +18,18 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// Memory's forget service on the bus: `memory/forget`, which memory binds
-/// public by design (identifiers only in a request, `docs/memory.md`), and
+/// Memory's forget service on the bus: `memory/forget`'s private service,
 /// which takes `pai-control.service` as `pai` for `forget_app_facts` only
-/// (`memory/src/server/services.rs`). So it is called with a public client,
-/// as memory's own test calls it (Builder 3's P1 on #11759: a private client
-/// is refused by a public service, every time).
+/// (`memory/src/server/services.rs`).
 pub const SERVICE: &str = "memory/forget";
 const SERVICE_TYPE: &str = "pai_msgs/Forget";
+/// Only memory's own socket is called, and only its replies taken: the
+/// request folder is the bus group's, so another of the group could bind
+/// there first.
+const MEMORY: &[pai_bus::service::Writer] = &[pai_bus::service::Writer::new(
+    "pai-memory.service",
+    "pai-memory",
+)];
 /// How this part names itself on the bus.
 const SOURCE: &str = "control";
 /// The pending marks, in `--state-dir`.
@@ -103,13 +107,13 @@ pub fn line(name: &str) -> Value {
 /// How one forget is asked of memory: app `name`'s facts, how many went.
 pub type Ask = Arc<dyn Fn(&str) -> Result<u64, String> + Send + Sync>;
 
-/// Asks memory's forget service on `bus`, one call a forget, as memory
-/// serves it (public). `unknown_op`
+/// Asks memory's forget service on `bus`, one call a forget. `unknown_op`
 /// is done too: a memory with no Days store keeps no app facts.
 pub fn on_bus(bus: pai_bus::Bus) -> Ask {
     Arc::new(move |name| {
-        let mut client = pai_bus::service::Client::new(&bus, SERVICE, SERVICE_TYPE, SOURCE)
-            .map_err(|error| format!("memory's forget service: {}", error.kind()))?;
+        let mut client =
+            pai_bus::service::Client::new_private_from(&bus, SERVICE, SERVICE_TYPE, SOURCE, MEMORY)
+                .map_err(|error| format!("memory's forget service: {}", error.kind()))?;
         asked(&mut client, name)
     })
 }
@@ -248,7 +252,7 @@ mod tests {
         let root = format!("/tmp/affbus{}", std::process::id());
         std::fs::create_dir_all(&root).unwrap();
         let bus = pai_bus::Bus::new(&root).unwrap();
-        let mut memory = Server::bind_for_test(
+        let mut memory = Server::bind_private_for_test(
             &bus,
             SERVICE,
             SERVICE_TYPE,
@@ -263,10 +267,11 @@ mod tests {
             },
         )
         .unwrap();
-        // Called as the product calls it ([`on_bus`]): a public client, the
-        // stand-in bound as memory binds it (public, `Server::bind`).
+        // Bound as memory binds it (private). The product's owner check
+        // ([`on_bus`], `pai-memory`'s socket) is left out: off a lamp no such
+        // user owns the stand-in's socket.
         let mut client =
-            pai_bus::service::Client::new(&bus, SERVICE, SERVICE_TYPE, SOURCE).unwrap();
+            pai_bus::service::Client::new_private(&bus, SERVICE, SERVICE_TYPE, SOURCE).unwrap();
         let wait = Duration::from_secs(10);
         for (answer, said) in [
             (Ok(json!({"ok": true, "removed": 2})), Ok(2)),

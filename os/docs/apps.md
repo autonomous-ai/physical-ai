@@ -420,9 +420,10 @@ The app socket refuses new facts and live context even for apps with the old `re
   remove) first marks the app in `--state-dir`'s `app-facts-forget.json` (0600;
   a mark that can't be written refuses the op, so the helper asks again), then
   pai-control's own thread sends memory's `forget_app_facts` for `app:<name>`
-  as a call on memory's `memory/forget` bus service (public, as memory binds
-  it, with identifiers only in the request; it takes `pai-control.service`
-  as `pai` for this op only; before the bus program data goal, memory's
+  as a call on memory's `memory/forget` bus service (private, so only
+  memory receives it; it takes `pai-control.service` as `pai` for this op
+  only, and is called only on a socket `pai-memory` owns, with its replies
+  taken from memory alone; before the bus program data goal, memory's
   forget socket), at once and every 30 s, until memory answers `ok`;
   only then is the mark let go (`app_facts_forget.rs`). The voice is no part
   of it; with no bus the mark stays, and a mark left by a restart is tried at the start. A
