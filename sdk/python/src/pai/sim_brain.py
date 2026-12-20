@@ -20,6 +20,7 @@ LENGTH = 60.0  # seconds of one story; the next begins at once, with new ids
 
 # Which topics, and whether a late reader should find the latest value (the contract's kinds).
 TOPICS = {
+    "body/posture": "latest",
     "skills/impulses": "latest",
     "policy/decisions": "event",
     "mind/decision": "event",
@@ -102,6 +103,8 @@ def events(n: int, base_us: int) -> list[tuple[float, str, dict]]:
             message["impulse"] = named(message["impulse"])
         if topic == "mind/decision":
             message["acts"] = [dict(each) for each in message["acts"]]
+            if message.get("quiet") is None:  # pai-mind leaves `quiet` out when it spoke (checked on the box, 20 Dec)
+                message.pop("quiet", None)
         found.append((second, topic, message))
     return found
 
@@ -115,6 +118,14 @@ def impulses(n: int, t: float, base_us: int) -> dict | None:
                          "person": 1 if words else None, "since_us": base_us + int(since * 1_000_000),
                          "until_us": base_us + int((until + 9) * 1_000_000), "facts": {"minutes": 10} if words else {}})
     return {"impulses": held} if held else None
+
+
+def posture(n: int, t: float, base_us: int) -> dict:
+    """`body/posture` at second t, as pai-posture says it (checked on the box: stand, share, aim, moving, at_us)."""
+    stand, share = _until(POSTURE, t)[1:]
+    moving = stand in ("rising", "folding")
+    return {"stand": stand, "share": share, "aim": {"yaw_rad": 0.0, "pitch_rad": 0.1 if share else 0.0}, "moving": moving,
+            "at_us": base_us + int(t * 1_000_000)}
 
 
 def world(n: int, t: float, base_us: int) -> dict:
@@ -187,6 +198,7 @@ class Feed:
         if brain != self.shown or int(t) != int(max(t - 0.1, 0)):
             self.shown = brain
             self.publish_world(brain)
+            self.bridge.emit("body/posture", posture(n, t, base), keep=True)
 
     def publish_world(self, brain: dict) -> None:
         """world/state: the sim's own fields (if its room has said any) with the brain's beside them."""

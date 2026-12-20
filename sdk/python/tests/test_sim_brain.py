@@ -42,7 +42,7 @@ def test_a_mind_decision_has_the_contracts_fields():
     found = [m for _, topic, m in story() if topic == "mind/decision"]
     assert found
     for m in found:
-        assert set(m) == {"id", "cause", "cause_id", "acts", "said", "quiet"}
+        assert set(m) - {"quiet"} == {"id", "cause", "cause_id", "acts", "said"} and m.get("quiet") is None  # `quiet` is left out when it spoke, as pai-mind does
         assert m["cause"] in ("line", "moment", "repair") and isinstance(m["said"], bool)
         assert all(set(act) == {"actor", "verb", "setting"} and act["actor"] in ACTORS for act in m["acts"])
 
@@ -54,6 +54,13 @@ def test_an_impulse_has_the_contracts_fields():
         assert each["kind"] in ("owed", "moment", "own") and each["until_us"] > each["since_us"]
         assert all(isinstance(v, (int, float, str, bool)) for v in each["facts"].values())  # numbers and states only
     assert sim_brain.impulses(0, 30, 0) is None
+
+
+def test_body_posture_has_the_contracts_fields():
+    for t in range(0, 60):
+        m = sim_brain.posture(0, t, 0)
+        assert set(m) == {"stand", "share", "aim", "moving", "at_us"} and set(m["aim"]) == {"yaw_rad", "pitch_rad"}
+        assert m["stand"] in ("folded", "rising", "standing", "folding") and isinstance(m["moving"], bool)
 
 
 def test_the_world_views_self_and_open_have_the_contracts_fields():

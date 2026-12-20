@@ -34,7 +34,6 @@
     "cause": "moment",
     "cause_id": "L0-imp-1",
     "said": true,
-    "quiet": null,
     "acts": [
      {
       "actor": "light",
@@ -107,7 +106,6 @@
     "cause": "line",
     "cause_id": "L0-line-1",
     "said": true,
-    "quiet": null,
     "acts": [
      {
       "actor": "voice",
