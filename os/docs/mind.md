@@ -53,7 +53,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   written since, at once, or none after 500 ms, until a reply says how the answer ended (`whole`, `cut`,
   `failed`). A stop, or 3 s without an ask from the line's taking on, ends the answer as hanging up
   does on the chat door. The voice asks them with `PAI_SECOND_AGENT_URL=bus:mind/hear`.
-- **`mind/moment`** (public, `pai-policy.service` as `pai`): `{impulses, opening, deadline_ms}` gives
+- **`mind/moment`** (public, `pai-choice.service` as `pai`): `{impulses, opening, deadline_ms}` gives
   `{taken, said}`. See "Moments".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
   `MindDecision`, checked before it goes out. Names and closed settings, never words. The mind
@@ -79,7 +79,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 
 ## Moments
 
-The choice (`pai-policy`) lets the impulses with words through at an opening and asks
+The choice (`pai-choice`) lets the impulses with words through at an opening and asks
 `mind/moment`. The mind takes the asked ones that are a `moment` or its `own` (the hello, its line
 for company), words them in one model call (no tools; the model is told never to recite the facts'
 numbers), and says the first clause through `voice/say`. It answers `{taken, said: true}` as soon
@@ -110,8 +110,8 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
   it (the socket in `/proc/net/tcp`, the process holding it, its cgroup). A caller inside any other
   systemd service gets a 403. So does a caller in no service (a login session) where systemd runs
   the host, as on a lamp. It is taken only where no systemd runs (the simulator's container, a
-  developer's machine) or with `--login-callers`, which a test on a systemd host passes and the
-  lamp's unit never does. `mind/hear`, `mind/words` and `mind/moment` take their units by the bus's writer lists.
+  developer's machine) or with `--login-callers`, which the simulator and a test on a systemd
+  host pass and the lamp's unit never does. `mind/hear`, `mind/words` and `mind/moment` take their units by the bus's writer lists.
 - **No words leave it but the answer.** The decision, the journal and every topic carry ids,
   codes, counts and times only. A model's failure is logged by the client's short code.
 - **Every id is new across restarts** (contract 0.2): `<kind>-<start tag>-<n>`, the start tag the

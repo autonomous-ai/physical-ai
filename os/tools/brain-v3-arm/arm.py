@@ -29,7 +29,7 @@ BIN = "/opt/pai-brain-trial/bin"
 # binaries, Brain v3's own parts added, and the recorder carried.
 SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-policy", "pai-skills",
         "pai-voice", "pai-actions", "pai-body", "pai-memory"]
-NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn"]
+NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn"]
 # Today's programs kept down while B is on: none yet.
 STOP = []
 TOOLS = ["pai-bus"]

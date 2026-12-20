@@ -274,6 +274,9 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-learn.service" => {
             Some("be1d5c3ac12860f4e817fc6fc65dc9b6ded5f6f0456510ff86c82c6a70ad3f36")
         }
+        "product/pai-choice.service" => {
+            Some("514ef1995e96cd75a89694dfb3bbedae11c0f6f1c86eb3b7150740d5954a7b97")
+        }
         _ => None,
     }
 }
@@ -1087,8 +1090,8 @@ fn compare(name: &str, actual: &[u8]) {
 #[test]
 fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Both original updater slices survive alongside the renamed product ones.
-    // Brain v3's four new parts on `first/brain-v3` (`added_digest`).
-    assert_eq!(install::PRODUCT.len(), 70);
+    // Brain v3's five new parts on `first/brain-v3` (`added_digest`).
+    assert_eq!(install::PRODUCT.len(), 71);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1121,8 +1124,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
             &fs::read(out.path().join(unit.file_name())).unwrap(),
         );
     }
-    // With Brain v3's four new parts on `first/brain-v3` (`added_digest`).
-    assert_eq!(build.units.len(), 86);
+    // With Brain v3's five new parts on `first/brain-v3` (`added_digest`).
+    assert_eq!(build.units.len(), 87);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

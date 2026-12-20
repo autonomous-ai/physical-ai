@@ -55,7 +55,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   nào (`whole`, `cut`, `failed`). Một `stop`, hoặc 3 giây không ai hỏi, tính từ lúc nhận câu, kết
   thúc câu trả lời như khi ngắt kết nối ở cửa chat. Giọng nói hỏi hai lời gọi này với
   `PAI_SECOND_AGENT_URL=bus:mind/hear`.
-- **`mind/moment`** (công khai, `pai-policy.service` với user `pai`): `{impulses, opening,
+- **`mind/moment`** (công khai, `pai-choice.service` với user `pai`): `{impulses, opening,
   deadline_ms}` trả về `{taken, said}`. Xem "Khoảnh khắc".
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
   `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
@@ -78,7 +78,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 
 ## Khoảnh khắc
 
-Bộ chọn (`pai-policy`) cho các xung động có lời đi qua ở một khoảng trống và hỏi `mind/moment`. Bộ
+Bộ chọn (`pai-choice`) cho các xung động có lời đi qua ở một khoảng trống và hỏi `mind/moment`. Bộ
 óc nhận những cái được hỏi thuộc loại `moment` hoặc `own` của nó (lời chào, câu của nó khi muốn có
 bạn), diễn đạt chúng trong một lần gọi mô hình (không công cụ; mô hình được dặn không bao giờ đọc
 to các con số trong dữ kiện), và nói mệnh đề đầu qua `voice/say`. Nó trả lời `{taken, said: true}`
@@ -111,8 +111,8 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   trong `/proc/net/tcp`, tiến trình giữ nó, cgroup của nó). Người gọi trong bất kỳ dịch vụ systemd
   nào khác nhận 403. Người gọi không thuộc dịch vụ nào (một phiên đăng nhập) cũng nhận 403 ở nơi
   systemd chạy máy, như trên đèn. Nó chỉ được nhận ở nơi không có systemd (container của trình mô
-  phỏng, máy của lập trình viên) hoặc với `--login-callers`, cờ mà một bài kiểm thử trên máy có
-  systemd truyền vào và unit của đèn không bao giờ truyền. `mind/hear`, `mind/words` và `mind/moment` nhận unit theo danh sách người ghi của bus.
+  phỏng, máy của lập trình viên) hoặc với `--login-callers`, cờ mà trình mô phỏng và một bài kiểm thử
+  trên máy có systemd truyền vào và unit của đèn không bao giờ truyền. `mind/hear`, `mind/words` và `mind/moment` nhận unit theo danh sách người ghi của bus.
 - **Không lời nào rời nó ngoài câu trả lời.** Quyết định, nhật ký và mọi topic chỉ mang id, mã, số
   đếm và thời gian. Lỗi của mô hình được ghi bằng mã ngắn của client.
 - **Mọi id đều mới qua các lần khởi động lại** (hợp đồng 0.2): `<kind>-<start tag>-<n>`, start tag

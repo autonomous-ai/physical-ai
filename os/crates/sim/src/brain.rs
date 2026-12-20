@@ -4,8 +4,7 @@
 //! - `pai-mind` takes a heard line and answers it. Both voices hand it over on the bus, by `mind/hear` and `mind/words`: the
 //!   real one (`PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=bus:mind/hear`), and the stand-in.
 //! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
-//!   `pai-posture` (#11807), and the choice, which is always on inside `pai-policy` (started by `--full`, or by the
-//!   container's entrypoint).
+//!   `pai-posture` (#11807), and, with `--brain`, the choice (`pai-choice`).
 //!
 //! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
 //! key, the stand-in voice does the same ([`hand_over`]), in a process of its own that the parts' table names as `pai-voice`, the
@@ -37,12 +36,14 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag.
-pub const SCENE_CLOCK_PARTS: [&str; 5] = [
+pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",
     "pai-attention",
     "pai-mood",
     "pai-gate",
+    "pai-mind",
+    "pai-choice",
 ];
 /// Feelings and needs (`mood/state`, its needs, and the lamp's own impulses on `mood/impulses`).
 pub const MOOD_PROGRAM: &str = "pai-mood";
@@ -173,6 +174,9 @@ pub fn parts(
         &mind.to_string(),
         "--second-config",
         &second_config.display().to_string(),
+        // The hand-over here is a caller in no service, which the mind refuses on a computer systemd runs. A Mac and the
+        // container take it without this.
+        "--login-callers",
     ]);
     (
         vec![Part {
@@ -313,8 +317,9 @@ fn words(list: &[&str]) -> Vec<String> {
 /// mind's answer is said on the lamp's say socket, which the stand-in voice speaks. As the real voice does around a reply, the
 /// answer's words are told on `voice/said` with a request number as they begin, and the reply on `voice/line` (`source: reply`,
 /// that request, `cut` when it was not spoken to its end) once it is said: `pai-world` ends the voice's act from those. One line at
-/// a time, in order. Runs until the bus goes.
-pub fn hand_over(bus: &Bus, say_socket: &Path) -> io::Result<()> {
+/// a time, in order. Runs until the bus goes. `bus` carries the topics; `asks` is the same bus on the host's clock, where every ask
+/// stays, on a scene too: the mind drops one stamped on another clock unseen.
+pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut heard = bus.subscribe_typed(Speech::TOPICS[0], "sim_mind_hand_over", Speech::TYPE)?;
     let mut said = bus.publisher_declared(Speech::TOPICS[1], &Speech::declaration(), "voice")?;
     let mut lines = bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")?;
@@ -333,7 +338,7 @@ pub fn hand_over(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             continue;
         }
         let asked = Instant::now();
-        match ask_mind(bus, line.text.trim()) {
+        match ask_mind(asks, line.text.trim(), bus.now().monotonic_us) {
             Ok(answer) if answer.words.trim().is_empty() => {
                 eprintln!(
                     "pai-sim: the mind answered with no words in {} ms (first piece at {} ms)",
@@ -409,18 +414,20 @@ pub fn run_hand_over(
     scene_clock: Option<&Path>,
 ) -> io::Result<()> {
     crate::units::started_outside(bus_root, std::process::id(), "pai-voice")?;
+    let asks = Bus::new(bus_root)?;
     let bus = match scene_clock {
         Some(clock) => crate::scene::Clock::attach(clock)?.bus(bus_root)?,
-        None => Bus::new(bus_root)?,
+        None => asks.clone(),
     };
-    hand_over(&bus, say_socket)
+    hand_over(&bus, &asks, say_socket)
 }
 
 /// One line to the mind as the voice hands it over (pai-voice's `mind_ask.rs`): taken by `mind/hear`, then its answer's words
-/// asked for by `mind/words`, again after each reply, until it ends.
-pub fn ask_mind(bus: &Bus, words: &str) -> io::Result<Answer> {
+/// asked for by `mind/words`, again after each reply, until it ends. `asks` is on the host's clock; `start_us`, when the line was
+/// heard, is on the topics' (the scene's, on a scene).
+pub fn ask_mind(asks: &Bus, words: &str, start_us: u64) -> io::Result<Answer> {
     let started = Instant::now();
-    let client = |service, stem| Client::new_private(bus, service, stem, "voice");
+    let client = |service, stem| Client::new_private(asks, service, stem, "voice");
     let mut hear = client(MindHearRequest::SERVICE, MindHearRequest::STEM)?;
     let mut more = client(MindWordsRequest::SERVICE, MindWordsRequest::STEM)?;
     let request = MindHearRequest {
@@ -435,7 +442,7 @@ pub fn ask_mind(bus: &Bus, words: &str) -> io::Result<Answer> {
                 CalledWhy::Window
             }),
         },
-        start_us: bus.now().monotonic_us.max(1),
+        start_us: start_us.max(1),
     };
     request
         .check()
@@ -597,7 +604,7 @@ mod tests {
                 "pai-sim-scene"
             ]
         );
-        for refusing in ["pai-mind", "pai-expression", "pai-learn", "pai-body"] {
+        for refusing in ["pai-expression", "pai-learn", "pai-body"] {
             let mut args = words(&["--bus-root", "/b"]);
             on_scene_clock(refusing, &mut args, Some(clock));
             assert_eq!(args, ["--bus-root", "/b"], "{refusing} takes no clock yet");
@@ -617,10 +624,17 @@ mod tests {
             ("pai-attention", include_str!("../../attention/src/main.rs")),
             ("pai-mood", include_str!("../../mood/src/main.rs")),
             ("pai-gate", include_str!("../../gate/src/main.rs")),
+            ("pai-mind", include_str!("../../mind/src/main.rs")),
+            ("pai-choice", include_str!("../../choice/src/main.rs")),
         ];
+        // In any order: each part's change adds its own line to both.
+        let mut checked = sources.map(|(name, _)| name);
+        checked.sort_unstable();
+        let mut listed = SCENE_CLOCK_PARTS.to_vec();
+        listed.sort_unstable();
         assert_eq!(
-            sources.map(|(name, _)| name),
-            SCENE_CLOCK_PARTS,
+            checked.as_slice(),
+            listed,
             "a part was listed without its source checked here"
         );
         for (name, source) in sources {
@@ -655,7 +669,10 @@ mod tests {
             writeln!(stream, "{}", json!({"outcome": "spoken"})).unwrap();
             asked
         });
-        let asked_of_mind = mind_once(&bus, true, &["I'm ", "folded."], AnswerEnd::Whole);
+        // The mind takes its asks on the host's clock, on a scene too.
+        let asks = Bus::new(dir.join("bus")).unwrap();
+        let asked_of_mind = mind_once(&asks, true, &["I'm ", "folded."], AnswerEnd::Whole);
+        let scene_us = bus.now().monotonic_us;
         let mut said = bus
             .subscribe_typed(Speech::TOPICS[1], "test_said", Speech::TYPE)
             .unwrap();
@@ -664,7 +681,7 @@ mod tests {
             .unwrap();
         {
             let (bus, say) = (bus.clone(), say.clone());
-            std::thread::spawn(move || hand_over(&bus, &say));
+            std::thread::spawn(move || hand_over(&bus, &asks, &say));
         }
         let mut heard = bus
             .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
@@ -701,6 +718,7 @@ mod tests {
         let asked = asked_of_mind.join().unwrap();
         assert_eq!(asked.words, "Hey Lamp, are you standing?");
         assert_eq!(asked.called.why, Some(CalledWhy::Name));
+        assert_eq!(asked.start_us, scene_us, "the scene's time, which stands");
         let asked: Value = serde_json::from_str(sayer.join().unwrap().trim()).unwrap();
         assert_eq!(asked["text"], "I'm folded.");
         let _ = std::fs::remove_dir_all(&dir);
@@ -756,7 +774,8 @@ mod tests {
                 "--listen",
                 "127.0.0.1:18454",
                 "--second-config",
-                config.as_str()
+                config.as_str(),
+                "--login-callers"
             ]
         );
         std::fs::remove_dir_all(&dir).unwrap();
@@ -974,11 +993,14 @@ mod tests {
         let dir = short_folder("ask");
         let bus = Bus::new(&dir).unwrap();
         let mind = mind_once(&bus, true, &["I'm ", "folded."], AnswerEnd::Whole);
-        let answer = ask_mind(&bus, "are you standing?").unwrap();
+        let answer = ask_mind(&bus, "are you standing?", 7).unwrap();
         assert_eq!(answer.words, "I'm folded.");
         assert!(answer.first_ms.is_some());
         let asked = mind.join().unwrap();
-        assert_eq!(asked.words, "are you standing?");
+        assert_eq!(
+            (asked.words.as_str(), asked.start_us),
+            ("are you standing?", 7)
+        );
         assert_eq!(
             asked.called,
             Called {
@@ -1001,7 +1023,7 @@ mod tests {
             let dir = short_folder("refuse");
             let bus = Bus::new(&dir).unwrap();
             let mind = mind_once(&bus, takes, pieces, ended);
-            match (ask_mind(&bus, "hello"), expected) {
+            match (ask_mind(&bus, "hello", 1), expected) {
                 (Ok(answer), Ok(words)) => assert_eq!(answer.words, words),
                 (Err(error), Err(why)) => assert!(error.to_string().contains(why), "{error}"),
                 (other, _) => panic!("{takes} {pieces:?} {ended:?}: {other:?}"),

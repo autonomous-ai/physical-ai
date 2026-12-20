@@ -16,7 +16,7 @@ One handler, `Mind::hear`, serves two doors:
   a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
   cgroup), because the mind acts at the person's priority. A caller in no service (a login
   session) is refused too where systemd runs the host, as on a lamp; it is taken only where no
-  systemd runs (the simulator's container, off Linux) or with `--login-callers` (a test's).
+  systemd runs (the simulator's container, off Linux) or with `--login-callers` (the simulator's and a test's).
 - **The bus ask `mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked and
   answered at once. The answer's words are then asked for by `mind/words` (private too), again after
   each reply, as they are written: `{words: [..], ended}`. A stop there, or a voice that began to ask

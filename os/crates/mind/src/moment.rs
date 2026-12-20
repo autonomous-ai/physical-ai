@@ -1,4 +1,4 @@
-//! `mind/moment` (`docs/brain-v3-contract.md`): the choice (`pai-policy`) lets the impulses with
+//! `mind/moment` (`docs/brain-v3-contract.md`): the choice (`pai-choice`) lets the impulses with
 //! words through at an opening, and asks the mind to say them. The mind words them in one model
 //! call, says them through the voice (`voice/say`), and answers `{taken, said}` as soon as the
 //! voice has taken the first words, inside the choice's deadline. It publishes `mind/decision`
@@ -27,13 +27,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// The choice, the one caller of `mind/moment` on a lamp.
-pub const POLICY: Writer = Writer::new("pai-policy.service", "pai");
+/// The choice (pai-choice), the one caller of `mind/moment` on a lamp.
+pub const CHOICE: Writer = Writer::new("pai-choice.service", "pai");
 /// Who may ask: the choice; off Linux (the simulator) also the developer's own processes.
 #[cfg(target_os = "linux")]
-pub const CALLERS: &[Writer] = &[POLICY];
+pub const CALLERS: &[Writer] = &[CHOICE];
 #[cfg(not(target_os = "linux"))]
-pub const CALLERS: &[Writer] = &[POLICY, Writer::same_user()];
+pub const CALLERS: &[Writer] = &[CHOICE, Writer::same_user()];
 /// What a person is doing that holds the lamp's own words (`world/doing`'s kind).
 pub const ON_A_CALL: &str = "on_a_call";
 /// How sure the eyes must be before what a person is doing holds a moment.
