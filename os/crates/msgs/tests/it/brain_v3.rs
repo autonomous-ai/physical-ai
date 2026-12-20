@@ -42,38 +42,38 @@ fn posture() -> Value {
 
 #[test]
 fn a_posture_is_the_contracts_and_kept_each_second() {
-    let read: Posture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
+    let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
     assert_eq!(read.stand, Stand::Standing);
     assert_eq!(read.check(), Ok(()));
     for stand in ["folded", "rising", "standing", "folding"] {
         let mut value = posture();
         value["stand"] = json!(stand);
-        serde_json::from_value::<Posture>(value).unwrap();
+        serde_json::from_value::<BodyPosture>(value).unwrap();
     }
     let mut lying = posture();
     lying["stand"] = json!("lying");
-    assert!(serde_json::from_value::<Posture>(lying).is_err());
+    assert!(serde_json::from_value::<BodyPosture>(lying).is_err());
     for bad in [
-        Posture { share: 101, ..read },
-        Posture {
+        BodyPosture { share: 101, ..read },
+        BodyPosture {
             aim: Aim {
                 yaw_rad: f64::NAN,
                 pitch_rad: 0.0,
             },
             ..read
         },
-        Posture {
+        BodyPosture {
             aim: Aim {
                 yaw_rad: 0.0,
                 pitch_rad: 7.0,
             },
             ..read
         },
-        Posture { at_us: 0, ..read },
+        BodyPosture { at_us: 0, ..read },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
-    let declaration = Posture::declaration();
+    let declaration = BodyPosture::declaration();
     assert_eq!(
         (
             declaration.kind,
@@ -82,7 +82,7 @@ fn a_posture_is_the_contracts_and_kept_each_second() {
         ),
         (Kind::Latest, Some(1_000), Some(3_000))
     );
-    assert_eq!(Posture::TYPE, "pai_msgs/Posture");
+    assert_eq!(BodyPosture::TYPE, "pai_msgs/BodyPosture");
     declared("body/posture", declaration);
 }
 
@@ -93,7 +93,7 @@ fn outcome() -> Value {
 
 #[test]
 fn an_outcome_is_the_contracts_one_event_for_every_actor() {
-    let read: Outcome = contract(
+    let read: RobotOutcome = contract(
         outcome(),
         &["ask", "who", "what", "outcome", "at_us", "took_ms"],
     );
@@ -105,46 +105,47 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
             value["who"] = json!(who);
             value["outcome"] = json!(went);
             value.as_object_mut().unwrap().remove("by");
-            let read: Outcome = serde_json::from_value(value).unwrap();
+            let read: RobotOutcome = serde_json::from_value(value).unwrap();
             assert_eq!(read.check(), Ok(()), "{who} {went}");
         }
     }
     // The cause, why and by are absent when there is nothing to say.
-    let plain: Outcome = serde_json::from_value(
+    let plain: RobotOutcome = serde_json::from_value(
         json!({"ask": "a", "who": "body", "what": "move.nod", "outcome": "did",
                "at_us": 1, "took_ms": 0}),
     )
     .unwrap();
     assert_eq!(plain.check(), Ok(()));
-    assert!(!serde_json::to_string(&plain).unwrap().contains("null"));
+    // Written as pai-world's bridge writes one: absent ids as null.
+    assert_eq!(serde_json::to_value(&plain).unwrap()["cause"], Value::Null);
     for bad in [
         // A person's words are not an id, a name or a code.
-        Outcome {
+        RobotOutcome {
             ask: "set a timer".into(),
             ..read.clone()
         },
-        Outcome {
+        RobotOutcome {
             what: "Say".into(),
             ..read.clone()
         },
-        Outcome {
+        RobotOutcome {
             why: Some("they talked over it".into()),
             ..read.clone()
         },
-        Outcome {
+        RobotOutcome {
             outcome: Went::Did,
             ..read.clone()
         },
-        Outcome {
+        RobotOutcome {
             by: Some("skill:Hello there".into()),
             ..read.clone()
         },
-        Outcome {
+        RobotOutcome {
             outcome: Went::Failed,
             why: None,
             ..read.clone()
         },
-        Outcome {
+        RobotOutcome {
             at_us: 0,
             ..read.clone()
         },
@@ -152,30 +153,30 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         assert!(bad.check().is_err(), "{bad:?}");
     }
     // `by` is the claim's source: a part, or a skill as `skill:<name>`.
-    let outranked = Outcome {
+    let outranked = RobotOutcome {
         outcome: Went::Dropped,
         by: Some("skill:hello".into()),
         ..read.clone()
     };
     assert_eq!(outranked.check(), Ok(()));
-    assert_eq!(Outcome::declaration().kind, Kind::Event);
-    declared("robot/outcome", Outcome::declaration());
+    assert_eq!(RobotOutcome::declaration().kind, Kind::Event);
+    declared("robot/outcome", RobotOutcome::declaration());
 }
 
 #[test]
 fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
-    let read: Turn = contract(
+    let read: HearingTurn = contract(
         json!({"line": "line-4", "state": "pausing", "since_us": 3}),
         &["line", "state", "since_us"],
     );
     assert_eq!(read.state, TurnState::Pausing);
     assert_eq!(read.check(), Ok(()));
     for state in ["speaking", "pausing", "ended", "resumed"] {
-        serde_json::from_value::<Turn>(json!({"line": "l", "state": state, "since_us": 1}))
+        serde_json::from_value::<HearingTurn>(json!({"line": "l", "state": state, "since_us": 1}))
             .unwrap();
     }
     assert!(
-        Turn {
+        HearingTurn {
             since_us: 0,
             ..read.clone()
         }
@@ -183,28 +184,28 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
         .is_err()
     );
     assert!(
-        Turn {
+        HearingTurn {
             line: String::new(),
             ..read
         }
         .check()
         .is_err()
     );
-    let declaration = Turn::declaration();
+    let declaration = HearingTurn::declaration();
     assert_eq!(
         (
             declaration.kind,
             declaration.period_ms,
             declaration.lifespan_ms
         ),
-        (Kind::Latest, None, Some(300))
+        (Kind::Latest, None, Some(500))
     );
     declared("hearing/turn", declaration);
 }
 
 #[test]
 fn a_line_carries_no_words_and_says_why_exactly_when_called() {
-    let read: Line = contract(
+    let read: HearingLine = contract(
         json!({"line": "line-4", "final": true, "called": {"open": true, "why": "name"},
                "who": 1, "start_us": 2}),
         &["line", "final", "called", "start_us"],
@@ -212,45 +213,45 @@ fn a_line_carries_no_words_and_says_why_exactly_when_called() {
     assert!(read.r#final);
     assert_eq!(read.check(), Ok(()));
     for why in ["name", "window", "touch", "computer"] {
-        let line: Line = serde_json::from_value(json!({"line": "l", "final": false,
+        let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
             "called": {"open": true, "why": why}, "start_us": 1}))
         .unwrap();
         assert_eq!(line.check(), Ok(()));
     }
-    let not_called: Line = serde_json::from_value(
+    let not_called: HearingLine = serde_json::from_value(
         json!({"line": "l", "final": false, "called": {"open": false}, "start_us": 1}),
     )
     .unwrap();
     assert_eq!(not_called.check(), Ok(()));
     // A slot is a number: a name is not read as one.
     assert!(
-        serde_json::from_value::<Line>(json!({"line": "l", "final": true,
+        serde_json::from_value::<HearingLine>(json!({"line": "l", "final": true,
             "called": {"open": false}, "who": "alice", "start_us": 1}))
         .is_err()
     );
     for bad in [
-        Line {
+        HearingLine {
             called: Called {
                 open: true,
                 why: None,
             },
             ..read.clone()
         },
-        Line {
+        HearingLine {
             called: Called {
                 open: false,
                 why: Some(CalledWhy::Touch),
             },
             ..read.clone()
         },
-        Line {
+        HearingLine {
             start_us: 0,
             ..read
         },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
-    declared("hearing/line", Line::declaration());
+    declared("hearing/line", HearingLine::declaration());
 }
 
 fn reminder() -> Value {
@@ -481,12 +482,12 @@ fn view() -> Value {
         "people": [{"track": "f1", "known": true, "familiar": "regular", "near": true,
                     "facing": true, "speaking": false, "doing": "reading", "here_s": 600}],
         "open": "settled",
-        "self": {"doing": ["breath"], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
+        "self": {"doing": [{"who": "body", "what": "breath", "since_us": 3}], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
                  "mood": {"awake": 0.75, "energy": 0.5, "warmth": 0.625, "felt": "glad"},
                  "needs": {"company": 0.25, "rest": 0.125, "curiosity": 0.375},
                  "health": "ok", "posture": {"stand": "standing", "share": 100},
                  "waiting": [{"kind": "mind", "since_us": 4}]},
-        "touch": {"kind": "pet", "ms_ago": 2000},
+        "touch": {"kind": "stroke", "ms_ago": 2000},
         "air": {"feel": "fine", "co2_ppm": 900},
         "hold": [{"scope": "speak", "why": "quiet_hours"}]
     });

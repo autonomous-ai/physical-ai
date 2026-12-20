@@ -7,8 +7,8 @@
 //! [`WorldView`] writes them. A reader of today's state reads a view as
 //! one and passes over the fields it does not know; a reader of the view
 //! reads today's state with every addition absent.
-use crate::brain_v3::{Opening, Stand, Went, check_code, check_id, check_name, check_unit};
-use crate::{AirFeel, FamiliarLevel, FeltKind, Gesture, Invalid, WorldState, invalid};
+use crate::brain_v3::{Actor, Opening, Stand, Went, check_code, check_id, check_name, check_unit};
+use crate::{AirFeel, FamiliarLevel, FeltKind, Invalid, TouchGesture, WorldState, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -37,6 +37,14 @@ pub struct WorldPerson {
     pub here_s: u32,
 }
 
+/// An act under way, as `pai-world` holds it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfDoing {
+    pub who: Actor,
+    pub what: String,
+    pub since_us: u64,
+}
+
 /// One of the lamp's own last acts, with its outcome's ids (contract 0.1):
 /// something owed is confirmed from the kept state as well as from the
 /// `robot/outcome` event, so a lost event never makes the lamp say it
@@ -45,8 +53,9 @@ pub struct WorldPerson {
 pub struct LastAct {
     /// The outcome's ask id.
     pub ask: String,
-    /// The outcome's cause: for something owed, the impulse's id.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The outcome's cause: for something owed, the impulse's id. Written
+    /// as null when there is none, as `pai-world` writes it.
+    #[serde(default)]
     pub cause: Option<String>,
     pub act: String,
     pub outcome: Went,
@@ -93,11 +102,11 @@ pub struct Waiting {
 /// The lamp itself (`self` on the wire).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSelf {
-    /// The acts under way, by name.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub doing: Vec<String>,
+    /// The acts under way.
+    #[serde(default)]
+    pub doing: Vec<SelfDoing>,
     /// Its last acts, newest last, at most 8.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub last: Vec<LastAct>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mood: Option<SelfMood>,
@@ -126,7 +135,7 @@ impl WorldSelf {
             ));
         }
         for act in &self.doing {
-            check_name("self.doing", act)?;
+            check_name("self.doing.what", &act.what)?;
         }
         if self.last.len() > Self::LAST_MOST {
             return invalid(format!(
@@ -174,7 +183,7 @@ impl WorldSelf {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldTouch {
     /// What kind, as `controls/touch` names it.
-    pub kind: Gesture,
+    pub kind: TouchGesture,
     pub ms_ago: u64,
 }
 
@@ -304,8 +313,9 @@ pub enum WorldEventKind {
 pub struct WorldEvent {
     pub kind: WorldEventKind,
     pub at_us: u64,
-    /// What it is about: a track, an outcome's ask.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// What it is about: a track, an outcome's ask. Written as null when
+    /// there is none, as `pai-world` writes it.
+    #[serde(default)]
     pub r#ref: Option<String>,
 }
 

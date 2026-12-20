@@ -16,8 +16,9 @@ use std::{collections::BTreeMap, time::Duration};
 
 /// The most bytes in an id.
 pub const BRAIN_ID_MOST: usize = 64;
-/// The most bytes in a short code (`why`, a state, a scope).
-pub const BRAIN_CODE_MOST: usize = 40;
+/// The most bytes in a short code (`why`, a state, a scope), as `pai-world`
+/// makes one.
+pub const BRAIN_CODE_MOST: usize = 64;
 /// The most bytes in an act's, a verb's or a program's name.
 pub const BRAIN_NAME_MOST: usize = 64;
 
@@ -31,23 +32,24 @@ pub fn is_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"-_.:@".contains(&b))
 }
 
-/// A short code: 1 to 40 lowercase ASCII letters, digits or `_`.
+/// A short code: 1 to 64 lowercase ASCII letters, digits or `_-:.`, as
+/// `pai-world` makes one.
 pub fn is_code(code: &str) -> bool {
     !code.is_empty()
         && code.len() <= BRAIN_CODE_MOST
         && code
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-:.".contains(&b))
 }
 
 /// A name of an act, a verb or a program: 1 to 64 lowercase ASCII
-/// letters, digits or `_-./`.
+/// letters, digits or `_-./:`.
 pub fn is_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= BRAIN_NAME_MOST
         && name
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-./".contains(&b))
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-./:".contains(&b))
 }
 
 /// A skill's name, as `skills/events` holds it: 1 to 64 lowercase ASCII
@@ -75,7 +77,7 @@ pub(crate) fn check_code(what: &str, code: &str) -> Result<(), Invalid> {
         Ok(())
     } else {
         invalid(format!(
-            "{what} {code:?} is not a code: 1 to {BRAIN_CODE_MOST} lowercase letters, digits or _"
+            "{what} {code:?} is not a code: 1 to {BRAIN_CODE_MOST} lowercase letters, digits or _-:."
         ))
     }
 }
@@ -85,26 +87,7 @@ pub(crate) fn check_name(what: &str, name: &str) -> Result<(), Invalid> {
         Ok(())
     } else {
         invalid(format!(
-            "{what} {name:?} is not a name: 1 to {BRAIN_NAME_MOST} lowercase letters, digits or _-./"
-        ))
-    }
-}
-
-/// A claim's source as an outcome names it: a part's name, or a skill's as
-/// `skill:<name>`.
-pub fn is_source(source: &str) -> bool {
-    match source.strip_prefix("skill:") {
-        Some(skill) => is_skill(skill),
-        None => is_name(source),
-    }
-}
-
-pub(crate) fn check_source(what: &str, source: &str) -> Result<(), Invalid> {
-    if is_source(source) {
-        Ok(())
-    } else {
-        invalid(format!(
-            "{what} {source:?} is not a claim's source: a part's name or skill:<name>"
+            "{what} {name:?} is not a name: 1 to {BRAIN_NAME_MOST} lowercase letters, digits or _-./:"
         ))
     }
 }
@@ -154,7 +137,7 @@ pub struct Aim {
 /// angles and the body's folded and standing poses. Written by
 /// `pai-posture`, read by `pai-world`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Posture {
+pub struct BodyPosture {
     pub stand: Stand,
     /// How far up it is, from folded (0) to standing (100), in percent.
     pub share: u8,
@@ -164,8 +147,8 @@ pub struct Posture {
     pub at_us: u64,
 }
 
-impl Posture {
-    pub const TYPE: &str = "pai_msgs/Posture";
+impl BodyPosture {
+    pub const TYPE: &str = "pai_msgs/BodyPosture";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "body/posture";
     /// Said at once on a change, and once a second.
@@ -229,31 +212,32 @@ pub enum Went {
 /// writes it; `pai-world`, `pai-policy`, `pai-mind` and `pai-learn` read
 /// it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Outcome {
+pub struct RobotOutcome {
     /// The ask's id.
     pub ask: String,
-    /// The ask's cause, as the ask carried it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The ask's cause, as the ask carried it. Null when none, as
+    /// `pai-world`'s bridge writes it.
+    #[serde(default)]
     pub cause: Option<String>,
     pub who: Actor,
     /// The act, by name (`say`, `move.nod`, `light.glow`).
     pub what: String,
     pub outcome: Went,
     /// Why, as a short code. Always given for `failed`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub why: Option<String>,
     /// Who cut or outranked it: the claim's source (a part's name, or a
     /// skill's as `skill:<name>`). Never for `did`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub by: Option<String>,
     /// When it ended.
     pub at_us: u64,
     /// From the ask to the end, in milliseconds.
-    pub took_ms: u32,
+    pub took_ms: u64,
 }
 
-impl Outcome {
-    pub const TYPE: &str = "pai_msgs/Outcome";
+impl RobotOutcome {
+    pub const TYPE: &str = "pai_msgs/RobotOutcome";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "robot/outcome";
 
@@ -271,7 +255,7 @@ impl Outcome {
             check_code("why", why)?;
         }
         if let Some(by) = &self.by {
-            check_source("by", by)?;
+            check_code("by", by)?;
         }
         if self.outcome == Went::Did && self.by.is_some() {
             return invalid("an act that was done was cut or outranked by nobody".into());
@@ -301,7 +285,7 @@ pub enum TurnState {
 /// every 100 ms while a line is open, and once as it ends; read by
 /// `pai-expression` and `pai-world`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Turn {
+pub struct HearingTurn {
     /// The line's id, as `hearing/line` and `mind/hear` carry it.
     pub line: String,
     pub state: TurnState,
@@ -309,16 +293,16 @@ pub struct Turn {
     pub since_us: u64,
 }
 
-impl Turn {
-    pub const TYPE: &str = "pai_msgs/Turn";
+impl HearingTurn {
+    pub const TYPE: &str = "pai_msgs/HearingTurn";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/turn";
     /// Said every 100 ms while a line is open. Not a promise between
     /// lines, so the declaration names no period.
     pub const EVERY: Duration = Duration::from_millis(100);
-    /// A turn not renewed for three periods is over, whatever it said:
+    /// A turn not renewed for five periods is over, whatever it said:
     /// a voice that stopped leaves no line open.
-    pub const LASTS: Duration = Duration::from_millis(300);
+    pub const LASTS: Duration = Duration::from_millis(500);
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).lasting(Self::LASTS)
@@ -369,7 +353,7 @@ impl Called {
 /// `mind/hear`. Written by `pai-voice`; read by `pai-attention`,
 /// `pai-world` and `pai-learn`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Line {
+pub struct HearingLine {
     /// The line's id.
     pub line: String,
     /// The line is over: what it said will not change.
@@ -381,8 +365,8 @@ pub struct Line {
     pub start_us: u64,
 }
 
-impl Line {
-    pub const TYPE: &str = "pai_msgs/Line";
+impl HearingLine {
+    pub const TYPE: &str = "pai_msgs/HearingLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/line";
 
@@ -770,10 +754,10 @@ impl MindDecision {
 /// Brain v3's topics: what `declaration_of` finds for each.
 pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     let mut topics = vec![
-        (Posture::TOPIC, Posture::declaration()),
-        (Outcome::TOPIC, Outcome::declaration()),
-        (Turn::TOPIC, Turn::declaration()),
-        (Line::TOPIC, Line::declaration()),
+        (BodyPosture::TOPIC, BodyPosture::declaration()),
+        (RobotOutcome::TOPIC, RobotOutcome::declaration()),
+        (HearingTurn::TOPIC, HearingTurn::declaration()),
+        (HearingLine::TOPIC, HearingLine::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
     ];
