@@ -296,7 +296,8 @@ def task_cell(r):
 
 def live_cell(r):
     """One line of a live pass, short: how it was taken, what was said, the act."""
-    parts = [r["outcome"]]  # what followed a line no turn took still shows (B's mind acts on it)
+    # A line the voice took as not said to the lamp never reached the mind: it's a missed call, not a quiet answer.
+    parts = ["NOT CALLED" if r.get("not_called") else r["outcome"]]  # what followed a line no turn took still shows (B's mind acts on it)
     if r.get("said_ok") is not None:
         parts.append("said " + ("ok" if r["said_ok"] else "WRONG"))
     if r.get("recorded") is False and not r.get("act_done"):
@@ -308,6 +309,8 @@ def live_cell(r):
                                     "set, not due" if not r.get("due") else "said x%s" % r.get("said_after_due")))
     elif r.get("act"):
         parts.append("%s %s" % (r["act"], "done" if r.get("act_done") else "NOT done"))
+    if r.get("yes_not_called"):
+        parts.append("yes NOT CALLED")
     if r.get("act_by") == "robot/outcome":
         parts.append("(robot/outcome)")
     return " ".join(parts)
@@ -316,7 +319,7 @@ def live_cell(r):
 def live_ok(r):
     """A line passes when it was taken and answered aloud (or held, as the voice may), said right when words
     are expected, and its act done. A turn heard and left silent fails (hear-m2's P1 on #11953)."""
-    if r["outcome"] in ("not taken", "no answer") or r.get("said_ok") is False:
+    if r["outcome"] in ("not taken", "no answer") or r.get("not_called") or r.get("said_ok") is False:
         return False
     if r.get("said_expected") and r.get("said_ok") is not True:
         return False
@@ -501,7 +504,7 @@ def cell(r):
     if r["outcome"] == "cut":
         parts.append("cut %s" % r["cut_words"])
     elif r["outcome"] == "held":
-        parts.append("held")
+        parts.append("**not taken as called**" if r.get("not_called") else "held")
     elif r["outcome"] == "no answer":
         parts.append("**no answer**")
     if r["said_ok"] is not None:

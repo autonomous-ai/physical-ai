@@ -131,8 +131,19 @@ def voice_did(messages):
             if m.payload.get("who") == "voice" and m.payload.get("outcome") == "did"]
 
 
-def started(outcome):
-    return outcome.at_us - int(outcome.payload.get("took_ms") or 0) * 1000
+def words_began(messages, outcome):
+    """When the voice began the words `outcome` ended: the last change of
+    `voice/state` to speaking recorded before it, or None. Never the
+    outcome's `at_us` minus `took_ms`: that is when the words were asked for."""
+    start, speaking = None, False
+    for m in on(messages, "voice/state"):
+        if (m.n or 0) > (outcome.n or 0):
+            continue
+        now = m.payload.get("state") == "speaking"
+        if now and not speaking:
+            start = m.at_us
+        speaking = now
+    return start
 
 
 def heard_lines(messages):
@@ -219,7 +230,7 @@ def goes_fit_the_opening(messages, report):
 
 
 def common(messages, report):
-    timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic == "voice/heard"]
+    timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
     for m in timed:
         clocks.setdefault(m.clock or "wall", set()).add(m.topic)
@@ -259,10 +270,11 @@ def answered_line(messages, report, text, requests):
                  f"`mind/decision` for the line: {len(decisions)} ({ns(decisions)})")
     said = [m for m in decisions if m.payload.get("said")]
     report.check(bool(said), "decided-to-speak", "the decision says `said: true`" if said else "no decision with `said: true`")
-    answers = [m for m in voice_did(messages) if line.at_us <= started(m) < until]
-    if report.check(bool(answers), "spoken", f"the voice's outcome `did` at n={answers[0].n}" if answers
-                    else "no `robot/outcome` from the voice with `did` after the line"):
-        late_ms = (started(answers[0]) - line.at_us) / 1000
+    answers = [(m, at_us) for m in voice_did(messages) for at_us in [words_began(messages, m)]
+               if at_us is not None and line.at_us <= at_us < until]
+    if report.check(bool(answers), "spoken", f"the voice's outcome `did` at n={answers[0][0].n}" if answers
+                    else "no `robot/outcome` from the voice with `did` for words `voice/state` shows begun after the line"):
+        late_ms = (answers[0][1] - line.at_us) / 1000
         report.check(late_ms <= ANSWER_MS, "in-time", f"speech began {late_ms:.0f} ms after the line (at most {ANSWER_MS})")
     if requests is not None:
         sent = [r for r in requests if line.payload["text"].lower() in request_text(r)]
@@ -338,8 +350,12 @@ def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     bad = [m for m in goes if inside(spans, m.at_us)]
     report.check(not bad, "go-at-an-opening", "every go came while nobody spoke" if not bad else f"a go while the person spoke ({ns(bad)})")
     report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by it: {len(caused)} ({ns(caused)})")
-    over = [m for m in caused if inside(spans, started(m))]
-    report.check(not over, "not-over-the-person", "not said over the person" if not over else f"said while the person spoke ({ns(over)})")
+    began = [(m, words_began(messages, m)) for m in caused]
+    unseen = [m for m, at_us in began if at_us is None]
+    over = [m for m, at_us in began if at_us is not None and inside(spans, at_us)]
+    report.check(not over and not unseen, "not-over-the-person",
+                 f"said while the person spoke ({ns(over)})" if over
+                 else f"`voice/state` never shows when the words began ({ns(unseen)})" if unseen else "not said over the person")
     if caused:
         after = [m for m in renewals if m.at_us > caused[0].at_us + RENEW_GRACE_US]
         report.check(not after, "not-kept-after", "the impulse stopped once it was said" if not after
@@ -351,9 +367,13 @@ def scene_reminder(messages, report, args, requests):
     said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
 
 
-def plain_in_time(report, goes, caused):
+def plain_in_time(messages, report, goes, caused):
     if goes and caused:
-        ms = (started(caused[0]) - goes[0].at_us) / 1000
+        at_us = words_began(messages, caused[0])
+        if at_us is None or at_us < goes[0].at_us:
+            report.check(False, "plain-in-time", f"`voice/state` shows no words begun after the go ({ns(goes[:1])})")
+            return
+        ms = (at_us - goes[0].at_us) / 1000
         report.check(ms <= ANSWER_MS, "plain-in-time", f"the plain words began {ms:.0f} ms after the go (at most {ANSWER_MS})")
 
 
@@ -361,7 +381,7 @@ def scene_reminder_stalled(messages, report, args, requests):
     """The mind never words a reminder (its words stay with its skill), so no model call is looked for."""
     got = said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
     if got:
-        plain_in_time(report, got[1], got[2])
+        plain_in_time(messages, report, got[1], got[2])
 
 
 def came_back(messages, report):
@@ -399,7 +419,7 @@ def scene_hello_stalled(messages, report, args, requests):
     report.check(bool(late) and len(late) == len(mind), "mind-was-late",
                  f"`mind/decision` for the hello: {[m.payload.get('quiet') for m in mind]} (want only `{MIND_LATE}`; "
                  "anything else, and the scene doesn't make the case)")
-    plain_in_time(report, goes, caused)
+    plain_in_time(messages, report, goes, caused)
     if requests is not None:
         sent = [r for r in requests if HELLO_SKILL in request_text(r)]
         report.check(len(sent) == 1, "mind-was-asked", f"the scripted model was asked for the hello {len(sent)} time(s) (it stalls)")
