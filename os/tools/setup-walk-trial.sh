@@ -362,8 +362,9 @@ if [[ $ACTION == apply ]]; then
         && " $env " == *' PAI_ONBOARDING=on '* ]] || fail 'unreviewed Voice state/gates'
       [[ -z $(show "$unit" EnvironmentFiles) ]] || fail 'Voice EnvironmentFile needs separate review'
     elif [[ $unit == pai-eyes.service ]]; then
-      # The product's unit names no who socket since the eyes are asked on the bus (#10152); a unit a build
-      # older still passes --who-socket /run/pai-eyes/who.sock, which newer eyes take and ignore.
+      # The product's unit names no who socket: the eyes are asked on the bus's eyes/who and eyes/known (#10152).
+      # An older unit still passes --who-socket /run/pai-eyes/who.sock, the socket the eyes bound in builds
+      # before #11256, which newer eyes take and ignore.
       [[ " $exec_start " == *' --people /var/lib/pai-eyes/people.json '* \
         && ( " $exec_start " != *' --who-socket '* \
           || " $exec_start " == *' --who-socket /run/pai-eyes/who.sock '* ) ]] || fail 'unreviewed Eyes state paths'
