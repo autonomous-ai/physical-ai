@@ -98,8 +98,8 @@ pub use brain_asks::*;
 /// (#7685), what the lamp did and why (#7757), how the near face seems
 /// (`humans/seems`, #1671: a mood is read on the lamp and never sent out),
 /// and what the person at the desk is doing as the lamp's eyes read it
-/// (`humans/doing_now`, #10529) and as the world view keeps it for the mind
-/// (`world/doing`, Brain v3 contract 0.5).
+/// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
+/// mind (`world/doing`, contract 0.5).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[

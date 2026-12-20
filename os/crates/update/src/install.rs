@@ -92,6 +92,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // The hard stops: the privacy slide and sleep, said as gate/senses and gate/hold (Brain v3,
     // docs/brain-v3.md). Nothing obeys them yet.
     embedded!("pai-gate.service"),
+    // What a person did after each act, for the choice and the mood (Brain v3, docs/learn.md).
+    embedded!("pai-learn.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
@@ -203,6 +205,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-gate.service",
     "pai-health.service",
     "pai-keeper-restart@.service",
+    "pai-learn.service",
     "pai-memory.service",
     "pai-mood.service",
     "pai-name.service",

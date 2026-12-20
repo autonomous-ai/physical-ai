@@ -33,7 +33,7 @@ target/debug/pai-sim run ~/.lampsim/brain --kit --full --brain
 | `pai-policy`, the choice | Lets a skill's impulse (a due reminder, the hello) through at an opening | Always on inside `pai-policy` (`--full`, or the container's own) |
 | `pai-gate` | The hard stops: `gate/senses` shuts for a closed slide (or one it can't read), and `gate/hold` holds the lamp's own acts while it sleeps | On every virtual lamp, as its unit does |
 | `pai-attention` | One focus, where the lamp looks: `attention/focus`, from the faces, its name heard and the world view | On every virtual lamp, as its unit does |
-| `pai-mind` | Takes a heard line, reads the world view and memory, makes one model call and streams the answer back. Its rules are checked in code before each act: a stop or a newer line ends the acts, `gate/hold` holds them, and only the lamp's own settings are offered | Only with `--brain`: `--bus-root BUS --listen 127.0.0.1:18454 --second-config FILE`, as its unit does |
+| `pai-mind` | Takes a heard line, reads the world view and memory, makes one model call and streams the answer back. Its rules are checked in code before each act: a stop or a newer line ends the acts, `gate/hold` holds them, and only the lamp's own settings are offered | Only with `--brain`: `--bus-root BUS --listen ADDR --second-config FILE`, as its unit does. ADDR is a free loopback port of this lamp's own, printed at start (or `--mind-listen`) |
 | `pai-mood` | Feelings and needs: `mood/state` with `needs: {company, rest, curiosity}`, and the lamp's own lean, look and line for company on `mood/impulses` | With `--brain`: `serve --zone system --bus-root BUS`, as its unit does, plus the sim's clock id |
 | `pai-expression` | The listening signs (it reads the person's turn, `hearing/turn`) and the feeling in the head: glad lifts it a little, low lowers it | With `--kit`, or with `--brain` alone. The container runs its own |
 
@@ -43,14 +43,14 @@ Each program starts only if its binary is beside `pai-sim`. If one is missing, t
 
 ### How a line reaches the mind
 
-- **With the relay key** (the real voice, `--real-voice=second`, which the container always asks for): the voice hears you through the page's microphone, and its chat route is the hand-over: `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`. Each final line goes to `pai-mind`, and its answer streams back to the voice, which speaks it. Speech to text and text to speech stay the relay's. Nothing in `pai-voice` changed: the hand-over was already there.
-- **With no key** (the stand-in voice): each finished line on `voice/heard` goes to `pai-mind` over the same wire. That covers `sim hear "..."`, a scene's `say` and the page's phrase box. The answer is spoken once it is whole. The start log gives the time to its first piece and to the whole.
+- **With the relay key** (the real voice, `--real-voice=second`, which the container always asks for): the voice hears you through the page's microphone, and its chat route is the hand-over: `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=http://127.0.0.1:PORT/v1` (this lamp's mind). Each final line goes to `pai-mind`, and its answer streams back to the voice, which speaks it. Speech to text and text to speech stay the relay's. Nothing in `pai-voice` changed: the hand-over was already there.
+- **With no key** (the stand-in voice): each finished line on `voice/heard` goes to `pai-mind` over the same wire. That covers `sim hear "..."` and the page's phrase box. A scene's `say` doesn't reach the mind yet: a scene is stamped on its own clock, and the lamp's parts aren't on that clock yet. The answer is spoken once it is whole. The start log gives the time to its first piece and to the whole.
 - **On your own keys** (DeepSeek, Deepgram and a voice of your own), the voice keeps its own chat, because it refuses a local agent beside them. The start says so. Use the relay key to try the mind with the real voice.
 
 The start prints one line with the mind's address and the bus to watch:
 
 ```
-pai-sim: Brain v3: the voice's hand-over goes to pai-mind at http://127.0.0.1:18454/v1; watch it with `pai-bus tap world/state --root BUS`
+pai-sim: Brain v3: the voice's hand-over goes to pai-mind at http://127.0.0.1:PORT/v1; watch it with `pai-bus tap world/state --root BUS`
 ```
 
 In the container, watch with `docker exec lampos-virtual pai-bus tap world/state --root BUS`, using the BUS from that line.
