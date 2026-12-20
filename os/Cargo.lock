@@ -3353,6 +3353,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-mind"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "webpki-roots 1.0.9",
+]
+
+[[package]]
 name = "pai-model-standin"
 version = "0.1.0"
 dependencies = [

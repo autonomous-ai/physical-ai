@@ -1,0 +1,152 @@
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE]`: Brain v3's mind
+//! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
+//! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
+//! settings name (`--second-config`, the voice's `second.json`). Without settings it runs, and
+//! every line fails at once, saying so.
+use pai_mind::bus_door::{self, BusDecisions, BusSenses};
+use pai_mind::model::{ChatModel, Model, Unset};
+use pai_mind::{Mind, http};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+const USAGE: &str =
+    "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE]";
+
+#[derive(Debug)]
+struct Args {
+    bus_root: PathBuf,
+    listen: SocketAddr,
+    second_config: Option<PathBuf>,
+}
+
+fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
+    let mut bus_root = None;
+    let mut listen = http::DEFAULT_LISTEN.to_owned();
+    let mut second_config = None;
+    while let Some(arg) = given.next() {
+        let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
+        match arg.as_str() {
+            "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
+            "--listen" => listen = value()?,
+            "--second-config" => second_config = Some(PathBuf::from(value()?)),
+            _ => return Err(format!("unknown option {arg}")),
+        }
+    }
+    let bus_root = bus_root.ok_or("--bus-root is required")?;
+    if !bus_root.is_absolute() {
+        return Err("--bus-root must be absolute".into());
+    }
+    let listen = listen
+        .parse::<SocketAddr>()
+        .map_err(|_| format!("--listen {listen}: not an address and port"))?;
+    let listen = http::check_listen(listen)?;
+    Ok(Args {
+        bus_root,
+        listen,
+        second_config,
+    })
+}
+
+fn main() -> ExitCode {
+    let args = match args(std::env::args().skip(1)) {
+        Ok(args) => args,
+        Err(why) => {
+            eprintln!("pai-mind: {why}\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match run(args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("pai-mind: {why}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run(args: Args) -> Result<(), String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("runtime: {error}"))?;
+    let model: Arc<dyn Model> = match &args.second_config {
+        Some(path) => {
+            let chat = ChatModel::from_config(path).map_err(|error| error.to_string())?;
+            eprintln!("pai-mind: the fast model is {}", chat.told());
+            Arc::new(chat)
+        }
+        None => {
+            eprintln!("pai-mind: no --second-config: every line fails at once");
+            Arc::new(Unset)
+        }
+    };
+    let bus = pai_bus::Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
+    let decisions = BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?;
+    let mind = Mind::new(
+        model,
+        Arc::new(BusSenses::new(bus.clone())),
+        Arc::new(decisions),
+    );
+    let listener = runtime
+        .block_on(tokio::net::TcpListener::bind(args.listen))
+        .map_err(|error| format!("listen on {}: {error}", args.listen))?;
+    eprintln!(
+        "pai-mind: the chat door on {}, mind/hear on the bus",
+        args.listen
+    );
+    let hear = {
+        let (mind, handle) = (mind.clone(), runtime.handle().clone());
+        std::thread::Builder::new()
+            .name("mind-hear".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                bus_door::serve_hear(&bus, mind, handle, &stop)
+            })
+            .map_err(|error| format!("mind/hear thread: {error}"))?
+    };
+    runtime.block_on(async {
+        tokio::select! {
+            served = http::serve(listener, mind) => served.map_err(|error| format!("chat door: {error}")),
+            ended = tokio::task::spawn_blocking(move || hear.join()) => match ended {
+                Ok(Ok(Ok(()))) => Ok(()),
+                Ok(Ok(Err(error))) => Err(format!("mind/hear: {error}")),
+                _ => Err("mind/hear stopped".to_owned()),
+            },
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn given(words: &[&str]) -> Result<Args, String> {
+        args(words.iter().map(|word| (*word).to_owned()))
+    }
+
+    #[test]
+    fn the_options_are_checked_before_anything_starts() {
+        let args = given(&["--bus-root", "/run/pai-bus"]).unwrap();
+        assert_eq!(args.listen.to_string(), http::DEFAULT_LISTEN);
+        assert!(args.second_config.is_none());
+        assert!(given(&[]).unwrap_err().contains("--bus-root"));
+        assert!(
+            given(&["--bus-root", "rel"])
+                .unwrap_err()
+                .contains("absolute")
+        );
+        let off = given(&["--bus-root", "/b", "--listen", "0.0.0.0:18454"]).unwrap_err();
+        assert!(off.contains("loopback"), "{off}");
+        assert!(given(&["--bus-root", "/b", "--listen", "127.0.0.1:0"]).is_err());
+        assert!(
+            given(&["--bus-root", "/b", "--what"])
+                .unwrap_err()
+                .contains("unknown")
+        );
+        let v6 = given(&["--bus-root", "/b", "--listen", "[::1]:7"]).unwrap();
+        assert_eq!(v6.listen.port(), 7);
+    }
+}

@@ -1,0 +1,586 @@
+//! The mind against a scripted model: what it reads, what it asks the model, how the answer goes
+//! out, what it decides, and both doors.
+use super::*;
+use crate::model::{End, Scripted, Turn};
+use serde_json::json;
+use std::sync::Mutex;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+/// A lamp whose world view and memory are given.
+struct Given {
+    world: Option<Value>,
+    recalled: Vec<String>,
+    recall_wait: Duration,
+}
+
+impl Senses for Given {
+    fn world(&self) -> Option<Value> {
+        self.world.clone()
+    }
+    fn recall(&self, _words: &str) -> Vec<String> {
+        std::thread::sleep(self.recall_wait);
+        self.recalled.clone()
+    }
+}
+
+#[derive(Default)]
+struct Kept(Mutex<Vec<Decision>>);
+
+impl Decisions for Kept {
+    fn publish(&self, decision: &Decision) {
+        self.0.lock().unwrap().push(decision.clone());
+    }
+}
+
+impl Kept {
+    fn all(&self) -> Vec<Decision> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+fn standing() -> Value {
+    json!({"self": {"posture": {"stand": "standing", "share": 100}}, "open": "to_me"})
+}
+
+fn lamp(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>) {
+    let model = Scripted::new(turns);
+    let kept = Arc::new(Kept::default());
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec!["kept: takes coffee black".to_owned()],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone());
+    (mind, model, kept)
+}
+
+fn line(id: &str, words: &str) -> Line {
+    Line {
+        line: id.to_owned(),
+        words: words.to_owned(),
+        who: None,
+        called: Called {
+            open: true,
+            why: Some("name".to_owned()),
+        },
+        start_us: 1,
+    }
+}
+
+/// Hears a line and gathers what went out, in order.
+async fn hear(mind: &Arc<Mind>, line: Line) -> (Decision, Vec<String>) {
+    let (tx, mut rx) = mpsc::channel(16);
+    let gather = async move {
+        let mut out = Vec::new();
+        while let Some(clause) = rx.recv().await {
+            out.push(clause);
+        }
+        out
+    };
+    tokio::join!(mind.hear(line, tx), gather)
+}
+
+#[tokio::test]
+async fn a_line_is_answered_clause_by_clause_from_the_moment_and_memory() {
+    let (mind, model, kept) = lamp(vec![Turn::says(&[
+        "Yes, I am standing up",
+        " tall right now, ",
+        "and ready. Coffee",
+        " is black for you.",
+    ])]);
+    let (decision, out) = hear(&mind, line("l-1", "Are you standing?")).await;
+    assert_eq!(
+        out,
+        [
+            "Yes, I am standing up tall right now,",
+            "and ready.",
+            "Coffee is black for you."
+        ]
+    );
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1, "one model call a line");
+    assert_eq!(asked[0].words, "Are you standing?");
+    assert!(asked[0].system.starts_with(PERSONA));
+    assert!(
+        asked[0].system.contains(r#""stand":"standing""#),
+        "{}",
+        asked[0].system
+    );
+    assert!(asked[0].system.contains("- kept: takes coffee black"));
+    assert_eq!(
+        decision,
+        Decision {
+            id: "d-1".into(),
+            cause: "line".into(),
+            cause_id: "l-1".into(),
+            acts: vec![],
+            said: true,
+            quiet: None,
+        }
+    );
+    assert_eq!(kept.all(), std::slice::from_ref(&decision));
+    let published = serde_json::to_string(&decision).unwrap();
+    assert!(
+        !published.contains("standing") && !published.contains("Coffee"),
+        "no words"
+    );
+}
+
+#[tokio::test]
+async fn the_first_clause_goes_before_the_model_has_finished() {
+    let (mind, _, _) = lamp(vec![
+        Turn::says(&["Well, let me think about that, ", "it is ", "late."])
+            .every(Duration::from_millis(300)),
+    ]);
+    let (tx, mut rx) = mpsc::channel(16);
+    let started = std::time::Instant::now();
+    let hearing = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-2", "what time"), tx).await }
+    });
+    let first = rx.recv().await.unwrap();
+    let first_at = started.elapsed();
+    assert_eq!(first, "Well, let me think about that,");
+    assert!(first_at < Duration::from_millis(550), "{first_at:?}");
+    assert_eq!(rx.recv().await.unwrap(), "it is late.");
+    assert!(started.elapsed() >= Duration::from_millis(850));
+    assert!(hearing.await.unwrap().quiet.is_none());
+}
+
+#[tokio::test]
+async fn a_failed_or_empty_model_is_said_in_the_decision() {
+    let (mind, _, kept) = lamp(vec![
+        Turn::says(&["It is sunny today. And"]).ending(End::Failed),
+        Turn::says(&["   "]),
+        Turn::says(&[]).ending(End::Failed),
+    ]);
+    let (cut, out) = hear(&mind, line("l-3", "weather?")).await;
+    assert_eq!(out, ["It is sunny today."]);
+    assert_eq!(
+        (cut.said, cut.quiet.as_deref()),
+        (true, Some(quiet::MODEL_FAILED))
+    );
+    let (empty, out) = hear(&mind, line("l-4", "hm")).await;
+    assert!(out.is_empty());
+    assert_eq!(
+        (empty.said, empty.quiet.as_deref()),
+        (false, Some(quiet::MODEL_EMPTY))
+    );
+    let (failed, _) = hear(&mind, line("l-5", "hello")).await;
+    assert_eq!(
+        (failed.said, failed.quiet.as_deref()),
+        (false, Some(quiet::MODEL_FAILED))
+    );
+    // An ask with no scripted turn left fails too, as a model that is down.
+    let (down, _) = hear(&mind, line("l-6", "again")).await;
+    assert_eq!(down.quiet.as_deref(), Some(quiet::MODEL_FAILED));
+    assert_eq!(kept.all().len(), 4);
+}
+
+#[tokio::test]
+async fn a_line_with_no_words_never_reaches_the_model() {
+    let (mind, model, _) = lamp(vec![]);
+    let (decision, out) = hear(&mind, line("l-7", "  ")).await;
+    assert!(out.is_empty());
+    assert_eq!(decision.quiet.as_deref(), Some(quiet::NO_WORDS));
+    assert!(model.asked().is_empty());
+}
+
+#[tokio::test]
+async fn a_newer_line_stops_the_answer_still_running() {
+    let (mind, _, _) = lamp(vec![
+        Turn::says(&["I was saying something, ", "long"]).ending(End::Hang),
+        Turn::says(&["Sure, here it is now."]),
+    ]);
+    let (tx, mut rx) = mpsc::channel(16);
+    let older = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-8", "tell me a story"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "I was saying something,");
+    let (newer, out) = hear(&mind, line("l-9", "no, the time")).await;
+    assert_eq!(out, ["Sure, here it is now."]);
+    assert!(newer.quiet.is_none());
+    let older = tokio::time::timeout(Duration::from_secs(2), older)
+        .await
+        .expect("the older answer stops")
+        .unwrap();
+    assert_eq!(older.quiet.as_deref(), Some(quiet::SUPERSEDED));
+    assert!(older.said);
+}
+
+#[tokio::test]
+async fn a_caller_that_stops_reading_cuts_the_answer() {
+    let (mind, _, _) = lamp(vec![
+        Turn::says(&["One thing. ", "Two things. ", "Three things. "])
+            .every(Duration::from_millis(50)),
+    ]);
+    let (tx, mut rx) = mpsc::channel(1);
+    let hearing = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-10", "count"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "One thing.");
+    drop(rx);
+    let decision = hearing.await.unwrap();
+    assert_eq!(
+        (decision.said, decision.quiet.as_deref()),
+        (true, Some(quiet::CUT))
+    );
+}
+
+#[tokio::test]
+async fn a_slow_memory_is_not_waited_for_past_its_time() {
+    let model = Scripted::new(vec![Turn::says(&["Hello there."])]);
+    let senses = Given {
+        world: None,
+        recalled: vec!["kept: never told".to_owned()],
+        recall_wait: Duration::from_secs(2),
+    };
+    let mind = Mind::new(model.clone(), Arc::new(senses), Arc::new(Kept::default()));
+    let started = std::time::Instant::now();
+    let (decision, out) = hear(&mind, line("l-11", "hi")).await;
+    assert!(started.elapsed() < RECALL_WITHIN + Duration::from_millis(300));
+    assert_eq!(out, ["Hello there."]);
+    assert!(decision.quiet.is_none());
+    let system = &model.asked()[0].system;
+    assert!(system.contains("world view is not available"));
+    assert!(!system.contains("never told"));
+}
+
+#[test]
+fn a_large_world_view_is_cut_to_its_bytes() {
+    let world = json!({"big": "é".repeat(MOST_WORLD_BYTES)});
+    let text = prompt(Some(&world), &[]);
+    assert!(text.ends_with(" (cut)"));
+    assert!(text.len() < PERSONA.len() + MOST_WORLD_BYTES + 200);
+}
+
+#[test]
+fn recalled_entries_become_lines_for_the_model() {
+    let reply = json!({"entries": [
+        {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "how do I take my coffee", "said": "Black."},
+        {"kind": "kept", "id": 2, "at_unix_ms": 2, "text": "takes coffee black"},
+        {"kind": "exchange", "id": 3, "at_unix_ms": 3},
+        {"kind": "other"}
+    ]});
+    assert_eq!(
+        bus_door::recalled_lines(&reply),
+        [
+            "earlier, heard: how do I take my coffee; said: Black.",
+            "kept: takes coffee black"
+        ]
+    );
+    assert!(bus_door::recalled_lines(&json!({"ok": false})).is_empty());
+}
+
+#[test]
+fn the_chat_door_takes_the_last_user_message_and_loopback_hosts() {
+    let body = json!({"messages": [
+        {"role": "user", "content": "first"},
+        {"role": "assistant", "content": "x"},
+        {"role": "user", "content": [{"type": "text", "text": "what is"}, {"type": "image_url"}, {"type": "text", "text": "this"}]}
+    ]});
+    assert_eq!(http::words_of(&body).as_deref(), Some("what is this"));
+    assert_eq!(http::words_of(&json!({"messages": []})), None);
+    for host in ["127.0.0.1:18454", "localhost", "[::1]:9", "LOCALHOST:1"] {
+        assert!(http::loopback_host(host), "{host}");
+    }
+    for host in ["example.com", "10.0.0.2:18454", "127.0.0.1.example.com"] {
+        assert!(!http::loopback_host(host), "{host}");
+    }
+}
+
+/// One raw request to the chat door: its status line and its body.
+async fn post(
+    address: std::net::SocketAddr,
+    host: &str,
+    kind: &str,
+    body: &str,
+) -> (String, String) {
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    let request = format!(
+        "POST /v1/chat/completions HTTP/1.1\r\nhost: {host}\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    (head.lines().next().unwrap().to_owned(), body.to_owned())
+}
+
+#[tokio::test]
+async fn the_chat_door_streams_the_answer_as_the_voice_asks_for_it() {
+    let (mind, model, kept) = lamp(vec![
+        Turn::says(&["I am standing, ", "and the light is on."]),
+        Turn::says(&[]).ending(End::Failed),
+    ]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(http::serve(listener, mind));
+    let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "Are you up?"}]})
+        .to_string();
+    let (status, body) = post(address, "127.0.0.1", "application/json", &ask).await;
+    assert_eq!(status, "HTTP/1.1 200 OK");
+    let data: Vec<&str> = body
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .collect();
+    assert_eq!(data.last(), Some(&"[DONE]"));
+    let chunks: Vec<Value> = data[..data.len() - 1]
+        .iter()
+        .map(|chunk| serde_json::from_str(chunk).unwrap())
+        .collect();
+    let text: String = chunks
+        .iter()
+        .filter_map(|chunk| chunk["choices"][0]["delta"]["content"].as_str())
+        .collect();
+    assert_eq!(text, "I am standing, and the light is on.");
+    assert_eq!(
+        chunks.last().unwrap()["choices"][0]["finish_reason"],
+        "stop"
+    );
+    assert_eq!(model.asked()[0].words, "Are you up?");
+    assert_eq!(kept.all()[0].cause_id, "h-1");
+    // A model that fails before a word: a status the voice reads as the mind's failure.
+    let (status, _) = post(address, "localhost:1", "application/json", &ask).await;
+    assert_eq!(status, "HTTP/1.1 502 Bad Gateway");
+    // A page's simple request, or a name rebound to loopback, never reaches the mind.
+    let (status, _) = post(address, "127.0.0.1", "text/plain", &ask).await;
+    assert_eq!(status, "HTTP/1.1 415 Unsupported Media Type");
+    let (status, _) = post(address, "evil.example", "application/json", &ask).await;
+    assert_eq!(status, "HTTP/1.1 403 Forbidden");
+    let whole =
+        json!({"stream": false, "messages": [{"role": "user", "content": "x"}]}).to_string();
+    let (status, _) = post(address, "127.0.0.1", "application/json", &whole).await;
+    assert_eq!(status, "HTTP/1.1 400 Bad Request");
+    assert_eq!(
+        model.asked().len(),
+        2,
+        "refused requests never reach the model"
+    );
+}
+
+/// The mind's own chat client reads a streamed answer: here the mind's own door, as a model with
+/// the same wire (the voice's second route reads it the same way), its words, then the end.
+#[tokio::test]
+async fn the_minds_chat_client_reads_a_streamed_answer() {
+    use crate::model::{ChatModel, Model, Piece, Route};
+    let (door, asked_door, _) = lamp(vec![Turn::says(&[
+        "Hello, I am the lamp, ",
+        "glad to help.",
+    ])]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(http::serve(listener, door));
+    let route = Route {
+        url: format!("http://{address}/v1/chat/completions"),
+        model: MODEL_NAME.into(),
+        extra: serde_json::Map::new(),
+        deepseek: false,
+    };
+    let model = ChatModel::new(route, "local").unwrap();
+    let mut pieces = model.ask("be brief".into(), "hello".into());
+    let mut text = String::new();
+    loop {
+        match pieces.recv().await.unwrap() {
+            Piece::Text(piece) => text.push_str(&piece),
+            Piece::Done => break,
+            Piece::Failed(why) => panic!("{why}"),
+        }
+    }
+    assert_eq!(text, "Hello, I am the lamp, glad to help.");
+    assert_eq!(
+        asked_door.asked()[0].words,
+        "hello",
+        "the last user message"
+    );
+    // A model that fails before a word is read as failed, with its status.
+    let mut pieces = model.ask("be brief".into(), "again".into());
+    assert_eq!(
+        pieces.recv().await,
+        Some(Piece::Failed("status 502".into()))
+    );
+}
+
+#[test]
+fn the_stream_reads_words_the_end_and_a_stop() {
+    use crate::model::{Piece, data_piece};
+    let words = r#"{"choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}"#;
+    assert_eq!(data_piece(words), Some(Piece::Text("Hi".into())));
+    let stop = r#"{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}"#;
+    assert_eq!(data_piece(stop), Some(Piece::Done));
+    assert_eq!(data_piece("[DONE]"), Some(Piece::Done));
+    let role = r#"{"choices":[{"index":0,"delta":{"role":"assistant"}}]}"#;
+    assert_eq!(data_piece(role), None);
+    assert_eq!(data_piece("not json"), None);
+}
+
+/// The model is the one the voice's second route asks on a lamp, from the same settings file.
+#[test]
+fn the_settings_name_the_voices_fast_model() {
+    use crate::model::{Settings, allowed_url};
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let key = dir.path().join("credential");
+    std::fs::write(&key, "relay-key\n").unwrap();
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let file = dir.path().join("second.json");
+    // The product's file (deploy/product/settings/second.json), its key here.
+    let product: Value =
+        serde_json::from_str(include_str!("../../../deploy/product/settings/second.json")).unwrap();
+    let mut settings = product.clone();
+    settings["llm_credential_file"] = json!(key);
+    std::fs::write(&file, settings.to_string()).unwrap();
+    let read = Settings::read(&file).unwrap();
+    let route = read.route().unwrap();
+    assert_eq!(
+        route.url,
+        format!(
+            "{}/v1/deepseek/chat/completions",
+            product["llm_base_url"].as_str().unwrap()
+        )
+    );
+    assert_eq!(route.model, crate::model::DEEPSEEK_MODEL);
+    assert!(route.deepseek);
+    assert_eq!(route.extra["thinking"], json!({"type": "disabled"}));
+    assert_eq!(route.extra["temperature"], json!(0.3));
+    assert_eq!(read.key().unwrap(), "relay-key");
+    // Another chat: asked as configured, with its own fields, never overriding the request's.
+    let other = json!({"llm_base_url": "http://127.0.0.1:7735/v1", "llm_model": "standin",
+        "llm_credential_file": key, "llm_extra": {"top_p": 1, "model": "x"}, "tts_provider": "openai"});
+    std::fs::write(&file, other.to_string()).unwrap();
+    let route = Settings::read(&file).unwrap().route().unwrap();
+    assert_eq!(route.url, "http://127.0.0.1:7735/v1/chat/completions");
+    assert_eq!((route.model.as_str(), route.deepseek), ("standin", false));
+    assert!(route.extra.get("model").is_none() && route.extra["top_p"] == 1);
+    // A plain address off this machine, and a key others can read, are refused.
+    let off =
+        json!({"llm_base_url": "http://10.0.0.2/v1", "llm_model": "m", "llm_credential_file": key});
+    std::fs::write(&file, off.to_string()).unwrap();
+    assert!(Settings::read(&file).unwrap().route().is_err());
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(Settings::read(&file).unwrap().key().is_err());
+    for url in [
+        "https://x.example/v1",
+        "http://127.0.0.1:1",
+        "http://[::1]:2/v1",
+    ] {
+        assert!(allowed_url(url), "{url}");
+    }
+    for url in [
+        "http://localhost:1",
+        "http://u@127.0.0.1:1",
+        "ftp://127.0.0.1",
+        "http://127.0.0.1.example",
+    ] {
+        assert!(!allowed_url(url), "{url}");
+    }
+}
+
+/// A bus of its own under a short path: a socket's path must fit a Unix socket address.
+fn bus_root() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("pmd")
+        .tempdir_in("/tmp")
+        .unwrap()
+}
+
+#[test]
+fn on_the_bus_the_mind_reads_the_world_view_and_publishes_its_decision() {
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let world = pai_bus::Declaration::new("pai_msgs/WorldState", 1, pai_bus::Kind::Latest);
+    let mut out = bus
+        .publisher_declared(WORLD_TOPIC, &world, "world")
+        .unwrap();
+    out.publish_json(pai_bus::monotonic_us(), &standing())
+        .unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.world(), Some(standing()));
+    // No memory on this bus: answered without it, at once.
+    let started = std::time::Instant::now();
+    assert!(senses.recall("coffee").is_empty());
+    assert!(started.elapsed() < Duration::from_secs(1));
+
+    let mut decisions = bus
+        .subscribe_typed(DECISION_TOPIC, "learn", DECISION_TYPE)
+        .unwrap();
+    let model = Scripted::new(vec![Turn::says(&["Standing tall."])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(senses),
+        Arc::new(bus_door::BusDecisions::new(&bus).unwrap()),
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (decision, said) = runtime.block_on(hear(&mind, line("l-12", "standing?")));
+    assert_eq!(said, ["Standing tall."]);
+    let message = decisions.recv(Duration::from_secs(2)).unwrap().unwrap();
+    assert_eq!(
+        message.json().unwrap(),
+        serde_json::to_value(&decision).unwrap()
+    );
+    assert!(model.asked()[0].system.contains(r#""open":"to_me""#));
+}
+
+/// `mind/hear` on the bus, served by the same handler: the line in, the clauses back in order,
+/// a bad ask refused. Off Linux the developer's own process may call it (the simulator).
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn the_bus_ask_is_answered_by_the_same_handler() {
+    use std::sync::atomic::AtomicBool;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let model = Scripted::new(vec![Turn::says(&["Hi, I hear you, ", "loud and clear."])]);
+    let kept = Arc::new(Kept::default());
+    let senses = Given {
+        world: None,
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let handle = runtime.handle().clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    let driver = std::thread::spawn({
+        let stop = stop.clone();
+        move || {
+            runtime.block_on(async move {
+                while !stop.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            });
+        }
+    });
+    let server = std::thread::spawn({
+        let (bus, stop) = (bus.clone(), stop.clone());
+        move || bus_door::serve_hear(&bus, mind, handle, &stop)
+    });
+    std::thread::sleep(Duration::from_millis(200));
+    let mut client =
+        pai_bus::service::Client::new_private(&bus, HEAR_SERVICE, HEAR_TYPE, "voice").unwrap();
+    let ask = serde_json::to_value(line("l-13", "can you hear me")).unwrap();
+    let reply = client.call("c-1", &ask, Duration::from_secs(3)).unwrap();
+    assert_eq!(reply["accepted"], true);
+    assert_eq!(
+        reply["clauses"],
+        json!(["Hi, I hear you,", "loud and clear."])
+    );
+    assert_eq!(reply["said"], true);
+    assert_eq!(kept.all()[0].cause_id, "l-13");
+    assert_eq!(model.asked()[0].words, "can you hear me");
+    let refused = client
+        .call("c-2", &json!({"words": "no id"}), Duration::from_secs(3))
+        .unwrap_err();
+    assert!(refused.to_string().contains("bad_request"), "{refused}");
+    stop.store(true, Ordering::SeqCst);
+    server.join().unwrap().unwrap();
+    driver.join().unwrap();
+}
