@@ -11,8 +11,8 @@
 //! queue, so neither the action's thread nor the speaking path ever waits
 //! on the bus.
 use crate::say::{
-    ASKER_GONE, CARE_CUT, CARE_HELD, CLOUD_UNIT, Outcome, SOMEONE_TALKING, STAYED_QUIET,
-    STOPPED_BY_ASKER, STREAM_REPLACED, TURNED_AWAY,
+    ASKER_GONE, CARE_CUT, CARE_HELD, Outcome, SOMEONE_TALKING, STAYED_QUIET, STOPPED_BY_ASKER,
+    STREAM_REPLACED, TURNED_AWAY,
 };
 use pai_bus::Bus;
 use pai_msgs::{Actor, Claim, Priority, RobotOutcome, Went};
@@ -26,14 +26,13 @@ use std::{
     thread,
 };
 
-/// The parts that speak for a person, the only ones that may claim
-/// `person` (contract, "Who may say `person`"), by the unit the kernel
-/// names: the mind, the touch controls and the app's bridge, `pai-cloud`,
-/// through which the app reaches the lamp.
-pub(super) const PERSON_UNITS: [&str; 3] = [MIND, "pai-controls.service", CLOUD_UNIT];
-/// The mind claims `person` only for a line said to the lamp, which is its
-/// cause, as `pai-body` takes it (`crates/body/src/claims.rs`).
+/// The mind may claim up to `conversation`, or `person` with a cause, as
+/// `pai-body` takes its claims (`crates/body/src/claims.rs`, `admitted`).
 const MIND: &str = "pai-mind.service";
+/// A skill may claim up to `skill`, as `pai-body` takes its claims.
+const SKILLS: &str = "pai-skills.service";
+/// The touch controls speak for a person: any priority.
+const CONTROLS: &str = "pai-controls.service";
 /// A say's act, by name, on `robot/outcome`.
 pub(super) const WHAT: &str = "say";
 /// The outcomes waiting for the bus, at most: past this, one is counted
@@ -68,13 +67,40 @@ pub(super) fn split(body: &Value) -> Result<(Value, Option<String>, Option<Claim
     Ok((Value::Object(rest), cause, claim))
 }
 
+/// Whether `unit`, by the name the kernel gives it, may claim `priority`,
+/// with a cause or not, as `pai-body` takes a claim
+/// (`crates/body/src/claims.rs`, `admitted`): the mind up to
+/// `conversation`, or `person` with a cause (the line said to the lamp); a
+/// skill up to `skill`; the touch controls, which speak for a person, any.
+/// Any other unit carries no claim, as the body takes none from a unit it
+/// does not name. Only the parts that speak for a person say `person`
+/// (contract, "Who may say `person`"): the contract's third, "the app's
+/// bridge", is not named by a unit yet, so none is taken for it.
+pub(super) fn permitted(unit: &str, priority: Priority, caused: bool) -> Result<(), &'static str> {
+    let most = match unit {
+        MIND if priority == Priority::Person && !caused => return Err("person_needs_cause"),
+        MIND if priority == Priority::Person => Priority::Person,
+        MIND => Priority::Conversation,
+        SKILLS => Priority::Skill,
+        CONTROLS => Priority::Person,
+        _ => Priority::Idle,
+    };
+    let named = [MIND, SKILLS, CONTROLS].contains(&unit);
+    if named && priority <= most {
+        Ok(())
+    } else if priority == Priority::Person {
+        Err("person_not_allowed")
+    } else {
+        Err("claim_not_allowed")
+    }
+}
+
 impl Ask {
     /// The ask a goal called `call_id` by `unit` carries, checked at
     /// `now_us`: none for today's, with neither a cause nor a claim; or why
-    /// it is refused. A claim names a code for its source, says `person`
-    /// only from [`PERSON_UNITS`] (the mind's with a cause), is on this
-    /// boot's clock, and holds from now for at most [`Claim::MOST_US`], as
-    /// `pai-body` takes one.
+    /// it is refused. A claim names a code for its source, is within its
+    /// unit's priority ([`permitted`]), is on this boot's clock, and holds
+    /// from now for at most [`Claim::MOST_US`], as `pai-body` takes one.
     pub(super) fn admit(
         call_id: &str,
         cause: Option<String>,
@@ -98,14 +124,7 @@ impl Ask {
             if claim.check().is_err() || !pai_msgs::is_code(&claim.source) {
                 return Err("invalid_claim");
             }
-            if claim.priority == Priority::Person {
-                if !PERSON_UNITS.contains(&unit) {
-                    return Err("person_not_allowed");
-                }
-                if unit == MIND && cause.is_none() {
-                    return Err("person_needs_cause");
-                }
-            }
+            permitted(unit, claim.priority, cause.is_some())?;
             if pai_bus::kernel_boot_id() != Some(claim.clock_id.as_str()) {
                 return Err("claim_other_clock");
             }

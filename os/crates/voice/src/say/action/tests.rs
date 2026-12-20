@@ -350,44 +350,74 @@ fn a_claimed_line_said_whole_is_one_did_under_its_call_id_with_its_cause() {
 }
 
 #[test]
-fn only_the_mind_the_touch_controls_and_the_apps_bridge_may_claim_person() {
-    for (unit, person) in [
-        ("pai-skills.service", Err("person_not_allowed".to_owned())),
-        ("pai-voice.service", Err("person_not_allowed".into())),
-        ("pai-control.service", Err("person_not_allowed".into())),
-        ("pai-controls.service", Ok(())),
-        ("pai-cloud.service", Ok(())),
-        (MIND, Ok(())),
+fn each_unit_claims_only_as_the_body_takes_its_claims() {
+    use Priority::{Conversation, Idle, Person, Safety, Skill};
+    let refused = |why: &str| Err(why.to_owned());
+    let person = refused("person_not_allowed");
+    let above = refused("claim_not_allowed");
+    // The body's caps (`crates/body/src/claims.rs`, `admitted`): the mind up
+    // to `conversation`, or `person` with a cause; a skill up to `skill`.
+    // The touch controls speak for a person. The app's bridge is not named
+    // by a unit yet, and no other unit carries a claim.
+    for (unit, priority, caused, taken) in [
+        (MIND, Idle, false, Ok(())),
+        (MIND, Conversation, false, Ok(())),
+        (MIND, Safety, true, above.clone()),
+        (MIND, Person, false, refused("person_needs_cause")),
+        (MIND, Person, true, Ok(())),
+        ("pai-skills.service", Skill, false, Ok(())),
+        ("pai-skills.service", Conversation, false, above.clone()),
+        ("pai-skills.service", Safety, false, above.clone()),
+        ("pai-skills.service", Person, true, person.clone()),
+        ("pai-controls.service", Safety, false, Ok(())),
+        ("pai-controls.service", Person, false, Ok(())),
+        ("pai-cloud.service", Skill, false, above.clone()),
+        ("pai-cloud.service", Person, true, person.clone()),
+        ("pai-bridge.service", Person, true, person.clone()),
+        ("pai-voice.service", Idle, false, above.clone()),
+        ("pai-control.service", Person, true, person.clone()),
+    ] {
+        assert_eq!(
+            ask::permitted(unit, priority, caused).map_err(str::to_owned),
+            taken,
+            "{unit} {priority:?}"
+        );
+    }
+    // Through the bus, as the kernel names each caller.
+    for (unit, priority, cause, taken) in [
+        ("pai-cloud.service", Person, Some("line-1"), person.clone()),
+        ("pai-cloud.service", Skill, None, above.clone()),
+        ("pai-skills.service", Conversation, None, above.clone()),
+        (MIND, Safety, Some("line-1"), above.clone()),
+        (MIND, Person, None, refused("person_needs_cause")),
+        ("pai-skills.service", Skill, Some("impulse-1"), Ok(())),
+        ("pai-controls.service", Person, None, Ok(())),
+        (MIND, Person, Some("line-1"), Ok(())),
     ] {
         let mut f = Fixture::as_unit(unit);
-        // Any unit may claim below `person`.
-        let skill = claimed(None, "skill:water", Priority::Skill, soon());
-        assert!(
-            f.client.goal("skill-1", &skill, WAIT).unwrap().is_ok(),
-            "{unit}"
-        );
-        let asked = f.client.goal(
-            "person-1",
-            &claimed(Some("line-1"), "asker", Priority::Person, soon()),
-            WAIT,
-        );
-        assert_eq!(asked.unwrap().map(|_| ()), person, "{unit}");
+        let asked = f
+            .client
+            .goal("claimed", &claimed(cause, "asker", priority, soon()), WAIT)
+            .unwrap();
+        assert_eq!(asked.map(|_| ()), taken, "{unit} {priority:?}");
+        if taken.is_err() {
+            f.says.poll(pai_ipc::monotonic_us());
+            assert_eq!(f.says.waiting(), 0);
+            f.no_outcome();
+        }
     }
-    // The mind claims `person` for a line said to the lamp: its cause.
-    let mut f = Fixture::as_unit(MIND);
+    // A cause with no claim is any caller's, and is told.
+    let mut f = Fixture::as_unit("pai-cloud.service");
+    f.start_with("caused", &{
+        let mut body = goal();
+        body["cause"] = json!("impulse-9");
+        body
+    });
+    f.take().answer(Outcome::Spoken);
     assert_eq!(
-        f.client
-            .goal(
-                "person-2",
-                &claimed(None, "mind", Priority::Person, soon()),
-                WAIT
-            )
-            .unwrap(),
-        Err("person_needs_cause".into())
+        told(&f.outcome()),
+        ("caused", Some("impulse-9"), Went::Did, None, None)
     );
-    f.says.poll(pai_ipc::monotonic_us());
-    assert_eq!(f.says.waiting(), 0);
-    f.no_outcome();
 }
 
 #[test]

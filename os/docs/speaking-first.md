@@ -1046,13 +1046,17 @@ it. The voice checks a Brain v3 ask at the door, as `pai-body` checks
 `body/move`:
 
 - the call id and the cause are ids, and the claim's source is a code;
-- `person` comes only from the parts that speak for a person, by the unit
-  the kernel names: `pai-mind` (with a cause, the line said to the lamp),
-  `pai-controls`, or the app's bridge, `pai-cloud`;
+- the claim is within its caller's priority, by the unit the kernel names,
+  as `pai-body` takes one: `pai-mind` up to `conversation`, or `person` with
+  a cause (the line said to the lamp); `pai-skills` up to `skill`;
+  `pai-controls`, which speaks for a person, any. No other unit carries a
+  claim. The contract's third part that may say `person`, the app's bridge,
+  is not named by a unit yet, so none is taken for it;
 - the claim is on this boot's clock and holds from now for at most 30 s.
 
 Otherwise the goal is refused with `invalid_ask_id`, `invalid_cause`,
 `invalid_claim`, `person_not_allowed`, `person_needs_cause`,
+`claim_not_allowed`,
 `claim_other_clock`, `claim_expired` or `claim_too_long`, and nothing
 is told. A claim lets no line jump the queue and cuts no line. Its line
 may start no later than `until_us`, or it ends `expired`. A claimed goal

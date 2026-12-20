@@ -37,16 +37,20 @@ như hiện nay: được nhận, xếp hàng và trả lời đúng như trư�
 nhận, như `pai-body` kiểm tra `body/move`:
 
 - mã lần gọi và `cause` là mã hợp lệ, và `source` của claim là một mã;
-- chỉ những phần nói thay một người mới được yêu cầu mức `person`, theo
-  dịch vụ mà nhân hệ điều hành xác định: `pai-mind` (kèm `cause`, là câu
-  người đó nói với đèn), `pai-controls`, hoặc cầu nối của ứng dụng,
-  `pai-cloud`;
+- claim nằm trong mức ưu tiên của bên gửi, theo dịch vụ mà nhân hệ điều
+  hành xác định, như `pai-body` nhận claim: `pai-mind` tới `conversation`,
+  hoặc `person` kèm `cause` (câu người đó nói với đèn); `pai-skills` tới
+  `skill`; `pai-controls`, phần nói thay một người, mọi mức. Không dịch vụ
+  nào khác mang claim. Phần thứ ba mà hợp đồng cho phép nói `person`, cầu
+  nối của ứng dụng, chưa được gọi tên bằng một dịch vụ, nên chưa nhận từ
+  dịch vụ nào;
 - claim theo đồng hồ của lần khởi động này và có hiệu lực từ bây giờ tối đa
   30 giây.
 
 Nếu không, yêu cầu bị từ chối với `invalid_ask_id`, `invalid_cause`,
 `invalid_claim`, `person_not_allowed`, `person_needs_cause`,
-`claim_other_clock`, `claim_expired` hoặc `claim_too_long`, và không có
+`claim_not_allowed`, `claim_other_clock`, `claim_expired` hoặc
+`claim_too_long`, và không có
 kết quả nào được đăng. Claim không cho câu nào chen hàng và không cắt câu
 nào. Câu của nó phải bắt đầu trước `until_us`, nếu không thì kết thúc là
 `expired`. Yêu cầu có claim thấp hơn một claim mà câu khác đang giữ bị từ
