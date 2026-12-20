@@ -146,7 +146,10 @@ pub(crate) fn set_standing_here(on: Option<bool>) {
 /// What `make_skill`'s description adds with [`STANDING_ENVIRONMENT`] on:
 /// a standing ask, by its meaning, is a make, in each of the shapes
 /// kit-10046 heard go elsewhere, the line drawn by who starts the act, and
-/// a promise to act later needs the call.
+/// a promise to act later needs the call. A watch's mark that may have
+/// lost its spoken scale is checked with the live price before the call,
+/// and asked back when off; any other mark is made at once (#10680): the
+/// model decides, no code reads the mark.
 pub const STANDING_TOLD: &str = " A standing ask is a make, judged by meaning, with or without the word skill: a lamp act \
      beyond words said at a time, which the lamp starts by itself: a read, a fetch, its \
      light, head or hum at a time or on a repeat (\"every morning at eight, read me the top \
@@ -154,16 +157,22 @@ pub const STANDING_TOLD: &str = " A standing ask is a make, judged by meaning, w
      a web value passes a mark (\"tell me if Bitcoin goes above sixty thousand\"), or each \
      time they say a phrase with a lamp act or a fetch (\"when I say space news, tell me the \
      latest launch\": a skill hears its phrase, and may read the web), or the light at a time \
-     (\"every morning at seven, turn the light warm\"). Call this for it now: \
-     never remember it, search it once or answer it now in its place. Words said to them at a \
-     time or every day (\"every day at nine, say good morning\", \"remind me every day at \
-     nine to take my pills\") stay a reminder. An ask a built-in skill does is a make too: \
+     (\"every morning at seven, turn the light warm\"). Call this for it now (a \
+     watch's mark that may have lost its scale first, below): never remember it, search it once or \
+     answer it now in its place. Words said to them at a time or every day (\"every day at \
+     nine, say good morning\", \"remind me every day at nine to take my pills\") stay a \
+     reminder. An ask a built-in skill does is a make too: \
      the lamp turns that skill on when it is off. A hello when they come back or sit down is \
      Welcome back's, the lamp's one greeter: the lamp names it and its undo when it is \
      on. How you \
      answer when they speak to you (units, answer length, what to call them) is keep_rule's. \
      Never say a standing skill will act later, on a repeat or on \
-     their phrase unless this call made it; a reminder or timer its own function set is none.";
+     their phrase unless this call made it; a reminder or timer its own function set is none. \
+     When a watch's mark as you have it may be a spoken number that lost its scale (a small \
+     mark with cents, such as \"$2.20\" heard or written for \"two twenty\"), look up the \
+     asset's live price with web_search before you call this; if the mark is already passed \
+     or far from any plausible price, ask them which mark they meant, and use another reading \
+     only when their words make it plain. Any other mark: call this at once.";
 
 /// What `remember`'s description adds with [`STANDING_ENVIRONMENT`] on.
 pub const REMEMBER_TOLD: &str = " Never for an ask that the lamp itself start a lamp act later, on a repeat, on a sensed \
@@ -328,6 +337,14 @@ mod tests {
             "never remember it, search it once or answer it now",
             "Never say a standing skill will act later",
             "How you answer when they speak to you",
+            // #10680 (f18: "two twenty" heard or written as "$2.20", told
+            // crossed at 183 USD): the model compares a spoken mark with the
+            // live price and asks back; no code reads it.
+            "\"$2.20\" heard or written for \"two twenty\"",
+            "Call this for it now (a watch's mark that may have lost its scale first, below)",
+            "look up the asset's live price with web_search before you call this",
+            "ask them which mark they meant",
+            "Any other mark: call this at once.",
         ] {
             assert!(STANDING_TOLD.contains(shape), "{shape}");
         }
