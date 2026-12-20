@@ -1,29 +1,35 @@
 //! Recall ahead of the turn (Brain v3, `docs/brain-v3.md`, the hippocampus:
 //! "it recalls ahead of the turn").
 //!
-//! When a person's line opens, memory recalls for whoever is there at once,
-//! and keeps the answer, so the mind reads it at the end of the line with no
-//! search on the answer's path. The answer is a person's words, and no topic
-//! carries those (`docs/brain-v3-contract.md`), so it stays in this process:
-//! `memory/ahead` says only that it is ready, and `memory/recall` with
-//! `{"ahead": true}` (the newest line) or `{"ahead": LINE}` gives what was
-//! kept, privately, as any recall: to pai-voice and pai-mind alone.
+//! When a person's line opens, memory recalls for the one who says it at
+//! once, and keeps the answer, so the mind reads it at the end of the line
+//! with no search on the answer's path. The answer is a person's words, and
+//! no topic carries those (`docs/brain-v3-contract.md`), so it stays in this
+//! process: `memory/ahead` says only that it is ready, and `memory/recall`
+//! with `{"ahead": LINE}` gives what was kept for that line, privately, as
+//! any recall: to pai-voice and pai-mind alone.
 //!
-//! - **A line opens** on `hearing/turn` (`speaking` with a line not seen
-//!   before), once the voice says it; until then on `voice/activity`, the
-//!   person's speech starting in a voice turn not seen before.
-//! - **Who:** the one the eyes know at the lamp when the line opens
+//! - **A line opens** on `hearing/line`, a line id not seen before (the id
+//!   `mind/hear` carries for the same line).
+//! - **Who says it:** only a person the line is placed on: `hearing/line`'s
+//!   `who`, which the voice gives only for the one seen saying it (the
+//!   contract). That slot must be the one person in view and known in the
+//!   world view (`world/state`'s `people_in_view` and `known_in_view` both 1,
+//!   and `people[who].known`), and the eyes must know them at the lamp
 //!   (`eyes/who` `{"known": true}`; their memory id, or the id of their name
-//!   as the voice keys it), and only while the world view counts one person
-//!   in view and that person known (`world/state`'s `people_in_view` and
-//!   `known_in_view` both 1). So the line's speaker is the one recalled for,
-//!   never someone who spoke before. No world view, no eyes' answer, or
-//!   nobody known: nothing is recalled, as memory keeps nothing of a room's
-//!   own. Their id never leaves this process; the topic says only `known`.
-//! - **Handed over for that line:** a caller that names the person whose
-//!   turn it is (`"person"`) gets what was kept only if it is that same
-//!   person; one that names nobody (the mind, which holds a slot, never
-//!   memory's id) gets it for the line it was recalled for.
+//!   as the voice keys it). A line placed on nobody, a room of more than one,
+//!   no world view or no eyes' answer: nothing is recalled. A line that is
+//!   placed only after it opened is recalled then. Their id never leaves
+//!   this process; the topic says only `known`.
+//! - **Still them:** while a recall is kept, the eyes are asked again every
+//!   [`CONFIRM_EVERY_US`], on this watcher's thread (never the store's
+//!   loop), with the world view's same check. Anyone else, or nobody, drops
+//!   what was kept at once.
+//! - **Handed over** only for its own line (`{"ahead": LINE}`; a line id
+//!   that is not the kept one, or `true`, gets `none`), only while the eyes'
+//!   last answer that it is still that person is under
+//!   [`CONFIRMED_WITHIN_US`] old, and to a caller that names a person only if
+//!   it is that same person.
 //! - **The recall** is memory's own `about_me` for that person (their summary
 //!   and newest kept, preference and profile lines), one request on its own
 //!   socket, served by the one loop that owns the store, in order with every
@@ -31,7 +37,7 @@
 //! - **Kept** until the next line opens or [`KEPT_FOR_US`] pass; a forget
 //!   drops it at once.
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
-use pai_msgs::PersonActivity;
+use pai_msgs::{HearingLine, PersonSlot};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{self, BufRead, BufReader, Write};
@@ -45,14 +51,17 @@ use std::time::Duration;
 /// The kept topic.
 pub const TOPIC: &str = "memory/ahead";
 pub const TYPE: &str = "pai_msgs/MemoryAhead";
-/// `hearing/turn`, from the voice once it says it (the Brain v3 contract).
-pub const HEARING_TURN: &str = "hearing/turn";
 /// What one line's recall is kept for, at most.
 pub const KEPT_FOR_US: u64 = 60_000_000;
-/// The eyes are waited for this long when a line opens: one ask, answered
-/// from what they keep.
+/// While a recall is kept, the eyes are asked this often whether it is
+/// still the same person at the lamp.
+pub const CONFIRM_EVERY_US: u64 = 500_000;
+/// What was kept is handed over only while the eyes said this recently that
+/// it is still the same person: two asks' time, and one ask's wait.
+pub const CONFIRMED_WITHIN_US: u64 = 1_500_000;
+/// The eyes are waited for this long: one ask, answered from what they keep.
 pub const EYES_WITHIN: Duration = Duration::from_millis(300);
-/// The world view, read when a line opens.
+/// The world view, read when a line is placed and when it is confirmed.
 pub const WORLD: &str = "world/state";
 /// Said again this often when nothing changes.
 pub const HEARTBEAT_US: u64 = 1_000_000;
@@ -97,8 +106,12 @@ impl MemoryAhead {
 #[derive(Debug, Default)]
 pub struct Kept {
     line: Option<String>,
+    /// The world view's slot the line was placed on.
+    slot: Option<PersonSlot>,
     who: Option<String>,
     opened_us: u64,
+    /// When the eyes last said it is still `who` at the lamp.
+    confirmed_us: u64,
     state: Option<State>,
     reply: Option<Value>,
     entries: u32,
@@ -108,17 +121,24 @@ pub struct Kept {
 pub type Shared = Arc<Mutex<Kept>>;
 
 impl Kept {
-    /// A line opened at `now_us`, said by `who` (the one known at the lamp
-    /// alone, or nobody known): what was kept for the line before goes. A
-    /// `who` that is no person id the eyes give is nobody.
-    pub fn open(&mut self, line: &str, who: Option<&str>, now_us: u64) -> Option<String> {
-        let who = who
-            .filter(|who| pai_msgs::known::is_person_id(who))
-            .map(str::to_owned);
+    /// A line opened (or was placed) at `now_us`: what was kept before goes.
+    /// `placed` is the slot the line was placed on and the person the eyes
+    /// know there; none, or a `who` that is no person id the eyes give, is
+    /// nobody, and nothing is recalled.
+    pub fn open(
+        &mut self,
+        line: &str,
+        placed: Option<(PersonSlot, &str)>,
+        now_us: u64,
+    ) -> Option<String> {
+        let placed = placed.filter(|(_, who)| pai_msgs::known::is_person_id(who));
+        let who = placed.map(|(_, who)| who.to_owned());
         *self = Kept {
             line: Some(line.to_owned()),
+            slot: placed.map(|(slot, _)| slot),
             who: who.clone(),
             opened_us: now_us,
+            confirmed_us: now_us,
             state: Some(if who.is_some() {
                 State::Recalling
             } else {
@@ -130,9 +150,9 @@ impl Kept {
     }
 
     /// The recall for `line` came back (`None`: it failed). One for a line
-    /// that is no longer the newest is dropped.
+    /// that is no longer the newest, or no longer its person's, is dropped.
     pub fn recalled(&mut self, line: &str, reply: Option<Value>, now_us: u64) {
-        if self.line.as_deref() != Some(line) {
+        if self.line.as_deref() != Some(line) || self.who.is_none() {
             return;
         }
         let ok = reply.as_ref().filter(|reply| reply["ok"] == true);
@@ -151,6 +171,36 @@ impl Kept {
             self.state = Some(State::None);
             self.reply = None;
         }
+    }
+
+    /// The slot to ask about again, when a person's recall is kept and the
+    /// eyes were last asked [`CONFIRM_EVERY_US`] ago or more.
+    pub fn to_confirm(&self, now_us: u64) -> Option<PersonSlot> {
+        self.who.as_ref()?;
+        (now_us.saturating_sub(self.confirmed_us) >= CONFIRM_EVERY_US)
+            .then_some(self.slot)
+            .flatten()
+    }
+
+    /// The eyes' answer for the kept slot now (`None`: nobody known there,
+    /// or not alone). The same person: confirmed at `now_us`. Anyone else or
+    /// nobody: what was kept goes, and the line is kept as no one's. True if
+    /// that dropped anything.
+    pub fn confirm(&mut self, who_now: Option<&str>, now_us: u64) -> bool {
+        if self.who.is_none() {
+            return false;
+        }
+        if who_now.is_some() && who_now == self.who.as_deref() {
+            self.confirmed_us = self.confirmed_us.max(now_us);
+            return false;
+        }
+        *self = Kept {
+            line: self.line.take(),
+            opened_us: self.opened_us,
+            state: Some(State::None),
+            ..Kept::default()
+        };
+        true
     }
 
     /// Past [`KEPT_FOR_US`], nothing is kept. True if that changed anything.
@@ -179,17 +229,24 @@ impl Kept {
         }
     }
 
-    /// The answer to a recall asked `{"ahead": true}` (the newest line) or
-    /// `{"ahead": LINE}`: what was kept, as memory's own answer, or a code.
-    /// A caller that names `person`, the one whose turn it is, gets it only
-    /// if it was recalled for that very person.
-    pub fn answer(&self, ahead: &Value, person: Option<&str>) -> Result<Value, String> {
+    /// The answer at `now_us` to a recall asked `{"ahead": LINE}`: what was
+    /// kept for that very line, as memory's own answer, or a code. Only
+    /// while the eyes said under [`CONFIRMED_WITHIN_US`] ago that it is still
+    /// the person it was recalled for; a caller that names `person`, the one
+    /// whose turn it is, gets it only if it is that very person.
+    pub fn answer(
+        &self,
+        ahead: &Value,
+        person: Option<&str>,
+        now_us: u64,
+    ) -> Result<Value, String> {
         let asked = match ahead {
-            Value::Bool(true) => None,
-            Value::String(line) => Some(line.as_str()),
+            Value::String(line) => line.as_str(),
+            // `true`, the newest line, is no line of the caller's own turn.
+            Value::Bool(true) => return Err("none".to_owned()),
             _ => return Err("bad_ahead".to_owned()),
         };
-        if asked.is_some() && asked != self.line.as_deref() {
+        if Some(asked) != self.line.as_deref() {
             return Err("none".to_owned());
         }
         // Another person's turn: never someone else's memory.
@@ -197,7 +254,9 @@ impl Kept {
             return Err("none".to_owned());
         }
         match (self.state, &self.reply) {
-            (Some(State::Ready), Some(reply)) => {
+            (Some(State::Ready), Some(reply))
+                if now_us.saturating_sub(self.confirmed_us) < CONFIRMED_WITHIN_US =>
+            {
                 let mut reply = reply.clone();
                 reply["ahead"] = json!(self.line);
                 Ok(reply)
@@ -208,38 +267,37 @@ impl Kept {
     }
 }
 
-/// Lines opening, from the voice's topics.
+/// Lines opening, and placed, from `hearing/line`.
 #[derive(Debug, Default)]
 pub struct Lines {
     last: Option<String>,
+    placed: bool,
 }
 
 impl Lines {
-    /// The line `voice/activity` opens, if any: the person's speech starting
-    /// in a voice turn not seen before.
-    pub fn activity(&mut self, activity: &PersonActivity) -> Option<String> {
-        if !activity.speaking {
-            return None;
+    /// What `hearing/line` changes, if anything: a line id not seen before
+    /// opens it, with the slot it is placed on if any; the newest line,
+    /// placed after it opened, gives its slot then, once.
+    pub fn heard(&mut self, heard: &HearingLine) -> Option<(String, Option<PersonSlot>)> {
+        if self.last.as_deref() != Some(heard.line.as_str()) {
+            self.last = Some(heard.line.clone());
+            self.placed = heard.who.is_some();
+            return Some((heard.line.clone(), heard.who));
         }
-        self.new_line(format!("voice-{}-{}", activity.session_id, activity.turn))
+        if !self.placed && heard.who.is_some() {
+            self.placed = true;
+            return Some((heard.line.clone(), heard.who));
+        }
+        None
     }
+}
 
-    /// The line `hearing/turn` opens, if any: `speaking` on a line not seen
-    /// before.
-    pub fn hearing_turn(&mut self, turn: &Value) -> Option<String> {
-        if turn["state"] != "speaking" {
-            return None;
-        }
-        self.new_line(turn["line"].as_str()?.to_owned())
-    }
-
-    fn new_line(&mut self, line: String) -> Option<String> {
-        if self.last.as_deref() == Some(line.as_str()) {
-            return None;
-        }
-        self.last = Some(line.clone());
-        Some(line)
-    }
+/// Whether the world view `state` shows `slot` as the one person in view,
+/// and known.
+pub fn alone_and_known(state: &Value, slot: PersonSlot) -> bool {
+    state["people_in_view"].as_u64() == Some(1)
+        && state["known_in_view"].as_u64() == Some(1)
+        && state["people"][usize::from(slot)]["known"] == true
 }
 
 /// The one the eyes know at the lamp now, as memory keys a person: their
@@ -268,9 +326,10 @@ pub fn recall(socket: &Path, who: &str) -> io::Result<Value> {
     serde_json::from_str(&answer).map_err(io::Error::from)
 }
 
-/// Starts the watcher: it reads the voice's topics on the bus at `root`,
-/// recalls on `socket` when a line opens, keeps the answer in `kept` and
-/// says `memory/ahead`, until `stop`.
+/// Starts the watcher: it reads `hearing/line` on the bus at `root`,
+/// recalls on `socket` when a line is placed on a person the eyes know,
+/// keeps the answer in `kept`, asks the eyes again while it is kept and says
+/// `memory/ahead`, until `stop`.
 pub fn watch(
     root: &Path,
     socket: PathBuf,
@@ -281,82 +340,59 @@ pub fn watch(
     let bus = Bus::new(root)?;
     let world = bus.clone();
     let eyes = root.to_owned();
-    let activity = bus.subscribe_typed(PersonActivity::TOPIC, NAME, PersonActivity::TYPE)?;
-    let turn = bus.subscribe(HEARING_TURN, NAME)?;
+    let heard = bus.subscribe_typed(HearingLine::TOPIC, NAME, HearingLine::TYPE)?;
     let out = bus.publisher_declared(TOPIC, &MemoryAhead::declaration(), NAME)?;
     thread::Builder::new()
         .name("memory-ahead".to_owned())
         .spawn(move || {
-            // Who says the line: the one known at the lamp, while they are
-            // alone in view, as the eyes know them.
-            let speaker = || {
+            // Who is at `slot` now: the one person in view and known there,
+            // as the eyes know them.
+            let speaker = |slot: PersonSlot| {
                 let known_alone = world
                     .latest(WORLD)
                     .ok()
                     .flatten()
                     .filter(|message| !message.expired)
                     .and_then(|message| message.json().ok())
-                    .is_some_and(|state| {
-                        state["people_in_view"].as_u64() == Some(1)
-                            && state["known_in_view"].as_u64() == Some(1)
-                    });
+                    .is_some_and(|state| alone_and_known(&state, slot));
                 known_alone.then(|| known_here(&eyes)).flatten()
             };
-            run(
-                Voice { activity, turn },
-                out,
-                &socket,
-                &kept,
-                &stop,
-                clock,
-                &speaker,
-            )
+            run(heard, out, &socket, &kept, &stop, clock, &speaker)
         })
 }
 
-/// The voice's two topics a line opens on.
-struct Voice {
-    activity: Subscriber,
-    turn: Subscriber,
-}
-
 fn run(
-    mut voice: Voice,
+    mut heard: Subscriber,
     mut out: Publisher,
     socket: &Path,
     kept: &Shared,
     stop: &AtomicBool,
     clock: fn() -> u64,
-    speaker: &dyn Fn() -> Option<String>,
+    speaker: &dyn Fn(PersonSlot) -> Option<String>,
 ) {
     let mut lines = Lines::default();
     let mut said: Option<(MemoryAhead, u64)> = None;
     while !stop.load(Ordering::Relaxed) {
         let mut opened = None;
         let mut any = false;
-        while let Ok(Some(message)) = voice.activity.recv(Duration::ZERO) {
+        while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
             any = true;
-            if let Ok(newest) = message.parse::<PersonActivity>()
-                && let Some(line) = lines.activity(&newest)
+            if let Ok(newest) = message.parse::<HearingLine>()
+                && let Some(change) = lines.heard(&newest)
             {
-                opened = Some(line);
-            }
-        }
-        while let Ok(Some(message)) = voice.turn.recv(Duration::ZERO) {
-            any = true;
-            if let Ok(newest) = message.json()
-                && let Some(line) = lines.hearing_turn(&newest)
-            {
-                opened = Some(line);
+                opened = Some(change);
             }
         }
         let now = clock();
-        if let Some(line) = opened {
-            let speaker = speaker();
-            let who = kept
-                .lock()
-                .ok()
-                .and_then(|mut kept| kept.open(&line, speaker.as_deref(), now));
+        if let Some((line, slot)) = opened {
+            let placed = slot.and_then(|slot| speaker(slot).map(|who| (slot, who)));
+            let who = kept.lock().ok().and_then(|mut kept| {
+                kept.open(
+                    &line,
+                    placed.as_ref().map(|(slot, who)| (*slot, who.as_str())),
+                    now,
+                )
+            });
             say(&mut out, kept, &mut said, clock(), true);
             if let Some(who) = who {
                 let reply = recall(socket, &who).ok();
@@ -367,7 +403,14 @@ fn run(
             }
         } else {
             let expired = kept.lock().is_ok_and(|mut kept| kept.expire(now));
-            say(&mut out, kept, &mut said, now, expired);
+            // Still them? Asked outside the lock: the eyes may take a moment.
+            let slot = kept.lock().ok().and_then(|kept| kept.to_confirm(now));
+            let dropped = slot.is_some_and(|slot| {
+                let who_now = speaker(slot);
+                kept.lock()
+                    .is_ok_and(|mut kept| kept.confirm(who_now.as_deref(), clock()))
+            });
+            say(&mut out, kept, &mut said, clock(), expired || dropped);
         }
         if !any {
             thread::sleep(REST);
