@@ -4710,6 +4710,13 @@ reach and anti-tip checks still apply.
 A move received while waiting for a hand to set the pose or paused for
 unplugging ends as `dropped` and frees its result slot.
 
+The Linux virtual lamp has no service manager. Only inside the kit container
+with unit id `pai-sim` and a servo port resolving to a numeric PTY under
+`/dev/pts`, the bus accepts the same user and Body checks the caller's
+executable against the installed Mind and Skills binaries. The caller's
+text cannot grant priority. A name answered with attention while a face is
+visible reports one `move.called` even without a glance.
+
 To extend a live move, send a fresh call and ask id with `renews` set to the
 original id. Keep the same caller, source, cause, priority, boot and clip.
 The later deadline must still be within 30 seconds of the call. Body checks

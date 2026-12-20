@@ -1728,6 +1728,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             true
         })?
     };
+    let simulated = pai_body::claims::simulated_port(arguments.unit_id.as_str(), &arguments.device);
     let config = InspectionConfig::new(
         arguments.device,
         arguments.unit_id,
@@ -2258,7 +2259,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         eprintln!("pai-body: strain guard on: {:?}", limits.strain_guard);
     }
     let move_door = std::cell::RefCell::new(bus.as_ref().and_then(|_| {
-        pai_body::claims::Door::open(&moves)
+        pai_body::claims::Door::open(&moves, simulated)
             .inspect_err(|e| eprintln!("pai-body: move service unavailable: {e}"))
             .ok()
     }));

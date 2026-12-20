@@ -48,7 +48,7 @@ impl Fixture {
             },
         )
         .unwrap();
-        let door = RefCell::new(Door::start(&bus, server, Default::default()).unwrap());
+        let door = RefCell::new(Door::start(&bus, server, Default::default(), false).unwrap());
         let client = Client::new(&bus, Request::SERVICE, Request::STEM, "mind").unwrap();
         let outcomes = bus
             .subscribe_typed(RobotOutcome::TOPIC, "observer", RobotOutcome::TYPE)
@@ -466,5 +466,113 @@ fn renewal_extends_the_original_even_at_capacity_without_replaying_it() {
             .recv(Duration::from_millis(40))
             .unwrap()
             .is_none()
+    );
+}
+
+#[test]
+fn a_call_with_a_face_has_one_reflex_without_a_glance() {
+    let mut f = Fixture::new("pai-mind.service");
+    let (mut lamp, mut clock) = folded(Duration::from_secs(15));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let mut called = false;
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            look_at_name: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Resting, 0)),
+        || {
+            let call = !called && time.get() >= Duration::from_secs(1);
+            called |= call;
+            (
+                Asked {
+                    called: call,
+                    seen: Some(Seen {
+                        face: Some(crate::gaze::Sight {
+                            x: 0.,
+                            y: 0.,
+                            size: 0.2,
+                            turned: 0.,
+                        }),
+                    }),
+                    ..Asked::default()
+                },
+                Priority::Conversation,
+                None,
+            )
+        },
+        |g| f.door.borrow_mut().step(g, &[]),
+    );
+    assert_eq!((report.calls, report.gestures), (1, 0));
+    let outcome = f.next();
+    assert_eq!(
+        (outcome.what.as_str(), outcome.outcome),
+        ("move.called", Went::Did)
+    );
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn hand_yield_and_stalled_joint_are_not_successful_moves() {
+    let mut f = Fixture::new("pai-mind.service");
+    for id in ["hand", "joint"] {
+        assert!(f.ask(
+            id,
+            "nod",
+            Priority::Conversation,
+            pai_bus::kernel_boot_id().unwrap(),
+            pai_bus::monotonic_us() + 20_000_000
+        ));
+        let (clip, _, source) = f.door.borrow().take().unwrap();
+        let mut door = f.door.borrow_mut();
+        door.step(
+            &Glimpse {
+                gesture: Some(clip.name),
+                gesture_source: Some(source),
+                ..Glimpse::default()
+            },
+            &[],
+        );
+        let mut g = Glimpse {
+            hand: id == "hand",
+            ..Glimpse::default()
+        };
+        if !g.hand {
+            g.gesture_fates.push_told(
+                (clip.name, "ended: joint could not keep up"),
+                Told {
+                    source: Some(source),
+                    by: None,
+                },
+            );
+        }
+        door.step(&g, &[]);
+    }
+    let mut results = [f.next(), f.next(), f.next()];
+    results.sort_by_key(|r| r.what == "move.yield");
+    let [hand, failed, yielded] = results;
+    assert_eq!(
+        (hand.ask.as_str(), hand.outcome, hand.by.as_deref()),
+        ("hand", Went::Cut, Some("person"))
+    );
+    assert_eq!(
+        (failed.ask.as_str(), failed.outcome, failed.why.as_deref()),
+        ("joint", Went::Failed, Some("servo"))
+    );
+    assert_eq!(
+        (yielded.what.as_str(), yielded.outcome),
+        ("move.yield", Went::Did)
     );
 }

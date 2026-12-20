@@ -166,7 +166,13 @@ struct End {
 }
 
 fn reason(why: &str) -> &'static str {
-    if why.contains("expired") {
+    if why.contains("would tip") {
+        "anti_tip"
+    } else if why == crate::moves::REPLACED {
+        "replaced"
+    } else if why.contains("servo reads in a row were missed") {
+        "blind"
+    } else if why.contains("expired") {
         "expired"
     } else if why.contains("hand") && !why.contains("handed") {
         "hand"
@@ -282,6 +288,19 @@ impl Ledger {
             });
         }
         self.playing = if same { old } else { current };
+        if glimpse.answered_name {
+            emit(End {
+                motion: Motion {
+                    name: "called",
+                    ticket: None,
+                    since: at,
+                },
+                outcome: Went::Did,
+                why: None,
+                by: None,
+                at,
+            });
+        }
         if glimpse.hand && !self.hand {
             emit(End {
                 motion: Motion {
@@ -311,10 +330,48 @@ pub struct Door {
     worker: Option<thread::JoinHandle<()>>,
     stop: mpsc::Sender<()>,
 }
+/// The Linux kit uses a symlink to a PTY. A real servo line never opts in.
+pub fn simulated_port(unit: &str, device: &std::path::Path) -> bool {
+    unit == "pai-sim"
+        && cfg!(target_os = "linux")
+        && pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|v| v == "1")
+        && device.canonicalize().is_ok_and(|p| {
+            p.parent() == Some(std::path::Path::new("/dev/pts"))
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.parse::<u32>().is_ok())
+        })
+}
+
+// The container has no service manager. The bus checks credentials, and
+// on the worker we compare the kernel's executable to the installed peer.
+// Neither the claimed source nor the process name grants authority.
+fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
+    use std::os::unix::fs::MetadataExt;
+    let actual = exe.metadata().ok()?;
+    [
+        ("pai-mind", "pai-mind.service"),
+        ("pai-skills", "pai-skills.service"),
+    ]
+    .into_iter()
+    .find_map(|(name, unit)| {
+        let expected = body.with_file_name(name).metadata().ok()?;
+        (actual.is_file() && actual.dev() == expected.dev() && actual.ino() == expected.ino())
+            .then_some(unit)
+    })
+}
+
 impl Door {
-    pub fn open(moves: &Loaded) -> io::Result<Self> {
+    pub fn open(moves: &Loaded, simulated: bool) -> io::Result<Self> {
         let bus = Bus::from_environment()?;
-        let server = Server::bind(&bus, SERVICE, TYPE, "body", CALLERS)?;
+        let callers = [Writer::same_user()];
+        let server = Server::bind(
+            &bus,
+            SERVICE,
+            TYPE,
+            "body",
+            if simulated { &callers } else { CALLERS },
+        )?;
         Self::start(
             &bus,
             server,
@@ -322,10 +379,16 @@ impl Door {
                 moves: moves.moves.clone(),
                 refused: vec![],
             },
+            simulated,
         )
     }
 
-    pub(crate) fn start(bus: &Bus, mut server: Server, moves: Loaded) -> io::Result<Self> {
+    pub(crate) fn start(
+        bus: &Bus,
+        mut server: Server,
+        moves: Loaded,
+        simulated: bool,
+    ) -> io::Result<Self> {
         let mut publisher =
             bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "body")?;
         let (send, asks) = mpsc::sync_channel(LIMIT);
@@ -397,7 +460,19 @@ impl Door {
                     let ok = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
                         .ok()
                         .is_some_and(|ask| {
-                            let unit = request.caller.unit.as_deref();
+                            let unit = if simulated {
+                                std::env::current_exe().ok().and_then(|body| {
+                                    peer(
+                                        &std::path::PathBuf::from(format!(
+                                            "/proc/{}/exe",
+                                            request.caller.pid
+                                        )),
+                                        &body,
+                                    )
+                                })
+                            } else {
+                                request.caller.unit.as_deref()
+                            };
                             if request.call_id != ask.id
                                 || recent.contains(&ask.id)
                                 || accepted.values().any(|a| a.ask.id == ask.id)
@@ -527,5 +602,26 @@ impl Drop for Door {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod simulated_tests {
+    use super::*;
+    #[test]
+    fn only_an_installed_peer_can_speak_for_a_simulated_unit() {
+        let root = std::env::temp_dir().join(format!("body-peer-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let body = root.join("pai-body");
+        let mind = root.join("pai-mind");
+        let skills = root.join("pai-skills");
+        for file in [&body, &mind, &skills] {
+            std::fs::write(file, b"fixture").unwrap();
+        }
+        assert_eq!(peer(&mind, &body), Some("pai-mind.service"));
+        assert_eq!(peer(&skills, &body), Some("pai-skills.service"));
+        assert_eq!(peer(&body, &body), None);
+        assert!(!simulated_port("pai-sim", &body));
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

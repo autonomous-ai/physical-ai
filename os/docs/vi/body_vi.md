@@ -39,6 +39,12 @@ tạm dừng, giới hạn tầm với và chống lật vẫn áp dụng.
 Khi đợi người đặt lại tư thế hoặc tạm dừng để rút điện, Body báo
 `dropped` cho động tác nhận được và giải phóng chỗ giữ kết quả.
 
+Đèn ảo Linux không có trình quản lý dịch vụ. Chỉ trong container của bộ
+công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số trong
+`/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
+của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
+Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
+
 Để gia hạn động tác còn hiệu lực, dùng mã mới cho lời gọi và yêu cầu,
 đặt `renews` bằng mã ban đầu. Giữ nguyên bên gọi, nguồn, nguyên nhân, mức
 ưu tiên, phiên khởi động và động tác. Hạn mới phải muộn hơn nhưng không

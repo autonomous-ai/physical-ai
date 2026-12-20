@@ -1799,6 +1799,9 @@ pub struct Glimpse {
     /// A clip ran out of frames. Losing the stand is not completion.
     #[serde(skip)]
     pub gesture_finished: bool,
+    /// A name answered with attention, with no glance clip to report it.
+    #[serde(skip)]
+    pub answered_name: bool,
     /// Times so far it let go.
     pub released: u16,
     pub limp: bool,
@@ -4353,6 +4356,7 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         gesture: None,
         gesture_source: None,
         gesture_finished: false,
+        answered_name: false,
         gesture_fates: Fates::default(),
         handed_over: None,
         ..template
@@ -8040,6 +8044,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Called by its name, and not speaking: spoken to, for a moment.
         // With nobody in view it also glances, once it stands: as long as
         // rising takes is added to the wait for it.
+        let mut answered_name = false;
         if limits.look_at_name
             && asked_now.called
             && leaving.is_none()
@@ -8055,6 +8060,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             {
                 let rising = standing.map_or(0.0, |up| up.seconds);
                 pending = Some((&clips::CALLED, now + Duration::from_secs_f32(rising)));
+            } else {
+                answered_name = true;
             }
         }
         let by_name = mood == Mood::Resting;
@@ -11089,6 +11096,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             face,
             gesture: playing.map(|(clip, _)| clip.name),
             gesture_finished,
+            answered_name,
             gesture_source: playing
                 .filter(|(clip, _)| from_outside(clip))
                 .and(playing_by.1),
