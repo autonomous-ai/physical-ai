@@ -36,7 +36,7 @@ Each pass is read by the same lamp-side reader as the bench, from `pai-bus recor
 |---|---|---|
 | light | `light/state` changed | `light/state` changed |
 | reminder | `pai-actions`' "set_timer/set_reminder: done" | a `robot/outcome` with `did` for `set_reminder`/`set_timer` |
-| look | the voice called `take_a_look` | a `robot/outcome` from `body` with `did` for `move.look_<way>` (the contract's naming: `move.<move>`; the mind's moves are `look_left`, `look_right`, `look_up` and `look_down`) |
+| look | the voice called `take_a_look` | a `robot/outcome` from `body` with `did` for `move.look_left`, `look_right`, `look_up` or `look_down` (the mind's moves, named `move.<move>` by the contract), whose cause is this line's `hearing/line` id or whose ask is of the mind's decision on that line. An idle look of the body's own has no cause: it stays in the counts but is not the line's look |
 | task | "asked for start_agent_task", "task N handed over", "task news told" | `robot/outcome`s from `tasks`: started on any, handed over on `did` |
 
 One row a pass goes to `live-out/live.tsv`, with:
@@ -89,7 +89,7 @@ The bench runs on the Mac beside the lamp, and the lines are played from that Ma
 | `outcome` | "its answer is played", "its answer is held back", "K of its answer's W words were played, … before it was cut", `no answer` when the turn was heard and nothing was sounded, or `not taken` when no turn was heard |
 | `said_ok` | `voice/said`, finished: the request's own words, or, when they carry no request (the mind's words), every finished thing said before the next played line. The time must name the hour, by digits or by word; other lines must hold one of `said_any` |
 | light | `light/state` changed after the line |
-| look | A: the voice called `take_a_look`. B: a `robot/outcome` from `body` with `did` for `move.look_<way>`, as contract 0.10 names a body move. `act_by` says which |
+| look | A: the voice called `take_a_look`. B: the body's `did` `move.look_<left\|right\|up\|down>` tied to this line by its cause or the mind's decision, as above. `act_by` says which |
 | reminder | set: `pai-actions`' "set_timer/set_reminder: done", or a `robot/outcome` with `did` for one. Due: `schedule/due` within `due_within_s`. Said once: within 30 s of it coming due, every saying the lamp sounded is one event. The events are each "(local reminder)" audio line of the voice's fixed line, any "delivery N: said" beyond those, and `voice/said` words holding the reminder's words from any other request. A `did` say on `robot/outcome` caused by a reminders impulse is the same saying as an event within its act's time (from `at − took_ms` to `at`, give or take 2 s). With no such event, it's a saying of its own. So a double say by two routes counts 2, with or without outcomes. `said_by` gives each route's count, with the skill's "Done: say: spoken" alongside |
 | posture | `said_ok` is checked against `body/posture`'s `stand` when the line ended, if it was said in the 3 s it lasts: standing or rising wants "stand"/"upright", folded or folding wants "fold"/"tucked"/"lying"/"down", and the other stand's words must not be said. A word with "not" up to two words before it, and no stop between, doesn't count. B's `pai-posture` writes it and A has none, so under A `posture` is null and either word passes. The cell shows `body/posture: standing` or `none` |
 | `outcomes` | each `robot/outcome` in the line's window, counted by actor, act and how it went (the contract's topic: B's actors write it) |

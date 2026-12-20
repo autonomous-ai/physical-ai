@@ -291,11 +291,35 @@ def is_say(what):
     return act_name(what)[0] == "say"
 
 
-def look_done(outcomes):
-    """A look the body did: `move.look_<way>` from the body (the mind's moves: look_left, look_right, look_up,
-    look_down), ended `did`."""
-    return any(who == "body" and o == "did" and act_name(what)[0] == "move" and re.match(r"look(_|$)", act_name(what)[1] or "")
-               for who, what, o in outcomes)
+LOOKS = {"look_left", "look_right", "look_up", "look_down"}  # the mind's look moves (mind/src/acts.rs, MOVES)
+
+
+def line_of(messages, end_ms):
+    """The played line's own id on hearing/line: the first final line within the turn's reach of its end."""
+    for ms, topic, payload in messages:
+        if topic == "hearing/line" and payload.get("final") and end_ms - TAKE_BEFORE_MS <= ms <= end_ms + TAKE_AFTER_MS:
+            return payload.get("line")
+    return None
+
+
+def look_done(messages, line, start_ms, end_ms):
+    """A look the body did for this line (Core Loop's HOLD on #11983): a `did` `move.look_<left|right|up|down>`
+    from the body whose cause is the line's id, or whose ask is one of the mind's decision on that line
+    (`<decision>-a1`). An idle look of the body's own carries no cause and isn't one; it stays in the counts."""
+    if line is None:
+        return False
+    decisions = {pl.get("id") for ms, t, pl in messages if t == "mind/decision" and pl.get("cause") == "line"
+                 and pl.get("cause_id") == line and pl.get("id")}
+    for ms, t, pl in messages:
+        if t != "robot/outcome" or not start_ms <= ms < end_ms:
+            continue
+        verb, target = act_name(pl.get("what"))
+        if pl.get("who") != "body" or verb != "move" or target not in LOOKS or pl.get("outcome") != "did":
+            continue
+        ask = pl.get("ask") or ""
+        if pl.get("cause") == line or any(ask.startswith(d + "-") for d in decisions):
+            return True
+    return False
 
 
 def light_changed(messages, start_ms, end_ms):
@@ -405,7 +429,8 @@ def analyze(recording_lines, journal_rows, played, spec):
             r["act_done"] = light_changed(messages, p["end_ms"], nxt)
         elif act == "look":
             by_voice = bool(calls & LOOK_CALLS) or any(a in LOOK_CALLS for _, a in done)
-            r["act_done"] = by_voice or look_done(outcomes)
+            r["line"] = line_of(messages, p["end_ms"])
+            r["act_done"] = by_voice or look_done(messages, r["line"], p["end_ms"], nxt)
             r["act_by"] = "voice call" if by_voice else ("robot/outcome" if r["act_done"] else None)
         elif act == "task":
             # A: the voice's calls and its hand-over and news lines. B: pai-tasks' robot/outcome (who: tasks).
