@@ -247,14 +247,15 @@ pub fn run_on(
                 choice.outcome(now, &outcome);
             }
         }
+        let mut noted = Vec::new();
         while let Ok(Some(message)) = notes.recv(Duration::ZERO) {
             match message.parse::<pai_msgs::LearnNote>() {
-                Ok(learned) if learned.check().is_ok() => choice.note(&learned),
+                Ok(learned) if learned.check().is_ok() => noted.extend(choice.note(now, &learned)),
                 Ok(_) => note("learn/notes: a note out of its bounds, passed over".into()),
                 Err(error) => note(format!("learn/notes not read: {error}")),
             }
         }
-        let mut acts = Vec::new();
+        let mut acts = noted;
         while let Ok(answer) = answers.try_recv() {
             match answer {
                 Answer::Mind { asked, reply } => match reply {
