@@ -3995,6 +3995,7 @@ dependencies = [
  "pai-env",
  "pai-local-time",
  "pai-msgs",
+ "serde",
  "serde_json",
  "signal-hook",
  "tempfile",
