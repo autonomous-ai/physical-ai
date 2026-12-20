@@ -71,9 +71,10 @@ pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Pa
             ]);
             (args, MEMORY)
         } else {
-            // As its product unit runs it: no key, no network, no state.
-            let args = words(&["--zone", "system", "--bus-root", &bus]);
-            (args, &[] as &[(&str, &str)])
+            // As its product unit runs it, from the one place that knows how ([`choice`]): no key,
+            // no network, no state (sim-2's P2 on #11999).
+            let part = choice(bin, bus_root).map_err(io::Error::other)?;
+            (part.args, part.env)
         };
         parts.push(Part {
             name,
