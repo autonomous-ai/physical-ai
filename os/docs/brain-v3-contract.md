@@ -86,7 +86,7 @@ The vision owner's rule (#10529, 20 Dec), kept exactly:
 
 **Whose an act in a person's turn is.** Every act the mind calls in answer to a line said to the lamp is `person`, whatever its output: the setting the line asked for, and any move, light or skill the model adds to its answer. A person's turn is never held in part, so a person never meets a lamp that answers but won't do what it said. The mind's own moments (`mind/moment`: the hello, the lamp's own line) are `own`, and an owed impulse it words is `owed`.
 
-**An act is weighed once, by the part that starts it.** `pai-skills` weighs a run before it begins, so the actors a run asks (`pai-actions`) don't weigh its asks again: they can't tell an owed run's ask from the lamp's own, and a run let begin is let finish. An actor weighs every other ask that isn't a person's as the lamp's own.
+**An act is weighed once, by the part that starts it.** `pai-skills` weighs a run before it begins, so the actors a run asks (`pai-actions`) don't weigh its asks again: they can't tell an owed run's ask from the lamp's own, and a run let begin is let finish. An actor weighs every other ask that isn't a person's as the lamp's own, but not the mind's asks at `skill`: each carries a go the choice weighed, and what is owed is never held.
 
 **A scope a reader doesn't know** is passed over, and the scopes it knows still hold (`GateHold::scope_list`), so a newer gate's scope never makes an older reader drop the whole hold. A new scope comes with a contract version.
 
@@ -162,7 +162,7 @@ The first loop runs on a test lamp beside today's programs, with no reboot, so:
 
 - A topic that grows keeps its type name and its kind. The bus refuses a publisher that names another type or kind for a topic until the lamp restarts; the version, the period and the lifespan are the newest publisher's to say.
 - Fields added to a message that exists are optional, and old readers ignore them. No grown type refuses unknown fields.
-- `robot/did` stays as it is (it refuses new fields). `robot/outcome` is a new topic beside it, and its writers move one by one.
+- `robot/did` is no longer said: `pai-skills`, its one writer, tells each run on `robot/outcome` instead, and no program read it. Its name stays reserved (never a skill's to read, never through the bridge). `robot/outcome`'s writers move one by one.
 - A new program never needs a file that only a new install has.
 
 ## What must not be lost

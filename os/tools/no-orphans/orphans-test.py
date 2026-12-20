@@ -351,6 +351,21 @@ class NeverKept(unittest.TestCase):
             self.assertEqual(self.run_on(root, fixed, "--check", str(base))[0], 0)
             self.assertEqual(self.run_on(root, KEPT_VOICE, "--check", str(base))[0], 1)
 
+    def test_a_read_that_sees_its_senders_is_a_read_and_self_is_its_impls_type(self):
+        voice = """
+            struct Asks;
+            impl Other { const TOPIC: &'static str = "name/near"; }
+            impl Asks {
+                const TOPIC: &'static str = "body/request";
+                fn new(bus: &Bus) { let reader = bus.subscribe_passing_callers(Self::TOPIC, "voice"); }
+            }
+        """
+        with tempfile.TemporaryDirectory() as name:
+            _, report = self.run_on(Path(name), voice)
+            self.assertEqual([(f["orphan"], f["name"]) for f in report["orphans"] if f["name"] == "body/request"],
+                             [("unpublished", "body/request")])
+            self.assertEqual(report["unresolved"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
