@@ -30,7 +30,7 @@ def register(commands):
         sub.set_defaults(run=run)
         sub.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         if name == "ls":
-            sub.add_argument("--robot", dest="robot_kind", help="filter by robot ID, for example lamp")
+            sub.add_argument("--kind", help="filter by robot ID, for example lamp")
         if name == "open":
             sub.add_argument("name")
             sub.add_argument("--no-open", action="store_true", help="print the viewer address without opening it")
@@ -44,8 +44,8 @@ def run(args):
         raise ValueError("pai env uses only the local simulator")
     if args.action == "ls":
         entries = [data.listing(row) for row in data.catalog()["entries"].values()]
-        if args.robot_kind:
-            entries = [entry for entry in entries if entry["robot"] == args.robot_kind]
+        if args.kind:
+            entries = [entry for entry in entries if entry["robot"] == args.kind]
         if args.json:
             print(json.dumps(entries))
         else:
