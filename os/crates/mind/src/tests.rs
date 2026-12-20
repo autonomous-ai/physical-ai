@@ -596,6 +596,46 @@ fn bus_root() -> tempfile::TempDir {
 }
 
 #[test]
+fn between_decisions_the_mind_stays_listed_as_the_decisions_publisher() {
+    // A short lease, so silence past it takes a moment, not seconds.
+    let lease = Duration::from_millis(600);
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap().lease(lease);
+    let decisions = Arc::new(bus_door::BusDecisions::new(&bus).unwrap());
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let alive = {
+        let (decisions, stop) = (Arc::clone(&decisions), Arc::clone(&stop));
+        std::thread::spawn(move || decisions.keep_alive(lease / 6, &stop))
+    };
+    let mind = Mind::new(
+        Scripted::new(vec![Turn::says(&["Here."])]),
+        Arc::new(Given {
+            world: None,
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        }),
+        decisions,
+        Stage::none(),
+    );
+    // Listed before any decision, and still after a silence of more than two leases.
+    std::thread::sleep(lease * 2 + lease / 2);
+    assert_eq!(bus.publishers(DECISION_TOPIC).unwrap().len(), 1);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (decision, _) = runtime.block_on(hear(&mind, line("l-31", "there?")));
+    assert!(decision.said);
+    // And after the decision's own refresh has aged past the lease.
+    std::thread::sleep(lease * 2 + lease / 2);
+    let publishers = bus.publishers(DECISION_TOPIC).unwrap();
+    assert_eq!(publishers.len(), 1);
+    assert_eq!(publishers[0].name, bus_door::SOURCE);
+    stop.store(true, Ordering::SeqCst);
+    alive.join().unwrap();
+}
+
+#[test]
 fn on_the_bus_the_mind_reads_the_world_view_and_publishes_its_decision() {
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
