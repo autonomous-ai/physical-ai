@@ -34,10 +34,6 @@ export const topics = Object.freeze({
   apps_help: new Topic("apps/help"),
   /** Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`… */
   apps_installed: new Topic("apps/installed"),
-  /** An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); pai-control to the voice, which keeps it with memory's `remember_ap`… */
-  apps_remember: new Topic("apps/remember"),
-  /** How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to pai-control, which answers the app */
-  apps_remembered: new Topic("apps/remembered"),
   /** An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato… */
   apps_said: new Topic("apps/said"),
   /** The app took that line (`turn`, `app`): the voice ends the request in code and says nothing; pai-control to the voice (#7415 piece 6) */
@@ -138,8 +134,6 @@ export const topics = Object.freeze({
   ears_sudden: new Topic("ears/sudden"),
   /** Relative radian offsets, hold or a normalized calibrated-owner gaze request */
   expression_body: new Topic("expression/body"),
-  /** Face and brightness multiplier preserving the lasting `Light` setting */
-  expression_light: new Topic("expression/light"),
   /** Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode */
   expression_rest_request: new Topic("expression/rest_request"),
   /** Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) */
@@ -230,7 +224,7 @@ export const topics = Object.freeze({
   mind_decision: new Topic("mind/decision"),
   /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
   mind_moment_reply: new Topic("mind/moment/reply"),
-  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` */
+  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` */
   mind_moment_request: new Topic("mind/moment/request"),
   /** What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min… */
   mood_impulses: new Topic("mood/impulses"),
@@ -302,7 +296,7 @@ export const topics = Object.freeze({
   skills_impulses: new Topic("skills/impulses"),
   /** `accepted`, or not with a `why`. */
   skills_run_reply: new Topic("skills/run/reply"),
-  /** The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco… */
+  /** The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-choice` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco… */
   skills_run_request: new Topic("skills/run/request"),
   /** A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. */
   skills_tasks: new Topic("skills/tasks"),
@@ -360,8 +354,6 @@ export const topics = Object.freeze({
   voice_privacy: new Topic("voice/privacy"),
   /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold */
   voice_progress: new Topic("voice/progress"),
-  /** The request number of a held remark. */
-  voice_remarked: new Topic("voice/remarked"),
   /** Text, whether it is finished, and the locale and the request's number if known. */
   voice_said: new Topic("voice/said"),
   /** Optional committed playout interval belonging to one matching audio generation */
@@ -374,8 +366,6 @@ export const topics = Object.freeze({
   voice_tone: new Topic("voice/tone"),
   /** A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155). */
   voice_turn: new Topic("voice/turn"),
-  /** The voice's account of its turn records since its epoch (#8830): turns admitted, finalized, finalized with no admission, open now (a gauge), evicted by the open-turn cap, finished after eviction; r… */
-  voice_turn_accounting: new Topic("voice/turn_accounting"),
   /** One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans… */
   voice_turn_record: new Topic("voice/turn_record"),
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */

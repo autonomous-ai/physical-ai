@@ -68,7 +68,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
 `consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
-A skill never reads `humans/seems`, `humans/doing_now` or `world/doing` (`NEVER_READ`).
+A skill never reads `humans/seems`, `humans/doing_now`, `world/doing` or `robot/outcome` (`NEVER_READ`).
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -614,7 +614,7 @@ Its own process, its own owner, like every part
 
 As built on 2026-10-16 (#938, `crates/skills`, not yet run on a lamp):
 
-    pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] [--tools-dir DIR] [--state-dir DIR] [--clock-control PATH] [--zone system|NAME | --utc-offset-minutes N]
+    pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] [--tools-dir DIR] [--state-dir DIR] [--clock-control PATH] [--clock-file FILE --clock-boot-id ID] [--zone system|NAME | --utc-offset-minutes N]
     pai-skills test SKILL_DIR...
     pai-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar
     pai-skills remove [--dir DIR] [--state-dir DIR] NAME
@@ -2716,6 +2716,7 @@ says so.
 | Startle (#2822) | core | A creature glances at a sudden sound, a bang or something dropped, then lets it go. Its move is this skill's own file (`[startle]`), which `pai-expression serve` reads once when it starts ([expression.md](expression.md), "The startle: a glance at a sudden sound") |
 | Watch you leave (#1669 (e)) | core | A pet watches you go: a small base turn toward the side the sitter left by, held about 2 s, then back; on in the product since #2834, with the eyes' `PAI_ACTIVITY=place` ([creature.md](creature.md), "You leave") |
 | Music sway (#1669) | core | Once, a slight sway when music has played a while, never while the lamp speaks or listens, at night, or more than twice an hour. On `ears/classes`, which the product's ears say with the YAMNet released with the update (#6232); on in the product since #5770 ([creature.md](creature.md), "Music") |
+| Company lean (`company-lean`), Company look (`company-look`) | core | The lamp's own want for company (Brain v3), never asked for and never on a trigger: Mood raises each on `mood/impulses` ([mood.md](mood.md), "The lamp's own impulse for company") and the choice starts it by name on `skills/run` at an opening. The lean is the body's speaking lean (45 and 60 counts), in over 1.5 s, held 1.5 s and back; the look is a look at the face, refused with no face in view. No words, no light, `core = ["own_move"]` |
 | Look for things | installable | "Where are my keys?" (#1685): the owner's call, 19 Oct: an installable skill, and the whole search is fine since a person asked. The desk first, then two places either side, five looks at most, the head down over the desk throughout; the model's look finds the thing, since the eyes find faces only. Not in the product's install: not yet tried on a lamp, and a session past its 32 functions without `PAI_USE_SKILL=on` |
 | Guard mode (#1685) | installable | Turned on by voice while the person is out; texts them about visits to the desk ([guard-mode.md](guard-mode.md)). From the Skills Store, never the product's install (`NOT_PRODUCT_SKILLS`); its texts reach the phone only with `PAI_SKILL_MESSAGES=on` (or `PAI_MESSAGES=on`) in `pai-cloud`, which the product's unit sets since #5752 ([messages.md](messages.md), "Unasked texts") |
 | A sip of water, Rest your eyes, Stand up, Wind down (#1685) | installable | The wellbeing nudges beyond Stretch break, each with one short line the voice words (the owner, 25 Oct: "talk to the user"), only when nothing has been heard or said for 5 s and the lamp itself has been quiet 10 s (30 s until the owner, 27 Nov), beside: a slow blue breath after 30 minutes at the desk (`cooldown` 30 minutes); a small tilt and a shade softer light after 30 (again 45 minutes on while they stay, held to the wellbeing lines' hour, its own included, #9053); a turn and a tilt after 70 minutes of Stretch break's sitting (`cooldown` 75 minutes); a droop and a shade of dim until they leave, in the hour before bedtime (its `[active]`, 22:00 to 23:00 as it comes, never from bedtime on, the night then Bedtime and Morning's; once a sitting). The owner, 27 Nov ("drop all the max-per-day", "drop all the quiet hour", "there should be no shared budget"): no `most_a_day`, no `[quiet]` or `[active]` hours but Wind down's, no `[rest]` and no `[budget]`, so a person working late is nudged as by day. Each has Stretch break's `[[while]]` on `room/activity` (never while someone reads or writes head down, #1678; nothing without the eyes' `PAI_ACTIVITY`), a second on its `sitting_s` (above the trigger's `for`, `unknown = "holds"`: the sitting is the sitter's own, since the eyes begin it again when someone else sits down, so a face in the chair for 30 minutes that was two people is no 30-minute sitting; cases `a-sip-when-the-eyes-say-the-same-sitting` and `not-when-someone-else-sat-down`), and one shared `[stop]`, `wellbeing_nudges` (the one that came last for "that one", or `all` for "the nudges", #7473), shared by its `[stop] group = "wellbeing"`, in no budget, never within an hour of another wellbeing line's start, whichever kind, and at most 6 wellbeing lines a day between them (`apart = "60m"`, `per_day = 6`, #9053, the owner, 30 Nov; 10 minutes earlier that day, a minute since the owner's 27 Nov before). Available separately since #10603. |
@@ -3419,7 +3420,10 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   on the onboarding invitation trigger, and that trigger's first snapshot;
   the grant also requires checked `[onboarding]` walk data, activated once per
   Voice service invocation ([onboarding.md](onboarding.md#installed-walk-data));
-  `"prepare_unplug"`, `body = { prepare_unplug = true }`, its completion
+  `"own_move"` (Brain v3), a small move the lamp's own need asks for: the
+  choice alone starts it, by name on `skills/run`, so it has no trigger,
+  tool, `asks`, `[ask]` or `[[while]]`, and it only moves (no `speak` or
+  `light`); `"prepare_unplug"`, `body = { prepare_unplug = true }`, its completion
   reads and the reserved `stay_plugged_in` tool; `"sleep"` (#940, Night
   sleep), the night's sleep: its runs ask nobody (no `[ask]`, whatever
   `PAI_SKILLS_ASK` says), it has only `rest` steps and no tool, pai-skills
@@ -3450,7 +3454,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `pai-skills: not loaded: /var/lib/pai/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are sixteen: `tasks/step`, an agent's
+  whatever it lists (#7267). There are eighteen: `tasks/step`, an agent's
   steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
   tools a turn called for what was said; `robot/did`, what the lamp did and
   why (#7757); `voice/exchange`, a turn's exchange with the model, its
@@ -3465,8 +3469,10 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   the brain's setup by its files; `humans/seems`, how the near face seems,
   read on the lamp for Mood (#1671); `humans/doing_now`, what the person at
   the desk is doing as the lamp's eyes read it, which stays on the lamp
-  (#10529); and `world/doing`, the same kind as Brain v3's world passes it to
-  the mind alone (contract 0.5). Since #9211 none of them
+  (#10529); `world/doing`, the same kind as Brain v3's world passes it to
+  the mind alone (contract 0.5); and `robot/outcome`, how each act went, which
+  every run ends with, so a skill triggered by it would be triggered by its
+  own runs. Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to
   pai-peek's own socket in monitor mode ([peek.md](peek.md)). The
   steps, decisions and exchanges are shown only on the owner's dev
@@ -10858,6 +10864,8 @@ Reminders and Welcome back no longer run when their triggers hold: their run is 
 - Each run it lets through ends with a `robot/outcome`: the ask's id, its cause, `who: skills`, `what: say` when the run had a say (`did` only when spoken; a say that ended with no outcome is `failed`, `unsaid`), and ends the impulse it said.
 
 Tests: `cargo test -p pai-skills --lib impulses`, and `--test it impulses::` (the program with the shipped Reminders skill: raised, renewed, nothing said by itself, then `skills/run`'s go said once through the voice's own reminder, its outcome, the impulse let go).
+
+**On a scene's clock** (`--clock-file FILE --clock-boot-id ID`, the virtual lamp's `pai-sim scene-clock`; `docs/brain-v3-contract.md`, "On a scene's clock"): the program's own clock (`clock.rs`) is that file's, so a trigger's `for`, `absent_for` and `wait` count the scene's time, and its topics take the scene's messages as this boot's. `skills/impulses` and every `robot/outcome` the program says (a run `skills/run` let through, told once by the impulse side, and the shared teller's for every other run and held act, `robot_outcome::start_on_bus_clock`) are stamped on the scene's clock and boot, and an impulse's `until_us` is counted from the scene's now. The freshness of what others said (`voice/state` within 3 s) and the time of day (quiet hours, daily windows, a watch's minute, a read's day) are read on the scene's wall clock (`clock::wall_ms`), since its publishers stamp theirs on it. `skills/run` itself stays on the host's clock, as caller and server, and so do a light's claim (`--boot-id`, which is the claim's boot, not the scene's) and the socket timeouts. The two flags go together; on a lamp there is no file and nothing changes. The program test `impulses::on_a_scene_clock_the_impulse_and_its_outcome_are_the_scenes_and_the_ask_the_hosts` plays a scene five minutes behind the host's clock and checks every `robot/outcome` the run gives, until a quiet second; `pai-ipc`'s `tests/robot_outcome_clock.rs` checks the shared teller on a bus's clock.
 
 ## The first skills
 

@@ -36,10 +36,6 @@ class topics:
     """The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes,…"""
     apps_installed = Topic("apps/installed")
     """Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`…"""
-    apps_remember = Topic("apps/remember")
-    """An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); pai-control to the voice, which keeps it with memory's `remember_ap`…"""
-    apps_remembered = Topic("apps/remembered")
-    """How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to pai-control, which answers the app"""
     apps_said = Topic("apps/said")
     """An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato…"""
     apps_took = Topic("apps/took")
@@ -140,8 +136,6 @@ class topics:
     """A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began"""
     expression_body = Topic("expression/body")
     """Relative radian offsets, hold or a normalized calibrated-owner gaze request"""
-    expression_light = Topic("expression/light")
-    """Face and brightness multiplier preserving the lasting `Light` setting"""
     expression_rest_request = Topic("expression/rest_request")
     """Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode"""
     expression_rest_state = Topic("expression/rest_state")
@@ -233,7 +227,7 @@ class topics:
     mind_moment_reply = Topic("mind/moment/reply")
     """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken)"""
     mind_moment_request = Topic("mind/moment/request")
-    """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`"""
+    """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`"""
     mood_impulses = Topic("mood/impulses")
     """What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min…"""
     mood_nudge = Topic("mood/nudge")
@@ -310,7 +304,7 @@ class topics:
     skills_run_reply = Topic("skills/run/reply")
     """`accepted`, or not with a `why`."""
     skills_run_request = Topic("skills/run/request")
-    """The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco…"""
+    """The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-choice` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco…"""
     skills_tasks = Topic("skills/tasks")
     """A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`."""
     skills_tools = Topic("skills/tools")
@@ -367,8 +361,6 @@ class topics:
     """Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute"""
     voice_progress = Topic("voice/progress")
     """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold"""
-    voice_remarked = Topic("voice/remarked")
-    """The request number of a held remark."""
     voice_said = Topic("voice/said")
     """Text, whether it is finished, and the locale and the request's number if known."""
     voice_sound = Topic("voice/sound")
@@ -381,8 +373,6 @@ class topics:
     """A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it."""
     voice_turn = Topic("voice/turn")
     """A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155)."""
-    voice_turn_accounting = Topic("voice/turn_accounting")
-    """The voice's account of its turn records since its epoch (#8830): turns admitted, finalized, finalized with no admission, open now (a gauge), evicted by the open-turn cap, finished after eviction; r…"""
     voice_turn_record = Topic("voice/turn_record")
     """One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans…"""
     voice_turn_time = Topic("voice/turn_time")

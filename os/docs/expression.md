@@ -661,8 +661,8 @@ as speech ends, the following of played sound and the rest are quiet-room
 behaviours by the catalogue and did not come in a busy room, as written.
 Its refusals since its start: four, one stale at start and three of
 person activity while no listening input was kept. Not yet seen: any of
-the quiet-room behaviours on the lamp, the light taking its requests (the
-ring does not read `expression/light` yet), and how it looks.
+the quiet-room behaviours on the lamp, the light taking its requests (no
+program draws Expression's light), and how it looks.
 
 Since 14:36 it reads lamp-4ace's own copy of the rest catalogue,
 `deploy/lamp-4ace/expression-rest-lamp-4ace.json`, the same in every
@@ -733,8 +733,7 @@ from the task 18 host implementation:
   resume), the voice goes on saying "speaking", and says `Interrupted`
   only when the turn is given up. The voice's own ring and body show
   listening from the first moment of a yield, as they did before; a
-  consumer of `expression/light` and `expression/body` inside the voice or
-  the body must let that local knowledge win. The new progress/sound pair
+  consumer of `expression/body` in the body, or of its light later, must let that local knowledge win. The new progress/sound pair
   above supplies the missing "paused, may resume" contract, and this
   publisher sends it.
 - **The turn that cuts the lamp off begins in the same moment.** On the lamp
@@ -854,13 +853,13 @@ channel and does not change type or ownership.
 | Topic / type | Subscriber and action |
 |---|---|
 | `expression/body` / `ExpressionBody` | Body: bounded relative offsets or a stillness request. The current consumer takes head pitch/roll and base yaw, ignores arms and the optional normalized gaze, and stirs settled rest only with `--rest-glance on` (the product's) |
-| `expression/light` / `ExpressionLight` | Meant for Voice's ring owner, which does not read it yet (above): draw the face and brightness multiplier using the included persistent `Light` setting; preserve off and explicit settings |
+| `expression/light` / `ExpressionLight` | **No longer published (Brain v3):** no program read it. Expression still plans the face and the brightness multiplier (`Output::light`, `expression/state`'s `light`), for its `light/request` to `pai-light` once there is one |
 | `expression/rest_state` / `ExpressionRestState` | The receipt for each rest asked for, taken or refused with a reason |
 | `expression/unplug_state` | With `PAI_UNPLUG=on`: Expression's answer to the unplug ([unplug.md](unplug.md)) |
 | `expression/state` / `ExpressionState` | Operator/model/recorder: enabled/shadow, planned behaviors, missing inputs and warnings; not proof of execution |
 | `diagnostics` / `Diagnostic` | Health: readiness, accepted/refused input, transport losses/errors and measured host service-loop time |
 
-Both actuator requests carry the boot clock, Expression process session,
+An actuator request carries the boot clock, Expression process session,
 Voice session/turn/request, sequence, issue/apply time and expiry. A lease is
 at most 200 ms and is renewed on a 20 ms planner step. At the final output
 boundary, Body and Voice must validate the message, boot identity, producer
@@ -875,8 +874,8 @@ expression request, not permission to override a stop or safety inhibit.
 
 While the keeper has paused the lamp (`robot/pause`, read as the body reads
 it, at most once a second; [keeper.md](keeper.md), "Named states and the
-pause"), the service publishes neither `expression/body` nor
-`expression/light`, and the returned and recorded output has neither.
+pause"), the service doesn't publish `expression/body`, and the returned and
+recorded output has no body and no light.
 The planner still takes its inputs and says its state, and what it sent
 before runs out with its lease. Nothing kept on the topic, or a bus it
 cannot reach, is not paused.
@@ -1331,10 +1330,9 @@ after publication can still expire an input. The test neither retries a step
 nor refreshes an input until the desired output appears.
 
 With `PAI_UNPLUG=on`, a matching fresh body Ready produces the resting face
-and `asleep` behaviour. Expression acknowledges its publication, or, with no
-light of its own to send (a cancelled voice turn, no fresh voice timing), that
-it presents asleep and asks nothing of the body; the active
+and `asleep` behaviour. Expression acknowledges that it presents asleep and
+asks nothing of the body; the active
 voice ring worker separately acknowledges an actual permitted asleep-frame
 write. The skill requires both, plus Body's live proof. This opt-in path does
-not make ordinary `expression/light` a general ring input or change privacy.
+not make Expression's planned light a ring input or change privacy.
 See [preparing to unplug](unplug.md).

@@ -29,10 +29,6 @@ export declare const topics: {
   readonly apps_help: Topic<"apps/help", AppHelps>;
   /** Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`… */
   readonly apps_installed: Topic<"apps/installed", InstalledApps>;
-  /** An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); pai-control to the voice, which keeps it with memory's `remember_ap`… */
-  readonly apps_remember: Topic<"apps/remember", AppRemember>;
-  /** How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to pai-control, which answers the app */
-  readonly apps_remembered: Topic<"apps/remembered", AppRemembered>;
   /** An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato… */
   readonly apps_said: Topic<"apps/said", AppSaid>;
   /** The app took that line (`turn`, `app`): the voice ends the request in code and says nothing; pai-control to the voice (#7415 piece 6) */
@@ -133,8 +129,6 @@ export declare const topics: {
   readonly ears_sudden: Topic<"ears/sudden", SuddenSound>;
   /** Relative radian offsets, hold or a normalized calibrated-owner gaze request */
   readonly expression_body: Topic<"expression/body", ExpressionBody>;
-  /** Face and brightness multiplier preserving the lasting `Light` setting */
-  readonly expression_light: Topic<"expression/light", ExpressionLight>;
   /** Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode */
   readonly expression_rest_request: Topic<"expression/rest_request", ExpressionRestRequest>;
   /** Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) */
@@ -225,7 +219,7 @@ export declare const topics: {
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
   /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
-  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` */
+  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
   /** What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min… */
   readonly mood_impulses: Topic<"mood/impulses", Impulses>;
@@ -302,7 +296,7 @@ export declare const topics: {
   readonly skills_impulses: Topic<"skills/impulses", Impulses>;
   /** `accepted`, or not with a `why`. */
   readonly skills_run_reply: Topic<"skills/run/reply", SkillsRunReply>;
-  /** The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco… */
+  /** The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-choice` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco… */
   readonly skills_run_request: Topic<"skills/run/request", SkillsRunRequest>;
   /** A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. */
   readonly skills_tasks: Topic<"skills/tasks", SkillTask>;
@@ -360,8 +354,6 @@ export declare const topics: {
   readonly voice_privacy: Topic<"voice/privacy", MicrophonePrivacy>;
   /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold */
   readonly voice_progress: Topic<"voice/progress", VoiceProgress>;
-  /** The request number of a held remark. */
-  readonly voice_remarked: Topic<"voice/remarked", VoiceRemarked>;
   /** Text, whether it is finished, and the locale and the request's number if known. */
   readonly voice_said: Topic<"voice/said", Speech>;
   /** Optional committed playout interval belonging to one matching audio generation */
@@ -374,8 +366,6 @@ export declare const topics: {
   readonly voice_tone: Topic<"voice/tone", VoiceTone>;
   /** A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155). */
   readonly voice_turn: Topic<"voice/turn", VoiceTurn>;
-  /** The voice's account of its turn records since its epoch (#8830): turns admitted, finalized, finalized with no admission, open now (a gauge), evicted by the open-turn cap, finished after eviction; r… */
-  readonly voice_turn_accounting: Topic<"voice/turn_accounting", TurnAccounting>;
   /** One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans… */
   readonly voice_turn_record: Topic<"voice/turn_record", TurnRecord>;
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
@@ -511,12 +501,6 @@ export type AppContext = { app: string; name: string; line: string; for_ms: numb
 
 /** The help of the apps installed now, the newest kept (`apps/help`). */
 export type AppHelps = { apps: Array<AppsHelp> };
-
-/** An installed app's fact, checked and tidied at the door, for the voice to keep for the lamp's known person (`apps/remember`, pai-control to the voice). */
-export type AppRemember = { ask: number; app: string; name: string; text: string; at_unix_ms: number };
-
-/** How an `AppRemember` went, the voice to pai-control (`apps/remembered`): `outcome` is `KEPT`, or why not in one word (memory's or `Refused::code`'s error code, or `UNAVAILABLE`). */
-export type AppRemembered = { ask: number; app: string; outcome: string };
 
 /** An installed app's exact `say` that played whole (`apps/said`, #8422): the voice's coordinator, where the line plays, to its second-route worker, which tells it to the model as a quoted note for 2… */
 export type AppSaid = { app: string; name: string; words: string };
@@ -743,15 +727,11 @@ export type ExchangeWords = { text: string; cut?: boolean };
 
 export type ExpressionBody = { lease: ExpressionLease; offsets: BodyOffsets; hold: boolean; gaze?: ExpressionGaze | null };
 
-export type ExpressionFace = "resting" | "listening" | "thinking" | "speaking" | "unavailable";
-
 /** A normalized target, not a fabricated camera-to-joint calibration. */
 export type ExpressionGaze = { face_id: string; x: number; y: number; observed_us: number; valid_until_us: number };
 
 /** Receivers compare all times to their own CLOCK_MONOTONIC for this boot, reject older sequence/session/turns and expired leases at the hardware boundary, and stop expression when renewal ceases. */
 export type ExpressionLease = { clock_id: string; session_id: string; voice_session_id: string; sequence: number; turn: number; request: number; issued_us: number; apply_us: number; valid_until_us: number };
-
-export type ExpressionLight = { lease: ExpressionLease; setting: Light; face: ExpressionFace; brightness: number };
 
 export type ExpressionRestOp = "rest" | "wake" | "cancel";
 
@@ -1171,9 +1151,6 @@ export type SkillsRunRequest = { id: string; cause?: string | null; claim: Claim
 /** The microphone privacy slide, as the voice last read it. */
 export type SlideState = "open" | "closed" | "unknown";
 
-/** Why an accounting snapshot was sent. */
-export type SnapshotReason = "periodic" | "stop";
-
 export type SoundClasses = { status: "unavailable" } & { reason: SoundUnavailable } | { status: "scored" } & { model_id: string; window: SoundWindow; scores: SoundScores; own_voice: OwnVoiceEvidence };
 
 /** Independent model scores; their sum need not be one. */
@@ -1268,9 +1245,6 @@ export type TouchSourceState = { source: TouchSource; name: string; reader_sessi
 
 export type TouchState = { stamp: ClockStamp; session_id: string; enabled: boolean; sources: Array<TouchSourceState>; latest: Array<TouchEvent>; event_sequence: number; rejected_inputs: number };
 
-/** The voice's own account of its turn records since its epoch (#8830), on its own topic so no app is ever told it as a turn: what was admitted, finalized, left open, dropped, told and lost. */
-export type TurnAccounting = { epoch: number; seq: number; prev_seq: number; at_min: number; clock_set: Evidence; clock_jump: boolean; build: number; build_id?: string | null; reason: SnapshotReason; clean_stop: boolean; admitted: number; finalized: number; finalized_unadmitted: number; unfinished: number; evicted: number; late_finish: number; last_seq: number; published: number; refused: number; bus_failed: number; lost_queue: number; pending: number; cases_truncated: number; proofs_truncated: number; saturated: boolean };
-
 /** One finished turn, for an app holding `turns`: its times, its outcome and its counts, never its words. */
 export type TurnRecord = { turn: number; at_min: number; heard_to_first_sound_ms?: number | null; cut_ins?: number | null; tool_calls: number; tool_timeouts: number; tool_errors: number; outcome: Outcome; words_heard?: number | null; words_said?: number | null; heard_wrongly: boolean; name_missed: boolean; held_then_repeated: boolean; failed: Array<FailedCall>; proofs: Array<doctor_Proof>; route: Route; build: number; epoch?: number; seq?: number; admission?: doctor_Admission; origin?: Origin; terminal?: Terminal; provider_wrote?: Evidence; local_wrote?: Evidence; provider_audio?: Evidence; settled?: Evidence; provider_complete?: Evidence; playback_gaps?: number | null; build_id?: string | null; clock_set?: Evidence; cases_truncated?: number; proofs_truncated?: number; signals_measured?: boolean };
 
@@ -1333,9 +1307,6 @@ export type VoicePlayout = { stamp: ClockStamp; session_id: string; turn: number
 
 /** Opt-in replacement for `voice/timing` for a planner that understands a temporarily held turn. */
 export type VoiceProgress = { audio_generation: number; held: boolean } & VoiceTiming;
-
-/** A line the voice held as a remark about the lamp in a busy room (`voice/remarked`, #4175, `PAI_REMARK_ABOUT_IT`): "That lamp is cute." said between two people. */
-export type VoiceRemarked = { request: number };
 
 /** An actual committed playout interval belonging to exactly one generation of a resumable Voice turn. */
 export type VoiceSound = { audio_generation: number } & VoicePlayout;

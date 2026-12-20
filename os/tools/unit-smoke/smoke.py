@@ -11,7 +11,7 @@ ROOT = Path("/smoke")
 PRODUCT = ROOT / "product"
 DAEMONS = """actions control expression health memory mood npu
 policy schedule seen skills tasks update world
-attention gate learn posture""".split()
+attention choice gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
 # peek is disabled without an owner drop-in. play is a compatibility stub.
 CLEAN_EXIT = {"peek", "play"}

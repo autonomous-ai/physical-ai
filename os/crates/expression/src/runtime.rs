@@ -2,10 +2,10 @@
 use crate::{Catalogue, Engine, Input, Output};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
-    ClockStamp, ControlGesture, Diagnostic, ExpressionBody, ExpressionLight, ExpressionState,
-    Faces, JointState, Level, Light, NameHeard, PersonActivity, RoomState, ScheduleDue, Speech,
-    SuddenSound, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound,
-    VoiceState, VoiceTiming,
+    ClockStamp, ControlGesture, Diagnostic, ExpressionBody, ExpressionState, Faces, JointState,
+    Level, Light, NameHeard, PersonActivity, RoomState, ScheduleDue, Speech, SuddenSound,
+    TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
+    VoiceTiming,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -551,7 +551,6 @@ pub struct Service {
     clock: String,
     inputs: Vec<Subscriber>,
     body: Publisher,
-    light: Publisher,
     state: Publisher,
     diagnostic: Publisher,
     sequence: u64,
@@ -640,11 +639,6 @@ impl Service {
             body: bus.publisher_declared(
                 ExpressionBody::TOPIC,
                 &ExpressionBody::declaration(),
-                "expression",
-            )?,
-            light: bus.publisher_declared(
-                ExpressionLight::TOPIC,
-                &ExpressionLight::declaration(),
                 "expression",
             )?,
             diagnostic: bus.publisher_declared(
@@ -1005,19 +999,11 @@ impl Service {
                 wall_ms.saturating_add(at_us.saturating_sub(began) / 1_000),
             )
         });
-        // Publish face first. Consumers still enforce lease/time/ownership;
-        // datagram order between topics is not a physical timing guarantee.
-        let published = output
-            .light
-            .as_ref()
-            .map(|light| self.light.publish_json(at_us, light));
-        if published.as_ref().is_none_or(Result::is_ok)
-            && let (Some(unplug), Some(request)) = (&mut self.unplug, unplug_request)
-        {
+        // The light is planned, not published (Brain v3): nothing read
+        // `expression/light`, and the design's `light/request` waits for
+        // `pai-light`. The ring draws the unplug's sleep itself.
+        if let (Some(unplug), Some(request)) = (&mut self.unplug, unplug_request) {
             account(&mut self.counts, unplug.acknowledge(at_us, &request));
-        }
-        if let Some(published) = published {
-            account(&mut self.counts, published);
         }
         if let Some(body) = &output.body {
             account(&mut self.counts, self.body.publish_json(at_us, body));
@@ -1054,10 +1040,8 @@ impl Service {
                 &mut self.counts,
                 self.diagnostic.publish_json(at_us, &report),
             );
-            for publisher in [&mut self.body, &mut self.light] {
-                if publisher.alive().is_err() {
-                    self.counts.output_errors += 1;
-                }
+            if self.body.alive().is_err() {
+                self.counts.output_errors += 1;
             }
             self.last_report = Some(at_us);
         }
@@ -1424,7 +1408,7 @@ mod unplug_tests {
     }
 
     #[test]
-    fn closed_privacy_and_failed_light_publication_never_acknowledge() {
+    fn closed_privacy_never_acknowledges() {
         let mut fixture = Fixture::new(true, true);
         fixture.request("ready", "r1");
         fixture.say(
@@ -1438,14 +1422,6 @@ mod unplug_tests {
                 .behaviours
                 .contains(&"ready to unplug".into())
         );
-        assert!(!fixture.ack());
-
-        let mut fixture = Fixture::new(true, true);
-        fixture.request("ready", "r1");
-        // A directory at the kept-file destination makes the atomic rename fail.
-        fs::create_dir(fixture.root.join("expression/light/latest")).unwrap();
-        fixture.step(unix_ms());
-        assert!(fixture.service.counts.output_errors > 0);
         assert!(!fixture.ack());
     }
 }

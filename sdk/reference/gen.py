@@ -53,6 +53,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lesson_topics  # noqa: E402  (the CLI lesson's short list, made from topics.md)
+from retired import RETIRED  # noqa: E402  (what the SDK no longer offers)
 
 HERE = Path(__file__).resolve().parent
 LAMPOS = HERE.parent.parent / "os"
@@ -727,7 +728,7 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
 # `pai_msgs::STAYS_ON_THE_LAMP`, the list the bridge itself obeys, and adds
 # them (and each one's type) to this list before any page is made.
 STAYS_HOME = [
-    "lamp/did", "LampDid", "did_history", "DidHistory",
+    "LampDid", "did_history", "DidHistory",
     "BodySound", "BodyClass", "BodyScores", "throat_clear",
     "HumanSeems", "SeemsKind", "SeemsReader", "SeemsMood",
     "HumanDoingNow", "DoingNow",
@@ -737,6 +738,7 @@ STAYS_HOME = [
 # but no app reaches them, so the libraries and catalogs leave them out.
 # Filled by `lamp_only()`.
 TWO_PROGRAM_ONLY: list[str] = []
+# Topics retired from the SDK: `retired.py`'s RETIRED.
 
 
 def lamp_only(rust: Rust, found: list[dict]) -> None:
@@ -1573,8 +1575,6 @@ TOPIC_NOTES: dict[str, str] = {
     "light/drawn": "What the ring shows now: its base setting (`light/state`) with what is drawn over it, a "
                    "program's `pai.light()` included, which shows here only.",
     "ears/body": "The bridge excludes this reserved topic (#7685).",
-    "robot/did": "Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client "
-                "is told of this topic. It is for the lamp's own parts.",
     "humans/seems": "How the near face seems, never through the bridge: a mood is read on the lamp and never "
                     "leaves it (#1671), so no client is told of this topic. It is for the lamp's own parts (Mood).",
     "humans/doing_now": "What the person at the desk is doing now as the lamp's own eyes read it, never through the "
@@ -1695,7 +1695,9 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                               "who": ("the bridge's `think/slow`", "any client that asked")},
     }
     made = made | UNPLUG_TOPICS
-    topics = sorted(set(declared) | set(seen) | set(made))
+    for topic in RETIRED:
+        need(topic in declared, f"{topic}, retired in gen.py, is no topic pai-msgs declares now; take it out of RETIRED")
+    topics = sorted((set(declared) | set(seen) | set(made)) - set(RETIRED))
     for noted in [*OFF_ON_PRODUCT, *RATE_NOTES, *TOPIC_NOTES]:
         need(noted in topics, f"{noted}, noted in gen.py, is no topic of the lamp's now")
     page = Page(rust)
@@ -2492,10 +2494,8 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "made up, back as its own Rust type each time it makes the pages, and `gen.py --check` says whether a page "
         "is still what the sources say; CI doesn't run `gen.py`. CI runs `sdk/bridge/tests/reference_examples.rs`, "
         "made with the pages, with `cargo test -p lamp-bridge` from `os/`: the same read-back for every example but those of "
-        "what stays on the lamp (`STAYS_HOME`: `robot/did` and its history, #7757, a person's body sounds, #7685, "
-        "how a face seems, `humans/seems`, #1671, and what the person at the desk is doing as the eyes read it, "
-        "`humans/doing_now`, #10529, "
-        "which only `gen.py` checks), so a "
+        "what stays on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`, as `gen.py` reads it, which only `gen.py` "
+        "checks), so a "
         "type the examples no longer fit fails CI, and a page left behind its sources does not. A few made-up "
         "values the types' own code checks "
         "(a colour's name, a light's level) are written in `gen.py` (`EXAMPLES_OF_TYPES`), and a doc's words the "

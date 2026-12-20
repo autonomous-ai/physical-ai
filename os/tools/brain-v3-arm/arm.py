@@ -29,11 +29,12 @@ BIN = "/opt/pai-brain-trial/bin"
 # binaries, Brain v3's own parts added, and the recorder carried.
 # Every program that takes pai-mind.service as a caller is swapped or added:
 # today's build refuses the mind's asks (arm-test.py, TheRepo).
-SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-policy", "pai-skills", "pai-tasks",
+SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory"]
-NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn"]
-# Today's programs kept down while B is on: none yet.
-STOP = []
+NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn"]
+# Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
+# only pai-choice says `policy/decisions`.
+STOP = ["pai-policy"]
 TOOLS = ["pai-bus"]
 # How the voice hands a line to the mind (its PAI_SECOND_AGENT_URL): the mind's
 # chat door, or the bus ask mind/hear (#12011).
