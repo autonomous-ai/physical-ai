@@ -8139,8 +8139,10 @@ những gì lượt chạy của kỹ năng tạo ra (`brain/calls`: lúc kỹ n
 các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approvals`),
 `brain/config` (cấu hình của bộ não theo các file của nó), `humans/seems` (khuôn mặt gần trông thế nào, chỉ đọc trên đèn
 cho Mood, #1671), `humans/doing_now` (người ở bàn đang làm gì, do mắt của
-chính đèn đọc, ở lại trên đèn, #10529) và `world/doing` (cùng loại đó, do thế giới
-của Brain v3 chuyển riêng cho mind, contract 0.5) nằm trong `NEVER_READ`
+chính đèn đọc, ở lại trên đèn, #10529), `world/doing` (cùng loại đó, do thế giới
+của Brain v3 chuyển riêng cho mind, contract 0.5) và `robot/outcome` (mỗi việc
+diễn ra thế nào; lần chạy nào cũng kết thúc bằng một cái, nên kỹ năng bị nó kích
+sẽ bị chính lượt chạy của mình kích) nằm trong `NEVER_READ`
 (#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
