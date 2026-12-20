@@ -1648,7 +1648,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         if !pai_sim::real_voice::services_outside(args) {
             match pai_sim::kit_skills::service(&bin, &bus_root, dir, &boot_id)? {
-                Some((program, given)) => {
+                Some((program, mut given)) => {
+                    pai_sim::brain::skills_on_scene_clock(&mut given, scene_clock.as_deref());
                     let log = pai_sim::kit_skills::log(dir)?;
                     children.push(
                         watched_group(program)
