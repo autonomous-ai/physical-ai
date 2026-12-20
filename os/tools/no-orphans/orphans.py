@@ -37,7 +37,9 @@ developers' programs through the bridge, which names no topic in its code.
 Each row must be a topic the kit's catalogs carry
 (sdk/python/src/pai/catalog.json and sdk/js/src/catalog.json), and a row
 that excuses no orphan (a program reads it, or nothing publishes it) fails
-the check, so the list holds only the topics apps alone read.
+the check, so the list holds only the topics apps alone read. The list read
+is the tree's own (`<--root>/tools/no-orphans/sdk-read.tsv`), so a base read
+by a newer script is checked against its own catalogs.
 
 A topic in by-hand.tsv is read by a person finding a fault (`pai-bus record`,
 `pai-bus tap`), the same way and with the same rule for a row. A built-in
@@ -1127,14 +1129,23 @@ def main(argv: list[str] | None = None) -> int:
     beside = Path(__file__).resolve().parent / "awaited.tsv"
     ap.add_argument("--awaited", default=str(beside) if beside.is_file() else None,
                     help="promised ends (default: awaited.tsv beside this script)")
-    listed = Path(__file__).resolve().parent / "sdk-read.tsv"
-    ap.add_argument("--sdk-read", default=str(listed) if listed.is_file() else None,
-                    help="topics the SDK's apps read (default: sdk-read.tsv beside this script)")
-    hand = Path(__file__).resolve().parent / "by-hand.tsv"
-    ap.add_argument("--by-hand", default=str(hand) if hand.is_file() else None,
-                    help="topics a person reads to find a fault (default: by-hand.tsv beside this script)")
+    ap.add_argument("--sdk-read",
+                    help="topics the SDK's apps read (default: tools/no-orphans/sdk-read.tsv under --root, "
+                         "none when it has none)")
+    ap.add_argument("--by-hand",
+                    help="topics a person reads to find a fault (default: tools/no-orphans/by-hand.tsv under "
+                         "--root, none when it has none)")
     args = ap.parse_args(argv)
     root = Path(args.root)
+    if args.sdk_read is None:
+        # The tree's own list, checked against the tree's own catalogs: a base
+        # read by the change's script never meets the change's new rows.
+        own = root / "tools" / "no-orphans" / "sdk-read.tsv"
+        args.sdk_read = str(own) if own.is_file() else ""
+    if args.by_hand is None:
+        # The same for the topics read by hand: each tree by its own list.
+        own = root / "tools" / "no-orphans" / "by-hand.tsv"
+        args.by_hand = str(own) if own.is_file() else ""
     files = load(root)
     consts = collect_constants(files)
     uses, unresolved = scan(files, consts, root)

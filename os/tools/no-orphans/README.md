@@ -54,7 +54,10 @@ script refuses the list. A row that excuses no orphan, because a program reads
 the topic or nothing publishes it, fails the check, so the draft that brings
 a program's reader takes the line out. Being in the catalogs is not enough by
 itself: an unread topic the catalogs carry is still an orphan until somebody
-decides, so each row is a decision.
+decides, so each row is a decision. The script reads the list of the tree it
+scans (`--root`): CI's read of the base takes the base's list and checks it
+against the base's catalogs, so a draft that adds a topic, its catalog entries
+and its row together passes.
 
 ## Read by the built-in skills
 
@@ -69,7 +72,8 @@ reader. There is no list to keep.
 `pai-bus record` or `pai-bus tap`: `NAME`, a tab, and what it shows. Today it
 holds the slow brain's copies (`brain/turn` and the rest), which the PM keeps
 until the mind has replaced the voice's own deciding code. A row follows the
-same rule as the SDK's: one that excuses no orphan fails the check.
+same rules as the SDK's: one that excuses no orphan fails the check, and the
+list read is the scanned tree's own.
 
 CI (`.github/workflows/lampos-no-orphans.yml`) runs on every pull request
 into `first/brain-v3`. It reads the base and the change, and it fails when

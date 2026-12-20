@@ -460,7 +460,8 @@ def came_back(messages, report):
                         f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}")
 
 
-def scene_hello(messages, report, args, requests):
+def hello_said(messages, report):
+    """Scenes 5 and 9: the person came back, and one hello was said at an opening."""
     if not came_back(messages, report):
         return None
     got = said_once_at_an_opening(messages, report, "moment",
@@ -475,9 +476,29 @@ def scene_hello(messages, report, args, requests):
     return got
 
 
+def scene_hello(messages, report, args, requests):
+    """Scene 5: the hello is the mind's words. A plain hello is scene 9's way, when the model stalls; here it
+    would mean the mind was never let word it (on a Mac, `mind/moment` refusing the choice, #12053)."""
+    got = hello_said(messages, report)
+    if not got:
+        return
+    ident, _, caused = got
+    mind = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == ident]
+    worded = [m for m in mind if m.payload.get("said") and not m.payload.get("quiet")]
+    report.check(len(mind) == 1 and len(worded) == 1, "mind-worded",
+                 f"`mind/decision` for the hello: {[(m.payload.get('said'), m.payload.get('quiet')) for m in mind]} "
+                 f"({ns(mind)}; want one, `said` with no `quiet`)")
+    ids = {m.payload.get("id") for m in worded}
+    plain = [m for m in caused if m.payload.get("cause") not in ids]
+    report.check(bool(caused) and not plain, "said-by-the-mind",
+                 "the hello said is the mind's decision's" if caused and not plain
+                 else f"the hello said is not the mind's: cause {[m.payload.get('cause') for m in plain]} ({ns(plain)})"
+                 if plain else "no hello said")
+
+
 def scene_hello_stalled(messages, report, args, requests):
     """Scene 5's hello with a model that never answers: the mind gives up in time, and the skill says it plain."""
-    got = scene_hello(messages, report, args, requests)
+    got = hello_said(messages, report)
     if not got:
         return
     ident, goes, caused = got
