@@ -134,6 +134,10 @@ on:
       - '!os/tools/virtual-lamp/robot/**'
       - '!os/tools/virtual-lamp/smoke.sh'
       - '!os/tools/fleet-health/okr.js'
+      # Brain v3's Python tools: no build has them in it. Their own checks run them, and the
+      # clippy job runs the crates' tests that read every tool (below its clippy).
+      - '!os/tools/no-orphans/**'
+      - '!os/tools/brain-v3-*/**'
       - 'skills/**'
       - 'models/**'
       - 'sdk/bridge/**'
