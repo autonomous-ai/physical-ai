@@ -352,6 +352,7 @@ caller's move against both columns: a part that moves must still answer under `p
 | Part | `pai-sim run` (desktop) | The container's entrypoint |
 |---|---|---|
 | `pai-body`, `pai-control` (the door) | always (`main.rs`) | through `pai-sim run` |
+| `pai-world`, `pai-posture`, `pai-gate`, `pai-attention` (Brain v3) | always, when the binary is beside pai-sim; without one the lamp goes on and says so (`kit_parts.rs` `world_view`, `posture`, `gate`, `attention`) | through `pai-sim run` |
 | `pai-controls` | with `--controls` or `--real-voice` (`controls.rs`); also as a `--kit` part | through `pai-sim run` |
 | `pai-voice`, the real voice | with `--real-voice` (`real_voice.rs`) | through `pai-sim run` |
 | `pai-ears`, `pai-name` | with the microphone on and the weights there (`sounds.rs`) | through `pai-sim run` |
@@ -368,7 +369,7 @@ caller's move against both columns: a part that moves must still answer under `p
 
 The entrypoint passes `--services-outside` when `pai-skills`, `pai-actions`, `pai-schedule` and the built-in skills are
 in the image (`:75`), and `--tasks-outside` when the full image has OpenClaw and a relay key (`:80`). It never passes
-`--kit`. The line numbers are main's on 20 Dec (`87324dc266`).
+`--kit`. The line numbers are main's on 20 Dec (`87324dc266`), and the entrypoint is the same file on `first/brain-v3`.
 
 ### The panel and the reach map
 The virtual lamp's page reads the same reach map its body does (the run folder's `reach-map.json`, given to the page as `--reach-map`). Each Joints row
