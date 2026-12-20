@@ -4710,6 +4710,12 @@ reach and anti-tip checks still apply.
 A move received while waiting for a hand to set the pose or paused for
 unplugging ends as `dropped` and frees its result slot.
 
+To extend a live move, send a fresh call and ask id with `renews` set to the
+original id. Keep the same caller, source, cause, priority, boot and clip.
+The later deadline must still be within 30 seconds of the call. Body checks
+the eight deadlines once per step. A renewal uses the original slot, even
+when all eight are taken. It never restarts playback or adds an outcome.
+
 An accepted reply means queued. A worker handles calls and publishes
 `pai_msgs/RobotOutcome` on `robot/outcome`. Up to eight accepted asks have
 reserved result slots. Each ends with its id and cause, `who=body`,

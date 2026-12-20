@@ -2710,47 +2710,53 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let claimed = move_door
                 .borrow()
                 .as_ref()
-                .and_then(pai_body::claims::Door::take)
-                .filter(|&(clip, rank, source)| {
-                    let Some(other) = gesture else { return true };
-                    let legacy = asked_by
-                        .borrow()
-                        .as_ref()
-                        .filter(|(name, _)| *name == other.name)
-                        .and_then(|(_, s)| pai_body::moves::Source::new(s));
-                    let expired = pai_body::claims::expired(Some(source));
-                    let priority = pai_body::claims::socket_rank(priority);
-                    let wins = !expired && rank > priority;
-                    let (name, why, loser, by) = if wins {
-                        (
-                            other.name,
-                            pai_body::moves::busy(rank),
-                            legacy,
-                            Some(source),
-                        )
-                    } else {
-                        (
-                            clip.name,
-                            if expired {
-                                "dropped: claim expired"
-                            } else {
-                                pai_body::moves::busy(priority)
-                            },
-                            Some(source),
-                            legacy,
-                        )
-                    };
-                    intake_told.borrow_mut().push((
-                        (name, pai_msgs::GestureState::Dropped, Some(why)),
-                        pai_body::body::Told { source: loser, by },
-                    ));
-                    wins
-                });
+                .and_then(pai_body::claims::Door::take);
+            let deadlines = move_door
+                .borrow()
+                .as_ref()
+                .map(pai_body::claims::Door::deadlines)
+                .unwrap_or_default();
+            let claimed = claimed.filter(|&(clip, rank, source)| {
+                let Some(other) = gesture else { return true };
+                let legacy = asked_by
+                    .borrow()
+                    .as_ref()
+                    .filter(|(name, _)| *name == other.name)
+                    .and_then(|(_, s)| pai_body::moves::Source::new(s));
+                let expired = deadlines.expired(Some(source));
+                let priority = pai_body::claims::socket_rank(priority);
+                let wins = !expired && rank > priority;
+                let (name, why, loser, by) = if wins {
+                    (
+                        other.name,
+                        pai_body::moves::busy(rank),
+                        legacy,
+                        Some(source),
+                    )
+                } else {
+                    (
+                        clip.name,
+                        if expired {
+                            "dropped: claim expired"
+                        } else {
+                            pai_body::moves::busy(priority)
+                        },
+                        Some(source),
+                        legacy,
+                    )
+                };
+                intake_told.borrow_mut().push((
+                    (name, pai_msgs::GestureState::Dropped, Some(why)),
+                    pai_body::body::Told { source: loser, by },
+                ));
+                wins
+            });
             let replace = gesture_replace.take() && gesture.is_some() && claimed.is_none();
             let lively = gesture_lively.take() && gesture.is_some() && claimed.is_none();
             let (gesture, priority) =
                 claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
             let asked = pai_body::body::Asked {
+                deadlines,
                 seen: eyes(),
                 gesture,
                 expression: expression
@@ -2887,7 +2893,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 }
                 None => asked,
             };
-            (asked, priority, source)
+            (
+                pai_body::body::Asked { deadlines, ..asked },
+                priority,
+                source,
+            )
         },
         watch,
         || unplug.as_ref().is_some_and(|unplug| unplug.latched()),

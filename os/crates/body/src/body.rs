@@ -938,6 +938,7 @@ fn from_outside(clip: &Clip) -> bool {
 /// its eyes saw, and a gesture it was asked to make.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Asked {
+    pub deadlines: crate::claims::Deadlines,
     pub seen: Option<Seen>,
     pub gesture: Option<&'static Clip>,
     /// What the part that plans what the lamp shows asks now
@@ -1062,6 +1063,7 @@ impl Asked {
     pub const PAUSED: Asked = Asked {
         seen: Some(Seen { face: None }),
         gesture: None,
+        deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
         still: true,
@@ -1094,6 +1096,7 @@ impl Asked {
     pub const ASLEEP: Asked = Asked {
         seen: Some(Seen { face: None }),
         gesture: None,
+        deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
         still: true,
@@ -5767,6 +5770,7 @@ pub(crate) fn run_looking(
     let asked = move || Asked {
         seen: eyes(),
         gesture: None,
+        deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
         still: false,
@@ -7790,7 +7794,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // What its eyes saw and a gesture asked of it, since the last step.
         let (mut asked_now, mut asked_by, mut asked_source) = asked();
-        if crate::claims::expired(asked_source)
+        let deadlines = asked_now.deadlines;
+        if deadlines.expired(asked_source)
             && let Some(clip) = asked_now.gesture.take()
         {
             gesture_fates.push_told(
@@ -8005,7 +8010,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Expired claims release through the same easing path as a cut.
         // The built-in glance and idle shifts do not own the last ask's tag.
         if let Some((clip, _)) = pending.filter(|(c, _)| from_outside(c))
-            && crate::claims::expired(pending_by.1)
+            && deadlines.expired(pending_by.1)
         {
             pending = None;
             gesture_fates.push_told(
@@ -8017,7 +8022,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         if let Some((clip, _)) = playing.filter(|(c, _)| from_outside(c))
-            && crate::claims::expired(playing_by.1)
+            && deadlines.expired(playing_by.1)
         {
             playing = None;
             paused = None;
@@ -8929,7 +8934,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if let Some(clip) = asked_now.gesture {
             // Why it is dropped, if it is, and who holds the body then: a
             // skill or the conversation that named itself, or nobody.
-            let dropped = if crate::claims::expired(asked_source) {
+            let dropped = if deadlines.expired(asked_source) {
                 Some(("dropped: claim expired", None))
             } else if asked_now.paused {
                 Some(("dropped: paused", None))

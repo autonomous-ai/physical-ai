@@ -404,3 +404,67 @@ fn a_socket_cannot_claim_person_and_a_stop_mid_move_is_a_cut() {
         ("stretch", Went::Cut)
     );
 }
+
+#[test]
+fn renewal_extends_the_original_even_at_capacity_without_replaying_it() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 10_000_000;
+    for i in 0..8 {
+        assert!(f.ask(&format!("ask-{i}"), "nod", Priority::Skill, boot, until));
+    }
+    let (clip, _, source) = f.door.borrow().take().unwrap();
+    let mut renewal = serde_json::json!({"id":"renew","renews":"ask-0","move":"nod","cause":"line-1",
+    "claim":{"source":"mind","clock_id":boot,"priority":"skill","until_us":until+10_000_000}});
+    let call = |client: &mut Client, id: &str, mut body: serde_json::Value| {
+        body["id"] = id.into();
+        client.call(id, &body, Duration::from_secs(2)).unwrap()["accepted"]
+            .as_bool()
+            .unwrap()
+    };
+    for (id, path, value) in [
+        ("other", "/cause", "line-2"),
+        ("source", "/claim/source", "other"),
+        ("raised", "/claim/priority", "person"),
+        ("changed", "/move", "stretching"),
+        ("missing", "/renews", "missing-ask"),
+    ] {
+        let mut bad = renewal.clone();
+        *bad.pointer_mut(path).unwrap() = value.into();
+        assert!(!call(&mut f.client, id, bad));
+    }
+    assert!(call(&mut f.client, "renew", renewal.clone()));
+    assert!(!call(&mut f.client, "unchanged", renewal.clone()));
+    let mut door = f.door.borrow_mut();
+    assert_eq!(door.deadlines().until(source), Some(until + 10_000_000));
+    for _ in 1..8 {
+        assert!(door.take().is_some());
+    }
+    assert!(door.take().is_none());
+    door.step(
+        &Glimpse {
+            gesture: Some(clip.name),
+            gesture_source: Some(source),
+            ..Default::default()
+        },
+        &[],
+    );
+    door.step(
+        &Glimpse {
+            gesture_finished: true,
+            ..Default::default()
+        },
+        &[],
+    );
+    drop(door);
+    let result = f.next();
+    assert_eq!((result.ask.as_str(), result.outcome), ("ask-0", Went::Did));
+    renewal["claim"]["until_us"] = (until + 11_000_000).into();
+    assert!(!call(&mut f.client, "late", renewal));
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
+    );
+}
