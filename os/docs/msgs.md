@@ -691,7 +691,7 @@ physical contact latency, capture closure or applied Sleep/Wake/Stop on a lamp.
 
 ## The Brain v3 contract
 
-The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.6), in
+The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.7), in
 `src/brain_v3.rs` (topics), `src/brain_world.rs` (the world view's
 additions, its events, the notes and the gate) and `src/brain_asks.rs`
 (the asks), re-exported at the crate root. `brain_v3_topics()` lists every
@@ -729,6 +729,8 @@ cannot pass for one. A person is a `PersonSlot`, a number, never a name.
 | `SkillsRunReply` | `skills/run/reply` | event | none / none | `accepted`, or not with a `why`. How the run went is a `RobotOutcome` |
 | `BodyMoveRequest` | `body/move/request` | event | none / none | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move` |
 | `BodyMoveReply` | `body/move/reply` | event | none / none | `accepted`, or not with a `why`. How the move went is a `RobotOutcome` |
+| `SkillsBriefRequest` | `skills/brief/request` | event | none / none | The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), from `pai-mind` to `pai-skills`: `skill`. Private, as its answer is words |
+| `SkillsBriefReply` | `skills/brief/reply` | event | none / none | `brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own) |
 
 `ImpulseDecision` and `WorldView` keep the type name and kind of the topic
 they grow (`pai_msgs/Decision`, `pai_msgs/WorldState`), as contract 0.1
