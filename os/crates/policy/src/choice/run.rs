@@ -1,0 +1,288 @@
+//! The choice on the bus: it reads `skills/impulses`, `world/state` and
+//! `robot/outcome`, publishes `policy/decisions`, and asks `mind/moment` and
+//! `skills/run`, each on a thread of its own so that a slow answer never
+//! holds the next decision. It runs in pai-policy's process for as long as
+//! the process does; with no impulse raised it only listens.
+
+use super::{
+    Act, Choice, ChoiceDecision, MIND_BEGINS_WITHIN_MS, Opening, RobotOutcome, SkillImpulses,
+};
+use pai_bus::{Bus, Subscriber, service::Client};
+use serde_json::{Value, json};
+use std::{
+    io,
+    sync::mpsc::{self, Receiver, Sender},
+    thread,
+    time::Duration,
+};
+
+/// The mind's service and the skills', with the types they are declared as.
+pub const MIND_MOMENT: (&str, &str) = ("mind/moment", "pai_msgs/MindMoment");
+pub const SKILLS_RUN: (&str, &str) = ("skills/run", "pai_msgs/SkillsRun");
+/// How this part names itself on the bus.
+const SOURCE: &str = "policy";
+/// A kept topic not renewed in this long is taken as gone.
+const STALE_US: u64 = 3_000_000;
+/// One turn of the loop at most this long.
+const TICK: Duration = Duration::from_millis(20);
+/// How long the skills may take to answer.
+const SKILL_WAIT: Duration = Duration::from_secs(2);
+
+/// What a call's thread sends back.
+enum Answer {
+    Mind {
+        asked: Vec<String>,
+        taken: Option<Vec<String>>,
+    },
+    Skill {
+        impulse: String,
+        accepted: bool,
+        why: String,
+    },
+}
+
+enum Ask {
+    Mind {
+        impulses: Vec<String>,
+        opening: String,
+        deadline_ms: u64,
+    },
+    Skill {
+        skill: String,
+        impulse: String,
+        plain: bool,
+    },
+}
+
+/// Starts the choice on a thread of its own. `note` is told what is worth
+/// a line in the journal: decisions and failures, never words.
+pub fn spawn(
+    bus: Bus,
+    note: impl Fn(String) + Send + 'static,
+) -> io::Result<thread::JoinHandle<()>> {
+    thread::Builder::new().name("choice".into()).spawn(move || {
+        if let Err(error) = run(&bus, &note, &|| false) {
+            note(format!("the choice stopped: {error}"));
+        }
+    })
+}
+
+/// The loop, until `stop` says so.
+pub fn run(bus: &Bus, note: &dyn Fn(String), stop: &dyn Fn() -> bool) -> io::Result<()> {
+    let mut impulses = bus.subscribe(SkillImpulses::TOPIC, "policy_choice")?;
+    let mut world = bus.subscribe("world/state", "policy_choice")?;
+    let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "policy_choice")?;
+    let mut decisions = bus.publisher_declared(
+        ChoiceDecision::TOPIC,
+        &pai_msgs::Decision::declaration(),
+        SOURCE,
+    )?;
+    let (answers_in, answers) = mpsc::channel();
+    let mind = caller(bus.clone(), answers_in.clone());
+    let skills = caller(bus.clone(), answers_in);
+    let mut choice = Choice::new();
+    let mut impulses_at = None::<u64>;
+    let mut world_at = None::<u64>;
+    while !stop() {
+        let now = pai_ipc::monotonic_us();
+        if let Some(read) = newest::<SkillImpulses>(&mut impulses, note) {
+            choice.impulses(now, &read);
+            impulses_at = Some(now);
+        } else if impulses_at.is_some_and(|at| now.saturating_sub(at) > STALE_US) {
+            choice.impulses(now, &SkillImpulses::default());
+            impulses_at = None;
+        }
+        if let Some(read) = newest::<Value>(&mut world, note) {
+            choice.world(Opening::from_world(&read));
+            // What the kept world view says was done: an owed impulse is
+            // confirmed said from it too, if its outcome event was lost.
+            for done in super::said_in_world(&read) {
+                choice.outcome(now, &done);
+            }
+            world_at = Some(now);
+        } else if world_at.is_some_and(|at| now.saturating_sub(at) > STALE_US) {
+            choice.world(Opening::default());
+            world_at = None;
+        }
+        while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
+            if let Ok(outcome) = serde_json::from_slice::<RobotOutcome>(&message.payload) {
+                choice.outcome(now, &outcome);
+            }
+        }
+        let mut acts = Vec::new();
+        while let Ok(answer) = answers.try_recv() {
+            match answer {
+                Answer::Mind { asked, taken } => {
+                    acts.extend(choice.mind_answered(now, &asked, taken.as_deref()));
+                }
+                Answer::Skill {
+                    impulse,
+                    accepted,
+                    why,
+                } => {
+                    if !accepted {
+                        note(format!("skills/run refused {impulse}: {why}"));
+                        choice.skill_refused(now, &impulse);
+                    }
+                }
+            }
+        }
+        acts.extend(choice.step(now));
+        for act in acts {
+            match act {
+                Act::Decided(decision) => {
+                    note(format!(
+                        "{} {}: {} ({}) at {}",
+                        decision.skill,
+                        decision.impulse,
+                        decision.choice,
+                        decision.why,
+                        decision.opening
+                    ));
+                    if let Err(error) = decisions.publish_json(now, &decision) {
+                        note(format!("policy/decisions not written: {error}"));
+                    }
+                }
+                Act::AskMind {
+                    impulses,
+                    opening,
+                    deadline_ms,
+                } => {
+                    let _ = mind.send(Ask::Mind {
+                        impulses,
+                        opening,
+                        deadline_ms,
+                    });
+                }
+                Act::RunSkill {
+                    skill,
+                    impulse,
+                    plain,
+                } => {
+                    let _ = skills.send(Ask::Skill {
+                        skill,
+                        impulse,
+                        plain,
+                    });
+                }
+            }
+        }
+        thread::sleep(TICK);
+    }
+    Ok(())
+}
+
+/// The newest message waiting on a kept topic, read as `T`.
+fn newest<T: serde::de::DeserializeOwned>(
+    subscriber: &mut Subscriber,
+    note: &dyn Fn(String),
+) -> Option<T> {
+    let mut newest = None;
+    while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
+        match serde_json::from_slice::<T>(&message.payload) {
+            Ok(value) => newest = Some(value),
+            Err(error) => note(format!("{} not read: {error}", subscriber.topic())),
+        }
+    }
+    newest
+}
+
+/// A thread that makes one service's calls in turn.
+fn caller(bus: Bus, answers: Sender<Answer>) -> Sender<Ask> {
+    let (asks_in, asks) = mpsc::channel::<Ask>();
+    let _ = thread::Builder::new()
+        .name("choice-calls".into())
+        .spawn(move || call_each(&bus, asks, &answers));
+    asks_in
+}
+
+fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
+    let mut mind = None::<Client>;
+    let mut skills = None::<Client>;
+    let mut count = 0u64;
+    for ask in asks {
+        count += 1;
+        let call_id = format!("choice-{}-{count}", pai_ipc::monotonic_us());
+        let answer = match ask {
+            Ask::Mind {
+                impulses,
+                opening,
+                deadline_ms,
+            } => {
+                let body =
+                    json!({"impulses": impulses, "opening": opening, "deadline_ms": deadline_ms});
+                let limit = Duration::from_millis(deadline_ms.min(MIND_BEGINS_WITHIN_MS));
+                let taken = client(&mut mind, bus, MIND_MOMENT)
+                    .and_then(|client| client.call(&call_id, &body, limit))
+                    .ok()
+                    .map(|reply| {
+                        reply["taken"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|id| id.as_str().map(str::to_owned))
+                            .collect()
+                    });
+                if taken.is_none() {
+                    // A failed call leaves the client in doubt: a new one next time.
+                    mind = None;
+                }
+                Answer::Mind {
+                    asked: impulses,
+                    taken,
+                }
+            }
+            Ask::Skill {
+                skill,
+                impulse,
+                plain,
+            } => {
+                // An ask to an actor (the contract's "an ask, a claim, an
+                // outcome"): its id, its cause (the impulse) and today's
+                // claim, at the priority of what the choice lets through.
+                let now = pai_ipc::monotonic_us();
+                let claim = pai_msgs::Claim {
+                    source: SOURCE.into(),
+                    priority: pai_msgs::Priority::Skill,
+                    clock_id: bus
+                        .this_boot()
+                        .map(str::to_owned)
+                        .or_else(|| pai_bus::kernel_boot_id().map(str::to_owned))
+                        .unwrap_or_else(|| "host".into()),
+                    until_us: now + pai_msgs::Claim::MOST_US,
+                };
+                let body = json!({"id": call_id, "cause": impulse, "claim": claim,
+                    "skill": skill, "impulse": impulse, "args": {"plain": plain}});
+                let reply = client(&mut skills, bus, SKILLS_RUN)
+                    .and_then(|client| client.call(&call_id, &body, SKILL_WAIT));
+                let (accepted, why) = match reply {
+                    Ok(reply) if reply["accepted"] == true => (true, String::new()),
+                    Ok(reply) => (false, reply["why"].as_str().unwrap_or("refused").to_owned()),
+                    Err(error) => {
+                        skills = None;
+                        (false, error.to_string())
+                    }
+                };
+                Answer::Skill {
+                    impulse,
+                    accepted,
+                    why,
+                }
+            }
+        };
+        if answers.send(answer).is_err() {
+            return;
+        }
+    }
+}
+
+fn client<'a>(
+    slot: &'a mut Option<Client>,
+    bus: &Bus,
+    (name, type_name): (&str, &str),
+) -> io::Result<&'a mut Client> {
+    if slot.is_none() {
+        *slot = Some(Client::new(bus, name, type_name, SOURCE)?);
+    }
+    Ok(slot.as_mut().expect("made above"))
+}

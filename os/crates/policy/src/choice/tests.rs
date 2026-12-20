@@ -1,0 +1,427 @@
+use super::*;
+use serde_json::json;
+
+const S: u64 = 1_000_000;
+
+fn impulse(id: &str, skill: &str, kind: Kind, words: bool, since_s: u64, until_s: u64) -> Impulse {
+    Impulse {
+        id: id.into(),
+        skill: skill.into(),
+        kind,
+        words,
+        plain: (kind == Kind::Owed).then(|| "You asked me to remind you: {reminder}".into()),
+        person: None,
+        since_us: since_s * S,
+        until_us: until_s * S,
+        facts: Map::new(),
+    }
+}
+
+fn hello(since_s: u64) -> Impulse {
+    impulse(
+        "welcome-back-1",
+        "welcome-back",
+        Kind::Moment,
+        true,
+        since_s,
+        since_s + 60,
+    )
+}
+
+fn reminder(since_s: u64) -> Impulse {
+    impulse(
+        "reminders-1",
+        "reminders",
+        Kind::Owed,
+        true,
+        since_s,
+        since_s + 7_200,
+    )
+}
+
+fn open(open: Open) -> Opening {
+    Opening {
+        open: Some(open),
+        held: None,
+    }
+}
+
+fn shown(choice: &mut Choice, now_s: u64, impulses: &[Impulse]) {
+    choice.impulses(
+        now_s * S,
+        &SkillImpulses {
+            impulses: impulses.to_vec(),
+        },
+    );
+}
+
+fn verdicts(acts: &[Act]) -> Vec<(String, &'static str, String)> {
+    acts.iter()
+        .filter_map(|act| match act {
+            Act::Decided(d) => Some((
+                d.impulse.clone(),
+                match d.verdict {
+                    Verdict::Go => "go",
+                    Verdict::Wait => "wait",
+                    Verdict::Dropped => "dropped",
+                },
+                d.why.clone(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+fn outcome(cause: &str, outcome: &str) -> RobotOutcome {
+    RobotOutcome {
+        ask: "say-9".into(),
+        cause: Some(cause.into()),
+        who: "voice".into(),
+        what: "say".into(),
+        outcome: outcome.into(),
+        why: None,
+    }
+}
+
+#[test]
+fn the_rule_for_each_kind_and_opening() {
+    let now = 10 * S;
+    let rows = [
+        (hello(5), Open::Arrived, Verdict::Go, "open"),
+        (hello(5), Open::Settled, Verdict::Go, "open"),
+        (hello(5), Open::ToMe, Verdict::Wait, "talking"),
+        (hello(5), Open::Busy, Verdict::Wait, "talking"),
+        (hello(5), Open::Paused, Verdict::Wait, "pausing"),
+        (hello(5), Open::Away, Verdict::Dropped, "left"),
+        (reminder(5), Open::ToMe, Verdict::Wait, "talking_to_lamp"),
+        (reminder(5), Open::Busy, Verdict::Wait, "talking"),
+        (reminder(5), Open::Paused, Verdict::Go, "open"),
+        (reminder(5), Open::Away, Verdict::Go, "owed"),
+        (reminder(5), Open::Settled, Verdict::Go, "open"),
+    ];
+    for (impulse, at, verdict, why) in rows {
+        assert_eq!(
+            decide(&impulse, &open(at), false, now),
+            (verdict, why),
+            "{} at {at:?}",
+            impulse.id
+        );
+    }
+}
+
+#[test]
+fn an_owed_impulse_goes_over_others_talk_once_it_has_waited_long() {
+    let owed = reminder(0);
+    let at = open(Open::Busy);
+    assert_eq!(
+        decide(&owed, &at, false, OWED_WAITS_AT_MOST - 1),
+        (Verdict::Wait, "talking")
+    );
+    assert_eq!(
+        decide(&owed, &at, false, OWED_WAITS_AT_MOST),
+        (Verdict::Go, "waited_long")
+    );
+    // Never over someone talking to the lamp.
+    assert_eq!(
+        decide(&owed, &open(Open::ToMe), false, OWED_WAITS_AT_MOST * 10).0,
+        Verdict::Wait
+    );
+}
+
+#[test]
+fn expired_is_dropped_and_a_hold_or_no_world_waits() {
+    let held = Opening {
+        open: Some(Open::Settled),
+        held: Some("muted".into()),
+    };
+    assert_eq!(decide(&hello(0), &held, false, S), (Verdict::Wait, "held"));
+    assert_eq!(
+        decide(&hello(0), &Opening::default(), false, S),
+        (Verdict::Wait, "no_world")
+    );
+    assert_eq!(
+        decide(&hello(0), &open(Open::Settled), false, 60 * S),
+        (Verdict::Dropped, "expired")
+    );
+}
+
+#[test]
+fn the_opening_is_read_from_the_grown_world_view_or_from_todays_fields() {
+    let grown = json!({"open": "paused", "hold": []});
+    assert_eq!(Opening::from_world(&grown), open(Open::Paused));
+    let held = json!({"open": "settled", "hold": [{"scope": "speak", "why": "slide"}]});
+    assert_eq!(
+        Opening::from_world(&held).held.as_deref(),
+        Some("hold_slide")
+    );
+    let today = |people: u8, talking: bool, to: &str, conversation: bool| {
+        json!({"people_in_view": people, "someone_talking": talking, "talking_to": to,
+               "conversation_open": conversation, "muted": false, "privacy": "open"})
+    };
+    assert_eq!(
+        Opening::from_world(&today(0, false, "unknown", false)).open,
+        Some(Open::Away)
+    );
+    assert_eq!(
+        Opening::from_world(&today(1, false, "unknown", false)).open,
+        Some(Open::Settled)
+    );
+    assert_eq!(
+        Opening::from_world(&today(2, true, "each_other", false)).open,
+        Some(Open::Busy)
+    );
+    assert_eq!(
+        Opening::from_world(&today(1, true, "lamp", true)).open,
+        Some(Open::ToMe)
+    );
+    let muted = json!({"people_in_view": 1, "someone_talking": false, "muted": true});
+    assert_eq!(Opening::from_world(&muted).held.as_deref(), Some("muted"));
+}
+
+#[test]
+fn a_hello_and_a_reminder_at_one_opening_go_to_the_mind_together_hello_first() {
+    let mut choice = Choice::new();
+    choice.world(open(Open::Arrived));
+    shown(&mut choice, 10, &[reminder(8), hello(9)]);
+    let acts = choice.step(10 * S);
+    assert_eq!(
+        verdicts(&acts),
+        [
+            ("welcome-back-1".into(), "go", "open".into()),
+            ("reminders-1".into(), "go", "open".into())
+        ]
+    );
+    assert!(acts.contains(&Act::AskMind {
+        impulses: vec!["welcome-back-1".into(), "reminders-1".into()],
+        opening: "arrived".into(),
+        deadline_ms: MIND_BEGINS_WITHIN_MS,
+    }));
+}
+
+#[test]
+fn a_reminder_the_mind_does_not_begin_in_time_is_said_plain_and_kept_until_said() {
+    let mut choice = Choice::new();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[reminder(10)]);
+    let acts = choice.step(10 * S);
+    assert!(matches!(acts.last(), Some(Act::AskMind { .. })));
+    // Nothing more before the deadline.
+    assert!(choice.step(10 * S + MIND_BEGINS_WITHIN - 1).is_empty());
+    let acts = choice.step(10 * S + MIND_BEGINS_WITHIN);
+    assert_eq!(
+        verdicts(&acts),
+        [("reminders-1".into(), "go", "mind_late".into())]
+    );
+    assert!(acts.contains(&Act::RunSkill {
+        skill: "reminders".into(),
+        impulse: "reminders-1".into(),
+        plain: true,
+    }));
+    // Within 3 s of the go (MIND_BEGINS_WITHIN_MS is 2 s).
+    // Under way: renewed, it is not asked again.
+    shown(&mut choice, 13, &[reminder(10)]);
+    assert!(choice.step(13 * S).is_empty());
+    // Said: done, and a late renewal is not taken anew.
+    choice.outcome(14 * S, &outcome("reminders-1", "did"));
+    assert!(choice.step(14 * S).is_empty());
+    shown(&mut choice, 15, &[reminder(10)]);
+    assert!(choice.step(15 * S).is_empty());
+    assert!(choice.is_idle());
+}
+
+#[test]
+fn a_reminder_whose_say_was_cut_goes_again_at_the_next_opening() {
+    let mut choice = Choice::new();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[reminder(10)]);
+    choice.step(10 * S);
+    choice.mind_answered(
+        11 * S,
+        &["reminders-1".into()],
+        Some(&["reminders-1".into()]),
+    );
+    choice.outcome(12 * S, &outcome("reminders-1", "cut"));
+    // The person talks to the lamp: it waits, told once.
+    choice.world(open(Open::ToMe));
+    let acts = choice.step(13 * S);
+    assert_eq!(
+        verdicts(&acts),
+        [("reminders-1".into(), "wait", "talking_to_lamp".into())]
+    );
+    assert!(choice.step(14 * S).is_empty());
+    choice.world(open(Open::Paused));
+    let acts = choice.step(20 * S);
+    assert_eq!(
+        verdicts(&acts),
+        [("reminders-1".into(), "go", "open".into())]
+    );
+}
+
+#[test]
+fn a_mind_that_is_not_there_hands_the_reminder_to_its_skill_at_once() {
+    let mut choice = Choice::new();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[reminder(10)]);
+    choice.step(10 * S);
+    let acts = choice.mind_answered(10 * S + 1_000, &["reminders-1".into()], None);
+    assert!(acts.contains(&Act::RunSkill {
+        skill: "reminders".into(),
+        impulse: "reminders-1".into(),
+        plain: true,
+    }));
+}
+
+#[test]
+fn a_hello_the_mind_does_not_take_is_not_said_plain_and_waits() {
+    let mut choice = Choice::new();
+    choice.world(open(Open::Arrived));
+    shown(&mut choice, 10, &[hello(10)]);
+    choice.step(10 * S);
+    let acts = choice.mind_answered(11 * S, &["welcome-back-1".into()], Some(&[]));
+    assert!(acts.is_empty());
+    // Again only after AGAIN_AFTER.
+    assert_eq!(
+        verdicts(&choice.step(12 * S)),
+        [("welcome-back-1".into(), "wait", "again_soon".into())]
+    );
+    assert_eq!(
+        verdicts(&choice.step(11 * S + AGAIN_AFTER)),
+        [("welcome-back-1".into(), "go", "open".into())]
+    );
+}
+
+#[test]
+fn a_hello_is_dropped_when_they_leave() {
+    let mut choice = Choice::new();
+    choice.world(open(Open::ToMe));
+    shown(&mut choice, 10, &[hello(10)]);
+    assert_eq!(
+        verdicts(&choice.step(10 * S)),
+        [("welcome-back-1".into(), "wait", "talking".into())]
+    );
+    choice.world(open(Open::Away));
+    assert_eq!(
+        verdicts(&choice.step(11 * S)),
+        [("welcome-back-1".into(), "dropped", "left".into())]
+    );
+    assert!(choice.is_idle());
+    shown(&mut choice, 12, &[hello(10)]);
+    assert!(choice.step(12 * S).is_empty());
+}
+
+#[test]
+fn without_words_one_at_a_time_through_the_skill() {
+    let mut choice = Choice::new();
+    choice.world(open(Open::Settled));
+    let a = impulse("stretch-1", "stretch-break", Kind::Own, false, 1, 100);
+    let b = impulse("sip-1", "sip-of-water", Kind::Own, false, 2, 100);
+    shown(&mut choice, 10, &[a, b]);
+    let acts = choice.step(10 * S);
+    assert_eq!(
+        verdicts(&acts),
+        [
+            ("stretch-1".into(), "go", "open".into()),
+            ("sip-1".into(), "wait", "one_at_a_time".into())
+        ]
+    );
+    assert!(acts.contains(&Act::RunSkill {
+        skill: "stretch-break".into(),
+        impulse: "stretch-1".into(),
+        plain: false,
+    }));
+    choice.outcome(11 * S, &outcome("stretch-1", "did"));
+    assert_eq!(
+        verdicts(&choice.step(11 * S)),
+        [("sip-1".into(), "go", "open".into())]
+    );
+}
+
+#[test]
+fn a_skill_that_refuses_is_asked_again_later() {
+    let mut choice = Choice::new();
+    choice.world(open(Open::Settled));
+    let a = impulse("stretch-1", "stretch-break", Kind::Own, false, 1, 100);
+    shown(&mut choice, 10, &[a]);
+    choice.step(10 * S);
+    choice.skill_refused(10 * S, "stretch-1");
+    assert_eq!(
+        verdicts(&choice.step(11 * S)),
+        [("stretch-1".into(), "wait", "again_soon".into())]
+    );
+    assert_eq!(
+        verdicts(&choice.step(10 * S + AGAIN_AFTER)),
+        [("stretch-1".into(), "go", "open".into())]
+    );
+}
+
+#[test]
+fn a_begun_act_with_no_outcome_is_decided_again() {
+    let mut choice = Choice::new();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[reminder(10)]);
+    choice.step(10 * S);
+    choice.mind_answered(
+        11 * S,
+        &["reminders-1".into()],
+        Some(&["reminders-1".into()]),
+    );
+    assert!(choice.step(11 * S + OUTCOME_WITHIN - 1).is_empty());
+    assert_eq!(
+        verdicts(&choice.step(11 * S + OUTCOME_WITHIN)),
+        [("reminders-1".into(), "wait", "no_outcome".into())]
+    );
+}
+
+#[test]
+fn a_decision_is_todays_decision_type_with_the_contracts_fields() {
+    let decision = ChoiceDecision::new(
+        &reminder(0),
+        Verdict::Go,
+        "open",
+        Some(To::Mind),
+        &open(Open::Paused),
+    );
+    let wire = serde_json::to_value(&decision).unwrap();
+    // Today's readers parse it as a decision about something else.
+    let today: pai_msgs::Decision = serde_json::from_value(wire.clone()).unwrap();
+    today.check().unwrap();
+    assert_eq!(today.about, "impulse");
+    assert_eq!(today.choice, "go");
+    assert_eq!(wire["impulse"], "reminders-1");
+    assert_eq!(wire["verdict"], "go");
+    assert_eq!(wire["to"], "mind");
+    assert_eq!(wire["opening"], "paused");
+    assert_eq!(wire["deadline_ms"], MIND_BEGINS_WITHIN_MS);
+}
+
+#[test]
+fn an_owed_impulse_is_confirmed_said_from_the_kept_world_view() {
+    let mut choice = Choice::new();
+    choice.world(open(Open::Settled));
+    shown(&mut choice, 10, &[reminder(10)]);
+    choice.step(10 * S);
+    choice.mind_answered(
+        11 * S,
+        &["reminders-1".into()],
+        Some(&["reminders-1".into()]),
+    );
+    let world = json!({"open": "settled", "self": {"last": [
+        {"ask": "say-1", "cause": "welcome-back-0", "act": "say", "outcome": "cut", "why": null},
+        {"ask": "say-2", "cause": "reminders-1", "act": "say", "outcome": "did", "why": null}
+    ]}});
+    let said = said_in_world(&world);
+    assert_eq!(said.len(), 1);
+    for done in &said {
+        choice.outcome(12 * S, done);
+    }
+    assert!(choice.step(12 * S).is_empty());
+    assert!(choice.is_idle());
+}
+
+#[test]
+fn a_cut_still_in_the_world_views_list_never_undoes_a_newer_go() {
+    let world = json!({"self": {"last": [
+        {"ask": "say-1", "cause": "reminders-1", "act": "say", "outcome": "cut", "why": "talk"}
+    ]}});
+    assert!(said_in_world(&world).is_empty());
+}

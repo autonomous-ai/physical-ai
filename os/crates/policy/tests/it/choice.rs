@@ -1,0 +1,226 @@
+//! The choice on a bus, replayed (`pai_policy::choice::run`): each scene in
+//! `tests/fixtures/choice` is played on a fresh bus at its own times, with
+//! a stand-in for pai-skills' `skills/run` and no mind, and what the choice
+//! decided on `policy/decisions` and asked of the skill must be what each
+//! test says.
+
+use pai_bus::{Bus, Declaration, Kind, Writer, caller::Caller, service::Server};
+use pai_policy::choice::{self, RobotOutcome, SkillImpulses, run::SKILLS_RUN};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+/// What a scene left behind: each decision as (impulse, choice, why, to),
+/// and each `skills/run` ask as (skill, impulse, plain).
+struct Played {
+    decisions: Vec<(String, String, String, Option<String>)>,
+    runs: Vec<(String, String, bool)>,
+}
+
+fn play(scene: &str) -> Played {
+    let root = PathBuf::from(format!("/tmp/lpc-{scene}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let bus = Bus::new(&root)
+        .unwrap()
+        .rescan_every(Duration::from_millis(5));
+    let lines: Vec<Value> = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/choice/{scene}.jsonl")),
+    )
+    .unwrap()
+    .lines()
+    .map(|line| serde_json::from_str(line).unwrap())
+    .collect();
+
+    // The readers first, so nothing the choice says is missed.
+    let mut decisions = bus.subscribe("policy/decisions", "test_choice").unwrap();
+    let mut skills = Server::bind_for_test(
+        &bus,
+        SKILLS_RUN.0,
+        SKILLS_RUN.1,
+        "skills",
+        &[Writer::new("pai-test.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-test.service".into()),
+        },
+    )
+    .unwrap();
+    let mut impulses = bus
+        .publisher_declared(
+            SkillImpulses::TOPIC,
+            &Declaration::new(SkillImpulses::TYPE, 0, Kind::Latest),
+            "skills",
+        )
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            "world/state",
+            &Declaration::new("pai_msgs/WorldState", 1, Kind::Latest),
+            "world",
+        )
+        .unwrap();
+    let mut outcomes = bus
+        .publisher_declared(
+            RobotOutcome::TOPIC,
+            &Declaration::new("pai_msgs/RobotOutcome", 0, Kind::Event),
+            "skills",
+        )
+        .unwrap();
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let chooser = {
+        let (bus, stop) = (bus.clone(), stop.clone());
+        thread::spawn(move || {
+            choice::run::run(&bus, &|_| {}, &|| stop.load(Ordering::Relaxed)).unwrap();
+        })
+    };
+    let runs = Arc::new(Mutex::new(Vec::new()));
+    let server = {
+        let (runs, stop) = (runs.clone(), stop.clone());
+        thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                if let Ok(Some(request)) = skills.recv(Duration::from_millis(10)) {
+                    let body = &request.body;
+                    runs.lock().unwrap().push((
+                        body["skill"].as_str().unwrap().to_owned(),
+                        body["impulse"].as_str().unwrap().to_owned(),
+                        body["args"]["plain"] == true,
+                    ));
+                    skills
+                        .reply(request, Ok(json!({"accepted": true})))
+                        .unwrap();
+                }
+            }
+        })
+    };
+    // Give the choice a moment to subscribe before the scene starts.
+    thread::sleep(Duration::from_millis(100));
+
+    let start = Instant::now();
+    let start_us = pai_ipc::monotonic_us();
+    for line in &lines {
+        let at = Duration::from_millis(line["at_ms"].as_u64().unwrap());
+        thread::sleep(at.saturating_sub(start.elapsed()));
+        let mut payload = line["payload"].clone();
+        let now = pai_ipc::monotonic_us();
+        match line["topic"].as_str().unwrap() {
+            "skills/impulses" => {
+                for impulse in payload["impulses"].as_array_mut().unwrap() {
+                    for field in ["since_us", "until_us"] {
+                        impulse[field] = json!(start_us + impulse[field].as_u64().unwrap());
+                    }
+                }
+                impulses.publish_json(now, &payload).unwrap();
+            }
+            "world/state" => {
+                world.publish_json(now, &payload).unwrap();
+            }
+            "robot/outcome" => {
+                outcomes.publish_json(now, &payload).unwrap();
+            }
+            other => panic!("a scene's topic the test doesn't play: {other}"),
+        }
+    }
+    thread::sleep(Duration::from_millis(300));
+    stop.store(true, Ordering::Relaxed);
+    chooser.join().unwrap();
+    server.join().unwrap();
+
+    let mut told = Vec::new();
+    while let Ok(Some(message)) = decisions.recv(Duration::ZERO) {
+        let decision: Value = serde_json::from_slice(&message.payload).unwrap();
+        // Today's decision type, so today's readers take it.
+        let today: pai_msgs::Decision = serde_json::from_value(decision.clone()).unwrap();
+        assert_eq!(today.about, "impulse");
+        told.push((
+            decision["impulse"].as_str().unwrap().to_owned(),
+            decision["choice"].as_str().unwrap().to_owned(),
+            decision["why"].as_str().unwrap().to_owned(),
+            decision["to"].as_str().map(str::to_owned),
+        ));
+    }
+    let _ = fs::remove_dir_all(&root);
+    let runs = runs.lock().unwrap().clone();
+    Played {
+        decisions: told,
+        runs,
+    }
+}
+
+fn row(
+    impulse: &str,
+    choice: &str,
+    why: &str,
+    to: Option<&str>,
+) -> (String, String, String, Option<String>) {
+    (
+        impulse.into(),
+        choice.into(),
+        why.into(),
+        to.map(Into::into),
+    )
+}
+
+#[test]
+fn a_due_reminder_with_no_mind_is_said_in_its_plain_words_once() {
+    let played = play("reminder-said-plain");
+    assert_eq!(
+        played.decisions,
+        [
+            row("reminders-r1", "go", "open", Some("mind")),
+            row("reminders-r1", "go", "mind_late", Some("skill")),
+        ]
+    );
+    // Asked of its skill once, for its plain words; renewed after it was
+    // said, it is not asked again.
+    assert_eq!(
+        played.runs,
+        [("reminders".into(), "reminders-r1".into(), true)]
+    );
+}
+
+#[test]
+fn the_hello_waits_while_the_person_talks_to_the_lamp_and_is_dropped_when_they_go() {
+    let played = play("hello-waits-for-talk");
+    assert_eq!(
+        played.decisions,
+        [
+            row("welcome-back-h1", "wait", "talking", None),
+            row("welcome-back-h1", "dropped", "left", None),
+        ]
+    );
+    assert!(played.runs.is_empty());
+}
+
+#[test]
+fn at_an_arrival_the_hello_and_a_reminder_go_to_the_mind_and_only_the_reminder_falls_back() {
+    let played = play("hello-and-reminder-at-arrival");
+    assert_eq!(
+        played.decisions[..3],
+        [
+            row("welcome-back-h1", "go", "open", Some("mind")),
+            row("reminders-r1", "go", "open", Some("mind")),
+            row("reminders-r1", "go", "mind_late", Some("skill")),
+        ]
+    );
+    // The hello has no plain words: it waits to go again, never said plain.
+    assert!(
+        played.decisions[3..]
+            .iter()
+            .all(|(impulse, choice, ..)| impulse == "welcome-back-h1" && choice == "wait")
+    );
+    assert_eq!(
+        played.runs,
+        [("reminders".into(), "reminders-r1".into(), true)]
+    );
+}
