@@ -2161,6 +2161,14 @@ struct ImpulseSide {
     /// on `robot/outcome` when the run ends ([`impulse_run_ended`]). A skill
     /// here takes no second ask until its run ends.
     running: HashMap<String, Asked>,
+    /// Who said what (`robot/outcome`): words said for an impulse of these
+    /// skills end it, however they came (the mind's, the voice's own).
+    heard: Subscriber,
+    /// The mind's decisions on a moment (`mind/decision`): the voice's
+    /// outcome of its words names the decision, whose `cause_id` is the
+    /// impulse.
+    minds: Subscriber,
+    decided: HashMap<String, String>,
 }
 
 impl ImpulseSide {
@@ -2226,6 +2234,9 @@ impl ImpulseSide {
             pending_direct: HashMap::new(),
             pending: Vec::new(),
             running: HashMap::new(),
+            heard: bus.subscribe(ROBOT_OUTCOME, "skills_impulses")?,
+            minds: bus.subscribe("mind/decision", "skills_impulses")?,
+            decided: HashMap::new(),
         })
     }
 
@@ -2344,8 +2355,12 @@ impl ImpulseSide {
             return refuse("another_skill");
         }
         let owed = raised.impulse.kind == ImpulseKind::Owed;
-        if body["args"]["plain"] == true && (!owed || !raised.impulse.plain) {
-            return refuse("no_plain_words");
+        if let Some(why) = pai_skills::impulses::plain_refused(
+            raised.impulse.kind,
+            raised.impulse.plain,
+            body["args"]["plain"] == true,
+        ) {
+            return refuse(why);
         }
         // The gate is asked before the run is taken: a moment it holds stays
         // raised, for the choice to let through once it may.
@@ -2375,6 +2390,7 @@ impl ImpulseSide {
                 return refuse("under_way");
             };
             let Some(calls) = engine.still(&run, clock::now_us()) else {
+                self.impulses.forget_greeting(id);
                 return refuse("no_longer_holds");
             };
             (run, calls)
@@ -2451,20 +2467,13 @@ impl ImpulseSide {
         let Some(asked) = self.running.remove(skill) else {
             return false;
         };
-        let parts = || why.split("; ");
-        let spoke = parts().any(|part| part.starts_with("say: spoken"));
-        let has_say = parts().any(|part| part.starts_with("say:"));
-        let (outcome, code) = if spoke {
-            ("did", None)
-        } else {
-            pai_skills::impulses::outcome_of_run(why)
-        };
+        let (outcome, code, what, spoke) = pai_skills::impulses::run_ended(why);
         let at_us = pai_ipc::monotonic_us();
         let told = json!({
             "ask": asked.ask,
             "cause": asked.cause,
             "who": "skills",
-            "what": asked.what.unwrap_or(if has_say { "say" } else { "run" }),
+            "what": asked.what.unwrap_or(what),
             "outcome": outcome,
             "why": code,
             "by": null,
@@ -2474,8 +2483,12 @@ impl ImpulseSide {
         if let Err(error) = self.outcomes.publish_json(at_us, &told) {
             eprintln!("pai-skills: robot/outcome not written: {error}");
         }
-        if spoke && let Some(impulse) = &asked.impulse {
-            self.impulses.said(impulse);
+        if let Some(impulse) = &asked.impulse {
+            if spoke {
+                self.impulses.said(impulse, at_us);
+            } else {
+                self.impulses.forget_greeting(impulse);
+            }
         }
         true
     }
@@ -2696,10 +2709,61 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
         let Some(side) = slot.as_mut() else { return };
         let now = pai_ipc::monotonic_us();
         let schedule = engine.newest("schedule/due").cloned();
+        // A hello is for whom the memory knows at the lamp (a known face's
+        // id, as the eyes last pushed it, never on a topic): once an hour to
+        // each person.
+        let person = runner
+            .watching
+            .borrow()
+            .eyes
+            .now()
+            .person(KNOWN_FRESH, Instant::now());
         for run in std::mem::take(&mut side.pending) {
             let skill = run.skill.clone();
-            if let Some(id) = side.impulses.raise(run, now, schedule.as_ref()) {
-                eprintln!("pai-skills: {skill} raised impulse {id}");
+            match side
+                .impulses
+                .raise_for(run, now, schedule.as_ref(), person.clone())
+            {
+                Some(id) => eprintln!("pai-skills: {skill} raised impulse {id}"),
+                None if skill == pai_skills::impulses::WELCOME_BACK => {
+                    eprintln!("pai-skills: {skill} raised nothing: greeted within the hour")
+                }
+                None => {}
+            }
+        }
+        while let Ok(Some(message)) = side.minds.recv(Duration::ZERO) {
+            if let Ok(decision) = serde_json::from_slice::<serde_json::Value>(&message.payload)
+                && decision["cause"] == "moment"
+                && let (Some(id), Some(impulse)) =
+                    (decision["id"].as_str(), decision["cause_id"].as_str())
+            {
+                if side.decided.len() >= 64 {
+                    side.decided.clear();
+                }
+                side.decided.insert(id.to_owned(), impulse.to_owned());
+            }
+        }
+        while let Ok(Some(message)) = side.heard.recv(Duration::ZERO) {
+            let Ok(told) = serde_json::from_slice::<serde_json::Value>(&message.payload) else {
+                continue;
+            };
+            let spoken = told["who"] == "voice"
+                || told["what"]
+                    .as_str()
+                    .is_some_and(|what| what.starts_with("say"));
+            if told["outcome"] != "did" || !spoken {
+                continue;
+            }
+            if let Some(cause) = told["cause"].as_str() {
+                let impulse = side
+                    .decided
+                    .get(cause)
+                    .map_or(cause, String::as_str)
+                    .to_owned();
+                if side.impulses.get(&impulse).is_some() {
+                    eprintln!("pai-skills: impulse {impulse} said: let go");
+                }
+                side.impulses.said(&impulse, now);
             }
         }
         // A reminder Schedule no longer offers was said (the voice owns its
