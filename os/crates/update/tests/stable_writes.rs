@@ -269,7 +269,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("3920801e59fe6ef57b0692e16dfcdba1bd0e0c807d727051f540b1d14913958f")
         }
         "product/pai-attention.service" => {
-            Some("11c4614b77f2e90fb023ade85ceaa1e4bfdd2ce4946d4c42b583be8b486efad6")
+            Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")
         }
         "product/pai-learn.service" => {
             Some("be1d5c3ac12860f4e817fc6fc65dc9b6ded5f6f0456510ff86c82c6a70ad3f36")
@@ -336,9 +336,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
         // #11606: comments only; the gone app-tools switch is no longer named.
+        // #11854: keep_connected(app=True) reconnects an installed app through pai-control's restart.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "cde7e851158f6bfe337dd658ee8fa3abcf27035e3fd93af28f013d2045e6ed74",
+            "8f15b2d0597abdd5e80b259ce5aa9ed5b5daf4597934a6451a6d442a892c7692",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
@@ -357,17 +358,19 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         // #10971 synchronized the title across the three schema copies, and #11606
         // names the settings its descriptions give by their new names, with the
-        // gone summary and sooner switches no longer named. Text only.
+        // gone summary and sooner switches no longer named. Text only. Brain v3
+        // (#11922, contract 0.7) adds `brief`, a skill's line for the mind.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "88c0426492d8bd7aada7c8b818d952b17d5164cab3baae064290f3551b887ef3",
+            "27c2417a0931f9afa7f5c1d656c735a8ab07d9f916a245ec583655c861a9c513",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
         // #11606: comments only; pai-control and pai_msgs named, the gone app-tools switch not.
+        // #11854: FakeLamp.restart_app_socket() restarts the fake's app socket for reconnect tests.
         "sdk-python/lampos/testing.py" => Some((
             "d31cc3e84643974a284de97934d808750bb3f50ac0fd1709f894cddc23b4d04f",
-            "d5bdc9138616053fd1a1bc07b2ed7e270c78c6b52dee14f46295555ba1048a3a",
+            "ecfc84c360cdf30615d49caa8f07925a57a0cd8ac8b1a3d09fc8855b139dbe10",
         )),
         // Prefer PAI account, store and token settings.
         "sdk-python/lampos/store.py" => Some((

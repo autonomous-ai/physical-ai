@@ -16,7 +16,9 @@ pub mod clock;
 pub mod http;
 pub mod model;
 pub mod moment;
+pub mod outcomes;
 pub mod rules;
+pub mod time;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
@@ -173,6 +175,16 @@ pub trait Senses: Send + Sync + 'static {
     fn doing(&self) -> Option<(String, f32)> {
         None
     }
+    /// A skill's own line on how its impulses are to be worded (`skills/brief`, contract 0.7):
+    /// none when it has none, or `pai-skills` doesn't answer.
+    fn brief(&self, _skill: &str) -> Option<String> {
+        None
+    }
+    /// The lamp's local time and date as the model is told it ([`time`]), read as it is asked:
+    /// none by default, or where it can't be read.
+    fn time(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Where decisions go: `mind/decision` on the bus, or a test's list.
@@ -184,7 +196,11 @@ pub trait Decisions: Send + Sync + 'static {
 pub struct Mind {
     model: Arc<dyn Model>,
     senses: Arc<dyn Senses>,
-    decisions: Arc<dyn Decisions>,
+    /// Decisions go out on a thread of their own, in order ([`Mind::publish_soon`],
+    /// [`Mind::publish`]): a bus publish can touch the disk and the journal can wait on its
+    /// reader, and neither may hold the first words or the model's stream (Brain Loop's score,
+    /// 20 Dec: first words at 3.6 to 8.1 s once the decision went before them on this thread).
+    publishing: std::sync::Mutex<std::sync::mpsc::Sender<Publish>>,
     actors: Arc<dyn Actors>,
     /// The newest line's turn: an older answer still running stops at its next piece.
     newest: AtomicU64,
@@ -199,8 +215,9 @@ Speak in one to three short sentences of plain spoken words: no lists, markup, e
 directions. If you do not know, say so briefly. Never make up a live figure such as a price, a \
 score or the weather. Use the moment below to answer about yourself and the room truthfully.";
 
-/// The system message for one line: the persona, the moment and what memory recalled.
-pub fn prompt(world: Option<&Value>, recalled: &[String]) -> String {
+/// The system message for one line: the persona, the moment, the lamp's local time and date, and
+/// what memory recalled.
+pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) -> String {
     let mut text = String::from(PERSONA);
     match world {
         Some(world) => {
@@ -221,6 +238,9 @@ pub fn prompt(world: Option<&Value>, recalled: &[String]) -> String {
         }
         None => text.push_str("\n\nThe lamp's world view is not available now."),
     }
+    if let Some(time) = time {
+        text.push_str(time);
+    }
     if !recalled.is_empty() {
         text.push_str("\n\nWhat memory holds that may bear on this line, oldest first:");
         for line in recalled {
@@ -238,14 +258,53 @@ impl Mind {
         decisions: Arc<dyn Decisions>,
         actors: Arc<dyn Actors>,
     ) -> Arc<Self> {
+        let (publishing, queue) = std::sync::mpsc::channel::<Publish>();
+        let _ = std::thread::Builder::new()
+            .name("mind-decisions".into())
+            .spawn(move || {
+                for (decision, said) in queue {
+                    if let Some(decision) = decision {
+                        decisions.publish(&decision);
+                    }
+                    if let Some(said) = said {
+                        let _ = said.send(());
+                    }
+                }
+            });
         Arc::new(Self {
             model,
             senses,
-            decisions,
+            publishing: std::sync::Mutex::new(publishing),
             actors,
             newest: AtomicU64::new(0),
             moments: AtomicU64::new(0),
         })
+    }
+
+    /// A decision handed to the decisions' thread, not waited for.
+    fn publish_soon(&self, decision: Decision) {
+        if let Ok(publishing) = self.publishing.lock() {
+            let _ = publishing.send((Some(decision), None));
+        }
+    }
+
+    /// A decision handed to the decisions' thread, and awaited without holding this runtime:
+    /// once it returns, it and every decision before it have gone out.
+    async fn publish(&self, decision: Decision) {
+        self.published(Some(decision)).await;
+    }
+
+    /// Every decision handed over so far has gone out, awaited without holding this runtime.
+    async fn published(&self, decision: Option<Decision>) {
+        let (said, gone) = tokio::sync::oneshot::channel();
+        let sent = self
+            .publishing
+            .lock()
+            .map(|publishing| publishing.send((decision, Some(said))).is_ok())
+            .unwrap_or(false);
+        if sent {
+            let _ = gone.await;
+        }
     }
 
     /// One line: the moment and memory read, the model asked with the acts it may ask, each
@@ -266,6 +325,7 @@ impl Mind {
             cause_id: line.line.clone(),
             told_acts: None,
             first: None,
+            rounds: Vec::new(),
             started: asked,
         };
         let ended = if line.words.trim().is_empty() {
@@ -275,14 +335,15 @@ impl Mind {
         };
         // Timing and how it ended, for the journal: never the words.
         eprintln!(
-            "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts",
+            "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}",
             line.line,
             answer.first.map_or("none".to_owned(), |first| format!(
                 "{} ms",
                 first.as_millis()
             )),
             asked.elapsed().as_millis(),
-            answer.acts.len()
+            answer.acts.len(),
+            told_rounds(&answer.rounds)
         );
         let quiet = match ended {
             _ if answer.said => None,
@@ -300,20 +361,28 @@ impl Mind {
         };
         // Said once its first words went: again, whole, only if it acted after them.
         if answer.told_acts != Some(decision.acts.len()) {
-            self.decisions.publish(&decision);
+            self.publish(decision.clone()).await;
+        } else {
+            // Said only at its first words: gone out before the line is done.
+            self.published(None).await;
         }
         Heard { decision, ended }
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let (world, recalled, offered) = tokio::join!(
+        let (world, time, recalled, offered) = tokio::join!(
             self.world(),
+            self.time(),
             self.recall(&line.line, &line.words),
             self.settings()
         );
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let settings = rules::settings(&offered);
-        let system = prompt(world.as_ref(), &recalled);
+        let reminders = settings
+            .iter()
+            .any(|setting| setting["name"] == "list_reminders");
+        let time = time.map(|time| crate::time::for_a_line(time, reminders));
+        let system = prompt(world.as_ref(), time.as_deref(), &recalled);
         let mut ask = Ask::line(&system, &line.words, acts::tools(&settings));
         // The first round may ask acts; the second only words what they came to.
         for round in 0..2 {
@@ -362,9 +431,24 @@ impl Mind {
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
         let mut pieces = self.model.ask(ask);
+        answer.rounds.push(Round {
+            asked: answer.asked_at(),
+            came: None,
+            done: None,
+        });
         let mut calls = Vec::new();
         loop {
             let piece = pieces.recv().await;
+            let now = answer.asked_at();
+            if let Some(round) = answer.rounds.last_mut() {
+                match piece {
+                    Some(Piece::Text(_) | Piece::Calls(_)) => {
+                        round.came.get_or_insert(now);
+                    }
+                    Some(Piece::Done) => round.done = Some(now),
+                    Some(Piece::Failed(_)) | None => {}
+                }
+            }
             if self.newest.load(Ordering::SeqCst) != turn {
                 return Err(quiet::SUPERSEDED);
             }
@@ -414,7 +498,8 @@ impl Mind {
         if visible && !answer.said {
             answer.said = true;
             answer.told_acts = Some(answer.acts.len());
-            self.decisions.publish(&Decision {
+            // Handed to the decisions' thread, never waited for here: the first words go now.
+            self.publish_soon(Decision {
                 id: answer.id.clone(),
                 cause: "line".to_owned(),
                 cause_id: answer.cause_id.clone(),
@@ -446,6 +531,8 @@ impl Mind {
         answer: &mut Answer,
     ) -> Vec<Value> {
         let mut results = Vec::new();
+        // Each act its actor took: where its result is, and its ask's id.
+        let mut awaited = Vec::new();
         for (at, call) in calls.iter().enumerate() {
             let not_asked = if answer.out.is_closed() {
                 Some(rules::why::CUT)
@@ -473,11 +560,27 @@ impl Mind {
             .await;
             match done {
                 Ok((act, result)) => {
+                    // An act its actor took ends with an outcome under the ask's id; one refused
+                    // has none.
+                    if act.is_some() && result["ok"] == true {
+                        awaited.push((results.len(), format!("{id}-a{}", at + 1)));
+                    }
                     answer.acts.extend(act);
                     results.push(result);
                 }
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
             }
+        }
+        // The words after the acts say only what the outcomes say (checklist test 35): waited
+        // for together, so a round's acts wait no longer than one of them.
+        let until = std::time::Instant::now() + outcomes::OUTCOME_WAIT;
+        for (at, ask) in awaited {
+            let actors = self.actors.clone();
+            let outcome = tokio::task::spawn_blocking(move || actors.outcome(&ask, until))
+                .await
+                .ok()
+                .flatten();
+            results[at] = outcomes::told(results[at].take(), outcome.as_ref());
         }
         results
     }
@@ -497,6 +600,14 @@ impl Mind {
             .flatten()
     }
 
+    async fn time(&self) -> Option<String> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.time())
+            .await
+            .ok()
+            .flatten()
+    }
+
     async fn recall(&self, line: &str, words: &str) -> Vec<String> {
         let senses = self.senses.clone();
         let (line, words) = (line.to_owned(), words.to_owned());
@@ -507,6 +618,9 @@ impl Mind {
         }
     }
 }
+
+/// A decision for the decisions' thread, and who waits for it to have gone out.
+type Publish = (Option<Decision>, Option<tokio::sync::oneshot::Sender<()>>);
 
 /// One answer as it is made: where its clauses go, what is still to be cut, and what it did.
 struct Answer {
@@ -521,9 +635,46 @@ struct Answer {
     cause_id: String,
     /// How many acts the decision held when it was said at the first words.
     told_acts: Option<usize>,
+    /// Each ask of the model, in order.
+    rounds: Vec<Round>,
     /// How long after the line came its first words went.
     first: Option<std::time::Duration>,
     started: std::time::Instant,
+}
+
+/// One ask of the model, timed from when the line came.
+#[derive(Debug, Clone, Copy)]
+struct Round {
+    asked: Duration,
+    /// Its first words, or its acts when it said none before them.
+    came: Option<Duration>,
+    /// Its end. Its acts are asked only now, so words said before them never make the model's
+    /// time read as the acts'.
+    done: Option<Duration>,
+}
+
+/// Each ask of the model for the journal, so a slow answer says where its time went: before the
+/// first ask (the world, memory and the settings read), in the model, or in the acts between two
+/// asks. Times only.
+fn told_rounds(rounds: &[Round]) -> String {
+    let at = |name: &str, time: Option<Duration>| {
+        time.map_or(format!("not {name}"), |time| {
+            format!("{name} at {} ms", time.as_millis())
+        })
+    };
+    rounds
+        .iter()
+        .enumerate()
+        .map(|(n, round)| {
+            format!(
+                "; model {}: {}, {}, {}",
+                n + 1,
+                at("asked", Some(round.asked)),
+                at("begun", round.came),
+                at("done", round.done)
+            )
+        })
+        .collect()
 }
 
 impl Answer {

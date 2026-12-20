@@ -2,7 +2,7 @@
 //! with a reminder due and the room quiet, raises an owed impulse on
 //! `skills/impulses` and says nothing by itself: the choice lets it through.
 use pai_bus::{Bus, Kind};
-use pai_msgs::{ClockStamp, Faces, ScheduleDue, ScheduleNotice, VoiceState};
+use pai_msgs::{ClockStamp, Faces, GateHold, ScheduleDue, ScheduleNotice, VoiceState};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -30,6 +30,13 @@ fn copy(from: &Path, to: &Path) {
         if entry.file_type().unwrap().is_file() {
             fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
         }
+    }
+}
+
+fn hold(scope: &str) -> GateHold {
+    GateHold {
+        scopes: vec![scope.into()],
+        why: Some("asleep".into()),
     }
 }
 
@@ -175,6 +182,7 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
     // let go once said.
     let id = impulse["id"].as_str().unwrap().to_owned();
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut dids = bus.subscribe("robot/did", "check").unwrap();
     let mut client =
         pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
             .unwrap();
@@ -196,6 +204,12 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
     let refused = ask(&mut client, "choice-t-1", claim(1));
     assert_eq!(refused["accepted"], false, "{refused}");
     assert_eq!(refused["why"], "claim_lapsed");
+    // The gate holds all of the lamp's own: what is owed still goes.
+    let mut gate = bus
+        .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), "gate")
+        .unwrap();
+    gate.publish_json(pai_bus::monotonic_us(), &hold("all"))
+        .unwrap();
     let asked_at = Instant::now();
     let answer = ask(
         &mut client,
@@ -252,5 +266,245 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
             break;
         }
         assert!(Instant::now() < deadline, "still raised: {value}");
+    }
+    // Exactly one outcome for the act: the run let through is told by the
+    // impulse side under its ask, and its dids are not told again as
+    // outcomes of their own (the did teller is on here too), so every
+    // `skills` outcome is counted, whatever its ask.
+    let mut more = Vec::new();
+    let until = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < until {
+        if let Some(message) = outcomes.recv(Duration::from_millis(200)).unwrap() {
+            let told: Value = serde_json::from_slice(&message.payload).unwrap();
+            if told["who"] == "skills" {
+                more.push(told);
+            }
+        }
+    }
+    assert!(more.is_empty(), "a second outcome for the act: {more:?}");
+    // `robot/did` is no longer said: `robot/outcome` carries each act.
+    assert!(dids.recv(Duration::from_millis(50)).unwrap().is_none());
+}
+
+/// `skills/run` asks the gate before it takes an ask: the lamp's own is
+/// refused `held`, again and again and never `under_way`, so no ask is left
+/// open for a run never made; a person's, by its claim, runs.
+#[test]
+fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
+    let dir = tempfile::Builder::new()
+        .prefix("ih")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let skills = root.join("skills");
+    let wave = skills.join("small-wave");
+    fs::create_dir_all(&wave).unwrap();
+    fs::write(
+        wave.join("SKILL.md"),
+        "---\nname: small-wave\ndescription: A small nod.\n---\n",
+    )
+    .unwrap();
+    fs::write(
+        wave.join("skill.toml"),
+        "[trigger]\ntopic = \"fixture/state\"\nfield = \"ready\"\nequals = true\n\
+         [ask]\npolicy = \"nudge\"\n\
+         [[do]]\nbody = { gesture = \"nod\" }\n\
+         [permissions]\ntopics = [\"fixture/state\"]\nbody = true\n",
+    )
+    .unwrap();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut gate = bus
+        .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), "gate")
+        .unwrap();
+    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-held".as_ref(),
+        "--dir".as_ref(),
+        skills.as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--mood-socket".as_ref(),
+        root.join("mood.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+
+    let mut ask = |call: &str, priority: &str| {
+        // The service is there once the program is.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            gate.publish_json(pai_bus::monotonic_us(), &hold("own"))
+                .unwrap();
+            let claim = json!({"source": "check", "priority": priority,
+                "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                "until_us": pai_bus::monotonic_us() + 10_000_000});
+            let body = json!({"id": call, "cause": "line-1", "claim": claim,
+                "skill": "small-wave", "impulse": null, "args": {}});
+            let answer: Result<Value, _> = pai_bus::service::Client::new_private(
+                &bus,
+                "skills/run",
+                "pai_msgs/SkillsRun",
+                "test",
+            )
+            .and_then(|mut client| client.call(call, &body, Duration::from_secs(3)));
+            match answer {
+                Ok(answer) => return answer,
+                Err(error) => assert!(Instant::now() < deadline, "{error}"),
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    };
+    for call in ["own-1", "own-2"] {
+        let answer = ask(call, "skill");
+        assert_eq!(answer["accepted"], false, "{answer}");
+        assert_eq!(answer["why"], "held", "{answer}");
+    }
+    let answer = ask("person-1", "person");
+    assert_eq!(answer["accepted"], true, "{answer}");
+    loop {
+        let message = outcomes
+            .recv(Duration::from_secs(10))
+            .unwrap()
+            .expect("the person's run ends with its outcome");
+        let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
+        assert!(
+            outcome["ask"] != "own-1" && outcome["ask"] != "own-2",
+            "{outcome}"
+        );
+        if outcome["ask"] == "person-1" {
+            assert_eq!(outcome["cause"], "line-1");
+            break;
+        }
+    }
+}
+
+/// `skills/brief` (contract 0.7), through the program: the mind asks a
+/// skill's brief and gets its manifest's line; a skill with none gets `{}`;
+/// an ask not in the contract's shape is refused.
+#[test]
+fn the_mind_is_given_a_skills_brief_from_its_manifest() {
+    let dir = tempfile::Builder::new()
+        .prefix("br")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let skills = root.join("skills");
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    for skill in ["seen-drink", "reminders"] {
+        copy(&shipped.join(skill), &skills.join(skill));
+    }
+    let manifest: toml::Value =
+        toml::from_str(&fs::read_to_string(skills.join("seen-drink/skill.toml")).unwrap()).unwrap();
+    let written = manifest["brief"].as_str().unwrap().to_owned();
+    assert!(
+        pai_msgs::SkillsBriefReply {
+            brief: Some(written.clone())
+        }
+        .check()
+        .is_ok()
+    );
+
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    // As the virtual lamp's container says it: no unit names this test's
+    // processes, so skills/brief takes pai-skills' own user (on Linux too).
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "brief-test".as_ref(),
+        "--dir".as_ref(),
+        skills.as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--mood-socket".as_ref(),
+        root.join("mood.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+
+    // The service is bound once the program is up: ask until it answers.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut client = loop {
+        match pai_bus::service::Client::new_private(
+            &bus,
+            pai_msgs::SkillsBriefRequest::SERVICE,
+            pai_msgs::SkillsBriefRequest::STEM,
+            "mind",
+        ) {
+            Ok(client) => break client,
+            Err(_) if Instant::now() < deadline => thread::sleep(Duration::from_millis(100)),
+            Err(error) => panic!("skills/brief not served: {error}"),
+        }
+    };
+    // Until the program has bound it, a call finds nobody, and until its
+    // loop runs, it answers busy: ask again, each time with a fresh id (a
+    // reply is kept by its call's id, so the same id gets the same answer).
+    let mut attempt = 0;
+    let mut ask = |client: &mut pai_bus::service::Client, id: &str, body: Value| loop {
+        attempt += 1;
+        match client.call(&format!("{id}-{attempt}"), &body, Duration::from_secs(2)) {
+            Err(error)
+                if Instant::now() < deadline
+                    && (matches!(
+                        error.kind(),
+                        std::io::ErrorKind::NotFound
+                            | std::io::ErrorKind::NotConnected
+                            | std::io::ErrorKind::ConnectionRefused
+                    ) || error.to_string() == "busy") =>
+            {
+                thread::sleep(Duration::from_millis(100))
+            }
+            other => break other,
+        }
+    };
+    let given = ask(&mut client, "b1", json!({"skill": "seen-drink"})).unwrap();
+    let reply: pai_msgs::SkillsBriefReply = serde_json::from_value(given).unwrap();
+    assert_eq!(reply.brief.as_deref(), Some(written.as_str()));
+    assert_eq!(reply.check(), Ok(()));
+    // A skill with no brief: none, as `{"brief": null}`.
+    let none = ask(&mut client, "b2", json!({"skill": "reminders"})).unwrap();
+    assert_eq!(none, json!({"brief": null}));
+    // Not the contract's shape: refused.
+    assert!(ask(&mut client, "b3", json!({"skill": "Not A Skill"})).is_err());
+    assert!(ask(&mut client, "b4", json!({"name": "seen-drink"})).is_err());
+}
+
+/// A manifest's `brief` is one line of 1 to 300 bytes: a longer one, or one
+/// of two lines, keeps the skill from loading, with why.
+#[test]
+fn a_brief_longer_than_300_bytes_or_of_two_lines_is_refused() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/seen-drink");
+    let loaded = pai_skills::load(&shipped).unwrap();
+    assert!(loaded.name == "seen-drink");
+    for bad in [
+        "a".repeat(301),
+        "one line\\ntwo lines".to_owned(),
+        " ".to_owned(),
+    ] {
+        let dir = tempfile::Builder::new()
+            .prefix("bb")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let skill = dir.path().join("seen-drink");
+        copy(&shipped, &skill);
+        let file = skill.join("skill.toml");
+        let text = fs::read_to_string(&file).unwrap();
+        let start = text.find("\nbrief = \"").unwrap() + 1;
+        let end = start + text[start..].find('\n').unwrap();
+        let text = format!("{}brief = \"{bad}\"{}", &text[..start], &text[end..]);
+        fs::write(&file, text).unwrap();
+        let error = pai_skills::load(&skill).unwrap_err();
+        assert!(error.contains("brief"), "{error}");
     }
 }

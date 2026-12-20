@@ -26,8 +26,9 @@ Every id the mind makes (a decision `d-…`, an act `d-…-a<n>`, a chat line `h
 id) carries a tag of the process's start (contract 0.2), so after a restart no actor answers a new
 act from the replies it kept. The decision goes out as `pai_msgs::MindDecision`, checked first.
 
-For each line it reads the kept `world/state`, asks `memory/recall` (at most 400 ms, answered
-without it after that), and asks the fast model with a small list of acts. On the chat door it sends
+For each line it reads the kept `world/state` and the lamp's local time and date (`time.rs`, as
+today's voice tells its second route), asks `memory/recall` (at most 400 ms, answered without it
+after that), and asks the fast model with a small list of acts. On the chat door it sends
 the model's text on as it comes, piece by piece, so the voice cuts its own first words and its
 first sound waits for a few words, not a clause; the bus door replies with clauses. It asks each act
 of the actor that owns it, asks the model once more, with no functions, to word what the acts came
@@ -73,7 +74,7 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 
 | Function | Ask | Actor | In the decision |
 |---|---|---|---|
-| `move` (`nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down`) | `body/move` | `pai-body` | `body` · `move` · the move |
+| `move` (the contract's `BodyMoveRequest::NAMED`: `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`) | `body/move` | `pai-body` | `body` · `move` · the move |
 | `run_skill` (a name; arguments numbers, yes or no and short names only) | `skills/run` | `pai-skills` | `skills` · `run` · the skill |
 | each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
 | `remember` (the person's words) | `memory/remember` | `pai-memory` | not listed: words, and memory is no actor |
@@ -84,6 +85,11 @@ monotonic clock. The asks that exist today (`actions/call`, `memory/remember`) k
 An actor that refuses, isn't there or doesn't answer within 1.5 s is told to the model as a short
 code (`not_there`, `no_answer`, `not_allowed`, its own `why`); a function outside the list, a move
 not on it or a skill argument that is free text is refused before any ask.
+
+An act its actor took is told as done only when its `robot/outcome` says `did` (`src/outcomes.rs`,
+checklist test 35). A round's acts wait for their outcomes together, at most `OUTCOME_WAIT`
+(1.5 s); each result then carries `state`: `done`, `failed`/`dropped`/`cut` (with `ok: false` and
+the actor's `why`), or `started` when none has come yet.
 
 ## The twelve rules
 

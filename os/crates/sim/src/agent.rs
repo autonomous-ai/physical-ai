@@ -9,6 +9,7 @@
 //! built-in tools are an ALLOW list ([`TOOLS`]) with no command, file or
 //! browser tool, and the key reaches the forwarder alone, on its standard
 //! input: never an argument, a file, a log or another part's environment.
+use crate::units::SpawnPart as _;
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::fs;
@@ -309,7 +310,7 @@ impl Plan {
         if let Some(base) = &self.relay_base {
             forwarder.arg("--relay-base").arg(base);
         }
-        let mut forwarder = forwarder.stdin(Stdio::piped()).spawn()?;
+        let mut forwarder = forwarder.stdin(Stdio::piped()).spawn_part()?;
         if let Some(mut stdin) = forwarder.stdin.take() {
             writeln!(stdin, "{}", self.key)?;
         }
@@ -345,7 +346,7 @@ impl Plan {
                 .env("OPENCLAW_STATE_DIR", &state)
                 .env("OPENCLAW_NO_AUTO_UPDATE", "1")
                 .env("PAI_HERMES_TOKEN", local)
-                .spawn()?,
+                .spawn_part()?,
         );
 
         // While the agent downloads, a stand-in has these sockets (kit_stand_ins.rs); pai-tasks takes them once it is in.
@@ -397,7 +398,7 @@ impl Plan {
         ] {
             tasks.arg(flag).arg(path);
         }
-        children.push(tasks.spawn()?);
+        children.push(tasks.spawn_part()?);
         Ok(children)
     }
 }

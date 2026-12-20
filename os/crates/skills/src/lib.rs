@@ -38,6 +38,7 @@ pub mod clock;
 pub mod core_agent;
 pub mod daily;
 pub mod did;
+pub mod gate;
 pub mod glow;
 pub mod holds;
 pub mod impulses;
@@ -343,6 +344,10 @@ struct SkillFile {
     /// What the model is told of a call while the tool's run, which holds
     /// no pose, is under way.
     still: Option<String>,
+    /// The skill's own line on how its impulses are worded (Brain v3,
+    /// contract 0.7): what `skills/brief` gives the mind, one line of at
+    /// most 300 bytes.
+    brief: Option<String>,
     /// What a skill granted `prepare_unplug` says at each outcome
     /// ([`UnplugLines`]).
     unplug: Option<UnplugLines>,
@@ -2730,6 +2735,8 @@ pub struct Skill {
     flag: Option<FlagFile>,
     again: Option<Again>,
     still: String,
+    /// Its brief for the mind (`skills/brief`), if it has one.
+    brief: Option<String>,
     /// A search a person asked for (#1685): its calls are one run's looks.
     pub search: Option<Search>,
     /// With `[history]`: how far back a call is told who was at the lamp
@@ -5156,6 +5163,22 @@ fn manifest(
         }
         Some(still) => still,
     };
+    let brief = match file.brief {
+        // The reply's own check: one line of 1 to 300 bytes.
+        Some(brief)
+            if pai_msgs::SkillsBriefReply {
+                brief: Some(brief.clone()),
+            }
+            .check()
+            .is_err() =>
+        {
+            return Err(format!(
+                "brief is one line of 1 to {} bytes, what the mind is told of how to word the skill's impulses",
+                pai_msgs::SkillsBriefReply::BRIEF_MOST
+            ));
+        }
+        brief => brief,
+    };
     let mut conditions = Vec::new();
     for condition in file.conditions {
         let alone = condition.topic == Faces::TOPIC
@@ -6560,6 +6583,7 @@ fn manifest(
         flag: file.flag,
         again,
         still,
+        brief,
         search,
         history,
         knowledge,
@@ -9678,6 +9702,15 @@ impl Engine {
                 nudge.resting_until_us = next_morning_us(clock, now_us);
             }
         }
+    }
+
+    /// `skill`'s brief for the mind (`skills/brief`, contract 0.7): its
+    /// manifest's `brief`, if the skill is loaded and has one.
+    pub fn brief(&self, skill: &str) -> Option<&str> {
+        self.skills
+            .iter()
+            .find(|known| known.name == skill)
+            .and_then(|known| known.brief.as_deref())
     }
 
     /// A run asked of the Policy was made at `now_us`, its answer `say_now`
