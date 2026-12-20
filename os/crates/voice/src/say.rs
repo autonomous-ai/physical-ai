@@ -895,6 +895,11 @@ pub struct LineMeta {
     /// told to the model (`PAI_APP_MEMORY`, [`crate::app_context::played`]).
     /// Boxed: most lines have none, and every ticket carries the field.
     pub app: Option<Box<(pai_msgs::app_fact::Source, String)>>,
+    /// The Brain v3 ask it says (`voice/say`'s call id, for a goal taken
+    /// with a cause or a claim, `docs/brain-v3-contract.md`): on its
+    /// `voice/line` as `ask`, so that the voice's own `robot/outcome` is the
+    /// one told of it. None for every other line; boxed, as `app` is.
+    pub ask: Option<Box<str>>,
 }
 
 impl Request {
@@ -1417,6 +1422,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             said: None,
             voice,
             app,
+            ask: None,
         },
         quiet: wire.quiet,
         answers,
@@ -1977,7 +1983,7 @@ impl Ticket {
             request: None,
             cut: false,
             scope: None,
-            ask: None,
+            ask: self.line.ask.as_deref().map(str::to_owned),
         })
     }
 
@@ -2667,6 +2673,7 @@ impl Says {
             said: Some((text.to_owned(), source)),
             voice: None,
             app: None,
+            ask: None,
         };
         (says, answered)
     }
@@ -8638,6 +8645,16 @@ mod tests {
         let (mut says, _answered) = Says::exact_for_test("control", vec![1; 8]);
         let (_, ticket) = says.take_exact(0).unwrap();
         assert_eq!(ticket.spoken_line(), None);
+        // A Brain v3 ask's line names its ask (#11909, #11928); every line
+        // above, asked with none, names none.
+        let (mut says, _answered) =
+            Says::exact_said_for_test("mind", None, "Hello.", LineSource::Exact, vec![1; 8]);
+        says.waiting[0].request.line.ask = Some("mind.7.say-1".into());
+        let (_, ticket) = says.take_exact(0).unwrap();
+        assert_eq!(
+            ticket.spoken_line().and_then(|line| line.ask),
+            Some("mind.7.say-1".into())
+        );
     }
 
     /// A paired computer's `exact` text (pai-control's `say`): any caller

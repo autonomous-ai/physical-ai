@@ -269,7 +269,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("3920801e59fe6ef57b0692e16dfcdba1bd0e0c807d727051f540b1d14913958f")
         }
         "product/pai-attention.service" => {
-            Some("11c4614b77f2e90fb023ade85ceaa1e4bfdd2ce4946d4c42b583be8b486efad6")
+            Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")
         }
         "product/pai-learn.service" => {
             Some("be1d5c3ac12860f4e817fc6fc65dc9b6ded5f6f0456510ff86c82c6a70ad3f36")
@@ -358,10 +358,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         // #10971 synchronized the title across the three schema copies, and #11606
         // names the settings its descriptions give by their new names, with the
-        // gone summary and sooner switches no longer named. Text only.
+        // gone summary and sooner switches no longer named. Text only. Brain v3
+        // (#11922, contract 0.7) adds `brief`, a skill's line for the mind.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "88c0426492d8bd7aada7c8b818d952b17d5164cab3baae064290f3551b887ef3",
+            "27c2417a0931f9afa7f5c1d656c735a8ab07d9f916a245ec583655c861a9c513",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

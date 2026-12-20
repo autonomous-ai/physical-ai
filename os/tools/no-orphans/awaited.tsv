@@ -5,6 +5,4 @@
 # before anything of Brain v3 goes to main.
 #
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
-mind/thread	publisher	pai-mind (Brain Mind, later)
-mind/thread	reader	pai-memory (the memory owner) and pai-learn
 mind/hear	caller	pai-voice (the Vision lead)

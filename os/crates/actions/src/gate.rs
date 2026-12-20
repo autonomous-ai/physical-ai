@@ -1,29 +1,31 @@
 //! Brain v3: `gate/hold`, obeyed (`docs/brain-v3-contract.md`; `docs/actions.md`,
-//! "Held by the gate"). An act a hold covers is not started: its caller is
+//! "Held by the gate"). An act the gate holds is not started: its caller is
 //! answered `held`, and its `robot/outcome` is `dropped`, with `by` the gate.
-//! What a person asked for is never held.
 //!
-//! - `all` holds every act; `light` the light's (`light_*`); `own` the lamp's
-//!   own acts while it sleeps, which here is an ask whose claim says `idle`.
-//!   An owed ask (an alarm, a reminder) is never `own`: it still rings.
-//! - A person's ask: one from a unit that speaks for a person (the voice's
-//!   line, the app, control, an agent's task, setup, a root shell at the
-//!   lamp), or one whose claim says `person` from `pai-mind` or
-//!   `pai-controls`, the parts the contract lets say it.
-//! - A live warning is never held, by any scope, `all` included: a `safety`
-//!   claim from the part that makes warnings ([`WARNS`]), well formed, and
-//!   holding now on this boot's clock. Any other `safety` claim (expired, of
-//!   another clock, incomplete, or from another caller) is held as any ask is.
+//! What a hold holds is `GateHold::holds`' to say, never weighed here. This
+//! part says only whose the ask is, and its output:
+//!
+//! - A person's: from a unit that speaks for a person (the voice's line, the
+//!   app, control, an agent's task, setup, a root shell at the lamp), or one
+//!   whose claim says `person` from `pai-mind` or `pai-controls`, the parts
+//!   the contract lets say it. No scope holds it.
+//! - `pai-skills`': passed as it is. An act is weighed once, by the part that
+//!   starts it, and `pai-skills` weighs each run before it begins: its own,
+//!   what it owes (a reminder) or a warning. Its asks here don't say which.
+//! - The mind's at `skill`: passed too. Each carries a go the choice weighed,
+//!   and an owed impulse it words is never held.
+//! - Every other ask is the lamp's own.
 //!
 //! The hold is read from the bus at each call, and the caller's unit only
 //! while something is held: with nothing held, a call costs one read of a
 //! kept topic and no more.
 use pai_bus::{Bus, Message};
+use pai_msgs::{ActFor, GateHold, Output};
 use serde_json::Value;
 use std::sync::OnceLock;
 
-/// The part whose warnings (Smoky air, a skill) the gate never holds.
-pub const WARNS: &str = "pai-skills.service";
+/// The part that weighed its run before it asked.
+pub const SKILLS: &str = "pai-skills.service";
 
 /// The name pai-gate publishes under (`gate/src/main.rs`).
 pub const SOURCE: &str = "gate";
@@ -39,51 +41,21 @@ pub fn start(bus: &Bus) {
     let _ = GATE.set(bus.clone());
 }
 
-/// What `gate/hold` holds of pai-actions.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Held {
-    pub own: bool,
-    pub light: bool,
-    pub all: bool,
-}
-
-impl Held {
-    pub fn any(self) -> bool {
-        self.own || self.light || self.all
-    }
-}
-
-/// What the gate holds, from the last `gate/hold`: nothing when there is
-/// none, it has expired (the gate said nothing for 3 s, by the clock its
-/// header names), it can't be read, or another program said it. So read,
-/// as pai-world reads it, a lamp without the gate is held as before.
-pub fn held_in(message: Option<Message>) -> Held {
-    let Some(message) = message else {
-        return Held::default();
-    };
-    if message.expired || message.header.source != SOURCE {
-        return Held::default();
-    }
-    let Some(hold) = message
-        .parse::<pai_msgs::GateHold>()
+/// The hold the last `gate/hold` says: none when there is none, it has
+/// expired (the gate said nothing for 3 s, by the clock its header names), it
+/// can't be read, another program said it, or it names no scope known here.
+/// So read, as pai-world reads it, a lamp without the gate is held as before.
+pub fn held_in(message: Option<Message>) -> Option<GateHold> {
+    let message = message.filter(|m| !m.expired && m.header.source == SOURCE)?;
+    message
+        .parse::<GateHold>()
         .ok()
-        .filter(|hold| hold.check().is_ok())
-    else {
-        return Held::default();
-    };
-    let has = |name: &str| hold.scopes.iter().any(|scope| scope == name);
-    Held {
-        own: has("own"),
-        light: has("light"),
-        all: has("all"),
-    }
+        .filter(|hold| hold.check().is_ok() && !hold.scope_list().is_empty())
 }
 
 /// What the gate holds now.
-pub fn held() -> Held {
-    GATE.get().map_or_else(Held::default, |bus| {
-        held_in(bus.latest(pai_msgs::GateHold::TOPIC).ok().flatten())
-    })
+pub fn held() -> Option<GateHold> {
+    held_in(GATE.get()?.latest(GateHold::TOPIC).ok().flatten())
 }
 
 /// The claim's priority an ask carries (`claim.priority`), if any.
@@ -108,32 +80,41 @@ pub fn for_a_person(unit: Option<&str>, root: bool, priority: Option<&str>) -> b
     }
 }
 
-/// Whether `request`, from `unit`, is a live warning: a `safety` claim from
-/// [`WARNS`] that checks and holds at `now_us` on `clock` (this boot's). The
-/// contract keeps a warning as today until its rule is calibrated, so the
-/// gate never holds one; anything short of this is no warning here.
-pub fn live_warning(request: &Value, unit: Option<&str>, clock: Option<&str>, now_us: u64) -> bool {
-    if unit != Some(WARNS) {
-        return false;
+/// The output an act is on: the light's, else the lamp's sound (its volume,
+/// and the timers and reminders that ring).
+fn output_of(operation: &str) -> Output {
+    if operation.starts_with("light_") {
+        Output::Light
+    } else {
+        Output::Speak
     }
-    let Some(claim) = request
-        .get("claim")
-        .and_then(|claim| serde_json::from_value::<pai_msgs::Claim>(claim.clone()).ok())
-    else {
-        return false;
-    };
-    claim.priority == pai_msgs::Priority::Safety
-        && claim.check().is_ok()
-        && clock.is_some_and(|clock| claim.holds_at(clock, now_us))
 }
 
-/// Whether `held` keeps the act `operation` from starting. A `spared` ask (a
-/// person's, or a live warning) is never held, by any scope.
-pub fn holds(held: Held, operation: &str, spared: bool, priority: Option<&str>) -> bool {
-    !spared
-        && (held.all
-            || (held.light && operation.starts_with("light_"))
-            || (held.own && priority == Some("idle")))
+/// Whether an ask was weighed already, by the part that started its act: a
+/// skill's run by `pai-skills`, and the choice's go that the mind's ask at
+/// `skill` carries.
+fn weighed(unit: Option<&str>, priority: Option<&str>) -> bool {
+    unit == Some(SKILLS) || (unit == Some("pai-mind.service") && priority == Some("skill"))
+}
+
+/// Whether `hold` keeps the act `operation`, asked by `unit` with `priority`,
+/// from starting.
+pub fn holds(
+    hold: &GateHold,
+    operation: &str,
+    unit: Option<&str>,
+    root: bool,
+    priority: Option<&str>,
+) -> bool {
+    if weighed(unit, priority) {
+        return false;
+    }
+    let act = if for_a_person(unit, root, priority) {
+        ActFor::Person
+    } else {
+        ActFor::Own
+    };
+    hold.holds(act, output_of(operation))
 }
 
 /// The answer a held call gets: its own fixed words, never a caller's.
@@ -145,76 +126,90 @@ pub fn held_answer() -> Value {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_persons_ask_is_never_held() {
-        let all = Held {
-            own: true,
-            light: true,
-            all: true,
-        };
-        for unit in [
-            "pai-voice.service",
-            "pai-cloud.service",
-            "pai-control.service",
-            "pai-tasks.service",
-            "pai-setup.service",
-        ] {
-            assert!(for_a_person(Some(unit), false, None), "{unit}");
-            assert!(!holds(all, "light_on", true, None));
+    /// Every scope the contract has.
+    const SCOPES: [&str; 5] = ["own", "speak", "move", "light", "all"];
+    /// The units that speak for a person by themselves.
+    const PERSONS: [&str; 5] = [
+        "pai-voice.service",
+        "pai-cloud.service",
+        "pai-control.service",
+        "pai-tasks.service",
+        "pai-setup.service",
+    ];
+
+    fn hold(scope: &str) -> GateHold {
+        GateHold {
+            scopes: vec![scope.to_owned()],
+            why: Some("asleep".to_owned()),
         }
-        // Only the parts that speak for a person may say `person`.
-        assert!(for_a_person(
-            Some("pai-mind.service"),
-            false,
-            Some("person")
-        ));
-        assert!(!for_a_person(
-            Some("pai-mind.service"),
-            false,
-            Some("skill")
-        ));
-        assert!(!for_a_person(
-            Some("pai-skills.service"),
-            false,
-            Some("person")
-        ));
-        // A root shell at the lamp is a person; another caller is not.
-        assert!(for_a_person(None, true, None));
-        assert!(!for_a_person(None, false, Some("person")));
     }
 
     #[test]
-    fn each_scope_holds_its_own_acts_of_the_lamps() {
-        let only = |own, light, all| Held { own, light, all };
-        // `all`: every act.
-        assert!(holds(only(false, false, true), "volume_up", false, None));
-        // `light`: the light's, not the volume.
-        assert!(holds(only(false, true, false), "light_on", false, None));
-        assert!(!holds(only(false, true, false), "volume_up", false, None));
-        // `own`: an ask that says it is the idle life's, never an owed one.
-        assert!(holds(
-            only(true, false, false),
-            "light_on",
-            false,
-            Some("idle")
-        ));
-        assert!(!holds(
-            only(true, false, false),
-            "light_on",
-            false,
-            Some("skill")
-        ));
-        assert!(!holds(only(true, false, false), "volume_up", false, None));
-        // A `safety` claim alone spares nothing: only a live warning does.
-        assert!(holds(
-            only(false, false, true),
-            "light_on",
-            false,
-            Some("safety")
-        ));
-        // Nothing held, nothing held.
-        assert!(!holds(Held::default(), "light_on", false, Some("idle")));
-        assert!(!Held::default().any());
+    fn a_persons_ask_is_never_held() {
+        for scope in SCOPES {
+            let hold = hold(scope);
+            for operation in ["light_on", "volume_up", "set_timer"] {
+                for unit in PERSONS {
+                    assert!(
+                        !holds(&hold, operation, Some(unit), false, None),
+                        "{scope} {unit} {operation}"
+                    );
+                }
+                // The mind's setting for a line said to the lamp.
+                let mind = Some("pai-mind.service");
+                assert!(!holds(&hold, operation, mind, false, Some("person")));
+                // A root shell at the lamp is a person.
+                assert!(!holds(&hold, operation, None, true, None));
+            }
+        }
+        // Only the parts that speak for a person may say `person`.
+        for (unit, priority) in [
+            (Some("pai-mind.service"), Some("idle")),
+            (Some("pai-mind.service"), None),
+            (Some("pai-mood.service"), Some("person")),
+            (None, Some("person")),
+        ] {
+            assert!(!for_a_person(unit, false, priority), "{unit:?}");
+            assert!(holds(&hold("own"), "volume_up", unit, false, priority));
+        }
+    }
+
+    /// `pai-skills` weighed the run before it began: what it asks for an owed
+    /// reminder or a warning is not weighed again here, where it reads as any
+    /// other of its asks.
+    #[test]
+    fn a_runs_asks_are_not_weighed_again() {
+        for scope in SCOPES {
+            for operation in ["light_on", "light_off", "volume_up", "set_timer"] {
+                assert!(!holds(&hold(scope), operation, Some(SKILLS), false, None));
+                // The choice's go, carried by the mind, and by it alone.
+                let go = Some("skill");
+                let mind = Some("pai-mind.service");
+                assert!(!holds(&hold(scope), operation, mind, false, go));
+            }
+        }
+    }
+
+    #[test]
+    fn any_other_ask_is_the_lamps_own_held_by_its_output() {
+        let other = Some("pai-mood.service");
+        for (scope, light, sound) in [
+            ("own", true, true),
+            ("all", true, true),
+            ("light", true, false),
+            ("speak", false, true),
+            ("move", false, false),
+            // A newer gate's scope holds nothing here.
+            ("dream", false, false),
+        ] {
+            let hold = hold(scope);
+            assert_eq!(holds(&hold, "light_on", other, false, None), light);
+            assert_eq!(holds(&hold, "volume_up", other, false, None), sound);
+            // A claim alone spares nothing.
+            for claim in ["safety", "skill"] {
+                assert_eq!(holds(&hold, "light_on", other, false, Some(claim)), light);
+            }
+        }
     }
 
     #[test]
@@ -222,41 +217,5 @@ mod tests {
         let ask = serde_json::json!({"op": "call", "claim": {"priority": "idle"}});
         assert_eq!(priority(&ask), Some("idle"));
         assert_eq!(priority(&serde_json::json!({"op": "call"})), None);
-    }
-
-    #[test]
-    fn only_a_live_warning_from_the_part_that_warns_is_spared() {
-        let claim = |priority: &str, clock_id: &str, until_us: u64| {
-            serde_json::json!({"op": "call", "claim": {"source": "skill:smoky-air",
-                "priority": priority, "clock_id": clock_id, "until_us": until_us}})
-        };
-        let now = 5_000_000;
-        let live = claim("safety", "boot", now + 1_000_000);
-        assert!(live_warning(&live, Some(WARNS), Some("boot"), now));
-        // From another caller, or none.
-        assert!(!live_warning(
-            &live,
-            Some("pai-mind.service"),
-            Some("boot"),
-            now
-        ));
-        assert!(!live_warning(&live, None, Some("boot"), now));
-        // Expired, of another clock, or with no clock to judge it by.
-        let expired = claim("safety", "boot", now - 1);
-        assert!(!live_warning(&expired, Some(WARNS), Some("boot"), now));
-        assert!(!live_warning(&live, Some(WARNS), Some("another boot"), now));
-        assert!(!live_warning(&live, Some(WARNS), None, now));
-        // Too far ahead to be one request.
-        let far = claim("safety", "boot", now + pai_msgs::Claim::MOST_US * 2);
-        assert!(!live_warning(&far, Some(WARNS), Some("boot"), now));
-        // Not a warning, incomplete, or none.
-        let skill = claim("skill", "boot", now + 1_000_000);
-        assert!(!live_warning(&skill, Some(WARNS), Some("boot"), now));
-        let incomplete = serde_json::json!({"op": "call", "claim": {"priority": "safety"}});
-        assert!(!live_warning(&incomplete, Some(WARNS), Some("boot"), now));
-        let none = serde_json::json!({"op": "call"});
-        assert!(!live_warning(&none, Some(WARNS), Some("boot"), now));
-        let unnamed = claim("safety", "", now + 1_000_000);
-        assert!(!live_warning(&unnamed, Some(WARNS), Some(""), now));
     }
 }
