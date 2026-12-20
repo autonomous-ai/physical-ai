@@ -80,6 +80,7 @@ use std::sync::atomic::AtomicUsize;
 /// back; a sentence containing "FAIL" cannot be spoken.
 #[derive(Default)]
 struct Script {
+    recording: Option<Arc<Mutex<Vec<i16>>>>,
     agent_route: bool,
     listen_error: Option<net::Error>,
     /// How long each stream takes to open, in the order they are asked for.
@@ -183,6 +184,7 @@ struct FinishGate {
 }
 
 struct ScriptListener {
+    recording: Option<Arc<Mutex<Vec<i16>>>>,
     heard: net::Result<String>,
     samples: Arc<AtomicUsize>,
     early: Vec<net::Early>,
@@ -235,6 +237,9 @@ impl Listener for ScriptListener {
         let sent = self.sent.fetch_add(samples.len(), Ordering::Relaxed) + samples.len();
         if self.drops_after.is_some_and(|after| sent > after) {
             return Err(net::Error::Transport("speech-to-text stream"));
+        }
+        if let Some(recording) = &self.recording {
+            recording.lock().unwrap().extend_from_slice(samples);
         }
         self.samples.fetch_add(samples.len(), Ordering::Relaxed);
         Ok(())
@@ -293,6 +298,7 @@ impl Services for Script {
                     .pop_front()
                     .unwrap_or_else(|| Ok(String::new())),
                 samples: self.samples_heard.clone(),
+                recording: self.recording.clone(),
                 early: self.early.lock().unwrap().pop_front().unwrap_or_default(),
                 live_early: self.live_early.lock().unwrap().take(),
                 finish_after: self.finish_after,
@@ -27884,4 +27890,63 @@ async fn agent_quoted_audio_at_the_limit_needs_clean_eof() {
         assert!(script.asked.lock().unwrap().is_empty());
         assert!(calls.lock().unwrap().is_empty());
     }
+}
+
+/// Reuse the engine suite's remote services at the coordinator boundary.
+pub(crate) fn whole_turn_engine(cut: bool, answer_samples: usize) -> (Engine, impl FnOnce(&[i16])) {
+    let recording = Arc::new(Mutex::new(Vec::new()));
+    let question = "What time is it?";
+    let answer = "It is noon.";
+    let mut script = Script {
+        recording: Some(recording.clone()),
+        lasting: Some((answer, answer_samples)),
+        ..Script::default()
+    };
+    let mut lines = vec![(question, answer)];
+    if cut {
+        lines.push(("Please stop talking.", "Okay."));
+    }
+    for (words, reply) in &lines {
+        script
+            .heard
+            .get_mut()
+            .unwrap()
+            .push_back(Ok(words.to_string()));
+        script
+            .chats
+            .get_mut()
+            .unwrap()
+            .push_back(vec![text(reply), Ok(ChatEvent::Done)]);
+    }
+    let script = Arc::new(script);
+    let engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        Arc::new(|_, _, _, _| panic!("unexpected tool call")),
+        Arc::new(crate::scenario_clock::instant),
+    )
+    .announcing(false);
+    (engine, move |pcm| {
+        let captured = recording.lock().unwrap();
+        let first = captured
+            .windows(pcm.len())
+            .position(|w| w == pcm)
+            .expect("first recording");
+        if cut {
+            // Admission can trim the start of the interruption. Check a voiced
+            // block inside the second utterance, past the entire first one.
+            let middle = &pcm[4_800..6_400];
+            assert!(
+                captured[first + pcm.len()..]
+                    .windows(middle.len())
+                    .any(|w| w == middle)
+            );
+        }
+        let asked = script.asked.lock().unwrap();
+        assert_eq!(asked.len(), lines.len());
+        for (messages, (words, reply)) in asked.iter().zip(lines) {
+            assert_eq!(messages.last(), Some(&Message::user(words)));
+            assert!(script.spoken.lock().unwrap().iter().any(|s| s == reply));
+        }
+    })
 }

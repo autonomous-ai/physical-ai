@@ -2021,7 +2021,7 @@ fn a_stop_word_heard_in_a_yield_commits_it_and_other_words_resume_it() {
 const PRODUCT_UNIT: &str = include_str!("../../../../../deploy/product/pai-voice.service");
 
 /// "Stop. Please stop talking.", 16 kHz mono s16le (`activity`'s fixture).
-fn stop_recording() -> Vec<i16> {
+pub(super) fn stop_recording() -> Vec<i16> {
     include_bytes!("../../../fixtures/piper-stop-16k.s16")
         .chunks_exact(2)
         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))

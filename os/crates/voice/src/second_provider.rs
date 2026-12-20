@@ -132,6 +132,8 @@ impl RefusedGate {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::whole_turn_engine;
 
 /// Said once before the first answer after a quiet spell, so the person
 /// knows the different voice is the lamp's. Never said when this route is
