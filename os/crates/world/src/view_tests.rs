@@ -341,6 +341,71 @@ fn a_fixed_line_ends_when_the_voice_stops_speaking_or_the_next_line_begins() {
     );
 }
 
+/// A line that says a Brain v3 ask (`voice/line`'s `ask`, #11909) is the
+/// voice's to end with its own `robot/outcome`: the bridge tells none for
+/// it, so "spoken" is counted once. The line before it still ends as it
+/// begins, a line whose `ask` is no id is told as before, and a claimed
+/// line takes no decision of the mind's: a skill's, between the decision
+/// and the mind's answer, leaves the answer its cause (Reviewer 4's P2).
+#[test]
+fn a_line_that_says_an_ask_is_left_to_the_voices_own_outcome() {
+    let mut run = Replay::new();
+    let exact =
+        json!({ "text": "Time to drink.", "by": "skill", "source": "exact", "app": "water" });
+    let claimed = json!({ "text": "Smoke.", "by": "skill", "source": "exact",
+                          "app": "smoky-air", "ask": "say-b0-1" });
+    run.voice(T0, "speaking");
+    run.feed(Input::Line, "voice", T0, exact.clone());
+    run.feed(
+        Input::Decision,
+        "mind",
+        T0 + S,
+        json!({ "id": "dec-1", "cause": "line", "cause_id": "line-1",
+                "acts": [{ "actor": "voice", "verb": "say", "setting": null }],
+                "said": true, "quiet": null }),
+    );
+    run.feed(Input::Line, "voice", T0 + 2 * S, claimed);
+    run.voice(T0 + 3 * S, "resting");
+    let outcomes = run.world.take_outcomes();
+    assert_eq!(outcomes.len(), 1, "only the line before: {outcomes:?}");
+    assert_eq!(
+        (outcomes[0].what.as_str(), outcomes[0].took_ms),
+        ("exact", 2_000)
+    );
+    // The mind's answer, after the skill's claimed line, keeps its cause.
+    run.feed(
+        Input::Said,
+        "voice",
+        T0 + 3 * S,
+        json!({ "text": "a", "finished": true, "request": 9 }),
+    );
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 4 * S,
+        json!({ "text": "a", "by": "lamp", "source": "reply", "request": 9 }),
+    );
+    let odd = json!({ "text": "x", "by": "lamp", "source": "cached", "ask": "no id" });
+    run.voice(T0 + 5 * S, "speaking");
+    run.feed(Input::Line, "voice", T0 + 5 * S, odd);
+    run.voice(T0 + 6 * S, "resting");
+    let outcomes = run.world.take_outcomes();
+    assert_eq!(
+        outcomes
+            .iter()
+            .map(|o| (o.ask.as_str(), o.what.as_str(), o.cause.as_deref()))
+            .collect::<Vec<_>>(),
+        [
+            ("voice-9", "reply", Some("dec-1")),
+            (
+                format!("voice-line-{}", T0 + 5 * S).as_str(),
+                "cached",
+                None
+            )
+        ]
+    );
+}
+
 #[test]
 fn a_voice_gone_mid_line_fails_what_it_had_begun() {
     let mut run = Replay::new();
