@@ -1282,9 +1282,12 @@ fn without_a_pause_said_expression_asks_exactly_as_before() {
 
 /// What Expression asks of the body and the light while `source` keeps
 /// `gate/hold` holding `scopes` (Brain v3), said now on the bus's clock.
+/// The bus runs on the test's own clocks, which stand still: on the host's,
+/// a loaded machine can take longer than `voice/timing`'s 500 ms between
+/// [`populate`] and the step, and the bus then reads it as expired.
 fn asked_under_hold(source: &str, scopes: &[&str]) -> (bool, bool) {
     let root = Root::new();
-    let bus = Bus::new(&root.0).unwrap();
+    let (bus, _) = bus_on_its_own_clocks(&root.0);
     let wall = populate(&bus, 10_000_000);
     let mut gate = bus
         .publisher_declared(
