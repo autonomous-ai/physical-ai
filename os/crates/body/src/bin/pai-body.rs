@@ -2257,6 +2257,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         ));
         eprintln!("pai-body: strain guard on: {:?}", limits.strain_guard);
     }
+    let move_door = std::cell::RefCell::new(bus.as_ref().and_then(|_| {
+        pai_body::claims::Door::open(&moves)
+            .inspect_err(|e| eprintln!("pai-body: move service unavailable: {e}"))
+            .ok()
+    }));
     let watch = |glimpse: &pai_body::body::Glimpse| {
         seated_now.set(glimpse.seated.is_some() || glimpse.rest_waits.is_some());
         // #7281: one line as it is seated, on a thread of its own; in the
@@ -2494,6 +2499,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             }
         }
         let mut gestures: Vec<_> = intake_told.borrow_mut().drain(..).collect();
+        if let Some(door) = move_door.borrow_mut().as_mut() {
+            door.step(glimpse, &gestures);
+        }
         gestures.extend(gesture_said.step_told(glimpse));
         // Whether a face in view is looked at, when that changes: a skill's
         // look and the eyes' come on one socket and read the same.
@@ -2697,8 +2705,50 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 (None, pai_body::moves::Priority::Conversation),
                 |(clip, priority)| (Some(clip), priority),
             );
-            let replace = gesture_replace.take() && gesture.is_some();
-            let lively = gesture_lively.take() && gesture.is_some();
+            // Admit at most one service ask per step. A busy socket must
+            // neither starve the service nor lend its flags to a new ask.
+            let claimed = move_door
+                .borrow()
+                .as_ref()
+                .and_then(pai_body::claims::Door::take)
+                .filter(|&(clip, rank, source)| {
+                    let Some(other) = gesture else { return true };
+                    let legacy = asked_by
+                        .borrow()
+                        .as_ref()
+                        .filter(|(name, _)| *name == other.name)
+                        .and_then(|(_, s)| pai_body::moves::Source::new(s));
+                    let expired = pai_body::claims::expired(Some(source));
+                    let wins = !expired && rank > priority;
+                    let (name, why, loser, by) = if wins {
+                        (
+                            other.name,
+                            pai_body::moves::busy(rank),
+                            legacy,
+                            Some(source),
+                        )
+                    } else {
+                        (
+                            clip.name,
+                            if expired {
+                                "dropped: claim expired"
+                            } else {
+                                pai_body::moves::busy(priority)
+                            },
+                            Some(source),
+                            legacy,
+                        )
+                    };
+                    intake_told.borrow_mut().push((
+                        (name, pai_msgs::GestureState::Dropped, Some(why)),
+                        pai_body::body::Told { source: loser, by },
+                    ));
+                    wins
+                });
+            let replace = gesture_replace.take() && gesture.is_some() && claimed.is_none();
+            let lively = gesture_lively.take() && gesture.is_some() && claimed.is_none();
+            let (gesture, priority) =
+                claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
             let asked = pai_body::body::Asked {
                 seen: eyes(),
                 gesture,
@@ -2793,6 +2843,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .filter(|(name, _)| *name == clip.name)
                     .and_then(|(_, source)| pai_body::moves::Source::new(source))
             });
+            let source = claimed.map(|(_, _, source)| source).or(source);
             // Held by pai-control: no shift at rest, nothing from
             // Expression, until it lets go, lapses or loses the body.
             let asked = match lease_door.as_mut() {
