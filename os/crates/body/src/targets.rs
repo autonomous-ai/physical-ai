@@ -27,6 +27,39 @@ pub const ATTENTION: Writer = Writer::new("pai-attention.service", "pai");
 pub const GAZE: &[Writer] = &[ATTENTION, SKILLS, BRIDGE];
 const MOOD: &[Writer] = &[Writer::new("pai-voice.service", "root"), SKILLS, BRIDGE];
 
+/// Which aim the body takes in a step, of the topic's (`body/gaze_command`:
+/// pai-attention's aim, a skill's look) and the eyes' own datagram on the
+/// gaze socket. The gaze turns to the middle of its last three sights, so two
+/// sources taking turns would decide it between them: two people near swing
+/// the head from one to the other, and one stray look sent twice fills two of
+/// the three places. So while the topic has said anything, a face or no face,
+/// within [`Aims::TOPIC_HOLDS`], its word is the only one: the socket is
+/// still read and its datagrams are dropped. A lamp whose pai-attention is
+/// missing or stopped goes back to the eyes' aim a second after its last word.
+#[derive(Debug, Default)]
+pub struct Aims {
+    /// When the topic last said something, on the body's monotonic clock.
+    topic_us: Option<u64>,
+}
+
+impl Aims {
+    /// How long the topic's last word keeps the socket's out.
+    pub const TOPIC_HOLDS_US: u64 = 1_000_000;
+
+    /// The aim for this step at `now_us`: `topic`, the topic's newest this
+    /// step, and `socket`, the newest datagram this step.
+    pub fn pick(&mut self, now_us: u64, topic: Option<Seen>, socket: Option<Seen>) -> Option<Seen> {
+        if topic.is_some() {
+            self.topic_us = Some(now_us);
+            return topic;
+        }
+        let topic_holds = self
+            .topic_us
+            .is_some_and(|at| now_us.saturating_sub(at) < Self::TOPIC_HOLDS_US);
+        if topic_holds { None } else { socket }
+    }
+}
+
 /// The bus tolerates 50 ms of skew. Commands must still be within their
 /// own lifetime at intake, on the clock selected by the bus.
 fn fresh(header: &Header, now: Now<'_>) -> bool {
@@ -287,6 +320,139 @@ mod tests {
             assert_eq!(gaze.newest(), taken.then_some(sight), "{unit}");
             assert_eq!(gaze.input.refused(), u64::from(!taken), "{unit}");
         }
+    }
+
+    /// The product camera's turn, and the default reach, as a lamp with no
+    /// `--gaze` of its own looks.
+    fn product_gaze() -> crate::gaze::Gaze {
+        crate::gaze::Gaze::new(
+            crate::gaze::Looking::new(crate::gaze::PRODUCT_TURN, [250, 120]).unwrap(),
+        )
+    }
+
+    fn at(x: f32) -> Seen {
+        Seen {
+            face: Some(Sight {
+                x,
+                y: 0.0,
+                size: 0.2,
+                turned: 0.0,
+            }),
+        }
+    }
+
+    /// A listening lamp for `seconds`, stepped every 20 ms with a look every
+    /// 260 ms: at each look `socket` gives the eyes' datagram, and 40 ms later
+    /// `topic` gives pai-attention's aim, each from where a person is (across
+    /// the picture at the start) and where the head has turned since. The
+    /// yaw offset after each step.
+    fn listen(
+        seconds: u64,
+        mut socket: impl FnMut(u64, f32) -> Option<Seen>,
+        mut topic: impl FnMut(u64, f32) -> Option<Seen>,
+    ) -> Vec<f32> {
+        let (mut gaze, mut aims) = (product_gaze(), Aims::default());
+        let mut yaw = 0.0_f32;
+        let mut said = Vec::new();
+        for step in 0..seconds * 50 {
+            let now_us = 1_000_000 + step * 20_000;
+            let look = (now_us % 260_000) / 20_000;
+            // How far the head's turn has moved the picture: `turn` counts
+            // for a half-picture.
+            let shown = yaw / f32::from(crate::gaze::PRODUCT_TURN[0]);
+            let eyes = if look == 0 {
+                socket(now_us, shown)
+            } else {
+                None
+            };
+            let attention = if look == 2 {
+                topic(now_us, shown)
+            } else {
+                None
+            };
+            let seen = aims.pick(now_us, attention, eyes);
+            yaw = gaze.step(
+                seen,
+                crate::gesture::Mood::Listening,
+                true,
+                5_000_000,
+                now_us,
+            )[0];
+            said.push(yaw);
+        }
+        said
+    }
+
+    /// How many times the yaw starts to move one way after the other.
+    fn swings(yaw: &[f32]) -> usize {
+        let moves: Vec<f32> = yaw
+            .windows(2)
+            .map(|w| w[1] - w[0])
+            .filter(|d| d.abs() > 0.01)
+            .collect();
+        moves
+            .windows(2)
+            .filter(|w| w[0].signum() != w[1].signum())
+            .count()
+    }
+
+    /// Builder 4's P1 on #11994: one person each side, the eyes on the larger
+    /// (left) and the focus on the other (right). The head turns to the
+    /// focus, and stays: it never swings back.
+    #[test]
+    fn two_people_two_aims_the_head_turns_once_to_the_topics_face() {
+        let yaw = listen(
+            20,
+            |_, shown| Some(at((-0.3 - shown).clamp(-1.0, 1.0))),
+            |_, shown| Some(at((0.3 - shown).clamp(-1.0, 1.0))),
+        );
+        assert_eq!(swings(&yaw), 0, "{yaw:?}");
+        // At the focus: under the gaze's near line from the picture's middle.
+        let shown = 0.3 - yaw.last().unwrap() / f32::from(crate::gaze::PRODUCT_TURN[0]);
+        assert!(shown.abs() <= 0.15, "{shown} {yaw:?}");
+    }
+
+    /// Reviewer 4's case: one person ahead, and one look in it puts a face at
+    /// the far corner, which both the eyes and pai-attention send. Taken from
+    /// one source it is one sight of three, and the head doesn't move.
+    #[test]
+    fn one_stray_look_sent_by_both_moves_nothing() {
+        let stray = |now_us: u64, shown: f32| {
+            let x = if (3_000_000..3_260_000).contains(&now_us) {
+                0.95
+            } else {
+                0.0
+            };
+            Some(at((x - shown).clamp(-1.0, 1.0)))
+        };
+        let yaw = listen(10, stray, stray);
+        assert!(yaw.iter().all(|y| *y == 0.0), "{yaw:?}");
+    }
+
+    /// Builder 4's second case: the focus is across the room, so the topic
+    /// says no face after every look, while the eyes send the near face. The
+    /// head follows the topic's word: it doesn't turn.
+    #[test]
+    fn no_face_on_the_topic_is_a_word_too() {
+        let yaw = listen(
+            10,
+            |_, shown| Some(at((0.6 - shown).clamp(-1.0, 1.0))),
+            |_, _| Some(Seen { face: None }),
+        );
+        assert!(yaw.iter().all(|y| *y == 0.0), "{yaw:?}");
+    }
+
+    /// pai-attention stopped: a second after its last word, the eyes' aim is
+    /// taken again.
+    #[test]
+    fn a_second_after_the_topics_last_word_the_socket_is_taken_again() {
+        let mut aims = Aims::default();
+        let (eyes, attention) = (at(-0.5), at(0.5));
+        assert_eq!(aims.pick(0, Some(attention), Some(eyes)), Some(attention));
+        assert_eq!(aims.pick(999_999, None, Some(eyes)), None);
+        assert_eq!(aims.pick(1_000_000, None, Some(eyes)), Some(eyes));
+        // With no topic at all, the socket's is taken as before.
+        assert_eq!(Aims::default().pick(5, None, Some(eyes)), Some(eyes));
     }
 
     #[test]

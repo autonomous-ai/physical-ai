@@ -1894,7 +1894,14 @@ takes the newest valid target from each bounded drain (up to 32 messages per
 topic: what is already queued is read whatever the clock says, so a preempted
 step does not act on an older target, and a 500 µs deadline bounds only the
 look for what arrived meanwhile), then reads the sockets. The socket wins
-a same-step tie and reading retains its usual priority. A topic failure
+a same-step tie and reading retains its usual priority, except for the gaze:
+while `body/gaze_command` has said anything (a face, or no face) in the last
+second, its word is the only one, and the gaze socket's datagrams are read
+and dropped (`targets::Aims`). The gaze turns to the middle of its last three
+sights, so two sources taking turns (the eyes' datagram and pai-attention's
+aim) would swing the head between two people, or let one stray look fill two
+of the three places. A lamp whose pai-attention is missing or stopped takes
+the eyes' datagram again a second after its last word. A topic failure
 leaves the other inputs available. Gestures, whole moves and quiet holds
 remain socket commands. The body lease remains a separate lock. All
 motion still goes through the body's readiness and movement checks.

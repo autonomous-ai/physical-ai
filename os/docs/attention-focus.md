@@ -90,6 +90,12 @@ took the largest near face, and during an answer the one seen asking.
 
 On the scene clock the aim is stamped on it, as the focus is.
 
+**One aim at a time in the body.** Until the eyes' datagram goes, the body
+gets two aims a look. While `body/gaze_command` has said anything in the last
+second, the body takes only its word and drops the datagrams
+(`pai_body::targets::Aims`, [body.md](body.md)); a second after pai-attention's
+last word, the eyes' aim is taken again.
+
 ## Next
 
 - The contract's page gets the topic's row (Builder 4's P2 on #11817: the PM's
