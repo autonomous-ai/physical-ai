@@ -15,7 +15,13 @@ program's name) and its product unit (deploy/product/NAME.service and its
 companions). A file no row owns is not counted: it belongs to the team that
 owned it on main, and is listed as such.
 
-    lanes.py --root OS_DIR --files CHANGED.txt --first-line "LINE"
+Shared lists take one line from each draft (the owners page's rule 5). One of
+them sits in a program: `pai-cloud`'s list of units for reports (`UNITS` in
+os/crates/cloud/src/reports.rs). Given the change's diff (--diff), a file of
+SHARED_LISTS whose changed lines are all entries of its list is not counted as
+a change to that program.
+
+    lanes.py --root OS_DIR --files CHANGED.txt [--diff CHANGE.diff] --first-line "LINE"
 
 CHANGED.txt holds one changed path a line, from the repository's root
 (git diff --name-only). Exit 0 when every team other than the home team that
@@ -35,6 +41,12 @@ PLAIN = {
     "the bus": ["os/crates/bus/"],
     "the updater": ["os/crates/update/"],
     "the camera": ["os/crates/camera/"],
+}
+
+# Lists inside a program's file that every draft may add its own line to
+# (the owners page's rule 5), each with what one of its entries looks like.
+SHARED_LISTS = {
+    "os/crates/cloud/src/reports.rs": re.compile(r'^\s*"[a-z0-9@_.-]+\.(service|timer|socket|path|target)",\s*$'),
 }
 
 # The team whose branch this is: its programs are changed without naming it.
@@ -111,6 +123,35 @@ def owned_paths(root, rows):
     return owned
 
 
+def changed_lines(diff_text):
+    """Each file's added and removed lines, from a unified diff (git diff)."""
+    lines, path = {}, None
+    for line in diff_text.splitlines():
+        if line.startswith("diff --git "):
+            path = None
+        elif line.startswith("--- "):
+            source = line[4:].strip()
+            if source.startswith("a/"):
+                path = source[2:]
+                lines.setdefault(path, [])
+        elif line.startswith("+++ "):
+            # A deleted file's target is /dev/null: it keeps the source's path.
+            target = line[4:].strip()
+            if target.startswith("b/"):
+                path = target[2:]
+                lines.setdefault(path, [])
+        elif path is not None and line[:1] in "+-" and not line.startswith(("+++", "---")):
+            lines[path].append(line[1:])
+    return lines
+
+
+def only_list_lines(path, changed):
+    """True when every changed line of a shared list's file is an entry of that list."""
+    entry = SHARED_LISTS.get(path)
+    lines = changed.get(path)
+    return entry is not None and bool(lines) and all(entry.match(line) for line in lines)
+
+
 def owner(path, owned):
     for prefix, team, what in owned:
         if path.startswith(prefix):
@@ -118,10 +159,13 @@ def owner(path, owned):
     return None
 
 
-def lanes(paths, owned):
-    """The teams a draft changes, each with what of theirs it changes, and the paths no row owns."""
+def lanes(paths, owned, changed=None):
+    """The teams a draft changes, each with what of theirs it changes, and the paths no row owns.
+    With the change's lines (`changed_lines`), a shared list's own lines are not a change to its program."""
     teams, unowned = {}, []
     for path in paths:
+        if changed is not None and only_list_lines(path, changed):
+            continue
         found = owner(path, owned)
         if found is None:
             if path.startswith(("os/crates/", "os/deploy/product/")):
@@ -144,6 +188,7 @@ def main(argv=None):
     parser.add_argument("--owners", help="the owners page (default ROOT/docs/brain-v3-owners.md)")
     parser.add_argument("--files", required=True, help="the changed paths, one a line ('-' for stdin)")
     parser.add_argument("--first-line", default="", help="the draft's first line")
+    parser.add_argument("--diff", help="the change's unified diff: a shared list's own lines are then not counted")
     args = parser.parse_args(argv)
     owners = args.owners or os.path.join(args.root, "docs", "brain-v3-owners.md")
     try:
@@ -157,7 +202,18 @@ def main(argv=None):
     except (OSError, ValueError) as error:
         print("lanes: %s" % error, file=sys.stderr)
         return 2
-    teams, unowned = lanes(paths, owned_paths(args.root, rows))
+    changed = None
+    if args.diff:
+        try:
+            with open(args.diff, encoding="utf-8", errors="replace") as diff:
+                changed = changed_lines(diff.read())
+        except OSError as error:
+            print("lanes: %s" % error, file=sys.stderr)
+            return 2
+        for path in sorted(SHARED_LISTS):
+            if path in paths and only_list_lines(path, changed):
+                print("a shared list's own line, not counted: %s" % path)
+    teams, unowned = lanes(paths, owned_paths(args.root, rows), changed)
     first_line = args.first_line.strip().splitlines()[0] if args.first_line.strip() else ""
     for team in sorted(teams):
         print("changes programs of %s: %s" % (team, ", ".join(sorted(teams[team]))))
