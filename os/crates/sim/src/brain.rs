@@ -31,12 +31,14 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag.
-pub const SCENE_CLOCK_PARTS: [&str; 5] = [
+pub const SCENE_CLOCK_PARTS: [&str; 7] = [
     "pai-world",
     "pai-posture",
     "pai-attention",
     "pai-mood",
     "pai-gate",
+    "pai-mind",
+    "pai-choice",
 ];
 /// Feelings and needs (`mood/state`, its needs, and the lamp's own impulses on `mood/impulses`).
 pub const MOOD_PROGRAM: &str = "pai-mood";
@@ -169,6 +171,8 @@ pub fn parts(
         &mind.to_string(),
         "--second-config",
         &second_config.display().to_string(),
+        // The hand-over is a caller in no service, which the chat door refuses on a computer systemd runs.
+        "--login-callers",
     ]);
     (
         vec![Part {
@@ -627,7 +631,7 @@ mod tests {
                 "pai-sim-scene"
             ]
         );
-        for refusing in ["pai-mind", "pai-expression", "pai-learn", "pai-body"] {
+        for refusing in ["pai-expression", "pai-learn", "pai-body"] {
             let mut args = words(&["--bus-root", "/b"]);
             on_scene_clock(refusing, &mut args, Some(clock));
             assert_eq!(args, ["--bus-root", "/b"], "{refusing} takes no clock yet");
@@ -647,6 +651,8 @@ mod tests {
             ("pai-attention", include_str!("../../attention/src/main.rs")),
             ("pai-mood", include_str!("../../mood/src/main.rs")),
             ("pai-gate", include_str!("../../gate/src/main.rs")),
+            ("pai-mind", include_str!("../../mind/src/main.rs")),
+            ("pai-choice", include_str!("../../choice/src/main.rs")),
         ];
         assert_eq!(
             sources.map(|(name, _)| name),
@@ -781,7 +787,8 @@ mod tests {
                 "--listen",
                 "127.0.0.1:18454",
                 "--second-config",
-                config.as_str()
+                config.as_str(),
+                "--login-callers"
             ]
         );
         std::fs::remove_dir_all(&dir).unwrap();
