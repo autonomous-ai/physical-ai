@@ -746,6 +746,29 @@ the helper taking asks only from `pai-eyes.service` and the eyes sending
 only to root's service socket and taking answers only from
 `pai-eyes-camera-helper.service`.
 
+Every private service on main, the callers each one names, and which
+callers still use a socket beside it (20 Dec, `7cd2bdeccb`). A caller moves
+onto its service only after the checks in "Moving from sockets", on the virtual
+lamp too (#11774). The open PR that moves a caller is given beside it.
+
+| Service | Served by | Callers it names | On the bus | Still on a socket |
+|---|---|---|---|---|
+| `voice/say` (action) | pai-voice, root | pai-voice as root; pai-control, pai-cloud, pai-body, pai-skills and pai-seen as `pai` | pai-body's seat line (#11755) | `/run/pai-say/say.sock`: pai-control and pai-skills (`--say-socket`); pai-seen's opt-in line (#11752); pai-cloud's onboarding lines (#11757) |
+| `tasks/run` (action) and `tasks/<op>`, one service per op | pai-tasks, `pai` | pai-voice as root, for every op but the app's and `answer`; pai-control as `pai` for `status` and `targets`; pai-cloud as `pai` for `app_engine_default` and `app_engine_default_state`, and `lamp-update` and `lamp-update-harness` as root for the latter; pai-skills as `pai` for `answer` | none | `request.sock`: pai-voice; pai-control's `agent.task` (#11758). `voice.sock`: pai-voice (`forget_sessions`, #11772). `app.sock`: pai-cloud (#11769) and lamp-update. `skill-task.sock`: pai-skills |
+| `actions/call` | pai-actions, `pai` | pai-voice as root; pai-control, pai-skills and pai-cloud as `pai` | pai-cloud, the app's volume (#11754) | `/run/pai-actions/call.sock`: pai-voice (`PAI_ACTIONS_DIR`); pai-control (`--actions-socket`, #11773); pai-skills (`--actions-socket`) |
+| `schedule/call` | pai-schedule, `pai` | pai-actions and pai-cloud as `pai`; pai-voice as root | none | `/run/pai-schedule/call.sock`: pai-actions' reminder tools (#11756); pai-voice (`PAI_SCHEDULE_SOCKET`, #11766); pai-cloud's timers page (#11761) |
+| `memory/remember`, `memory/recall` | pai-memory, `pai-memory` | pai-voice as root | none | `/run/pai-memory/memory.sock`: pai-voice (`PAI_MEMORY_SOCKET`) |
+| `memory/forget` | pai-memory, `pai-memory` | pai-voice as root; pai-cloud and pai-control as `pai` | none | `/run/pai-memory/forget.sock`: pai-cloud (`PAI_MEMORY_FORGET_SOCKET`, #11760); pai-control (#11759) |
+| `eyes/who` | pai-eyes, `pai` | pai-voice as root; pai-cloud, pai-skills and pai-bridge as `pai` | all four (`pai_ipc::eyes_who`) | none: `who.sock` is gone (#11720); the units' `--who-socket` and `PAI_EYES_WHO_SOCKET` lines are kept one build and ignored |
+| `eyes/known` | pai-eyes, `pai` | pai-voice as root; pai-skills as `pai` | both | none |
+| `eyes/photo` | pai-eyes, `pai` | pai-cloud as `pai` | pai-cloud | none (#11718) |
+| `npu/look`, `npu/asd`, `npu/body`, `npu/expression`, `npu/activity` | pai-npu, `pai` | pai-eyes as `pai` | pai-eyes | none |
+| `npu/app` | pai-npu, `pai` | pai-control as `pai` | pai-control | none |
+| `camera/reauthorize` | pai-eyes-camera-helper, root | pai-eyes as `pai` | pai-eyes | none: `camera.sock` is gone (#11729) |
+
+A test's servers (`bind_private_for_test`) and the virtual lamp's stand-ins
+(`sim/src`) are not in this table.
+
 A caller may give a call up while it waits (`Client::call_while`, which
 reads whether the call is still wanted every 20 ms, `KEEP_EVERY`): it ends
 `Interrupted` and the client is free for its next call at once. The server
