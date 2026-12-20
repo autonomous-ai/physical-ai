@@ -3364,9 +3364,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 };
                 faces
                     .map(|faces| {
-                        // The look's faces are said first, before its mesh,
-                        // prints and offers (docs/vision-split.md, step 0),
-                        // so their readers have them as soon as they can:
+                        // The look's faces are said before its mesh, as soon
+                        // as they are found (docs/vision-split.md, step 0; the
+                        // prints and offers came after them already), so
+                        // their readers have them sooner by the mesh's time:
                         // pai-attention is to aim from them.
                         // `looking` is the gazes read since the last look, as
                         // before; `speaking` is the judge's word at the last
@@ -4347,11 +4348,13 @@ mod tests {
     }
 
     /// Step 0 of docs/vision-split.md: a look says its faces on
-    /// `humans/faces/tracked` first, once, before its mesh, the sitter's and
-    /// the check's prints, the mood's and the activity's offers, and before
-    /// its mouths are judged; the gazes since the last look are voted in
-    /// before it, for `looking`; and the body is still told the look's face
-    /// after it, at the look's end, as before. The loop runs on Linux only:
+    /// `humans/faces/tracked` once, before its mesh (on the CPU or the NPU),
+    /// the voice's lines it drains and the own speech it feeds for the
+    /// speaking judge, and before its mouths are judged; the gazes since the
+    /// last look are voted in before it, for `looking`; and the body is still
+    /// told the look's face at the look's end, as before. Only these are what
+    /// moved: the prints and the offers came after the faces were said
+    /// already, so they are not checked here. The loop runs on Linux only:
     /// its own text is read, as above.
     #[test]
     fn a_look_says_its_faces_first() {
@@ -4369,18 +4372,14 @@ mod tests {
         assert_eq!(own.matches(said).count(), 1, "one place says the faces");
         let at = |what: &str| look.find(what).unwrap_or_else(|| panic!("{what}"));
         for later in [
+            // The voice's lines and the own speech, for the judge.
+            "lines.recv(Duration::ZERO)",
+            "pai_eyes::own_speech::feed_heard(",
             // The mesh, on the CPU and on the NPU.
             "mesh.landmarks_of(input)",
             "npu.mesh_landmarks(",
             // The mouths judged from it.
             "bus.judge_faces(&faces, &opens, picture.filled, now);",
-            // The sitter's print, then the check's.
-            "bus.activity_wants_print(now)",
-            "Some(prints) => prints",
-            // The mood's offer (Blendshape V2 and the expression model), then
-            // the activity read's.
-            "latest.offer((",
-            "doing.latest.offer((",
         ] {
             assert!(at(said) < at(later), "the faces are said before {later}");
         }

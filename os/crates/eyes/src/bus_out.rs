@@ -70,7 +70,7 @@ pub fn activity_by(value: Option<&str>) -> Option<ActivityBy> {
 pub const SOURCE: &str = "eyes";
 /// The start line of a build whose look says its faces first
 /// ([`BusOut::say_faces`]).
-pub const SAID_FIRST: &str = "each look says humans/faces/tracked first, before its mesh, prints and offers; speaking is its judge's word at the look before";
+pub const SAID_FIRST: &str = "each look says humans/faces/tracked before its mesh; speaking is its judge's word at the look before";
 /// How long a list of faces means anything.
 pub const LASTS: Duration = Duration::from_secs(2);
 /// A face is the one seen before if its box overlaps that one's by at
@@ -951,8 +951,9 @@ impl BusOut {
         said_us
     }
 
-    /// A look's faces, said on `humans/faces/tracked` at once, before the
-    /// look's slower work (`docs/vision-split.md`, step 0): their passing ids,
+    /// A look's faces, said on `humans/faces/tracked` as soon as they are
+    /// found, before the look's mesh (`docs/vision-split.md`, step 0; the
+    /// prints and the offers came after the faces were said already): their passing ids,
     /// boxes, turns, `looking` (the gazes read since the last look) and
     /// `follows`. Each face's `speaking` is its judge's word at the look
     /// before (`Ids::judged`), `unknown` for a face new since: the mouth
@@ -1067,9 +1068,10 @@ impl BusOut {
         self.ids.index_of(id)
     }
 
-    /// The last look's faces as said on `humans/faces/tracked`, and how
-    /// many of them read speaking `yes` (none unless speaking is judged):
-    /// the activity read's call cue (#10529).
+    /// The last look's faces with a size, and how many of them its judge
+    /// read speaking `yes` (none unless speaking is judged), as
+    /// [`Self::judge_faces`] counted them: the activity read's call cue
+    /// (#10529). `humans/faces/tracked` says those words at the next look.
     pub fn said_speaking(&self) -> (usize, usize) {
         self.ids.said
     }
@@ -1270,7 +1272,10 @@ impl SaidAfter {
                 self.told_face,
             )
         });
-        *self = Self::default();
+        // A new window, its buffers kept.
+        self.said.clear();
+        self.told.clear();
+        (self.looks, self.told_looks, self.told_face) = (0, 0, 0);
         line
     }
 }
