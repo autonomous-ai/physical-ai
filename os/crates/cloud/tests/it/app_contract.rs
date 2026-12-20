@@ -120,11 +120,33 @@ fn lamp(root: &PathBuf) -> Places {
     )
     .unwrap();
     Places {
+        actions: named_actions,
         proc: root.join("proc"),
         sys: root.join("sys"),
         etc: root.join("etc"),
         run: root.join("run"),
     }
+}
+
+/// The caller on `actions/call` with each answer named as pai-actions' own
+/// in the kernel's place, pai-actions as root here (`pai` is no user on a
+/// test machine).
+fn named_actions(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
+    const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "root")];
+    pai_bus::service::Client::new_private_from_naming(
+        bus,
+        pai_cloud::lamp::ACTIONS_SERVICE,
+        pai_cloud::lamp::ACTIONS_TYPE,
+        pai_cloud::lamp::SOURCE,
+        SERVER,
+        Box::new(|_| {
+            Some(pai_bus::service::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-actions.service".into()),
+            })
+        }),
+    )
 }
 
 /// A stand-in `pai-actions` on `bus_root`'s bus, answering `calls` volume

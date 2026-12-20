@@ -20,8 +20,26 @@ use std::time::{Duration, Instant};
 const ACTIONS_WAIT: Duration = Duration::from_secs(2);
 /// `pai-actions`' private service on the bus, which admits
 /// `pai-cloud.service`: the same call and answer as its socket's line.
-const ACTIONS_SERVICE: &str = "actions/call";
-const ACTIONS_TYPE: &str = "pai_msgs/ActionsCall";
+pub const ACTIONS_SERVICE: &str = "actions/call";
+pub const ACTIONS_TYPE: &str = "pai_msgs/ActionsCall";
+/// The only server `actions/call`'s answers are taken from: pai-actions'
+/// unit, which runs as `pai`. Its socket lived in its own folder; on the bus
+/// any part of the bus's group could answer otherwise.
+pub const ACTIONS_SERVER: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-actions.service", "pai")];
+
+/// The product's `actions/call` caller on `bus`: private, sending only to
+/// a service socket pai-actions' user owns and taking answers only from
+/// [`ACTIONS_SERVER`] (`PermissionDenied`, nothing sent, otherwise).
+pub fn actions_client(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
+    pai_bus::service::Client::new_private_from(
+        bus,
+        ACTIONS_SERVICE,
+        ACTIONS_TYPE,
+        SOURCE,
+        ACTIONS_SERVER,
+    )
+}
 
 /// A call id no other call has, this process's or an earlier one's with
 /// the same pid: pai-actions keeps its last answers by caller and id, and a
@@ -62,6 +80,9 @@ pub const RECOVERY_ON: &str = "/run/pai-setup-recover/on";
 /// Where each part is read.
 #[derive(Clone, Debug)]
 pub struct Places {
+    /// How `pai-actions`' `actions/call` is asked: [`actions_client`]; a
+    /// test's own names the server in the kernel's place.
+    pub actions: fn(&Bus) -> std::io::Result<pai_bus::service::Client>,
     /// `/proc`, `/sys` and `/etc`, as the host has them; a test's own.
     pub proc: PathBuf,
     pub sys: PathBuf,
@@ -73,6 +94,7 @@ pub struct Places {
 impl Default for Places {
     fn default() -> Self {
         Self {
+            actions: actions_client,
             proc: "/proc".into(),
             sys: "/sys".into(),
             etc: "/etc".into(),
@@ -614,16 +636,15 @@ impl Real {
     fn actions(&self, name: &str, args: Value) -> Result<Value, String> {
         let gone = || "the lamp's actions are not running".to_owned();
         let bus = self.bus.as_ref().ok_or_else(gone)?;
-        let mut client =
-            pai_bus::service::Client::new_private(bus, ACTIONS_SERVICE, ACTIONS_TYPE, SOURCE)
-                .map_err(|_| gone())?;
+        let mut client = (self.places.actions)(bus).map_err(|_| gone())?;
         let call = json!({"op": "call", "name": name, "args": args});
         let answer = client
             .call(&actions_call_id(), &call, ACTIONS_WAIT)
             .map_err(|error| match error.kind() {
                 std::io::ErrorKind::NotConnected
                 | std::io::ErrorKind::NotFound
-                | std::io::ErrorKind::ConnectionRefused => gone(),
+                | std::io::ErrorKind::ConnectionRefused
+                | std::io::ErrorKind::PermissionDenied => gone(),
                 _ => "the lamp's actions did not answer".to_owned(),
             })?;
         if answer["ok"] == true {
@@ -1394,6 +1415,7 @@ mod tests {
         std::fs::write(root.join("etc/timezone"), "Asia/Ho_Chi_Minh\n").unwrap();
         (
             Places {
+                actions: named_actions,
                 proc: root.join("proc"),
                 sys: root.join("sys"),
                 etc: root.join("etc"),
@@ -1470,6 +1492,27 @@ mod tests {
         std::fs::write(&pins, "[1]").unwrap();
         assert_eq!(reset_of(&pins), None);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The caller on `actions/call` with each answer named as pai-actions'
+    /// own in the kernel's place, pai-actions as root here (`pai` is no
+    /// user on a test machine).
+    fn named_actions(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
+        const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "root")];
+        pai_bus::service::Client::new_private_from_naming(
+            bus,
+            ACTIONS_SERVICE,
+            ACTIONS_TYPE,
+            SOURCE,
+            SERVER,
+            Box::new(|_| {
+                Some(pai_bus::service::Caller {
+                    pid: 1,
+                    uid: 0,
+                    unit: Some("pai-actions.service".into()),
+                })
+            }),
+        )
     }
 
     /// A stand-in `pai-actions` on `root`'s bus: `calls` calls on
