@@ -1,0 +1,19 @@
+[package]
+name = "pai-gate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pai-env = { path = "../pai-env" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+signal-hook = "0.4"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "pai-gate"
+path = "src/main.rs"

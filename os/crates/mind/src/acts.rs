@@ -295,32 +295,30 @@ impl BusActors {
         }
     }
 
+    /// Each ask's client, its name written out so the no-orphans check sees every call.
     fn client(&self, service: Service) -> io::Result<Client> {
-        if !service.private {
-            return Client::new(
-                &self.bus,
-                service.name,
-                service.stem,
-                crate::bus_door::SOURCE,
-            );
+        let bus = &self.bus;
+        let source = crate::bus_door::SOURCE;
+        match service.name {
+            "body/move" => Client::new(bus, "body/move", BODY_MOVE.stem, source),
+            "skills/run" => Client::new(bus, "skills/run", SKILLS_RUN.stem, source),
+            "actions/call" => private(bus, "actions/call", ACTIONS_CALL.stem, service),
+            "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
+            _ => Err(io::ErrorKind::InvalidInput.into()),
         }
-        #[cfg(target_os = "linux")]
-        let client = Client::new_private_from(
-            &self.bus,
-            service.name,
-            service.stem,
-            crate::bus_door::SOURCE,
-            servers(service),
-        );
-        #[cfg(not(target_os = "linux"))]
-        let client = Client::new_private(
-            &self.bus,
-            service.name,
-            service.stem,
-            crate::bus_door::SOURCE,
-        );
-        client
     }
+}
+
+/// A private ask's client: on Linux it takes replies only from the server the kernel names.
+#[cfg(target_os = "linux")]
+fn private(bus: &Bus, name: &str, stem: &str, service: Service) -> io::Result<Client> {
+    Client::new_private_from(bus, name, stem, crate::bus_door::SOURCE, servers(service))
+}
+
+/// Off Linux no reply's sender is named, and a named server's reply is never taken.
+#[cfg(not(target_os = "linux"))]
+fn private(bus: &Bus, name: &str, stem: &str, _service: Service) -> io::Result<Client> {
+    Client::new_private(bus, name, stem, crate::bus_door::SOURCE)
 }
 
 /// A bus error as a short code for the model.

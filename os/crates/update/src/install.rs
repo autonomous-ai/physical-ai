@@ -85,6 +85,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-mood.service"),
     // One snapshot of the moment for the other parts (#9154, docs/world.md).
     embedded!("pai-world.service"),
+    // Where the lamp's own body is, for the world view (Brain v3, docs/brain-v3.md).
+    embedded!("pai-posture.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
@@ -202,6 +204,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-phonon.service",
     "pai-play.service",
     "pai-policy.service",
+    "pai-posture.service",
     "pai-records.service",
     "pai-region.service",
     "pai-schedule.service",
