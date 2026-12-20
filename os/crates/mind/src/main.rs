@@ -1,9 +1,11 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`). Without settings it runs, and
 //! every line fails at once, saying so. It acts through the actors' asks; the settings it may
-//! change are those `pai-actions`' catalog names.
+//! change are those `pai-actions`' catalog names. On a lamp only the voice's service hands it a
+//! line; `--login-callers` opens the door to a caller in no service too, for a test on a host
+//! systemd runs (`pai_mind::caller::login_callers`).
 use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{self, BusDecisions, BusSenses};
 use pai_mind::model::{ChatModel, Model, Unset};
@@ -14,26 +16,28 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str =
-    "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE]";
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE] [--login-callers]";
 
 #[derive(Debug)]
 struct Args {
     bus_root: PathBuf,
     listen: SocketAddr,
     second_config: Option<PathBuf>,
+    login_callers: bool,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut listen = http::DEFAULT_LISTEN.to_owned();
     let mut second_config = None;
+    let mut login_callers = false;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--listen" => listen = value()?,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
+            "--login-callers" => login_callers = true,
             _ => return Err(format!("unknown option {arg}")),
         }
     }
@@ -49,6 +53,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         bus_root,
         listen,
         second_config,
+        login_callers,
     })
 }
 
@@ -112,9 +117,15 @@ fn run(args: Args) -> Result<(), String> {
     let listener = runtime
         .block_on(tokio::net::TcpListener::bind(args.listen))
         .map_err(|error| format!("listen on {}: {error}", args.listen))?;
+    let login_callers = pai_mind::caller::login_callers(args.login_callers);
     eprintln!(
-        "pai-mind: the chat door on {}, mind/hear on the bus",
-        args.listen
+        "pai-mind: the chat door on {}, mind/hear on the bus; {}",
+        args.listen,
+        if login_callers {
+            "a caller in no service is taken too"
+        } else {
+            "the voice's service only"
+        }
     );
     {
         let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
@@ -140,7 +151,7 @@ fn run(args: Args) -> Result<(), String> {
     };
     runtime.block_on(async {
         tokio::select! {
-            served = http::serve(listener, mind) => served.map_err(|error| format!("chat door: {error}")),
+            served = http::serve(listener, mind, login_callers) => served.map_err(|error| format!("chat door: {error}")),
             ended = tokio::task::spawn_blocking(move || hear.join()) => match ended {
                 Ok(Ok(Ok(()))) => Ok(()),
                 Ok(Ok(Err(error))) => Err(format!("mind/hear: {error}")),
@@ -195,6 +206,13 @@ mod tests {
         let args = given(&["--bus-root", "/run/pai-bus"]).unwrap();
         assert_eq!(args.listen.to_string(), http::DEFAULT_LISTEN);
         assert!(args.second_config.is_none());
+        // The door is the voice's alone unless opened by hand.
+        assert!(!args.login_callers);
+        assert!(
+            given(&["--bus-root", "/b", "--login-callers"])
+                .unwrap()
+                .login_callers
+        );
         assert!(given(&[]).unwrap_err().contains("--bus-root"));
         assert!(
             given(&["--bus-root", "rel"])
