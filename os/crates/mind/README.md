@@ -95,6 +95,11 @@ An actor that refuses, isn't there or doesn't answer within 1.5 s is told to the
 code (`not_there`, `no_answer`, `not_allowed`, its own `why`); a function outside the list, a move
 not on it or a skill argument that is free text is refused before any ask.
 
+An act its actor took is told as done only when its `robot/outcome` says `did` (`src/outcomes.rs`,
+checklist test 35). A round's acts wait for their outcomes together, at most `OUTCOME_WAIT`
+(1.5 s); each result then carries `state`: `done`, `failed`/`dropped`/`cut` (with `ok: false` and
+the actor's `why`), or `started` when none has come yet.
+
 ## The twelve rules
 
 The mind's side of [the twelve rules that stay in code](../../docs/brain-v3-rules-in-code.md)

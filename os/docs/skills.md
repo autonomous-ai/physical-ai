@@ -10727,6 +10727,25 @@ are byte for byte as before. Tests: `make_core_offer::tests`
 `the_judge_is_shown_at_most_forty_skills`,
 `the_switch_off_changes_nothing`).
 
+## Held by the gate (Brain v3)
+
+`pai-skills` obeys `gate/hold` ([the contract](brain-v3-contract.md)): a run of the lamp's that the gate holds is not started (`src/gate.rs`, `start` in `main.rs`). Its end is said on `skills/events` as `not made: the gate holds it`, and its `robot/outcome` is `dropped`, with `why: "held"` and `by: "pai-gate"`. The rule is the contract's (`GateHold::holds`).
+
+**An ask on `skills/run`** is weighed before it is taken: one the gate holds is refused `held`, and nothing is left open. A moment it holds stays raised, for the choice to let through later.
+
+| Scope | What it holds |
+|---|---|
+| `own` (the lamp asleep), `all` | Every run of the lamp's own |
+| `speak`, `move`, `light` | A run of the lamp's own that would speak, move or light |
+
+**What is owed is never held,** by any scope: an owed impulse's run, and a run that says what is owed (a reminder due, a task's news, an onboarding invitation: `say_from`).
+
+**What a person asked for is never held:** the owner's spoken ask (`run_now`), a model's call in a conversation (a skill's tool), and a `skills/run` ask whose claim says `person` (the mind, for a line said to the lamp). A trigger's run is the lamp's.
+
+**A warning is never held**, by any scope: Smoky air (`gate::WARNINGS`). Its manifest says smoke at night matters most, and the contract keeps a warning as it is today until its rule is calibrated for the product.
+
+The hold is read from the bus as a run begins: one read of a kept topic. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it.
+
 ## V1's moves and emotions: what we take
 
 The owner, 08:00: "evaluate carefully to pick the good stuff from V1, not
@@ -10835,6 +10854,7 @@ Reminders and Welcome back no longer run when their triggers hold: their run is 
 - **Seen drink** (`seen-drink`) raises the lamp's **own** idea **with words**: the choice asks the mind to word it at an opening (`mind/moment`), and the skill only turns to the face (`args.say = false`). Its one fact is what was seen (`seen: drink`), with no count, and it has no plain words (nothing is owed: the mind late is silence). It lives three minutes (`SEEN_FOR_US`, the skill's own `wait = "3m"`). Its cooldown and the wellbeing group's hour and day are spent when the trigger holds, as before, and given back only when a say is never begun; a remark the choice never lets through keeps its spend. Its feed is off on product lamps today (`install::NOT_PRODUCT_SKILLS`).
 - **Seen eat** (`seen-eat`) is raised as Seen drink is, its fact `seen: eat` (`impulses::seen_of`, one table for the seen reactions). **Seen tired** (`seen-tired`) too, its fact the trigger that fired: `seen: yawn` or `seen: stretch` (`tired` only when neither is known), so the mind names what was seen. And **Seen celebrate** (`seen-celebrate`), its fact `seen: celebrate`.
 - **`skills/brief`** (private, asked by `pai-mind` alone: `pai-mind.service` as root, and off Linux or in the virtual lamp's container pai-skills' own user; contract 0.7): `{skill}` gives `{brief}`, the skill's manifest `brief` as loaded now, or `{"brief": null}` for a skill with none or not loaded; an ask not in the contract's shape is refused `bad_request`. Its thread passes each ask to the main loop, which answers within a second or the ask is answered `busy` (a reply is kept by its call's id, so a caller asks again with a fresh one). Only the skill's name is journalled, never the brief.
+- **Four never raise an impulse and ask their actor directly** (contract 0.7, `impulses::direct`): Laugh glance (a reflex, `look`), Watch you leave (`move`) and Light out (`light`), which act for nobody, and Smoky air, a warning (`say`, priority `safety`, its exact words). Each run its trigger makes is given its own id (`<skill>-<start>-<n>`) and ends with one `robot/outcome` whose `ask` and `cause` are that id. `gate/hold` is read once, where every run of the lamp's begins (`start()`, `pai_skills::gate::holds`, the gate's one rule in pai-skills): it holds the four as it holds any run of the lamp's, a warning never. One it holds is told once, `dropped`, `held`, `by` `pai-gate`, under its own id as ask and cause, and its did isn't told again. Its id waits as pending until its run begins (`start()`), and only then is its ask open: a run the Policy holds back or never starts leaves nothing open, and the skill's next trigger takes its place. One at a time: one of the four that fires while its last run is open isn't run, `dropped`, `under_way`. Both outcomes are built as `pai_msgs::RobotOutcome` and checked before they go. **One outcome per act:** a run the impulse side tells (a `skills/run` let through, or one of the four) has its dids not told again as outcomes of their own (`RUN_TOLD`), and a direct act refused at its start is ended there, `dropped`, so its ask isn't left open. Their claims still go through today's entrances: the light's request claim, the body's `skill:<name>` source, the say socket's priority. `body/move` takes only the body's named moves, not a skill's own clip, the gaze takes no claim, and `voice/say` has no priority yet; those are the body's and the voice's to add.
 - **`skills/run`** (private; from `pai-policy.service` as pai and `pai-mind.service` as root, and off Linux or in the virtual lamp's container from pai-skills' own user): `{id, cause, claim, skill, impulse, args}`. Its claim is checked first (`impulses::claim_refused`). A held run is let through, its steps made again where the face is now: a reminder's is its look and `from = "schedule"`, so the voice says it, and stays raised until said. `args.say: false` leaves out the say for the mind. An ask with no impulse, or another part's impulse, runs that loaded skill once, never one with a task, a write or a read (they wait for the owner's yes). One run a skill: a second ask while one is under way is refused `under_way`. The ask wakes the main loop at once (5 to 8 ms in the program test).
 - The hello goes once an hour to each person, kept here by the memory's id for the face at the lamp (never on a topic). Every face the memory doesn't know shares one person (`SOMEONE`, as the old gate had it), so a stranger's hello goes once an hour too, never at every arrival. Words said for one of these impulses, the voice's or the mind's (`robot/outcome`, and `mind/decision` for the mind's moment), let it go.
 - Each run it lets through ends with a `robot/outcome`: the ask's id, its cause, `who: skills`, `what: say` when the run had a say (`did` only when spoken; a say that ended with no outcome is `failed`, `unsaid`), and ends the impulse it said.
@@ -10904,7 +10924,7 @@ the lamp` for a watch reset's why: `skills/events` leaves the lamp through the d
 kit's bridge, and `low chance dropped` would tell a laptop the lamp felt low (#1671).
 A run one of its triggers held says only `made: what it did stays on the lamp`
 (`pai_skills::HIDDEN_DONE`) on `skills/events` when it is done, its whole line going to
-the journal and `robot/did`; its moves are sent to the body under `unnamed`
+the journal; its moves are sent to the body under `unnamed`
 (`pai_skills::UNNAMED`), which `body/gesture` then says, and its light is asked as
 `skill:unnamed`. The same skill's run no trigger held (its owner's by voice, a tool's)
 is said as ever. Its name on `skills/events`, a breath's period on `light/request` and

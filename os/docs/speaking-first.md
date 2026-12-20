@@ -1081,6 +1081,12 @@ voice. An outranked one is told once too, as the contract asks:
 | The voice went without an end | `failed` once begun, else `dropped` | `unavailable` | |
 | The say action stopped | `failed` once begun, else `dropped` | `stopped` | |
 
+A line such an ask plays without the model (exact words, a cached phrase)
+names the ask on `voice/line` (`ask`, the goal's call id), so `pai-world`'s
+bridge leaves it to the voice's own outcome and the line is told once. A
+note or text the model words for it goes out as a reply, which names no ask
+yet. Every other line names none.
+
 `why` is always a closed code, never a sentence or the words said. The
 outcome goes through a queue of 64 to a thread of its own, so neither the
 speaking path nor the action's thread waits on the bus. One that does not

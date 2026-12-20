@@ -269,7 +269,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("3920801e59fe6ef57b0692e16dfcdba1bd0e0c807d727051f540b1d14913958f")
         }
         "product/pai-attention.service" => {
-            Some("11c4614b77f2e90fb023ade85ceaa1e4bfdd2ce4946d4c42b583be8b486efad6")
+            Some("e9863803baa7954a597a436819ae304c4f96c90e5dfd891f675b894c23e031cf")
         }
         "product/pai-learn.service" => {
             Some("be1d5c3ac12860f4e817fc6fc65dc9b6ded5f6f0456510ff86c82c6a70ad3f36")

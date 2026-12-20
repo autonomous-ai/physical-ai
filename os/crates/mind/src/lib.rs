@@ -17,6 +17,7 @@ pub mod clock;
 pub mod http;
 pub mod model;
 pub mod moment;
+pub mod outcomes;
 pub mod rules;
 pub mod tasks;
 pub mod time;
@@ -360,6 +361,7 @@ impl Mind {
             cause_id: line.line.clone(),
             told_acts: None,
             first: None,
+            rounds: Vec::new(),
             started: asked,
             fresh: None,
             read_back: false,
@@ -371,14 +373,15 @@ impl Mind {
         };
         // Timing and how it ended, for the journal: never the words.
         eprintln!(
-            "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts",
+            "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}",
             line.line,
             answer.first.map_or("none".to_owned(), |first| format!(
                 "{} ms",
                 first.as_millis()
             )),
             asked.elapsed().as_millis(),
-            answer.acts.len()
+            answer.acts.len(),
+            told_rounds(&answer.rounds)
         );
         // Work offered in this answer waits for a yes only if the answer ended whole and said
         // something after the prepare returned, as the voice's `may_confirm` takes a heard line:
@@ -489,9 +492,24 @@ impl Mind {
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
         let mut pieces = self.model.ask(ask);
+        answer.rounds.push(Round {
+            asked: answer.asked_at(),
+            came: None,
+            done: None,
+        });
         let mut calls = Vec::new();
         loop {
             let piece = pieces.recv().await;
+            let now = answer.asked_at();
+            if let Some(round) = answer.rounds.last_mut() {
+                match piece {
+                    Some(Piece::Text(_) | Piece::Calls(_)) => {
+                        round.came.get_or_insert(now);
+                    }
+                    Some(Piece::Done) => round.done = Some(now),
+                    Some(Piece::Failed(_)) | None => {}
+                }
+            }
             if self.newest.load(Ordering::SeqCst) != turn {
                 return Err(quiet::SUPERSEDED);
             }
@@ -579,6 +597,8 @@ impl Mind {
     ) -> Vec<Value> {
         let cause = line.line.as_str();
         let mut results = Vec::new();
+        // Each act its actor took: where its result is, and its ask's id.
+        let mut awaited = Vec::new();
         for (at, call) in calls.iter().enumerate() {
             let not_asked = if answer.out.is_closed() {
                 Some(rules::why::CUT)
@@ -615,11 +635,27 @@ impl Mind {
             .await;
             match done {
                 Ok((act, result)) => {
+                    // An act its actor took ends with an outcome under the ask's id; one refused
+                    // has none.
+                    if act.is_some() && result["ok"] == true {
+                        awaited.push((results.len(), format!("{id}-a{}", at + 1)));
+                    }
                     answer.acts.extend(act);
                     results.push(result);
                 }
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
             }
+        }
+        // The words after the acts say only what the outcomes say (checklist test 35): waited
+        // for together, so a round's acts wait no longer than one of them.
+        let until = std::time::Instant::now() + outcomes::OUTCOME_WAIT;
+        for (at, ask) in awaited {
+            let actors = self.actors.clone();
+            let outcome = tokio::task::spawn_blocking(move || actors.outcome(&ask, until))
+                .await
+                .ok()
+                .flatten();
+            results[at] = outcomes::told(results[at].take(), outcome.as_ref());
         }
         results
     }
@@ -851,6 +887,8 @@ struct Answer {
     cause_id: String,
     /// How many acts the decision held when it was said at the first words.
     told_acts: Option<usize>,
+    /// Each ask of the model, in order.
+    rounds: Vec<Round>,
     /// How long after the line came its first words went.
     first: Option<std::time::Duration>,
     started: std::time::Instant,
@@ -867,6 +905,41 @@ async fn blocking<T: Send + 'static>(
     tokio::task::spawn_blocking(ask)
         .await
         .unwrap_or_else(|_| Err("failed".to_owned()))
+}
+
+/// One ask of the model, timed from when the line came.
+#[derive(Debug, Clone, Copy)]
+struct Round {
+    asked: Duration,
+    /// Its first words, or its acts when it said none before them.
+    came: Option<Duration>,
+    /// Its end. Its acts are asked only now, so words said before them never make the model's
+    /// time read as the acts'.
+    done: Option<Duration>,
+}
+
+/// Each ask of the model for the journal, so a slow answer says where its time went: before the
+/// first ask (the world, memory and the settings read), in the model, or in the acts between two
+/// asks. Times only.
+fn told_rounds(rounds: &[Round]) -> String {
+    let at = |name: &str, time: Option<Duration>| {
+        time.map_or(format!("not {name}"), |time| {
+            format!("{name} at {} ms", time.as_millis())
+        })
+    };
+    rounds
+        .iter()
+        .enumerate()
+        .map(|(n, round)| {
+            format!(
+                "; model {}: {}, {}, {}",
+                n + 1,
+                at("asked", Some(round.asked)),
+                at("begun", round.came),
+                at("done", round.done)
+            )
+        })
+        .collect()
 }
 
 impl Answer {
