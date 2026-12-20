@@ -183,10 +183,12 @@ impl Hearing {
         if let Some(at) = self.waiting.iter().position(|w| w.request == turn.request) {
             let waiting = self.waiting.remove(at).expect("found");
             let called = match turn.verdict {
-                TurnVerdict::Answered => self.called(waiting.start_us).unwrap_or(Called {
-                    open: true,
-                    why: Some(CalledWhy::Window),
-                }),
+                TurnVerdict::Answered => self
+                    .called_between(waiting.start_us, waiting.ended_at)
+                    .unwrap_or(Called {
+                        open: true,
+                        why: Some(CalledWhy::Window),
+                    }),
                 TurnVerdict::HeldBack => not_called(),
             };
             self.say_line(&waiting.line, true, called, waiting.start_us);
@@ -310,8 +312,14 @@ impl Hearing {
     /// What called a line begun at `start_us`, if anything is known to: the
     /// name heard just before it or since, else a touch just before it.
     fn called(&self, start_us: u64) -> Option<Called> {
+        self.called_between(start_us, u64::MAX)
+    }
+
+    /// As [`Self::called`], for a line that ended at `until_us`: a name or a
+    /// touch after its end is the next line's, never this one's.
+    fn called_between(&self, start_us: u64, until_us: u64) -> Option<Called> {
         let near = |at: Option<u64>, before: u64| {
-            at.is_some_and(|at| at.saturating_add(before) >= start_us)
+            at.is_some_and(|at| at.saturating_add(before) >= start_us && at <= until_us)
         };
         if near(self.name_at, NAME_CALLS_US) {
             Some(Called {

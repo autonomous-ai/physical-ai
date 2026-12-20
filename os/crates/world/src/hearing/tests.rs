@@ -320,3 +320,36 @@ fn a_name_heard_in_an_open_line_says_it_called_at_once() {
     idle.name_heard(S);
     assert!(idle.take().1.is_empty());
 }
+
+/// A name heard after a line ended, while it waits for its verdict, is the
+/// next line's: the answered line is the window's, not called by the name.
+#[test]
+fn a_name_after_a_line_ended_does_not_call_it() {
+    let mut hearing = Hearing::new("t");
+    hearing.activity(&activity(1, true, S), S);
+    hearing.voice_state(
+        &VoiceState {
+            state: Voice::Thinking,
+        },
+        2 * S,
+    );
+    hearing.name_heard(3 * S);
+    hearing.verdict(
+        &VoiceTurn {
+            request: 1,
+            verdict: TurnVerdict::Answered,
+        },
+        4 * S,
+    );
+    let (_, lines) = hearing.take();
+    assert_eq!(
+        lines.last().map(|l| (l.r#final, l.called)),
+        Some((
+            true,
+            Called {
+                open: true,
+                why: Some(CalledWhy::Window)
+            }
+        ))
+    );
+}

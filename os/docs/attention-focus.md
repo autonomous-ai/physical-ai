@@ -11,14 +11,14 @@ yet, and the eyes' own fast path to the body is unchanged.
 | Reads | For |
 |---|---|
 | `humans/faces/tracked` | the faces in view: each face's box, whether its mouth speaks (`speaking: yes`), whether it looks at the lamp (`looking`, else `facing`), and a track it follows (`follows`) |
-| `hearing/line` | a heard line called by the lamp's name (`called.why: name`), from its start: pai-world's bridge says it from today's voice topics, again the moment the name comes in an open line ([world.md](world.md)), until the voice says it itself |
+| `hearing/line` | a heard line called by the lamp's name (`called.why: name`), taken once per line, as it is read: pai-world's bridge says it from today's voice topics, again the moment the name comes in an open line ([world.md](world.md)), until the voice says it itself |
 | `world/state` | `conversation_open` |
 
 ## The order
 
 The focus goes to the face with the best reason, in this order:
 
-1. **`called`**: the one who called the lamp by its name. On a `hearing/line` called by the name, the
+1. **`called`**: the one who called the lamp by its name. On the first `hearing/line` of a line called by the name, read on pai-attention's own clock (the line's `start_us` is the voice's, and the faces are kept only as last seen), the
    face in view whose mouth is speaking, else the one looking at the lamp,
    else the largest. The call holds while a conversation is open, or for 15 s
    after it (as a call carries in the voice), while that face is in view.

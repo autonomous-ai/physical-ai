@@ -96,9 +96,10 @@ fn run(root: PathBuf) -> std::io::Result<()> {
             match message.parse::<HearingLine>() {
                 Ok(line) if line.check().is_ok() => {
                     // A line called by the lamp's name: who called is the
-                    // face that said it, as the line began.
+                    // face seen as the call is read (this part's own clock),
+                    // once per line.
                     if line.called.why == Some(CalledWhy::Name) {
-                        attention.name_heard(line.start_us);
+                        attention.line_called(&line.line, monotonic_us());
                     }
                     true
                 }
