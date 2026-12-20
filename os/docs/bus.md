@@ -917,11 +917,14 @@ names the sender's pid on Linux, nobody is taken for being the same user,
 and a process pai-sim didn't start is in no row and is refused, as on a
 lamp. Off Linux the pid is the one the caller's reply socket names, and a
 reply is taken from a listed writer the table names as running, inside the
-off-Linux guess above. `sim-paths` is turned on only by the virtual lamp's
+off-Linux guess above: there any process of the same user can answer while
+that part runs, the same-user trust a developer's Mac already has, and no
+more. `sim-paths` is turned on only by the virtual lamp's
 builds (`lampos-sim-bundle.yml`, `tools/virtual-lamp-voice.sh`,
 `tools/virtual-lamp/Dockerfile`); a `sim-paths` binary says so on its first
 bus line, and CI fails a lamp build that turns it on
-(`.github/scripts/no-sim-bus.py`).
+(`.github/scripts/no-sim-bus.py`, which counts dev-dependencies too: the
+lamp's build takes examples, which bring their features into it).
 
 ### Moving from sockets
 

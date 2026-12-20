@@ -4,9 +4,12 @@
 `sim-paths` lets the virtual lamp name its callers by pai-sim's table of the
 parts it started (`os/crates/bus/src/sim_units.rs`, `docs/bus.md`, "On a
 developer's machine"). Only the virtual lamp's builds may have it. This asks
-cargo which features pai-bus gets in the lamp's release build (the
-workspace, no dev dependencies, no `--features`) and fails if `sim-paths` is
-one. `--self-test` shows the check fails when a build does turn it on.
+cargo which features pai-bus gets in the lamp's release build
+(`cargo build --release --workspace --bins --examples`, no `--features`) and
+fails if `sim-paths` is one. The build takes examples, which bring the
+dev-dependencies' features into the same build as the shipped binaries
+(that is how `test-seam` gets there today), so dev edges count too.
+`--self-test` shows the check fails when a build does turn it on.
 """
 import argparse
 import re
@@ -19,8 +22,9 @@ FEATURE = re.compile(r'\bpai-bus feature "sim-paths"')
 
 
 def tree(*features: str) -> str:
-    """pai-bus's features in a workspace build without dev dependencies."""
-    command = ["cargo", "tree", "--locked", "--workspace", "-e", "features,no-dev", "-i", "pai-bus"]
+    """pai-bus's features in a workspace build with examples: normal, build
+    and dev edges."""
+    command = ["cargo", "tree", "--locked", "--workspace", "-e", "features", "-i", "pai-bus"]
     if features:
         command += ["--features", ",".join(features)]
     return subprocess.run(command, cwd=OS, check=True, capture_output=True, text=True).stdout
@@ -50,7 +54,7 @@ def main() -> int:
         print(
             "no-sim-bus: the lamp's build turns on pai-bus's sim-paths (the virtual "
             "lamp's alone, #11774). Find the crate that asks for it with "
-            "`cargo tree -e features,no-dev -i pai-bus`.",
+            "`cargo tree -e features -i pai-bus`.",
             file=sys.stderr,
         )
         return 1
