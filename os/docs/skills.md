@@ -613,7 +613,7 @@ Its own process, its own owner, like every part
 
 As built on 2026-10-16 (#938, `crates/skills`, not yet run on a lamp):
 
-    pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] [--tools-dir DIR] [--state-dir DIR] [--clock-control PATH] [--zone system|NAME | --utc-offset-minutes N]
+    pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] [--tools-dir DIR] [--state-dir DIR] [--clock-file FILE --boot-id ID] [--clock-control PATH] [--zone system|NAME | --utc-offset-minutes N]
     pai-skills test SKILL_DIR...
     pai-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar
     pai-skills remove [--dir DIR] [--state-dir DIR] NAME
@@ -892,7 +892,16 @@ skills".)
   its body and light, the voice's line (`SPEAK_BEGIN`, `LINE_LONGEST`), a
   clip's length and its begin on `body/joint_states`, a light's or a pose's
   `for`, the pose said again every second and the light asked again every
-  10 s. In production it is the host's monotonic clock. `--clock-control
+  10 s. In production it is the host's monotonic clock. **`--clock-file FILE`
+  with `--boot-id ID`** puts it on the virtual lamp's scene clock (`pai-sim
+  scene-clock`: `DIR/scene-clock`, `pai-sim-scene`), as pai-posture,
+  pai-world and pai-gate take it: the program's time (`clock::now_us`), the
+  bus's stamps and its judging of what others said are the file's, read at
+  each use with its last good reading kept, under that boot id. Its
+  `skills/events`, `robot/did`, `skills/impulses` and `robot/outcome` stamp
+  that clock (`clock::bus_us`), and a `skills/run` claim is checked against
+  it. On Mac 3, `hello.scene` at `--speed 10` raised Welcome back's `moment`
+  impulse at the return after 368 s away, scene time. `--clock-control
   PATH` is for tests only: each line `{"skip_us": N}` on that socket moves
   the clock N µs ahead, answered with `{"now_us": ...}` once done, and the
   clock runs on from there at the host's pace. A skip that would take the

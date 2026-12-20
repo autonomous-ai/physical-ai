@@ -45,7 +45,7 @@ use std::{
 
 const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] \
                      [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] \
-                     [--tools-dir DIR] [--state-dir DIR] [--boot-id ID] [--clock-control PATH] \
+                     [--tools-dir DIR] [--state-dir DIR] [--boot-id ID] [--clock-file FILE] [--clock-control PATH] \
                      [--daily-state PATH] (or PAI_SKILLS_DAILY_FILE)\n       \
                      [--dev-dir DIR] (or PAI_SKILLS_DEV_DIR) [--tasks-socket PATH] (or PAI_SKILLS_TASKS_SOCKET)\n       \
                      [--zone system|NAME | --utc-offset-minutes N|environment] [--trust-clock]\n       \
@@ -226,6 +226,7 @@ fn main() -> ExitCode {
     let mut state = None;
     let mut boot_id = None;
     let mut clock_control = None;
+    let mut clock_file = None;
     let mut known_given = false;
     let mut dev_dir = None;
     let mut tasks_socket = None;
@@ -299,6 +300,7 @@ fn main() -> ExitCode {
             "--state-dir" => state = Some(value),
             "--boot-id" => boot_id = value.to_str().map(str::to_owned),
             "--clock-control" => clock_control = Some(value),
+            "--clock-file" => clock_file = Some(value),
             "--known-file" if !known_given => {
                 // Units from before the eyes' known ask still pass it
                 // (#10152): skills must start under them. Taken once.
@@ -353,6 +355,12 @@ fn main() -> ExitCode {
     let dev_dir = flag_or_environment(dev_dir, DEV_DIR_ENVIRONMENT);
     let tasks_socket = flag_or_environment(tasks_socket, TASKS_SOCKET_ENVIRONMENT);
     let ask = pai_env::var("PAI_SKILLS_ASK").unwrap_or_default();
+    // `--clock-file` with `--boot-id`, as pai-posture takes them: the scene's
+    // clock, under the scene's boot id.
+    if clock_file.is_some() && boot_id.is_none() {
+        eprintln!("pai-skills: --clock-file goes with --boot-id\n{USAGE}");
+        std::process::exit(2);
+    }
     let options = Options {
         tools,
         state,
@@ -362,6 +370,7 @@ fn main() -> ExitCode {
         addons: pai_env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         boot_id,
         clock_control,
+        clock_file,
         daily_state,
         trust_clock,
         local_time,
@@ -802,7 +811,7 @@ fn did_told(told: &mut Told, dids: Vec<LampDid>) {
         return;
     };
     for did in dids {
-        if let Err(error) = out.publish_json(pai_ipc::monotonic_us(), &did) {
+        if let Err(error) = out.publish_json(clock::bus_us(), &did) {
             eprintln!("pai-skills: robot/did not published: {error}");
         }
     }
@@ -900,8 +909,9 @@ fn publish(out: &mut Publisher, mut event: SkillEvent) {
         "pai-skills: {} {:?}: {}",
         event.skill, event.stage, event.why
     );
-    // Stamped on the host's clock, as every part stamps the bus.
-    if let Err(error) = out.publish_json(pai_ipc::monotonic_us(), &event) {
+    // Stamped on the bus's clock, as every part stamps the bus: the host's,
+    // or the scene's with `--clock-file`.
+    if let Err(error) = out.publish_json(clock::bus_us(), &event) {
         eprintln!("pai-skills: skills/events not published: {error}");
     }
 }
@@ -966,6 +976,11 @@ struct Options {
     /// `--clock-control`: a test's socket to skip the program's clock
     /// ([`clock_control`]).
     clock_control: Option<PathBuf>,
+    /// `--clock-file` (with `--boot-id`): run on the virtual lamp's scene
+    /// clock (`pai-sim scene-clock`), as pai-posture, pai-world and pai-gate
+    /// do: the program's own time, the bus's stamps and its judging of what
+    /// others said are the file's, under `--boot-id` ([`clock::follow`]).
+    clock_file: Option<PathBuf>,
     /// Durable consumption of named daily chances. Optional: without it,
     /// daily triggers fail quiet while ordinary skills keep working.
     daily_state: Option<PathBuf>,
@@ -1241,15 +1256,28 @@ fn serve(
             pai_skills::journal::LABELS
         );
     }
-    let bus = match root {
+    let mut bus = match root {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
+    if let (Some(file), Some(boot)) = (&options.clock_file, &options.boot_id) {
+        clock::follow(file).map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))?;
+        bus = bus
+            .clocks(clock::wall_ms, clock::bus_us)
+            .boot_id(Some(boot));
+        eprintln!(
+            "pai-skills: on the clock in {} (boot {boot}): its time, stamps and judging are that clock's",
+            file.display()
+        );
+    }
     if pai_skills::service_read::on() {
         hear_voices(&bus);
     }
-    let mut out =
-        bus.publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")?;
+    let mut out = on_its_clock(bus.publisher_declared(
+        SkillEvent::TOPIC,
+        &SkillEvent::declaration(),
+        "skills",
+    )?);
     // Where the voice reads the skills' tools (#10709): said once, the
     // file written and removed in that folder from now on.
     if let Some(tools) = tools {
@@ -1578,7 +1606,8 @@ fn serve(
         let out = bus
             .publisher_declared(LampDid::TOPIC, &LampDid::declaration(), "skills")
             .inspect_err(|error| eprintln!("pai-skills: robot/did not declared: {error}"))
-            .ok();
+            .ok()
+            .map(on_its_clock);
         DID.with(|did| did.borrow_mut().out = out);
         // Brain v3: and each is this actor's own robot/outcome.
         if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Skills, "skills") {
@@ -2088,6 +2117,9 @@ struct ImpulseSide {
     topic: Publisher,
     outcomes: Publisher,
     asks: mpsc::Receiver<RunAsk>,
+    /// The boot this program's bus takes itself to be in (the scene's with
+    /// `--clock-file`, else the host's): a claim on another is refused.
+    boot: Option<String>,
     /// Runs raised where the engine isn't at hand ([`dispatch`]), made
     /// impulses at the loop's next turn ([`impulse_turn`]).
     pending: Vec<Run>,
@@ -2142,17 +2174,18 @@ impl ImpulseSide {
             })?;
         Ok(Self {
             impulses: pai_skills::impulses::Impulses::tagged(&start_tag()),
-            topic: bus.publisher_declared(
+            topic: on_its_clock(bus.publisher_declared(
                 pai_skills::impulses::TOPIC,
                 &pai_msgs::Impulses::declaration(),
                 "skills",
-            )?,
-            outcomes: bus.publisher_declared(
+            )?),
+            outcomes: on_its_clock(bus.publisher_declared(
                 ROBOT_OUTCOME,
                 &Declaration::new(ROBOT_OUTCOME_TYPE, 1, Kind::Event),
                 "skills",
-            )?,
+            )?),
             asks,
+            boot: bus.this_boot().map(str::to_owned),
             pending: Vec::new(),
             running: HashMap::new(),
         })
@@ -2173,8 +2206,8 @@ impl ImpulseSide {
         // Every ask carries its claim; one that doesn't hold runs nothing.
         if let Some(why) = pai_skills::impulses::claim_refused(
             &body["claim"],
-            pai_bus::kernel_boot_id(),
-            pai_ipc::monotonic_us(),
+            self.boot.as_deref(),
+            clock::bus_us(),
         ) {
             return refuse(why);
         }
@@ -2308,7 +2341,7 @@ impl ImpulseSide {
         } else {
             pai_skills::impulses::outcome_of_run(why)
         };
-        let at_us = pai_ipc::monotonic_us();
+        let at_us = clock::bus_us();
         let told = json!({
             "ask": asked.ask,
             "cause": asked.cause,
@@ -2371,6 +2404,18 @@ fn impulse_run_ended(skill: &str, why: &str) {
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
 /// no unit: there this program's own user is taken too, as pai-mind takes
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
+/// `publisher`, its header stamped with the scene clock's boot id when
+/// pai-skills runs on one (`--clock-file`), so a reader on that clock
+/// judges its messages by it: what the loop reads of pai-skills in a scene
+/// (`skills/events`, `robot/did`, `skills/impulses`, `robot/outcome`). The
+/// rest judge by the wall time, which is the scene's on its bus.
+fn on_its_clock(mut publisher: Publisher) -> Publisher {
+    if clock::on_file() {
+        publisher.stamp_monotonic_clock();
+    }
+    publisher
+}
+
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     let mut callers = vec![
         pai_bus::Writer::new("pai-policy.service", "pai"),
@@ -2413,7 +2458,7 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
     IMPULSES.with(|slot| {
         let mut slot = slot.borrow_mut();
         let Some(side) = slot.as_mut() else { return };
-        let now = pai_ipc::monotonic_us();
+        let now = clock::bus_us();
         let schedule = engine.newest("schedule/due").cloned();
         for run in std::mem::take(&mut side.pending) {
             let skill = run.skill.clone();
