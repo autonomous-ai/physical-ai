@@ -34,15 +34,21 @@ use pai_msgs::{BodyGesture, GestureState};
 const START: Duration = Duration::from_secs(60);
 const TOLD: Duration = Duration::from_secs(20);
 
-/// A virtual lamp running, and a listener on its `body/gesture`.
-struct Lamp {
+/// The running `pai-sim` and its folder, ended together on every way out,
+/// a failed start included (it is made right after the spawn).
+struct Run {
     child: Child,
     dir: PathBuf,
+}
+
+/// A virtual lamp running, and a listener on its `body/gesture`.
+struct Lamp {
+    run: Run,
     bus: pai_bus::Bus,
     told: pai_bus::Subscriber,
 }
 
-impl Drop for Lamp {
+impl Drop for Run {
     fn drop(&mut self) {
         // The whole process group: pai-sim starts the parts as its own.
         let _ = std::process::Command::new("kill")
@@ -55,6 +61,17 @@ impl Drop for Lamp {
                 break;
             }
             std::thread::sleep(Duration::from_millis(50));
+        }
+        // A failing test says what the lamp said, before its folder goes.
+        if std::thread::panicking() {
+            for log in ["sim.log", "body.log"] {
+                let text = std::fs::read_to_string(self.dir.join(log)).unwrap_or_default();
+                let tail: Vec<&str> = text.lines().rev().take(40).collect();
+                eprintln!("--- {log}, its last lines:");
+                for line in tail.iter().rev() {
+                    eprintln!("{line}");
+                }
+            }
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
@@ -117,7 +134,11 @@ impl Lamp {
             .stdout(Stdio::null())
             .stderr(log)
             .process_group(0);
-        let child = command.spawn().expect("pai-sim starts");
+        let run = Run {
+            child: command.spawn().expect("pai-sim starts"),
+            dir,
+        };
+        let dir = run.dir.clone();
         let bus_root =
             pai_sim::real_voice::bus_root(&dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
         let started = Instant::now();
@@ -131,12 +152,7 @@ impl Lamp {
         }
         let bus = pai_bus::Bus::new(&bus_root).unwrap();
         let told = bus.subscribe("body/gesture", "entrances").unwrap();
-        let lamp = Lamp {
-            child,
-            dir,
-            bus,
-            told,
-        };
+        let lamp = Lamp { run, bus, told };
         // The body takes asks only once it is up; a gesture asked of one still
         // waking waits for it, so give the first ask no special treatment, but
         // let the first stand finish before a test counts what comes.
@@ -146,7 +162,7 @@ impl Lamp {
 
     /// What the body printed, for a failure to say.
     fn body_log(&self) -> String {
-        std::fs::read_to_string(self.dir.join("body.log")).unwrap_or_default()
+        std::fs::read_to_string(self.run.dir.join("body.log")).unwrap_or_default()
     }
 
     /// Waits until the body has been quiet for two seconds, nothing told.
@@ -171,7 +187,7 @@ impl Lamp {
     fn mood_socket(&self, line: &str) {
         let socket = UnixDatagram::unbound().unwrap();
         socket
-            .send_to(line.as_bytes(), self.dir.join("mood.sock"))
+            .send_to(line.as_bytes(), self.run.dir.join("mood.sock"))
             .unwrap();
     }
 
@@ -224,7 +240,7 @@ impl Lamp {
 
     /// The lease door, as a connection with a line reader.
     fn lease(&self) -> Lease {
-        let stream = UnixStream::connect(self.dir.join("lease.sock")).unwrap();
+        let stream = UnixStream::connect(self.run.dir.join("lease.sock")).unwrap();
         stream.set_read_timeout(Some(TOLD)).unwrap();
         Lease {
             reader: BufReader::new(stream.try_clone().unwrap()),
@@ -295,7 +311,7 @@ fn on_the_mood_socket_an_unknown_priority_or_field_is_dropped_and_nothing_plays(
             .is_none(),
         "a nod played for an ask the body has no word for"
     );
-    let log = std::fs::read_to_string(lamp.dir.join("sim.log")).unwrap_or_default();
+    let log = std::fs::read_to_string(lamp.run.dir.join("sim.log")).unwrap_or_default();
     assert!(
         log.contains("not a mood or a gesture this body has"),
         "the drop is not said in the journal: {log}"
