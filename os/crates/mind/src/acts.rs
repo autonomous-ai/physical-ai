@@ -5,6 +5,8 @@
 //! - `move`: a named move, `body/move` to `pai-body`.
 //! - `run_skill`: a skill by name, `skills/run` to `pai-skills`.
 //! - `remember`: something the person asked the lamp to keep, `memory/remember` to `pai-memory`.
+//! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
+//!   function, by `skills/run` to `pai-skills` (contract 0.15): its `args` are the function's.
 //! - the settings: each function `pai-actions` offers now (its `tools.json`: volume, light,
 //!   timers), `actions/call` to `pai-actions`.
 //!
@@ -40,6 +42,12 @@ pub const CLAIM_US: u64 = 10_000_000;
 pub const MOST_ACTS: usize = 4;
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
+
+/// The Pose skill (`skills/pose`): a person's stand is asked of it (contract 0.15). Its function's
+/// name and the heights its choice takes, as its `skill.toml` says them.
+pub const POSE_SKILL: &str = "pose";
+pub const SET_POSE: &str = "set_pose";
+pub const POSES: &[&str] = &["normal", "lower", "sit"];
 
 /// The moves the model may name: the contract's, which every body plays by name (`pai-body`).
 pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
@@ -123,11 +131,17 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
         function(
             "run_skill",
             "Start one of your skills by its name, when the person asks for it. Not for timers, \
-             reminders, the volume or the light: those have their own functions.",
+             reminders, the volume, the light or your height: those have their own functions.",
             json!({"type": "object", "properties": {
                 "skill": {"type": "string"},
                 "args": {"type": "object", "description": "numbers, states and yes or no only"}},
                 "required": ["skill"]}),
+        ),
+        function(
+            SET_POSE,
+            "Change your height when someone asks: \"lower\" to get lower, \"sit\" to sit down              low, \"normal\" to stand up tall or go back to your usual height. \"Back to normal\"              is your height while you stand lower than usual (the world view's self.posture share              under 100); while you stand at your usual height it means what was changed last,              such as the light. You can't stand taller than your usual height: asked to, don't              call this; say so in words, \"This is as tall as I stand.\" Only when asked.",
+            json!({"type": "object", "properties": {"pose": {"type": "string", "enum": POSES}},
+                   "required": ["pose"]}),
         ),
         function(
             "remember",
@@ -151,7 +165,7 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
 }
 
 fn fixed(name: &str) -> bool {
-    matches!(name, "move" | "run_skill" | "remember")
+    matches!(name, "move" | "run_skill" | "remember" | SET_POSE)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -255,6 +269,15 @@ pub fn act(
                 body["args"] = Value::Object(args);
             }
             let act = Act::new("skills", "run", Some(skill.to_owned()));
+            (Some(act), told(actors.ask(SKILLS_RUN, ask, &body)))
+        }
+        SET_POSE => {
+            let Some(pose) = call.args["pose"].as_str().filter(|p| POSES.contains(p)) else {
+                return refused("unknown_pose");
+            };
+            let body = json!({"id": ask, "cause": cause, "claim": claim, "skill": POSE_SKILL,
+                              "args": {"pose": pose}});
+            let act = Act::new("skills", "run", Some(POSE_SKILL.to_owned()));
             (Some(act), told(actors.ask(SKILLS_RUN, ask, &body)))
         }
         "remember" => {

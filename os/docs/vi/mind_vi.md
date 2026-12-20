@@ -28,7 +28,7 @@ chỗ liên quan.
 |---|---|---|---|
 | `body/move` | `pai-body` | một động tác có tên: `nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down` | `{id, cause, claim, move}` |
 | `actions/call` (riêng tư) | `pai-actions` | cài đặt của chính đèn: âm lượng, đèn, hẹn giờ và lời nhắc | `{op: call, name, args}` |
-| `skills/run` (riêng tư) | `pai-skills` | một kỹ năng theo tên; đối số chỉ là số, có hay không, và tên ngắn | `{id, cause, claim, skill, args}` |
+| `skills/run` (riêng tư) | `pai-skills` | một kỹ năng theo tên; đối số chỉ là số, có hay không, và tên ngắn. Tư thế đứng mà một người yêu cầu (`set_pose`: đứng thẳng lên, trở lại bình thường, thấp xuống, ngồi) là kỹ năng Pose, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15) | `{id, cause, claim, skill, args}` |
 | `memory/remember` (riêng tư) | `pai-memory` | điều người nhờ nó nhớ | `{op: remember, at_unix_ms, text}` |
 | `memory/recall` (riêng tư) | `pai-memory` | như trên | |
 | `voice/say` (action riêng tư) | `pai-voice` | lời của một khoảnh khắc | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: bây giờ + 3 s}` |

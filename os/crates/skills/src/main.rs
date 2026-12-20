@@ -2470,8 +2470,8 @@ impl ImpulseSide {
             return refuse("gone");
         }
         let now_us = clock::now_us();
-        let mut run = match engine.run_now(skill, now_us) {
-            Ok(run) => run,
+        let (mut run, by_function) = match made_for(engine, skill, id, &body["args"], now_us) {
+            Ok(made) => made,
             Err(why) => {
                 eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
                 return refuse("not_runnable");
@@ -2500,7 +2500,10 @@ impl ImpulseSide {
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
         }
-        engine.ran_now(skill, now_us);
+        // A function's run is marked by the function itself (`Engine::tool`).
+        if !by_function {
+            engine.ran_now(skill, now_us);
+        }
         self.running.insert(skill.to_owned(), Asked::of(body, id));
         start_or_queue(run, calls, true, runs, out, runner);
         json!({"accepted": true})
@@ -2714,6 +2717,33 @@ fn skills_brief_callers() -> Vec<pai_bus::Writer> {
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
 /// no unit: there this program's own user is taken too, as pai-mind takes
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
+/// The run `skills/run` makes of `skill` (contract 0.15). A person's ask through the mind
+/// (`impulse: null`) of a skill that has a function runs as that function would, with `args` as
+/// its arguments, checked as it checks them: a person's stand is Pose's `{pose}`. Any other is
+/// the skill's steps, as asked by voice ([`Engine::run_now`]). Whether it ran by its function.
+fn made_for(
+    engine: &mut Engine,
+    skill: &str,
+    impulse: Option<&str>,
+    args: &serde_json::Value,
+    now_us: u64,
+) -> Result<(pai_skills::Run, bool), String> {
+    let function = impulse
+        .is_none()
+        .then(|| {
+            engine
+                .skills()
+                .iter()
+                .find(|loaded| loaded.name == skill)
+                .and_then(|loaded| loaded.tool.clone())
+        })
+        .flatten();
+    match function {
+        Some(function) => engine.tool(&function, args, now_us).map(|run| (run, true)),
+        None => engine.run_now(skill, now_us).map(|run| (run, false)),
+    }
+}
+
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     let mut callers = vec![
         // The choice, its own program (pai-choice, split out of pai-policy).
@@ -13976,5 +14006,44 @@ mod tests {
         );
         assert_eq!(told.said, told.whole);
         assert_eq!(told.moves, ["pat-wiggle"]);
+    }
+
+    /// Contract 0.15: a person's stand, asked through the mind (`skills/run`, `impulse: null`),
+    /// runs Pose as its function would, at the stand asked. With no height no stand moves, and a
+    /// height it doesn't have is refused. A skill's own impulse is never taken as a person's
+    /// function call.
+    #[test]
+    fn a_persons_stand_through_the_mind_runs_pose_at_the_height_asked() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let pose = pai_skills::load_with(&root.join("pose"), true).unwrap();
+        let mut engine = Engine::new(vec![pose], true);
+        let stands = |run: &pai_skills::Run| -> Vec<u8> {
+            run.calls
+                .iter()
+                .filter_map(|call| match call {
+                    Call::Stand(share) => Some(*share),
+                    _ => None,
+                })
+                .collect()
+        };
+        for (pose, share) in [("normal", 100), ("lower", 60), ("sit", 30)] {
+            let (run, by_function) =
+                made_for(&mut engine, "pose", None, &json!({"pose": pose}), 1).unwrap();
+            assert!(by_function, "{pose}");
+            assert_eq!(stands(&run), [share], "{pose}");
+        }
+        // No height given: only its line, which the mind words itself, so no stand moves.
+        let (run, _) = made_for(&mut engine, "pose", None, &json!(null), 1).unwrap();
+        assert!(stands(&run).is_empty());
+        // A height it doesn't have is refused as the function refuses it.
+        assert!(made_for(&mut engine, "pose", None, &json!({"pose": "taller"}), 1).is_err());
+        // Another part's impulse goes by the skill's steps, never as a person's call: its args
+        // choose no height.
+        if let Ok((run, by_function)) =
+            made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1)
+        {
+            assert!(!by_function);
+            assert!(stands(&run).is_empty());
+        }
     }
 }
