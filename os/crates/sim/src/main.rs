@@ -1579,7 +1579,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // says on `learn/notes` what the person did next (kit_parts.rs `learn`).
     match pai_sim::kit_parts::learn(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn_part()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1714,7 +1716,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         if !pai_sim::real_voice::services_outside(args) {
             match pai_sim::kit_skills::service(&bin, &bus_root, dir, &boot_id)? {
-                Some((program, given)) => {
+                Some((program, mut given)) => {
+                    let name = "pai-skills";
+                    pai_sim::brain::on_scene_clock(name, &mut given, scene_clock.as_deref());
                     let log = pai_sim::kit_skills::log(dir)?;
                     children.push(
                         watched_group(program)

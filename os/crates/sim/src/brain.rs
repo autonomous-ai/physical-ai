@@ -31,7 +31,7 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag.
-pub const SCENE_CLOCK_PARTS: [&str; 7] = [
+pub const SCENE_CLOCK_PARTS: [&str; 10] = [
     "pai-world",
     "pai-posture",
     "pai-attention",
@@ -39,6 +39,9 @@ pub const SCENE_CLOCK_PARTS: [&str; 7] = [
     "pai-gate",
     "pai-mind",
     "pai-choice",
+    "pai-memory",
+    "pai-learn",
+    "pai-skills",
 ];
 /// Feelings and needs (`mood/state`, its needs, and the lamp's own impulses on `mood/impulses`).
 pub const MOOD_PROGRAM: &str = "pai-mood";
@@ -104,16 +107,22 @@ pub fn scene_clock(dir: &Path) -> Option<PathBuf> {
 }
 
 /// A part's arguments on the scene's clock: `--clock-file CLOCK --boot-id pai-sim-scene` added for a part that takes them
-/// ([`SCENE_CLOCK_PARTS`]), with a clock; anything else is left as it is.
+/// ([`SCENE_CLOCK_PARTS`]), with a clock; anything else is left as it is. `pai-skills` names the clock's boot id
+/// `--clock-boot-id`: its `--boot-id` is the boot a light's claim is on, which stays the host's.
 pub fn on_scene_clock(name: &str, args: &mut Vec<String>, clock: Option<&Path>) {
     if let Some(clock) = clock
         && SCENE_CLOCK_PARTS.contains(&name)
         && !args.iter().any(|arg| arg == "--clock-file")
     {
+        let boot_id = if name == "pai-skills" {
+            "--clock-boot-id"
+        } else {
+            "--boot-id"
+        };
         args.extend(words(&[
             "--clock-file",
             &clock.display().to_string(),
-            "--boot-id",
+            boot_id,
             crate::scene::BOOT_ID,
         ]));
     }
@@ -631,7 +640,21 @@ mod tests {
                 "pai-sim-scene"
             ]
         );
-        for refusing in ["pai-expression", "pai-learn", "pai-body"] {
+        // pai-skills keeps its own `--boot-id`, the host's, for a light's claim.
+        let mut skills = words(&["--boot-id", "host"]);
+        on_scene_clock("pai-skills", &mut skills, Some(clock));
+        assert_eq!(
+            skills,
+            [
+                "--boot-id",
+                "host",
+                "--clock-file",
+                "/l/scene-clock",
+                "--clock-boot-id",
+                "pai-sim-scene"
+            ]
+        );
+        for refusing in ["pai-expression", "pai-body"] {
             let mut args = words(&["--bus-root", "/b"]);
             on_scene_clock(refusing, &mut args, Some(clock));
             assert_eq!(args, ["--bus-root", "/b"], "{refusing} takes no clock yet");
@@ -653,6 +676,9 @@ mod tests {
             ("pai-gate", include_str!("../../gate/src/main.rs")),
             ("pai-mind", include_str!("../../mind/src/main.rs")),
             ("pai-choice", include_str!("../../choice/src/main.rs")),
+            ("pai-memory", include_str!("../../memory/src/application.rs")),
+            ("pai-learn", include_str!("../../learn/src/main.rs")),
+            ("pai-skills", include_str!("../../skills/src/main.rs")),
         ];
         assert_eq!(
             sources.map(|(name, _)| name),
