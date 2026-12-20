@@ -1362,3 +1362,134 @@ fn a_call_is_answered_or_said_why_not() {
     assert_eq!(refused.status.code(), Some(1), "{}", text(&refused.stderr));
     assert!(server.join().unwrap().is_none());
 }
+
+/// `record-all` (Brain v3's rig): every topic in one file, the ones that
+/// appear after it starts too, each line numbered in the order it was read,
+/// two topics' messages interleaved as they were sent, a payload that is not
+/// JSON left out with its size, a source that went said, and `replay` takes
+/// the file.
+#[test]
+fn record_all_keeps_every_topic_in_one_file_in_the_order_they_came() {
+    let root = Root::new();
+    let kept = Root::new();
+    fs::create_dir_all(&kept.0).unwrap();
+    let bus = root.bus();
+    let file = kept.0.join("all.jsonl");
+    let joints = Declaration::new("pai_msgs/JointState", 2, Kind::Latest);
+    let mut body = bus
+        .publisher_declared("body/joint_states", &joints, "body")
+        .unwrap();
+    // Before the recorder: its subscriber is found by the first look.
+    let recorder = Running::start(
+        &root,
+        &["record-all", file.to_str().unwrap(), "--seconds", "20"],
+    );
+    until("the recorder on body/joint_states", || {
+        root.sockets("body/joint_states").len() == 1
+    });
+    // After it started: found by a later look.
+    let speech = Declaration::new("pai_msgs/Speech", 1, Kind::Event);
+    let mut voice = bus
+        .publisher_declared("voice/heard", &speech, "voice")
+        .unwrap();
+    let sound_kind = Declaration::new("pai_msgs/Audio", 1, Kind::Event);
+    let mut mic = bus
+        .publisher_declared("mic1/audio", &sound_kind, "ears")
+        .unwrap();
+    until("the recorder on the later topics", || {
+        root.sockets("voice/heard").len() == 1 && root.sockets("mic1/audio").len() == 1
+    });
+    // Interleaved, each stamped later than the one before.
+    for step in 0..3u64 {
+        let at = 1_000 + step * 100;
+        body.publish_json(at, &json!({"step": step})).unwrap();
+        voice.publish_json(at + 50, &json!({"text": step})).unwrap();
+    }
+    mic.publish_bytes(2_000, "pcm_s16le_16000_mono", &sound())
+        .unwrap();
+    until("seven messages", || {
+        lines(&file)
+            .iter()
+            .filter(|line| line.get("header").is_some())
+            .count()
+            >= 7
+    });
+    recorder.kill();
+    let recorded = lines(&file);
+    let numbered: Vec<&Value> = recorded
+        .iter()
+        .filter(|line| line.get("n").is_some())
+        .collect();
+    // Numbered from 1, one more each line, in the file's order.
+    for (index, line) in numbered.iter().enumerate() {
+        assert_eq!(line["n"], index as u64 + 1, "{line}");
+        assert!(line["recv_us"].as_u64().unwrap() > 0);
+    }
+    // The messages of both topics, in the order they were sent.
+    let sent: Vec<(String, u64)> = numbered
+        .iter()
+        .filter(|line| line.get("header").is_some())
+        .map(|line| {
+            (
+                line["header"]["topic"].as_str().unwrap().to_owned(),
+                line["header"]["at_us"].as_u64().unwrap(),
+            )
+        })
+        .filter(|(topic, _)| topic != "mic1/audio")
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            ("body/joint_states".to_owned(), 1_000),
+            ("voice/heard".to_owned(), 1_050),
+            ("body/joint_states".to_owned(), 1_100),
+            ("voice/heard".to_owned(), 1_150),
+            ("body/joint_states".to_owned(), 1_200),
+            ("voice/heard".to_owned(), 1_250),
+        ]
+    );
+    // Each topic's declaration comes before its first message.
+    for topic in ["body/joint_states", "voice/heard"] {
+        let declared = recorded
+            .iter()
+            .position(|line| line["topic"] == topic && line.get("declaration").is_some())
+            .unwrap_or_else(|| panic!("no declaration of {topic}"));
+        let first = recorded
+            .iter()
+            .position(|line| line["header"]["topic"] == topic)
+            .unwrap();
+        assert!(declared < first, "{topic}");
+    }
+    // The sound: its header, its size, no payload.
+    let sound_line = recorded
+        .iter()
+        .find(|line| line["header"]["topic"] == "mic1/audio")
+        .unwrap();
+    assert_eq!(sound_line["payload_skipped"], sound().len() as u64);
+    assert!(sound_line.get("payload_b64").is_none());
+    // A recording is never written over.
+    let again = run(
+        &root,
+        &["record-all", file.to_str().unwrap(), "--seconds", "1"],
+    );
+    assert!(!again.status.success());
+    // replay publishes the JSON messages again and passes the rest over.
+    let replayed = Root::new();
+    let listening = replayed.bus();
+    let mut heard = listening.subscribe("voice/heard", "test").unwrap();
+    let out = run(
+        &replayed,
+        &["replay", file.to_str().unwrap(), "--speed", "0"],
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("1 left out"),
+        "{}",
+        text(&out.stderr)
+    );
+    let mut texts = Vec::new();
+    while let Some(message) = heard.recv(Duration::from_millis(500)).unwrap() {
+        texts.push(message.json().unwrap()["text"].as_u64().unwrap());
+    }
+    assert_eq!(texts, [0, 1, 2]);
+}
