@@ -27104,4 +27104,141 @@ fn an_intake_that_spends_a_millisecond_in_every_step_moves_no_stop_hand_or_let_g
         );
     }
 }
+/// A standing lamp, with the product's give-way and slump, in `mood` for
+/// `seconds`; its head's pitch cannot lift (go under) `stop`, and reads
+/// `load` while its goal is under it. Each step's (time, pitch goal, pitch
+/// position, times eased).
+fn mood_at_a_stop(
+    mood: Mood,
+    seconds: u64,
+    stop: Option<f32>,
+    load: u16,
+) -> (BodyReport, Vec<(Duration, u16, u16, u16)>) {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    lamp.floor = stop.map(|at| (PITCH, at, load));
+    let limits = Limits::folded_with(Tuning {
+        reach: [150, 15, 1, 250],
+        speed: 300,
+        servo_speed: 1_000,
+        servo_acceleration: 60,
+    })
+    .map(|limits| Limits {
+        rest_glance: true,
+        give_way: Some(GiveWay::Return),
+        limp: true,
+        ..limits
+    })
+    .unwrap();
+    let seen_at = clock.time.clone();
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 600)),
+        None,
+        move || Some((mood, 0)),
+        Asked::default,
+        |glimpse| {
+            seen.push((
+                seen_at.get(),
+                glimpse.goals[0],
+                glimpse.positions[0],
+                glimpse.eased[0],
+            ))
+        },
+    );
+    (report, seen)
+}
+
+/// lamp-dbda, 21 Dec (#11876): its head's pitch lifts no farther than about
+/// 1,900 while the listening and speaking poses ask about 1,870. Pushed again
+/// two seconds after each stop, it met resistance every 2.5 s of an answer,
+/// and the voice took the motor for a person and cut the answer. Here a
+/// minute of listening against a stop 30 counts short of the pose met
+/// resistance 20 times before; now twice (once could be a hand's push), and
+/// from then on neither its goal nor its way goes past where it stopped.
+#[test]
+fn a_head_that_cannot_lift_to_its_pose_stops_there_once_and_keeps_that_stop() {
+    for mood in [Mood::Listening, Mood::Speaking] {
+        let (_, free) = mood_at_a_stop(mood, 60, None, 0);
+        let pose = free.iter().map(|step| step.1).min().unwrap();
+        let stop = pose + 30;
+        let (report, seen) = mood_at_a_stop(mood, 60, Some(f32::from(stop)), 170);
+        assert_eq!(report.stop, Stop::Cancelled, "{mood:?}: {report:?}");
+        assert_eq!(report.eased, [2, 0, 0], "{mood:?}: {report:?}");
+        let gave = seen.iter().position(|step| step.3 == 2).unwrap();
+        for step in &seen[gave..] {
+            assert!(
+                step.1 + STALL_SLACK >= stop,
+                "{mood:?}: at {:?} the goal {} is past the stop {stop}",
+                step.0,
+                step.1
+            );
+        }
+    }
+}
+
+/// The stop may have been a hand or something since taken away, so it is
+/// tried again every five minutes: eleven minutes against one that stays
+/// meet it twice to learn it and once at each try, four times, not 216.
+/// Tried again where it was kept, one meeting keeps it again.
+#[test]
+fn a_kept_stop_is_tried_again_every_five_minutes() {
+    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
+    let stop = free.iter().map(|step| step.1).min().unwrap() + 30;
+    let (report, seen) = mood_at_a_stop(Mood::Listening, 660, Some(f32::from(stop)), 170);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.eased, [4, 0, 0], "{report:?}");
+    let at = |count: u16| seen.iter().find(|step| step.3 == count).unwrap().0;
+    let again = at(3) - at(2);
+    let five = TICK * REACH_STOP_STEPS as u32;
+    assert!(
+        again >= five && again < five + Duration::from_secs(5),
+        "{again:?}"
+    );
+}
+
+/// What a kept stop keeps, and when it is forgotten.
+#[test]
+fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out() {
+    let under = ReachStop {
+        at: 1_900,
+        under: true,
+        since: 100,
+        stand: 1.0,
+    };
+    assert_eq!(under.keep(1_870.0), 1_900.0);
+    assert_eq!(under.keep(1_950.0), 1_950.0);
+    assert!(under.holds(200, 1_900, 1.0));
+    assert!(under.holds(200, 1_900 - STALL_SLACK, 1.0));
+    assert!(
+        !under.holds(200, 1_900 - STALL_SLACK - 1, 1.0),
+        "seen past it"
+    );
+    assert!(!under.holds(200, 1_900, 0.5), "the arm moved");
+    assert!(
+        !under.holds(100 + REACH_STOP_STEPS, 1_900, 1.0),
+        "its time is out"
+    );
+    let over = ReachStop {
+        under: false,
+        ..under
+    };
+    assert_eq!(over.keep(1_930.0), 1_900.0);
+    assert_eq!(over.keep(1_850.0), 1_850.0);
+    assert!(!over.holds(200, 1_900 + STALL_SLACK + 1, 1.0));
+}
+
 mod claims;
