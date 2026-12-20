@@ -78,6 +78,7 @@ mod held_rename;
 mod kept_round;
 pub mod limit_local;
 pub mod link;
+mod mind_ask;
 pub mod name_rule;
 pub mod name_ruler;
 pub mod name_words;
@@ -100,6 +101,7 @@ pub enum ChatTold {
     Only(&'static [&'static str]),
     Without(&'static [&'static str]),
 }
+pub use mind_ask::AgentLine;
 pub use services::{Listener, Net, Routable, Services};
 
 /// What a refused keep's line said at once needs (#7877), each kept apart
@@ -18323,9 +18325,9 @@ impl Services for LettingGo {
     }
     fn agent_chat(
         &self,
-        words: String,
+        line: AgentLine,
     ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
-        self.0.agent_chat(words)
+        self.0.agent_chat(line)
     }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.0.listen()

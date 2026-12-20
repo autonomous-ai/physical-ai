@@ -103,6 +103,22 @@ pub(super) async fn answer(
     finish_reply(&playback, ended, &ran, &ran, false).await;
 }
 
+/// What called a line that is being answered: its name, in its words or as
+/// `pai-name` heard it; else the window its answer before it left open. A
+/// touch that opened the window is told as the window.
+fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
+    use pai_msgs::CalledWhy;
+    let led = || {
+        let led = playback.shared.name_led.as_ref();
+        led.is_some_and(|led| led(playback.request))
+    };
+    match playback.asked {
+        Asker::Written { .. } => CalledWhy::Computer,
+        _ if crate::attention::called_by_name_on(said, true) || led() => CalledWhy::Name,
+        _ => CalledWhy::Window,
+    }
+}
+
 async fn stream_reply(
     playback: &Playback<'_>,
     scope: Option<&crate::memory_scope::ScopeLease>,
@@ -121,7 +137,8 @@ async fn stream_reply(
         return Err(Stop::Held);
     }
     shared.services.open_speech_ahead(request);
-    let mut stream = shared.services.agent_chat(said);
+    let why = called_why(playback, &said);
+    let mut stream = shared.services.agent_chat(AgentLine { words: said, why });
     let mut speech = JoinSet::new();
     let mut splitter = Pieces {
         first: shared.first_words,
@@ -240,8 +257,8 @@ mod tests {
             true
         }
 
-        fn agent_chat(&self, words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
-            self.inputs.lock().unwrap().push(words);
+        fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
+            self.inputs.lock().unwrap().push(line.words);
             self.replies.lock().unwrap().take().expect("no retry")
         }
 

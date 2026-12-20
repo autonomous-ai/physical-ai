@@ -2,8 +2,8 @@
 //!
 //! One handler, [`Mind::hear`], serves two doors: the voice's existing hand-over, a loopback
 //! chat-completions endpoint ([`http`], `docs/second-voice.md` "Local agent as the mind"), and the
-//! bus ask `mind/hear` ([`bus_door`]). For each line it reads the kept `world/state`, asks
-//! `memory/recall`, calls the fast model once ([`model`]), sends the answer out clause by clause
+//! bus asks `mind/hear` and `mind/words` ([`bus_door`]). For each line it reads the kept
+//! `world/state`, asks `memory/recall`, calls the fast model once ([`model`]), sends the answer out clause by clause
 //! and publishes `mind/decision`.
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,

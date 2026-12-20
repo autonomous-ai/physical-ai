@@ -746,78 +746,248 @@ fn on_the_bus_the_mind_reads_the_world_view_and_publishes_its_decision() {
     assert!(model.asked()[0].system.contains(r#""open":"to_me""#));
 }
 
-/// `mind/hear` on the bus, served by the same handler: the line in, the clauses back in order,
-/// a bad ask refused. Off Linux the developer's own process may call it (the simulator).
-#[cfg(not(target_os = "linux"))]
-#[test]
-fn the_bus_ask_is_answered_by_the_same_handler() {
-    use std::sync::atomic::AtomicBool;
-    let root = bus_root();
-    let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let model = Scripted::new(vec![Turn::says(&["Hi, I hear you, ", "loud and clear."])]);
-    let kept = Arc::new(Kept::default());
-    let senses = Given {
-        world: None,
-        recalled: vec![],
-        recall_wait: Duration::ZERO,
-    };
-    let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), Stage::none());
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    let handle = runtime.handle().clone();
-    let stop = Arc::new(AtomicBool::new(false));
-    let driver = std::thread::spawn({
-        let stop = stop.clone();
-        move || {
-            runtime.block_on(async move {
-                while !stop.load(Ordering::SeqCst) {
-                    tokio::time::sleep(Duration::from_millis(20)).await;
-                }
-            });
+/// The mind serving `mind/hear` and `mind/words` on a bus of its own, its callers named as the
+/// voice's service as the kernel names them on a lamp, and the voice's two clients.
+struct OnTheBus {
+    hear: pai_bus::service::Client,
+    words: pai_bus::service::Client,
+    model: Arc<Scripted>,
+    kept: Arc<Kept>,
+    calls: u32,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    threads: Vec<std::thread::JoinHandle<()>>,
+    _root: tempfile::TempDir,
+}
+
+impl OnTheBus {
+    fn new(turns: Vec<Turn>) -> Self {
+        use pai_bus::service::{Caller, Client, Server};
+        use pai_msgs::MindWordsRequest;
+        let root = bus_root();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let bind = |name, stem| {
+            let voice = Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-voice.service".into()),
+            };
+            Server::bind_private_for_test(&bus, name, stem, "mind", &[bus_door::VOICE], voice)
+                .unwrap()
+        };
+        let hear = bind(HEAR_SERVICE, HEAR_TYPE);
+        let words = bind(MindWordsRequest::SERVICE, MindWordsRequest::STEM);
+        let model = Scripted::new(turns);
+        let kept = Arc::new(Kept::default());
+        let senses = Given {
+            world: None,
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), Stage::none());
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let handle = runtime.handle().clone();
+        let (driven, served) = (stop.clone(), stop.clone());
+        let threads = vec![
+            std::thread::spawn(move || {
+                runtime.block_on(async move {
+                    while !driven.load(Ordering::SeqCst) {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                });
+            }),
+            std::thread::spawn(move || bus_door::serve_on(hear, words, mind, handle, &served)),
+        ];
+        let client = |name, stem| Client::new_private(&bus, name, stem, "voice").unwrap();
+        Self {
+            hear: client(HEAR_SERVICE, HEAR_TYPE),
+            words: client(MindWordsRequest::SERVICE, MindWordsRequest::STEM),
+            model,
+            kept,
+            calls: 0,
+            stop,
+            threads,
+            _root: root,
         }
-    });
-    let server = std::thread::spawn({
-        let (bus, stop) = (bus.clone(), stop.clone());
-        move || bus_door::serve_hear(&bus, mind, handle, &stop)
-    });
-    std::thread::sleep(Duration::from_millis(200));
-    let mut client =
-        pai_bus::service::Client::new_private(&bus, HEAR_SERVICE, HEAR_TYPE, "voice").unwrap();
-    let ask = json!({"line": "l-13", "words": "can you hear me", "called": {"open": true, "why": "name"},
-                     "start_us": 1, "grown": "an unknown field is passed over"});
-    // The server binds on its own thread: asked again while it isn't ready yet, for up to 3 s.
-    let started = std::time::Instant::now();
-    let reply = loop {
-        match client.call("c-1", &ask, Duration::from_secs(3)) {
-            Err(error)
-                // Not bound yet, or its folder not yet given its mode.
-                if matches!(
-                    error.kind(),
-                    std::io::ErrorKind::NotConnected | std::io::ErrorKind::PermissionDenied
-                ) && started.elapsed() < Duration::from_secs(3) =>
-            {
-                std::thread::sleep(Duration::from_millis(50));
+    }
+
+    fn id(&mut self) -> String {
+        self.calls += 1;
+        format!("c-{}", self.calls)
+    }
+
+    /// Hands a line over: the reply, or the refusal's code.
+    fn hand(&mut self, line: &str, words: &str) -> Result<Value, String> {
+        let ask = json!({"line": line, "words": words, "called": {"open": true, "why": "name"},
+                         "start_us": 1, "grown": "an unknown field is passed over"});
+        let id = self.id();
+        self.hear
+            .call(&id, &ask, Duration::from_secs(3))
+            .map_err(|error| error.to_string())
+    }
+
+    fn ask(&mut self, ask: Value) -> Result<pai_msgs::MindWordsReply, String> {
+        let id = self.id();
+        let reply = self.words.call(&id, &ask, Duration::from_secs(3));
+        reply
+            .map(|reply| serde_json::from_value(reply).unwrap())
+            .map_err(|error| error.to_string())
+    }
+
+    /// The rest of a line's answer, asked for until it ends.
+    fn rest(&mut self, line: &str) -> (Vec<String>, pai_msgs::AnswerEnd) {
+        let mut out: Vec<String> = Vec::new();
+        loop {
+            let reply = self.ask(json!({"line": line, "from": out.len()})).unwrap();
+            out.extend(reply.words);
+            if let Some(end) = reply.ended {
+                return (out, end);
             }
-            answered => break answered.unwrap(),
         }
-    };
-    assert_eq!(reply["accepted"], true);
+    }
+
+    /// A line's first words, waited for.
+    fn first(&mut self, line: &str) -> Vec<String> {
+        loop {
+            let reply = self.ask(json!({"line": line, "from": 0})).unwrap();
+            if !reply.words.is_empty() {
+                assert_eq!(reply.ended, None);
+                return reply.words;
+            }
+        }
+    }
+
+    /// The first decision published for a line, waited for.
+    fn decided(&self, line: &str) -> Decision {
+        let started = std::time::Instant::now();
+        loop {
+            let found = self.kept.all().into_iter().find(|d| d.cause_id == line);
+            if let Some(decision) = found {
+                return decision;
+            }
+            assert!(started.elapsed() < Duration::from_secs(5), "no decision");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+impl Drop for OnTheBus {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        for thread in self.threads.drain(..) {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// `mind/hear` takes the line at once, and `mind/words` gives the answer as the model writes it,
+/// by the same handler as the chat door: nothing waits for the whole of it.
+#[test]
+fn on_the_bus_a_line_is_taken_at_once_and_its_words_come_as_they_are_written() {
+    use pai_msgs::AnswerEnd;
+    let mut lamp = OnTheBus::new(vec![
+        // A model that writes two words and then never ends: an answer waited for whole would
+        // never come.
+        Turn::says(&["Hi, "]).ending(End::Hang),
+        Turn::says(&["Hi, I hear you, ", "loud and clear."]),
+    ]);
+    let taken = Ok(json!({"accepted": true}));
+    assert_eq!(lamp.hand("l-12", "hello"), taken);
+    assert_eq!(lamp.first("l-12"), ["Hi, "]);
+    assert!(lamp.decided("l-12").said);
+
+    assert_eq!(lamp.hand("l-13", "can you hear me"), taken);
+    let all = vec!["Hi, I hear you, ".to_owned(), "loud and clear.".into()];
+    assert_eq!(lamp.rest("l-13"), (all.clone(), AnswerEnd::Whole));
+    // Asked for again, as after a lost reply: the same words, none missing.
+    assert_eq!(lamp.rest("l-13"), (all, AnswerEnd::Whole));
+    assert_eq!(lamp.model.asked()[1].words, "can you hear me");
+}
+
+#[test]
+fn on_the_bus_a_bad_ask_and_an_unknown_line_are_refused() {
+    let mut lamp = OnTheBus::new(vec![Turn::says(&["Yes."])]);
+    assert_eq!(lamp.hand("two words", "hello"), Err("bad_request".into()));
+    assert_eq!(lamp.hand("l-1", "  "), Err("bad_request".into()));
     assert_eq!(
-        reply["clauses"],
-        json!(["Hi, I hear you,", "loud and clear."])
+        lamp.ask(json!({"line": "l-1", "from": 0})),
+        Err("unknown_line".into())
     );
-    assert_eq!(reply["said"], true);
-    assert_eq!(kept.all()[0].cause_id, "l-13");
-    assert_eq!(model.asked()[0].words, "can you hear me");
-    let refused = client
-        .call("c-2", &json!({"words": "no id"}), Duration::from_secs(3))
-        .unwrap_err();
-    assert!(refused.to_string().contains("bad_request"), "{refused}");
-    stop.store(true, Ordering::SeqCst);
-    server.join().unwrap().unwrap();
-    driver.join().unwrap();
+    lamp.hand("l-1", "are you there").unwrap();
+    assert_eq!(
+        lamp.ask(json!({"line": "l-1", "from": 9})),
+        Err("bad_request".into())
+    );
+    assert_eq!(lamp.rest("l-1").0, ["Yes."]);
+}
+
+/// An answer of forty pieces, four a second.
+fn ten_seconds_long() -> Turn {
+    Turn::says(&["and "; 40]).every(Duration::from_millis(250))
+}
+
+/// The voice talked over stops the answer: the mind says no more and asks no act after it, and
+/// the line is over.
+#[test]
+fn on_the_bus_a_stop_ends_the_answer() {
+    use pai_msgs::AnswerEnd;
+    let mut lamp = OnTheBus::new(vec![ten_seconds_long()]);
+    lamp.hand("l-1", "count to forty").unwrap();
+    lamp.first("l-1");
+    let stopped = lamp
+        .ask(json!({"line": "l-1", "from": 1, "stop": true}))
+        .unwrap();
+    assert_eq!(stopped.ended, Some(AnswerEnd::Cut));
+    assert_eq!(
+        lamp.ask(json!({"line": "l-1", "from": 1})),
+        Err("unknown_line".into())
+    );
+    assert!(lamp.decided("l-1").said);
+}
+
+/// A newer line cuts the older answer, and the one who asks for it is told so; the same line
+/// handed over again, with more words, is answered afresh.
+#[test]
+fn on_the_bus_a_newer_line_cuts_the_older_answer() {
+    use pai_msgs::AnswerEnd;
+    let long = ten_seconds_long();
+    let mut lamp = OnTheBus::new(vec![long.clone(), long, Turn::says(&["Sunny."])]);
+    lamp.hand("l-1", "what's the weather").unwrap();
+    while lamp.model.asked().is_empty() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    lamp.hand("l-2", "in Hanoi").unwrap();
+    assert_eq!(lamp.rest("l-1").1, AnswerEnd::Cut);
+    while lamp.model.asked().len() < 2 {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    lamp.hand("l-2", "in Hanoi tomorrow").unwrap();
+    assert_eq!(lamp.rest("l-2"), (vec!["Sunny.".into()], AnswerEnd::Whole));
+}
+
+/// A voice that asked for the words and then went (it crashed, or restarted) is a hang-up: the
+/// answer stops, as it does on the chat door.
+#[test]
+fn on_the_bus_a_caller_gone_stops_the_answer() {
+    let mut lamp = OnTheBus::new(vec![ten_seconds_long()]);
+    lamp.hand("l-1", "count to forty").unwrap();
+    lamp.first("l-1");
+    let gone = Duration::from_millis(u64::from(pai_msgs::MindWordsRequest::GONE_MS) + 500);
+    std::thread::sleep(gone);
+    assert_eq!(
+        lamp.ask(json!({"line": "l-1", "from": 0})),
+        Err("unknown_line".into())
+    );
+}
+
+#[test]
+fn on_the_bus_a_failed_model_is_told_and_never_reads_as_silence() {
+    let mut lamp = OnTheBus::new(vec![Turn::says(&[]).ending(End::Failed)]);
+    lamp.hand("l-1", "hello").unwrap();
+    assert_eq!(lamp.rest("l-1"), (Vec::new(), pai_msgs::AnswerEnd::Failed));
 }
 
 /// A lamp with these actors.

@@ -269,9 +269,10 @@ impl Listener for ScriptListener {
 }
 
 impl Services for Script {
-    fn agent_chat(&self, words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
+    fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         assert!(self.agent_route);
-        self.asked.lock().unwrap().push(vec![Message::user(words)]);
+        let words = vec![Message::user(line.words)];
+        self.asked.lock().unwrap().push(words);
         stream::iter(self.chats.lock().unwrap().pop_front().unwrap()).boxed()
     }
 
