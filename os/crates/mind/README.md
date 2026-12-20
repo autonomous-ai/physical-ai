@@ -48,7 +48,12 @@ takes the asked ones with words that are a `moment` or the lamp's `own` (the hel
 company), words them in one model call from their skill, kind and facts (numbers and states only)
 and the world view, and says them through the voice (`voice/say`, `skill: mind`, exact). It answers
 `{taken, said}` as soon as the voice has taken the first clause, inside `deadline_ms` less 150 ms;
-the rest follows once written, unless a person's line has begun. An `owed` impulse is never taken:
+the rest follows once written, unless a person's line or a newer moment has begun (one moment at a
+time). The ask to the voice carries the choice's own deadline, so the voice never starts words it
+was asked too late, and words it took past the mind's deadline are stopped (`cancel`): the choice
+then runs the skill, and the lamp never says a hello twice. Each says carries `start_before_us`
+3 s on, so words for a moment that has passed are never said. Only impulses that pass the contract's
+check and are still in date are taken, and the model is told never to recite the facts' numbers. An `owed` impulse is never taken:
 its words (a reminder's) stay with its skill and never travel on the bus, so the choice runs the
 skill plain. Past the deadline, or with the voice refusing, nothing is said and nothing taken: the
 choice runs the skill itself, and the lamp never says one thing twice. The decision goes out with

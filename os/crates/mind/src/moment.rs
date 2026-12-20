@@ -45,12 +45,15 @@ pub mod quiet {
     pub const VOICE: &str = "voice";
     /// The model failed or said nothing.
     pub const MODEL: &str = "model_failed";
+    /// A person's line, or a newer moment, came first.
+    pub const SUPERSEDED: &str = "superseded";
 }
 
 /// How the lamp words what it has to say at a moment.
 pub const ASK: &str = "Say now, in one short spoken turn, what you have to say at this moment. \
 It is your own: nobody asked. Keep it to one or two short sentences, warm and natural, and don't \
-ask more than one question. What you have to say:";
+ask more than one question. The facts only help you choose your words: never recite their \
+numbers. What you have to say:";
 
 /// The model's ask for these impulses: what each is, by its skill, kind and facts. No words come
 /// with an impulse: only numbers and states.
@@ -97,6 +100,12 @@ impl Mind {
         let started = Instant::now();
         let deadline = Duration::from_millis(u64::from(asked.deadline_ms)).saturating_sub(MARGIN);
         let line_turn = self.newest.load(Ordering::SeqCst);
+        // One moment at a time: a newer one wins, and this one says nothing more.
+        let mine = self.moments.fetch_add(1, Ordering::SeqCst) + 1;
+        let current = || {
+            self.newest.load(Ordering::SeqCst) == line_turn
+                && self.moments.load(Ordering::SeqCst) == mine
+        };
         let id = new_id("d");
         let standing = self.standing().await;
         let taken = wordable(&asked.impulses, &standing);
@@ -135,38 +144,57 @@ impl Mind {
             .model
             .ask(Ask::line(&system, &ask_of(&taken), Vec::new()));
         let mut clauses = Clauses::default();
-        // The first words: one clause, before the deadline.
+        // The first words: one clause, before the deadline. Any more the same piece completed are
+        // kept for after it.
         let first = tokio::time::timeout(deadline.saturating_sub(started.elapsed()), async {
             loop {
                 match pieces.recv().await {
                     Some(Piece::Text(text)) => {
-                        if let Some(first) = clauses.push(&text).into_iter().next() {
-                            return Ok(first);
+                        let mut ready = clauses.push(&text);
+                        if !ready.is_empty() {
+                            let first = ready.remove(0);
+                            return Ok((first, ready));
                         }
                     }
                     Some(Piece::Calls(_)) => {}
-                    Some(Piece::Done) => return clauses.finish().ok_or(quiet::MODEL),
+                    Some(Piece::Done) => {
+                        return clauses
+                            .finish()
+                            .map(|first| (first, Vec::new()))
+                            .ok_or(quiet::MODEL);
+                    }
                     Some(Piece::Failed(_)) | None => return Err(quiet::MODEL),
                 }
             }
         })
         .await;
-        let first = match first {
+        let (first, mut rest) = match first {
             Ok(Ok(first)) => first,
             Ok(Err(why)) => return self.quiet(&mut reply, nothing, decide(false, Some(why))),
             Err(_) => {
                 return self.quiet(&mut reply, nothing, decide(false, Some(quiet::LATE)));
             }
         };
-        // Said through the voice; taken once the voice has taken it, inside the deadline.
-        let left = deadline.saturating_sub(started.elapsed());
-        let said = self.say(&id, 1, first, left).await;
-        if !said.is_ok_and(|taken| taken) || started.elapsed() > deadline {
-            let why = if started.elapsed() > deadline {
-                quiet::LATE
-            } else {
-                quiet::VOICE
-            };
+        // A person's line, or a newer moment, came while the words were written: nothing said.
+        if !current() {
+            return self.quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)));
+        }
+        // Said through the voice, and taken once the voice has taken it inside the deadline. The
+        // ask's own deadline is the choice's (the margin is the answer's way back), so the voice
+        // never starts words it was asked too late; words it took past the mind's deadline are
+        // stopped, as the choice then runs the skill itself: the lamp never says a hello twice.
+        let within = deadline.saturating_sub(started.elapsed()) + MARGIN;
+        let said = self.say(&id, 1, first, within).await;
+        let why = match said {
+            Ok(goal) if started.elapsed() > deadline => {
+                self.unsay(&id, 1, goal).await;
+                Some(quiet::LATE)
+            }
+            Ok(_) => None,
+            Err(why) if why == "no_answer" => Some(quiet::LATE),
+            Err(_) => Some(quiet::VOICE),
+        };
+        if let Some(why) = why {
             return self.quiet(&mut reply, nothing, decide(false, Some(why)));
         }
         reply(Taken {
@@ -174,7 +202,6 @@ impl Mind {
             said: true,
         });
         // The rest, said once the model has written it, unless a person has begun a line.
-        let mut rest = Vec::new();
         loop {
             match pieces.recv().await {
                 Some(Piece::Text(text)) => rest.extend(clauses.push(&text)),
@@ -186,7 +213,7 @@ impl Mind {
                 Some(Piece::Failed(_)) | None => break,
             }
         }
-        if !rest.is_empty() && self.newest.load(Ordering::SeqCst) == line_turn {
+        if !rest.is_empty() && current() {
             let _ = self
                 .say(&id, 2, rest.join(" "), Duration::from_secs(3))
                 .await;
@@ -202,16 +229,28 @@ impl Mind {
         decision
     }
 
-    /// The words said through the voice: whether the voice took them within `within`.
-    async fn say(&self, id: &str, n: u32, text: String, within: Duration) -> Result<bool, String> {
+    /// The words said through the voice, the ask bounded by `within` itself: the goal's id once
+    /// the voice took them. Never cut short from here: an ask given up on while the voice may still
+    /// take it is how words get said that nobody counted.
+    async fn say(
+        &self,
+        id: &str,
+        n: u32,
+        text: String,
+        within: Duration,
+    ) -> Result<String, String> {
         let actors = self.actors.clone();
         let call_id = format!("{id}-s{n}");
-        let asked = tokio::task::spawn_blocking(move || actors.say(&call_id, &text));
-        match tokio::time::timeout(within, asked).await {
-            Ok(Ok(Ok(()))) => Ok(true),
-            Ok(Ok(Err(why))) => Err(why),
-            _ => Ok(false),
-        }
+        tokio::task::spawn_blocking(move || actors.say(&call_id, &text, within))
+            .await
+            .unwrap_or_else(|_| Err("failed".to_owned()))
+    }
+
+    /// Words the voice took too late: stopped.
+    async fn unsay(&self, id: &str, n: u32, goal: String) {
+        let actors = self.actors.clone();
+        let call_id = format!("{id}-s{n}");
+        let _ = tokio::task::spawn_blocking(move || actors.unsay(&call_id, &goal)).await;
     }
 
     async fn standing(&self) -> Vec<Impulse> {

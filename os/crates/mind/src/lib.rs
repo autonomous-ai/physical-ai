@@ -182,6 +182,8 @@ pub struct Mind {
     actors: Arc<dyn Actors>,
     /// The newest line's turn: an older answer still running stops at its next piece.
     newest: AtomicU64,
+    /// The newest moment: an older one still running says nothing more.
+    moments: AtomicU64,
 }
 
 /// How the lamp is asked to speak. Short and plain: the voice says every word of it.
@@ -236,6 +238,7 @@ impl Mind {
             decisions,
             actors,
             newest: AtomicU64::new(0),
+            moments: AtomicU64::new(0),
         })
     }
 

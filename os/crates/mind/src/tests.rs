@@ -68,6 +68,8 @@ struct Stage {
     voice_refuses: Option<&'static str>,
     /// The voice takes this long to take words.
     voice_takes: Duration,
+    /// The goals stopped as taken too late.
+    unsaid: Mutex<Vec<String>>,
 }
 
 impl Stage {
@@ -99,7 +101,12 @@ impl acts::Actors for Stage {
     fn settings(&self) -> Vec<Value> {
         self.settings.clone()
     }
-    fn say(&self, call_id: &str, text: &str) -> Result<(), String> {
+    fn say(&self, call_id: &str, text: &str, within: Duration) -> Result<String, String> {
+        // An ask past its own deadline is never started by the voice: nothing said.
+        if self.voice_takes > within {
+            std::thread::sleep(within);
+            return Err("no_answer".to_owned());
+        }
         std::thread::sleep(self.voice_takes);
         if let Some(why) = self.voice_refuses {
             return Err(why.to_owned());
@@ -108,7 +115,10 @@ impl acts::Actors for Stage {
             .lock()
             .unwrap()
             .push((call_id.to_owned(), text.to_owned()));
-        Ok(())
+        Ok(format!("goal-{call_id}"))
+    }
+    fn unsay(&self, _call_id: &str, goal: &str) {
+        self.unsaid.lock().unwrap().push(goal.to_owned());
     }
     fn clock(&self) -> (u64, String) {
         (1_000_000, "boot-1".into())
@@ -1607,7 +1617,7 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
         voice_takes: Duration::from_millis(800),
         ..Stage::default()
     };
-    let (mind, _, kept, _) = welcome_desk(vec![Turn::says(&["Welcome back. "])], slow);
+    let (mind, _, kept, slow) = welcome_desk(vec![Turn::says(&["Welcome back. "])], slow);
     let (tx, rx) = std::sync::mpsc::channel();
     mind.moment(moment_ask(&["welcome-1"], 600), move |taken| {
         tx.send(taken).unwrap()
@@ -1621,6 +1631,8 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
         }
     );
     assert_eq!(kept.all()[0].quiet.as_deref(), Some(moment::quiet::LATE));
+    // The voice never had the words in time: nothing was said (Scholes' P1 on #11867).
+    assert!(slow.said.lock().unwrap().is_empty());
 }
 
 /// `mind/moment` on the bus, as the choice asks it: the answer comes once the first words are taken.
@@ -1708,4 +1720,97 @@ async fn parts_of_words_stay_whole_and_only_the_words_after_acts_get_a_space() {
     let (mind, _, _) = lamp(vec![Turn::says(&["Hello", ",", " it", "'s", " me."])]);
     let (_, out) = hear(&mind, line("l-51", "hi")).await;
     assert_eq!(out.concat(), "Hello, it's me.");
+}
+
+/// Words the voice takes inside the ask's own deadline but past the mind's are stopped, and the
+/// moment takes nothing: the choice runs the skill, and the hello is said once (Scholes' P1 on
+/// #11867).
+#[tokio::test]
+async fn words_the_voice_takes_too_late_are_stopped_and_nothing_is_taken() {
+    let late = Stage {
+        voice_takes: Duration::from_millis(500),
+        ..Stage::default()
+    };
+    let (mind, _, kept, late) = welcome_desk(vec![Turn::says(&["Welcome back. "])], late);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let decision = mind
+        .moment(moment_ask(&["welcome-1"], 600), move |taken| {
+            tx.send(taken).unwrap()
+        })
+        .await;
+    assert_eq!(
+        rx.recv().unwrap(),
+        moment::Taken {
+            taken: vec![],
+            said: false
+        }
+    );
+    assert_eq!(
+        *late.unsaid.lock().unwrap(),
+        [format!("goal-{}-s1", decision.id)]
+    );
+    assert_eq!(kept.all()[0].quiet.as_deref(), Some(moment::quiet::LATE));
+}
+
+/// Every clause the model writes is said: the ones that came in the first words' piece follow
+/// them (Scholes' P2 on #11867).
+#[tokio::test]
+async fn no_clause_of_the_first_piece_is_lost() {
+    let (mind, _, _, stage) = welcome_desk(
+        vec![Turn::says(&[
+            "Welcome back! It's been a while. ",
+            "Good to see you.",
+        ])],
+        Stage::default(),
+    );
+    mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    let said: Vec<String> = stage
+        .said
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, text)| text.clone())
+        .collect();
+    assert_eq!(
+        said,
+        ["Welcome back!", "It's been a while. Good to see you."]
+    );
+}
+
+/// A person's line that comes while the words are written: the moment says nothing.
+#[tokio::test]
+async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
+    let (mind, _, kept, stage) = welcome_desk(
+        vec![
+            Turn::says(&["Welcome back. "]).every(Duration::from_millis(300)),
+            Turn::says(&["Yes?"]),
+        ],
+        Stage::default(),
+    );
+    let (tx, rx) = std::sync::mpsc::channel();
+    let moment = tokio::spawn({
+        let mind = mind.clone();
+        async move {
+            mind.moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
+                tx.send(taken).unwrap()
+            })
+            .await
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    hear(&mind, line("l-60", "hey lamp")).await;
+    moment.await.unwrap();
+    assert_eq!(
+        rx.recv().unwrap(),
+        moment::Taken {
+            taken: vec![],
+            said: false
+        }
+    );
+    assert!(stage.said.lock().unwrap().is_empty());
+    assert!(
+        kept.all()
+            .iter()
+            .any(|d| d.quiet.as_deref() == Some(moment::quiet::SUPERSEDED))
+    );
 }
