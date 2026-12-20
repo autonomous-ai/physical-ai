@@ -2,7 +2,7 @@
 //! with a reminder due and the room quiet, raises an owed impulse on
 //! `skills/impulses` and says nothing by itself: the choice lets it through.
 use pai_bus::{Bus, Kind};
-use pai_msgs::{ClockStamp, Faces, ScheduleDue, ScheduleNotice, VoiceState};
+use pai_msgs::{ClockStamp, Faces, GateHold, ScheduleDue, ScheduleNotice, VoiceState};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -30,6 +30,13 @@ fn copy(from: &Path, to: &Path) {
         if entry.file_type().unwrap().is_file() {
             fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
         }
+    }
+}
+
+fn hold(scope: &str) -> GateHold {
+    GateHold {
+        scopes: vec![scope.into()],
+        why: Some("asleep".into()),
     }
 }
 
@@ -196,6 +203,12 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
     let refused = ask(&mut client, "choice-t-1", claim(1));
     assert_eq!(refused["accepted"], false, "{refused}");
     assert_eq!(refused["why"], "claim_lapsed");
+    // The gate holds all of the lamp's own: what is owed still goes.
+    let mut gate = bus
+        .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), "gate")
+        .unwrap();
+    gate.publish_json(pai_bus::monotonic_us(), &hold("all"))
+        .unwrap();
     let asked_at = Instant::now();
     let answer = ask(
         &mut client,
@@ -252,6 +265,120 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
             break;
         }
         assert!(Instant::now() < deadline, "still raised: {value}");
+    }
+    // Exactly one outcome for the act: the run let through is told by the
+    // impulse side under its ask, and its dids go on `robot/did` but not
+    // again as outcomes of their own (the did teller is on here too), so
+    // every `skills` outcome is counted, whatever its ask.
+    let mut more = Vec::new();
+    let until = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < until {
+        if let Some(message) = outcomes.recv(Duration::from_millis(200)).unwrap() {
+            let told: Value = serde_json::from_slice(&message.payload).unwrap();
+            if told["who"] == "skills" {
+                more.push(told);
+            }
+        }
+    }
+    assert!(more.is_empty(), "a second outcome for the act: {more:?}");
+}
+
+/// `skills/run` asks the gate before it takes an ask: the lamp's own is
+/// refused `held`, again and again and never `under_way`, so no ask is left
+/// open for a run never made; a person's, by its claim, runs.
+#[test]
+fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
+    let dir = tempfile::Builder::new()
+        .prefix("ih")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let skills = root.join("skills");
+    let wave = skills.join("small-wave");
+    fs::create_dir_all(&wave).unwrap();
+    fs::write(
+        wave.join("SKILL.md"),
+        "---\nname: small-wave\ndescription: A small nod.\n---\n",
+    )
+    .unwrap();
+    fs::write(
+        wave.join("skill.toml"),
+        "[trigger]\ntopic = \"fixture/state\"\nfield = \"ready\"\nequals = true\n\
+         [ask]\npolicy = \"nudge\"\n\
+         [[do]]\nbody = { gesture = \"nod\" }\n\
+         [permissions]\ntopics = [\"fixture/state\"]\nbody = true\n",
+    )
+    .unwrap();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut gate = bus
+        .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), "gate")
+        .unwrap();
+    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-held".as_ref(),
+        "--dir".as_ref(),
+        skills.as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--mood-socket".as_ref(),
+        root.join("mood.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+
+    let mut ask = |call: &str, priority: &str| {
+        // The service is there once the program is.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            gate.publish_json(pai_bus::monotonic_us(), &hold("own"))
+                .unwrap();
+            let claim = json!({"source": "check", "priority": priority,
+                "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                "until_us": pai_bus::monotonic_us() + 10_000_000});
+            let body = json!({"id": call, "cause": "line-1", "claim": claim,
+                "skill": "small-wave", "impulse": null, "args": {}});
+            let answer: Result<Value, _> = pai_bus::service::Client::new_private(
+                &bus,
+                "skills/run",
+                "pai_msgs/SkillsRun",
+                "test",
+            )
+            .and_then(|mut client| client.call(call, &body, Duration::from_secs(3)));
+            match answer {
+                Ok(answer) => return answer,
+                Err(error) => assert!(Instant::now() < deadline, "{error}"),
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    };
+    for call in ["own-1", "own-2"] {
+        let answer = ask(call, "skill");
+        assert_eq!(answer["accepted"], false, "{answer}");
+        assert_eq!(answer["why"], "held", "{answer}");
+    }
+    let answer = ask("person-1", "person");
+    assert_eq!(answer["accepted"], true, "{answer}");
+    loop {
+        let message = outcomes
+            .recv(Duration::from_secs(10))
+            .unwrap()
+            .expect("the person's run ends with its outcome");
+        let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
+        assert!(
+            outcome["ask"] != "own-1" && outcome["ask"] != "own-2",
+            "{outcome}"
+        );
+        if outcome["ask"] == "person-1" {
+            assert_eq!(outcome["cause"], "line-1");
+            break;
+        }
     }
 }
 

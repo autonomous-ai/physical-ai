@@ -16850,6 +16850,65 @@ async fn a_wordless_piece_with_the_name_heard_lends_its_time_not_its_sound() {
     );
 }
 
+/// A test lamp, 21 Dec, requests 143 and 144: "Hey Lamp, what time is it?"
+/// cut at a short pause, the next line begun before the first's words were
+/// back. The name heard in the first calls the second, dated from it, and its
+/// sound still goes first: it has more in it than the name.
+#[tokio::test]
+async fn a_name_heard_in_a_piece_whose_words_are_not_back_lends_its_time_and_its_sound() {
+    let run = |name_heard: bool| async move {
+        let script = Arc::new(Script {
+            heard: Mutex::new(
+                [
+                    Ok("What time is it?".to_owned()),
+                    Ok("What time is it?".to_owned()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new([vec![text("Noon."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let windows: Arc<Mutex<Vec<(u64, u64)>>> = Arc::default();
+        let seen = windows.clone();
+        let mut engine = engine
+            .taking_simple_calls()
+            .heeding(Arc::new(move |request, window, _, _, _| {
+                seen.lock().unwrap().push((request, window.0));
+                None
+            }))
+            .knowing_the_name_heard(Arc::new(move |_| name_heard));
+        engine.submit(start(1));
+        engine.submit(audio_at(1, 1, 1_000));
+        engine.submit(end(1));
+        engine.submit(start(2));
+        engine.retire_through(1);
+        engine.submit(audio_at(2, 1, 9_000));
+        engine.submit(end(2));
+        loop {
+            let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+                .await
+                .expect("the second line's turn ends");
+            if matches!(event, ProviderOutput::TurnComplete { request: 2, .. }) {
+                break;
+            }
+        }
+        let window = windows
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(of, _)| *of == 2)
+            .map(|(_, from)| *from);
+        (script.samples_heard.load(Ordering::Relaxed), window)
+    };
+    let (named, window) = run(true).await;
+    assert_eq!(window, Some(1_000), "dated from the piece, name and all");
+    let (unnamed, window) = run(false).await;
+    assert_eq!(window, Some(9_000));
+    assert_eq!(named, unnamed, "the piece's sound goes first either way");
+    assert!(named >= 2 * pai_audio::CAPTURE_SAMPLES);
+}
+
 /// #1675: a scoped turn is told for its admitted person, not for whoever the
 /// eyes see when its chat begins; a written turn is told as the room's.
 #[tokio::test]

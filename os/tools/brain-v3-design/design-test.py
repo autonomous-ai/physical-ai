@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Tests for brain_design.py: the tables' forms on a small design, and this checkout's own docs.
+
+    python3 -I os/tools/brain-v3-design/design-test.py
+"""
+import importlib.util
+import os
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("brain_design", os.path.join(HERE, "brain_design.py"))
+bd = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bd)
+
+CONTRACT = """**Version 0.9, 20 December 2026**
+
+| Name | Kind | Writer | Readers | Shape |
+|---|---|---|---|---|
+| `world/state` | kept; every second | `pai-world` | `pai-mind`, `pai-skills` (later) | `WorldState` |
+| `robot/outcome` | event | every actor: `pai-voice`, `pai-body` | `pai-world` | `RobotOutcome` |
+
+| Name | Provided by | Called by | Shape |
+|---|---|---|---|
+| `voice/say` | `pai-voice` | `pai-mind` | `Say` |
+"""
+DESIGN = """| Program | Status | In | Out | Serves |
+|---|---|---|---|---|
+| `pai-voice`<br>the voice | built |  | `robot/outcome` (new) to `pai-world` | `voice/say` called by `pai-mind` |
+| `pai-body`<br>the body | built | `gate/senses`, `gate/hold` (new) from `pai-gate` | `robot/outcome` (new) to `pai-world` |  |
+| `pai-gate`<br>the hard stops | new |  |  |  |
+| `pai-world`<br>the world view | built | today also `name/heard` from `pai-voice` |  |  |
+| `pai-mind`<br>the mind | new | `world/state` from `pai-world` |  |  |
+| `pai-skills`<br>the skills | built |  | something new |  |
+"""
+
+
+class SmallDesign(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "os", "docs"))
+            for name, text in ((bd.CONTRACT, CONTRACT), (bd.DESIGN, DESIGN)):
+                with open(os.path.join(d, name), "w") as f:
+                    f.write(text)
+            cls.out = bd.design(d)
+
+    def flags(self, topic):
+        return {(e["w"], e["r"]): e["flag"] for e in self.out["topics"][topic]["links"]}
+
+    def test_a_link_is_the_design_s_awaited_or_today_s(self):
+        self.assertEqual(self.flags("world/state"), {("pai-world", "pai-mind"): "design", ("pai-world", "pai-skills"): "awaited"})
+        self.assertEqual(self.flags("name/heard"), {("pai-voice", "pai-world"): "today"})
+
+    def test_every_actor_is_each_actor(self):
+        self.assertEqual(set(self.flags("robot/outcome")), {("pai-voice", "pai-world"), ("pai-body", "pai-world")})
+
+    def test_topics_on_one_line_share_its_other_end(self):
+        for topic in ("gate/senses", "gate/hold"):
+            self.assertEqual(self.flags(topic), {("pai-gate", "pai-body"): "design"})
+
+    def test_an_ask_has_its_caller_and_provider(self):
+        self.assertEqual([(e["c"], e["p"], e["flag"]) for e in self.out["services"]["voice/say"]["links"]], [("pai-mind", "pai-voice", "design")])
+
+    def test_what_it_cannot_read_is_a_warning(self):
+        self.assertEqual([w for w in self.out["warnings"] if w["where"].startswith("pai-skills")], [])
+        self.assertIn("something new", self.out["programs"]["pai-skills"]["notes"])
+        self.assertIn({"where": "no writer", "text": "x/y"}, self.warned("`x/y` is read somehow"))
+
+    def warned(self, line):
+        d = bd.Design()
+        d.programs = {"pai-mind": {"hw_in": [], "hw_out": [], "notes": []}}
+        del bd.warnings[:]
+        d.topic("x/y")
+        d.design_line("pai-mind", "in", line)
+        self.assertIn({"where": "pai-mind in", "text": line}, bd.warnings)
+        d.finish()
+        return list(bd.warnings)
+
+    def test_the_links_to_judge_leave_out_today_s(self):
+        links = bd.links_to_judge(self.out)
+        self.assertIn(["world/state", "pai-world", "pai-mind", "design", True], links)
+        self.assertNotIn("name/heard", [x[0] for x in links])
+
+
+class ThisCheckout(unittest.TestCase):
+    def test_its_own_docs_are_read(self):
+        out = bd.design()
+        self.assertGreater(len(out["programs"]), 15)
+        self.assertGreater(len(bd.links_to_judge(out)), 50)
+        self.assertTrue(out["source"]["contract_version"])
+        self.assertIn("links", bd.listed(out)[-1])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -41,6 +41,15 @@ beside `pai-sim`, as it starts `pai-world`, `pai-posture`, `pai-gate` and
 `pai-attention`, so a `pai-bus record-all` of a scene holds its notes beside
 what they came from.
 
+**On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual lamp's
+`DIR/scene-clock` and `pai-sim-scene`), its notes and reports carry the scene's
+time and boot id, and the ten seconds are the scene's. An outcome from a part
+still on the host's clock is dated when it is read, with its own `took_ms`. A
+line or a world event not stamped as the scene's is passed over, and counted as
+`other_clock` in the report: its time can't be set against the scene's. A clock
+file that can't be read ends the start. These are the rig's flags, and the
+product unit passes neither.
+
 ## Replaying a recording
 
 ```sh
