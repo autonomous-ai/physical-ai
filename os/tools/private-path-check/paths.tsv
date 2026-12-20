@@ -1,7 +1,8 @@
 # Every /run/pai-* path lampOS's sources and units name (tools/private-path-check, #10152).
 # path<TAB>kind<TAB>why. kind: move (between two programs, to go onto the bus), moved (gone from
 # the code), keep (stays, with its reason), own (one program's own: a folder, a file only it reads,
-# an example name). The list may only shrink: a new entry fails CI; an entry may become moved.
+# an example name). The list may only shrink: a new entry fails CI; an entry may become moved, or go
+# back to move when the code still names it between two programs.
 # Since the installed names' rename (#10966, the PM's c7765367041) a path is listed under its new name;
 # /run/lampos-x in the code or here is the same entry. The updater keeps its old names, so its own two
 # rows are written as they are on the lamp.
@@ -93,10 +94,9 @@
 /run/pai-setup-wifi/wifi.sock	keep	a root helper's socket (Wi-Fi setup)
 /run/pai-skill-start	own	a folder
 /run/pai-skill-start/start.sock	move	tasks
-/run/pai-skills	own	a folder
+/run/pai-skills	move	calls: pai-skills binds call.sock in this folder (its --tools-dir), and the voice, pai-tasks' skill call and Hermes dial it there. The code joins call.sock at run time, so the folder is the entry (PM 09:45 c7879222928: it was listed own, and its call.sock moved, while still bound and dialled)
 /run/pai-skills-manage	own	a folder
 /run/pai-skills-manage/manage.sock	keep	a root helper's socket (skills install)
-/run/pai-skills/call.sock	moved	calls
 /run/pai-surround/operator.sock	own	one program's own (the surround tool's operator console)
 /run/pai-tasks	own	a folder
 /run/pai-tasks/app.sock	move	tasks

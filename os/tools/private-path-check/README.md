@@ -26,7 +26,13 @@ Each must be on the list as one of:
 It fails on a path the list doesn't have, a `moved` one named again, or a
 listed one no longer named (mark it `moved`, or take an `own` one off). On a
 pull request it also fails when the list gains an entry, or an entry changes
-kind other than to `moved`: the list may only shrink. It prints the goal's
+kind other than to `moved`, or back to `move`: the list may only shrink. Back
+to `move` needs no ruling. It puts a path still between two programs back on
+the goal's list, and a `move` must still be named by the code, so nothing
+leaves the check by it. `pai-skills`' call folder was one: listed `own`, with
+its `call.sock` listed `moved`, while the skills still bound it and the voice,
+`pai-tasks` and Hermes dialled it (the PM's c7879222928). The code joins
+`call.sock` at run time, so the folder is the entry. It prints the goal's
 number, `moved / (move + moved)`, with the keep count beside it.
 
 One exception, the PM's alone: a new `keep` or `own` entry passes when its

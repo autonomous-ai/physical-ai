@@ -15,7 +15,9 @@ path<TAB>kind<TAB>why, where kind is
 It fails when the code names a path the list doesn't have, when a moved one is named again, or when a listed one
 (move, keep, own) is no longer named: mark it moved, or take it off if it was own. With --base REF (the pull
 request's base) it also fails when the list gained an entry the base's list didn't have, or an entry changed kind
-other than to moved: the list may only shrink. One exception, for the PM alone: a new keep or own entry whose why
+other than to moved, or back to move (a path found still between two programs, which only adds to the goal's
+work: pai-skills' call folder, listed own and its call.sock moved, PM 09:45 c7879222928): the list may only
+shrink. One exception, for the PM alone: a new keep or own entry whose why
 cites the PM's ruling as `ruled c<comment id>`, where rulings.tsv beside this script lists that comment for that
 path and that kind (a kept file moved to another place, as the PM ruled for camera.jpg), and, by the same ruling, a
 move entry that becomes keep (a service the PM ruled stays a direct ask and answer, c7688637392). It prints the goal's number: moved / (move + moved), with keep beside.
@@ -126,13 +128,15 @@ def problems(found, entries, base=None, ruled=frozenset()):
                 if kind in ("keep", "own") and cited and (cited.group(1), path, kind) in ruled:
                     continue
                 why.append(f"{path}: a new entry ({kind}); the list may only shrink")
-            elif kind != base[path][0] and kind != "moved":
+            elif kind != base[path][0] and kind not in ("moved", "move"):
+                # Back to move needs no ruling: it puts a path between programs back on the goal's list,
+                # and a move must still be named by the code (above), so nothing leaves the check by it.
                 # The same exception: a move the PM ruled to stay (a service, #10152), by its comment.
                 cited = RULED.search(entries[path][1])
                 if (base[path][0] == "move" and kind == "keep" and cited
                         and (cited.group(1), path, kind) in ruled):
                     continue
-                why.append(f"{path}: {base[path][0]} -> {kind}; an entry may only become moved")
+                why.append(f"{path}: {base[path][0]} -> {kind}; an entry may only become moved, or go back to move")
     return why
 
 

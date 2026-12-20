@@ -95,6 +95,19 @@ class Check(unittest.TestCase):
         why = C.problems({SOCK: {"a.rs"}}, listed((SOCK, "keep", "a reason")), base)
         self.assertTrue(any("may only become moved" in line for line in why))
 
+    def test_an_entry_may_go_back_to_move(self):
+        # A path still between programs goes back on the goal's list, with no ruling: an own folder that is
+        # really a call socket's (pai-skills', c7879222928), or a moved one named again.
+        head = listed((SOCK, "move", "calls"))
+        for kind in ("own", "moved", "keep"):
+            self.assertEqual(C.problems({SOCK: {"a.rs"}}, head, listed((SOCK, kind, "was"))), [], kind)
+        # A move must still be named by the code: going back to move is no way off the list.
+        why = C.problems({}, head, listed((SOCK, "moved", "was")))
+        self.assertTrue(any("no longer named" in line for line in why))
+        # And nothing else opens: own still never becomes keep without a ruling.
+        why = C.problems({SOCK: {"a.rs"}}, listed((SOCK, "keep", "kept")), listed((SOCK, "own", "was")))
+        self.assertTrue(any("may only become moved" in line for line in why))
+
     def test_a_move_becomes_keep_only_with_a_listed_ruling_for_that_path(self):
         base = listed((SOCK, "move", "body"))
         ruled = C.rulings("c7688637392\t" + SOCK + "\tkeep\ta service with a caller check\n")
