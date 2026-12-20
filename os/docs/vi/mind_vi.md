@@ -51,7 +51,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 - **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Nó được
   trả lời ngay, và lời của câu trả lời đến qua **`mind/words`** (`{line, from, stop}`): các mảnh viết
   thêm, ngay khi có, hoặc không có gì sau 500 ms, cho đến khi một hồi đáp nói câu trả lời kết thúc thế
-  nào (`whole`, `cut`, `failed`). Một `stop`, hoặc 3 giây im lặng của giọng nói đã bắt đầu hỏi, kết
+  nào (`whole`, `cut`, `failed`). Một `stop`, hoặc 3 giây không ai hỏi, tính từ lúc nhận câu, kết
   thúc câu trả lời như khi ngắt kết nối ở cửa chat. Giọng nói hỏi hai lời gọi này với
   `PAI_SECOND_AGENT_URL=bus:mind/hear`.
 - **`mind/moment`** (công khai, `pai-policy.service` với user `pai`): `{impulses, opening,

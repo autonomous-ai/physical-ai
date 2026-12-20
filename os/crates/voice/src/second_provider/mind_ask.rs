@@ -49,8 +49,9 @@ const STOP_WITHIN: Duration = Duration::from_millis(200);
 /// A line the person ended longer ago than this is not the one handed over.
 const LINE_ENDED_WITHIN_US: u64 = 5_000_000;
 
-/// A line for the mind, and what called it.
+/// A line for the mind, the voice's own number for it, and what called it.
 pub struct AgentLine {
+    pub request: u64,
     pub words: String,
     pub why: CalledWhy,
 }
@@ -143,10 +144,11 @@ impl MindAsk {
 
 /// `line` as the mind takes it: under the id `hearing/line` has for it, so
 /// the mind's decision and memory's recall are of the same line, else one of
-/// the voice's own.
+/// the voice's own: a line typed at a computer has none, and a line the
+/// person has already followed with another is no longer the one kept.
 fn request(bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
     let now = pai_bus::monotonic_us();
-    let turn = turn_heard(bus, now);
+    let turn = turn_heard(bus, line.request, now);
     let request = MindHearRequest {
         line: turn.as_ref().map_or_else(own_id, |turn| turn.line.clone()),
         words: line.words.trim().to_owned(),
@@ -164,12 +166,14 @@ fn request(bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
     Ok(request)
 }
 
-/// The line being said, or only just ended, as `hearing/turn` keeps it.
-fn turn_heard(bus: &Bus, now: u64) -> Option<HearingTurn> {
+/// The voice's line `request` as `hearing/turn` keeps it, being said or only
+/// just ended. Any other line's turn is not its own.
+fn turn_heard(bus: &Bus, request: u64, now: u64) -> Option<HearingTurn> {
     let kept = bus.latest(HearingTurn::TOPIC).ok().flatten()?;
     let turn: HearingTurn = serde_json::from_value(kept.json().ok()?).ok()?;
     let newest = !kept.expired || now.saturating_sub(turn.since_us) <= LINE_ENDED_WITHIN_US;
-    (newest && turn.check().is_ok()).then_some(turn)
+    let ours = turn.request == Some(request);
+    (ours && newest && turn.check().is_ok()).then_some(turn)
 }
 
 /// An id no other of this voice's has, after a restart too: the bus answers

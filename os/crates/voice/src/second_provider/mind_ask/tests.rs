@@ -101,12 +101,13 @@ impl Lamp {
         }
     }
 
-    /// `pai-world` says this line is being said.
-    fn hearing(&self, line: &str) {
+    /// `pai-world` says the voice's line `request` was just said, as `line`.
+    fn hearing(&self, line: &str, request: u64) {
         let turn = HearingTurn {
             line: line.into(),
             state: pai_msgs::TurnState::Ended,
             since_us: pai_bus::monotonic_us(),
+            request: Some(request),
         };
         self.bus
             .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "world")
@@ -145,8 +146,9 @@ impl Drop for Lamp {
     }
 }
 
-fn line(words: &str) -> AgentLine {
+fn line(request: u64, words: &str) -> AgentLine {
     AgentLine {
+        request,
         words: words.into(),
         why: CalledWhy::Name,
     }
@@ -159,17 +161,17 @@ async fn a_line_goes_to_the_mind_and_its_answer_comes_back_as_it_is_written() {
         Turn::says(&["Hello ", "there."]).ending(End::Hang),
         Turn::says(&["It is ", "sunny."]),
     ]);
-    lamp.hearing("world-line-3");
+    lamp.hearing("world-line-3", 3);
     let ask = MindAsk::on(&lamp.root).unwrap();
-    let mut first = ask.send(line("hey lamp"));
+    let mut first = ask.send(line(3, "hey lamp"));
     for piece in ["Hello ", "there."] {
         let event = first.next().await;
         assert!(matches!(event, Some(Ok(ChatEvent::Text(text))) if text == piece));
     }
     drop(first);
 
-    lamp.hearing("world-line-4");
-    let mut second = ask.send(line(" what's the weather? "));
+    lamp.hearing("world-line-4", 4);
+    let mut second = ask.send(line(4, " what's the weather? "));
     for piece in ["It is ", "sunny."] {
         let event = second.next().await;
         assert!(matches!(event, Some(Ok(ChatEvent::Text(text))) if text == piece));
@@ -183,15 +185,30 @@ async fn a_line_goes_to_the_mind_and_its_answer_comes_back_as_it_is_written() {
     assert!(decided.iter().any(|d| d.cause_id == "world-line-4"));
 }
 
+/// A line typed at a computer, or one the person has already followed with
+/// another, is not the line `hearing/turn` keeps: it never takes its id.
+#[tokio::test]
+async fn a_line_never_goes_under_another_lines_id() {
+    let lamp = Lamp::new(vec![Turn::says(&["Yes."])]);
+    lamp.hearing("world-line-9", 9);
+    let ask = MindAsk::on(&lamp.root).unwrap();
+    let mut answer = ask.send(line(8, "turn the light on"));
+    assert!(matches!(answer.next().await, Some(Ok(ChatEvent::Text(_)))));
+    assert!(matches!(answer.next().await, Some(Ok(ChatEvent::Done))));
+    let decided = lamp.kept.0.lock().unwrap().clone();
+    assert!(!decided.is_empty());
+    assert!(decided.iter().all(|d| d.cause_id.starts_with("voice-")));
+}
+
 /// The lamp talked over drops the stream: the mind stops, and the next line
 /// is not held up by it.
 #[tokio::test]
 async fn a_stream_dropped_stops_the_minds_answer() {
     let long = Turn::says(&["and "; 40]).every(Duration::from_millis(250));
     let lamp = Lamp::new(vec![long]);
-    lamp.hearing("world-line-1");
+    lamp.hearing("world-line-1", 1);
     let ask = MindAsk::on(&lamp.root).unwrap();
-    let mut answer = ask.send(line("count to forty"));
+    let mut answer = ask.send(line(1, "count to forty"));
     assert!(matches!(answer.next().await, Some(Ok(ChatEvent::Text(_)))));
     assert!(lamp.still_answering("world-line-1"));
     drop(answer);
@@ -213,19 +230,19 @@ async fn a_failed_answer_and_an_absent_mind_are_failures_at_once() {
     ]);
     let ask = MindAsk::on(&lamp.root).unwrap();
     // No line heard on the bus: each goes under an id of the voice's own.
-    let mut nothing = ask.send(line("hello"));
+    let mut nothing = ask.send(line(1, "hello"));
     assert!(matches!(
         nothing.next().await,
         Some(Err(net::Error::Status(502)))
     ));
-    let mut broken = ask.send(line("where were you"));
+    let mut broken = ask.send(line(2, "where were you"));
     assert!(matches!(broken.next().await, Some(Ok(ChatEvent::Text(_)))));
     assert!(matches!(
         broken.next().await,
         Some(Err(net::Error::Protocol(_)))
     ));
     // Nothing to say is an answer: the lamp stays quiet, with no failure line.
-    let mut quiet = ask.send(line("thanks"));
+    let mut quiet = ask.send(line(3, "thanks"));
     assert!(matches!(quiet.next().await, Some(Ok(ChatEvent::Done))));
 
     let root = lamp.root.clone();
@@ -233,11 +250,11 @@ async fn a_failed_answer_and_an_absent_mind_are_failures_at_once() {
     let gone = MindAsk::on(&root).unwrap();
     let asked = Instant::now();
     assert!(matches!(
-        gone.send(line("hello")).next().await,
+        gone.send(line(1, "hello")).next().await,
         Some(Err(net::Error::Transport(_)))
     ));
     assert!(asked.elapsed() < TAKEN_WITHIN);
-    let nowhere = MindAsk::default().send(line("hello")).next().await;
+    let nowhere = MindAsk::default().send(line(1, "hello")).next().await;
     assert!(matches!(nowhere, Some(Err(net::Error::Transport(_)))));
     let _ = std::fs::remove_dir_all(&root);
 }

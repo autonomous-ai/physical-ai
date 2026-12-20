@@ -3983,6 +3983,7 @@ pub(crate) mod tests {
             };
             let client = async {
                 let mut events = net.agent_chat(AgentLine {
+                    request: 1,
                     words: "One line.".into(),
                     why: pai_msgs::CalledWhy::Name,
                 });

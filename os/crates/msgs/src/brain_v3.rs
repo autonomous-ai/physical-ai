@@ -341,6 +341,10 @@ pub struct HearingTurn {
     pub state: TurnState,
     /// When this state began.
     pub since_us: u64,
+    /// The voice's own number for the line, as `voice/heard` and `voice/turn`
+    /// carry it: by it the voice knows which line it is answering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<u64>,
 }
 
 impl HearingTurn {
@@ -401,7 +405,8 @@ impl Called {
 
 /// A heard line (`hearing/line`), without its words: the words go only by
 /// `mind/hear`. Written by `pai-voice`; read by `pai-attention`,
-/// `pai-world` and `pai-learn`.
+/// `pai-world`, `pai-learn` and `pai-memory`. `who` is null unless the eyes
+/// saw that person saying the line: never just the one face in view.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingLine {
     /// The line's id.

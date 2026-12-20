@@ -355,8 +355,8 @@ struct Open {
     pieces: Vec<String>,
     ended: Option<(AnswerEnd, Instant)>,
     held: Option<Held>,
-    /// When the caller last had a reply to `mind/words`; none until it asks.
-    replied: Option<Instant>,
+    /// When the caller last had a reply about this line: its taking, then each `mind/words`.
+    replied: Instant,
     _stop: oneshot::Sender<()>,
 }
 
@@ -378,15 +378,10 @@ impl Open {
         (!words.is_empty() || ended.is_some()).then_some(MindWordsReply { words, ended })
     }
 
-    /// The caller has gone: it began to ask for the words and stopped. An answer nobody has asked
-    /// for yet goes on.
+    /// The caller has gone: it asks for the words no more, or never did.
     fn left(&self, now: Instant) -> bool {
         let gone = Duration::from_millis(MindWordsRequest::GONE_MS.into());
-        self.ended.is_none()
-            && self.held.is_none()
-            && self
-                .replied
-                .is_some_and(|at| now.duration_since(at) >= gone)
+        self.ended.is_none() && self.held.is_none() && now.duration_since(self.replied) >= gone
     }
 
     fn over(&self, now: Instant) -> bool {
@@ -483,7 +478,7 @@ pub fn serve_on(
             {
                 let name = MindWordsRequest::SERVICE;
                 reply(&mut words, name, held.request, said(&told));
-                open.replied = Some(now);
+                open.replied = now;
             }
         }
         answers.retain(|open| !open.left(now) && !open.over(now));
@@ -493,54 +488,58 @@ pub fn serve_on(
         } else {
             REST
         };
-        let asked = (!answers.is_empty())
-            .then(|| next(&mut words, MindWordsRequest::SERVICE, rest))
-            .flatten();
-        if let Some(request) = asked {
-            take_words(&mut words, request, &mut answers);
-        }
-        // With an answer open the wait was for its words: a new line is only looked for.
-        let rest = if answers.is_empty() {
-            REST
+        let wait = if answers.is_empty() {
+            Duration::ZERO
+        } else {
+            rest
+        };
+        let asked = next(&mut words, MindWordsRequest::SERVICE, wait);
+        // Every line handed over before that ask is taken before it, so a stop close behind its
+        // line finds it. With an answer open the wait was for its words.
+        let mut wait = if answers.is_empty() && asked.is_none() {
+            rest
         } else {
             Duration::ZERO
         };
-        let Some(request) = next(&mut hear, HEAR_SERVICE, rest) else {
-            // With none open, an ask for words is for a line that is over, or a mind ago.
-            if answers.is_empty()
-                && let Some(late) = next(&mut words, MindWordsRequest::SERVICE, Duration::ZERO)
-            {
-                take_words(&mut words, late, &mut answers);
-            }
-            continue;
-        };
-        let line = match serde_json::from_value::<MindHearRequest>(request.body.clone()) {
-            Ok(asked) if asked.check().is_ok() => Line::from(asked),
-            _ => {
-                reply(&mut hear, HEAR_SERVICE, request, Err("bad_request".into()));
+        while let Some(request) = next(&mut hear, HEAR_SERVICE, wait) {
+            wait = Duration::ZERO;
+            let Some(line) = take_line(&mut hear, request) else {
                 continue;
-            }
-        };
-        let taken = MindHearReply {
-            accepted: true,
-            why: None,
-        };
-        reply(&mut hear, HEAR_SERVICE, request, said(&taken));
-        // The same line handed over again has more words, or other ones: its last answer stops.
-        answers.retain(|open| open.line != line.line);
-        serial += 1;
-        let (stop_tx, stop_rx) = oneshot::channel();
-        answers.push(Open {
-            serial,
-            line: line.line.clone(),
-            pieces: Vec::new(),
-            ended: None,
-            held: None,
-            replied: None,
-            _stop: stop_tx,
-        });
-        runtime.spawn(answer(mind.clone(), line, serial, news_tx.clone(), stop_rx));
+            };
+            // The same line handed over again has more words, or other ones: its last answer stops.
+            answers.retain(|open| open.line != line.line);
+            serial += 1;
+            let (stop_tx, stop_rx) = oneshot::channel();
+            answers.push(Open {
+                serial,
+                line: line.line.clone(),
+                pieces: Vec::new(),
+                ended: None,
+                held: None,
+                replied: Instant::now(),
+                _stop: stop_tx,
+            });
+            runtime.spawn(answer(mind.clone(), line, serial, news_tx.clone(), stop_rx));
+        }
+        if let Some(request) = asked {
+            take_words(&mut words, request, &mut answers);
+        }
     }
+}
+
+/// One `mind/hear`: the line, its caller told at once that it is taken, or refused.
+fn take_line(server: &mut Server, request: Request) -> Option<Line> {
+    let asked = serde_json::from_value::<MindHearRequest>(request.body.clone()).ok();
+    let Some(asked) = asked.filter(|asked| asked.check().is_ok()) else {
+        reply(server, HEAR_SERVICE, request, Err("bad_request".into()));
+        return None;
+    };
+    let taken = MindHearReply {
+        accepted: true,
+        why: None,
+    };
+    reply(server, HEAR_SERVICE, request, said(&taken));
+    Some(Line::from(asked))
 }
 
 /// One line's answer, its pieces told as they come. Stopped (its [`Open`] dropped), it closes the

@@ -2073,6 +2073,14 @@ const ROBOT_OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
 /// How long the main loop has to answer an ask its server thread passed on.
 const RUN_ANSWER_WITHIN: Duration = Duration::from_secs(1);
 
+/// One `skills/brief` ask (contract 0.7: the mind alone asks, and the reply
+/// is words, so the service is private), passed to the main loop, which
+/// answers from the skills as loaded now.
+struct BriefAsk {
+    body: serde_json::Value,
+    answer: mpsc::Sender<Result<serde_json::Value, String>>,
+}
+
 /// One `skills/run` ask, passed from its server's thread to the main loop,
 /// which wakes for it at once, and the answer to send back.
 struct RunAsk {
@@ -2088,6 +2096,8 @@ struct ImpulseSide {
     topic: Publisher,
     outcomes: Publisher,
     asks: mpsc::Receiver<RunAsk>,
+    /// `skills/brief` asks, answered from the skills as loaded now.
+    briefs: mpsc::Receiver<BriefAsk>,
     /// Runs raised where the engine isn't at hand ([`dispatch`]), made
     /// impulses at the loop's next turn ([`impulse_turn`]).
     pending: Vec<Run>,
@@ -2148,6 +2158,7 @@ impl ImpulseSide {
                     }
                 }
             })?;
+        let briefs = serve_briefs(bus, waker)?;
         Ok(Self {
             impulses: pai_skills::impulses::Impulses::tagged(&start_tag()),
             topic: bus.publisher_declared(
@@ -2161,6 +2172,7 @@ impl ImpulseSide {
                 "skills",
             )?,
             asks,
+            briefs,
             pending: Vec::new(),
             running: HashMap::new(),
             heard: bus.subscribe(ROBOT_OUTCOME, "skills_impulses")?,
@@ -2384,6 +2396,80 @@ fn impulse_run_ended(skill: &str, why: &str) {
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
 /// no unit: there this program's own user is taken too, as pai-mind takes
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
+/// `skills/brief` on its own thread (contract 0.7): private, asked by the
+/// mind alone, each ask passed to the main loop, which wakes for it.
+fn serve_briefs(
+    bus: &Bus,
+    waker: &Arc<std::os::fd::OwnedFd>,
+) -> io::Result<mpsc::Receiver<BriefAsk>> {
+    let mut server = pai_bus::service::Server::bind_private(
+        bus,
+        pai_msgs::SkillsBriefRequest::SERVICE,
+        pai_msgs::SkillsBriefRequest::STEM,
+        "skills",
+        &skills_brief_callers(),
+    )?;
+    let (asks_in, asks) = waking::<BriefAsk>(waker);
+    std::thread::Builder::new()
+        .name("skills-brief".into())
+        .spawn(move || {
+            loop {
+                match server.recv(Duration::from_millis(200)) {
+                    Ok(Some(request)) => {
+                        let (answer, answered) = mpsc::channel();
+                        let ask = BriefAsk {
+                            body: request.body.clone(),
+                            answer,
+                        };
+                        if asks_in.send(ask).is_err() {
+                            return;
+                        }
+                        let answer = answered
+                            .recv_timeout(RUN_ANSWER_WITHIN)
+                            .unwrap_or_else(|_| Err("busy".into()));
+                        if let Err(error) = server.reply(request, answer) {
+                            eprintln!("pai-skills: skills/brief not answered: {error}");
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("pai-skills: skills/brief: {error}");
+                        std::thread::sleep(Duration::from_secs(1));
+                    }
+                }
+            }
+        })?;
+    Ok(asks)
+}
+
+/// The answer to one `skills/brief` ask: `{brief}` from the skill's
+/// manifest as loaded now, `{"brief": null}` for a skill with none (or not loaded), a
+/// refusal for an ask not in the contract's shape. Only the skill's name is
+/// journalled, never its brief.
+fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let ask: pai_msgs::SkillsBriefRequest =
+        serde_json::from_value(body.clone()).map_err(|_| "bad_request".to_owned())?;
+    ask.check().map_err(|_| "bad_request".to_owned())?;
+    let reply = pai_msgs::SkillsBriefReply {
+        brief: engine.brief(&ask.skill).map(str::to_owned),
+    };
+    reply.check().map_err(|_| "bad_brief".to_owned())?;
+    serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
+}
+
+/// Who may ask `skills/brief`: the mind (its unit runs as root, #11810);
+/// off Linux or in the virtual lamp's container, pai-skills' own user too,
+/// as `skills/run` takes it.
+fn skills_brief_callers() -> Vec<pai_bus::Writer> {
+    let mut callers = vec![pai_bus::Writer::new("pai-mind.service", "root")];
+    if cfg!(not(target_os = "linux"))
+        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
+    {
+        callers.push(pai_bus::Writer::same_user());
+    }
+    callers
+}
+
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     let mut callers = vec![
         pai_bus::Writer::new("pai-policy.service", "pai"),
@@ -2511,6 +2597,13 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
                         .unwrap_or("?"),
                     answer["why"].as_str().unwrap_or("?")
                 );
+            }
+            let _ = ask.answer.send(answer);
+        }
+        while let Ok(ask) = side.briefs.try_recv() {
+            let answer = brief_answer(engine, &ask.body);
+            if let Err(why) = &answer {
+                eprintln!("pai-skills: skills/brief refused: {why}");
             }
             let _ = ask.answer.send(answer);
         }

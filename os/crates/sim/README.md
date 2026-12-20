@@ -257,8 +257,9 @@ pai-sim scene scenes/desk-10min.scene DIR
   With **`--mind`**, each `say` is also asked of `pai-mind` (`mind/hear`, the
   contract's `MindHearRequest`, as the voice's hand-over asks it: called by
   the name when the line starts "Hey Lamp"), and the mind's answers are
-  counted: taken, busy or unanswered. In a fast scene the real voice can't
-  hear a line, because its microphone and capture go at real time, so this
+  counted: taken, busy or unanswered. The answer's words are asked for and
+  left (`mind/words`), as the mind stops an answer nobody asks about. In a
+  fast scene the real voice can't hear a line, because its microphone and capture go at real time, so this
   is how a played line reaches the mind. `voice/heard` is said as well.
   On a Mac only: in the Linux container `mind/hear` takes only
   `pai-voice.service`, so the scene player is refused there whatever the

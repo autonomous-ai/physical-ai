@@ -252,6 +252,7 @@ impl Hearing {
                 line: open.line.clone(),
                 state: open.state,
                 since_us: open.since_us,
+                request: Some(open.request),
             });
         }
         while let Some(first) = self.waiting.front() {
@@ -296,6 +297,7 @@ impl Hearing {
             line: open.line.clone(),
             state: TurnState::Ended,
             since_us: at_us.max(open.since_us),
+            request: Some(open.request),
         });
         self.waiting.push_back(Waiting {
             line: open.line,

@@ -171,6 +171,12 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
     );
     assert_eq!(read.state, TurnState::Pausing);
     assert_eq!(read.check(), Ok(()));
+    assert_eq!(read.request, None);
+    let numbered: HearingTurn = contract(
+        json!({"line": "line-4", "state": "ended", "since_us": 3, "request": 7}),
+        &["line", "state", "since_us"],
+    );
+    assert_eq!(numbered.request, Some(7));
     for state in ["speaking", "pausing", "ended", "resumed"] {
         serde_json::from_value::<HearingTurn>(json!({"line": "l", "state": state, "since_us": 1}))
             .unwrap();
