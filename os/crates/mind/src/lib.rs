@@ -164,7 +164,7 @@ pub trait Senses: Send + Sync + 'static {
     fn world(&self) -> Option<Value>;
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
-    fn recall(&self, words: &str) -> Vec<String>;
+    fn recall(&self, line: &str, words: &str) -> Vec<String>;
     /// The impulses standing now (`skills/impulses` and `mood/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
@@ -319,7 +319,7 @@ impl Mind {
         let (world, time, recalled, offered) = tokio::join!(
             self.world(),
             self.time(),
-            self.recall(&line.words),
+            self.recall(&line.line, &line.words),
             self.settings()
         );
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
@@ -520,10 +520,10 @@ impl Mind {
             .flatten()
     }
 
-    async fn recall(&self, words: &str) -> Vec<String> {
+    async fn recall(&self, line: &str, words: &str) -> Vec<String> {
         let senses = self.senses.clone();
-        let words = words.to_owned();
-        let asked = tokio::task::spawn_blocking(move || senses.recall(&words));
+        let (line, words) = (line.to_owned(), words.to_owned());
+        let asked = tokio::task::spawn_blocking(move || senses.recall(&line, &words));
         match tokio::time::timeout(RECALL_WITHIN, asked).await {
             Ok(Ok(lines)) => lines,
             _ => Vec::new(),
