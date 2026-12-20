@@ -84,6 +84,32 @@ fn play(scene: &str) -> Played {
             choice::run::run(&bus, &|_| {}, &|| stop.load(Ordering::Relaxed)).unwrap();
         })
     };
+    // The gate, open and holding nothing, said again as pai-gate says it.
+    let gate = {
+        let (bus, stop) = (bus.clone(), stop.clone());
+        thread::spawn(move || {
+            let mut senses = bus
+                .publisher_declared(
+                    pai_msgs::GateSenses::TOPIC,
+                    &pai_msgs::GateSenses::declaration(),
+                    "gate",
+                )
+                .unwrap();
+            let mut hold = bus
+                .publisher_declared(
+                    pai_msgs::GateHold::TOPIC,
+                    &pai_msgs::GateHold::declaration(),
+                    "gate",
+                )
+                .unwrap();
+            while !stop.load(Ordering::Relaxed) {
+                let now = pai_ipc::monotonic_us();
+                senses.publish_json(now, &json!({"open": true})).unwrap();
+                hold.publish_json(now, &json!({"scopes": []})).unwrap();
+                thread::sleep(Duration::from_millis(300));
+            }
+        })
+    };
     let runs = Arc::new(Mutex::new(Vec::new()));
     let server = {
         let (runs, stop) = (runs.clone(), stop.clone());
@@ -135,6 +161,7 @@ fn play(scene: &str) -> Played {
     stop.store(true, Ordering::Relaxed);
     chooser.join().unwrap();
     server.join().unwrap();
+    gate.join().unwrap();
 
     let mut told = Vec::new();
     while let Ok(Some(message)) = decisions.recv(Duration::ZERO) {

@@ -81,6 +81,12 @@ pub fn run(bus: &Bus, note: &dyn Fn(String), stop: &dyn Fn() -> bool) -> io::Res
         ));
     }
     let mut world = bus.subscribe("world/state", "policy_choice")?;
+    // The gate (contract 0.2: it starts shut, so nothing goes until it is
+    // heard; each is renewed every second and taken as unheard when stale).
+    let mut senses = bus.subscribe("gate/senses", "policy_choice")?;
+    let mut hold = bus.subscribe("gate/hold", "policy_choice")?;
+    let mut senses_at = None::<(u64, bool)>;
+    let mut hold_at = None::<(u64, Vec<String>)>;
     let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "policy_choice")?;
     let mut decisions = bus.publisher_declared(
         ChoiceDecision::TOPIC,
@@ -128,6 +134,28 @@ pub fn run(bus: &Bus, note: &dyn Fn(String), stop: &dyn Fn() -> bool) -> io::Res
             choice.world(Opening::default());
             world_at = None;
         }
+        if let Some(read) = newest::<Value>(&mut senses, note) {
+            senses_at = Some((now, read["open"] == true));
+        }
+        if let Some(read) = newest::<Value>(&mut hold, note) {
+            let scopes = read["scopes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|scope| scope.as_str().map(str::to_owned))
+                .collect();
+            hold_at = Some((now, scopes));
+        }
+        let fresh = |at: u64| now.saturating_sub(at) <= STALE_US;
+        choice.gate(match (&senses_at, &hold_at) {
+            (Some((at, open)), Some((held_at, scopes))) if fresh(*at) && fresh(*held_at) => {
+                super::Gate {
+                    senses_open: Some(*open),
+                    hold: scopes.clone(),
+                }
+            }
+            _ => super::Gate::default(),
+        });
         while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
             if let Ok(outcome) = serde_json::from_slice::<RobotOutcome>(&message.payload) {
                 choice.outcome(now, &outcome);
@@ -226,7 +254,9 @@ fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
     let mut count = 0u64;
     for ask in asks {
         count += 1;
-        let call_id = format!("choice-{}-{count}", pai_ipc::monotonic_us());
+        // Never made twice, across this process's restarts too (contract
+        // 0.2): a server answers a repeated call id from what it kept.
+        let call_id = format!("choice-{}-{count}", start_tag());
         let answer = match ask {
             Ask::Mind {
                 impulses,
@@ -309,4 +339,16 @@ fn client<'a>(
         *slot = Some(Client::new(bus, name, type_name, SOURCE)?);
     }
     Ok(slot.as_mut().expect("made above"))
+}
+
+/// A tag of this process's start: its wall-clock milliseconds in hex, so
+/// an id made after a restart is never one made before it.
+pub fn start_tag() -> &'static str {
+    static TAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TAG.get_or_init(|| {
+        let ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis());
+        format!("{ms:x}-{:x}", std::process::id())
+    })
 }

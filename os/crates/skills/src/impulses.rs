@@ -107,11 +107,22 @@ pub struct Impulses {
     /// The last time they were said, and whether they changed since.
     told_us: Option<u64>,
     changed: bool,
+    /// A tag of this process's start, in every id: an id is never made
+    /// twice, across restarts too (contract 0.2).
+    tag: String,
 }
 
 impl Impulses {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Impulses whose ids carry `tag`, the process's start.
+    pub fn tagged(tag: &str) -> Self {
+        Self {
+            tag: tag.to_owned(),
+            ..Self::default()
+        }
     }
 
     /// A run of a skill that raises impulses, made by its trigger at
@@ -182,7 +193,7 @@ impl Impulses {
             )
         };
         self.count += 1;
-        let id = format!("{skill}-{now_us}-{}", self.count);
+        let id = format!("{skill}-{}-{}", self.tag, self.count);
         self.held.insert(
             skill.clone(),
             Raised {
@@ -451,6 +462,12 @@ mod tests {
         assert_eq!(raised.impulse.plain, None);
         assert_eq!(raised.impulse.facts["away_min"], 12);
         assert_eq!(impulses.moments(), [(WELCOME_BACK.to_owned(), id.clone())]);
+        // Its id carries the process's start, and fits a contract id.
+        let tagged = Impulses::tagged("18f2a3b4c5d-1f2")
+            .raise(hello_run(), S, None)
+            .unwrap();
+        assert_eq!(tagged, "welcome-back-18f2a3b4c5d-1f2-1");
+        assert!(format!("say-{tagged}").len() <= 64);
         impulses.expire(10 * S + MOMENT_FOR_US, None);
         assert!(impulses.get(&id).is_none());
         // Let through, a moment is over.

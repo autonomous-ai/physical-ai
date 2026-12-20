@@ -106,13 +106,35 @@ impl Open {
     }
 }
 
-/// The moment as the choice reads it from `world/state`.
+/// The moment as the choice reads it from `world/state`, and the gate.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Opening {
     /// None until a `world/state` came.
     pub open: Option<Open>,
     /// Why nothing may start: a hold, the mute or the slide. None if free.
     pub held: Option<String>,
+    /// What `pai-gate` says (`gate/senses`, `gate/hold`).
+    pub gate: Gate,
+}
+
+/// The gate as the choice reads it (contract 0.2: the gate starts shut).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Gate {
+    /// `gate/senses`' `open`: None until it is heard (or once it is stale
+    /// with `gate/hold`), which holds everything, as a shut gate does.
+    pub senses_open: Option<bool>,
+    /// `gate/hold`'s scopes: none when nothing is held.
+    pub hold: Vec<String>,
+}
+
+impl Gate {
+    /// Open, holding nothing.
+    pub fn open() -> Self {
+        Gate {
+            senses_open: Some(true),
+            hold: Vec::new(),
+        }
+    }
 }
 
 impl Opening {
@@ -152,7 +174,11 @@ impl Opening {
             })
             .or_else(|| (world["muted"] == true).then(|| "muted".to_owned()))
             .or_else(|| (world["privacy"] == "closed").then(|| "slide_closed".to_owned()));
-        Opening { open, held }
+        Opening {
+            open,
+            held,
+            gate: Gate::default(),
+        }
     }
 
     fn name(&self) -> &'static str {
@@ -186,6 +212,26 @@ pub fn decide(
     use Verdict::*;
     if impulse.until_us <= now_us {
         return (Dropped, "expired");
+    }
+    // The gate starts shut: nothing goes before it is heard. Shut senses
+    // (the slide closed, or not read) hold what needs words, as today's
+    // voice stays muted. A hold of `own` holds what the lamp would start
+    // itself, never what is owed to a person.
+    match opening.gate.senses_open {
+        None => return (Wait, "gate_unheard"),
+        Some(false) if impulse.words => return (Wait, "senses_shut"),
+        _ => {}
+    }
+    for scope in &opening.gate.hold {
+        let held = match scope.as_str() {
+            "own" => matches!(impulse.kind, Kind::Own | Kind::Moment),
+            "speak" => impulse.words,
+            "move" | "light" => !impulse.words,
+            _ => impulse.kind != Kind::Owed,
+        };
+        if held {
+            return (Wait, "gate_holds");
+        }
     }
     if opening.held.is_some() {
         return (Wait, "held");
@@ -411,7 +457,13 @@ impl Choice {
     }
 
     pub fn world(&mut self, opening: Opening) {
-        self.opening = opening;
+        let gate = std::mem::take(&mut self.opening.gate);
+        self.opening = Opening { gate, ..opening };
+    }
+
+    /// What `pai-gate` says now.
+    pub fn gate(&mut self, gate: Gate) {
+        self.opening.gate = gate;
     }
 
     /// An act ended: said, or not.

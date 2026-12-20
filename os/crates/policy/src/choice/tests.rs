@@ -43,7 +43,15 @@ fn open(open: Open) -> Opening {
     Opening {
         open: Some(open),
         held: None,
+        gate: Gate::open(),
     }
+}
+
+/// A choice whose gate is open, holding nothing.
+fn gated() -> Choice {
+    let mut choice = Choice::new();
+    choice.gate(Gate::open());
+    choice
 }
 
 fn shown(choice: &mut Choice, now_s: u64, impulses: &[Impulse]) {
@@ -133,10 +141,15 @@ fn expired_is_dropped_and_a_hold_or_no_world_waits() {
     let held = Opening {
         open: Some(Open::Settled),
         held: Some("muted".into()),
+        gate: Gate::open(),
     };
     assert_eq!(decide(&hello(0), &held, false, S), (Verdict::Wait, "held"));
+    let no_world = Opening {
+        gate: Gate::open(),
+        ..Opening::default()
+    };
     assert_eq!(
-        decide(&hello(0), &Opening::default(), false, S),
+        decide(&hello(0), &no_world, false, S),
         (Verdict::Wait, "no_world")
     );
     assert_eq!(
@@ -148,7 +161,8 @@ fn expired_is_dropped_and_a_hold_or_no_world_waits() {
 #[test]
 fn the_opening_is_read_from_the_grown_world_view_or_from_todays_fields() {
     let grown = json!({"open": "paused", "hold": []});
-    assert_eq!(Opening::from_world(&grown), open(Open::Paused));
+    assert_eq!(Opening::from_world(&grown).open, Some(Open::Paused));
+    assert_eq!(Opening::from_world(&grown).held, None);
     let held = json!({"open": "settled", "hold": [{"scope": "speak", "why": "slide"}]});
     assert_eq!(
         Opening::from_world(&held).held.as_deref(),
@@ -180,7 +194,7 @@ fn the_opening_is_read_from_the_grown_world_view_or_from_todays_fields() {
 
 #[test]
 fn a_hello_and_a_reminder_at_one_opening_go_to_the_mind_together_hello_first() {
-    let mut choice = Choice::new();
+    let mut choice = gated();
     choice.world(open(Open::Arrived));
     shown(&mut choice, 10, &[reminder(8), hello(9)]);
     let acts = choice.step(10 * S);
@@ -200,7 +214,7 @@ fn a_hello_and_a_reminder_at_one_opening_go_to_the_mind_together_hello_first() {
 
 #[test]
 fn a_reminder_the_mind_does_not_begin_in_time_is_said_plain_and_kept_until_said() {
-    let mut choice = Choice::new();
+    let mut choice = gated();
     choice.world(open(Open::Settled));
     shown(&mut choice, 10, &[reminder(10)]);
     let acts = choice.step(10 * S);
@@ -231,7 +245,7 @@ fn a_reminder_the_mind_does_not_begin_in_time_is_said_plain_and_kept_until_said(
 
 #[test]
 fn a_reminder_whose_say_was_cut_goes_again_at_the_next_opening() {
-    let mut choice = Choice::new();
+    let mut choice = gated();
     choice.world(open(Open::Settled));
     shown(&mut choice, 10, &[reminder(10)]);
     choice.step(10 * S);
@@ -259,7 +273,7 @@ fn a_reminder_whose_say_was_cut_goes_again_at_the_next_opening() {
 
 #[test]
 fn a_mind_that_is_not_there_hands_the_reminder_to_its_skill_at_once() {
-    let mut choice = Choice::new();
+    let mut choice = gated();
     choice.world(open(Open::Settled));
     shown(&mut choice, 10, &[reminder(10)]);
     choice.step(10 * S);
@@ -273,7 +287,7 @@ fn a_mind_that_is_not_there_hands_the_reminder_to_its_skill_at_once() {
 
 #[test]
 fn a_hello_the_mind_does_not_take_is_not_said_plain_and_waits() {
-    let mut choice = Choice::new();
+    let mut choice = gated();
     choice.world(open(Open::Arrived));
     shown(&mut choice, 10, &[hello(10)]);
     choice.step(10 * S);
@@ -292,7 +306,7 @@ fn a_hello_the_mind_does_not_take_is_not_said_plain_and_waits() {
 
 #[test]
 fn a_hello_is_dropped_when_they_leave() {
-    let mut choice = Choice::new();
+    let mut choice = gated();
     choice.world(open(Open::ToMe));
     shown(&mut choice, 10, &[hello(10)]);
     assert_eq!(
@@ -311,7 +325,7 @@ fn a_hello_is_dropped_when_they_leave() {
 
 #[test]
 fn without_words_one_at_a_time_through_the_skill() {
-    let mut choice = Choice::new();
+    let mut choice = gated();
     choice.world(open(Open::Settled));
     let a = impulse("stretch-1", "stretch-break", Kind::Own, false, 1, 100);
     let b = impulse("sip-1", "sip-of-water", Kind::Own, false, 2, 100);
@@ -338,7 +352,7 @@ fn without_words_one_at_a_time_through_the_skill() {
 
 #[test]
 fn a_skill_that_refuses_is_asked_again_later() {
-    let mut choice = Choice::new();
+    let mut choice = gated();
     choice.world(open(Open::Settled));
     let a = impulse("stretch-1", "stretch-break", Kind::Own, false, 1, 100);
     shown(&mut choice, 10, &[a]);
@@ -356,7 +370,7 @@ fn a_skill_that_refuses_is_asked_again_later() {
 
 #[test]
 fn a_begun_act_with_no_outcome_is_decided_again() {
-    let mut choice = Choice::new();
+    let mut choice = gated();
     choice.world(open(Open::Settled));
     shown(&mut choice, 10, &[reminder(10)]);
     choice.step(10 * S);
@@ -396,7 +410,7 @@ fn a_decision_is_todays_decision_type_with_the_contracts_fields() {
 
 #[test]
 fn an_owed_impulse_is_confirmed_said_from_the_kept_world_view() {
-    let mut choice = Choice::new();
+    let mut choice = gated();
     choice.world(open(Open::Settled));
     shown(&mut choice, 10, &[reminder(10)]);
     choice.step(10 * S);
@@ -424,4 +438,54 @@ fn a_cut_still_in_the_world_views_list_never_undoes_a_newer_go() {
         {"ask": "say-1", "cause": "reminders-1", "act": "say", "outcome": "cut", "why": "talk"}
     ]}});
     assert!(said_in_world(&world).is_empty());
+}
+
+#[test]
+fn the_gate_starts_shut_and_its_hold_never_holds_what_is_owed() {
+    let at = |gate: Gate| Opening {
+        open: Some(Open::Settled),
+        held: None,
+        gate,
+    };
+    // Not heard: nothing goes.
+    assert_eq!(
+        decide(&reminder(0), &at(Gate::default()), false, S),
+        (Verdict::Wait, "gate_unheard")
+    );
+    // Shut senses hold words.
+    let shut = Gate {
+        senses_open: Some(false),
+        hold: vec![],
+    };
+    assert_eq!(
+        decide(&reminder(0), &at(shut.clone()), false, S),
+        (Verdict::Wait, "senses_shut")
+    );
+    let lean = impulse("lean-1", "company-lean", Kind::Own, false, 0, 100);
+    assert_eq!(decide(&lean, &at(shut), false, S).0, Verdict::Go);
+    // Asleep: the lamp's own and the hello wait, the reminder goes.
+    let asleep = Gate {
+        senses_open: Some(true),
+        hold: vec!["own".into()],
+    };
+    assert_eq!(
+        decide(&hello(0), &at(asleep.clone()), false, S),
+        (Verdict::Wait, "gate_holds")
+    );
+    assert_eq!(
+        decide(&lean, &at(asleep.clone()), false, S),
+        (Verdict::Wait, "gate_holds")
+    );
+    assert_eq!(
+        decide(&reminder(0), &at(asleep), false, S),
+        (Verdict::Go, "open")
+    );
+}
+
+#[test]
+fn a_new_world_view_keeps_what_the_gate_said() {
+    let mut choice = gated();
+    choice.gate(Gate::open());
+    choice.world(Opening::from_world(&json!({"open": "settled"})));
+    assert_eq!(choice.opening().gate, Gate::open());
 }

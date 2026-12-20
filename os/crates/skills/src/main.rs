@@ -2102,7 +2102,7 @@ impl ImpulseSide {
     fn open(bus: &Bus) -> io::Result<Self> {
         let (plain_to, plain) = mpsc::channel();
         Ok(Self {
-            impulses: pai_skills::impulses::Impulses::new(),
+            impulses: pai_skills::impulses::Impulses::tagged(&start_tag()),
             topic: bus.publisher_declared(
                 pai_skills::impulses::TOPIC,
                 &Declaration::new(pai_skills::impulses::TYPE, 1, Kind::Latest),
@@ -2337,6 +2337,15 @@ fn impulse_run_ended(skill: &str, why: &str) {
             side.run_ended(skill, why);
         }
     });
+}
+
+/// A tag of this process's start for the ids it makes: its wall-clock
+/// milliseconds and pid in hex (contract 0.2: never made twice).
+fn start_tag() -> String {
+    let ms = SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis());
+    format!("{ms:x}-{:x}", std::process::id())
 }
 
 /// A run of a skill that raises impulses, from [`dispatch`].
