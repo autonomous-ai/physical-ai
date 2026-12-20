@@ -1138,9 +1138,18 @@ pub const ANSWERING_HELD: &str = "held: it answers";
 /// conversation's fills (`acknowledge`, `curious`, a lively nod, the turn
 /// to a call) are held; a plain nod is the small nod on its own voice the
 /// design names (`docs/body.md`), and a headshake for a no, a skill's or a
-/// person's gesture are asked, so each plays as before.
-pub fn held_while_answering(clip: &Clip, lively: bool, answering: bool) -> bool {
-    answering && is_fill(clip) && (lively || clip.name != clips::NOD.name)
+/// person's gesture are asked, so each plays as before. `the_voices_own`:
+/// the voice asked it on the mood socket as its own fill, naming no asker
+/// (`conversation`, no source). A skill's, a person's (a claim through
+/// `body/move`) or a paired computer's `curious` is never held here
+/// (Builder 4's P2 on #11973).
+pub fn held_while_answering(
+    clip: &Clip,
+    lively: bool,
+    answering: bool,
+    the_voices_own: bool,
+) -> bool {
+    answering && the_voices_own && is_fill(clip) && (lively || clip.name != clips::NOD.name)
 }
 
 /// The most that may be added to a pose for [`Asked::expression`], in
@@ -9093,8 +9102,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             };
             // The lamp answers: none of its own fills under its words, when
             // nothing else had dropped it (every other reason is said first).
+            let the_voices_own = asked_by == Priority::Conversation && asked_source.is_none();
             let dropped = dropped.or_else(|| {
-                held_while_answering(clip, asked_now.lively, answering)
+                held_while_answering(clip, asked_now.lively, answering, the_voices_own)
                     .then_some((ANSWERING_HELD, None))
             });
             match dropped {

@@ -23225,7 +23225,7 @@ fn kept_still_for_someone_it_does_not_shift_at_rest() {
 /// The voice's mood for playing `clip` in a test of every clip: speaking,
 /// but listening for the lamp's own fills, which it holds while it answers.
 fn playing_mood(clip: &Clip) -> Mood {
-    if crate::body::held_while_answering(clip, false, true) {
+    if crate::body::held_while_answering(clip, false, true, true) {
         Mood::Listening
     } else {
         Mood::Speaking
@@ -23274,7 +23274,7 @@ fn the_lamp_holds_its_own_fills_while_it_answers() {
                     }
                 },
             );
-            let held = held_while_answering(clip, lively, answering);
+            let held = held_while_answering(clip, lively, answering, true);
             assert_eq!(
                 held,
                 answering
@@ -23294,6 +23294,36 @@ fn the_lamp_holds_its_own_fills_while_it_answers() {
                     clip.name
                 );
             }
+        }
+    }
+}
+
+/// Builder 4's P2 on #11973: only the voice's own fill is held while the
+/// lamp answers. A skill's or a person's `curious` asked while it speaks
+/// plays, and the voice's own (`conversation`, no source) is held.
+#[test]
+fn only_the_voices_own_fill_is_held_while_it_answers() {
+    let secs = Duration::from_secs;
+    for (by, plays) in [
+        (Priority::Skill, true),
+        (Priority::Person, true),
+        (Priority::Conversation, false),
+    ] {
+        let asks = vec![(secs(8), &crate::clips::CURIOUS, by)];
+        let (_, fates, _) = arbitrated_run_in(Mood::Speaking, false, asks, 14);
+        let first = fates.first().copied();
+        if plays {
+            assert_eq!(
+                first,
+                Some(("curious", "taken: it plays")),
+                "{by:?} {fates:?}"
+            );
+        } else {
+            assert_eq!(
+                first,
+                Some(("curious", crate::body::ANSWERING_HELD)),
+                "{by:?} {fates:?}"
+            );
         }
     }
 }
