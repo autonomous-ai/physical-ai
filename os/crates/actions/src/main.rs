@@ -213,6 +213,10 @@ fn main() -> ExitCode {
     {
         eprintln!("pai-actions: robot/outcome is not said: {error}");
     }
+    // Brain v3: an act `gate/hold` holds is not started.
+    if let Some(Ok(bus)) = &bus {
+        pai_actions::gate::start(bus);
+    }
     let calls = match &bus {
         Some(Ok(bus)) => match pai_actions::server::bind_calls(bus) {
             Ok(server) => Some(server),
