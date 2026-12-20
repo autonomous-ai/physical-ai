@@ -1928,8 +1928,18 @@ impl Engine {
             && !concentrating
             && joints_fresh
             && self.interruption.is_none();
+        // While it speaks the feeling holds still (`feeling.rs`): no move of
+        // the lamp's own under its words that no design names.
+        let speaking_still = mode == Voice::Speaking
+            && !asleep
+            && !held
+            && !concentrating
+            && joints_fresh
+            && self.interruption.is_none();
         let behaviour = state.behaviours.len() > before_clips;
-        let (feeling, felt) = self.feeling.step(now_us, may_feel, behaviour);
+        let (feeling, felt) = self
+            .feeling
+            .step(now_us, may_feel, behaviour, speaking_still);
         offsets = add(offsets, feeling, 1.0);
         if let Some(felt) = felt {
             state.behaviours.push(felt.to_owned());
