@@ -124,3 +124,31 @@ def test_a_feed_plays_the_story_on_a_bridge():
         feed.step()
         held = [each for topic, each in said if topic == "skills/impulses" and each["impulses"]]
         assert held[-1]["impulses"][0]["id"].startswith("L1-")
+
+
+def test_the_mirror_fake_bridge_plays_the_same_story():
+    """sdk/apps/mirror/dev/fake_bridge.py --brain-demo loads sim_brain.py, so its page and pai sim's see one story."""
+    pytest.importorskip("PIL")  # the fake bridge's test camera
+    import importlib.util
+
+    source = Path(__file__).resolve().parents[2] / "apps" / "mirror" / "dev" / "fake_bridge.py"
+    spec = importlib.util.spec_from_file_location("fake_bridge_for_brain", source)
+    fake = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fake)
+    bridge = fake.Bridge(Path("."))
+    assert bridge.brain is None  # nothing is played unless asked
+    bridge.brain_demo()
+    said = []
+    publish = bridge.publish
+    bridge.publish = lambda topic, message, **kw: (said.append((topic, message)), publish(topic, message, **kw))[1]
+    steps = {step.__name__: step for _, step in bridge.others()}
+    clock = Clock()
+    bridge.brain.clock, bridge.brain.started = clock, 0.0
+    for second in range(0, 61):
+        clock.now = float(second)
+        steps["world"](0)  # its own fields
+        steps["brain"](0)  # the story
+    topics = [topic for topic, _ in said]
+    assert topics.count("robot/outcome") == 5 and topics.count("policy/decisions") == 3 and topics.count("mind/decision") == 2
+    world = [m for topic, m in said if topic == "world/state"]
+    assert world and all("self" in m and m["open"] in OPENS and "person" in m for m in world)
