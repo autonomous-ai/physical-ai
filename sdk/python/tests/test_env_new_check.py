@@ -293,7 +293,10 @@ def test_kit_model_is_local_and_self_contained(folder):
                           + struct.pack("<I4s9f", 36, b"BIN\x00", 0, 0, 0, 1, 0, 0, 0, 1, 1))
 
     write()
-    assert env_room.layout(folder)["parts"][-1]["file"] == "prop.glb"
+    spec_data = env_room.layout(folder)
+    assert spec_data["parts"][-1]["file"] == "prop.glb"
+    mesh = env_room.world(spec_data)["solids"][-1]
+    assert mesh["shape"] == "mesh" and mesh["file"] == "room/prop.glb" and mesh["size"] == [1, 1, 1]
     doc["buffers"][0]["uri"] = "another.bin"
     write()
     notes = []
@@ -384,3 +387,47 @@ def test_generate_robot_metadata(folder):
     info = json.loads((folder.parent / "guide-bot/environment.json").read_text())
     assert info["robot"] == "reachy-mini" and info["scored_by"] == "goals"
     assert cli.main(["env", "new", "bad-bot", "--robot", "../bad"]) != 0
+
+
+def test_world_without_robot_or_renderer(folder, capsys):
+    from pai import env_room
+
+    raw = json.loads((folder / "room.json").read_text())
+    assert raw["frame"]["units"] == "m" and raw["frame"]["handedness"] == "right"
+    assert all("size" in item and "collision" in item for item in raw["parts"])
+    capsys.readouterr()
+    assert cli.main(["env", "parts", "--world", str(folder)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["changes"] == []
+    solids = {s["part"]: s for s in result["solids"]}
+    assert "lamp-spot" not in solids
+    assert solids["floor"]["position"][1] + solids["floor"]["size"][1] == pytest.approx(-.75)
+    assert solids["left"]["position"][0] + solids["left"]["size"][0] / 2 == pytest.approx(-3)
+    assert solids["back"]["position"][2] + solids["back"]["size"][2] / 2 == pytest.approx(-2)
+    assert solids["bell"]["shape"] == "cylinder"
+    assert solids["counter"]["size"] == [2.6, .75, 1.2]
+    assert solids["counter"]["position"][1] + solids["counter"]["size"][1] == 0
+    raw["parts"] = [{"part": "sphere", "position": [1, 2, 3], "turn": 90}, {"part": "footprint"},
+                    {"part": "counter", "collision": "none"}]
+    spec, notes = env_room.clean(raw)
+    assert notes == []
+    solid = env_room.world(spec)["solids"][4:]
+    assert solid == [dict(index=0, part="sphere", shape="sphere", size=[.2]*3, position=[1, 2, 3], turn=90)]
+    spec["parts"][0].update(color="#010203")
+    assert env_room.world(spec)["solids"][4:] == solid
+
+
+def test_collision_defaults_and_fallbacks():
+    from pai import env_room
+
+    items = [{"part": name} for name in env_room.PARTS if name != "model"]
+    spec, changes = env_room.clean({"parts": items})
+    assert changes == []
+    for item in spec["parts"]:
+        assert item["collision"] == env_room.palette()["parts"][item["part"]]["collision"]
+    spec, changes = env_room.clean({"frame": {"units": "ft"}, "parts": [
+        {"part": "sphere", "collision": "sphere", "size": [.4, .2, .2]},
+        {"part": "table", "collision": "mesh"}, {"part": "box", "collision": {}}]})
+    assert len(changes) == 4
+    assert all(item["collision"] == "box" for item in spec["parts"])
+    assert env_room.clean(spec) == (spec, [])

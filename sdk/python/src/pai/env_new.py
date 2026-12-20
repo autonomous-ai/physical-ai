@@ -67,11 +67,16 @@ it covers, including signs, furniture and lighting. No code is needed for a
 normal room. Keep the guide and the existing file names. Do not add scripts,
 notes, models outside room/, or alternate scene formats.
 
-Use metres. position is the bottom centre [x,y,z], x right, y up, +z towards
-the viewer. size is [width,height,depth]. turn is degrees around Y from -360
-to 360. Each entry needs part and position. Default settings follow each name.
+Keep the frame in room.json. Use right-handed metres. The origin [0,0,0]
+is the horizontal centre of the room at the reference height y=0. The sample
+worktop meets that height. Moving a robot or changing floor.y never moves
+the origin. +X points right, +Y up, +Z toward the open front. position is
+the bottom centre [x,y,z]. size is the full local [width,height,depth] in
+metres before rotation. turn is degrees around +Y from -360 to 360.
+A +90 turn sends +Z toward +X. Each entry needs part and position. Default settings follow each name.
 Colours are #rrggbb. Place the counter at floor.y so its top reaches y=0.
-The robot stays at [-0.42,0,-0.1]. lamp-spot marks it and never moves it.
+The current lamp viewer mounts its robot at [-0.42,0,-0.1]. The optional
+lamp-spot is a visual marker. Other robots need no marker.
 Match floor.y to place.floor in scene.json. The back wall is at -floor.depth/2.
 Keep at most 160 parts. An entry looks like `{"part":"mug","position":[0.3,0,0.1]}`.
 Use a box, sphere or cylinder for a custom shape. Prefer named furniture over
@@ -83,6 +88,23 @@ To keep props visible start within x = -1.1 to 0.65 on the counter. Leave
 space for the guest behind it. Reopen after adding art. For parts with a topic use the same name in practice
 events. The panel shows text or state from a message. The bell reads pressed.
 These visuals react to events. Robot behaviour belongs in the Python programs.
+
+### Static geometry
+
+Run `pai env parts --world .` in this folder for the solid shapes and any
+corrections. This describes geometry only. It does not simulate physics.
+Every part has a collision setting independent of its appearance. The
+palette below gives the defaults. Use `"collision":"none"` for decoration.
+The drawing and the solid share one size, position and turn. A box uses
+all three extents. A vertical cylinder uses equal X/Z diameters and Y height.
+A sphere uses three equal diameters. Unequal diameters use a bounding box.
+Only a model can use mesh, fitted from the same GLB to the given size and
+bottom centre. A box around furniture includes its gaps. For open space
+under a table, use a visual-only table and separate solid boards and legs.
+The floor is a 0.04 m solid slab below floor.y. Back and side walls are
+0.06 m thick outside the room. The front and top are open. Lights, camera,
+optional code and a bundled base have no inferred solids. With a base only
+the added parts contribute geometry. The world output flags that base.
 
 KIT_PARTS
 
@@ -260,9 +282,9 @@ def _write(folder, name, author, robot="lamp"):
     place = dict(spots={"away": [2.5, -0.90, 270], "visitor": [-0.50, -0.90, 6]},
                  people=[dict(id="maya", name="Maya", at="visitor", pose="stand", role="guest")],
                  props=[], desk="round", floor=-0.75,
-                 room=dict(size=[5, 3, 4], wall="#cce4e9", floor="#b77d56", accent="#ffce65"),
+                 room=dict(size=[6, 3, 4], wall="#cce4e9", floor="#b77d56", accent="#ffce65"),
                  light=dict(luma=110), sound=dict(floor_db=-45, classes={}),
-                 air=dict(room_m3=60, co2_ppm=550, temperature=22, humidity=45))
+                 air=dict(room_m3=72, co2_ppm=550, temperature=22, humidity=45))
     scene = dict(scene=1, name=name, title=title, place=place, moments=[])
     moment = dict(name="welcome", title="Welcome a guest", problem=task, lasts=5,
                   topics=["desk/bell"], picture="picture.jpg",
@@ -309,6 +331,9 @@ def run(args):
     except OSError as exc:
         raise ValueError(f"Cannot create {target}: {exc}") from exc
     layout = "room.json" if (target / "room.json").exists() else f"room/{args.name}.ts"
+    robot = environments.read(target / "environment.json")["robot"]
+    hint = (f"Run pai env open {args.name} to see changes.\nRun pai env check {target}"
+            if robot == "lamp" else f"This SDK cannot simulate {robot} yet.")
     print(json.dumps({"folder": str(target)}) if args.json else
-          f"Created {target}. See {target}/AGENTS.md. Edit {target}/{layout}.\nRun pai env open {args.name} to see changes.\nRun pai env check {target}")
+          f"Created {target}. See {target}/AGENTS.md. Edit {target}/{layout}.\n{hint}")
     return 0

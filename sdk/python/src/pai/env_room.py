@@ -46,9 +46,21 @@ PARTS = {
     "model": ([1, 1, 1], "#ffffff", {"file": None}, "Local self-contained .glb, fitted to size. White preserves its colours."),
 }
 
+# The same frame and full extents drive the drawing and the static geometry.
+# Never infer the origin from the current robot, camera or a furniture item.
+FRAME = {"units": "m", "origin": "room-centre-at-y-zero", "axes": ["right", "up", "toward-front"],
+         "handedness": "right", "anchor": "bottom-centre", "turn": "degrees-about-positive-y"}
+COLLISIONS = {"sphere": "sphere", "cylinder": "cylinder", "model": "mesh",
+              "bell": "cylinder", "plant": "cylinder", "pendant": "cylinder",
+              "skyline": "none", "footprint": "none", "lamp-spot": "none", "rug": "none"}
+SHAPES = ("box", "cylinder", "sphere", "mesh", "none")
+SHELL_SOLIDS = {"floor": {"shape": "box", "thickness": .04},
+                "walls": {"shape": "box", "thickness": .06, "sides": ["back", "left", "right"]}}
+
 TEMPLATE = {
-    "floor": {"y": -.75, "color": "#ae7651", "width": 6, "depth": 4},
-    "walls": {"height": 3, "color": "#ffeaca"},
+    "frame": FRAME,
+    "floor": {"collision": SHELL_SOLIDS["floor"], "y": -.75, "color": "#ae7651", "width": 6, "depth": 4},
+    "walls": {"collision": SHELL_SOLIDS["walls"], "height": 3, "color": "#ffeaca"},
     "light": {"color": "#fff4df", "intensity": 2},
     "view": {"back": 1.9, "up": .24},
     "parts": [
@@ -59,6 +71,11 @@ TEMPLATE = {
         {"part": "plant", "position": [-1.55, -.75, -1.35]},
     ],
 }
+
+
+for _item in TEMPLATE["parts"]:
+    _name = _item["part"]
+    _item.update(size=PARTS[_name][0], collision=COLLISIONS.get(_name, "box"))
 
 
 # Each numeric descriptor is [minimum, maximum, default]. Both the CLI and
@@ -85,9 +102,10 @@ def palette():
         numbers["position"] = ([[v, v, v] for v in MOUNT] if name == "lamp-spot"
                                else [[-30, 30, 0] for _ in range(3)])
         settings = {key: v for key, v in extra.items() if key not in numbers}
-        parts[name] = dict(description=description, numbers=numbers, color=color, settings=settings,
+        parts[name] = dict(collision=COLLISIONS.get(name, "box"), description=description, numbers=numbers, color=color, settings=settings,
                            limit=LIMITS.get(name, 160))
-    return dict(parts=parts, shell=SHELL, finishes=FINISHES, max_parts=160, example=TEMPLATE)
+    return dict(frame=FRAME, collisions=SHAPES, shell_collision=SHELL_SOLIDS,
+                parts=parts, shell=SHELL, finishes=FINISHES, max_parts=160, example=TEMPLATE)
 
 
 def guide():
@@ -98,20 +116,55 @@ def guide():
     for group, fields in data["shell"].items():
         lines.append("- **" + group + "** " + ", ".join(f"{k}={v}" for k, v in fields.items()))
     for name, meta in data["parts"].items():
-        opts = dict(size=[a[2] for a in meta["numbers"]["size"]], color=meta["color"], **meta["settings"])
+        opts = dict(collision=meta["collision"], size=[a[2] for a in meta["numbers"]["size"]], color=meta["color"], **meta["settings"])
         opts.update({k: v for k, v in meta["numbers"].items() if k not in ("size", "turn", "position")})
         if name == "model":
             opts["file"] = "prop.glb"
         settings = ", ".join(f"{k}={json.dumps(v, separators=(',', ':'))}" for k, v in opts.items())
         limit = f" Limit {meta['limit']}." if meta["limit"] < 160 else ""
-        lines.append(f"- **{name}** — {meta['description']} `{settings}`{limit}")
+        kind = "visual only" if meta["collision"] == "none" else "solid " + meta["collision"]
+        lines.append(f"- **{name}** ({kind}) — {meta['description']} `{settings}`{limit}")
     return "\n".join(lines)
 
 
 def register(commands):
     cmd = commands.add_parser("parts", help="show the room kit, settings and numeric bounds")
     cmd.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
-    cmd.set_defaults(run=lambda args: print(json.dumps(palette()) if args.json else guide()) or 0)
+    cmd.add_argument("--world", type=Path, metavar="FOLDER", help="print static room shapes in metres as JSON")
+    cmd.set_defaults(run=_show)
+
+
+def _show(args):
+    if args.world is not None:
+        notes = []
+        spec = layout(args.world.resolve(), notes)
+        print(json.dumps(dict(world(spec), changes=notes)))
+    else:
+        print(json.dumps(palette()) if args.json else guide())
+    return 0
+
+
+def world(spec):
+    """Project a clean room onto static geometry without invoking a renderer or loading code."""
+    solids = []
+
+    def add(label, shape, position, size, turn=0, **extra):
+        solids.append(dict(part=label, shape=shape, position=position, size=size, turn=turn, **extra))
+
+    if "base" not in spec:
+        floor, walls = spec["floor"], spec["walls"]
+        w, d, y, h = floor["width"], floor["depth"], floor["y"], walls["height"]
+        slab, wall = floor["collision"]["thickness"], walls["collision"]["thickness"]
+        add("floor", "box", [0, round(y - slab, 4), 0], [w, slab, d])
+        add("back", "box", [0, y, -(d + wall) / 2], [w, h, wall])
+        for side, direction in (("left", -1), ("right", 1)):
+            add(side, "box", [direction * (w + wall) / 2, y, 0], [wall, h, d])
+    for index, item in enumerate(spec["parts"]):
+        shape = item["collision"]
+        if shape != "none":
+            mesh = {"file": "room/" + item["file"]} if shape == "mesh" else {}
+            add(item["part"], shape, item["position"], item["size"], item["turn"], index=index, **mesh)
+    return dict(frame=spec["frame"], solids=solids, visual_base=spec.get("base"))
 
 
 def _require(condition, path, expected):
@@ -180,8 +233,10 @@ def clean(spec, folder=None):
     if not isinstance(spec, dict):
         changes.append("Used the sample layout")
         spec = TEMPLATE
-    data = {}
-    dropped(spec, {*SHELL, "base", "parts"}, "")
+    data = {"frame": FRAME}
+    if "frame" in spec and spec["frame"] != FRAME:
+        changes.append("frame reset to right-handed metres")
+    dropped(spec, {*SHELL, "frame", "base", "parts"}, "")
     if "base" in spec:
         from .testing import mirror_pages
         pages = mirror_pages()
@@ -201,6 +256,10 @@ def clean(spec, folder=None):
         dropped(given, set(defaults), group + ".")
         data[group] = {k: number(given.get(k, bounds[2]), bounds, group + "." + k)
                        for k, bounds in fields.items()}
+        if group in SHELL_SOLIDS:
+            data[group]["collision"] = SHELL_SOLIDS[group]
+            if given.get("collision", SHELL_SOLIDS[group]) != SHELL_SOLIDS[group]:
+                changes.append(f"{group}.collision reset to solid box")
         if "color" in defaults:
             color = defaults["color"]
             data[group]["color"] = setting(given.get("color", color), color, group + ".color", "color")
@@ -225,7 +284,7 @@ def clean(spec, folder=None):
             continue
         item = {"part": name}
         settings = dict(color=meta["color"], **meta["settings"])
-        dropped(obj, {"part", *meta["numbers"], *settings}, path + ".")
+        dropped(obj, {"part", "collision", *meta["numbers"], *settings}, path + ".")
         for k, bounds in meta["numbers"].items():
             label = path + "." + k
             if k in ("position", "size"):
@@ -245,11 +304,21 @@ def clean(spec, folder=None):
                 changes.append(f"{path} dropped model, {exc}")
                 continue
             item["file"] = obj["file"]
+        shape = obj.get("collision", meta["collision"])
+        if shape not in SHAPES or (shape == "mesh" and name != "model"):
+            shape = fix(path + ".collision", shape, meta["collision"])
+        w, h, d = item["size"]
+        # Non-uniformly scaled balls and drums need a box to keep their full extents.
+        if (shape == "sphere" and not w == h == d) or (shape == "cylinder" and w != d):
+            shape = "box"
+            if "collision" in obj:
+                changes.append(f"{path}.collision set to box for unequal diameters")
+        item["collision"] = shape
         counts[name] = counts.get(name, 0) + 1
         parts.append(item)
     if not parts and "base" not in data:
         changes.append("Used a counter for the empty room")
-        parts.append(dict(part="counter", position=[0, -.75, 0], size=[2.6, .75, 1.2],
+        parts.append(dict(part="counter", collision="box", position=[0, -.75, 0], size=[2.6, .75, 1.2],
                           turn=0, color="#275d59", top="#b77d56"))
     return data, changes
 
