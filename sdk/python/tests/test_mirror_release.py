@@ -35,3 +35,26 @@ def test_release_requires_current_viewer(tmp_path):
     (tmp_path / "environments/lobby/environment.json").write_text("{}")
     with pytest.raises(SystemExit, match="Stale"):
         check(root)
+
+
+@pytest.mark.parametrize("command", ["bdist_wheel", "sdist"])
+def test_checkout_ignores_leftover_sdist_viewer(tmp_path, command):
+    import shutil
+    import subprocess
+    import sys
+
+    source = Path(__file__).resolve().parents[1]
+    sdk = tmp_path / "sdk/python"
+    mirror = tmp_path / "sdk/apps/mirror"
+    mirror.mkdir(parents=True)
+    (sdk / "mirror-dist").mkdir(parents=True)
+    (sdk / "mirror-dist/index.html").write_text("stale")
+    (sdk / "setup.cfg").write_text("[metadata]\nname = fixture\nversion = 1.0\n[options]\npackages = sample\n")
+    (sdk / "sample").mkdir()
+    (sdk / "sample/__init__.py").touch()
+    shutil.copy(source / "setup.py", sdk)
+    shutil.copy(source.parent / "apps/mirror/check_build.py", mirror)
+    result = subprocess.run([sys.executable, "setup.py", command], cwd=sdk,
+                            capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "npm run build" in result.stderr

@@ -15,7 +15,7 @@ from setuptools.command.sdist import sdist
 HERE = Path(__file__).resolve().parent
 SCENES = HERE / "scenes" if (HERE / "scenes").is_dir() else HERE.parent / "scenes"
 MIRROR = HERE / "mirror-dist"
-if not MIRROR.is_dir():
+if (HERE.parent / "apps" / "mirror").is_dir() or not MIRROR.is_dir():
     MIRROR = HERE.parent / "apps" / "mirror" / "dist"
 
 
