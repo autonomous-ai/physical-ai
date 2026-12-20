@@ -479,7 +479,8 @@ pub enum ActFor {
     Own,
     /// Something owed: never held.
     Owed,
-    /// Something a person asked: never held.
+    /// Something a person asked: never held. Every act the mind calls in
+    /// answer to a line said to the lamp is one, whatever its output.
     Person,
 }
 
@@ -493,7 +494,9 @@ pub enum Output {
 
 /// What every actor and the choice must hold (`gate/hold`), written by
 /// `pai-gate`. A reader asks [`GateHold::holds`], never the scopes itself,
-/// so that no reader holds what is owed or what a person asked.
+/// so that no reader holds what is owed or what a person asked. Every act
+/// the mind calls in answer to a person's line is [`ActFor::Person`]
+/// (contract 0.9).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateHold {
     /// What is held, by [`GateScope`]'s names (`own`, `speak`, `move`,
@@ -524,12 +527,11 @@ impl GateHold {
                 Self::SCOPES_MOST
             ));
         }
+        // A scope this version does not know is passed over by
+        // `scope_list`, not refused: a newer gate's scope never makes this
+        // reader drop the whole hold (contract 0.9).
         for scope in &self.scopes {
-            if GateScope::parse(scope).is_none() {
-                return invalid(format!(
-                    "scope {scope:?}: one of own, speak, move, light, all"
-                ));
-            }
+            check_code("scope", scope)?;
         }
         match &self.why {
             Some(why) => check_code("why", why),

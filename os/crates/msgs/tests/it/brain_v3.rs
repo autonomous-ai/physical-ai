@@ -1308,8 +1308,14 @@ fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
         }
         .holds(ActFor::Own, Output::Speak)
     );
-    // A scope the contract does not name is refused.
-    assert!(hold(&["everything"]).check().is_err());
+    // A scope this version does not know is passed over, and the known ones
+    // still hold: a newer gate never makes an older reader drop the hold.
+    let newer = hold(&["own", "everything"]);
+    assert_eq!(newer.check(), Ok(()));
+    assert_eq!(newer.scope_list(), vec![GateScope::Own]);
+    assert!(newer.holds(ActFor::Own, Output::Move));
+    assert!(!hold(&["everything"]).holds(ActFor::Own, Output::Move));
+    // Still a short code, as before.
     assert!(hold(&["Speak"]).check().is_err());
     // What pai-gate says while the lamp sleeps.
     let asleep: GateHold =

@@ -74,7 +74,11 @@ The vision owner's rule (#10529, 20 Dec), kept exactly:
 | `light` | its own light |
 | `all` | every output, as `own`; named for a reader that holds by output |
 
-**No scope ever holds what is owed (a reminder, a timer, an agent's news) or what a person asked** (a line said to the lamp, a tap, a hand, the app). `all` included. A reader asks `GateHold::holds(act, output)`, where `act` is `own`, `owed` or `person` and `output` is `speak`, `move` or `light`, and never weighs the scopes itself. A scope the contract does not name makes the hold fail its check, and a hold that fails its check holds nothing.
+**No scope ever holds what is owed (a reminder, a timer, an agent's news) or what a person asked** (a line said to the lamp, a tap, a hand, the app). `all` included. A reader asks `GateHold::holds(act, output)`, where `act` is `own`, `owed` or `person` and `output` is `speak`, `move` or `light`, and never weighs the scopes itself.
+
+**Whose an act in a person's turn is.** Every act the mind calls in answer to a line said to the lamp is `person`, whatever its output: the setting the line asked for, and any move, light or skill the model adds to its answer. A person's turn is never held in part, so a person never meets a lamp that answers but won't do what it said. The mind's own moments (`mind/moment`: the hello, the lamp's own line) are `own`, and an owed impulse it words is `owed`.
+
+**A scope a reader doesn't know** is passed over, and the scopes it knows still hold (`GateHold::scope_list`), so a newer gate's scope never makes an older reader drop the whole hold. A new scope comes with a contract version.
 
 ## What the choice decides, and what it does not
 
