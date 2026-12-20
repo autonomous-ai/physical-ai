@@ -64,6 +64,31 @@ pub const MIND_AWAY_FOR: u64 = 30_000_000;
 /// An owed impulse held only because people are talking with each other
 /// goes anyway after this long: what a person asked to be told is told.
 pub const OWED_WAITS_AT_MOST: u64 = 120_000_000;
+/// The acts the choice let through, by their outcome's ask, kept for the
+/// notes `pai-learn` says about them (`learn/notes`, at most ten seconds
+/// after each act): the newest this many.
+pub const ACTS_KEPT: usize = 64;
+/// After the person didn't want a skill's own act (`learn/notes` `cut_in` or
+/// `left`), its own impulses wait this long...
+pub const NOT_WANTED_WAIT: u64 = 600_000_000;
+/// ...doubling with each such note after, at most this long.
+pub const NOT_WANTED_WAIT_AT_MOST: u64 = 3_600_000_000;
+
+/// How long a skill's own impulses wait after its `times`-th unwanted act in
+/// a row: [`NOT_WANTED_WAIT`], doubling, at most [`NOT_WANTED_WAIT_AT_MOST`].
+fn not_wanted_wait(times: u32) -> u64 {
+    NOT_WANTED_WAIT
+        .saturating_mul(1u64 << times.saturating_sub(1).min(16))
+        .min(NOT_WANTED_WAIT_AT_MOST)
+}
+
+/// The wait after `misses` tries that didn't say it: [`AGAIN_AFTER`],
+/// doubling, at most [`AGAIN_AT_MOST`].
+fn back_off(misses: u32) -> u64 {
+    AGAIN_AFTER
+        .saturating_mul(1u64 << misses.min(16))
+        .min(AGAIN_AT_MOST)
+}
 
 /// `skills/impulses`: every impulse true now, renewed each second.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -557,9 +582,7 @@ impl Track {
             self.told = Some((Verdict::Dropped, "plain_once"));
             return;
         }
-        let wait = AGAIN_AFTER
-            .saturating_mul(1u64 << self.misses.min(16))
-            .min(AGAIN_AT_MOST);
+        let wait = back_off(self.misses);
         self.misses += 1;
         self.phase = Phase::Waiting {
             again_at: now_us + wait,
@@ -592,6 +615,14 @@ pub struct Choice {
     /// When each person was last greeted: the hello once an hour to each
     /// person, as the old gate held it (`hello.rs`).
     hellos: HashMap<u8, u64>,
+    /// The acts it let through that ended, newest last: each outcome's ask,
+    /// the impulse, the skill and the kind, for `learn/notes`
+    /// ([`Choice::note`]).
+    acted: std::collections::VecDeque<(String, String, String, Kind)>,
+    /// Each skill whose own acts the person didn't want lately (`cut_in` or
+    /// `left`, in a row, until one is welcome with `went_on`): how many, and
+    /// until when its own impulses wait.
+    careful: HashMap<String, (u32, u64)>,
 }
 
 /// One hello an hour to each person.
@@ -665,6 +696,17 @@ impl Choice {
             .map(str::to_owned);
         let Some(id) = id else { return };
         let track = self.tracks.get_mut(&id).expect("found above");
+        if !self.acted.iter().any(|(ask, ..)| *ask == outcome.ask) {
+            self.acted.push_back((
+                outcome.ask.clone(),
+                id.clone(),
+                track.impulse.skill.clone(),
+                track.impulse.kind,
+            ));
+            while self.acted.len() > ACTS_KEPT {
+                self.acted.pop_front();
+            }
+        }
         let owed_words = track.impulse.kind == Kind::Owed && track.impulse.words;
         // What is owed in words is discharged only by words said, and by
         // words said whenever they come: a late "did" after a fallback, or
@@ -705,6 +747,55 @@ impl Choice {
             if track.phase == Phase::Dropped {
                 self.done.insert(id, now_us);
             }
+        }
+    }
+
+    /// What `pai-learn` says happened after an act (`learn/notes`, contract):
+    /// a note only makes the lamp's own starts more careful, and only for an
+    /// own act the choice let through. `cut_in` or `left` ends that impulse
+    /// (`dropped`, `not_wanted`: never tried again) and makes the skill's own
+    /// impulses wait [`not_wanted_wait`], doubling with each such note in a
+    /// row; `went_on` on its own act clears that; `repeated` and the rest
+    /// change nothing. Nothing owed, no moment (the hello) and nothing a
+    /// person asked is ever touched. Says the decision when an impulse ends.
+    pub fn note(&mut self, now_us: u64, note: &pai_msgs::LearnNote) -> Vec<Act> {
+        use pai_msgs::NoteWhat;
+        let Some((_, impulse, skill, Kind::Own)) = self
+            .acted
+            .iter()
+            .find(|(ask, ..)| *ask == note.after)
+            .cloned()
+        else {
+            return Vec::new();
+        };
+        match note.what {
+            NoteWhat::WentOn => {
+                self.careful.remove(&skill);
+                Vec::new()
+            }
+            NoteWhat::CutIn | NoteWhat::Left => {
+                let times = self.careful.get(&skill).map_or(0, |(times, _)| *times) + 1;
+                self.careful
+                    .insert(skill, (times, now_us + not_wanted_wait(times)));
+                let mut acts = Vec::new();
+                if let Some(track) = self.tracks.get_mut(&impulse)
+                    && track.phase != Phase::Said
+                    && track.phase != Phase::Dropped
+                {
+                    track.phase = Phase::Dropped;
+                    track.told = Some((Verdict::Dropped, "not_wanted"));
+                    acts.push(Act::Decided(ChoiceDecision::new(
+                        &track.impulse,
+                        Verdict::Dropped,
+                        "not_wanted",
+                        None,
+                        &self.opening,
+                    )));
+                    self.done.insert(impulse, now_us);
+                }
+                acts
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -931,6 +1022,17 @@ impl Choice {
             }
             if verdict == Verdict::Go && now_us < again_at {
                 (verdict, why) = (Verdict::Wait, "again_soon");
+            }
+            // The person didn't want this skill's own acts lately
+            // (`learn/notes`): its own impulses wait.
+            if verdict == Verdict::Go
+                && track.impulse.kind == Kind::Own
+                && self
+                    .careful
+                    .get(&track.impulse.skill)
+                    .is_some_and(|(_, until)| now_us < *until)
+            {
+                (verdict, why) = (Verdict::Wait, "not_wanted_lately");
             }
             // Everything with words that may go now goes to the mind in one
             // moment: it may join them in one line, the hello first.
