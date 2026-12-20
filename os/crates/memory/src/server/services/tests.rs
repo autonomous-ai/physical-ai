@@ -316,7 +316,9 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
             service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
         })
         .unwrap();
-    server.recalling_ahead(&bus_root).unwrap();
+    server
+        .recalling_ahead(&bus_root, ahead::Clock::Host)
+        .unwrap();
     let stop = server.stopper();
     let options = Options {
         dir: scratch.0.join("store"),
