@@ -1015,8 +1015,8 @@ Nay vòng lặp ngủ giữa những thời điểm có việc đến hạn (`pa
 Ở 25 khung và bốn lần nhìn mỗi giây, vòng lặp quay 23 đến 29 lần mỗi giây
 (các khung đến trong một lần nhìn dài được đọc cùng nhau sau đó).
 Giấc ngủ là lúc chờ của chính quyền dùng camera (`permit::Permit::wait`): bất
-kỳ quyền nào giọng nói gửi (có, không, hỏi biên nhận), qua `voice/camera_permit`
-hay dịch vụ `eyes/permit`, đều đánh thức ngay khi được nhận, nên
+kỳ quyền nào giọng nói gửi (có, không, hỏi biên nhận), qua `voice/camera_permit`,
+đều đánh thức ngay khi được nhận, nên
 camera vẫn đóng ngay khi giọng nói rút lại; giấc ngủ cũng không kéo dài quá
 thời hạn của quyền, nên khi quyền hết hạn (giọng nói đã dừng) camera vẫn đóng
 đúng lúc. Cái giá: một khung đúng giờ được

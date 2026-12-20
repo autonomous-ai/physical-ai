@@ -102,7 +102,7 @@ class RecordedRound(unittest.TestCase):
         self.assertIn("cut 3/8, **said ✗**", t)
         self.assertIn("reminder set, said once", t)
         self.assertIn("| extra | not taken |", t)
-        self.assertIn("- **A:** first sound median 1.39 s over 10 answers; said as expected 4 of 6; acts done 6 of 6; not taken 2, no answer 0, held 2, cut 2.", t)
+        self.assertIn("- **A:** first sound median 1.39 s over 10 answers; said as expected 4 of 6; acts done 6 of 6; not taken 2, not taken as called 2, no answer 0, held 0, cut 2.", t)
 
 
 def rec(*msgs):
@@ -722,7 +722,8 @@ class LivePass(unittest.TestCase):
         args = types.SimpleNamespace(pai_bus="/x", call=None, voice="K", rate=150)
         with mock.patch.object(bench, "say", lambda text, *a: said.append(text)), mock.patch.object(bench, "wait_done", lambda l: True), \
                 mock.patch.object(bench, "in_nap", lambda: False), mock.patch.object(bench.time, "sleep", lambda s: None):
-            bench.round_(lamp, args, "B", 1, [l for l in self.live if l["id"] == "task"], "/var/lib/pai-bench/t")
+            out = bench.round_(lamp, args, "B", 1, [l for l in self.live if l["id"] == "task"], "/var/lib/pai-bench/t")
+        self.assertEqual(out["call"], "Hey Lamp")
         self.assertEqual(said, ["Hey Lamp, ask Hermes to write a two line poem about the evening.", "Yes, go ahead."])
 
 
@@ -836,7 +837,7 @@ class NoAnswerInTheTable(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "r1-B.json"), "w") as f:
                 json.dump({"arm": "B", "round": 1, "lines": [r]}, f)
-            self.assertIn("not taken 0, no answer 1, held 0, cut 0.", bench.table(d))
+            self.assertIn("not taken 0, not taken as called 0, no answer 1, held 0, cut 0.", bench.table(d))
 
 
 class LivePassOne(unittest.TestCase):
