@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   published-pair:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: published 6408 and 6498 state readers on ARM64
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 35

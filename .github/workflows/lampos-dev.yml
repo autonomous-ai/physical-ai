@@ -44,7 +44,7 @@ concurrency:
 
 jobs:
   windows:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: Windows — install the kit and run the first program
     runs-on: windows-latest
     timeout-minutes: 12
@@ -62,7 +62,7 @@ jobs:
         run: python -m pytest -vs sdk/python/windows_start.py sdk/python/tests/test_sim_background.py
 
   kit:
-    if: ${{ !inputs.windows_only && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    if: ${{ !inputs.windows_only && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3') }}
     name: lampOS kit — ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -228,7 +228,7 @@ jobs:
           PY
 
   kit-js:
-    if: ${{ !inputs.windows_only && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    if: ${{ !inputs.windows_only && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3') }}
     name: lampOS kit for JavaScript — ${{ matrix.os }}, Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

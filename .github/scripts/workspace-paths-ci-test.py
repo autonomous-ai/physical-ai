@@ -33,6 +33,12 @@ class WorkspacePaths(unittest.TestCase):
                 if path.stem in ("lampos-required", "lampos-review-gate", "workspace-paths"):
                     self.assertNotIn("paths:", trigger)
                     self.assertNotIn("github.event.pull_request.draft", text)
+                # Brain v3's pull requests are drafts by rule and read as drafts
+                # (the PM, 20 Dec): every draft guard lets them through, so the
+                # brain branch keeps its CI after main is merged into it.
+                guards = text.count("!github.event.pull_request.draft")
+                self.assertEqual(guards, text.count(
+                    "!github.event.pull_request.draft || github.base_ref == 'first/brain-v3'"))
                 if "github.event.pull_request.draft" in text or path.stem == "lampos-required":
                     for action in ("opened", "synchronize", "reopened", "ready_for_review", "converted_to_draft"):
                         self.assertIn(action, trigger)

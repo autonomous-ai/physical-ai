@@ -51,7 +51,7 @@ jobs:
   container:
     name: lampOS guide parity — the guide's programs on the container
     if: >-
-      (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3') &&
       (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'schedule'))
     runs-on: ubuntu-24.04
     timeout-minutes: 75
