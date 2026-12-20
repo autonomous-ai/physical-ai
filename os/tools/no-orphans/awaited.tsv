@@ -10,7 +10,6 @@ hearing/turn	publisher	pai-voice (the Vision lead)
 hearing/line	publisher	pai-voice (the Vision lead)
 hearing/line	reader	pai-attention (hear-m2) and pai-world
 skills/impulses	publisher	pai-skills' impulses (Brain Choice, then Hear 2's skills)
-skills/impulses	reader	pai-policy's choice (Brain Choice)
 mind/decision	publisher	pai-mind (Brain Mind)
 world/events	reader	pai-mood's needs (Quiet) and pai-skills
 learn/notes	publisher	pai-learn (Builder 3)
