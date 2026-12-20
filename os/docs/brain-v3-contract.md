@@ -2,7 +2,7 @@
 
 The messages and services the Brain v3 programs share. The design is [brain-v3.md](brain-v3.md); the plan for the first working loop is [brain-v3-mvp.md](brain-v3-mvp.md).
 
-**Version 0.3, 20 Dec 2026** (0.3: an impulse carries no words, its skill keeps them; what a person is doing is not in the world view until the vision owner says how it may travel. 0.2: an id is unique across its maker's restarts; the gate starts shut. 0.1: the claim is today's `Claim`; the kept world view carries each outcome's ids; how a grown topic fits a lamp that runs today's build). Every component builds against this page. It changes only by a pull request to this file, read by the PM, so that two teams never build to two shapes. The types live in `pai_msgs` on this branch; where this page and the code differ, fix the code or change this page first.
+**Version 0.4, 20 Dec 2026** (0.4: the agents' asks; who an actor takes asks from; consent as today. 0.3: an impulse carries no words, its skill keeps them; what a person is doing is not in the world view until the vision owner says how it may travel. 0.2: an id is unique across its maker's restarts; the gate starts shut. 0.1: the claim is today's `Claim`; the kept world view carries each outcome's ids; how a grown topic fits a lamp that runs today's build). Every component builds against this page. It changes only by a pull request to this file, read by the PM, so that two teams never build to two shapes. The types live in `pai_msgs` on this branch; where this page and the code differ, fix the code or change this page first.
 
 Kinds: **kept** (the latest value stays for a reader that starts later), **event** (may be lost when a reader is busy, so it is never the only carrier of something that must not be lost), **service** (an ask, acknowledged).
 
@@ -47,6 +47,14 @@ Every ask to an actor carries `{id, cause: id | null, claim}`. An actor that tak
 - **Who asks at which priority.** `person`: what a person asked for: the mind for a line said to the lamp (its `cause` is that line), the touch controls, the app. `conversation`: the mind's own acts inside a talk, and the listening signs. `skill`: what the choice let through, the lamp's own line at an opening included. `idle`: the idle life.
 - **Who may say `person`.** Only the parts that speak for a person: `pai-mind`, `pai-controls` and the app's bridge. An actor knows its sender by its unit, as the kernel names it; any other sender that claims `person` is refused.
 - A higher claim takes the actor, and the act it ends reports `cut`, with `by` the new claim's source. An ask that cannot be taken reports `dropped`, with `by` the holder. Only the asker cancels its own ask; a person's stop and a higher claim are settled inside the actor.
+
+## The agents' asks, and who an actor takes asks from
+
+- **Every actor takes `pai-mind.service` as a caller,** beside the callers it has today, and the mind may say `person` for a line said to the lamp. That is `pai-tasks` (`tasks/status`, `tasks/prepare`, `tasks/run`), `pai-actions`, `pai-skills`, `pai-body` and `pai-voice`.
+- **An ask's bus call id is its ask id.** The agents' prepare and confirm bodies also take an optional `cause` and `claim`, so `pai-tasks`' outcomes carry the cause.
+- **A tasks act in `mind/decision`:** the verbs `prepare` and `run`, with `setting: {target, answer}`, where `answer` is `accepted` or a refusal's code.
+- **`tasks/status`'s settled task has `no_news: bool`,** filled by `pai-tasks`, so a reader knows not to say a kit task's news.
+- **Consent is as today's voice has it:** a yes within the time allowed, with no check of who said it. `mind/hear`'s `who` is carried for the record and is not needed for a consent act. Refusing when the offer and the yes come from two placed people is a change to when the lamp acts for a person, so it waits for a test with real people.
 
 ## Fitting a lamp that runs today's build
 
