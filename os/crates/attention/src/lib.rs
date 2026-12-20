@@ -122,7 +122,13 @@ struct Seen {
 
 impl Seen {
     fn of(face: &Face, first_us: u64, at_us: u64) -> Self {
-        let clamp = |v: f32| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 };
+        let clamp = |v: f32| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.5
+            }
+        };
         let (xmin, xmax) = (clamp(face.xmin), clamp(face.xmax));
         let (ymin, ymax) = (clamp(face.ymin), clamp(face.ymax));
         Self {
@@ -309,7 +315,8 @@ impl Attention {
         } else {
             self.nobody_since = None;
         }
-        self.seen.retain(|_, seen| now_us.saturating_sub(seen.last_us) < FORGET_US);
+        self.seen
+            .retain(|_, seen| now_us.saturating_sub(seen.last_us) < FORGET_US);
         let caller_gone = self
             .called
             .as_ref()
