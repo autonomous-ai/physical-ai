@@ -343,7 +343,7 @@ body:not(.robot-link):not([data-place=live]) #devices [data-device]:not([data-de
 #sim-hello form p { margin: 12px 0 0; color: #ff9a8a; }
 
 /* Brain: why the lamp did what it did */
-#brain-body { padding: 8px 12px; display: grid; gap: 6px; font-size: 13px; }
+#brain-body { padding: 8px 12px; display: grid; gap: 6px; font-size: 13px; max-height: 70vh; overflow-y: auto; }
 #brain-body .brain-head { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 #brain-body .brain-title { margin: 6px 0 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 #brain-body dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; }
