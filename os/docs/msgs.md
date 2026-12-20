@@ -693,7 +693,7 @@ physical contact latency, capture closure or applied Sleep/Wake/Stop on a lamp.
 
 ## The Brain v3 contract
 
-The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.10), in
+The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.12), in
 `src/brain_v3.rs` (topics), `src/brain_world.rs` (the world view's
 additions, its events, the notes and the gate) and `src/brain_asks.rs`
 (the asks), re-exported at the crate root. `brain_v3_topics()` lists every
