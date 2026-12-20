@@ -482,5 +482,76 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
         (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
+        (MemoryAhead::TOPIC, MemoryAhead::declaration()),
     ]
+}
+
+/// Where a line's recall ahead of the turn is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AheadState {
+    Recalling,
+    Ready,
+    /// No line kept, or its recall found nothing or failed.
+    None,
+}
+
+/// Whether memory holds a recall for the line now open (`memory/ahead`,
+/// contract 0.5): kept, from `pai-memory`, for `pai-mind`. No words and no
+/// person's id: what was recalled is fetched by the private ask
+/// `memory/recall {ahead: true}`, answered at once from what is kept. Only
+/// for a known person in view.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryAhead {
+    /// The line's id; null when no line is kept.
+    #[serde(default)]
+    pub line: Option<String>,
+    /// Recalled for a person the eyes know (never who).
+    pub known: bool,
+    pub state: AheadState,
+    /// How many entries were recalled.
+    pub entries: u32,
+    /// How long the recall took, once it is done; null before.
+    #[serde(default)]
+    pub took_ms: Option<u32>,
+    pub at_us: u64,
+}
+
+impl MemoryAhead {
+    pub const TYPE: &str = "pai_msgs/MemoryAhead";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "memory/ahead";
+    /// Said on a change and once a second.
+    pub const EVERY: Duration = Duration::from_secs(1);
+
+    /// The newest replaces the last; promised each second, as `pai-memory`
+    /// declares it.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Self::EVERY)
+    }
+
+    /// A recall, under way or ready, is only for a known person in view
+    /// (contract 0.5): an unknown person's line is `none`. A ready recall
+    /// has a line and a time; none recalled has no entries.
+    pub fn check(&self) -> Result<(), Invalid> {
+        if let Some(line) = &self.line {
+            check_id("line", line)?;
+        }
+        match self.state {
+            AheadState::Ready | AheadState::Recalling if !self.known => {
+                invalid("a recall is only for a known person: an unknown one's is none".into())
+            }
+            AheadState::Ready if self.line.is_none() || self.took_ms.is_none() => {
+                invalid("a ready recall names its line and how long it took".into())
+            }
+            AheadState::Recalling if self.line.is_none() => {
+                invalid("a recall under way names its line".into())
+            }
+            AheadState::None if self.entries > 0 => {
+                invalid("nothing recalled has no entries".into())
+            }
+            _ if self.at_us == 0 => invalid("at_us is 0".into()),
+            _ => Ok(()),
+        }
+    }
 }

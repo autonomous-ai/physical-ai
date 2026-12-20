@@ -194,17 +194,22 @@ part 2, #11818).
 
 Company and curiosity don't build while the lamp sleeps. Mood reads
 `world/state` (`open`, `people[]`, `touch`, `hold[]`, `muted`, `privacy`,
-`quiet_hours` and `self.last[]`) and `robot/outcome`. A world view from before
-`open` is read from today's fields, the way the choice reads it.
+`quiet_hours` and `self.last[]`). A world view from before `open` is read
+from today's fields, the way the choice reads it. It doesn't read
+`robot/outcome`: the kept view's `self.last[]` carries the same ids within a
+tenth of a second, and each more bus handle lengthens the worker's stop past
+its 200 ms bound.
 
 **The lamp's own impulse for company.** When company is at least 0.75 and
 the person has been `settled` or `paused` at the desk for 30 s, Mood raises
 an impulse of kind `own` on `mood/impulses`. That topic has the same type as
-`skills/impulses`, `pai_msgs/Impulses`. It is kept, renewed each second,
-and set to empty when no impulse is raised. A hold, the mute, a closed slide,
-quiet hours or sleep keep any impulse from being raised. Each step goes out
-on its own, and the next step waits for a `robot/outcome` with `did` that
-names the step's id (as `ask` or `cause`), or for the same id in
+`skills/impulses`, `pai_msgs/Impulses`. It is kept, written each second
+while an impulse stands and once, empty, when the last ends, and nothing is
+written while none stands. A set left by a mood that stopped lapses by its own
+3 s lifespan. A hold, the mute, a slide that isn't read `open` (closed, or
+`unknown`: the gate starts shut, contract 0.2), quiet hours or sleep keep any
+impulse from being raised. Each step goes out on its own, and the next step
+waits for the step's id (as `ask` or `cause`) to show as `did` in
 `self.last[]`.
 
 1. `company-lean`, no words, held 60 s: a small lean.
@@ -219,6 +224,13 @@ a step never goes (the moment passed, they left or began to talk, or a hold
 came), it rests 20 min. The impulse ids are `company-<session>-<n>-<step>`,
 new after a restart. Their only fact is `company`. They carry no words,
 names or person.
+
+On the virtual lamp's scene clock, `pai-mood serve --clock-file FILE
+--boot-id ID` (as `pai-bus` takes them, both or neither) reads Mood's time
+from the scene clock's file, "MONOTONIC_US WALL_MS", and its bus stamps and
+judges by it under that boot id. A desk played fast then builds the needs
+over the scene's hours: the acceptance's scene 6, `company-unanswered`
+([brain-v3-acceptance.md](brain-v3-acceptance.md)).
 
 The scenes in `crates/mood/tests/fixtures/needs/*.jsonl` are replayed one
 second at a time (`cargo test -p pai-mood --test it needs::`). The choice

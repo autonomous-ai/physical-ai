@@ -1119,3 +1119,98 @@ fn a_tasks_act_names_its_target_and_its_answer() {
         assert!(bad.check().is_err(), "{bad:?}");
     }
 }
+
+/// Contract 0.5: a renewal names the ask it renews, with an id of its own.
+#[test]
+fn a_renewal_names_the_ask_it_renews() {
+    let renewal: BodyMoveRequest = contract(
+        json!({"id": "move-2", "cause": "line-4", "claim": claim(), "renews": "move-1",
+               "move": "nod"}),
+        &["id", "claim", "move"],
+    );
+    assert_eq!(renewal.check(), Ok(()));
+    assert!(
+        BodyMoveRequest {
+            renews: Some("move-2".into()),
+            ..renewal.clone()
+        }
+        .check()
+        .is_err(),
+        "a renewal's id is fresh"
+    );
+    assert!(
+        BodyMoveRequest {
+            renews: Some("not an id".into()),
+            ..renewal
+        }
+        .check()
+        .is_err()
+    );
+    let run: SkillsRunRequest = contract(
+        json!({"id": "run-2", "claim": claim(), "renews": "run-1", "skill": "hello"}),
+        &["id", "claim", "skill"],
+    );
+    assert_eq!(run.check(), Ok(()));
+    // A first ask says nothing of renewing.
+    let first: SkillsRunRequest =
+        serde_json::from_value(json!({"id": "run-1", "claim": claim(), "skill": "hello"})).unwrap();
+    assert_eq!(first.renews, None);
+    assert!(!serde_json::to_string(&first).unwrap().contains("renews"));
+}
+
+/// Contract 0.5: memory says whether it holds a recall for the open line,
+/// with no words and no person's id, as `pai-memory` declares it.
+#[test]
+fn memory_ahead_says_where_the_recall_is_without_words() {
+    let ready: MemoryAhead = contract(
+        json!({"line": "line-4", "known": true, "state": "ready", "entries": 3,
+               "took_ms": 120, "at_us": 9}),
+        &["known", "state", "entries", "at_us"],
+    );
+    assert_eq!(ready.check(), Ok(()));
+    let idle: MemoryAhead = serde_json::from_value(json!({"line": null, "known": false,
+        "state": "none", "entries": 0, "took_ms": null, "at_us": 9}))
+    .unwrap();
+    assert_eq!(idle.check(), Ok(()));
+    // An unknown person's open line is `none`, which still checks.
+    let unknown: MemoryAhead = serde_json::from_value(json!({"line": "line-5", "known": false,
+        "state": "none", "entries": 0, "took_ms": null, "at_us": 9}))
+    .unwrap();
+    assert_eq!(unknown.check(), Ok(()));
+    for bad in [
+        MemoryAhead {
+            took_ms: None,
+            ..ready.clone()
+        },
+        MemoryAhead {
+            line: None,
+            state: AheadState::Recalling,
+            ..ready.clone()
+        },
+        MemoryAhead {
+            state: AheadState::None,
+            ..ready.clone()
+        },
+        // Contract 0.5: only for a known person in view.
+        MemoryAhead {
+            known: false,
+            ..ready.clone()
+        },
+        MemoryAhead {
+            known: false,
+            state: AheadState::Recalling,
+            took_ms: None,
+            entries: 0,
+            ..ready.clone()
+        },
+        MemoryAhead { at_us: 0, ..ready },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    assert_eq!(
+        MemoryAhead::declaration(),
+        Declaration::new("pai_msgs/MemoryAhead", 1, Kind::Latest)
+            .every(std::time::Duration::from_secs(1))
+    );
+    declared("memory/ahead", MemoryAhead::declaration());
+}
