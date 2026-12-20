@@ -175,6 +175,10 @@ microphone).
 
 ## What is real and what stands in
 
+Which parts `pai-sim run` starts and which the container's entrypoint starts beside it, each with the switch that
+starts it, is in [simulator-lamp.md](../../docs/simulator-lamp.md) "Who starts each part". A caller that moves to a private
+bus service must answer under both.
+
 | | |
 |---|---|
 | Real | `pai-control` (pairing, grants, leases, rates, refusals, events), `pai-body` (limits, caps, speeds, gestures, the body lease, `body/joint_states`), `pai-world` (`world/state` from the senses' topics, as on a lamp; started with every run when it is in `--bin-dir`, under the container's entrypoint too, and the lamp goes on without it), `pai-posture` (`body/posture` from the real body's joints and poses, started the same way), `pai-gate` (`gate/senses` and `gate/hold`, started the same way; nothing obeys them yet), the bus |
