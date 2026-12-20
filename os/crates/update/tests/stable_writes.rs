@@ -329,9 +329,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // comment is no longer in the bundle: light-out is one of the five.)
         // Pin both bundles so another edit, even in a comment, still fails.
         // #11312: faq's knowledge names Ask Grok under Linked accounts.
+        // #12018 (Brain v3) adds two core skills, company-lean (with its move)
+        // and company-look, which the choice starts for Mood's want.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "e4f15d987b14b676d1ad2987090698c169aa841155814dc003236a75d67d767f",
+            "aac4662375cd4cca2da7417aecf89dc4ea190e095d15b5a49e6bc3f3daa6e75d",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -360,9 +362,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // names the settings its descriptions give by their new names, with the
         // gone summary and sooner switches no longer named. Text only. Brain v3
         // (#11922, contract 0.7) adds `brief`, a skill's line for the mind.
+        // #12018 adds `own_move` to the core permissions' names.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "27c2417a0931f9afa7f5c1d656c735a8ab07d9f916a245ec583655c861a9c513",
+            "1471379546afd25873433c7783516fea7b1647c6402b562f0a083073dd2b9a91",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
