@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { defineConfig, type Plugin } from 'vite';
@@ -23,6 +23,29 @@ export default defineConfig({
   base: './',
   plugins: [environmentImports, {
     name: 'mirror-asset-version',
+    // Record content, not checkout times. The Python release build compares both
+    // the viewer inputs and the files it will actually put in the package.
+    writeBundle(options) {
+      const files = (root: string) => existsSync(root)
+        ? readdirSync(root, { recursive: true, withFileTypes: true })
+            .filter(f => f.isFile() && !f.name.startsWith('.'))
+            .map(f => resolve(f.parentPath, f.name)) : [];
+      const hashes = (root: string, paths: string[]) => Object.fromEntries(paths.sort().map(path => {
+        const data = readFileSync(path);
+        const bytes = /\.(tsx?|jsx?|css|html|json|svg|txt)$/.test(path)
+          ? data.toString('utf8').replaceAll('\r\n', '\n') : data;
+        return [relative(root, path).replaceAll('\\', '/'), createHash('sha256').update(bytes).digest('hex')];
+      }));
+      const out = options.dir!;
+      const inputs = ['vite.config.ts', 'index.html', 'package.json', 'package-lock.json',
+        ...files('src'), ...files('public'), ...files('../../../sdk/apps/lamp-school/src/lamp'),
+        ...files('../../../environments').filter(p =>
+          /^[^/]+\/(environment\.json|room\/[^/]+\.ts)$/.test(relative('../../../environments', p).replaceAll('\\', '/')))];
+      const outputs = files(out).filter(p => p !== resolve(out, 'mirror-build.json'));
+      writeFileSync(resolve(out, 'mirror-build.json'), JSON.stringify({
+        inputs: hashes('.', inputs), outputs: hashes(out, outputs),
+      }, null, 2) + '\n');
+    },
     // Version the entire module graph together. A lazy chunk can import
     // the entry again, and a different URL would start Mirror twice.
     generateBundle: {
