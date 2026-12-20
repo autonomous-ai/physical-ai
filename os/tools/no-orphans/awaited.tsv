@@ -8,3 +8,4 @@
 learn/notes	reader	pai-policy and pai-mood
 mind/thread	publisher	pai-mind (Brain Mind, later)
 mind/thread	reader	pai-memory (the memory owner) and pai-learn
+skills/brief	caller	pai-mind, a skill's brief for its words (Brain Mind, contract 0.7)

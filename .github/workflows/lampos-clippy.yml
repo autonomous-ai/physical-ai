@@ -24,7 +24,9 @@ name: lampOS clippy
 # found none.
 on:
   push:
-    branches: ['lamp-voice', 'main']
+    # Brain v3's branch too, after each merge and not on each draft: too heavy for every draft.
+    # A newer merge waits for the running one (concurrency, below), so each run finishes.
+    branches: ['lamp-voice', 'main', 'first/brain-v3']
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
@@ -52,6 +54,7 @@ on:
       - '.github/scripts/lampos-source-times.py'
       - '.github/tools/lampos-promote/**'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     # Brain v3's draft pull requests (PM, 20 Dec 14:15) are built, linted and
     # tested too, at once and with no READ ASK, as voice-cascade-gemini's are.
     # Nothing on that branch is published: publishing runs on main's push only.
@@ -95,13 +98,16 @@ on:
 concurrency:
   group: lampos-clippy-${{ github.event.pull_request.number || github.ref }}
   # A newer push to a pull request makes the running one moot.
-  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.ref != 'refs/heads/first/brain-v3' }}
 
 jobs:
   clippy:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: lampOS — clippy, every crate and target (x86 Linux)
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    # Brain v3 changes about 30 crates against main, and their x86 tests alone pass 45 minutes: more on
+    # its branch, and on its pull request into main.
+    timeout-minutes: ${{ (github.ref == 'refs/heads/first/brain-v3' || github.head_ref == 'first/brain-v3') && 90 || 45 }}
     steps:
       - name: system packages
         run: |
@@ -183,6 +189,16 @@ jobs:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: python3 -B -I .github/scripts/lampos-pr-crates.py --quick
+      - name: test the crates Brain v3's branch changes against main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/first/brain-v3'
+        # What the pull request into main tests above, on the branch itself.
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$MAIN"
+          python3 -B -I .github/scripts/lampos-pr-crates.py --quick --diff "$(git rev-parse FETCH_HEAD)" HEAD
       - name: save the cache
         if: >-
           ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
