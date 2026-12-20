@@ -37,15 +37,25 @@
 //!   then on, its pose with each look. No pose is said before the first.
 //! - `end`: the scene ends here (else at its last event).
 //!
+//! **The mind (`--mind`).** In a fast scene the real voice can't hear a line:
+//! its microphone and its capture go at real time. With `--mind` each `say`
+//! is also asked of `pai-mind` as the voice's hand-over asks it (`mind/hear`,
+//! the contract's `MindHearRequest`: the line's id, its words, called by the
+//! name when it starts "Hey Lamp", and when it began), and the mind's answer
+//! (taken or busy) is counted. `voice/heard` is said all the same: in a fast
+//! scene the real voice hears only silence, so nothing says it twice, and the
+//! acceptance checker finds the line there.
+//!
 //! **The cadence**, as the programs publish on a lamp: a look every
 //! [`LOOK_EVERY`] (faces and, while someone is in view, `eyes/near`),
 //! `room/presence` and `room/activity` once a second and at once when they
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Activity, BodyLimits, EyesNear, Face, Faces, JointLimits, JointState, NameHeard,
-    OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow,
-    Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
+    Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, JointLimits, JointState,
+    MindHearReply, MindHearRequest, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence,
+    SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech,
+    StoodUp,
 };
 use std::fs;
 use std::io;
@@ -415,6 +425,10 @@ pub struct Played {
     pub poses: u64,
     /// Looks with the ears hearing speech.
     pub talking: u64,
+    /// Lines asked of the mind (`--mind`): taken, busy, or not answered.
+    pub mind_taken: u64,
+    pub mind_busy: u64,
+    pub mind_unanswered: u64,
 }
 
 /// Plays `events` on `bus`, moving `clock` a look at a time. `after_tick`
@@ -439,8 +453,64 @@ pub fn play_after(
     clock: &Clock,
     bus: &Bus,
     warmup: Duration,
+    after_tick: impl FnMut(Duration) -> bool,
+) -> io::Result<Played> {
+    play_with(
+        events,
+        clock,
+        bus,
+        &Options {
+            warmup,
+            mind: false,
+        },
+        after_tick,
+    )
+}
+
+/// How a scene is played.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    /// Real time between declaring every topic and the first look.
+    pub warmup: Duration,
+    /// Each `say` also asked of `pai-mind` (`mind/hear`).
+    pub mind: bool,
+}
+
+/// How long the mind has to take or refuse a line, in real time: the
+/// contract's 100 ms, with room for a loaded host.
+const MIND_ANSWERS_WITHIN: Duration = Duration::from_secs(1);
+
+/// A line asked of the mind as the voice's hand-over asks it: taken (true),
+/// busy (false), or no answer (an error).
+fn ask_mind(client: &mut pai_bus::service::Client, request: &MindHearRequest) -> io::Result<bool> {
+    request
+        .check()
+        .map_err(|why| io::Error::other(why.to_string()))?;
+    let body = serde_json::to_value(request).map_err(io::Error::other)?;
+    let reply = client.call(&request.line, &body, MIND_ANSWERS_WITHIN)?;
+    let reply: MindHearReply = serde_json::from_value(reply).map_err(io::Error::other)?;
+    Ok(reply.accepted)
+}
+
+/// [`play`] with `options`.
+pub fn play_with(
+    events: &[Event],
+    clock: &Clock,
+    bus: &Bus,
+    options: &Options,
     mut after_tick: impl FnMut(Duration) -> bool,
 ) -> io::Result<Played> {
+    let warmup = options.warmup;
+    let mut mind = if options.mind {
+        Some(pai_bus::service::Client::new_private(
+            bus,
+            MindHearRequest::SERVICE,
+            MindHearRequest::STEM,
+            "voice",
+        )?)
+    } else {
+        None
+    };
     let mut out = Out::on(bus)?;
     if events
         .iter()
@@ -495,6 +565,27 @@ pub fn play_after(
                     out.heard.publish_json(now_us, &line)?;
                     played.lines += 1;
                     person.last_us = Some(now_us);
+                    if let Some(client) = mind.as_mut() {
+                        let called = calls_the_lamp(text);
+                        let request = MindHearRequest {
+                            line: format!("scene-{}-{}", std::process::id(), played.lines),
+                            words: text.clone(),
+                            who: None,
+                            called: Called {
+                                open: called,
+                                why: called.then_some(CalledWhy::Name),
+                            },
+                            start_us: now_us,
+                        };
+                        match ask_mind(client, &request) {
+                            Ok(true) => played.mind_taken += 1,
+                            Ok(false) => played.mind_busy += 1,
+                            Err(error) => {
+                                eprintln!("pai-sim: scene: the mind did not take a line: {error}");
+                                played.mind_unanswered += 1;
+                            }
+                        }
+                    }
                 }
                 Act::Stand => {
                     let sitting_s = person
@@ -675,7 +766,7 @@ pub fn make_clock(dir: &Path) -> io::Result<Clock> {
 /// made, which it goes on from, or else a new one at the real time now. The
 /// clock moves a look at a time, as fast as it can go. A process of the
 /// virtual lamp that attaches to that clock reads the scene's time.
-pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
+pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Result<Played> {
     let text = fs::read_to_string(file)?;
     let events = parse(&text).map_err(io::Error::other)?;
     let root = crate::real_voice::bus_root(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
@@ -686,7 +777,11 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
     };
     let bus = clock.bus(&root)?;
     let began = std::time::Instant::now() + WARMUP;
-    play_after(&events, &clock, &bus, WARMUP, |at| {
+    let options = Options {
+        warmup: WARMUP,
+        mind,
+    };
+    play_with(&events, &clock, &bus, &options, |at| {
         // At most `speed` times real time: a recorder reading every topic
         // then keeps up (`pai-bus record-all` misses messages when a scene
         // goes as fast as it can).
@@ -759,10 +854,101 @@ mod tests {
         fs::write(&file, "0 arrive\n0:10 end\n").unwrap();
         // The recorder's own view of the clock, attached before the scene.
         let recorder = Clock::attach(&clock_path(&dir)).unwrap();
-        run(&file, &dir, None).unwrap();
+        run(&file, &dir, None, false).unwrap();
         let after = recorder.read().unwrap();
         assert_eq!(after.monotonic_us - start.monotonic_us, 10_000_000);
         assert_eq!(after.wall_ms - start.wall_ms, 10_000);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `--mind`: each line is asked of the mind as the voice's hand-over asks
+    /// it, the contract's shape, called by the name only when it starts so;
+    /// `voice/heard` is said all the same.
+    #[test]
+    fn with_the_mind_each_line_is_asked_of_it() {
+        use pai_bus::service::{Caller, Server, Writer};
+        let dir = folder("mind");
+        let events =
+            parse("0 arrive\n0:02 say Hey Lamp, what time is it?\n0:04 say thanks\n0:06 end\n")
+                .unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut mind = Server::bind_private_for_test(
+            &bus,
+            MindHearRequest::SERVICE,
+            MindHearRequest::STEM,
+            "mind",
+            // The product's caller is `pai-voice.service`; `root` is a user
+            // every test machine has.
+            &[Writer::new("pai-voice.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-voice.service".into()),
+            },
+        )
+        .unwrap();
+        let mut heard = bus
+            .subscribe_typed(Speech::TOPICS[0], "scene_test", Speech::TYPE)
+            .unwrap();
+        let played = std::thread::scope(|scope| {
+            let server = scope.spawn(move || {
+                let mut asked = Vec::new();
+                for reply in [true, false] {
+                    let request = mind.recv(Duration::from_secs(10)).unwrap().expect("a line");
+                    asked.push(
+                        serde_json::from_value::<MindHearRequest>(request.body.clone()).unwrap(),
+                    );
+                    let answer = if reply {
+                        MindHearReply {
+                            accepted: true,
+                            why: None,
+                        }
+                    } else {
+                        MindHearReply {
+                            accepted: false,
+                            why: Some(MindHearReply::BUSY.to_owned()),
+                        }
+                    };
+                    mind.reply(request, Ok(serde_json::to_value(answer).unwrap()))
+                        .unwrap();
+                }
+                asked
+            });
+            let options = Options {
+                warmup: Duration::ZERO,
+                mind: true,
+            };
+            let played = play_with(&events, &clock, &bus, &options, |_| true).unwrap();
+            let asked = server.join().unwrap();
+            assert_eq!(asked[0].words, "Hey Lamp, what time is it?");
+            assert_eq!(
+                asked[0].called,
+                Called {
+                    open: true,
+                    why: Some(CalledWhy::Name)
+                }
+            );
+            assert_eq!(
+                asked[1].called,
+                Called {
+                    open: false,
+                    why: None
+                }
+            );
+            assert!(asked[0].start_us < asked[1].start_us);
+            assert!(asked.iter().all(|line| line.check().is_ok()));
+            played
+        });
+        assert_eq!(
+            (played.mind_taken, played.mind_busy, played.mind_unanswered),
+            (1, 1, 0)
+        );
+        let mut lines = 0;
+        while heard.recv(Duration::ZERO).unwrap().is_some() {
+            lines += 1;
+        }
+        assert_eq!(lines, 2, "voice/heard said all the same");
         let _ = fs::remove_dir_all(&dir);
     }
 

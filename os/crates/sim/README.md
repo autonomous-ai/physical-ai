@@ -247,6 +247,13 @@ pai-sim scene scenes/desk-10min.scene DIR
   pai-sim scene scenes/hello.scene DIR [--speed N]
   ```
 
+  With **`--mind`**, each `say` is also asked of `pai-mind` (`mind/hear`, the
+  contract's `MindHearRequest`, as the voice's hand-over asks it: called by
+  the name when the line starts "Hey Lamp"), and the mind's answers are
+  counted: taken, busy or unanswered. In a fast scene the real voice can't
+  hear a line, because its microphone and capture go at real time, so this
+  is how a played line reaches the mind. `voice/heard` is said as well.
+
   `pai-sim scene` declares every topic it will say, then waits 2 s before
   the first look, so a recorder that finds topics as they come is already
   reading all of them. On Mac 3, `hello.scene` (450 s) recorded 3,555
