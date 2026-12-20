@@ -10,6 +10,10 @@
 //!   line, the app, control, an agent's task, setup, a root shell at the
 //!   lamp), or one whose claim says `person` from `pai-mind` or
 //!   `pai-controls`, the parts the contract lets say it.
+//! - A live warning is never held, by any scope, `all` included: a `safety`
+//!   claim from the part that makes warnings ([`WARNS`]), well formed, and
+//!   holding now on this boot's clock. Any other `safety` claim (expired, of
+//!   another clock, incomplete, or from another caller) is held as any ask is.
 //!
 //! The hold is read from the bus at each call, and the caller's unit only
 //! while something is held: with nothing held, a call costs one read of a
@@ -17,6 +21,9 @@
 use pai_bus::{Bus, Message};
 use serde_json::Value;
 use std::sync::OnceLock;
+
+/// The part whose warnings (Smoky air, a skill) the gate never holds.
+pub const WARNS: &str = "pai-skills.service";
 
 /// The name pai-gate publishes under (`gate/src/main.rs`).
 pub const SOURCE: &str = "gate";
@@ -101,12 +108,29 @@ pub fn for_a_person(unit: Option<&str>, root: bool, priority: Option<&str>) -> b
     }
 }
 
-/// Whether `held` keeps the act `operation` from starting. A person's ask is
-/// never held, and neither is a warning (a claim of `safety`), by any scope:
-/// the contract keeps a warning as today until its rule is calibrated.
-pub fn holds(held: Held, operation: &str, person: bool, priority: Option<&str>) -> bool {
-    !person
-        && priority != Some("safety")
+/// Whether `request`, from `unit`, is a live warning: a `safety` claim from
+/// [`WARNS`] that checks and holds at `now_us` on `clock` (this boot's). The
+/// contract keeps a warning as today until its rule is calibrated, so the
+/// gate never holds one; anything short of this is no warning here.
+pub fn live_warning(request: &Value, unit: Option<&str>, clock: Option<&str>, now_us: u64) -> bool {
+    if unit != Some(WARNS) {
+        return false;
+    }
+    let Some(claim) = request
+        .get("claim")
+        .and_then(|claim| serde_json::from_value::<pai_msgs::Claim>(claim.clone()).ok())
+    else {
+        return false;
+    };
+    claim.priority == pai_msgs::Priority::Safety
+        && claim.check().is_ok()
+        && clock.is_some_and(|clock| claim.holds_at(clock, now_us))
+}
+
+/// Whether `held` keeps the act `operation` from starting. A `spared` ask (a
+/// person's, or a live warning) is never held, by any scope.
+pub fn holds(held: Held, operation: &str, spared: bool, priority: Option<&str>) -> bool {
+    !spared
         && (held.all
             || (held.light && operation.starts_with("light_"))
             || (held.own && priority == Some("idle")))
@@ -181,14 +205,13 @@ mod tests {
             Some("skill")
         ));
         assert!(!holds(only(true, false, false), "volume_up", false, None));
-        // A warning (`safety`): no scope holds it, `all` included.
-        for held in [
-            only(true, false, false),
-            only(false, true, false),
+        // A `safety` claim alone spares nothing: only a live warning does.
+        assert!(holds(
             only(false, false, true),
-        ] {
-            assert!(!holds(held, "light_on", false, Some("safety")));
-        }
+            "light_on",
+            false,
+            Some("safety")
+        ));
         // Nothing held, nothing held.
         assert!(!holds(Held::default(), "light_on", false, Some("idle")));
         assert!(!Held::default().any());
@@ -199,5 +222,41 @@ mod tests {
         let ask = serde_json::json!({"op": "call", "claim": {"priority": "idle"}});
         assert_eq!(priority(&ask), Some("idle"));
         assert_eq!(priority(&serde_json::json!({"op": "call"})), None);
+    }
+
+    #[test]
+    fn only_a_live_warning_from_the_part_that_warns_is_spared() {
+        let claim = |priority: &str, clock_id: &str, until_us: u64| {
+            serde_json::json!({"op": "call", "claim": {"source": "skill:smoky-air",
+                "priority": priority, "clock_id": clock_id, "until_us": until_us}})
+        };
+        let now = 5_000_000;
+        let live = claim("safety", "boot", now + 1_000_000);
+        assert!(live_warning(&live, Some(WARNS), Some("boot"), now));
+        // From another caller, or none.
+        assert!(!live_warning(
+            &live,
+            Some("pai-mind.service"),
+            Some("boot"),
+            now
+        ));
+        assert!(!live_warning(&live, None, Some("boot"), now));
+        // Expired, of another clock, or with no clock to judge it by.
+        let expired = claim("safety", "boot", now - 1);
+        assert!(!live_warning(&expired, Some(WARNS), Some("boot"), now));
+        assert!(!live_warning(&live, Some(WARNS), Some("another boot"), now));
+        assert!(!live_warning(&live, Some(WARNS), None, now));
+        // Too far ahead to be one request.
+        let far = claim("safety", "boot", now + pai_msgs::Claim::MOST_US * 2);
+        assert!(!live_warning(&far, Some(WARNS), Some("boot"), now));
+        // Not a warning, incomplete, or none.
+        let skill = claim("skill", "boot", now + 1_000_000);
+        assert!(!live_warning(&skill, Some(WARNS), Some("boot"), now));
+        let incomplete = serde_json::json!({"op": "call", "claim": {"priority": "safety"}});
+        assert!(!live_warning(&incomplete, Some(WARNS), Some("boot"), now));
+        let none = serde_json::json!({"op": "call"});
+        assert!(!live_warning(&none, Some(WARNS), Some("boot"), now));
+        let unnamed = claim("safety", "", now + 1_000_000);
+        assert!(!live_warning(&unnamed, Some(WARNS), Some(""), now));
     }
 }

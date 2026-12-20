@@ -108,10 +108,34 @@ fi
         "{reply}"
     );
     assert_eq!(raw().trim(), "50");
-    // A warning (a `safety` claim) is never held, `all` included.
-    let warning = json!({"op": "call", "name": "volume_up", "args": {}, "id": "ask-w",
-        "claim": {"source": "skill:smoky-air", "priority": "safety", "clock_id": "c", "until_us": 1}});
-    assert_eq!(ask(&socket, warning)["ok"], true);
+    // A `safety` claim that isn't a live warning from the part that warns is
+    // held as any ask is: expired, on another clock, incomplete, or live but
+    // from another caller (this test is not pai-skills). The mixer stays put.
+    let boot = pai_bus::kernel_boot_id().unwrap_or("no boot id");
+    let ahead = pai_ipc::monotonic_us() + 2_000_000;
+    let safety = |id: &str, claim: Value| json!({"op": "call", "name": "volume_up", "args": {}, "id": id, "claim": claim});
+    for ask_safety in [
+        safety(
+            "ask-w1",
+            json!({"source": "skill:smoky-air", "priority": "safety",
+            "clock_id": boot, "until_us": 1}),
+        ),
+        safety(
+            "ask-w2",
+            json!({"source": "skill:smoky-air", "priority": "safety",
+            "clock_id": "another boot", "until_us": ahead}),
+        ),
+        safety("ask-w3", json!({"priority": "safety"})),
+        safety(
+            "ask-w4",
+            json!({"source": "skill:smoky-air", "priority": "safety",
+            "clock_id": boot, "until_us": ahead}),
+        ),
+    ] {
+        let reply = ask(&socket, ask_safety);
+        assert_eq!(reply["code"], "held", "{reply}");
+    }
+    assert_eq!(raw().trim(), "50");
     // `own` holds only an ask that says it is the idle life's.
     gate.publish_json(bus.now().monotonic_us, &hold(&["own"]))
         .unwrap();
@@ -131,7 +155,7 @@ fi
     assert_eq!(reply["ok"], true, "{reply}");
     let mut outcomes = Vec::new();
     let until = Instant::now() + Duration::from_secs(5);
-    while outcomes.len() < 5 && Instant::now() < until {
+    while outcomes.len() < 8 && Instant::now() < until {
         if let Some(message) = told.recv(Duration::from_millis(100)).unwrap() {
             outcomes.push(message.parse::<RobotOutcome>().unwrap());
         }
@@ -144,7 +168,10 @@ fi
         ended,
         [
             ("ask-1", Went::Dropped, Some("held"), Some("pai-gate")),
-            ("ask-w", Went::Did, None, None),
+            ("ask-w1", Went::Dropped, Some("held"), Some("pai-gate")),
+            ("ask-w2", Went::Dropped, Some("held"), Some("pai-gate")),
+            ("ask-w3", Went::Dropped, Some("held"), Some("pai-gate")),
+            ("ask-w4", Went::Dropped, Some("held"), Some("pai-gate")),
             ("ask-2", Went::Dropped, Some("held"), Some("pai-gate")),
             ("ask-3", Went::Did, None, None),
             ("ask-4", Went::Did, None, None),

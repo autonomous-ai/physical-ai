@@ -222,7 +222,15 @@ fn answer<S: Mixer, L: Light>(
                 let priority = request.as_ref().and_then(crate::gate::priority);
                 let (unit, root) = caller_unit(&incoming);
                 let person = crate::gate::for_a_person(unit.as_deref(), root, priority);
-                crate::gate::holds(hold, operation_code(name), person, priority)
+                let warning = request.as_ref().is_some_and(|request| {
+                    crate::gate::live_warning(
+                        request,
+                        unit.as_deref(),
+                        pai_bus::kernel_boot_id(),
+                        pai_ipc::monotonic_us(),
+                    )
+                });
+                crate::gate::holds(hold, operation_code(name), person || warning, priority)
                     .then(|| name.to_owned())
             });
         let (name, response, outcome) = if let Some(name) = held {
