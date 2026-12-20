@@ -135,9 +135,17 @@ mod boot_id_tests {
     }
 }
 
-/// The sockets a lamp run makes inside its folder, by name. A Unix socket's address is short (`pai_bus::MOST_SOCKET_PATH_BYTES`),
-/// and a path past it was not refused anywhere: a part's listener could not bind, and the hand-over's line never reached the mind.
-pub const RUN_SOCKETS: [&str; 10] = [
+/// The sockets a lamp run makes in its folder that sit in a sub-folder: the one place each is named, which the code that makes
+/// them and [`RUN_SOCKETS`] both read.
+pub const SCHEDULE_SOCKET: &str = "schedule/call.sock";
+pub const MEMORY_SOCKET: &str = "memory/memory.sock";
+pub const ACTIONS_SOCKET: &str = "actions/call.sock";
+
+/// EVERY socket a lamp run makes under its folder, by its path in it. A Unix socket's address is short
+/// (`pai_bus::MOST_SOCKET_PATH_BYTES`), and a path past it was not refused anywhere: a part's listener could not bind, and the
+/// hand-over's line never reached the mind. Start-up checks this list; a test reads the sources for a `.sock` name that is not
+/// in it, so a new socket cannot be missed.
+pub const RUN_SOCKETS: [&str; 13] = [
     "world.sock",
     "say.sock",
     "act.sock",
@@ -148,10 +156,13 @@ pub const RUN_SOCKETS: [&str; 10] = [
     "mood.sock",
     "lease.sock",
     "gaze.sock",
+    SCHEDULE_SOCKET,
+    MEMORY_SOCKET,
+    ACTIONS_SOCKET,
 ];
 
-/// Why a lamp run in `dir` cannot make all its sockets, or `None`: the longest of [`RUN_SOCKETS`] under `dir` is checked against the
-/// limit, and the answer names that path and says where to run instead.
+/// Why a lamp run in `dir` cannot make all its sockets, or `None`: the longest of them under `dir` is checked against the limit,
+/// and the answer names that path and says where to run instead.
 pub fn socket_path_problem(dir: &Path) -> Option<String> {
     let longest = RUN_SOCKETS
         .iter()
@@ -163,30 +174,32 @@ pub fn socket_path_problem(dir: &Path) -> Option<String> {
             "{} is {bytes} bytes, past the {} a Unix socket's path may have: use a shorter folder for this lamp, e.g. `mkdir -m 700 ~/.lampsim` and `pai-sim run ~/.lampsim/b` (the folder's own path may be at most {} bytes)",
             longest.display(),
             pai_bus::MOST_SOCKET_PATH_BYTES,
-            pai_bus::MOST_SOCKET_PATH_BYTES - longest_name(),
+            most_folder_bytes(),
         )
     })
 }
 
-fn longest_name() -> usize {
-    RUN_SOCKETS
-        .iter()
-        .map(|name| name.len() + 1)
-        .max()
-        .unwrap_or(0)
+/// The most bytes a lamp folder's own path may have: the limit less the longest socket's name and the `/` before it.
+pub fn most_folder_bytes() -> usize {
+    pai_bus::MOST_SOCKET_PATH_BYTES
+        - RUN_SOCKETS
+            .iter()
+            .map(|name| name.len() + 1)
+            .max()
+            .unwrap_or(0)
 }
 
 #[cfg(test)]
 mod socket_path_tests {
     use super::*;
 
-    /// A lamp folder whose longest socket would pass the limit is refused with the path and the way out; one that fits is not.
+    /// A lamp folder whose longest socket (`memory/memory.sock`, `schedule/call.sock` and `actions/call.sock` are longer than
+    /// `screen-feed.sock`) would pass the limit is refused with the path and the way out; the longest path at exactly the limit
+    /// is not, and one byte over is.
     #[test]
     fn a_lamp_folder_too_long_for_its_sockets_is_said_before_anything_starts() {
-        let fits = Path::new("/tmp/lamp");
-        assert_eq!(socket_path_problem(fits), None);
-        let edge = "/tmp/".to_owned()
-            + &"d".repeat(pai_bus::MOST_SOCKET_PATH_BYTES - longest_name() - "/tmp/".len());
+        assert_eq!(socket_path_problem(Path::new("/tmp/lamp")), None);
+        let edge = "/tmp/".to_owned() + &"d".repeat(most_folder_bytes() - "/tmp/".len());
         assert_eq!(
             socket_path_problem(Path::new(&edge)),
             None,
@@ -196,9 +209,51 @@ mod socket_path_tests {
         let said = socket_path_problem(Path::new(&past)).expect("one byte past");
         assert!(said.contains(&past), "{said}");
         assert!(
-            said.contains("screen-feed.sock"),
+            said.contains("memory/memory.sock"),
             "the longest socket is named: {said}"
         );
         assert!(said.contains("shorter folder"), "{said}");
+        // A folder that fits `screen-feed.sock` but not a sub-folder's socket is refused too.
+        let middle = "/tmp/".to_owned()
+            + &"d".repeat(
+                pai_bus::MOST_SOCKET_PATH_BYTES - "/screen-feed.sock".len() - "/tmp/".len(),
+            );
+        assert!(
+            socket_path_problem(Path::new(&middle)).is_some(),
+            "{middle}"
+        );
+    }
+
+    /// Every `.sock` name the lamp's code makes is in the list start-up checks: a new socket cannot be missed.
+    #[test]
+    fn every_socket_the_code_names_is_in_the_list_start_up_checks() {
+        let sources = [
+            include_str!("main.rs"),
+            include_str!("kit.rs"),
+            include_str!("kit_parts.rs"),
+            include_str!("kit_skills.rs"),
+            include_str!("real_voice.rs"),
+        ];
+        let known: Vec<&str> = RUN_SOCKETS
+            .iter()
+            .map(|path| path.rsplit('/').next().unwrap())
+            .collect();
+        for source in sources {
+            let code = source.split("mod tests {").next().unwrap();
+            for part in code.split('"').skip(1).step_by(2) {
+                if let Some(name) = part
+                    .strip_suffix(".sock")
+                    .map(|stem| stem.rsplit('/').next().unwrap_or(stem))
+                {
+                    if name.is_empty() || part.starts_with('/') || part.contains("{}") {
+                        continue;
+                    }
+                    assert!(
+                        known.contains(&format!("{name}.sock").as_str()),
+                        "{part} is made but not in the socket list"
+                    );
+                }
+            }
+        }
     }
 }
