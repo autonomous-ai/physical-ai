@@ -7,9 +7,10 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, Faces, Health, HumanFamiliar, MicrophonePrivacy, MoodState,
-    NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus,
-    TouchEvent, VoiceArrival, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    ActionDone, AirState, BodyGesture, ConsentState, Faces, Health, HumanDoingNow, HumanFamiliar,
+    MicrophonePrivacy, MoodState, NameHeard, PersonActivity, RoomPresence, RoomState, SaidLine,
+    ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceArrival, VoiceMute,
+    VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -62,10 +63,18 @@ pub enum Input {
     GateHold,
     /// Brain v3: `attention/focus`, who the lamp attends to.
     Focus,
+    /// Brain v3: `voice/activity`, for the hearing bridge (`hearing.rs`).
+    Activity,
+    /// Brain v3: `humans/doing_now`, for `open` and `world/doing` only
+    /// (contract 0.5, #10529).
+    DoingNow,
+    /// `consent/state`, from its one writer only: the seen-activity yes that
+    /// [`Input::DoingNow`] is read under.
+    Consent,
 }
 
 impl Input {
-    pub const ALL: [Input; 30] = [
+    pub const ALL: [Input; 33] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -96,7 +105,16 @@ impl Input {
         Input::Impulses,
         Input::GateHold,
         Input::Focus,
+        Input::Activity,
+        Input::DoingNow,
+        Input::Consent,
     ];
+
+    /// The only senders a topic is taken from, when it names them: the
+    /// consents come from the voice alone (`ConsentState::WRITERS`).
+    pub fn writers(self) -> Option<&'static [pai_bus::Writer]> {
+        (self == Input::Consent).then_some(ConsentState::WRITERS)
+    }
 
     /// Its topic, and the type it is read as. The contract's topics not yet
     /// in `pai_msgs` are read untyped: a type name of ours that differs from
@@ -112,6 +130,9 @@ impl Input {
             Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
             Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
+            Input::Activity => (PersonActivity::TOPIC, PersonActivity::TYPE),
+            Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
+            Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
             Input::Action => (ActionDone::TOPIC, ActionDone::TYPE),
@@ -248,14 +269,35 @@ pub fn feed(
             .map(|v| world.posture(&v, at)),
         Input::Touch => message.parse::<TouchEvent>().map(|v| world.touch(&v, at)),
         Input::Air => message.parse::<AirState>().map(|v| world.air(&v, at)),
-        Input::HearingTurn => message
-            .parse::<HearingTurn>()
-            .map(|v| world.hearing_turn(&v, at)),
+        Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
+            // One said under any name but the bridge's is the voice's own:
+            // the bridge goes quiet, and the view reads the voice's.
+            if message.header.source != crate::HEARING {
+                world.voice_says_hearing();
+            }
+            world.hearing_turn(&v, at)
+        }),
+        Input::Activity => message
+            .parse::<PersonActivity>()
+            .map(|v| world.activity(&v, at)),
         Input::Mood => message.parse::<MoodSeen>().map(|v| world.mood(&v, at)),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
         Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
         Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
+        Input::DoingNow => message
+            .parse::<HumanDoingNow>()
+            .map(|v| world.doing_now(&v, at)),
+        Input::Consent => match message.parse::<ConsentState>() {
+            Ok(consent) if consent.check().is_ok() => {
+                world.consent(&consent, at);
+                Ok(())
+            }
+            _ => {
+                counts.unreadable += 1;
+                return;
+            }
+        },
         Input::Decision => message
             .parse::<MindDecision>()
             .map(|v| world.decision(&v, at)),

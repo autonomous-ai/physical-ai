@@ -25,6 +25,12 @@ use std::io;
 use std::sync::Mutex;
 use std::time::Duration;
 
+/// The name the mind's words go to the voice under (`voice/say`'s `skill`).
+pub const SAY_SKILL: &str = "mind";
+/// How long the voice may keep the mind's words before they mean nothing.
+pub const SAY_EXPIRES_MS: u64 = 10_000;
+/// The mind's words begin within this or not at all (`voice/say`'s `start_before_us`).
+pub const SAY_START_WITHIN_US: u64 = 3_000_000;
 /// How long an actor has to take or refuse an ask.
 pub const ASK_LIMIT: Duration = Duration::from_millis(1_500);
 /// How long a claim holds: the act starts within it, or not at all.
@@ -60,7 +66,8 @@ pub const BODY_MOVE: Service = Service {
 pub const SKILLS_RUN: Service = Service {
     name: "skills/run",
     stem: "pai_msgs/SkillsRun",
-    private: false,
+    // Private since #11808 (`9f830bff38`), as `pai-skills.service` serves it.
+    private: true,
 };
 pub const ACTIONS_CALL: Service = Service {
     name: "actions/call",
@@ -80,6 +87,13 @@ pub trait Actors: Send + Sync + 'static {
     /// The settings' functions `pai-actions` offers now, in its `tools.json` shape
     /// (`{name, description, parameters}`); none when it offers none or is away.
     fn settings(&self) -> Vec<Value>;
+    /// Words said through the voice (`voice/say`): the goal's id once the voice has taken them,
+    /// within `within` (the ask's own deadline: past it the voice never starts them).
+    fn say(&self, _call_id: &str, _text: &str, _within: Duration) -> Result<String, String> {
+        Err("not_there".to_owned())
+    }
+    /// Words the voice took too late to count: stopped before they are said.
+    fn unsay(&self, _call_id: &str, _goal: &str) {}
     /// Now on the host's monotonic clock, and that clock's id, for a claim.
     fn clock(&self) -> (u64, String) {
         let id = pai_bus::kernel_boot_id().unwrap_or("host").to_owned();
@@ -270,6 +284,8 @@ pub fn act(
 /// The actors on the bus, and the settings `pai-actions` can offer.
 pub struct BusActors {
     bus: Bus,
+    /// The voice's say action, kept between asks.
+    voice: Mutex<Option<pai_bus::action::Client>>,
     clients: Mutex<HashMap<&'static str, Client>>,
 }
 
@@ -278,8 +294,11 @@ pub struct BusActors {
 fn servers(service: Service) -> &'static [Writer] {
     const ACTIONS: &[Writer] = &[Writer::new("pai-actions.service", "pai")];
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
+    const SKILLS: &[Writer] = &[Writer::new("pai-skills.service", "pai")];
     if service == MEMORY_REMEMBER {
         MEMORY
+    } else if service == SKILLS_RUN {
+        SKILLS
     } else {
         ACTIONS
     }
@@ -289,6 +308,7 @@ impl BusActors {
     pub fn new(bus: Bus) -> Self {
         Self {
             bus,
+            voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
         }
     }
@@ -299,7 +319,7 @@ impl BusActors {
         let source = crate::bus_door::SOURCE;
         match service.name {
             "body/move" => Client::new(bus, "body/move", BODY_MOVE.stem, source),
-            "skills/run" => Client::new(bus, "skills/run", SKILLS_RUN.stem, source),
+            "skills/run" => private(bus, "skills/run", SKILLS_RUN.stem, service),
             "actions/call" => private(bus, "actions/call", ACTIONS_CALL.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
@@ -353,6 +373,49 @@ impl Actors for BusActors {
     /// Every setting `pai-actions` can offer, from its own catalog as a library: no other
     /// program's file is read. One it doesn't offer now (no mixer, the light not its own yet) is
     /// refused by `pai-actions`, and the model words that.
+    fn say(&self, call_id: &str, text: &str, within: Duration) -> Result<String, String> {
+        let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
+        if voice.is_none() {
+            let client = pai_bus::action::Client::new_private(
+                &self.bus,
+                "voice/say",
+                "pai_msgs/Say",
+                crate::bus_door::SOURCE,
+            )
+            .map_err(|error| code(&error))?;
+            *voice = Some(client);
+        }
+        let client = voice.as_mut().ok_or("busy")?;
+        // Begun soon or not at all: words for a moment that has passed read as a machine's.
+        let start_before_us = pai_bus::monotonic_us().saturating_add(SAY_START_WITHIN_US);
+        let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true,
+            "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us});
+        match client.goal(call_id, &asked, within) {
+            Ok(Ok(goal)) => Ok(goal),
+            Ok(Err(why)) => Err(if named(&why) {
+                why
+            } else {
+                "refused".to_owned()
+            }),
+            Err(error) => {
+                // A failed call leaves the client in doubt: a new one next time.
+                *voice = None;
+                Err(code(&error))
+            }
+        }
+    }
+
+    fn unsay(&self, call_id: &str, goal: &str) {
+        if let Ok(mut voice) = self.voice.lock()
+            && let Some(client) = voice.as_mut()
+            && client
+                .cancel(&format!("{call_id}-stop"), goal, ASK_LIMIT)
+                .is_err()
+        {
+            eprintln!("pai-mind: words taken too late not stopped: the voice may say them");
+        }
+    }
+
     fn settings(&self) -> Vec<Value> {
         settings()
     }

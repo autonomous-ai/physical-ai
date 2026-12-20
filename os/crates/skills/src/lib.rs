@@ -150,8 +150,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// how the near face seems is read on the lamp for Mood, and a skill can send
 /// what it reads off the lamp. `humans/doing_now` is the sixteenth (#10529), for
 /// the same reason: what the person at the desk is doing, as the lamp's own
-/// eyes read it, stays on the lamp.
-pub const NEVER_READ: [&str; 16] = [
+/// eyes read it, stays on the lamp. `world/doing` is the seventeenth, the same
+/// kind as Brain v3's world passes it to the mind alone (contract 0.5).
+pub const NEVER_READ: [&str; 17] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -168,6 +169,7 @@ pub const NEVER_READ: [&str; 16] = [
     pai_msgs::BrainConfig::TOPIC,
     "humans/seems",
     "humans/doing_now",
+    pai_msgs::WorldDoing::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule

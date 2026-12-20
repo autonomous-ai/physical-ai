@@ -61,7 +61,10 @@ Other private services under `tasks/` are `targets`, `list`, `get_task`,
 `observe`, `claim_speech`, `ack_speech`, `told`, `remote_default` and
 `remote_default_clear`. With the app socket enabled, pai-cloud can call
 `app_engine_default` and `app_engine_default_state`. The update units may
-only read the latter. Sign-in exchanges stay on their sockets.
+only read the latter. lamp-update asks it on the bus first and on the app
+socket only when the bus gives no answer (no bus, or a pai-tasks one build
+apart that serves only the socket; `openclaw_install::Tasks`). Sign-in
+exchanges stay on their sockets.
 
 ## What exists and what we take
 

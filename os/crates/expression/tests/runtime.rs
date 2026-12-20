@@ -550,24 +550,38 @@ mod sleep_name {
         assert_eq!(stamp.at_us - u64::from(got.ago_ms) * 1_000, 9_050_000);
     }
 
+    /// Brain v3: the person's turn is read by the contract's name
+    /// (`hearing/turn`, from pai-world's bridge until the voice says it),
+    /// stamped by its age as the older topics are; `voice/activity` is no
+    /// longer an input of the service.
     #[test]
-    fn activity_adaptation_keeps_the_source_clock_and_owner() {
-        let mut value = activity(9_900_000, true);
-        value.stamp.clock_id = "another-boot".into();
-        value.stamp.sequence = 42;
+    fn the_turn_is_read_by_its_contract_name_and_voice_activity_no_longer() {
+        let value = pai_msgs::HearingTurn {
+            line: "line-1".into(),
+            state: pai_msgs::TurnState::Pausing,
+            since_us: 9_500_000,
+        };
         let item = message(
-            PersonActivity::TOPIC,
-            PersonActivity::TYPE,
+            pai_msgs::HearingTurn::TOPIC,
+            pai_msgs::HearingTurn::TYPE,
             serde_json::to_value(&value).unwrap(),
         );
-        let Input::Activity(got) =
+        let Input::Turn { stamp, value: got } =
             runtime::input_from_message(&item, 10_000_000, 1_250, "test", 8).unwrap()
         else {
-            panic!("activity must retain its typed variant");
+            panic!("the turn must be read as a turn");
         };
-        // The adapter must leave a foreign clock visible for Engine to reject,
-        // not replace it with this service's clock or its wall-age conversion.
+        // Received 250 ms after it was said, on this service's clock.
+        assert_eq!(stamp.at_us, 9_750_000);
+        assert_eq!(stamp.clock_id, "test");
+        assert_eq!(stamp.sequence, 8);
         assert_eq!(got, value);
+        let activity = message(
+            PersonActivity::TOPIC,
+            PersonActivity::TYPE,
+            serde_json::to_value(activity(9_900_000, true)).unwrap(),
+        );
+        assert!(runtime::input_from_message(&activity, 10_000_000, 1_250, "test", 8).is_err());
     }
 
     /// #1670, through the service and its bus: with Mood's state saying the
@@ -610,7 +624,8 @@ mod sleep_name {
         faces: Publisher,
         room: Publisher,
         name: Publisher,
-        activity: Publisher,
+        /// The person's turn (`hearing/turn`), as pai-world's bridge says it.
+        turn: Publisher,
         /// With `serve --head-touch`: the head's requests and `voice/privacy`.
         head: Option<(Publisher, Publisher)>,
         /// With the lamp's one breath read (#1670): Mood's state, said each
@@ -705,11 +720,11 @@ mod sleep_name {
                 name: bus
                     .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
                     .unwrap(),
-                activity: bus
+                turn: bus
                     .publisher_declared(
-                        PersonActivity::TOPIC,
-                        &PersonActivity::declaration(),
-                        "voice",
+                        pai_msgs::HearingTurn::TOPIC,
+                        &pai_msgs::HearingTurn::declaration(),
+                        "world_hearing",
                     )
                     .unwrap(),
                 head: head.then(|| {
@@ -948,10 +963,22 @@ mod sleep_name {
         }
 
         fn speech(&mut self, speaking: bool) {
-            // The next step receives a 250 ms old typed observation, still
-            // within the unchanged 300 ms activity bound. Its envelope is new.
-            self.activity
-                .publish_json(987_654_321, &activity(self.now_us - 50_000, speaking))
+            // The person's turn by the contract's name (Brain v3): speaking,
+            // or paused since 50 ms ago. Its envelope is new.
+            let state = if speaking {
+                pai_msgs::TurnState::Speaking
+            } else {
+                pai_msgs::TurnState::Pausing
+            };
+            self.turn
+                .publish_json(
+                    987_654_321,
+                    &pai_msgs::HearingTurn {
+                        line: "line-1".into(),
+                        state,
+                        since_us: self.now_us - 50_000,
+                    },
+                )
                 .unwrap();
         }
     }

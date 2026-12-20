@@ -639,7 +639,9 @@ topic catalogue. Neither carries any sound.
 `ears/body`, a person's body sounds (#7685), `robot/did`, what the lamp
 did and why (#7757), `humans/seems`, how the near face seems (#1671: a
 mood is read on the lamp and never sent out), and `humans/doing_now`, what
-the person at the desk is doing as the lamp's eyes read it (#10529). A part that carries the bus off
+the person at the desk is doing as the lamp's eyes read it (#10529), and
+`world/doing`, the same kind as Brain v3's world passes it to the mind
+(contract 0.5). A part that carries the bus off
 the lamp, the developer kit's bridge to laptops (`sdk/bridge`), never lists or
 forwards one, whether or not it is switched on, and no client publishes on
 one. `FIELDS_STAY_ON_THE_LAMP` names the fields that stay though their topic
@@ -689,7 +691,7 @@ physical contact latency, capture closure or applied Sleep/Wake/Stop on a lamp.
 
 ## The Brain v3 contract
 
-The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.4), in
+The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.6), in
 `src/brain_v3.rs` (topics), `src/brain_world.rs` (the world view's
 additions, its events, the notes and the gate) and `src/brain_asks.rs`
 (the asks), re-exported at the crate root. `brain_v3_topics()` lists every
@@ -711,19 +713,21 @@ cannot pass for one. A person is a `PersonSlot`, a number, never a name.
 | `HearingLine` | `hearing/line` | event | none / none | A heard line without its words: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`. The words go only by `mind/hear` |
 | `Impulses` | `skills/impulses` | latest | none (each second while any stands, once empty when the last ends) / 3 s | What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the mind is late, for an owed impulse with words only; absent or null is no. The words never travel here, contract 0.3), `person`, `since_us`, `until_us` (not before it), `facts` (at most 16: numbers, yes or no, or short codes, never words) |
 | `ImpulseDecision` | `policy/decisions` | event | none / none | The choice's verdict on one impulse: today's `Decision` under its type name, with `about` `impulse` and `choice` the verdict, and beside it `impulse`, `verdict` (`go`, `wait`, `dropped`), `why`, with `by` a name and at most 16 `answers` keyed by short codes, `to` (`skill` or `mind`, for a go only and always for one), `opening`, `deadline_ms` (for a go only). Today's readers read it as a `Decision`; a `Decision` about anything else is no `ImpulseDecision` |
-| `MindDecision` | `mind/decision` | event | none / none | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: a short code, or for a tasks act (`prepare`, `run`) `{target, answer}` with `answer` `accepted` or a refusal's code, contract 0.4), `said`, `quiet` (why it stayed quiet, never with `said`). No words |
+| `MindDecision` | `mind/decision` | event | none / none | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says `accepted` or its refusal's code and never its target, contract 0.6), `said`, `quiet` (why it stayed quiet, never with `said`). No words |
 | `WorldView` | `world/state` | latest | as `WorldState` | Today's `WorldState` under its type name, with beside it `people` (at most 4: `track`, `known`, `familiar`, `near`, `facing`, `speaking`, `here_s`; what a person is doing stays out, contract 0.3), `open` (`away`, `busy`, `settled`, `arrived`, `paused`, `to_me`), `self` (`doing` {`who`, `what`, `since_us`}, `last` at most 8 {`ask`, `cause`, `act`, `outcome`, `why`}, `mood` {`awake`, `energy`, `warmth` 0 to 1, `felt`}, `needs` {`company`, `rest`, `curiosity` 0 to 1}, `health`, `posture` {`stand`, `share`}, `waiting` {`kind`, `since_us`}), `touch` {`kind` as `TouchGesture`, `ms_ago`}, `air` {`feel`, `co2_ppm`}, `hold` {`scope`, `why`}, `focus` {`track`, `why`: `called`, `speaking`, `facing` or `arrived`} from `attention/focus`. Each is absent until filled; today's readers pass over them. `self.mood.felt` stays on the lamp (`FIELDS_STAY_ON_THE_LAMP`, which now takes dotted paths) |
 | `WorldEvent` | `world/events` | event | none / none | `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`), `at_us`, `ref` (null when none). Each also shows in the kept state |
+| `WorldDoing` | `world/doing` | latest | 1 s / 3 s | What the person at the lamp is doing, for `pai-mind` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when cleared), `sure` (0 to 1), `since_s`. Written by `pai-world` while `humans/doing_now` is fresh (15 s at most) and the seen-activity yes holds, cleared at once when either ends. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`) |
 | `LearnNote` | `learn/notes` | event | none / none | What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms` |
 | `GateSenses` | `gate/senses` | latest | 1 s / 3 s | Whether the senses may take anything in: `open`, `why` (always when shut) |
 | `GateHold` | `gate/hold` | latest | 1 s / 3 s | What every actor and the choice hold: at most 16 `scopes`, `why` (always when any) |
+| `MemoryAhead` | `memory/ahead` | latest | 1 s / none | Whether memory holds a recall for the open line (contract 0.5): `line` (null when none), `known` (a recall under way or ready is only for a known person; an unknown one's is `none`), `state` (`recalling`, `ready`, `none`), `entries`, `took_ms` (null until done), `at_us`. No words, no person's id: the lines come by the private ask `memory/recall {ahead: true}`. Written by `pai-memory`, read by `pai-mind` |
 | `MindHearRequest` | `mind/hear/request` | event | none / none | The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes), `who`, `called`, `start_us`. The one ask with a person's words: a private service, so no observer sees it. Answered within 100 ms |
 | `MindHearReply` | `mind/hear/reply` | event | none / none | `accepted`, or not with `why` `busy` |
 | `MindMomentRequest` | `mind/moment/request` | event | none / none | The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-policy`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` |
 | `MindMomentReply` | `mind/moment/reply` | event | none / none | `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) |
-| `SkillsRunRequest` | `skills/run/request` | event | none / none | The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `skill`, `impulse`, `args` (facts, never words) |
+| `SkillsRunRequest` | `skills/run/request` | event | none / none | The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-policy` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outcome of its own), `skill`, `impulse`, `args` (facts, never words) |
 | `SkillsRunReply` | `skills/run/reply` | event | none / none | `accepted`, or not with a `why`. How the run went is a `RobotOutcome` |
-| `BodyMoveRequest` | `body/move/request` | event | none / none | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `move` |
+| `BodyMoveRequest` | `body/move/request` | event | none / none | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move` |
 | `BodyMoveReply` | `body/move/reply` | event | none / none | `accepted`, or not with a `why`. How the move went is a `RobotOutcome` |
 
 `ImpulseDecision` and `WorldView` keep the type name and kind of the topic

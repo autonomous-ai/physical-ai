@@ -4,13 +4,15 @@
 //! a heard or said line's words are never kept, and no name, face id or
 //! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
 pub mod contract;
+pub mod hearing;
 pub mod outcome;
 pub mod read;
 pub mod replay;
 mod view;
 
 pub use view::{
-    AIR_US, ARRIVED_US, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE, TOUCH_US, ViewCadence, same_view,
+    AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE,
+    TOUCH_US, ViewCadence, same_view,
 };
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
@@ -21,11 +23,14 @@ pub const PUBLISHER: &str = "lamp_world";
 pub const SUBSCRIBER: &str = "world";
 /// Every name pai-world publishes under. A new one is added here, and a
 /// test holds each to the bus's own rule (`tests/program.rs`).
-pub const PUBLISHERS: [&str; 2] = [PUBLISHER, OUTCOMES];
+pub const PUBLISHERS: [&str; 3] = [PUBLISHER, OUTCOMES, HEARING];
 /// The bus name the bridge's `robot/outcome` is published under
 /// ([`outcome`]): pai-world reads that topic from every actor, and passes
 /// over what it published itself, which it took in as it made it.
 pub const OUTCOMES: &str = "world_outcomes";
+/// The name `hearing/turn` and `hearing/line` are said under while the
+/// bridge says them (`hearing.rs`): one said under any other is the voice's.
+pub const HEARING: &str = "world_hearing";
 /// Every name pai-world subscribes under, held to the same rule.
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
@@ -75,6 +80,9 @@ pub const MUTE_US: u64 = 3_000_000;
 /// What the senses said, kept as times and counts.
 #[derive(Debug, Default)]
 pub struct World {
+    /// `hearing/turn` and `hearing/line` from today's voice topics, until the
+    /// voice says them (Brain v3, `hearing.rs`).
+    hearing: hearing::Hearing,
     faces: Option<(u64, u8, u8)>,
     familiar: Option<(u64, bool)>,
     /// The recognised person's level, while recognised.
@@ -114,6 +122,32 @@ pub struct World {
 impl World {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The hearing bridge's ids carry `tag`: its publisher's start tag, so
+    /// they are new after a restart (contract 0.2). Called once, at start.
+    pub fn hearing_tag(&mut self, tag: &str) {
+        self.hearing = hearing::Hearing::new(tag);
+    }
+
+    /// The person's activity in the voice's listening turn
+    /// (`voice/activity`), for the hearing bridge.
+    pub fn activity(&mut self, activity: &pai_msgs::PersonActivity, at_us: u64) {
+        self.hearing.activity(activity, at_us);
+    }
+
+    /// The voice says `hearing/turn` itself: the bridge goes quiet for good.
+    pub fn voice_says_hearing(&mut self) {
+        self.hearing.voice_says_it();
+    }
+
+    /// The turns and lines the bridge has to say at `now_us`, oldest first.
+    pub fn take_hearing(
+        &mut self,
+        now_us: u64,
+    ) -> (Vec<pai_msgs::HearingTurn>, Vec<pai_msgs::HearingLine>) {
+        self.hearing.tick(now_us);
+        self.hearing.take()
     }
 
     /// The faces in view: how many, and how many turned to the lamp.
@@ -165,10 +199,12 @@ impl World {
     /// pai-name heard its name: the call a line may be let out on, and
     /// the start of its 15 s carry.
     pub fn name_heard(&mut self, at_us: u64) {
+        self.hearing.name_heard(at_us);
         self.called_at = Some(at_us);
     }
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
+        self.hearing.voice_state(state, at_us);
         self.grown.outcomes.voice_state(state, at_us);
         let was = self.voice.replace((at_us, state.state));
         if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && state.state != Voice::Speaking
@@ -200,6 +236,7 @@ impl World {
     /// A person's line, heard as it comes and when it is finished. Only its
     /// time and its request number are kept: never its words.
     pub fn heard(&mut self, speech: &Speech, at_us: u64) {
+        self.hearing.heard(speech, at_us);
         self.heard_at = Some(at_us);
         if speech.finished && speech.text.chars().any(char::is_alphanumeric) {
             self.line_heard_at = Some(at_us);
@@ -228,6 +265,7 @@ impl World {
 
     /// The voice's verdict on a turn (`voice/turn`): the truth, when said.
     pub fn turn(&mut self, turn: &VoiceTurn, at_us: u64) {
+        self.hearing.verdict(turn, at_us);
         self.turns_said = true;
         self.pending.retain(|(_, pending)| *pending != turn.request);
         self.verdict = Some((at_us, turn.verdict));

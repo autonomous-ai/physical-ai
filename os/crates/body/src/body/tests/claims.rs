@@ -48,7 +48,7 @@ impl Fixture {
             },
         )
         .unwrap();
-        let door = RefCell::new(Door::start(&bus, server, Default::default()).unwrap());
+        let door = RefCell::new(Door::start(&bus, server, Default::default(), false).unwrap());
         let client = Client::new(&bus, Request::SERVICE, Request::STEM, "mind").unwrap();
         let outcomes = bus
             .subscribe_typed(RobotOutcome::TOPIC, "observer", RobotOutcome::TYPE)
@@ -323,7 +323,7 @@ fn waiting_and_unplugging_release_all_eight_tickets_without_moving() {
             assert_eq!(result.outcome, Went::Dropped);
             assert_eq!(
                 result.why.as_deref(),
-                Some(if unplug { "paused" } else { "hand" })
+                Some(if unplug { "paused" } else { "waiting" })
             );
         }
         assert!(f.ask("next", "nod", Priority::Skill, boot, until));
@@ -402,5 +402,397 @@ fn a_socket_cannot_claim_person_and_a_stop_mid_move_is_a_cut() {
     assert_eq!(
         (stopped.ask.as_str(), stopped.outcome),
         ("stretch", Went::Cut)
+    );
+}
+
+#[test]
+fn renewal_extends_the_original_even_at_capacity_without_replaying_it() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 10_000_000;
+    for i in 0..8 {
+        assert!(f.ask(&format!("ask-{i}"), "nod", Priority::Skill, boot, until));
+    }
+    let (clip, _, source) = f.door.borrow().take().unwrap();
+    let mut renewal = serde_json::json!({"id":"renew","renews":"ask-0","move":"nod","cause":"line-1",
+    "claim":{"source":"mind","clock_id":boot,"priority":"skill","until_us":until+10_000_000}});
+    let call = |client: &mut Client, id: &str, mut body: serde_json::Value| {
+        body["id"] = id.into();
+        client.call(id, &body, Duration::from_secs(2)).unwrap()["accepted"]
+            .as_bool()
+            .unwrap()
+    };
+    for (id, path, value) in [
+        ("other", "/cause", "line-2"),
+        ("source", "/claim/source", "other"),
+        ("raised", "/claim/priority", "person"),
+        ("changed", "/move", "stretching"),
+        ("missing", "/renews", "missing-ask"),
+    ] {
+        let mut bad = renewal.clone();
+        *bad.pointer_mut(path).unwrap() = value.into();
+        assert!(!call(&mut f.client, id, bad));
+    }
+    assert!(call(&mut f.client, "renew", renewal.clone()));
+    assert!(!call(&mut f.client, "unchanged", renewal.clone()));
+    let mut door = f.door.borrow_mut();
+    assert_eq!(door.deadlines().until(source), Some(until + 10_000_000));
+    for _ in 1..8 {
+        assert!(door.take().is_some());
+    }
+    assert!(door.take().is_none());
+    door.step(
+        &Glimpse {
+            gesture: Some(clip.name),
+            gesture_source: Some(source),
+            ..Default::default()
+        },
+        &[],
+    );
+    door.step(
+        &Glimpse {
+            gesture_finished: true,
+            ..Default::default()
+        },
+        &[],
+    );
+    drop(door);
+    let result = f.next();
+    assert_eq!((result.ask.as_str(), result.outcome), ("ask-0", Went::Did));
+    renewal["claim"]["until_us"] = (until + 11_000_000).into();
+    assert!(!call(&mut f.client, "late", renewal));
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_call_with_a_face_has_one_reflex_without_a_glance() {
+    let mut f = Fixture::new("pai-mind.service");
+    let (mut lamp, mut clock) = folded(Duration::from_secs(15));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let mut called = false;
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            look_at_name: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Resting, 0)),
+        || {
+            let call = !called && time.get() >= Duration::from_secs(1);
+            called |= call;
+            (
+                Asked {
+                    called: call,
+                    seen: Some(Seen {
+                        face: Some(crate::gaze::Sight {
+                            x: 0.,
+                            y: 0.,
+                            size: 0.2,
+                            turned: 0.,
+                        }),
+                    }),
+                    ..Asked::default()
+                },
+                Priority::Conversation,
+                None,
+            )
+        },
+        |g| f.door.borrow_mut().step(g, &[]),
+    );
+    assert_eq!((report.calls, report.gestures), (1, 0));
+    let outcome = f.next();
+    assert_eq!(
+        (outcome.what.as_str(), outcome.outcome),
+        ("move.called", Went::Did)
+    );
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn hand_yield_and_stalled_joint_are_not_successful_moves() {
+    let mut f = Fixture::new("pai-mind.service");
+    for id in ["hand", "joint"] {
+        assert!(f.ask(
+            id,
+            "nod",
+            Priority::Conversation,
+            pai_bus::kernel_boot_id().unwrap(),
+            pai_bus::monotonic_us() + 20_000_000
+        ));
+        let (clip, _, source) = f.door.borrow().take().unwrap();
+        let mut door = f.door.borrow_mut();
+        door.step(
+            &Glimpse {
+                gesture: Some(clip.name),
+                gesture_source: Some(source),
+                ..Glimpse::default()
+            },
+            &[],
+        );
+        let mut g = Glimpse {
+            hand: id == "hand",
+            ..Glimpse::default()
+        };
+        if !g.hand {
+            g.gesture_fates.push_told(
+                (clip.name, "ended: joint could not keep up"),
+                Told {
+                    source: Some(source),
+                    by: None,
+                },
+            );
+        }
+        door.step(&g, &[]);
+    }
+    let mut results = [f.next(), f.next(), f.next()];
+    results.sort_by_key(|r| r.what == "move.yield");
+    let [hand, failed, yielded] = results;
+    assert_eq!(
+        (hand.ask.as_str(), hand.outcome, hand.by.as_deref()),
+        ("hand", Went::Cut, Some("person"))
+    );
+    assert_eq!(
+        (failed.ask.as_str(), failed.outcome, failed.why.as_deref()),
+        ("joint", Went::Failed, Some("servo"))
+    );
+    assert_eq!(
+        (yielded.what.as_str(), yielded.outcome),
+        ("move.yield", Went::Did)
+    );
+}
+
+#[test]
+fn lapsed_tickets_are_reaped_even_if_the_observer_missed_their_fates() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 400_000;
+    for i in 0..8 {
+        assert!(f.ask(&format!("lost-{i}"), "nod", Priority::Skill, boot, until));
+    }
+    let mut stale = Vec::new();
+    for _ in 0..8 {
+        stale.push(f.door.borrow().take().unwrap().2);
+    }
+    f.door.borrow_mut().step(
+        &Glimpse {
+            gesture: Some("nod"),
+            gesture_source: Some(stale[0]),
+            ..Default::default()
+        },
+        &[],
+    );
+    let mut ids = std::collections::HashSet::new();
+    for _ in 0..8 {
+        let end = f.next();
+        assert_eq!(end.why.as_deref(), Some("expired"));
+        assert_eq!(
+            end.outcome,
+            if end.ask == "lost-0" {
+                Went::Cut
+            } else {
+                Went::Dropped
+            }
+        );
+        assert!(ids.insert(end.ask));
+    }
+    let later = pai_bus::monotonic_us() + 20_000_000;
+    for i in 0..8 {
+        assert!(f.ask(&format!("new-{i}"), "nod", Priority::Skill, boot, later));
+    }
+    let mut door = f.door.borrow_mut();
+    assert!(door.deadlines().expired(Some(stale[0])));
+    door.step(&Glimpse::default(), &[]);
+    for _ in 0..8 {
+        let (_, _, source) = door.take().unwrap();
+        assert_eq!(door.deadlines().until(source), Some(later));
+        door.step(
+            &Glimpse {
+                gesture: Some("nod"),
+                gesture_source: Some(source),
+                ..Default::default()
+            },
+            &[],
+        );
+        door.step(
+            &Glimpse {
+                gesture_finished: true,
+                ..Default::default()
+            },
+            &[],
+        );
+    }
+    drop(door);
+    for i in 0..8 {
+        let end = f.next();
+        assert_eq!(end.ask, format!("new-{i}"));
+        assert_eq!(end.outcome, Went::Did);
+    }
+}
+
+#[test]
+fn the_ask_that_wakes_a_moved_rest_is_dropped_on_restart() {
+    let mut f = Fixture::new("pai-mind.service");
+    assert!(f.ask(
+        "wake",
+        "nod",
+        Priority::Conversation,
+        pai_bus::kernel_boot_id().unwrap(),
+        pai_bus::monotonic_us() + 20_000_000
+    ));
+    let secs = Duration::from_secs;
+    let (mut lamp, mut clock) = ranged(LAMP_F76A_RANGES, secs(60));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.may_take_hold = true;
+    lamp.goal_turns_torque_on = true;
+    lamp.hands = vec![
+        (secs(10), secs(15), 2, 2268.0),
+        (secs(10), secs(15), PITCH, 1980.0),
+        (secs(10), secs(15), 0, 2215.0),
+    ];
+    let time = clock.time.clone();
+    let mut up = v2_stand(false);
+    up.awake = secs(8);
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            rest_lets_go: true,
+            rest_glance: true,
+            torque_on: true,
+            wake: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(up),
+        None,
+        || Some((Mood::Resting, 60)),
+        || {
+            let mut request = breathing(time.get());
+            if time.get() >= secs(30)
+                && let Some((clip, rank, source)) = f.door.borrow().take()
+            {
+                request.gesture = Some(clip);
+                return (request, rank, Some(source));
+            }
+            (request, Priority::Conversation, None)
+        },
+        |g| f.door.borrow_mut().step(g, &[]),
+    );
+    assert_eq!(report.stop, Stop::Cancelled);
+    assert!(report.rest_releases > 0);
+    let result = f.next();
+    assert_eq!(
+        (result.ask.as_str(), result.outcome, result.why.as_deref()),
+        ("wake", Went::Dropped, Some("hand"))
+    );
+}
+
+#[test]
+fn a_missed_last_sample_preserves_the_clips_end() {
+    let (_, _, last) = nod_with_silence(None);
+    let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let mut nod = once(Duration::from_secs(1), false);
+    let mut missed = false;
+    let mut finished = 0;
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 5)),
+        None,
+        || Some((Mood::Resting, 0)),
+        || {
+            let mut request = nod(time.get());
+            if !missed && time.get() > last {
+                missed = true;
+                request.missed_by_test = 1;
+            }
+            request
+        },
+        |g| {
+            if g.gesture_finished {
+                finished += 1
+            }
+        },
+    );
+    assert_eq!(report.missed_reads, 1);
+    assert_eq!(finished, 1);
+}
+
+#[test]
+fn limp_rest_reports_a_pending_slump_and_an_ask_from_a_missed_read_once() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 20_000_000;
+    for id in ["pending", "blind"] {
+        assert!(f.ask(id, "nod", Priority::Skill, boot, until));
+    }
+    let ((mut report, _, _), _, _) = nod_with_silence(None);
+    let before = report.missed_reads;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(1));
+    lamp.silent_from = Some(Duration::ZERO);
+    lamp.silent_until = Some(TICK);
+    let mut bus = Bus::new(&mut lamp, &mut clock, None);
+    let (_, _, pending) = f.door.borrow().take().unwrap();
+    bus.deferred.push_told(
+        ("nod", "dropped: slump"),
+        Told {
+            source: Some(pending),
+            by: None,
+        },
+    );
+    let_go(
+        &mut bus,
+        &mut report,
+        &[],
+        (TICK * 4, None),
+        (&mut || None, &mut || {
+            if let Some((clip, rank, source)) = f.door.borrow().take() {
+                return (
+                    Asked {
+                        gesture: Some(clip),
+                        ..Asked::default()
+                    },
+                    rank,
+                    Some(source),
+                );
+            }
+            (Asked::default(), Priority::Conversation, None)
+        }),
+        &mut |g| f.door.borrow_mut().step(g, &[]),
+        Glimpse::default(),
+    )
+    .unwrap();
+    assert!(report.missed_reads > before);
+    for id in ["pending", "blind"] {
+        let result = f.next();
+        assert_eq!((result.ask.as_str(), result.outcome), (id, Went::Dropped));
+    }
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
     );
 }
