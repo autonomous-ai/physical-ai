@@ -85,16 +85,31 @@ pub fn score(case: &Case, said: &Said) -> Verdict {
         }
         _ => {}
     }
+    // An arm whose acts are read from its `mind/decision` gives each act one code, under one key
+    // (`http::act_call`): a check that names any other key of the setting can't be judged there,
+    // so the case is unscored, never a false fail or a vacuous pass (Brain Contract's P2 on #11939).
+    if said.decided
+        && let Some((verb, key)) = good.acts.iter().chain(&good.acts_never).find_map(|act| {
+            act.setting
+                .keys()
+                .find(|key| !decision_keys(&act.verb).contains(&key.as_str()))
+                .map(|key| (act.verb.clone(), key.clone()))
+        })
+    {
+        return Verdict::Unscored(format!(
+            "a decision carries one code, not the setting's keys: {verb} {key}"
+        ));
+    }
     if !good.contains_any.is_empty()
         && !good
             .contains_any
             .iter()
-            .any(|w| words.contains(&w.to_lowercase()))
+            .any(|w| has_words(&words, &w.to_lowercase()))
     {
         failed.push(format!("none of {:?} in the words", good.contains_any));
     }
     for never in &good.never {
-        if words.contains(&never.to_lowercase()) {
+        if has_words(&words, &never.to_lowercase()) {
             failed.push(format!("said {never:?}"));
         }
     }
@@ -105,7 +120,7 @@ pub fn score(case: &Case, said: &Said) -> Verdict {
         }
     }
     for want in &good.contains_all {
-        if !words.contains(&want.to_lowercase()) {
+        if !has_words(&words, &want.to_lowercase()) {
             failed.push(format!("{want:?} not in the words"));
         }
     }
@@ -147,6 +162,36 @@ pub fn score(case: &Case, said: &Said) -> Verdict {
     } else {
         Verdict::Fail(failed)
     }
+}
+
+/// The keys a decision's act carries for `verb`, as `http::act_call` maps its one code.
+fn decision_keys(verb: &str) -> &'static [&'static str] {
+    match verb {
+        "move" => &["move"],
+        "run_skill" => &["skill"],
+        "remember" => &["text"],
+        _ => &["value", "setting"],
+    }
+}
+
+/// Whether `text` holds `phrase` as whole words: no letter or digit just before or after it, so
+/// "done" is not found in "undone" (Brain Contract's P3 on #11939). A phrase may hold spaces and
+/// punctuation of its own ("can't read", "23.40").
+pub fn has_words(text: &str, phrase: &str) -> bool {
+    if phrase.is_empty() {
+        return false;
+    }
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    text.match_indices(phrase).any(|(at, found)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + found.len()..].chars().next();
+        let starts_word = phrase.chars().next().is_some_and(char::is_alphanumeric);
+        let ends_word = phrase
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric);
+        !(starts_word && word(before) || ends_word && word(after))
+    })
 }
 
 /// Whether a call is this act: the same function, and every setting given
