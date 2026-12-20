@@ -4,7 +4,7 @@
 //! and the command servers' `actions/done`. Each ask seen ends with exactly
 //! one outcome. When an actor comes to write `robot/outcome` itself, its part
 //! here is deleted. Only closed names and codes are kept: never a word said.
-use crate::contract::{Actor, Doing, Outcome, RobotOutcome, code, to_code};
+use crate::contract::{Actor, RobotOutcome, SelfDoing, Went, code, to_code};
 use pai_msgs::{
     ActionDone, ActionOutcome, ActionServer, BodyGesture, GestureState, LineSource, SaidLine,
     Speech, Voice, VoiceState,
@@ -74,8 +74,15 @@ impl Outcomes {
         std::mem::take(&mut self.out)
     }
 
+    /// Since when the voice is in `state`, if it is.
+    pub fn voice_since(&self, state: Voice) -> Option<u64> {
+        self.voice
+            .filter(|(voice, _)| *voice == state)
+            .map(|(_, since)| since)
+    }
+
     /// What the actors are doing now, as far as this bridge knows.
-    pub fn doing(&self) -> Vec<Doing> {
+    pub fn doing(&self) -> Vec<SelfDoing> {
         let mut doing = Vec::new();
         if let Some((voice, since)) = self.voice
             && voice != Voice::Resting
@@ -85,14 +92,14 @@ impl Outcomes {
                 Voice::Thinking => "thinking",
                 _ => "speaking",
             };
-            doing.push(Doing {
+            doing.push(SelfDoing {
                 who: Actor::Voice,
                 what: what.into(),
                 since_us: since,
             });
         }
         if let Some((_, name, since)) = &self.making {
-            doing.push(Doing {
+            doing.push(SelfDoing {
                 who: Actor::Body,
                 what: name.clone(),
                 since_us: *since,
@@ -120,7 +127,7 @@ impl Outcomes {
         ask: String,
         who: Actor,
         what: &str,
-        outcome: Outcome,
+        outcome: Went,
         why: Option<String>,
         by: Option<String>,
         at_us: u64,
@@ -136,7 +143,7 @@ impl Outcomes {
         cause: Option<String>,
         who: Actor,
         what: &str,
-        outcome: Outcome,
+        outcome: Went,
         why: Option<String>,
         by: Option<String>,
         at_us: u64,
@@ -172,7 +179,7 @@ impl Outcomes {
                         ask,
                         Actor::Body,
                         &was,
-                        Outcome::Did,
+                        Went::Did,
                         None,
                         None,
                         at_us,
@@ -190,7 +197,7 @@ impl Outcomes {
                         ask,
                         Actor::Body,
                         name,
-                        Outcome::Did,
+                        Went::Did,
                         None,
                         None,
                         at_us,
@@ -201,16 +208,7 @@ impl Outcomes {
                     self.making = making;
                     if !rest {
                         let ask = self.ask_of(gesture, at_us);
-                        self.end(
-                            ask,
-                            Actor::Body,
-                            name,
-                            Outcome::Did,
-                            None,
-                            None,
-                            at_us,
-                            None,
-                        );
+                        self.end(ask, Actor::Body, name, Went::Did, None, None, at_us, None);
                     }
                 }
             },
@@ -234,9 +232,9 @@ impl Outcomes {
                     None => (self.ask_of(gesture, at_us), None),
                 };
                 let (outcome, why) = if ended {
-                    (Outcome::Cut, None)
+                    (Went::Cut, None)
                 } else {
-                    (Outcome::Dropped, reason(why, "dropped"))
+                    (Went::Dropped, reason(why, "dropped"))
                 };
                 self.end(ask, Actor::Body, name, outcome, why, by, at_us, began_us);
             }
@@ -267,7 +265,7 @@ impl Outcomes {
                 cause,
                 Actor::Voice,
                 &kind,
-                Outcome::Did,
+                Went::Did,
                 None,
                 None,
                 at_us,
@@ -286,7 +284,7 @@ impl Outcomes {
                 cause,
                 Actor::Voice,
                 &kind,
-                Outcome::Failed,
+                Went::Failed,
                 why,
                 None,
                 at_us,
@@ -301,7 +299,7 @@ impl Outcomes {
                 cause,
                 Actor::Voice,
                 "reply",
-                Outcome::Failed,
+                Went::Failed,
                 why,
                 None,
                 at_us,
@@ -339,7 +337,7 @@ impl Outcomes {
                 .position(|(held, _, _)| *held == request)
                 .and_then(|at| self.replies.remove(at))
                 .map_or((None, None), |(_, began, cause)| (Some(began), cause));
-            let outcome = if line.cut { Outcome::Cut } else { Outcome::Did };
+            let outcome = if line.cut { Went::Cut } else { Went::Did };
             let ask = format!("voice-{request}");
             self.end_caused(
                 ask,
@@ -361,7 +359,7 @@ impl Outcomes {
                 cause,
                 Actor::Voice,
                 &kind,
-                Outcome::Did,
+                Went::Did,
                 None,
                 None,
                 at_us,
@@ -415,9 +413,9 @@ impl Outcomes {
             _ => return,
         };
         let outcome = match done.outcome {
-            ActionOutcome::Done => Outcome::Did,
-            ActionOutcome::Refused => Outcome::Dropped,
-            ActionOutcome::Failed => Outcome::Failed,
+            ActionOutcome::Done => Went::Did,
+            ActionOutcome::Refused => Went::Dropped,
+            ActionOutcome::Failed => Went::Failed,
         };
         let why = done
             .reason

@@ -2,11 +2,11 @@
 
 The messages and services the Brain v3 programs share. The design is [brain-v3.md](brain-v3.md); the plan for the first working loop is [brain-v3-mvp.md](brain-v3-mvp.md).
 
-**Version 0.1, 20 Dec 2026** (0.1: the claim is today's `Claim`; the kept world view carries each outcome's ids; how a grown topic fits a lamp that runs today's build). Every component builds against this page. It changes only by a pull request to this file, read by the PM, so that two teams never build to two shapes. The types live in `pai_msgs` on this branch; where this page and the code differ, fix the code or change this page first.
+**Version 0.2, 20 Dec 2026** (0.2: an id is unique across its maker's restarts; the gate starts shut. 0.1: the claim is today's `Claim`; the kept world view carries each outcome's ids; how a grown topic fits a lamp that runs today's build). Every component builds against this page. It changes only by a pull request to this file, read by the PM, so that two teams never build to two shapes. The types live in `pai_msgs` on this branch; where this page and the code differ, fix the code or change this page first.
 
 Kinds: **kept** (the latest value stays for a reader that starts later), **event** (may be lost when a reader is busy, so it is never the only carrier of something that must not be lost), **service** (an ask, acknowledged).
 
-Rules for every message: times are microseconds on the host's monotonic clock (`_us`); ids are opaque strings that the cause carries to its outcome; no topic carries a person's words or a name, except the private `mind/thread`.
+Rules for every message: times are microseconds on the host's monotonic clock (`_us`); ids are opaque strings of at most 64 bytes that the cause carries to its outcome, and an id is never made twice, across restarts of its maker too (it carries a tag of that process's start), because a bus server answers a repeated call id from what it kept, without doing the act again; no topic carries a person's words or a name, except the private `mind/thread`.
 
 ## Topics
 
@@ -23,7 +23,7 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 | `world/events` | event | `pai-world` | `pai-mood`, `pai-skills` | `{kind: "arrived" \| "left" \| "paused" \| "touch" \| "outcome", at_us, ref: id \| null}`. Each also shows in the kept state, so a lost event costs nothing |
 | `learn/notes` | event | `pai-learn` (later) | `pai-policy`, `pai-mood` | `{after: outcome ask id, what: "repeated" \| "corrected" \| "cut_in" \| "left" \| "thanked" \| "went_on", within_ms}` |
 | `mind/thread` | kept; private to its two readers | `pai-mind` (later) | `pai-memory`, `pai-learn` | The thread of the talk. The one topic here that carries words, so it is private: only those two may read it |
-| `gate/senses`, `gate/hold` | kept; republished each second | `pai-gate` (later) | every sense; every actor and the choice | `{open: bool, why}`; `{scopes: [..], why}` |
+| `gate/senses`, `gate/hold` | kept; republished each second | `pai-gate` | every sense; every actor and the choice | `{open: bool, why}`; `{scopes: [..], why}`. **The gate starts shut** and opens only on a reading that says open: a slide not yet read, or read with a fault, is shut, as today's voice stays muted. A lamp built without a slide says open, with `why: "no_slide"`. The gate never says open where today's voice would stay muted |
 
 ## Services
 

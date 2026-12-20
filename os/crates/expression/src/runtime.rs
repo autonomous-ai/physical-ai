@@ -338,6 +338,13 @@ pub fn mood_in(message: Option<&pai_bus::Message>, now_us: u64) -> (Option<f64>,
     )
 }
 
+/// What Mood's last state says the lamp feels at `now_us` (`felt`, #3691),
+/// for the head (Brain v3, `feeling.rs`): `None` for no state, or one that
+/// [`mood_in`] would not take, or one that feels nothing.
+pub fn felt_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<pai_msgs::Felt> {
+    pai_msgs::MoodState::fresh_in(message?, now_us)?.felt
+}
+
 /// The journal's line when the idle layer takes Mood's liveliness: only from
 /// a fresh state, so with Mood off it says nothing (`pai_msgs::MoodTaken`).
 pub fn liveliness_line(
@@ -732,6 +739,7 @@ impl Service {
             }
             self.engine.set_mood_breath(phase);
             self.engine.set_mood_liveliness(liveliness);
+            self.engine.set_mood_felt(felt_in(state.as_ref(), began));
         }
         // The zone or offset given, and a minute since the last (#820).
         let due = self.local.is_some()

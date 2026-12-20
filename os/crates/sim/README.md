@@ -219,8 +219,14 @@ Each lamp folder has its own lamp name, `virtual-` and six hex digits of the fol
 
 Brain v3's rig, part 1 (`docs/brain-v3.md`, "The test rig"). A scene file is a
 scripted person: one event per line, `TIME WORD [TEXT]`, with `TIME` in seconds
-or `M:SS`, and the words `arrive`, `sit`, `say TEXT`, `stand`, `leave` and
-`end`. `scenes/desk-10min.scene` is ten minutes at the desk:
+or `M:SS`, and the words `arrive`, `sit`, `say TEXT`, `talk UNTIL` (talking
+until that scene time: the face's `speaking`, and the ears' speech score on
+`ears/classes`, which `pai-world` reads as someone talking), `stand`, `leave`, `lamp stands`
+and `lamp folds` (the lamp's own body, as `pai-body` says it, at the virtual
+body's counts, for a scene played without the real body) and `end`.
+`scenes/desk-10min.scene` is ten minutes at the desk. `line`, `posture`,
+`posture-folded` and `hello` are Brain v3's acceptance scenes
+(`docs/brain-v3-acceptance.md`):
 
 ```bash
 pai-sim scene scenes/desk-10min.scene DIR
@@ -233,8 +239,25 @@ pai-sim scene scenes/desk-10min.scene DIR
   with `room/presence`'s 20 s after the last face, as the eyes say them.
   `room/stood_up` with the sitting's length. Each line said on `voice/heard`,
   whole, and `name/heard` too for one that starts "Hey Lamp" or "Lamp".
-- **The clock.** The scene's time is kept in `DIR/scene-clock`. It starts at
-  the real time and moves a look at a time, as fast as it can go. A process
+- **Recording a scene** (Brain v3's acceptance, `docs/brain-v3-acceptance.md`):
+  make the clock first, attach the recorder and the loop to it, then play:
+
+  ```bash
+  pai-sim scene-clock DIR
+  pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl &
+  pai-sim scene scenes/hello.scene DIR [--speed N]
+  ```
+
+  `pai-sim scene` declares every topic it will say, then waits 2 s before
+  the first look, so a recorder that finds topics as they come is already
+  reading all of them. On Mac 3, `hello.scene` (450 s) recorded 3,555
+  messages and missed none, at full speed and at `--speed 100`. `--speed N`
+  holds the scene to at most N times real time, for a loop whose programs
+  need it.
+- **The clock.** The scene's time is kept in `DIR/scene-clock`: the one
+  `pai-sim scene-clock` made, which the scene goes on from, or else a new one
+  at the real time now. It moves a look at a time, as fast as it can go. Every
+  message's header says the scene's clock (`clock`: `pai-sim-scene`). A process
   of the virtual lamp that attaches to it (`pai_sim::scene::Clock::attach`,
   then `Clock::bus`) stamps and judges messages by it, with the scene's own
   boot id. On Linux a reader on real time takes a scene's messages as

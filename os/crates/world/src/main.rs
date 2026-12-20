@@ -86,7 +86,7 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
             let _ = events.publish_json(now, &event);
         }
         if let Some(view) = cadence.take(view, now)
-            && view.state.check().is_ok()
+            && view.check().is_ok()
         {
             let _ = out.publish_json(now, &view);
         }

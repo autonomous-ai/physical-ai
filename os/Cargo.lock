@@ -3218,6 +3218,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-gate"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
+ "signal-hook",
+]
+
+[[package]]
 name = "pai-gemini"
 version = "0.1.0"
 dependencies = [

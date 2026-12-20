@@ -9,7 +9,10 @@ pub mod read;
 pub mod replay;
 mod view;
 
-pub use view::{AIR_US, ARRIVED_US, MOST_OFTEN_US, TOUCH_US, ViewCadence, same_view};
+pub use view::{
+    AIR_US, ARRIVED_US, DOING_US, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE, TOUCH_US, ViewCadence,
+    same_view,
+};
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
 /// under. The bus takes `[a-z][a-z0-9_]{0,31}` and refuses a `-`:
@@ -75,6 +78,8 @@ pub const MUTE_US: u64 = 3_000_000;
 pub struct World {
     faces: Option<(u64, u8, u8)>,
     familiar: Option<(u64, bool)>,
+    /// The recognised person's level, while recognised.
+    familiar_level: Option<pai_msgs::FamiliarLevel>,
     /// When presence was said, and since when nobody has been at the lamp.
     presence: Option<(u64, Option<u64>)>,
     /// `room/presence` held 20 s, as it read before the eyes could see the
@@ -121,6 +126,7 @@ impl World {
             .filter(|face| face.facing == Some(true))
             .count();
         self.faces = Some((at_us, count(faces.faces.len()), count(facing)));
+        self.grown.faces(faces, at_us);
         // Nobody in view: whoever the eyes recognised has gone, and a face
         // that comes next is someone to recognise again (#9161).
         if faces.faces.is_empty() {
@@ -131,6 +137,7 @@ impl World {
     /// Whether the eyes recognise the person at the lamp: a level, never who.
     pub fn familiar(&mut self, familiar: &HumanFamiliar, at_us: u64) {
         self.familiar = Some((at_us, familiar.level.is_some()));
+        self.familiar_level = familiar.level;
     }
 
     /// Nobody at the lamp for a while clears who was talking to whom.
