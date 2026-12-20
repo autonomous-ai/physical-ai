@@ -230,7 +230,7 @@ until that scene time: the face's `speaking`, and the ears' speech score on
 and `lamp folds` (the lamp's own body, as `pai-body` says it, at the virtual
 body's counts, for a scene played without the real body) and `end`.
 `scenes/desk-10min.scene` is ten minutes at the desk. `line`, `posture`,
-`posture-folded`, `hello` and `company-unanswered` are Brain v3's acceptance scenes
+`posture-folded`, `hello`, `company-unanswered` and `company-answered` are Brain v3's acceptance scenes
 (`docs/brain-v3-acceptance.md`):
 
 ```bash
