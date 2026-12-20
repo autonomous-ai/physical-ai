@@ -109,7 +109,7 @@ def _fetch(url: str, path: Path, digest: str):
         part.replace(path)
 
 
-def resolve(name: str):
+def resolve(name: str, *, examples=False):
     index = catalog()
     if not isinstance(name, str) or not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", name) or name not in index["entries"]:
         raise ValueError(f"Unknown environment {name!r}. See pai env ls.")
@@ -128,7 +128,10 @@ def resolve(name: str):
         _fetch(f"{RAW}/{revision}/environments/{name}/{quote(rel)}", folder / rel, digest)
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(fetch, entry["files"].items()))
+        files = dict(entry["files"])
+        if examples:
+            files.update(entry.get("examples", {}))
+        list(pool.map(fetch, files.items()))
     return info, folder
 
 

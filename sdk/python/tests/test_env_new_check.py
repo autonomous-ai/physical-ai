@@ -41,7 +41,7 @@ def test_no_overwrite_or_escape(folder):
     assert cli.main(["env", "new", "../unsafe"]) != 0
 
 
-@pytest.mark.parametrize("file", ["picture.jpg", "examples/good.py", "room/welcome-desk.ts", "scene.json",
+@pytest.mark.parametrize("file", ["picture.jpg", "examples/good.py", "room.json", "room/welcome-desk.ts", "scene.json",
                                   "challenge.json", "environment.json", "starter/main.py"])
 def test_bad_file(folder, file):
     (folder / file).write_bytes(b"!")
@@ -120,17 +120,32 @@ def test_live_preview(folder, tmp_path, monkeypatch):
     assert not (target / "starter").exists()
     module = target / "local-room-welcome-desk.js"
     source = folder / "room/welcome-desk.ts"
-    assert module.read_bytes() == source.read_bytes()
+    assert not source.exists()
+    assert b"export const paiLayout" in module.read_bytes()
+    initial = module.read_bytes()
     scenes = []
     player = SimpleNamespace(file={"name": folder.name}, playing=True, scene=scenes.append,
                              bridge=SimpleNamespace(lock=threading.RLock()))
     preview = env_preview.Preview(target, player)
-    source.write_text("// new module")
+    source.write_text("export function build(ctx) {}")
     preview.tick()
-    assert module.read_bytes() != source.read_bytes()
+    assert module.read_bytes() == initial
     player.playing = False
     preview.tick()
-    assert module.read_bytes() == source.read_bytes()
+    assert module.read_bytes().startswith(source.read_bytes())
+    source.unlink()
+    preview.tick()
+    assert module.read_bytes() == initial
+    path = folder / "room.json"
+    layout = json.loads(path.read_text())
+    path.write_text("{")
+    preview.tick()
+    assert "room.json" in json.loads((target / "preview.json").read_text())["error"]
+    assert module.read_bytes() == initial
+    layout["parts"][0]["top"] = "#123456"
+    path.write_text(json.dumps(layout))
+    preview.tick()
+    assert b"#123456" in module.read_bytes()
     assert not scenes
     scene = folder / "scene.json"
     saved = json.loads(scene.read_text())
@@ -152,7 +167,6 @@ def test_reject_builder_symlink(folder, tmp_path):
     from pai import env_preview
 
     source = folder / "room/welcome-desk.ts"
-    source.unlink()
     source.symlink_to(folder / "starter/main.py")
     with pytest.raises(ValueError, match="regular file"):
         env_preview.select(folder, folder.name, tmp_path)
@@ -196,3 +210,177 @@ def test_cold_start_does_not_miss_first_request(folder):
     example = folder / "examples/good.py"
     example.write_text("import time\ntime.sleep(1.6)\n" + example.read_text())
     assert cli.main(["env", "check", str(folder), "--speed", "5", "--require-score"]) == 0
+
+
+@pytest.mark.parametrize("change", [
+    {"part": "countr"}, {"part": "model", "file": "../model.glb"},
+    {"part": "model", "file": "absent.glb"}, {"part": "table", "rows": 3},
+    {"part": "shelf", "rows": 1}, {"part": "sign", "text": ""},
+    {"part": "oven", "topic": "sim/stage"}, {"part": "bell", "topic": "bad input"},
+    {"part": "lamp-spot"}, {"size": [1, 1, 0]}, {"turn": True},
+    {"position": [1, 2]}, {"position": [1, 2, float("nan")]}, {"color": "azure"},
+])
+def test_clean_bad_room_part(folder, change):
+    path = folder / "room.json"
+    data = json.loads(path.read_text())
+    data["parts"][0] = {"part": "box", "position": [0, 0, 0], **change}
+    path.write_text(json.dumps(data))
+    from pai import env_room
+    notes = []
+    cleaned = env_room.layout(folder, notes)
+    assert any("parts[0]" in note for note in notes)
+    assert not env_room.clean(cleaned, folder)[1]
+    assert path.read_text() == json.dumps(data)
+
+
+def test_every_kit_part_is_documented_and_normalized(folder):
+    from pai import env_room
+
+    path = folder / "room.json"
+    data = json.loads(path.read_text())
+    guide = (folder / "AGENTS.md").read_text(encoding="utf-8")
+    data["parts"] = []
+    for name in env_room.PARTS:
+        assert f"**{name}**" in guide
+        if name != "model":
+            data["parts"].append({"part": name, "position": [-.42, 0, -.1]})
+    path.write_text(json.dumps(data))
+    for item in env_room.layout(folder)["parts"]:
+        assert len(item["size"]) == 3 and item["turn"] == 0 and item["color"].startswith("#")
+
+
+def test_legacy_code_only_and_optional_code(folder, tmp_path):
+    from pai import env_preview
+
+    code = folder / "room/welcome-desk.ts"
+    code.write_text("export async function build(ctx) { return {} }")
+    (tmp_path / "index.html").write_text("<head></head>")
+    env_preview.select(folder, folder.name, tmp_path, trusted=True)
+    module = tmp_path / "local-room-welcome-desk.js"
+    assert b"paiHasCode" in module.read_bytes()
+    (folder / "room.json").unlink()
+    env_check._validate(folder)
+    env_preview.select(folder, folder.name, tmp_path, trusted=True)
+    assert module.read_bytes() == code.read_bytes()
+    code.unlink()
+    with pytest.raises(ValueError, match="room.json"):
+        env_check._validate(folder)
+
+
+def test_kit_model_is_local_and_self_contained(folder):
+    import struct
+    from pai import env_room
+
+    spec = folder / "room.json"
+    data = json.loads(spec.read_text())
+    data["parts"].append({"part": "model", "position": [0, 0, 0], "file": "prop.glb"})
+    spec.write_text(json.dumps(data))
+    model = folder / "room/prop.glb"
+    model.write_bytes(b"wrong")
+    notes = []
+    env_room.layout(folder, notes)
+    assert "GLB header" in notes[0]
+    doc = {"asset": {"version": "2.0"}, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+           "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+           "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                          "min": [0, 0, 0], "max": [1, 1, 1]}],
+           "bufferViews": [{"buffer": 0, "byteLength": 36}], "buffers": [{"byteLength": 36}]}
+
+    def write():
+        text = json.dumps(doc).encode()
+        text += b" " * (-len(text) % 4)
+        model.write_bytes(struct.pack("<4sIII4s", b"glTF", 2, 64 + len(text), len(text), b"JSON") + text
+                          + struct.pack("<I4s9f", 36, b"BIN\x00", 0, 0, 0, 1, 0, 0, 0, 1, 1))
+
+    write()
+    assert env_room.layout(folder)["parts"][-1]["file"] == "prop.glb"
+    doc["buffers"][0]["uri"] = "another.bin"
+    write()
+    notes = []
+    env_room.layout(folder, notes)
+    assert "self-contained" in notes[0]
+
+
+def test_parts_bounds_and_changed_values(capsys):
+    from pai import env_room
+
+    assert cli.main(["env", "parts", "--json"]) in (0, None)
+    palette = json.loads(capsys.readouterr().out)
+    assert palette["parts"]["shelf"]["numbers"]["rows"] == [2, 12, 4]
+    spec = {"parts": [{"part": "missing"}, {"part": "shelf", "rows": 45, "position": [45, -.5, 1]},
+                      {"part": "monitor", "glow": "not a number", "turn": -460}], "floor": {"width": 0}}
+    result, changes = env_room.clean(spec)
+    assert result["floor"]["width"] == 2
+    shelf, monitor = result["parts"]
+    assert shelf["rows"] == 12 and shelf["position"] == [30, -.5, 1]
+    assert monitor["glow"] == 1.6 and monitor["turn"] == -360
+    assert len(changes) == 6
+    assert env_room.clean(result) == (result, [])
+
+
+def test_remix_only_copies_public_files(folder):
+    from pai import environments
+
+    (folder / "extra.json").write_text("private")
+    (folder / ".env").write_text("private")
+    (folder / "room/unused.ts").write_text("private")
+    (folder / "starter/secret.py").write_text("private")
+    (folder / "room/welcome-desk.ts").write_text("export function build(ctx) {}")
+    path = folder / "challenge.json"
+    job = json.loads(path.read_text())
+    job["exam"] = [{"name": "private"}]
+    path.write_text(json.dumps(job))
+    assert cli.main(["env", "new", "guest-house", "--from", folder.name, "--author", "Samira"]) == 0
+    info, copy = environments.resolve("guest-house")
+    assert info["remixed_from"] == {"name": "welcome-desk", "author": "Sam", "version": "1.0.0"}
+    assert info["author"] == "Samira"
+    assert (copy / "room/guest-house.ts").is_file()
+    assert not any(b"private" in f.read_bytes() for f in copy.rglob("*") if f.is_file())
+    assert json.loads((copy / "scene.json").read_text())["name"] == copy.name
+    env_check._validate(copy)
+
+
+def test_render_waits_for_loading_screen(monkeypatch):
+    from pai import env_render
+
+    clock = iter([0, 0, 4, 7, 7.2])
+    states = iter([{"loading": True}, {"loading": True}, {"drawn": "shop"}, {"drawn": "shop"}])
+    monkeypatch.setattr(env_render.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(env_render.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(env_render, "_call", lambda *a, **kw: {"result": {"value": {"place": "shop", **next(states)}}})
+    env_render._wait(None, "shop", set())
+
+
+def test_remix_fetches_pinned_examples_and_ignores_unlisted_cache(folder, monkeypatch, tmp_path):
+    from pai import environments
+
+    info = json.loads((folder / "environment.json").read_text())
+    files = {p.relative_to(folder).as_posix(): "digest" for p in folder.rglob("*") if p.is_file()}
+    examples = {k: files.pop(k) for k in list(files) if k.startswith("examples/")}
+    entry = dict(info=info, files=files, examples=examples)
+    monkeypatch.setattr(environments, "_catalog", lambda: {"revision": "pin", "entries": {folder.name: entry}})
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+
+    def fetch(url, path, digest):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((folder / url.split(f"/{folder.name}/")[1]).read_bytes())
+
+    monkeypatch.setattr(environments, "_fetch", fetch)
+    _, cache = environments.resolve(folder.name)
+    assert not (cache / "examples").exists()
+    (cache / "room").mkdir()
+    (cache / "room" / "private.jpg").write_bytes(b"private")
+    assert cli.main(["env", "new", "new-shop", "--from", folder.name]) == 0
+    result = tmp_path / "environments" / "new-shop"
+    assert not (result / "room" / "private.jpg").exists()
+    for rel in examples:
+        assert (result / rel).read_bytes() == (folder / rel).read_bytes()
+
+
+def test_generate_robot_metadata(folder):
+    info = json.loads((folder / "environment.json").read_text())
+    assert (info["robot"], info["scored_by"]) == ("lamp", "goals")
+    assert cli.main(["env", "new", "guide-bot", "--robot", "reachy-mini"]) == 0
+    info = json.loads((folder.parent / "guide-bot/environment.json").read_text())
+    assert info["robot"] == "reachy-mini" and info["scored_by"] == "goals"
+    assert cli.main(["env", "new", "bad-bot", "--robot", "../bad"]) != 0

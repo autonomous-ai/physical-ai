@@ -72,7 +72,7 @@ def _allowed(path, folder):
             and (path.name == "manifest.json" or path.suffix.lower() in {".wav", ".mp3", ".ogg"}))
 
 
-def _validate(folder):
+def _validate(folder, notes=None):
     name = folder.name
     if not sim_files.valid_id(name):
         raise ValueError("Use lowercase words separated by hyphens for the folder name")
@@ -82,6 +82,9 @@ def _validate(folder):
         if not path.is_dir() and (not path.is_file() or not _allowed(path.relative_to(folder), folder)):
             raise ValueError(f"Unexpected file {path.relative_to(folder)}. Move it outside the environment folder.")
     info = data.read(folder / "environment.json")
+    robot = info.get("robot", "lamp")
+    if robot != "lamp":
+        raise ValueError(f"{name} needs {robot}. This SDK cannot simulate {robot} yet.")
     for key in ("name", "title", "author", "teaser", "version"):
         _text(info, key, "environment.json")
     if info["name"] != name or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?", info["version"]):
@@ -93,13 +96,8 @@ def _validate(folder):
         compile(src, program, "exec")
     if (folder / "starter/facts.json").exists():
         data.read(folder / "starter/facts.json")
-    room = folder / "room" / f"{name}.ts"
-    source = room.read_text(encoding="utf-8")
-    if not re.search(r"(?m)^\s*export\s+(?:async\s+)?(?:function|const)\s+build\b", source):
-        raise ValueError(f"{room.name} must export build(ctx)")
-    for asset in re.findall(r"/mirror/rooms/([\w.-]+\.(?:glb|hdr|webp|jpg|png|bin|gltf))", source):
-        if not (room.parent / asset).is_file():
-            raise ValueError(f"Missing room/{asset}")
+    from . import env_room
+    env_room.validate(folder, notes)
     size = _picture(folder)
     scene = data.read(folder / "scene.json")
     if not isinstance(scene.get("moments"), list) or "place" not in scene or scene.get("name") != name:
@@ -261,7 +259,11 @@ def run(args):
     failures = []
     try:
         from . import env_render
-        size, cases = _validate(folder)
+        notes = []
+        size, cases = _validate(folder, notes)
+        if not args.json:
+            for note in notes:
+                print(f"room.json: {note}", flush=True)
         render = env_render.check(folder, cases, required=args.require_render)
         if not args.json:
             print(render["message"], flush=True)
@@ -289,5 +291,5 @@ def run(args):
     except (OSError, KeyError, TypeError, AttributeError, SyntaxError, ValueError, LampError) as exc:
         raise ValueError(f"{folder}: {exc}") from exc
     if args.json:
-        print(json.dumps(dict(folder=str(folder), picture=size, render=render, results=results)))
+        print(json.dumps(dict(folder=str(folder), picture=size, render=render, results=results, room_changes=notes)))
     return 0
