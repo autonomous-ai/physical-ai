@@ -328,12 +328,7 @@ fn every_lamps_deployed_parts_run_as_a_user_the_judge_lets_in() {
         let Some(body) = user(&folder.join("pai-body.service")) else {
             continue;
         };
-        for unit in [
-            "pai-voice",
-            "pai-control",
-            "pai-skills",
-            "pai-bridge",
-        ] {
+        for unit in ["pai-voice", "pai-control", "pai-skills", "pai-bridge"] {
             let Some(runs_as) = user(&folder.join(format!("{unit}.service"))) else {
                 continue;
             };
