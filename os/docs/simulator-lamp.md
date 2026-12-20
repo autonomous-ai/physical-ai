@@ -54,7 +54,7 @@ The seam is already there: `pai-control` (the real protocol server, WebSocket+TL
 pairing, grants, leases, rates, refusals) touches the rest of the lamp ONLY through Unix
 datagram sockets and the bus directory, never hardware. Its flags: `--mood-socket` (body
 gesture/move), `--lease-socket` (body lease, look), `--say-socket` (voice say/sound/stop/
-turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/request` out),
+turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `actions/call` out),
 `--camera-image-folder` (camera: the eyes' `camera/image` frames, their file read from that folder), `--manage-socket` (skills).
 - Real, unchanged, on the host: `pai-control`, `pai-bus`, `pai-msgs`, `pai-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
