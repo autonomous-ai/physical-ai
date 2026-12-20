@@ -182,6 +182,7 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
     // let go once said.
     let id = impulse["id"].as_str().unwrap().to_owned();
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut dids = bus.subscribe("robot/did", "check").unwrap();
     let mut client =
         pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
             .unwrap();
@@ -267,9 +268,9 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
         assert!(Instant::now() < deadline, "still raised: {value}");
     }
     // Exactly one outcome for the act: the run let through is told by the
-    // impulse side under its ask, and its dids go on `robot/did` but not
-    // again as outcomes of their own (the did teller is on here too), so
-    // every `skills` outcome is counted, whatever its ask.
+    // impulse side under its ask, and its dids are not told again as
+    // outcomes of their own (the did teller is on here too), so every
+    // `skills` outcome is counted, whatever its ask.
     let mut more = Vec::new();
     let until = Instant::now() + Duration::from_secs(2);
     while Instant::now() < until {
@@ -281,6 +282,8 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
         }
     }
     assert!(more.is_empty(), "a second outcome for the act: {more:?}");
+    // `robot/did` is no longer said: `robot/outcome` carries each act.
+    assert!(dids.recv(Duration::from_millis(50)).unwrap().is_none());
 }
 
 /// `skills/run` asks the gate before it takes an ask: the lamp's own is
