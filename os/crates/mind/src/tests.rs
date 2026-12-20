@@ -860,7 +860,10 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
         [(
             "actions/call",
             format!("{}-a1", decision.id),
-            json!({"op": "call", "name": "volume_down", "args": {"step": "small"}})
+            json!({"op": "call", "name": "volume_down", "args": {"step": "small"},
+                "id": format!("{}-a1", decision.id), "cause": "l-20",
+                "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
+                    "until_us": 1_000_000 + acts::CLAIM_US}})
         )]
     );
     assert_eq!(
@@ -2062,7 +2065,10 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
     assert_eq!(asked[0].0, "actions/call");
     assert_eq!(
         asked[0].2,
-        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60}})
+        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60},
+            "id": format!("{}-a1", decision.id), "cause": "l-70",
+            "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
+                "until_us": 1_000_000 + acts::CLAIM_US}})
     );
     assert_eq!(decision.acts[0].actor, "actions");
     assert_eq!(decision.acts[0].verb, "set_timer");
