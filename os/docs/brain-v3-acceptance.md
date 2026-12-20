@@ -116,7 +116,7 @@ The six scenes are the first loop's bar. These scenes test rules of the contract
 
 ### 7. A lean the person answers: `company-answered`
 
-The audit's C5: decision 4's other branch, "one line only once the look is met" ([mood.md](mood.md), step 4). The person sits and works facing the lamp, near, and never talks. Facing feeds no need; only a talk with the lamp meets company. So company builds as in scene 6, and when the look is done the person is already looking back. The scene is `crates/sim/scenes/company-answered.scene`: 3 h 45 min of desk, played fast.
+The audit's C5: decision 4's other branch, "one line only once the look is met" ([mood.md](mood.md), step 4). The person sits and works facing the lamp, near, and never talks. Facing feeds no need; only a talk with the lamp meets company. So company builds as in scene 6, and when the look is done the person is already looking back. The scene is `crates/sim/scenes/company-answered.scene`: 3 h 45 min of desk, played fast. Like scene 6, it needs a waking hour: on a night clock `pai-mood` sleeps and company stays at 0, so make the clock with `pai-sim scene-clock DIR --at 10:00` (#11991).
 
 | Check | What must hold |
 |---|---|
