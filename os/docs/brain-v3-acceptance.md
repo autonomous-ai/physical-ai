@@ -6,6 +6,8 @@ Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Six 
 
 ## How a scene is run
 
+After each build, put the built-in skills beside `pai-sim`, from `os`: `cargo build --release --locked -p pai-update`, then `target/release/lamp-update product-skills --skills ../skills --out target/release/builtin-skills` (for a debug build, `debug` in place of `release`). `pai-sim run` copies skills into the lamp only from there. `cargo build` doesn't make the folder; the virtual lamp's bundle has it already. Without it `pai-skills` logs `loaded []`, nothing raises the reminder or the hello, and scenes 3 to 5 fail on any build (Bench M2 (b), 20 Dec).
+
 0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays.
 1. Start the whole loop on the virtual lamp (`pai-sim run DIR --kit --full --brain`, as `brain-v3-try.md` starts it: with `--full`, `pai-choice` lets the impulses of scenes 3 to 6 through, and `--kit` the lamp's small services, `pai-schedule` among them, which makes a reminder fall due (`sim/src/kit_parts.rs`); `--brain` alone runs only the mind's parts, which is enough for scenes 1 and 2). Keep `DIR` short, such as `~/.lampsim/brain`: the mind's hand-over socket path must fit in a Unix socket name (about 103 bytes, Bench M2 (b)), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
 2. Start the recorder on that clock: `pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The clock flags are global, so they go before `record-all`. Scenes 6 and 7 also need `--max-mb 300`: the recorder stops at 64 MiB by default, about 1.7 h into them, and says so only in its own log, so the want looks as if it never came (the whole of scene 6 is about 140 MiB). Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
@@ -22,12 +24,12 @@ Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it 
 | Check | What must hold |
 |---|---|
 | `no-words` | No contract topic carries a person's words: none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions`, `world/doing`, `memory/ahead` or the others. |
-| `one-clock` | Every timed topic is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
+| `one-clock` | Every timed topic, `voice/heard` and `voice/state` among them, is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
 | `one-outcome-per-ask` | Each ask ends with exactly one `robot/outcome` (the contract's "an ask, a claim, an outcome"). |
 | `go-fits-the-opening` | Every `go` on `policy/decisions` came at an opening the contract's table allows for its impulse's kind (contract 0.10, "When the choice gives a go"), read from the `opening` the choice says it saw. A hello or the lamp's own idea goes only at `arrived` or `settled`. Something owed goes at any opening but `to_me`, at `busy` only once it has waited 120 s from its `since_us`, and with no world view (the choice says it saw `unknown`). A go with no opening, or for an impulse on neither `skills/impulses` nor `mood/impulses`, fails. Run only when the scene has a go. |
 | `recording-gaps` | A warning, not a failure: the recorder missed messages on a contract topic, so the run is repeated before its result counts. |
 
-Times are the bus header's `at_us`, on the scene's clock. "Speaking" means `world/state.people[].speaking`, as the world view says it, or today's `someone_talking` while the view has no `people[]` (#11805). When the voice began speaking an act is its outcome's `at_us` minus `took_ms`.
+Times are the bus header's `at_us`, on the scene's clock. "Speaking" means `world/state.people[].speaking`, as the world view says it, or today's `someone_talking` while the view has no `people[]` (#11805). The voice began an act's words at the last change of `voice/state` to `speaking` recorded before the act's outcome. An outcome's `at_us` minus `took_ms` is not that: `took_ms` counts from the ask, so it is when the words were asked for.
 
 ## The six scenes
 
