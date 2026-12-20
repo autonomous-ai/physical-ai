@@ -10725,6 +10725,20 @@ are byte for byte as before. Tests: `make_core_offer::tests`
 `the_judge_is_shown_at_most_forty_skills`,
 `the_switch_off_changes_nothing`).
 
+## Held by the gate (Brain v3)
+
+`pai-skills` obeys `gate/hold` ([the contract](brain-v3-contract.md)): a run of the lamp's that the gate holds is not started (`src/gate.rs`, `start` in `main.rs`). Its end is said on `skills/events` as `not made: the gate holds it`, it is told refused on `robot/did`, and its `robot/outcome` is `dropped`, with `why: "held"` and `by: "pai-gate"`.
+
+| Scope | What it holds |
+|---|---|
+| `own` (the lamp asleep) | The lamp's own runs. Never an owed one: a run that says what is owed (a reminder due, a task's news, an onboarding invitation: `say_from`) still says it |
+| `speak`, `move`, `light` | A run of the lamp's that would speak, move or light |
+| `all` | Every run of the lamp's |
+
+**What a person asked for is never held:** the owner's spoken ask (`run_now`), and a model's call in a conversation (a skill's tool). A trigger's run is the lamp's.
+
+The hold is read from the bus as a run begins: one read of a kept topic. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it.
+
 ## V1's moves and emotions: what we take
 
 The owner, 08:00: "evaluate carefully to pick the good stuff from V1, not

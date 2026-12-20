@@ -794,9 +794,15 @@ thread_local! {
 /// Publish `dids`, journalling a failure only. Each is also this actor's
 /// own `robot/outcome` (Brain v3, piece 1; `did::robot_outcome_of`).
 fn did_told(told: &mut Told, dids: Vec<LampDid>) {
+    did_told_why(told, dids, None);
+}
+
+/// [`did_told`], each outcome with `why` and `by` (a run the gate held).
+fn did_told_why(told: &mut Told, dids: Vec<LampDid>, why_by: Option<(&str, &str)>) {
     for did in &dids {
         let (what, went) = pai_skills::did::robot_outcome_of(did);
-        pai_ipc::robot_outcome::begin_at(&what, None, None, did.at_us).end(went, None, None);
+        let (why, by) = why_by.unzip();
+        pai_ipc::robot_outcome::begin_at(&what, None, None, did.at_us).end(went, why, by);
     }
     let Some(out) = told.out.as_mut() else {
         return;
@@ -834,6 +840,24 @@ fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
         let at = pai_ipc::monotonic_us();
         let told = did.teller.refused(skill, made, calls, held, at);
         did_told(&mut did, told);
+    });
+}
+
+/// A run of `skill` with `calls` is held by the gate (Brain v3): refused,
+/// and each outcome `dropped` with `by` the gate.
+fn did_held(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
+    DID.with(|did| {
+        let mut did = did.borrow_mut();
+        if did.out.is_none() {
+            return;
+        }
+        let at = pai_ipc::monotonic_us();
+        let told = did.teller.refused(skill, made, calls, held, at);
+        did_told_why(
+            &mut did,
+            told,
+            Some((pai_skills::gate::HELD, pai_skills::gate::BY)),
+        );
     });
 }
 
@@ -1574,6 +1598,8 @@ fn serve(
             .ok();
         DID.with(|did| did.borrow_mut().out = out);
         // Brain v3: and each is this actor's own robot/outcome.
+        // Brain v3: a run `gate/hold` holds is not started.
+        pai_skills::gate::start(&bus);
         if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Skills, "skills") {
             eprintln!("pai-skills: robot/outcome is not said: {error}");
         }
@@ -2295,7 +2321,7 @@ impl Runs {
                     let begun = start(
                         run.skill,
                         calls,
-                        (run.held, moment),
+                        (run.held, moment, false),
                         hides,
                         &mut self.busy,
                         out,
@@ -2339,7 +2365,7 @@ fn start_or_queue(
         let begun = start(
             run.skill,
             calls,
-            (run.held, moment),
+            (run.held, moment, false),
             hides,
             &mut runs.busy,
             out,
@@ -3086,7 +3112,10 @@ fn unix_ms() -> u64 {
 fn start(
     skill: String,
     calls: Vec<Call>,
-    (held, moment): (Option<String>, bool),
+    // What held its trigger; whether it is a moment; and whether a person
+    // asked for it (the owner's spoken ask, a model's call in a
+    // conversation), which the gate never holds. A trigger's run is the lamp's.
+    (held, moment, person): (Option<String>, bool, bool),
     hides: bool,
     busy: &mut HashSet<String>,
     out: &mut Publisher,
@@ -3094,6 +3123,20 @@ fn start(
 ) -> mpsc::Receiver<()> {
     let (made, made_rx) = mpsc::channel();
     let made_here = runner.made.borrow().contains(&skill);
+    // Brain v3: a run of the lamp's that `gate/hold` holds is not started.
+    if !person && pai_skills::gate::holds(pai_skills::gate::held(), &calls) {
+        did_held(&skill, made_here, &calls, held.as_deref());
+        publish(
+            out,
+            SkillEvent {
+                skill,
+                stage: SkillStage::Done,
+                why: "not made: the gate holds it".into(),
+                allowed: None,
+            },
+        );
+        return made_rx;
+    }
     if !busy.insert(skill.clone()) {
         did_refused(&skill, made_here, &calls, held.as_deref());
         publish(
@@ -3786,7 +3829,7 @@ fn run_now_call(
     let _ = start(
         run.skill,
         run.calls,
-        (run.held, false),
+        (run.held, false, true),
         hides,
         &mut runs.busy,
         out,
@@ -4177,7 +4220,15 @@ fn tool_call(
         if asked_aloud {
             pai_skills::task::named_ask(&skill);
         }
-        let made = start(run.skill, made, (None, false), hides, busy, out, runner);
+        let made = start(
+            run.skill,
+            made,
+            (None, false, true),
+            hides,
+            busy,
+            out,
+            runner,
+        );
         // Taken by its task's hand-over as it began; one the start never
         // reached goes now, never left for a later run of the skill.
         pai_skills::task::forget_named_ask(&skill);
@@ -8341,7 +8392,7 @@ mod tests {
         let _ = start(
             "welcome-back".into(),
             calls(),
-            (None, false),
+            (None, false, false),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -11098,7 +11149,7 @@ mod tests {
                         Call::Cue,
                         light("warm"),
                     ],
-                    (None, false),
+                    (None, false, false),
                     false,
                     &mut HashSet::new(),
                     &mut out,
@@ -11265,7 +11316,7 @@ mod tests {
         let told = start(
             "study".into(),
             vec![task()],
-            (None, false),
+            (None, false, false),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -11286,6 +11337,124 @@ mod tests {
         // Nothing was made, so nothing tells it began.
         assert!(told.recv().is_err());
         assert!(!root.path().join(pai_skills::task::RUNS_FILE).exists());
+    }
+
+    /// Brain v3: `gate/hold` obeyed. Asleep (`own`), a run of the lamp's is
+    /// not started and says why; what is owed still starts, and so does what
+    /// a person asked for.
+    #[test]
+    fn a_run_the_gate_holds_is_not_made_and_what_is_owed_or_a_persons_is() {
+        let root = tempfile::Builder::new()
+            .prefix("gate-held-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path().join("bus")).unwrap();
+        let mut events = bus
+            .subscribe_typed(SkillEvent::TOPIC, "t", SkillEvent::TYPE)
+            .unwrap();
+        let mut out = bus
+            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+            .unwrap();
+        let mut gate = bus
+            .publisher_declared(
+                pai_msgs::GateHold::TOPIC,
+                &pai_msgs::GateHold::declaration(),
+                pai_skills::gate::SOURCE,
+            )
+            .unwrap();
+        gate.publish_json(
+            bus.now().monotonic_us,
+            &pai_msgs::GateHold {
+                scopes: vec!["own".into()],
+                why: Some("asleep".into()),
+            },
+        )
+        .unwrap();
+        pai_skills::gate::start(&bus);
+        let (_woken, waker) = wake_pipe().unwrap();
+        let (finished, _done) = waking(&Arc::new(waker));
+        let runner = Runner {
+            sockets: nowhere(root.path(), Permissions::default()),
+            finished,
+            bus: bus.clone(),
+            glows: None,
+            body_requests: false,
+            ends: RefCell::default(),
+            unplug: RefCell::default(),
+            made: RefCell::default(),
+            lively: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
+            energy: Cell::new(1),
+            tasks: RefCell::default(),
+            local_time: None,
+            trust_clock: false,
+            clock_waiting: Cell::new(false),
+            rest_client: None,
+            runs: RefCell::default(),
+            permissions: RefCell::default(),
+            looks: RefCell::default(),
+            watching: RefCell::new(Watching {
+                watches: Watches::default(),
+                marks: HashMap::new(),
+                texts: None,
+                eyes: pai_skills::known::Eyes::at(None),
+                signs: None,
+                retaken: HashMap::new(),
+            }),
+            proposals: None,
+        };
+        let nudge = || vec![Call::Say("Time for some water.".into())];
+        // A trigger's nudge: held, never begun, and said so.
+        let mut busy = HashSet::new();
+        let _ = start(
+            "water".into(),
+            nudge(),
+            (
+                Some("room/activity has held for 3000 s".into()),
+                false,
+                false,
+            ),
+            false,
+            &mut busy,
+            &mut out,
+            &runner,
+        );
+        assert!(busy.is_empty());
+        let said = events
+            .recv(Duration::from_secs(2))
+            .unwrap()
+            .expect("the run's end is said")
+            .parse::<SkillEvent>()
+            .unwrap();
+        assert_eq!(
+            (said.skill.as_str(), said.stage, said.why.as_str()),
+            ("water", SkillStage::Done, "not made: the gate holds it")
+        );
+        // A reminder due is owed: it starts.
+        let mut busy = HashSet::new();
+        let _ = start(
+            "reminders".into(),
+            vec![Call::SayFrom(pai_skills::Source::Schedule, None)],
+            (Some("schedule/due".into()), false, false),
+            false,
+            &mut busy,
+            &mut out,
+            &runner,
+        );
+        assert!(busy.contains("reminders"));
+        // The same nudge asked for by a person starts.
+        let mut busy = HashSet::new();
+        let _ = start(
+            "water".into(),
+            nudge(),
+            (None, false, true),
+            false,
+            &mut busy,
+            &mut out,
+            &runner,
+        );
+        assert!(busy.contains("water"));
     }
 
     /// A run's sockets carry its own skill's permissions, as of the last
@@ -12541,7 +12710,7 @@ mod tests {
             let _ = start(
                 skill.into(),
                 calls,
-                (None, false),
+                (None, false, false),
                 hides,
                 &mut HashSet::new(),
                 &mut self.out,
