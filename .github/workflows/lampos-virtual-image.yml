@@ -28,6 +28,27 @@ on:
       - 'os/crates/body/fixtures/**'
       - 'os/crates/tasks/script-helper/**'
       - '.github/workflows/lampos-virtual-image.yml'
+  push:
+    # Brain v3's branch too, after each merge and not on each draft: too heavy for every draft.
+    # A newer merge waits for the running one (concurrency, below), so each run finishes.
+    branches: [first/brain-v3]
+    paths:
+      - 'skills/**'
+      - 'sdk/bridge/**'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/product/**'
+      - 'sdk/python/**'
+      - '!sdk/python/tests/**'
+      - 'sdk/mcp/**'
+      - '!sdk/mcp/tests/**'
+      - 'models/**'
+      - 'os/tools/virtual-lamp/**'
+      - 'os/tools/virtual-lamp-docker.sh'
+      - 'os/tools/sim-control/**'
+      - 'os/crates/sim/src/audio.mjs'
+      - 'os/crates/body/fixtures/**'
+      - 'os/crates/tasks/script-helper/**'
+      - '.github/workflows/lampos-virtual-image.yml'
   workflow_dispatch:
   schedule:
     - cron: '30 19 * * *'   # 02:30 GMT+7; a schedule runs on the default branch, lamp-voice

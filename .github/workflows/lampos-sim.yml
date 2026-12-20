@@ -41,7 +41,9 @@ on:
       - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sim.yml'
   push:
-    branches: [lamp-voice, main]
+    # Brain v3's branch too, after each merge and not on each draft: too heavy for every draft.
+    # A newer merge waits for the running one (concurrency, below), so each run finishes.
+    branches: [lamp-voice, main, first/brain-v3]
     paths:
       - 'skills/**'
       - 'sdk/bridge/**'
@@ -74,7 +76,7 @@ permissions:
 
 concurrency:
   group: lampos-sim-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.ref != 'refs/heads/first/brain-v3' }}
 
 jobs:
   sim:
@@ -165,7 +167,7 @@ jobs:
   # PR runs and train 1044 waited 50 min for one. A failure here is reported on the Queue and fixed after.
   sim-macos:
     name: lampOS virtual lamp — lamp-sim builds and tests on macOS arm64
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref != 'refs/heads/first/brain-v3'  # macOS runners are few; no pull request runs it
     runs-on: macos-15
     timeout-minutes: 60
     steps:
