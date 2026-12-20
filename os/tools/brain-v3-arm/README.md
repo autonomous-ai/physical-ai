@@ -13,6 +13,8 @@ Run it from a checkout at the artifact's commit, since the added parts' units ar
 - **stopped:** none by default. `--stop` names today's programs that must not run beside B, for example one that Brain v3 has removed;
 - **carried:** `pai-bus`, the bench's recorder.
 
+**How the voice reaches the mind** (`--hear`): `door`, the default, is the mind's chat door on loopback. `bus` is the private asks `mind/hear` and `mind/words` (#12011), and needs a build that has them. To prove the bus way, make two scripts from one artifact, one for each, and play the same lines with both. `on` of the second changes only the voice's line and restarts the programs, with no `back` between. The bus way is right when no line fails or is said twice, "stop" ends the answer, and the first word comes no later than by the door.
+
 **What it checks before it writes:** each binary is in the artifact and matches the artifact's own `SHA256SUMS`, and each added part has a unit here (`os/deploy/product`, else its crate's) that starts it from `/opt/pai/<part>/current/`. Anything else and it refuses. The script is never copied out of a comment by hand.
 
 **On the lamp** (as root, with the binaries and the script in `/opt/pai-brain-trial`):
@@ -23,7 +25,7 @@ Run it from a checkout at the artifact's commit, since the added parts' units ar
   - keeps each stopped program down with a drop-in whose condition is never met. Their units are in `/etc`, which wins over a mask in `/run`;
   - writes the added units, and the voice's lines that hand a turn to the mind;
   - restarts every swapped and added program.
-- `barm-steps.sh check` exits 1 unless every program runs from B's binary and the voice has the mind's lines. It also fails if a stopped program runs, if an earlier build's B is still on for a program this script doesn't name, if the mind is down, or its model can't be reached.
+- `barm-steps.sh check` exits 1 unless every program runs from B's binary and the voice has the mind's lines, by the way the script was made for. It also fails if a stopped program runs, if an earlier build's B is still on for a program this script doesn't name, if the mind is down, or its model can't be reached.
 - `barm-steps.sh back` returns A and keeps `/opt/pai-brain-trial`. It takes off whatever B is on the lamp, an earlier build's too. It exits 1 and names any of A's programs that didn't start.
 
 Units and drop-ins are written under `/run/systemd/system`, so a reboot also returns A.
