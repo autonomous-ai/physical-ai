@@ -14,6 +14,7 @@ pub mod caller;
 pub mod clauses;
 pub mod http;
 pub mod model;
+pub mod rules;
 
 use acts::Actors;
 use clauses::Clauses;
@@ -271,8 +272,10 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let (world, recalled, settings) =
+        let (world, recalled, offered) =
             tokio::join!(self.world(), self.recall(&line.words), self.settings());
+        // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
+        let settings = rules::settings(&offered);
         let system = prompt(world.as_ref(), &recalled);
         let mut ask = Ask::line(&system, &line.words, acts::tools(&settings));
         // The first round may ask acts; the second only words what they came to.
@@ -292,9 +295,14 @@ impl Mind {
                 answer.said = true;
             }
             let calls: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
-            let results = self.act(id, &line.line, &settings, &calls, answer).await;
+            let results = self
+                .act(turn, id, &line.line, &settings, &calls, answer)
+                .await;
             if self.newest.load(Ordering::SeqCst) != turn {
                 return quiet::SUPERSEDED;
+            }
+            if answer.out.is_closed() {
+                return quiet::CUT;
             }
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
@@ -351,38 +359,53 @@ impl Mind {
     }
 
     /// Each call asked of its actor, in order, off the answer's task: what the model is told of
-    /// each.
+    /// each. Before each ask the rules are checked again (`rules`): once the answer is cut or a
+    /// newer line has come, nothing more is asked, and an act whose scope the gate holds now is
+    /// not asked. The holds are read afresh before each act (a local read of the newest world
+    /// view), so a hold that began during the line's earlier acts (the lamp falling asleep, a
+    /// hand on its head) holds the acts after it.
     async fn act(
         &self,
+        turn: u64,
         id: &str,
         cause: &str,
         settings: &[Value],
         calls: &[Call],
         answer: &mut Answer,
     ) -> Vec<Value> {
-        let actors = self.actors.clone();
-        let (id, cause, settings, calls) = (
-            id.to_owned(),
-            cause.to_owned(),
-            settings.to_vec(),
-            calls.to_vec(),
-        );
-        let done = tokio::task::spawn_blocking(move || {
-            calls
-                .iter()
-                .enumerate()
-                .map(|(at, call)| {
-                    let ask = format!("{id}-a{}", at + 1);
-                    acts::act(actors.as_ref(), &settings, call, &ask, &cause)
-                })
-                .collect::<Vec<_>>()
-        })
-        .await
-        .unwrap_or_default();
         let mut results = Vec::new();
-        for (act, result) in done {
-            answer.acts.extend(act);
-            results.push(result);
+        for (at, call) in calls.iter().enumerate() {
+            let not_asked = if answer.out.is_closed() {
+                Some(rules::why::CUT)
+            } else if self.newest.load(Ordering::SeqCst) != turn {
+                Some(rules::why::SUPERSEDED)
+            } else if rules::is_held(&call.name, &rules::held(self.world().await.as_ref())) {
+                Some(rules::why::HELD)
+            } else {
+                None
+            };
+            if let Some(why) = not_asked {
+                results.push(serde_json::json!({"ok": false, "why": why}));
+                continue;
+            }
+            let actors = self.actors.clone();
+            let (ask, cause, settings, call) = (
+                format!("{id}-a{}", at + 1),
+                cause.to_owned(),
+                settings.to_vec(),
+                call.clone(),
+            );
+            let done = tokio::task::spawn_blocking(move || {
+                acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
+            })
+            .await;
+            match done {
+                Ok((act, result)) => {
+                    answer.acts.extend(act);
+                    results.push(result);
+                }
+                Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
+            }
         }
         results
     }

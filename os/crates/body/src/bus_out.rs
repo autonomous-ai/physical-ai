@@ -1267,6 +1267,7 @@ mod tests {
             hand: false,
             tipping: Default::default(),
             gesture_source: None,
+            gesture_finished: false,
             gesture_fates: Default::default(),
             handed_over: None,
             looks_dropped: None,

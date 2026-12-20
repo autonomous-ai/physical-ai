@@ -11,6 +11,7 @@
 
 import './style.css';
 import { airReadings, touchReading } from './readings.ts';
+import { BRAIN_TOPICS, BrainModel, renderBrain } from './brain.ts';
 import { mountMoments } from './moments.ts';
 import { mountGallery } from './rooms/gallery.ts';
 import { HOME, roomOf } from './rooms/index.ts';
@@ -598,7 +599,22 @@ function fitPanels() {
 let stopVoice: (() => void) | undefined;
 const air = $('#air-readings'), touch = $('#last-touch');
 let pad = '';
+const brain = new BrainModel();
+const brainBody = $('#brain-body'), brainChip = $('#brain-chip');
+let brainDraw = 0;
+function drawBrain() {
+  brainDraw = 0;
+  const view = brain.view();
+  renderBrain(brainBody, view);
+  brainChip.textContent = !view.world.heard ? 'not heard yet' : view.world.stale ? 'quiet' : view.held.some(item => item.current) ? view.held.length + ' held' : 'live';
+}
+const brainFeeds = BRAIN_TOPICS.map(topic => ({ pane: 'brain', topic, read: (m: unknown) => {
+  brain.hear(topic, m);
+  brainDraw ||= requestAnimationFrame(drawBrain);
+} }));
+let brainTick = 0;
 const feeds = [
+  ...brainFeeds,
   { pane: 'sound', topic: 'voice/heard', read: (m: unknown) => caption('heard', m) },
   { pane: 'say', topic: 'voice/said', read: (m: unknown) => caption('said', m) },
   { pane: 'touch', topic: 'controls/touch', read: (m: unknown) => {
@@ -634,6 +650,9 @@ function syncPanels() {
     stopVoice?.();
     stopVoice = undefined;
   } else stopVoice ??= watchVoice();
+  const brainOpen = open && !folded('brain');
+  if (brainOpen && !brainTick) { drawBrain(); brainTick = window.setInterval(drawBrain, 1000); }  // ages and quiet topics move on their own
+  else if (!brainOpen && brainTick) { clearInterval(brainTick); brainTick = 0; }
   for (const {pane, topic, read} of feeds) {
     const stop = subscriptions.get(topic);
     if (open && !folded(pane)) {

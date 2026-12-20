@@ -15,4 +15,3 @@ mind/thread	publisher	pai-mind (Brain Mind, later)
 mind/thread	reader	pai-memory (the memory owner) and pai-learn
 mind/hear	caller	pai-voice (the Vision lead)
 mind/moment	server	pai-mind (Brain Mind)
-mind/moment	caller	pai-policy's choice (Brain Choice)

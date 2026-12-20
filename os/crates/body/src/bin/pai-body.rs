@@ -2719,6 +2719,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                         .filter(|(name, _)| *name == other.name)
                         .and_then(|(_, s)| pai_body::moves::Source::new(s));
                     let expired = pai_body::claims::expired(Some(source));
+                    let priority = pai_body::claims::socket_rank(priority);
                     let wins = !expired && rank > priority;
                     let (name, why, loser, by) = if wins {
                         (

@@ -2197,7 +2197,7 @@ impl ImpulseSide {
             return refuse("another_skill");
         }
         let owed = raised.impulse.kind == ImpulseKind::Owed;
-        if body["args"]["plain"] == true && (!owed || raised.impulse.plain.is_none()) {
+        if body["args"]["plain"] == true && (!owed || !raised.impulse.plain) {
             return refuse("no_plain_words");
         }
         // Something owed stays raised until it is said: its run is made

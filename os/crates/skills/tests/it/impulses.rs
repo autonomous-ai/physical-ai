@@ -149,7 +149,8 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
     assert_eq!(impulse["skill"], "reminders");
     assert_eq!(impulse["kind"], "owed");
     assert_eq!(impulse["words"], true);
-    assert_eq!(impulse["plain"], pai_skills::impulses::PLAIN_REMINDER);
+    // No words on the topic (contract 0.3): plain is a bool.
+    assert_eq!(impulse["plain"], true);
     // Renewed each second while raised.
     let again = impulses
         .recv(Duration::from_millis(1_500))

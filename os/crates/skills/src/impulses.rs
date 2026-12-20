@@ -27,12 +27,6 @@ pub const RENEW_US: u64 = 1_000_000;
 /// The skills that raise impulses in place of running on their own.
 pub const REMINDERS: &str = "reminders";
 pub const WELCOME_BACK: &str = "welcome-back";
-/// What an owed reminder's `plain` says until the contract's bool lands
-/// (contract 0.3: the skill keeps its words). The words said are the
-/// voice's own: the reminder is said by the skill's run, its look and its
-/// `from = "schedule"`, which the voice delivers and tells Schedule of, so
-/// a reminder has one speaker however it comes due. No person's words.
-pub const PLAIN_REMINDER: &str = "You asked me to remind you.";
 /// A due reminder is owed for as long as Schedule keeps it: two hours.
 pub const OWED_FOR_US: u64 = 2 * 3_600 * 1_000_000;
 /// The hello lives as long as its say would (`expires = "60s"`).
@@ -58,7 +52,13 @@ pub struct Impulse {
     pub skill: String,
     pub kind: Kind,
     pub words: bool,
-    pub plain: Option<String>,
+    /// The skill has a plain way to say it if the mind is late (contract
+    /// 0.3: a bool, the impulse carries no words). A reminder's plain way is
+    /// the skill's own run, its look and `from = "schedule"`: the voice says
+    /// it, with its own words, and tells Schedule, so a reminder has one
+    /// speaker however it comes due.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plain: bool,
     /// The contract's person slot; not known here yet.
     pub person: Option<u8>,
     pub since_us: u64,
@@ -167,7 +167,7 @@ impl Impulses {
             }
             (
                 Kind::Owed,
-                due.is_some().then(|| PLAIN_REMINDER.to_owned()),
+                due.is_some(),
                 now_us + OWED_FOR_US,
                 due,
                 facts,
@@ -185,7 +185,7 @@ impl Impulses {
             let person = None;
             (
                 Kind::Moment,
-                None,
+                false,
                 now_us + MOMENT_FOR_US,
                 None,
                 facts,
@@ -405,7 +405,7 @@ mod tests {
         assert_eq!(impulse["id"], id);
         assert_eq!(impulse["kind"], "owed");
         assert_eq!(impulse["words"], true);
-        assert_eq!(impulse["plain"], PLAIN_REMINDER);
+        assert_eq!(impulse["plain"], true);
         assert_eq!(impulse["until_us"], 10 * S + OWED_FOR_US);
         assert_eq!(impulse["facts"]["pending"], 1);
         // Renewed each second, not between.
@@ -457,7 +457,7 @@ mod tests {
         let id = impulses.raise(hello_run(), 10 * S, None).unwrap();
         let raised = impulses.get(&id).unwrap();
         assert_eq!(raised.impulse.kind, Kind::Moment);
-        assert_eq!(raised.impulse.plain, None);
+        assert!(!raised.impulse.plain);
         assert_eq!(raised.impulse.facts["away_min"], 12);
         assert_eq!(impulses.moments(), [(WELCOME_BACK.to_owned(), id.clone())]);
         // Its id carries the process's start, and fits a contract id.

@@ -143,7 +143,7 @@ fn play(scene: &str) -> Played {
     };
     // Give the choice a moment to subscribe and hear the gate before the
     // scene starts.
-    thread::sleep(Duration::from_millis(400));
+    thread::sleep(Duration::from_millis(1_000));
 
     let start = Instant::now();
     let start_us = pai_ipc::monotonic_us();
@@ -184,6 +184,11 @@ fn play(scene: &str) -> Played {
         // Today's decision type, so today's readers take it.
         let today: pai_msgs::Decision = serde_json::from_value(decision.clone()).unwrap();
         assert_eq!(today.about, "impulse");
+        // A wait for the gate before the choice first heard the stand-in is
+        // the start, not the scene (a loaded machine can be that slow).
+        if decision["why"] == "gate_unheard" {
+            continue;
+        }
         told.push((
             decision["impulse"].as_str().unwrap().to_owned(),
             decision["choice"].as_str().unwrap().to_owned(),

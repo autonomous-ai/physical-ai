@@ -41,7 +41,7 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 |---|---|---|---|
 | `move` (`nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down`) | `body/move` | `pai-body` | `body` · `move` · the move |
 | `run_skill` (a name; arguments numbers, yes or no and short names only) | `skills/run` | `pai-skills` | `skills` · `run` · the skill |
-| each setting in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
+| each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
 | `remember` (the person's words) | `memory/remember` | `pai-memory` | not listed: words, and memory is no actor |
 
 The contract's new asks (`body/move`, `skills/run`) carry `{id, cause, claim}`: the act's id
@@ -50,6 +50,29 @@ monotonic clock. The asks that exist today (`actions/call`, `memory/remember`) k
 An actor that refuses, isn't there or doesn't answer within 1.5 s is told to the model as a short
 code (`not_there`, `no_answer`, `not_allowed`, its own `why`); a function outside the list, a move
 not on it or a skill argument that is free text is refused before any ask.
+
+## The twelve rules
+
+The mind's side of [the twelve rules that stay in code](../../docs/brain-v3-rules-in-code.md)
+(`src/rules.rs`). They are checked in code before every ask, never in the prompt, so no model can
+talk the mind round them:
+
+- **A stop ends the acts too** (R1, R4, R5): once the answer is cut (the voice stopped reading
+  it) or a newer line has come, no act the model asked is asked any more. The model is told
+  `cut` or `superseded`.
+- **The gate's hold** (`gate/hold`, as the world view's `hold[]` carries it): `move` holds the
+  body's moves, `light` the light's settings, `all` every act. The holds are read afresh before
+  each act, so a hold that begins between two acts of one line holds the second. The model is told
+  `held`. The
+  gate's `own` (the lamp's own acts while it sleeps) never holds a person's line.
+- **Only the lamp's own settings** (R11, R12): of `pai-actions`' catalog, the model gets only the
+  volume, the light and the six timer and reminder functions. They go through `pai-actions`,
+  which keeps the night's limits. Anything else there (a send, a task for an agent, a forget, a
+  rename, an install) is neither given nor asked: an act in a person's name waits for that
+  person's own yes at its tool, and reaches the mind only by a change to `rules.rs`.
+
+The rest are out of its reach by how it is built: it plays no sound (R2, R3), opens no camera or
+microphone (R6 to R8), and asks the body only for named moves, which the body bounds (R10).
 
 ## The model
 

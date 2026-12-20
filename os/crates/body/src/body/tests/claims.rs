@@ -268,3 +268,139 @@ fn queued_expiry_and_shutdown_each_finish_an_accepted_ask_once() {
             .is_none()
     );
 }
+
+#[test]
+fn waiting_and_unplugging_release_all_eight_tickets_without_moving() {
+    for unplug in [false, true] {
+        let mut f = Fixture::new("pai-mind.service");
+        let boot = pai_bus::kernel_boot_id().unwrap();
+        let until = pai_bus::monotonic_us() + 20_000_000;
+        for i in 0..8 {
+            assert!(f.ask(&format!("held-{i}"), "nod", Priority::Skill, boot, until));
+        }
+        let duration = Duration::from_secs(5);
+        let (mut lamp, mut clock) = if unplug {
+            folded(duration)
+        } else {
+            knocked(duration, None)
+        };
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            if unplug {
+                gesture_limits()
+            } else {
+                let_go_when_refused()
+            },
+            Some(HOME),
+            unplug.then(|| standing(100, 90)),
+            None,
+            || None,
+            || {
+                let mut request = Asked {
+                    unplug,
+                    ..Asked::default()
+                };
+                if let Some((clip, rank, source)) = f.door.borrow().take() {
+                    request.gesture = Some(clip);
+                    return (request, rank, Some(source));
+                }
+                (request, Priority::Conversation, None)
+            },
+            |g| {
+                assert!(g.gesture.is_none());
+                if !unplug {
+                    assert!(g.waiting.is_some());
+                }
+                f.door.borrow_mut().step(g, &[]);
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled);
+        for i in 0..8 {
+            let result = f.next();
+            assert_eq!(result.ask, format!("held-{i}"));
+            assert_eq!(result.cause.as_deref(), Some("line-1"));
+            assert_eq!(result.outcome, Went::Dropped);
+            assert_eq!(
+                result.why.as_deref(),
+                Some(if unplug { "paused" } else { "hand" })
+            );
+        }
+        assert!(f.ask("next", "nod", Priority::Skill, boot, until));
+    }
+}
+
+#[test]
+fn a_socket_cannot_claim_person_and_a_stop_mid_move_is_a_cut() {
+    let mut f = Fixture::new("pai-mind.service");
+    assert!(f.ask(
+        "stretch",
+        "stretching",
+        Priority::Conversation,
+        pai_bus::kernel_boot_id().unwrap(),
+        pai_bus::monotonic_us() + 20_000_000
+    ));
+    let (mut lamp, mut clock) = folded(Duration::from_millis(11200));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.may_take_hold = true;
+    let time = clock.time.clone();
+    let mut sent = false;
+    let mut second = false;
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            arbitration: false,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Reading, 60)),
+        || {
+            if !sent && time.get() >= Duration::from_secs(8) {
+                sent = true;
+                let (clip, rank, source) = f.door.borrow().take().unwrap();
+                return (
+                    Asked {
+                        gesture: Some(clip),
+                        ..Asked::default()
+                    },
+                    rank,
+                    Some(source),
+                );
+            }
+            if !second && time.get() >= Duration::from_secs(9) {
+                second = true;
+                return (
+                    Asked {
+                        gesture: Some(&crate::clips::NOD),
+                        ..Asked::default()
+                    },
+                    Priority::Person,
+                    Source::new("person"),
+                );
+            }
+            (Asked::default(), Priority::Conversation, None)
+        },
+        |g| {
+            assert_ne!(g.gesture, Some("nod"));
+            f.door.borrow_mut().step(g, &[]);
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled);
+    // Claimed and legacy results have independent queues.
+    let mut ends = [f.next(), f.next()];
+    ends.sort_by(|a, b| a.what.cmp(&b.what));
+    let [nod, stopped] = ends;
+    assert_eq!(
+        (nod.what.as_str(), nod.outcome, nod.by.as_deref()),
+        ("move.nod", Went::Dropped, Some("mind"))
+    );
+
+    assert_eq!(
+        (stopped.ask.as_str(), stopped.outcome),
+        ("stretch", Went::Cut)
+    );
+}
