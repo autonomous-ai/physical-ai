@@ -136,6 +136,11 @@ def main():
             row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
     expect("reminder: today's someone_talking passes", r.run("reminder"), 0, "PASS due-while-speaking")
     expect("reminder: said twice fails", reminder_scene(twice=True).run("reminder"), 1, "FAIL said-once")
+    r = reminder_scene()
+    r.rows = [row for row in r.rows if row.get("header", {}).get("topic") != "robot/outcome"]
+    r.outcome(7.0, "voice-line-6000000", None, took_ms=1000)
+    r.outcome(7.1, "plain-i1", "i1", took_ms=1100, who="skills")
+    expect("reminder: plain words owned by the skill's outcome pass", r.run("reminder"), 0, "PASS said-once")
     expect("reminder: a go while speaking fails", reminder_scene(go_while_speaking=True).run("reminder"), 1, "FAIL go-at-an-opening")
     expect("reminder: said over the person fails", reminder_scene(say_at=4.0).run("reminder"), 1, "FAIL not-over-the-person")
     expect("reminder: kept after it was said fails", reminder_scene(renewed_after=True).run("reminder"), 1, "FAIL not-kept-after")
