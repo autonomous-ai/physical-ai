@@ -538,7 +538,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
 | `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
-| `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second. `own` holds what the lamp would start itself, `move` the body, `light` the light, `all` both (below) |
+| `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second, asked of `GateHold::holds` for the lamp's own acts by output: `own` and `all` hold its own moves and light, `move` its moves, `light` its light. What a person does is never held, and the requests go on (below) |
 | `expression/rest_request`, `expression/sleep_claim` | A part's rest asked for, and the `night-sleep` skill's claim on the night (#940) |
 | `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 
@@ -885,14 +885,22 @@ on the body is followed within a tenth of a second:
   layer. What is under way ends as it would. The breath goes on, as a
   sleeping creature's does. A tap, a hand on the head and a person's turn
   are a person's, and are answered as before.
-- **`move`**: no `expression/body`. **`light`**: no `expression/light`.
-  **`all`**: neither. As with the keeper's pause, what was sent runs out with
-  its lease.
+- **`move`**: the same for the lamp's own moves alone (no glance, rest clip
+  or drift begins). **`light`**: no rest clip of its own begins (a rest clip
+  lights as well as moves); a glance still does. **`all`**: as `own`.
+  **`speak`**: nothing, as Expression does not speak.
+- Expression asks each of these of `GateHold::holds(ActFor::Own, output)`,
+  never weighing the scopes itself (#11791's whole read, point 1). Before
+  that, `move` and `light` dropped every `expression/body` or
+  `expression/light`, a tap's look up and a hand's lean among them, which are
+  a person's and never held. Now the requests go on under every hold, as
+  under `own`: the breath and the turn's signs. A scope this lamp does not
+  know holds nothing.
 
 A hold that has lapsed (the gate says it each second, and it lasts 3 s, by
 the clock its header names), can't be read, or wasn't said by `pai-gate`
 holds nothing, as `pai-world` reads it. A lamp without the gate is held as
-before. Each change is said once in the journal: `the gate holds own`.
+before. Each change is said once in the journal: `the gate holds its own moves, its own light`.
 
 The planner publishes light before body, but the bus promises no cross-topic
 ordering. Compare requested apply times and actual ring/joint observations;
