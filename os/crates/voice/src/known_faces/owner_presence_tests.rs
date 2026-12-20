@@ -92,7 +92,7 @@ fn worker_process_refreshes_owner_without_checkpoint() {
         );
         assert_eq!(owner_now().as_deref(), Some("Example Name"));
         assert_eq!(
-            crate::app_remember::owners_face_first(),
+            crate::known_faces::owners_face_first(),
             vec![memory_person("Example Name")]
         );
         assert_eq!(std::fs::read(&f.file).unwrap(), before);
@@ -206,16 +206,16 @@ fn bound_owner_requires_verified_target_and_matching_stable_alias() {
                 None,
                 "cold alias must not invent a name-derived memory ID"
             );
-            assert!(crate::app_remember::owners_face_first().is_empty());
+            assert!(crate::known_faces::owners_face_first().is_empty());
             note_seen("Example Name", Some(PERSON));
             assert_eq!(owner_now().as_deref(), Some("Example Name"));
-            assert_eq!(crate::app_remember::owners_face_first(), [PERSON]);
+            assert_eq!(crate::known_faces::owners_face_first(), [PERSON]);
             // A still exists; B now has the same display alias. Presence of A is
             // true, so only the stable binding can prevent assigning its role to B.
             note_seen("Example Name", Some(OTHER));
             f.inspect(true);
             assert_eq!(owner_now(), None);
-            assert!(crate::app_remember::owners_face_first().is_empty());
+            assert!(crate::known_faces::owners_face_first().is_empty());
             note_seen("Example Name", Some(PERSON));
             f.inspect(false);
             assert_eq!(owner_now(), None, "absent A cannot borrow B's same alias");
@@ -282,7 +282,7 @@ fn background_start_populates_its_own_process_cache() {
             started.elapsed().as_micros()
         );
         assert_eq!(
-            crate::app_remember::owners_face_first(),
+            crate::known_faces::owners_face_first(),
             [memory_person("Example Name")]
         );
     });
@@ -504,7 +504,7 @@ fn owner_snapshot_keeps_ids_across_alias_change_for_all_readers() {
                 [PERSON]
             );
             assert!(crate::person::owner_ids().is_empty());
-            assert!(crate::app_remember::owners_face_first().is_empty());
+            assert!(crate::known_faces::owners_face_first().is_empty());
             assert_eq!(crate::person::by_default_snapshot(None), None);
             assert_eq!(
                 crate::person::someone_else_by_ids(
@@ -565,7 +565,7 @@ fn owner_snapshot_keeps_ids_across_alias_change_for_all_readers() {
             crate::person::set_for_test(Some(typed));
             assert_eq!(crate::person::owner_ids(), [memory_person("Typed Owner")]);
             assert_eq!(
-                crate::app_remember::owners_face_first(),
+                crate::known_faces::owners_face_first(),
                 [memory_person("Typed Owner")]
             );
             crate::person::set_for_test(None);

@@ -78,8 +78,7 @@ Two fixes were agreed on #8386 the same evening:
   in only as the conversation going on, and while the lamp waits on an
   answer. App tools follow the same pattern.
 - **The voice and pai-control already talk about apps on the bus:**
-  `apps/triggers`, `apps/trigger` and `apps/took`; `apps/remember` and
-  `apps/remembered`; `apps/context` ([apps.md](apps.md#the-app-socket)).
+  `apps/triggers`, `apps/trigger` and `apps/took`; `apps/context` ([apps.md](apps.md#the-app-socket)).
 - **A slow tool already runs off the turn:** the desk and bottle reads go
   through pai-cloud on the bus and wait up to 5 s
   (`devices_tools::ANSWER_WITHIN`).

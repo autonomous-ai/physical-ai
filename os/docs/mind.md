@@ -18,6 +18,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
 | The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
+| How each act went (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-skills` | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told |
 | What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
 
 ## What it asks
@@ -36,6 +37,14 @@ Every ask to an actor carries the act's id (`<decision>-a<n>`), its cause (the l
 the person's priority for 10 s on the host's monotonic clock. An actor that refuses, isn't there or
 doesn't answer within 1.5 s is told to the model as a short code (`not_there`, `no_answer`,
 `not_allowed`, its own `why`), and the model words that.
+
+An act its actor took is said to have worked only when its outcome says so (`robot/outcome`, the
+mind's checklist test 35, `src/outcomes.rs`). After a round's acts, the mind waits for their
+outcomes together, at most 1.5 s in all, and tells the model each act's `state`: `done` on `did`;
+`failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or `started` while no outcome
+has come (a nod still going, a long skill), which is worded as under way, never as done. An ask its
+actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
+`pai-body`, `pai-actions` and `pai-skills`.
 
 Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do; `pai-actions`
 doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only (#11841). Agents
@@ -124,13 +133,18 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | The model's first piece | at most 8 s, the request included (a ceiling: the target is a first word at about 2 s, decision 7) |
 | Each later piece | at most 10 s |
 | An actor's answer to an ask | at most 1.5 s |
+| A round's acts' outcomes | waited for together, at most 1.5 s, before the words after the acts |
 | A claim | holds 10 s |
 | A moment's first words | ready inside `deadline_ms` less 150 ms and taken by the voice inside `deadline_ms`, both counted from the ask's stamp on the bus (the choice sends 2,000 ms, less any time the ask waited in its queue) |
 | A moment's words begin | within 3 s (`start_before_us`), kept by the voice at most 10 s |
 | The model connection | read to its end after `[DONE]` (at most 2 s) so it is kept; opened again ahead of a line when the world view's `open` turns to `arrived`, `to_me` or `paused` after 20 s idle |
 | A request on the chat door | whole within 5 s, head at most 16 KiB, body at most 256 KiB |
 
-Each line's journal line says how it ended, when its first words went and when it ended, in ms.
+Each line's journal line says how it ended, when its first words went and when it ended, in ms. It
+then gives each ask of the model: when it was asked, when its first words came (or its acts, when it said
+none before them) and when it was done, all counted from when the line came. The acts are asked once an
+ask is done, so a slow answer says whether the time went before the first ask, in the model, or in the
+acts between one ask's end and the next. An ask's time includes opening a connection when none is warm.
 
 ## The model
 

@@ -1434,14 +1434,12 @@ is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
   forget everything. Nothing writes it to disk, the thread, the journal or
   memory.
 - **The journal** says the op, the person's id and the count, never a word.
-- **No switch here.** The writer is the door's `apps.remember` (C166,
-  [apps.md](apps.md), "What an app tells Lamp's memory"), behind its own
-  switch `PAI_APP_REMEMBER` in pai-control, off in the product until the
-  memory corpus gain (the lead, 5 Dec). pai-control checks the app's grant, its words
-  (`app_fact::tidy`), the privacy switch and three a minute, and tells the
-  voice on `apps/remember`; the voice tries the owner's memory ids, the face's
-  first, each through `app_fact::whose`, moving to the next on `not_known`,
-  and sends `remember_app_fact` with source `app:<name>`. An app's remove
+- **Nothing on the lamp writes one today.** pai-control refuses every app's
+  `apps.remember` ([apps.md](apps.md), "What an app tells Lamp's memory"),
+  and the voice no longer waits for one on `apps/remember`: nothing serves
+  that topic or `apps/remembered`. If apps may add memories again, the way is
+  a call to pai-memory with the app as a named caller, not through the
+  voice. An app's remove
   sends `forget_app_facts` for its source from pai-control as a call on
   the bus's `memory/forget` (which takes `pai-control.service` for it
   alone; before the bus program data goal, the forget socket), kept as a
@@ -1476,7 +1474,7 @@ is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
     none (the first builder's 11:14 on #8072). Outside it, only when the
     turn's scope is a known person in view (the gate the neighbouring notes
     use, never the room's or a gap's) who is one of the owner's memory ids
-    (`app_remember::owners_face_first`): a guest's or the room's turn never
+    (`known_faces::owners_face_first`): a guest's or the room's turn never
     hears the owner's app line.
   - **Forget everything clears them** (`app_context::forget_with_everything`,
     where `forget_everything` runs in `tools.rs`), and a heard `forget`

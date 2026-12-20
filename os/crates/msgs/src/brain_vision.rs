@@ -132,9 +132,11 @@ pub struct Pixels {
 
 impl Pixels {
     /// The picture's size at three bytes a pixel, as both of a look
-    /// slot's pictures are.
-    pub fn bytes(&self) -> u64 {
-        u64::from(self.width) * u64::from(self.height) * 3
+    /// slot's pictures are; none when it overflows.
+    pub fn bytes(&self) -> Option<u64> {
+        u64::from(self.width)
+            .checked_mul(u64::from(self.height))?
+            .checked_mul(3)
     }
 }
 
@@ -149,9 +151,13 @@ pub struct RingSlots {
 }
 
 impl RingSlots {
-    /// Where slot `n` begins (its head), counted around the run.
+    /// Where slot `n` begins (its head), counted around the run. The sums
+    /// saturate, never wrap: on a layout [`RingLayout::check`] passes, no
+    /// offset reaches them.
     pub fn slot_at(&self, n: u64) -> u64 {
-        self.at + (n % u64::from(self.count.max(1))) * self.stride
+        (n % u64::from(self.count.max(1)))
+            .saturating_mul(self.stride)
+            .saturating_add(self.at)
     }
 
     /// The first byte after the run, unless it overflows.
@@ -190,7 +196,9 @@ pub struct RingLayout {
 impl RingLayout {
     /// Where camera frame `frame`'s JPEG begins (after its slot's head).
     pub fn jpeg_at(&self, frame: u64) -> u64 {
-        self.jpegs.slot_at(frame) + u64::from(self.slot_head_bytes)
+        self.jpegs
+            .slot_at(frame)
+            .saturating_add(u64::from(self.slot_head_bytes))
     }
 
     /// The most a JPEG slot holds.
@@ -202,12 +210,15 @@ impl RingLayout {
 
     /// Where look `look`'s planes begin (after its slot's head).
     pub fn planes_at(&self, look: u64) -> u64 {
-        self.looks.slot_at(look) + u64::from(self.slot_head_bytes)
+        self.looks
+            .slot_at(look)
+            .saturating_add(u64::from(self.slot_head_bytes))
     }
 
     /// Where look `look`'s full frame begins (after its planes).
     pub fn frame_at(&self, look: u64) -> u64 {
-        self.planes_at(look) + self.planes.bytes()
+        self.planes_at(look)
+            .saturating_add(self.planes.bytes().unwrap_or(u64::MAX))
     }
 
     /// Every part is there; the slots begin after the ring's head, hold
@@ -246,7 +257,14 @@ impl RingLayout {
         if self.jpegs.stride <= slot_head {
             return invalid("a JPEG slot has no room after its head".into());
         }
-        let look = self.planes.bytes() + self.frame.bytes() + slot_head;
+        let Some(look) = self
+            .planes
+            .bytes()
+            .zip(self.frame.bytes())
+            .and_then(|(planes, frame)| planes.checked_add(frame)?.checked_add(slot_head))
+        else {
+            return invalid("a look slot's pictures overflow".into());
+        };
         if self.looks.stride < look {
             return invalid(format!(
                 "a look slot of {} bytes holds less than its head and pictures ({look})",

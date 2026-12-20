@@ -2,6 +2,7 @@
 //! out, what it decides, and both doors.
 use super::*;
 use crate::model::{End, Scripted, Turn};
+use pai_msgs::{Actor, RobotOutcome, Went};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -56,6 +57,9 @@ impl Kept {
     }
 }
 
+/// How a played actor's asks end: this long after the ask, as `went`, with `why`.
+type Ending = (Duration, Went, Option<&'static str>);
+
 /// The lamp's actors, played: each ask kept, each answered as scripted by service.
 #[derive(Default)]
 struct Stage {
@@ -72,6 +76,10 @@ struct Stage {
     unsaid: Mutex<Vec<String>>,
     /// The voice takes words past the ask's own deadline (one that broke its rule).
     voice_late: bool,
+    /// How each service's asks end on `robot/outcome`: this long after the ask, so.
+    ends: Mutex<HashMap<&'static str, Ending>>,
+    /// The outcomes told so far, as the mind's reader keeps them.
+    outcomes: Arc<outcomes::Kept>,
 }
 
 impl Stage {
@@ -85,6 +93,20 @@ impl Stage {
     fn asked(&self) -> Vec<(&'static str, String, Value)> {
         self.asked.lock().unwrap().clone()
     }
+    /// Each ask `service` takes ends `after` it, as `went` (with `why`).
+    fn ending(
+        self,
+        service: acts::Service,
+        after: Duration,
+        went: Went,
+        why: Option<&'static str>,
+    ) -> Self {
+        self.ends
+            .lock()
+            .unwrap()
+            .insert(service.name, (after, went, why));
+        self
+    }
 }
 
 impl acts::Actors for Stage {
@@ -93,6 +115,23 @@ impl acts::Actors for Stage {
             .lock()
             .unwrap()
             .push((service.name, call_id.to_owned(), body.clone()));
+        if let Some(&(after, went, why)) = self.ends.lock().unwrap().get(service.name) {
+            let (outcomes, ask) = (Arc::clone(&self.outcomes), call_id.to_owned());
+            std::thread::spawn(move || {
+                std::thread::sleep(after);
+                outcomes.keep(RobotOutcome {
+                    ask,
+                    cause: None,
+                    who: Actor::Body,
+                    what: "act".into(),
+                    outcome: went,
+                    why: why.map(Into::into),
+                    by: None,
+                    at_us: 1,
+                    took_ms: after.as_millis() as u64,
+                });
+            });
+        }
         self.replies
             .lock()
             .unwrap()
@@ -121,6 +160,9 @@ impl acts::Actors for Stage {
     }
     fn unsay(&self, _call_id: &str, goal: &str) {
         self.unsaid.lock().unwrap().push(goal.to_owned());
+    }
+    fn outcome(&self, ask: &str, until: std::time::Instant) -> Option<RobotOutcome> {
+        self.outcomes.wait(ask, until)
     }
     fn clock(&self) -> (u64, String) {
         (1_000_000, "boot-1".into())
@@ -982,6 +1024,12 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     .answering(
         acts::ACTIONS_CALL,
         Ok(json!({"ok": true, "result": {"volume": 40}})),
+    )
+    .ending(
+        acts::ACTIONS_CALL,
+        Duration::from_millis(5),
+        Went::Did,
+        None,
     );
     let (mind, model, kept, stage) = acting(
         vec![
@@ -1032,7 +1080,11 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     assert_eq!(told["role"], "tool");
     assert_eq!(told["tool_call_id"], "call-0");
     let result: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
-    assert_eq!(result, json!({"ok": true, "result": {"volume": 40}}));
+    // Done, as its outcome says.
+    assert_eq!(
+        result,
+        json!({"ok": true, "result": {"volume": 40}, "state": "done"})
+    );
     assert_eq!(
         asked[1].messages[2]["tool_calls"][0]["function"]["name"],
         "volume_down"
@@ -1161,7 +1213,8 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
             ),
         ]
     );
-    // The body isn't there yet: the model is told so, and the act is still the one asked.
+    // The body isn't there yet: the model is told so, and the act is still the one asked. The
+    // dance was taken and hasn't ended: started, not done.
     let told: Vec<Value> = model.asked()[1]
         .messages
         .iter()
@@ -1172,7 +1225,7 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
         told,
         [
             json!({"ok": false, "why": "not_there"}),
-            json!({"ok": true})
+            json!({"ok": true, "state": "started"})
         ]
     );
     assert_eq!(
@@ -1624,10 +1677,11 @@ async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
     assert_eq!(decision.quiet.as_deref(), Some(quiet::CUT));
 }
 
-/// The decision is said before the first words go, so pai-world gives the reply that follows to
-/// it (`world/src/outcome.rs`), however long the answer.
+/// The decision goes out with the first words, not at the end, however long the answer. It is
+/// handed to the decisions' thread as they go (#11952), so it may land just after them; pai-world
+/// gives a reply its decision within 5 s either way (`world/src/outcome.rs`).
 #[tokio::test]
-async fn the_decision_is_said_before_the_first_words() {
+async fn the_decision_is_said_with_the_first_words() {
     let (mind, _, kept) = lamp(vec![
         Turn::says(&["One. ", "Two. ", "Three."]).every(Duration::from_millis(200)),
     ]);
@@ -1637,6 +1691,11 @@ async fn the_decision_is_said_before_the_first_words() {
         async move { mind.hear(line("l-40", "count"), tx).await }
     });
     assert_eq!(rx.recv().await.unwrap(), "One. ");
+    // Well before the next words, 200 ms on.
+    let started = std::time::Instant::now();
+    while kept.all().is_empty() && started.elapsed() < Duration::from_millis(150) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     let told = kept.all();
     assert_eq!(told.len(), 1, "said with the first words, not at the end");
     assert!(told[0].said && told[0].quiet.is_none());
@@ -1644,6 +1703,67 @@ async fn the_decision_is_said_before_the_first_words() {
     let heard = hearing.await.unwrap();
     assert_eq!(kept.all().len(), 1, "no act after the words: said once");
     assert_eq!(kept.all()[0], heard.decision);
+}
+
+/// A slow answer says where its time went: each ask of the model is kept with when it was asked
+/// and when it came back, and the line's journal line tells them.
+#[tokio::test]
+async fn each_ask_of_the_model_is_timed_for_the_journal() {
+    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Sure. ", "Here goes. "])
+                .every(Duration::from_millis(150))
+                .calling("run_skill", json!({"skill": "dance"})),
+            Turn::says(&["Done."]).every(Duration::from_millis(300)),
+        ],
+        stage,
+    );
+    let (out, mut rx) = mpsc::channel(16);
+    let mut answer = Answer {
+        out,
+        said: false,
+        acts: Vec::new(),
+        spaced: true,
+        after_acts: false,
+        id: "d-1".into(),
+        cause_id: "l-41".into(),
+        told_acts: None,
+        first: None,
+        rounds: Vec::new(),
+        started: std::time::Instant::now(),
+    };
+    let ended = mind
+        .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
+        .await;
+    assert_eq!(ended, ended::WHOLE);
+    assert_eq!(rx.try_recv().unwrap(), "Sure. ");
+    let [first, second] = answer.rounds[..] else {
+        panic!("{:?}", answer.rounds);
+    };
+    let ms = Duration::from_millis;
+    let words = first.came.unwrap();
+    assert!(answer.first.unwrap() >= words);
+    assert!(words - first.asked >= ms(150));
+    // Words, then an act 150 ms later in the same ask: the model's time, up to its end.
+    assert!(first.done.unwrap() - words >= ms(150));
+    assert!(second.asked >= first.done.unwrap());
+    assert!(second.came.unwrap() - second.asked >= ms(300));
+    assert!(second.done >= second.came);
+    let round = |asked, came, done| Round {
+        asked: ms(asked),
+        came,
+        done,
+    };
+    assert_eq!(
+        told_rounds(&[
+            round(40, Some(ms(400)), Some(ms(2_000))),
+            round(2_010, None, None)
+        ]),
+        "; model 1: asked at 40 ms, begun at 400 ms, done at 2000 ms; \
+         model 2: asked at 2010 ms, not begun, not done"
+    );
+    assert_eq!(told_rounds(&[]), "");
 }
 
 /// An act with nothing said is a whole answer on the chat door, with no words: not a 502 the
@@ -1791,6 +1911,9 @@ impl Senses for Desk {
     }
     fn doing(&self) -> Option<(String, f32)> {
         self.1.clone()
+    }
+    fn brief(&self, skill: &str) -> Option<String> {
+        (skill == "welcome-back").then(|| "a warm hello back, and nothing more".to_owned())
     }
 }
 
@@ -2276,6 +2399,60 @@ async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model(
     }
 }
 
+/// Each taken impulse is worded by its skill's own brief (`skills/brief`, contract 0.7), and a
+/// skill with none by the mind's one plain line; the moment's ask never lets advice or remarks on
+/// health, body or looks through.
+#[tokio::test]
+async fn a_moment_words_each_impulse_by_its_skills_brief() {
+    use pai_msgs::ImpulseKind::{Moment, Own};
+    let model = Scripted::new(vec![Turn::says(&["Welcome back. "])]);
+    let desk = Desk(
+        vec![
+            impulse("welcome-1", "welcome-back", Moment, true),
+            impulse("seen-1", "seen-drink", Own, true),
+        ],
+        None,
+    );
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(desk),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    mind.moment(moment_ask(&["welcome-1", "seen-1"], 2_000), |_| {})
+        .await;
+    let words = &model.asked()[0].words;
+    assert!(
+        words.contains(
+            "welcome-back (a moment that fits); how to word it: a warm hello back, and nothing more"
+        ),
+        "{words}"
+    );
+    assert!(
+        words.contains(&format!(
+            "seen-drink (something you want yourself); how to word it: {}",
+            moment::PLAIN_BRIEF
+        )),
+        "{words}"
+    );
+    assert!(
+        words.contains("Never give advice") && words.contains("health"),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_brief_is_one_short_line_or_none() {
+    assert_eq!(
+        bus_door::brief_of(&json!({"brief": " say it softly "})).as_deref(),
+        Some("say it softly")
+    );
+    assert_eq!(bus_door::brief_of(&json!({"brief": null})), None);
+    assert_eq!(bus_door::brief_of(&json!({"brief": "two\nlines"})), None);
+    assert_eq!(bus_door::brief_of(&json!({"brief": "x".repeat(301)})), None);
+    assert_eq!(bus_door::brief_of(&json!({})), None);
+}
+
 /// A line with no words (a sound, a touch, an empty message) is answered by staying quiet: a whole
 /// answer with no words, never a 400 the voice or the eval would read as not played (#11892).
 #[tokio::test]
@@ -2437,4 +2614,164 @@ async fn whether_the_model_answers_is_its_status_or_why_not() {
     drop(closed);
     let chat = ChatModel::new(route(port), "k").unwrap();
     assert_eq!(chat.reach().await, Err("no connection"));
+}
+
+/// The first words never wait for the decision to go out (Brain Loop's score, 20 Dec: 3.6 to 8.1 s
+/// to the first words against a stand-in answering in 0.7 s, once the decision was published on
+/// the answer's own thread before them). Against the scripted model, with a publish that takes
+/// 3 s (a bus touching a busy disk, a journal whose reader is slow), the first words come within
+/// 1.5 s, and the decisions still go out, in order.
+#[tokio::test]
+async fn the_first_words_never_wait_for_the_decision_to_go_out() {
+    use crate::model::{ChatModel, Route};
+    struct Slow(Mutex<Vec<Decision>>);
+    impl Decisions for Slow {
+        fn publish(&self, decision: &Decision) {
+            std::thread::sleep(Duration::from_secs(3));
+            self.0.lock().unwrap().push(decision.clone());
+        }
+    }
+    let script = pai_model_standin::Script::parse(
+        r#"{"model": "lamp-mind", "turns": [{"again": true, "first_ms": 700, "every_ms": 20, "say": "Sure, I can help with that."}]}"#,
+    )
+    .unwrap();
+    let token = pai_model_standin::fresh_token().unwrap();
+    let standin = pai_model_standin::Standin::start_at(
+        script,
+        std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
+        token.clone(),
+        None,
+    )
+    .unwrap();
+    let route = Route {
+        url: format!("{}/chat/completions", standin.base_url()),
+        model: MODEL_NAME.into(),
+        extra: serde_json::Map::new(),
+        deepseek: false,
+    };
+    let model = Arc::new(ChatModel::new(route, &token).unwrap());
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let slow = Arc::new(Slow(Mutex::default()));
+    let mind = Mind::new(model, Arc::new(senses), slow.clone(), Stage::none());
+    let (tx, mut rx) = mpsc::channel(16);
+    let started = std::time::Instant::now();
+    let hearing = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-80", "what can you do?"), tx).await }
+    });
+    let first = rx.recv().await.expect("first words");
+    let first_at = started.elapsed();
+    assert!(!first.trim().is_empty());
+    assert!(
+        first_at < Duration::from_millis(1_500),
+        "first words at {first_at:?}: they waited for the decision"
+    );
+    while rx.recv().await.is_some() {}
+    let heard = hearing.await.unwrap();
+    assert_eq!(heard.ended, ended::WHOLE);
+    // Once the line is done, its decision has gone out.
+    let told = slow.0.lock().unwrap().clone();
+    assert_eq!(told.last(), Some(&heard.decision));
+}
+
+/// What the model was told of each act in its second round.
+fn told_of_acts(model: &Scripted) -> Vec<Value> {
+    model.asked()[1]
+        .messages
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| serde_json::from_str(m["content"].as_str().unwrap()).unwrap())
+        .collect()
+}
+
+/// The mind's checklist, test 35: an act is said to have worked only when its `robot/outcome`
+/// says so, and a failure is said as one. The body took the nod, then could not do it.
+#[tokio::test]
+async fn an_act_the_body_took_and_could_not_do_is_told_as_failed() {
+    let stage = Stage::default()
+        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
+        .ending(
+            acts::BODY_MOVE,
+            Duration::from_millis(50),
+            Went::Failed,
+            Some("stalled"),
+        );
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[]).calling("move", json!({"move": "nod"})),
+            Turn::says(&["I couldn't nod just now."]),
+        ],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-35", "nod")).await;
+    assert_eq!(
+        told_of_acts(&model),
+        [json!({"ok": false, "state": "failed", "why": "stalled"})]
+    );
+    // The act is still the one asked: the decision lists asks, not how they went.
+    assert_eq!(
+        decision.acts,
+        [Act::new("body", "move", Some("nod".into()))]
+    );
+}
+
+/// The words after the acts wait for the outcomes, not for the bound: a nod whose outcome comes
+/// 100 ms on is worded then, as done.
+#[tokio::test]
+async fn an_outcome_that_comes_releases_the_words_at_once() {
+    let stage = Stage::default()
+        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
+        .ending(acts::BODY_MOVE, Duration::from_millis(100), Went::Did, None);
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[]).calling("move", json!({"move": "nod"})),
+            Turn::says(&["There."]),
+        ],
+        stage,
+    );
+    let started = std::time::Instant::now();
+    hear(&mind, line("l-36", "nod")).await;
+    let took = started.elapsed();
+    assert_eq!(told_of_acts(&model), [json!({"ok": true, "state": "done"})]);
+    assert!(
+        took >= Duration::from_millis(100) && took < Duration::from_millis(600),
+        "worded {took:?} after the line, not at the outcome"
+    );
+}
+
+/// Acts still going when the bound ends are told as started, never as done, and a round's acts
+/// wait for their outcomes together: two acts with none wait one bound, not two.
+#[tokio::test]
+async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
+    let stage = Stage::default()
+        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
+        .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[])
+                .calling("move", json!({"move": "nod"}))
+                .calling("run_skill", json!({"skill": "dance"})),
+            Turn::says(&["Here we go."]),
+        ],
+        stage,
+    );
+    let started = std::time::Instant::now();
+    hear(&mind, line("l-37", "nod and dance")).await;
+    let took = started.elapsed();
+    assert_eq!(
+        told_of_acts(&model),
+        [
+            json!({"ok": true, "state": "started"}),
+            json!({"ok": true, "state": "started"})
+        ]
+    );
+    let bound = outcomes::OUTCOME_WAIT;
+    assert!(
+        took >= bound && took < bound + Duration::from_millis(500),
+        "{took:?} against one bound of {bound:?}"
+    );
 }

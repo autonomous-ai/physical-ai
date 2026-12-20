@@ -2023,10 +2023,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     };
     let mut epoch = 0u64;
     let mut port: Option<Box<dyn CameraPort>> = None;
-    let permit = std::sync::Arc::new(pai_eyes::permit::Permit::hear(permits)?);
+    let permit = pai_eyes::permit::Permit::hear(permits)?;
     // The bus's `eyes/who` and `eyes/known`, answered in the who block
     // below (#10152).
-    let who_services = pai_eyes::services::start(permit.clone(), who.is_some())?;
+    let who_services = pai_eyes::services::start(who.is_some())?;
     if let Some(who) = who.as_mut() {
         who.service = who_services.who;
         who.known_service = who_services.known;
@@ -2061,7 +2061,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut look_times: Vec<Duration> = Vec::new();
     // The loop's pace while the camera is open (`pace`): asleep until the
     // next frame can be read, woken at once by any grant the voice gives
-    // (`voice/camera_permit` or the `eyes/permit` service).
+    // (`voice/camera_permit`).
     let mut pace = pai_eyes::pace::Pace::new(Duration::from_millis(
         1_000 / u64::from(pai_eyes::CAMERA_FPS),
     ));
@@ -4270,9 +4270,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             reported_at = Instant::now();
         }
         // Until the next frame can be read or, with a frame held, the next
-        // look is due; or any grant the voice gives (`voice/camera_permit`
-        // or the `eyes/permit` service); and never past the permission's
-        // life, so one that runs out (the voice gone) closes the camera on
+        // look is due; or any grant the voice gives
+        // (`voice/camera_permit`); and never past the permission's life, so one that runs out (the voice gone) closes the camera on
         // time (`pace`).
         let now_us = pai_ipc::monotonic_us();
         let look_due_us = latest.map(|_| {

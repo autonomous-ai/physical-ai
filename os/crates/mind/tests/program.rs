@@ -29,6 +29,16 @@ fn free_port() -> SocketAddr {
         .unwrap()
 }
 
+/// Waits until the program listens at `address`: a new binary's first run can take seconds to start.
+fn wait_for_the_door(address: SocketAddr, program: &mut Child) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while TcpStream::connect(address).is_err() {
+        assert!(program.try_wait().unwrap().is_none(), "pai-mind ended");
+        assert!(Instant::now() < deadline, "pai-mind never listened");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// One line to the chat door, as the voice's hand-over sends it: the answer's body.
 fn say(address: SocketAddr, words: &str) -> Option<String> {
     let body = serde_json::json!({"model": "lamp-mind", "stream": true,
@@ -286,7 +296,7 @@ fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
             .spawn()
             .unwrap(),
     );
-    std::thread::sleep(Duration::from_millis(800));
+    wait_for_the_door(listen, &mut mind.0);
     let asker = std::thread::spawn(move || say(listen, "nod for me"));
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut asked = None;
