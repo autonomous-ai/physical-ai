@@ -342,6 +342,24 @@ pub fn outcome_of_say(said: &str) -> (&'static str, Option<String>) {
     }
 }
 
+/// `robot/outcome`'s `outcome` for a run let through, from what its end
+/// said of each step: `did` unless a step was refused, dropped, let go or
+/// failed.
+pub fn outcome_of_run(why: &str) -> (&'static str, Option<String>) {
+    let why = why.to_ascii_lowercase();
+    for word in ["refused", "dropped", "expired", "unsaid"] {
+        if why.contains(word) {
+            return ("dropped", Some(word.into()));
+        }
+    }
+    for word in ["not reached", "failed", "error"] {
+        if why.contains(word) {
+            return ("failed", Some(word.replace(' ', "_")));
+        }
+    }
+    ("did", None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -439,6 +457,22 @@ mod tests {
         let id = impulses.raise(hello_run(), 100 * S, None).unwrap();
         assert!(impulses.take_run(&id).is_some());
         assert!(impulses.get(&id).is_none());
+    }
+
+    #[test]
+    fn a_runs_outcome_is_did_unless_a_step_was_not_made() {
+        assert_eq!(
+            outcome_of_run("body.gaze: sent; gesture: played"),
+            ("did", None)
+        );
+        assert_eq!(
+            outcome_of_run("gesture: dropped (another skill holds the body)").0,
+            "dropped"
+        );
+        assert_eq!(
+            outcome_of_run("the body's socket was not reached").0,
+            "failed"
+        );
     }
 
     #[test]

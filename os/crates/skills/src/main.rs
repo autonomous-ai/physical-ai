@@ -1622,6 +1622,7 @@ fn serve(
         sample_clock(&mut engine, &runner, clock::now_us());
         while let Ok(event) = done.try_recv() {
             let skill = event.skill.clone();
+            impulse_run_ended(&skill, &event.why);
             let unwritten = pai_skills::service_write::waiting(&event.why);
             let ended_unsaid = pai_skills::ended_unsaid(&event.why);
             publish_finished(&mut out, event, &runner.hiding);
@@ -2092,6 +2093,9 @@ struct ImpulseSide {
     /// Runs raised where the engine isn't at hand ([`dispatch`]), made
     /// impulses at the loop's next turn ([`impulse_turn`]).
     pending: Vec<Run>,
+    /// Runs `skills/run` let through, by skill: the impulse each is for,
+    /// told on `robot/outcome` when the run ends ([`impulse_run_ended`]).
+    running: HashMap<String, String>,
 }
 
 impl ImpulseSide {
@@ -2122,6 +2126,7 @@ impl ImpulseSide {
             plain_to,
             plain,
             pending: Vec::new(),
+            running: HashMap::new(),
         })
     }
 
@@ -2140,7 +2145,9 @@ impl ImpulseSide {
             return refuse("no_impulse");
         };
         let Some(raised) = self.impulses.get(id) else {
-            return refuse("gone");
+            // Another part's impulse (the lamp's needs) for a skill loaded
+            // here: that skill's steps, once.
+            return self.run_named(id, body, engine, runs, out, runner);
         };
         if body["skill"].as_str() != Some(raised.impulse.skill.as_str()) {
             return refuse("another_skill");
@@ -2183,8 +2190,78 @@ impl ImpulseSide {
             });
         }
         engine.made(&run.skill, clock::now_us());
+        self.running.insert(run.skill.clone(), id.to_owned());
         start_or_queue(run, calls, runs, out, runner);
         json!({"accepted": true})
+    }
+
+    /// `skills/run` for an impulse this part didn't raise: the named
+    /// skill's steps made once, as a run now is, its end told on
+    /// `robot/outcome` with the impulse as its cause.
+    fn run_named(
+        &mut self,
+        id: &str,
+        body: &serde_json::Value,
+        engine: &mut Engine,
+        runs: &mut Runs,
+        out: &mut Publisher,
+        runner: &Runner,
+    ) -> serde_json::Value {
+        let refuse = |why: &str| json!({"accepted": false, "why": why});
+        let Some(skill) = body["skill"].as_str() else {
+            return refuse("no_skill");
+        };
+        if pai_skills::impulses::raises(skill) {
+            return refuse("gone");
+        }
+        if runs.busy.contains(skill) || self.running.contains_key(skill) {
+            return refuse("busy");
+        }
+        let now_us = clock::now_us();
+        let run = match engine.run_now(skill, now_us) {
+            Ok(run) => run,
+            Err(why) => {
+                eprintln!("pai-skills: skill:{skill}: not run for impulse {id}: {why}");
+                return refuse("not_runnable");
+            }
+        };
+        let mut calls = run.calls.clone();
+        if body["args"]["say"] == false {
+            calls.retain(|call| {
+                !matches!(
+                    call,
+                    Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
+                )
+            });
+        }
+        engine.ran_now(skill, now_us);
+        self.running.insert(skill.to_owned(), id.to_owned());
+        start_or_queue(run, calls, runs, out, runner);
+        json!({"accepted": true})
+    }
+
+    /// A run `skills/run` let through ended: its outcome, the impulse its
+    /// cause.
+    fn run_ended(&mut self, skill: &str, why: &str) {
+        let Some(impulse) = self.running.remove(skill) else {
+            return;
+        };
+        let (outcome, code) = pai_skills::impulses::outcome_of_run(why);
+        let at_us = pai_ipc::monotonic_us();
+        let told = json!({
+            "ask": format!("run-{impulse}"),
+            "cause": impulse,
+            "who": "skills",
+            "what": "run",
+            "outcome": outcome,
+            "why": code,
+            "by": null,
+            "at_us": at_us,
+            "took_ms": 0,
+        });
+        if let Err(error) = self.outcomes.publish_json(at_us, &told) {
+            eprintln!("pai-skills: robot/outcome not written: {error}");
+        }
     }
 
     /// A plain say ended: its outcome on `robot/outcome`, with the impulse
@@ -2213,6 +2290,15 @@ impl ImpulseSide {
             self.impulses.said(&plain.impulse);
         }
     }
+}
+
+/// A run ended: if `skills/run` let it through, its outcome is told.
+fn impulse_run_ended(skill: &str, why: &str) {
+    IMPULSES.with(|slot| {
+        if let Some(side) = slot.borrow_mut().as_mut() {
+            side.run_ended(skill, why);
+        }
+    });
 }
 
 /// A run of a skill that raises impulses, from [`dispatch`].
