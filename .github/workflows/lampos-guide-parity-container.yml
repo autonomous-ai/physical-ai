@@ -34,36 +34,11 @@ on:
       - 'os/crates/sim/**'
       - 'os/tools/guide-parity/**'
       - '.github/workflows/lampos-guide-parity-container.yml'
-  push:
-    # Brain v3's branch too, after each merge and not on each draft: too heavy for every draft.
-    # A newer merge waits for the running one (concurrency, below), so each run finishes.
-    branches: [first/brain-v3]
-    paths:
-      - 'sdk/guide/tutorials/**'
-      - 'sdk/examples/**'
-      - 'sdk/python/src/**'
-      - 'sdk/python/vendor/**'
-      - 'sdk/python/pyproject.toml'
-      - 'sdk/python/setup.py'
-      - 'sdk/apps/mirror/dist/**'
-      - 'sdk/bridge/**'
-      - 'sdk/product/**'
-      - 'sdk/mcp/**'
-      - '!sdk/mcp/tests/**'
-      - 'os/crates/tasks/script-helper/**'
-      - 'os/tools/sim-control/**'
-      - 'os/tools/conversation-scorer/**'
-      - 'os/crates/body/fixtures/**'
-      - 'os/tools/virtual-lamp/**'
-      - 'os/tools/virtual-lamp-docker.sh'
-      # The virtual lamp itself (lamp-sim): #10272 changed it, this check never ran, and every train after it failed
-      # here (12 Dec, trains 1481 and 1482). The lamp's own crates stay with the nightly.
-      - 'os/crates/sim/**'
-      - 'os/tools/guide-parity/**'
-      - '.github/workflows/lampos-guide-parity-container.yml'
   workflow_run:  # the nightly, for what the paths miss (the lamp's own crates)
     workflows: ['lampOS virtual lamp image']
     types: [completed]
+  # Not after each merge into first/brain-v3 (21 Dec: GitHub runs about 55 of our jobs at once, and the four
+  # checks left out this way can take 12 of them). Run it by hand on that branch before it goes to main.
   workflow_dispatch:
 
 permissions:
