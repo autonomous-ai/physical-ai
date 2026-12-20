@@ -114,7 +114,7 @@ class Check(unittest.TestCase):
         cls.root = Path(cls.dir.name)
         tree(cls.root)
         cls.out = cls.root / "out.json"
-        cls.none = ["--awaited", ""]
+        cls.none = ["--awaited", "", "--sdk-read", ""]
         orphans.main(["--root", str(cls.root), "--json", str(cls.out), "--markdown", str(cls.root / "out.md")] + cls.none)
         cls.report = json.loads(cls.out.read_text())
         cls.found = {(f["name"], f["orphan"]) for f in cls.report["orphans"]}
@@ -176,7 +176,7 @@ class Check(unittest.TestCase):
     def awaited(self, text):
         path = self.root / "awaited.tsv"
         path.write_text("# a comment\n" + text)
-        return ["--awaited", str(path)]
+        return ["--awaited", str(path), "--sdk-read", ""]
 
     def test_an_awaited_end_lets_its_new_orphan_pass(self):
         base = str(self.without("voice/lonely"))
@@ -202,6 +202,53 @@ class Check(unittest.TestCase):
         for text in ("x/y\tlistener\tp\n", "x/y\treader\n", "x/y\treader\tp\nx/y\treader\tq\n"):
             with self.assertRaises(ValueError):
                 orphans.main(["--root", str(self.root)] + self.awaited(text))
+
+    def apps(self, text, offered=("voice/lonely", "voice/said", "mood/state", "body/never_sent")):
+        """An sdk-read.tsv, and the kit's two catalogs beside the os folder offering `offered`."""
+        os_dir = self.root / "with-sdk" / "os"
+        if not os_dir.exists():
+            os_dir.parent.mkdir()
+            os_dir.symlink_to(self.root, target_is_directory=True)
+        for catalog in orphans.SDK_CATALOGS:
+            path = os_dir.parent / catalog
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"services": {}, "topics": {name: {} for name in offered}}))
+        path = self.root / "sdk-read.tsv"
+        path.write_text("# a comment\n" + text)
+        return str(os_dir), ["--awaited", "", "--sdk-read", str(path)]
+
+    def test_a_topic_the_sdks_apps_read_is_no_orphan(self):
+        root, read = self.apps("voice/lonely\tpai.api.voice_lonely\nvoice/said\tpai.api.voice_said\n")
+        out = self.root / "sdk.json"
+        self.assertEqual(orphans.main(["--root", root, "--json", str(out), "--check", str(self.out)] + read), 0)
+        found = {(f["name"], f["orphan"]) for f in json.loads(out.read_text())["orphans"]}
+        self.assertNotIn(("voice/lonely", "unread"), found)
+        self.assertNotIn(("voice/said", "named-only"), found)
+        # A new orphan the apps read passes: the base never had it.
+        self.assertEqual(orphans.main(["--root", root, "--check", str(self.without("voice/lonely"))] + read), 0)
+
+    def test_an_sdk_row_no_orphan_needs_fails_until_it_is_taken_out(self):
+        # mood/state has a program reading it; body/never_sent has no publisher.
+        for name in ("mood/state", "body/never_sent"):
+            root, read = self.apps(f"{name}\tpai.api\n")
+            self.assertEqual(orphans.main(["--root", root, "--check", str(self.out)] + read), 1, name)
+
+    def test_an_sdk_row_the_kit_does_not_offer_or_a_bad_row_is_refused(self):
+        root, read = self.apps("voice/lonely\tpai.api\n", offered=("voice/said",))
+        with self.assertRaises(ValueError):
+            orphans.main(["--root", root] + read)
+        for text in ("voice/lonely\n", "voice/lonely\ta\tb\n", "voice/lonely\ta\nvoice/lonely\tb\n", "Not a name\ta\n"):
+            root, read = self.apps(text)
+            with self.assertRaises(ValueError):
+                orphans.main(["--root", root] + read)
+        # Rows with no catalog beside the os folder are refused too.
+        with self.assertRaises(ValueError):
+            orphans.main(["--root", str(self.root), "--awaited", "", "--sdk-read", str(self.root / "sdk-read.tsv")])
+
+    def test_the_lists_own_rows_are_offered_by_the_kit(self):
+        here = Path(__file__).resolve().parent
+        rows = orphans.read_sdk(here / "sdk-read.tsv")
+        orphans.sdk_offered(here.parents[1], rows, "sdk-read.tsv")
 
 
 class Pieces(unittest.TestCase):
@@ -267,7 +314,7 @@ class Callers(unittest.TestCase):
             (root / "deploy" / "package-binaries.json").write_text(
                 json.dumps({"core": ["pai-policy", "pai-mind"], "development": []}))
             out = root / "out.json"
-            orphans.main(["--root", str(root), "--json", str(out), "--awaited", ""])
+            orphans.main(["--root", str(root), "--json", str(out), "--awaited", "", "--sdk-read", ""])
             report = json.loads(out.read_text())
             moment = report["names"]["mind/moment"]
             self.assertEqual(set(moment.get("call", {})), {"pai-policy"})
