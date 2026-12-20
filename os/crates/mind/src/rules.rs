@@ -14,7 +14,7 @@
 //! - **Only the lamp's own settings reach the model** (R11, R12). Of `pai-actions`' catalog,
 //!   the model is given only the lamp's volume, its light and the six timer and reminder
 //!   functions. Those go through `pai-actions`, which keeps the night's limits. Anything else
-//!   offered there (a send, a task for an agent, a forget, a rename, an install) is neither given
+//!   offered there (a send, a forget, a rename, an install) is neither given
 //!   nor asked: an act in a person's name needs that person's own yes at its tool, and a new one
 //!   reaches the mind only by a change to this list.
 //! - **A task for an agent waits for its person's yes** (R12, rows 33, 135 and 155). The one act

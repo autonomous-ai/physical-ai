@@ -78,9 +78,9 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 | `confirm_agent_task` (offered only while a yes could count; "Long work" below) | `tasks/status`, the `tasks/run` goal | `pai-tasks` | `tasks` · `run` · `accepted` or a code |
 
 For the task acts (verbs `prepare`, `run` and `cancel`) the setting is the answer's code, at most
-32 bytes: a short code a server wrote is kept, any other text is `refused`. This differs from the
-contract's `tasks/run` act (`{target, answer}`, [#11791](https://github.com/autonomous-ai/autonomous-os/issues/11791)
-ask 2): the merged decision's setting is one string, so the target is not in the decision.
+32 bytes: a short code a server wrote is kept, any other text is `refused`. The decision's setting
+is one string, so the target is not in it ([the contract](../../docs/brain-v3-contract.md),
+"An ask, a claim, an outcome"; it once asked for `{target, answer}`, #11791 ask 2).
 
 The contract's new asks (`body/move`, `skills/run`) carry `{id, cause, claim}`: the act's id
 (`<decision>-a<n>`), the line's id, and a claim at the person's priority for 10 s on the host's
@@ -105,9 +105,10 @@ talk the mind round them:
   gate's `own` (the lamp's own acts while it sleeps) never holds a person's line.
 - **Only the lamp's own settings** (R11, R12): of `pai-actions`' catalog, the model gets only the
   volume, the light and the six timer and reminder functions. They go through `pai-actions`,
-  which keeps the night's limits. Anything else there (a send, a task for an agent, a forget, a
+  which keeps the night's limits. Anything else in `pai-actions`' catalog (a send, a forget, a
   rename, an install) is neither given nor asked: an act in a person's name waits for that
-  person's own yes at its tool, and reaches the mind only by a change to `rules.rs`.
+  person's own yes at its tool, and reaches the mind only by a change to `rules.rs`. A task for an
+  agent is the one such act the mind has, and not through `pai-actions`:
 - **A task for an agent waits for its person's yes** (R12; [the mind's
   checklist](../../docs/brain-v3-mind-checklist.md), rows 33, 135 and 155): the one act in a
   person's name the mind has, checked in code in `src/tasks.rs` ("Long work" below).

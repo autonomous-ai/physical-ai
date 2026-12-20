@@ -314,10 +314,11 @@ impl Mind {
             asked.elapsed().as_millis(),
             answer.acts.len()
         );
-        // Work offered in this answer waits for a yes only if the answer ended whole, as the
-        // voice's `may_confirm` takes a heard line: a read-back cut or superseded asked nothing.
+        // Work offered in this answer waits for a yes only if the answer ended whole and said
+        // something, as the voice's `may_confirm` takes a heard line: a read-back cut,
+        // superseded or never said asked nothing.
         if let Some(fresh) = answer.fresh.take() {
-            if ended == ended::WHOLE {
+            if ended == ended::WHOLE && answer.said {
                 self.keep(fresh);
             } else {
                 self.cancel_aside(fresh.prepared);

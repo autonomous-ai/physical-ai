@@ -139,7 +139,10 @@ pub(super) struct Bridge {
 
 /// One `tasks/run` ask's end on `robot/outcome`. The goal's body refuses
 /// fields it does not know, so no cause comes with it. A reason that is no
-/// short code is left out; a failure with none says `failed`.
+/// short code is left out; a failure with none says `failed`. A call id the
+/// contract takes as no ask id (too long, or other than letters, digits and
+/// `-_.:@`) gets no outcome: the message's own check refuses it, and the goal
+/// is served as before.
 fn tell(out: &mut Option<Publisher>, ask: &str, went: Went, why: Option<&str>, began_us: u64) {
     let Some(out) = out else { return };
     let at_us = pai_bus::monotonic_us();
@@ -331,15 +334,18 @@ impl Bridge {
                 .and_then(|port| port.reserve(goal.body.clone()));
             return match job {
                 Ok(job) => {
-                    let Ok(key) = self.run.accept(goal) else {
-                        tell(
-                            &mut self.outcomes,
-                            &ask,
-                            Went::Dropped,
-                            Some("busy"),
-                            began_us,
-                        );
-                        return Ok(());
+                    let key = match self.run.accept(goal) {
+                        Ok(key) => key,
+                        Err(error) => {
+                            // The job was never begun: nothing ran.
+                            let why = if error.kind() == io::ErrorKind::WouldBlock {
+                                "busy"
+                            } else {
+                                "unavailable"
+                            };
+                            tell(&mut self.outcomes, &ask, Went::Dropped, Some(why), began_us);
+                            return Ok(());
+                        }
                     };
                     self.asks.insert(key.clone(), (ask, began_us));
                     job.begin();

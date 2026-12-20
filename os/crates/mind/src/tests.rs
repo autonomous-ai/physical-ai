@@ -2089,7 +2089,7 @@ async fn a_confirm_in_the_offers_own_answer_starts_nothing() {
 /// prepared work. A `tasks/status` that failed before the goal (`no_status`) is one.
 #[tokio::test]
 async fn a_run_refused_before_its_commit_keeps_the_offer() {
-    for code in ["stale_confirmation", "no_status"] {
+    for code in ["stale_confirmation", "no_status", "not_confirmed"] {
         let handed = Handed::answering(Err(code.to_owned()));
         let script = turns(vec![
             offering("Build me a weather app").into(),
@@ -2486,5 +2486,108 @@ async fn a_refusal_that_is_no_short_code_is_refused() {
     assert_eq!(
         tasks::short_code("stale_confirmation"),
         "stale_confirmation"
+    );
+}
+
+/// An offer waits for a yes only after a whole answer that said something: one whose rounds
+/// said nothing is cancelled, and the offer before it, which its start let go, is cancelled too.
+#[tokio::test]
+async fn an_offer_nobody_heard_is_not_kept() {
+    let handed = Handed::answering(Ok(()));
+    let script = turns(vec![
+        offering("Build me a weather app").into(),
+        vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task": "Build me a game"})),
+            Turn::says(&[]),
+        ],
+    ]);
+    let (mind, _, _) = tasked(script, &handed);
+    hear(&mind, said_by("l-150", "Build me a weather app", Some(1))).await;
+    let held = mind
+        .offer
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|offer| offer.prepared.id);
+    assert_eq!(held, Some(7), "kept after a whole, said answer");
+    let (silent, _) = hear(&mind, said_by("l-151", "Build me a game", Some(1))).await;
+    assert!(!silent.said);
+    assert_eq!(silent.acts, [task("prepare", "accepted")]);
+    assert!(
+        mind.offer.lock().unwrap().is_none(),
+        "never said, never kept"
+    );
+    let mut cancelled = handed.cancelled(2);
+    cancelled.sort_unstable();
+    assert_eq!(cancelled, [7, 8]);
+}
+
+/// Keeping an offer cancels and replaces the one an overlapping line put there meanwhile.
+#[tokio::test]
+async fn keeping_an_offer_replaces_an_older_one() {
+    let handed = Handed::answering(Ok(()));
+    let (mind, _, _) = tasked(vec![], &handed);
+    let offer = |id: u64| tasks::Offer {
+        line: format!("l-{id}"),
+        who: Some(1),
+        prepared: Prepared {
+            id,
+            digest: "d".into(),
+        },
+        at: std::time::Instant::now(),
+    };
+    mind.keep(offer(20));
+    mind.keep(offer(21));
+    let held = mind
+        .offer
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|offer| offer.prepared.id);
+    assert_eq!(held, Some(21));
+    assert_eq!(handed.cancelled(1), [20]);
+}
+
+/// An offer that lapses while the yes line's model is answering (offered no confirm in its last
+/// seconds, the model calls it anyway) is refused as `lapsed`.
+#[tokio::test]
+async fn an_offer_lapsing_during_the_answer_is_refused() {
+    let handed = Handed::answering(Ok(()));
+    let script = turns(vec![
+        offering("Build me a weather app").into(),
+        vec![
+            Turn::says(&["Okay,", " then"])
+                .every(Duration::from_millis(60))
+                .calling(CONFIRM_TASK, json!({})),
+            Turn::says(&["Too late."]),
+        ],
+    ]);
+    let (mind, model, _) = tasked(script, &handed);
+    hear(&mind, said_by("l-160", "Build me a weather app", Some(1))).await;
+    if let Some(offer) = mind.offer.lock().unwrap().as_mut() {
+        offer.at -= tasks::CONFIRM_WITHIN - Duration::from_millis(50);
+    }
+    let (late, _) = hear(&mind, said_by("l-161", "yes", Some(1))).await;
+    assert!(!model.asked()[2].tools.contains(&CONFIRM_TASK.to_owned()));
+    assert_eq!(late.acts, [task("run", "lapsed")]);
+    assert!(handed.runs().is_empty());
+}
+
+/// A start with no work in it asks nothing of pai-tasks; the model is told `no_task`.
+#[tokio::test]
+async fn a_start_with_no_work_asks_nothing() {
+    let handed = Handed::answering(Ok(()));
+    let script = vec![
+        Turn::says(&[]).calling(START_TASK, json!({"task": "  "})),
+        Turn::says(&["What should I hand over?"]),
+    ];
+    let (mind, model, _) = tasked(script, &handed);
+    let (decision, _) = hear(&mind, said_by("l-170", "do something", Some(1))).await;
+    assert!(decision.acts.is_empty());
+    assert!(handed.asks().is_empty());
+    let told = model.asked()[1].messages.last().unwrap().clone();
+    assert_eq!(
+        told["content"],
+        json!({"ok": false, "why": "no_task"}).to_string()
     );
 }
