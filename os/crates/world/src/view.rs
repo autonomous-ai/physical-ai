@@ -339,7 +339,11 @@ impl World {
             awake: mood.awake,
             energy: mood.energy,
             warmth: mood.warmth,
-            felt: mood.felt.map(|felt| felt.kind),
+            // What the lamp felt stays out: a face read starts some of it, so
+            // `mood/state` gives it to a skill only with the face-expressions
+            // yes (`MoodState::for_skills`), and `world/state` reaches every
+            // skill. A part that needs it reads `mood/state`.
+            felt: None,
         });
         let health = grown
             .health

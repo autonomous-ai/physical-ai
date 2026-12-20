@@ -80,7 +80,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `self.doing[]` | `{who, what, since_us}`: giọng nói đang `listening`, `thinking` hoặc `speaking`, và cử chỉ thân đèn đang làm theo một yêu cầu | `voice/state`, `body/gesture` |
 | `self.last[]` | 8 kết quả mới nhất, cũ nhất trước: `{ask, cause, act, outcome, why}`. Một skill có thể kiểm tra việc nó còn nợ đã được nói chưa, bằng trạng thái được lưu lẫn bằng sự kiện (contract 0.1) | `robot/outcome` |
 | `self.posture` | `{stand, share}`, khi được gửi trong 3 s | `body/posture` |
-| `self.mood` | `{awake, energy, warmth, felt}`, mỗi giá trị từ 0 đến 1, khi `mood/state` còn mới (2,5 s) | `mood/state` |
+| `self.mood` | `{awake, energy, warmth}`, mỗi giá trị từ 0 đến 1, khi `mood/state` còn mới (2,5 s). `felt` không có ở đây: một phần của nó bắt nguồn từ việc đọc khuôn mặt, nên `mood/state` chỉ đưa nó cho skill khi có đồng ý face-expressions, còn `world/state` đến được mọi skill. Bộ phận nào cần thì đọc `mood/state` | `mood/state` |
 | `self.needs` | `{company, rest, curiosity}`, mỗi giá trị từ 0 (đã thoả) đến 1, khi `pai-mood` gửi chúng trong `mood/state`; giá trị ngoài 0 đến 1 thì không nhận | `mood/state` |
 | `self.health` | Một mã ngắn: `ok`, hoặc mức và bộ phận tệ nhất (`warn:body`). Không bao giờ lấy chữ của thông báo. Được gửi trong 15 s | `robot/health` |
 | `self.waiting[]` | `{kind, since_us}`: mỗi impulse đang giữ, gồm loại và skill (`owed:reminders`), khi `skills/impulses` còn được làm mới (3 s); và `answer` khi giọng nói đang nghĩ | `skills/impulses`, `voice/state` |

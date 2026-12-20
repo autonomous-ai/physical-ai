@@ -949,7 +949,7 @@ fn the_lamps_mood_needs_and_health_show_while_fresh() {
     let me = run.world.view(T0 + S, false).lamp.clone().unwrap();
     let felt = me.mood.unwrap();
     assert_eq!((felt.awake, felt.energy, felt.warmth), (0.8, 0.5, 0.6));
-    assert_eq!(felt.felt, Some(pai_msgs::FeltKind::Glad));
+    assert_eq!(felt.felt, None, "what the lamp felt stays in mood/state");
     assert!(me.needs.is_none(), "pai-mood says no needs yet");
     assert_eq!(
         me.health.as_deref(),

@@ -81,7 +81,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `self.doing[]` | `{who, what, since_us}`: the voice `listening`, `thinking` or `speaking`, and the gesture the body is playing for an ask | `voice/state`, `body/gesture` |
 | `self.last[]` | The newest 8 outcomes, oldest first: `{ask, cause, act, outcome, why}`. A skill can check that something it owed was said from the stored state as well as from the event (contract 0.1) | `robot/outcome` |
 | `self.posture` | `{stand, share}`, when said within 3 s | `body/posture` |
-| `self.mood` | `{awake, energy, warmth, felt}`, each from 0 to 1, while `mood/state` is fresh (2.5 s) | `mood/state` |
+| `self.mood` | `{awake, energy, warmth}`, each from 0 to 1, while `mood/state` is fresh (2.5 s). `felt` stays out: a face read starts some of it, so `mood/state` gives it to a skill only with the face-expressions yes, and `world/state` reaches every skill. A part that needs it reads `mood/state` | `mood/state` |
 | `self.needs` | `{company, rest, curiosity}`, each from 0 (met) to 1, once `pai-mood` says them in `mood/state`; a value outside 0 to 1 is not taken | `mood/state` |
 | `self.health` | A short code: `ok`, or the level and the worst part (`warn:body`). Never the message's words. Said within 15 s | `robot/health` |
 | `self.waiting[]` | `{kind, since_us}`: each impulse held, as its kind and skill (`owed:reminders`), while `skills/impulses` is renewed (3 s); and `answer` while the voice thinks | `skills/impulses`, `voice/state` |
