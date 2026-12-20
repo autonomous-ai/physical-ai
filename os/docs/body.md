@@ -4718,7 +4718,15 @@ reports `cut`. Only a clip that runs out of frames can report `did`.
 Expiry drops a waiting move or eases a playing one out. Hand, pause,
 reach and anti-tip checks still apply.
 A move received while waiting for a hand to set the pose or paused for
-unplugging ends as `dropped` and frees its result slot.
+unplugging ends as `dropped` and frees its result slot. Waiting for a pose
+reports `waiting` without naming a person. A Voice socket gesture loses
+to a `conversation` claim and ties a `skill` claim at most.
+
+Body keeps results through missed limp reads, a restart after a hand moved
+the resting lamp, and a slump that clears a waiting move. If no result
+arrives within 500 ms after expiry, the worker reports `cut` for observed
+playback or `dropped` otherwise. Late results cannot close a reused slot.
+This allowance only affects reporting. It never extends a move.
 
 The Linux virtual lamp has no service manager. Only inside the kit container
 with unit id `pai-sim` and a servo port resolving to a numeric PTY under
