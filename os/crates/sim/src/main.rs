@@ -654,6 +654,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     // One absolute folder for the whole lamp: the real voice's files and bus root must be absolute paths.
     let dir = &dir.canonicalize()?;
+    // Before anything starts: a socket path past the limit was not refused by any part, and a line never reached the mind.
+    if let Some(problem) = pai_sim::socket_path_problem(dir) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            problem,
+        ));
+    }
     // Say it here, not as five silent body restarts: the real pai-body refuses
     // a lock folder under a folder others can write to.
     if let Some((folder, mode, why)) = writable_ancestor(dir) {
@@ -775,6 +782,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
+    // `--brain` on a scene's clock (`pai-sim scene-clock DIR` before the start, the acceptance's step 0): the parts that take it,
+    // the stand-in voice's hand-over and the scripted model run on the scene's time (brain.rs `scene_clock`, `SCENE_CLOCK_PARTS`).
+    let scene_clock = mind.and_then(|_| pai_sim::brain::scene_clock(dir));
+    if let Some(clock) = &scene_clock {
+        eprintln!(
+            "pai-sim: Brain v3 on the scene's clock {}: {} take it",
+            clock.display(),
+            pai_sim::brain::SCENE_CLOCK_PARTS.join(", ")
+        );
+    }
     // The eyes' thread and frame live as long as `run` does: any way out of it removes them, and the voice's still (eyes.rs `Eyes`).
     // Started below, before pai-control, whose camera they are.
     let mut _eyes = None;
@@ -953,15 +970,36 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         let own_expression = (kit_port.is_some() || mind.is_some())
             && !pai_sim::real_voice::services_outside(args)
             && bin.join("pai-expression").is_file();
+        // On a scene's clock (`--brain`, brain.rs `scene_clock`) the stand-in voice and its hand-over say what the voice says on
+        // the scene's time, as the parts that read it (pai-world) take it.
+        let scene = scene_clock
+            .as_deref()
+            .map(pai_sim::scene::Clock::attach)
+            .transpose()?;
+        let voice_bus = match &scene {
+            Some(clock) => clock.bus(&bus_root)?,
+            None => bus.clone(),
+        };
         threads.extend(stand_in_voice(
             real_voice.is_some(),
             own_expression,
             &say,
-            &bus,
+            &voice_bus,
+            scene.clone(),
         ));
+        // On a scene's clock pai-sim says `controls/state` itself: the real pai-controls keeps the host's (controls.rs).
+        if let Some(clock) = scene {
+            let bus = voice_bus.clone();
+            threads.push(spawn_named("scene controls", move || {
+                if let Err(error) = pai_sim::controls::on_a_scene(&bus, &clock) {
+                    eprintln!("pai-sim: controls/state on the scene's clock ended: {error}");
+                }
+            }));
+        }
         // `--brain` with no real voice: the stand-in hands each heard line to pai-mind over the voice's own wire, and says the answer.
         if let Some(mind) = mind.filter(|_| real_voice.is_none()) {
-            let (say, bus) = (say.clone(), bus.clone());
+            let bus = voice_bus.clone();
+            let say = say.clone();
             threads.push(spawn_named("mind hand-over", move || {
                 if let Err(error) = pai_sim::brain::hand_over(&bus, mind, &say) {
                     eprintln!("pai-sim: the hand-over to the mind ended: {error}");
@@ -1031,6 +1069,17 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // Beside the real voice, or the real ears, the microphone is real: no `ears/level` is made up.
     if real_voice.is_some() || sounds {
         senses = senses.beside_real_voice();
+    }
+    // On a scene's clock the scene is the eyes (`scene.rs`): it says the faces, `room/presence`, `eyes/near`,
+    // `room/activity` and `room/stood_up` as the person arrives, sits, leaves and comes back. The stand-in's one face
+    // from `DIR/people` would be said beside it, as fresh at `--speed 1`, and every reader would see someone there
+    // throughout (scene 5, `hello`).
+    let scene_says_people = scene_clock.is_some();
+    if scene_says_people {
+        senses = senses.scene_says_people();
+        eprintln!(
+            "pai-sim: on the scene's clock the scene says who is here; the stand-in eyes say nothing"
+        );
     }
     let view = dir.join("ring.json");
     let sight = dir.join("sight.jpg");
@@ -1276,7 +1325,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
                 None => camera.step(host_open),
             }
-            if tick.is_multiple_of(5) {
+            if tick.is_multiple_of(5) && !scene_says_people {
                 let _ = people.say();
                 let _ = people.say_presence();
             }
@@ -1301,19 +1350,29 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut body = body_command(&bin, dir, &bus_root, expression, sounds)?.spawn()?;
     thread::sleep(Duration::from_secs(1));
     // `--controls`: the real pai-controls, which publishes `controls/state` for a real voice (controls.rs);
-    // off unless asked. It ends with the lamp, as the others do.
-    let mut controls: Option<Child> = if pai_sim::controls::wanted(args) || real_voice.is_some() {
-        let launch =
-            pai_sim::controls::launch(&bin, &bus_root, &boot_id).map_err(std::io::Error::other)?;
-        let mut command = watched_group(launch.program);
-        command.args(&launch.args);
-        for (name, value) in &launch.env {
-            command.env(name, value);
-        }
-        Some(command.spawn()?)
-    } else {
-        None
-    };
+    // off unless asked. It ends with the lamp, as the others do. `--brain` in real time needs it too, where no kit starts one:
+    // pai-gate keeps the senses shut until it hears `controls/state`, and the choice then holds every impulse with words.
+    let mut brain_controls = mind.is_some()
+        && scene_clock.is_none()
+        && kit_port.is_none()
+        && !pai_sim::real_voice::services_outside(args);
+    if brain_controls && let Err(line) = pai_sim::controls::present(&bin) {
+        eprintln!("pai-sim: Brain v3: the gate keeps the senses shut: {line}");
+        brain_controls = false;
+    }
+    let mut controls: Option<Child> =
+        if pai_sim::controls::wanted(args) || real_voice.is_some() || brain_controls {
+            let launch = pai_sim::controls::launch(&bin, &bus_root, &boot_id)
+                .map_err(std::io::Error::other)?;
+            let mut command = watched_group(launch.program);
+            command.args(&launch.args);
+            for (name, value) in &launch.env {
+                command.env(name, value);
+            }
+            Some(command.spawn()?)
+        } else {
+            None
+        };
     let agent_coming = agent.as_ref().and_then(|plan| plan.coming());
     let mut agent_parts: Vec<Child> = Vec::new();
     if let Some(plan) = agent {
@@ -1418,7 +1477,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // v3's test rig reads (kit_parts.rs `world_view`). Under the container's entrypoint too, which starts pai-sim run.
     match pai_sim::kit_parts::world_view(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1427,16 +1488,20 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // for the world view (kit_parts.rs `posture`).
     match pai_sim::kit_parts::posture(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
     // The real pai-gate, as every lamp runs it: it reads the slide on `controls/state` and the sleep on `mood/state` and
-    // says `gate/senses` and `gate/hold`, which nothing obeys yet (kit_parts.rs `gate`).
+    // says `gate/senses` and `gate/hold`, which the choice obeys (kit_parts.rs `gate`).
     match pai_sim::kit_parts::gate(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1445,7 +1510,20 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `attention/focus`, which pai-world reads back into the view (kit_parts.rs `attention`).
     match pai_sim::kit_parts::attention(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn()?;
+            extras.push((part.name, child));
+        }
+        Err(line) => eprintln!("pai-sim: {line}"),
+    }
+    // The real pai-choice, as every lamp runs it: it lets the impulses of the skills and the mood through at an opening, to the
+    // mind or to their skill (kit_parts.rs `choice`). A program of its own, not pai-policy's, so it needs no `--full`.
+    match pai_sim::kit_parts::choice(&bin, &bus_root) {
+        Ok(part) => {
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1467,7 +1545,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             .as_ref()
             .and_then(|launch| pai_sim::brain::voice_second_config(&launch.set));
         let script = pai_sim::brain::script(args);
-        let model = pai_sim::brain::model(dir, voice_config.as_deref(), script.as_deref())?;
+        let model = pai_sim::brain::model(
+            dir,
+            voice_config.as_deref(),
+            script.as_deref(),
+            scene_clock.as_deref(),
+        )?;
         eprintln!("pai-sim: Brain v3: pai-mind's model is {}", model.told);
         let (parts, missing) = pai_sim::brain::parts(&bin, &bus_root, mind, &model.second_config);
         _mind_model = Some(model);
@@ -1475,7 +1558,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("pai-sim: {line}");
         }
         for part in parts {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn()?;
             extras.push((part.name, child));
         }
         eprintln!(
@@ -1486,7 +1571,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // Feelings and needs: the lamp's own lean, look and line for company come from pai-mood's impulses (brain.rs `mood`).
         match pai_sim::brain::mood(&bin, &bus_root, &boot_id) {
             Ok(part) => {
-                let child = watched_group(part.program).args(part.args).spawn()?;
+                let mut args = part.args;
+                pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+                let child = watched_group(part.program).args(args).spawn()?;
                 extras.push((part.name, child));
             }
             Err(line) => eprintln!("pai-sim: {line}"),
@@ -1516,8 +1603,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // The lamp's own schedule, expression and controls, where they are beside pai-sim (kit_parts.rs): before pai-actions,
         // which offers the timers when the schedule answers.
         if !pai_sim::real_voice::services_outside(args) {
+            // One publisher of `controls/state`: the one started above, or pai-sim itself on a scene's clock.
+            let kit_controls = controls.is_none() && scene_clock.is_none();
             let (parts, missing) =
-                pai_sim::kit_parts::parts(&bin, &bus_root, dir, &boot_id, controls.is_none())?;
+                pai_sim::kit_parts::parts(&bin, &bus_root, dir, &boot_id, kit_controls)?;
             for line in missing {
                 eprintln!("pai-sim: {line}");
             }
@@ -2006,13 +2095,14 @@ fn stand_in_voice(
     for_expression: bool,
     say: &Path,
     bus: &pai_bus::Bus,
+    scene: Option<pai_sim::scene::Clock>,
 ) -> Option<thread::JoinHandle<()>> {
     if real_voice {
         return None;
     }
     let (say, bus) = (say.to_owned(), bus.clone());
     Some(spawn_named("say socket", move || {
-        if let Err(error) = voice::serve_say(&say, &bus, for_expression) {
+        if let Err(error) = voice::serve_say_in(&say, &bus, for_expression, scene) {
             eprintln!("pai-sim: the say socket ended: {error}");
         }
     }))
@@ -2190,9 +2280,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let bus = pai_bus::Bus::new(dir.join("bus")).unwrap();
         let say = dir.join("say.sock");
-        assert!(stand_in_voice(true, false, &say, &bus).is_none());
+        assert!(stand_in_voice(true, false, &say, &bus, None).is_none());
         assert!(!say.exists() && bus.declaration("voice/privacy").unwrap().is_none());
-        assert!(stand_in_voice(false, false, &say, &bus).is_some());
+        assert!(stand_in_voice(false, false, &say, &bus, None).is_some());
         let started = std::time::Instant::now();
         while !say.exists() {
             assert!(started.elapsed() < Duration::from_secs(5), "no say socket");

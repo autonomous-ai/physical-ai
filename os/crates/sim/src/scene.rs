@@ -38,6 +38,12 @@
 //!   (`body/joint_states`, `body/limits`), at the virtual body's measured
 //!   counts (`servo::FC4B`), for a scene played without the real body: from
 //!   then on, its pose with each look. No pose is said before the first.
+//! - `slide open`, `slide closed`: the lamp's privacy slide, moved. The
+//!   player only leaves the word beside the clock ([`Clock::slide`]); the
+//!   virtual lamp's stand-in voice (`voice/privacy`) and `controls/state`
+//!   say it, so each topic keeps one writer. Before the first, a lamp with no
+//!   slide, which reads open. Only the slide moves: the scene's eyes and ears
+//!   go on, so what the lamp does with them shut is the lamp's to show.
 //! - `remind AT TEXT`: a reminder of `TEXT`, set in the real `pai-schedule`
 //!   at this event's time (`schedule/call`, `{"op":"set"}`, due in `AT` less
 //!   now), so it falls due at the scene time `AT`. The schedule keeps the
@@ -82,6 +88,15 @@ const FACE_SIZE: f32 = 0.6;
 /// its stamps.
 pub const BOOT_ID: &str = "pai-sim-scene";
 
+/// The virtual lamp's privacy slide, as a scene's `slide` word left it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slide {
+    /// No `slide` word yet: a lamp with no slide, which reads open.
+    NotWired,
+    Open,
+    Closed,
+}
+
 /// The scene's clock, kept in `path` so that other processes can read it.
 #[derive(Clone, Debug)]
 pub struct Clock {
@@ -101,6 +116,8 @@ impl Clock {
         let clock = Self {
             path: path.to_owned(),
         };
+        // No slide of an earlier run's.
+        clock.leave_slide(Slide::NotWired)?;
         clock.write(Reading {
             monotonic_us: start_us,
             wall_ms,
@@ -154,6 +171,39 @@ impl Clock {
         fs::rename(&temporary, &self.path)
     }
 
+    /// The slide, as the scene last left it beside the clock. The virtual
+    /// lamp's two writers of it read this at each step: the stand-in voice
+    /// (`voice/privacy`) and `controls/state` (`controls.rs`).
+    pub fn slide(&self) -> Slide {
+        match fs::read_to_string(self.slide_path()).as_deref() {
+            Ok("open") => Slide::Open,
+            Ok("closed") => Slide::Closed,
+            _ => Slide::NotWired,
+        }
+    }
+
+    /// Leaves the slide's word beside the clock, for [`Self::slide`].
+    pub(crate) fn leave_slide(&self, slide: Slide) -> io::Result<()> {
+        let path = self.slide_path();
+        let word = match slide {
+            Slide::NotWired => {
+                return match fs::remove_file(&path) {
+                    Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+                    _ => Ok(()),
+                };
+            }
+            Slide::Open => "open",
+            Slide::Closed => "closed",
+        };
+        let temporary = path.with_extension("new");
+        fs::write(&temporary, word)?;
+        fs::rename(&temporary, &path)
+    }
+
+    fn slide_path(&self) -> PathBuf {
+        self.path.with_file_name("scene-slide")
+    }
+
     /// The bus at `root`, on this clock: its stamps and its judging of
     /// others' stamps are the scene's time, with the scene's boot id.
     pub fn bus(&self, root: &Path) -> io::Result<Bus> {
@@ -181,6 +231,8 @@ pub enum Act {
     LookAway(bool),
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
+    /// The lamp's privacy slide, moved.
+    Slide(Slide),
     /// A reminder due at that scene time, of that text.
     Remind(Duration, String),
     End,
@@ -229,6 +281,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             }
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
+            ("slide", "open") => Act::Slide(Slide::Open),
+            ("slide", "closed") => Act::Slide(Slide::Closed),
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
             ("stand", "") => Act::Stand,
@@ -236,7 +290,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, remind AT TEXT and end",
+                    "the words are arrive, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, remind AT TEXT and end",
                 ));
             }
         };
@@ -574,6 +628,8 @@ pub fn play_with(
     mut after_tick: impl FnMut(Duration) -> bool,
 ) -> io::Result<Played> {
     let warmup = options.warmup;
+    // Each scene starts with no slide, whatever the one before left.
+    clock.leave_slide(Slide::NotWired)?;
     let mut mind = if options.mind {
         Some(pai_bus::service::Client::new_private(
             bus,
@@ -696,6 +752,7 @@ pub fn play_with(
                     played.reminders += 1;
                 }
                 Act::LookAway(away) => person.looking_away = *away,
+                Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::LampStands(up) => {
                     if out.body.is_none() {
                         out.body = Some(body_publishers(bus)?);
@@ -903,7 +960,7 @@ mod tests {
     use std::time::Instant;
 
     fn folder(tag: &str) -> PathBuf {
-        let dir = PathBuf::from(format!("/tmp/scene-{tag}-{}", std::process::id()));
+        let dir = crate::test_root().join(format!("scene-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("bus")).unwrap();
         dir
@@ -1152,6 +1209,33 @@ mod tests {
             played
         });
         assert_eq!(played.reminders, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The slide's word is beside the clock from the look it falls due, and
+    /// the next scene starts with none.
+    #[test]
+    fn a_scene_leaves_the_slide_beside_the_clock() {
+        let dir = folder("slide");
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let seen = |text: &str| {
+            let mut slides = Vec::new();
+            play(&parse(text).unwrap(), &clock, &bus, |_| {
+                slides.push(clock.slide());
+                true
+            })
+            .unwrap();
+            slides.dedup();
+            slides
+        };
+        assert_eq!(
+            seen("0 arrive\n1 slide closed\n2 slide open\n3 slide closed\n4 end\n"),
+            [Slide::NotWired, Slide::Closed, Slide::Open, Slide::Closed]
+        );
+        assert_eq!(clock.slide(), Slide::Closed);
+        assert_eq!(seen("0 arrive\n1 end\n"), [Slide::NotWired]);
+        assert!(parse("0 slide ajar").is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

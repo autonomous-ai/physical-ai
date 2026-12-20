@@ -94,11 +94,11 @@ talk the mind round them:
 - **A stop ends the acts too** (R1, R4, R5): once the answer is cut (the voice stopped reading
   it) or a newer line has come, no act the model asked is asked any more. The model is told
   `cut` or `superseded`.
-- **The gate's hold** (`gate/hold`, as the world view's `hold[]` carries it): `move` holds the
-  body's moves, `light` the light's settings, `all` every act. The holds are read afresh before
-  each act, so a hold that begins between two acts of one line holds the second. The model is told
-  `held`. The
-  gate's `own` (the lamp's own acts while it sleeps) never holds a person's line.
+- **The gate's hold** (`gate/hold`, as the world view's `hold[]` carries it): each act is asked of
+  `GateHold::holds` as a person's, on its output (a move, the light), read afresh before each act.
+  Every act in answer to a line is the person's, and no scope, `all` included, holds one (contract
+  0.9, 0.10): a person's turn is never held in part. The body and the voice keep their own reflexes
+  to a hand whatever the mind asks.
 - **Only the lamp's own settings** (R11, R12): of `pai-actions`' catalog, the model gets only the
   volume, the light and the six timer and reminder functions. They go through `pai-actions`,
   which keeps the night's limits. Anything else there (a send, a task for an agent, a forget, a
@@ -124,7 +124,15 @@ the voice warms its chat.
 
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--clock-file FILE --boot-id ID]
+
+`--clock-file` with `--boot-id` (both or neither) runs it on another clock, as the virtual lamp's
+scripted desk does (`pai-sim scene-clock DIR`: `DIR/scene-clock` and `pai-sim-scene`), as
+`pai-posture`, `pai-attention` and `pai-world` take them: the bus takes the scene's messages as this
+boot's, the decision is stamped on that clock, and the mind's own times (a line's `start_us`, an
+impulse's date) are its. What an actor judges stays on the host's clock, as the actors run on it: a
+claim's `until_us` and `clock_id` (the kernel's boot id), and `voice/say`'s `start_before_us`. `pai-sim run --brain` passes them when the run's scene
+clock was made ahead (#11949, Brain Loop's).
 
 `pai-mind.service` here is its unit. It stays beside the crate, not in `deploy/product`, until the
 mind joins the product build. `pai-sim run DIR` starts it when the binary is beside pai-sim, with

@@ -7,6 +7,7 @@
 //! it begins, as the real voice does, so `lamp.said` reaches a computer
 //! holding `speech`. `voice/state` and the `voice/privacy` lease (not private)
 //! are said all the time (`standing`).
+use crate::scene::{Clock, Slide};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
     Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine,
@@ -39,18 +40,44 @@ fn silent_time(text: &str) -> Duration {
     Duration::from_millis(chars.saturating_mul(70).saturating_add(1000)).min(SILENT_MAX)
 }
 
+/// How often `voice/state` is said again, as the real voice says it: its declared period, on the bus's time.
+const STATE_EVERY_US: u64 = 1_000_000;
+
 /// `voice/state`: what the stand-in last said, said again once a second.
 struct State {
     publisher: Publisher,
     now: Voice,
+    /// Its time is the bus's: the host's, or a scene's when the stand-in runs on one (`--brain` on a scene's clock).
+    bus: Bus,
+    /// When it was last said, on the bus's time.
+    said_us: Option<u64>,
 }
 
 impl State {
+    fn new(publisher: Publisher, bus: &Bus) -> Self {
+        Self {
+            publisher,
+            now: Voice::Resting,
+            bus: bus.clone(),
+            said_us: None,
+        }
+    }
+
     fn say(&mut self, now: Voice) {
         self.now = now;
+        let at_us = self.bus.now().monotonic_us;
+        self.said_us = Some(at_us);
         let _ = self
             .publisher
-            .publish_json(pai_ipc::monotonic_us(), &VoiceState { state: now });
+            .publish_json(at_us, &VoiceState { state: now });
+    }
+
+    /// Whether a second has gone by on the bus's time since it was last said. Counted on that clock, not in turns of
+    /// the loop that says it: a turn that is slow (the lease it writes each time) would stretch the second past the
+    /// topic's period, and its readers would take the voice for gone in the middle of a line.
+    fn due(&self) -> bool {
+        self.said_us
+            .is_none_or(|said| self.bus.now().monotonic_us.saturating_sub(said) >= STATE_EVERY_US)
     }
 }
 
@@ -66,23 +93,23 @@ fn locked<T>(shared: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// the stand-in's to mute). Only the stand-in voice runs this: with the real
 /// voice nobody else may say either.
 ///
+/// The lease is on the bus's clock, as its readers judge it. On a scene's
+/// clock a step (200 ms) outlives the lease (50 ms), so there it is also said
+/// at once after each step: a reader that looks often finds a fresh one.
+///
 /// `for_expression`: pai-sim's own pai-expression is beside it, so the voice also says what that reads
 /// of it (`voice/progress`, `room/state`). Where another pai-expression runs (the container's, which
 /// the real voice feeds), nothing is said: with no voice it keeps still, and a feed moves the head.
-fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>>> {
-    let state = Arc::new(Mutex::new(State {
-        publisher: bus.publisher_declared(
-            VoiceState::TOPIC,
-            &VoiceState::declaration(),
-            "voice",
-        )?,
-        now: Voice::Resting,
-    }));
-    let mut leases = bus.publisher_declared(
-        MicrophonePrivacy::TOPIC,
-        &MicrophonePrivacy::declaration(),
-        "voice",
-    )?;
+fn standing(
+    bus: &Bus,
+    for_expression: bool,
+    scene: Option<Clock>,
+) -> std::io::Result<Arc<Mutex<State>>> {
+    let state = Arc::new(Mutex::new(State::new(
+        bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")?,
+        bus,
+    )));
+    let mut lease = Lease::new(bus, scene)?;
     // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
     // second): a voice at rest, ready to listen, in a quiet room. With them it grants a skill's rest, as on a lamp.
     let mut expression = if for_expression {
@@ -93,28 +120,12 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
     } else {
         None
     };
-    let (session_id, clock_id) = (leases.boot().to_owned(), crate::boot_id());
-    let controller_boot = format!("{:032x}", u128::from(std::process::id()) + 1);
+    let (session_id, clock_id) = (lease.publisher.boot().to_owned(), crate::boot_id());
     let told = Arc::clone(&state);
     thread::spawn(move || {
         for sequence in 1_u64.. {
+            lease.say();
             let at_us = pai_ipc::monotonic_us();
-            let lease = MicrophonePrivacy {
-                stamp: ClockStamp {
-                    clock_id: clock_id.clone(),
-                    at_us,
-                    sequence,
-                },
-                session_id: session_id.clone(),
-                controller_boot: controller_boot.clone(),
-                microphone_generation: 1,
-                observed_us: at_us,
-                expires_at_us: at_us + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
-                permitted: true,
-                physical_muted: None,
-                no_slide: true,
-            };
-            let _ = leases.publish_json(at_us, &lease);
             if let Some((progress, room)) = expression.as_mut() {
                 if sequence % 10 == 1 {
                     let now = locked(&told).now;
@@ -147,15 +158,117 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
                     let _ = room.publish_json(at_us, &quiet);
                 }
             }
-            if sequence % 100 == 1 {
+            {
                 let mut state = locked(&told);
-                let now = state.now;
-                state.say(now);
+                if state.due() {
+                    let now = state.now;
+                    state.say(now);
+                }
             }
-            thread::sleep(Duration::from_millis(10));
+            if lease.on_a_scene() {
+                for _ in 0..10 {
+                    thread::sleep(Duration::from_millis(1));
+                    lease.say_if_moved();
+                }
+            } else {
+                thread::sleep(Duration::from_millis(10));
+            }
         }
     });
     Ok(state)
+}
+
+/// The `voice/privacy` lease of a lamp with no slide, on the bus's clock: the
+/// host's, or a scene's under its boot id (`scene.rs`). In a scene that moves
+/// the slide (`slide closed`), the lease of a lamp with that slide.
+struct Lease {
+    publisher: Publisher,
+    bus: Bus,
+    clock_id: String,
+    controller_boot: String,
+    sequence: u64,
+    /// The scene's clock, beside which it leaves the slide.
+    scene: Option<Clock>,
+    /// When it was last said, on the bus's clock, and of which slide.
+    said: (u64, Slide),
+}
+
+impl Lease {
+    fn new(bus: &Bus, scene: Option<Clock>) -> std::io::Result<Self> {
+        let on_a_scene = bus.this_boot() == Some(crate::scene::BOOT_ID);
+        Ok(Self {
+            publisher: bus.publisher_declared(
+                MicrophonePrivacy::TOPIC,
+                &MicrophonePrivacy::declaration(),
+                "voice",
+            )?,
+            bus: bus.clone(),
+            clock_id: if on_a_scene {
+                crate::scene::BOOT_ID.to_owned()
+            } else {
+                crate::boot_id()
+            },
+            controller_boot: format!("{:032x}", u128::from(std::process::id()) + 1),
+            sequence: 0,
+            scene,
+            said: (0, Slide::NotWired),
+        })
+    }
+
+    fn on_a_scene(&self) -> bool {
+        self.clock_id == crate::scene::BOOT_ID
+    }
+
+    fn now_us(&self) -> u64 {
+        if self.on_a_scene() {
+            self.bus.now().monotonic_us
+        } else {
+            pai_ipc::monotonic_us()
+        }
+    }
+
+    /// The time now, and the slide as the scene left it.
+    fn now(&self) -> (u64, Slide) {
+        let slide = self.scene.as_ref().map_or(Slide::NotWired, Clock::slide);
+        (self.now_us(), slide)
+    }
+
+    fn say(&mut self) {
+        self.say_of(self.now());
+    }
+
+    fn say_if_moved(&mut self) {
+        let now = self.now();
+        if now != self.said {
+            self.say_of(now);
+        }
+    }
+
+    fn say_of(&mut self, now: (u64, Slide)) {
+        self.sequence += 1;
+        self.said = now;
+        let (at_us, slide) = now;
+        let lease = MicrophonePrivacy {
+            stamp: ClockStamp {
+                clock_id: self.clock_id.clone(),
+                at_us,
+                sequence: self.sequence,
+            },
+            session_id: self.publisher.boot().to_owned(),
+            controller_boot: self.controller_boot.clone(),
+            microphone_generation: 1,
+            observed_us: at_us,
+            expires_at_us: at_us + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
+            permitted: slide != Slide::Closed,
+            physical_muted: match slide {
+                Slide::NotWired => None,
+                Slide::Open => Some(false),
+                Slide::Closed => Some(true),
+            },
+            no_slide: slide == Slide::NotWired,
+        };
+        let _ = self.publisher.publish_json(at_us, &lease);
+    }
 }
 
 /// Serves the say socket at `path`, forever, telling each line on `bus`'s
@@ -163,12 +276,23 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
 /// declared before the socket exists, so a socket that is there means a
 /// subscriber can already find them. `for_expression`: see [`standing`].
 pub fn serve_say(path: &Path, bus: &Bus, for_expression: bool) -> std::io::Result<()> {
+    serve_say_in(path, bus, for_expression, None)
+}
+
+/// [`serve_say`], in the scene of that clock, which `bus` is on: the lease is
+/// of the slide the scene leaves beside it.
+pub fn serve_say_in(
+    path: &Path,
+    bus: &Bus,
+    for_expression: bool,
+    scene: Option<Clock>,
+) -> std::io::Result<()> {
     let lines = Arc::new(Mutex::new(bus.publisher_declared(
         SaidLine::TOPIC,
         &SaidLine::declaration(),
         "voice",
     )?));
-    let state = standing(bus, for_expression)?;
+    let state = standing(bus, for_expression, scene)?;
     // Phonon speaks the lines when the container asked for it (`PAI_SIM_PHONON_SOCKET`, phonon_say.rs); else as ever.
     let phonon = crate::phonon_say::Phonon::from_environment(bus).map(Arc::new);
     let _ = std::fs::remove_file(path);
@@ -189,7 +313,7 @@ pub fn serve_say(path: &Path, bus: &Bus, for_expression: bool) -> std::io::Resul
 /// `by` `skill` with the skill's name (`pai say` is `bridge`). Nothing else is
 /// told: pai-control's line without `by` is a written turn for the model
 /// (there is none here), a cue has no words, and an empty line is none.
-fn tell(lines: &Mutex<Publisher>, asked: &Value) {
+fn tell(lines: &Mutex<Publisher>, asked: &Value, at_us: u64) {
     if asked["exact"] != true {
         return;
     }
@@ -216,7 +340,7 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value) {
         ask: None,
     };
     let mut lines = locked(lines);
-    let _ = lines.publish_json(pai_ipc::monotonic_us(), &line);
+    let _ = lines.publish_json(at_us, &line);
 }
 
 /// How often the voice tells pai-control how its stream is doing (`stats`).
@@ -491,7 +615,7 @@ fn say(
         "{}",
         json!({"event": "begun", "at_us": pai_ipc::monotonic_us(), "id": 1})
     )?;
-    tell(lines, &asked);
+    tell(lines, &asked, bus.now().monotonic_us);
     locked(state).say(Voice::Speaking);
     match (asked["text"].as_str(), asked["clip"].as_str()) {
         // Phonon first when it is up and heard; not up, or failing before a sound: the page's voice, else the host's engine or the silent
@@ -914,12 +1038,11 @@ mod tests {
             bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
                 .unwrap(),
         );
-        let state = Mutex::new(State {
-            publisher: bus
-                .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        let state = Mutex::new(State::new(
+            bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
                 .unwrap(),
-            now: Voice::Resting,
-        });
+            &bus,
+        ));
         let phonon = crate::phonon_say::Phonon::at(&bus, dir.join("p.sock"), "Freya").unwrap();
         let (mut asker, lamp) = UnixStream::pair().unwrap();
         writeln!(asker, "{}", json!({"text": "Hello", "exact": true})).unwrap();
@@ -949,17 +1072,28 @@ mod tests {
         tell(
             &lines,
             &json!({"skill": "control", "text": " Hello there. ", "exact": true, "by": "c_7"}),
+            bus.now().monotonic_us,
         );
         // Not told: a written turn for the model (no `by`), a cue, an empty one.
-        tell(&lines, &json!({"skill": "control", "text": "no by"}));
+        tell(
+            &lines,
+            &json!({"skill": "control", "text": "no by"}),
+            bus.now().monotonic_us,
+        );
         tell(
             &lines,
             &json!({"skill": "control", "text": "no by", "exact": true}),
+            bus.now().monotonic_us,
         );
-        tell(&lines, &json!({"skill": "control", "cue": "hum"}));
+        tell(
+            &lines,
+            &json!({"skill": "control", "cue": "hum"}),
+            bus.now().monotonic_us,
+        );
         tell(
             &lines,
             &json!({"skill": "control", "text": "  ", "exact": true, "by": "c_7"}),
+            bus.now().monotonic_us,
         );
         let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
         let line: SaidLine = message.parse().unwrap();
@@ -981,6 +1115,7 @@ mod tests {
         tell(
             &lines,
             &json!({"skill": "bridge", "text": "From a program.", "exact": true}),
+            bus.now().monotonic_us,
         );
         let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
         let line: SaidLine = message.parse().unwrap();
@@ -999,6 +1134,36 @@ mod tests {
             assert!((ours - lamp_s).abs() <= 0.3, "{line}: {ours} s");
         }
         assert_eq!(silent_time(&"a".repeat(10_000)), SILENT_MAX);
+    }
+
+    #[test]
+    fn the_voice_state_is_said_again_by_the_bus_time_not_by_turns_of_the_loop() {
+        let dir = crate::test_root().join(format!("lsd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let clock =
+            crate::scene::Clock::create(&dir.join("scene-clock"), 5_000_000, 1_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut state = State::new(
+            bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+                .unwrap(),
+            &bus,
+        );
+        assert!(state.due(), "never said: said at once");
+        state.say(Voice::Speaking);
+        assert_eq!(
+            state.said_us,
+            Some(5_000_000),
+            "stamped on the scene's time"
+        );
+        // Real time going by is not the bus's: a scene that stands still says nothing again.
+        thread::sleep(Duration::from_millis(30));
+        assert!(!state.due());
+        clock.advance(Duration::from_millis(999)).unwrap();
+        assert!(!state.due());
+        clock.advance(Duration::from_millis(1)).unwrap();
+        assert!(state.due(), "a second of the scene: said again");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1099,6 +1264,97 @@ mod tests {
                 .all(|l| l.permitted && l.no_slide && l.physical_muted.is_none()),
             "{accepted:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// On a scene's clock the lease is the scene's: a reader there (pai-world) takes it at step after step, at 30 times real time.
+    #[test]
+    fn on_a_scene_clock_the_lease_is_taken_by_a_reader_on_that_clock() {
+        let dir = crate::test_root().join(format!("lsl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let clock = crate::scene::make_clock(&dir).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut leases = bus
+            .subscribe_typed(MicrophonePrivacy::TOPIC, "test", MicrophonePrivacy::TYPE)
+            .unwrap();
+        {
+            let (socket, bus) = (dir.join("say.sock"), bus.clone());
+            thread::spawn(move || serve_say(&socket, &bus, false));
+        }
+        let ended = Arc::new(AtomicBool::new(false));
+        let player = {
+            let (clock, ended) = (clock.clone(), Arc::clone(&ended));
+            thread::spawn(move || {
+                while !ended.load(Ordering::Relaxed) {
+                    thread::sleep(Duration::from_micros(6_667));
+                    clock.advance(crate::scene::LOOK_EVERY).unwrap();
+                }
+            })
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let mut steps = std::collections::BTreeSet::new();
+        while steps.len() < 5 && std::time::Instant::now() < deadline {
+            let Some(message) = leases.recv(Duration::from_secs(1)).unwrap() else {
+                continue;
+            };
+            let now = clock.read().unwrap();
+            if let Ok(lease) = MicrophonePrivacy::from_message(
+                &message,
+                crate::scene::BOOT_ID,
+                now.monotonic_us,
+                now.wall_ms,
+            ) {
+                assert!(lease.permitted && lease.no_slide, "{lease:?}");
+                steps.insert(lease.stamp.at_us);
+            }
+        }
+        ended.store(true, Ordering::Relaxed);
+        player.join().unwrap();
+        assert!(steps.len() >= 5, "taken at {} steps only", steps.len());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A scene's `slide closed` and `slide open` are the lease's, at once, as the voice says a real slide.
+    #[test]
+    fn a_scenes_slide_is_the_leases() {
+        let dir = crate::test_root().join(format!("lss-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let clock = crate::scene::make_clock(&dir).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut leases = bus
+            .subscribe_typed(MicrophonePrivacy::TOPIC, "test", MicrophonePrivacy::TYPE)
+            .unwrap();
+        {
+            let (socket, bus, scene) = (dir.join("say.sock"), bus.clone(), clock.clone());
+            thread::spawn(move || serve_say_in(&socket, &bus, false, Some(scene)));
+        }
+        let now = clock.read().unwrap();
+        for (slide, permitted, physical_muted) in [
+            (Slide::NotWired, true, None),
+            (Slide::Closed, false, Some(true)),
+            (Slide::Open, true, Some(false)),
+        ] {
+            clock.leave_slide(slide).unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            loop {
+                assert!(std::time::Instant::now() < deadline, "{slide:?} not said");
+                let Some(message) = leases.recv(Duration::from_secs(1)).unwrap() else {
+                    continue;
+                };
+                let lease = MicrophonePrivacy::from_message(
+                    &message,
+                    crate::scene::BOOT_ID,
+                    now.monotonic_us,
+                    now.wall_ms,
+                )
+                .unwrap();
+                if lease.physical_muted == physical_muted {
+                    assert_eq!(lease.permitted, permitted);
+                    assert_eq!(lease.no_slide, slide == Slide::NotWired);
+                    break;
+                }
+            }
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
