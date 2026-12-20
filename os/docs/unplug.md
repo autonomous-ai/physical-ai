@@ -75,13 +75,12 @@ below). An ordinary bedtime request belongs to the bedtime skill.
 4. Body alone proves physical settling. Its `body/unplug_state` says
    `folding`, `ready`, or `failed`, with the same request identifier and a
    reason on failure. It is refreshed every 50 ms and expires after 500 ms.
-5. Expression publishes the existing resting presentation with the `asleep`
-   and `ready to unplug` behaviours only for a matching fresh Ready. Its
-   `expression/unplug_state` acknowledges that publication. When Expression
-   has no light of its own to send (its last voice turn was cancelled, or
-   voice timing is not fresh), it acknowledges that it presents asleep and
-   asks nothing of the body. Without this, lamp-52e6 never acknowledged a
-   Ready body (2026-10-20). In shadow it never acknowledges. The active voice
+5. Expression says the `asleep` and `ready to unplug` behaviours on
+   `expression/state` only for a matching fresh Ready. Its
+   `expression/unplug_state` acknowledges that it asks nothing of the body. It
+   publishes no light (Brain v3), so this never waits for one: lamp-52e6, which
+   waited, never acknowledged a Ready body (2026-10-20). In shadow it never
+   acknowledges. The active voice
    ring worker renders the asleep pixels through its existing permission and
    sink-write checks; `ring/unplug_state` acknowledges a successful write.
    The ring worker starts with a cleared environment, so Voice hands it
@@ -300,9 +299,9 @@ payload validity. An unreadable live wire message or malformed `skills` request
 retains the existing fail-closed inhibit.
 
 Receipt readers check source, request identifier and monotonic age; none uses
-the bus expiry grace to extend readiness. The Expression receipt confirms its
-asleep presentation (a bus publication, when it has a light to send); only the
-ring receipt confirms a successful sink write.
+the bus expiry grace to extend readiness. The Expression receipt confirms that
+it asks nothing of the body; only the ring receipt confirms a successful sink
+write.
 
 ## Never mind: cancelling an unplug that doesn't come (#2069)
 
