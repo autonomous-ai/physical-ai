@@ -12,7 +12,6 @@ use pai_local_time::LocalTime;
 use serde_json::{Value, json};
 use std::{
     io,
-    sync::Arc,
     sync::mpsc::{self, Receiver, Sender},
     thread,
     time::{Duration, Instant},
@@ -76,35 +75,55 @@ enum Ask {
     },
 }
 
-/// Starts the choice on a thread of its own. `note` is told what is worth
-/// a line in the journal: decisions and failures, never words.
-/// `local` is the lamp's local time, for the people's kept rules about the
-/// time of day (`memory/rules`); without it such a rule holds all day.
-pub fn spawn(
-    bus: Bus,
-    local: Option<Arc<LocalTime>>,
-    note: impl Fn(String) + Send + 'static,
-) -> io::Result<thread::JoinHandle<()>> {
-    thread::Builder::new().name("choice".into()).spawn(move || {
-        // A failed start is tried again: the choice never stops for good
-        // while its process runs.
-        loop {
-            if let Err(error) = run(&bus, local.as_deref(), &note, &|| false) {
-                note(format!(
-                    "the choice stopped, starting again in 5 s: {error}"
-                ));
-            }
-            thread::sleep(Duration::from_secs(5));
-        }
-    })
+/// The choice's own time: the host's clocks, or another clock's
+/// ([`crate::clock`], `--clock-file`).
+pub struct Time {
+    pub monotonic_us: Box<dyn Fn() -> u64>,
+    pub wall_ms: Box<dyn Fn() -> u64>,
+    /// Another clock: what the choice publishes is stamped as that clock's,
+    /// so a reader on it judges it by it.
+    pub other: bool,
 }
 
-/// The loop, until `stop` says so.
+impl Time {
+    /// The host's monotonic and wall clocks.
+    pub fn host() -> Self {
+        Time {
+            monotonic_us: Box::new(pai_ipc::monotonic_us),
+            wall_ms: Box::new(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_millis() as u64)
+            }),
+            other: false,
+        }
+    }
+}
+
+/// The loop on the host's clock, until `stop` says so ([`run_on`]).
 pub fn run(
     bus: &Bus,
     local: Option<&LocalTime>,
     note: &dyn Fn(String),
     stop: &dyn Fn() -> bool,
+) -> io::Result<()> {
+    run_on(bus, bus, local, note, stop, &Time::host())
+}
+
+/// The loop, until `stop` says so. Its topics are read and said on
+/// `topics`, by `time`; its asks (`mind/moment`, `skills/run`) and their
+/// claims go on `asks`, on the host's clock, as every actor's server judges
+/// a request by its own clock. `note` is told what is worth a line in the
+/// journal: decisions and failures, never words. `local` is the lamp's local
+/// time, for the people's kept rules about the time of day
+/// (`memory/rules`); without it such a rule holds all day.
+pub fn run_on(
+    bus: &Bus,
+    asks: &Bus,
+    local: Option<&LocalTime>,
+    note: &dyn Fn(String),
+    stop: &dyn Fn() -> bool,
+    time: &Time,
 ) -> io::Result<()> {
     // The people's kept rules about speaking first (`memory/rules`), as the
     // old gate obeyed them: the hello and the lamp's own ideas, never a
@@ -137,12 +156,15 @@ pub fn run(
         SOURCE,
     )?;
     let (answers_in, answers) = mpsc::channel();
-    let mind = caller(bus.clone(), answers_in.clone());
-    let skills = caller(bus.clone(), answers_in);
+    if time.other {
+        decisions.stamp_monotonic_clock();
+    }
+    let mind = caller(asks.clone(), answers_in.clone());
+    let skills = caller(asks.clone(), answers_in);
     let mut choice = Choice::new();
     let mut world_at = None::<u64>;
     while !stop() {
-        let now = pai_ipc::monotonic_us();
+        let now = (time.monotonic_us)();
         let mut changed = false;
         for (subscriber, held) in &mut sources {
             if let Some(read) = newest::<SkillImpulses>(subscriber, note) {
@@ -192,9 +214,7 @@ pub fn run(
         if let Some(rules) = newest::<pai_msgs::Rules>(&mut rules_in, note) {
             kept.set(rules);
         }
-        let unix_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as u64);
+        let unix_ms = (time.wall_ms)();
         let offset = local.map(|local| local.offset_minutes_at(unix_ms));
         let quiet = matches!(
             choice.opening().open,
