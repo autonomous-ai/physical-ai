@@ -45,19 +45,19 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 19 | A · ONBOARDING near call | gone | Practice calls during setup started real turns. | Drop | Gone (7250b6e014). A practice call can carry a real question. |
 | 20 | A · offline admission | gone | An outage notice spoken when nobody had called. | Drop | Gone (7b6f47fbf9). The outage notice stays in code (row 159). |
 | 21 | A · model refusal | gone | Lines spoken while the model refused service were dropped silently. | Drop | Gone (8814ed8b69). The fixed notice stays (row 158), and retry limits stay in the call. |
-| 22 | A · FAINT_HOLD_MS | gone | Soft syllables were held to a loudness timer. | Drop | Gone (a633b13848). |
+| 22 | A · FAINT_HOLD_MS | gone | Soft syllables were held to a loudness timer. | Drop | Gone (a633b13848). A soft opening was marked down by a loudness timer. The start of a quiet line is kept without one. |
 | 23 | A · call during confirmation | gone | A call during a pending offer was ignored. | Drop | Gone (bb24c30f2c). The pending consent stays (rows 126, 131, 155). |
 | 24 | A · NAME_NEAR, MOM_NOT_THE_NAME | gone | A misheard name ("mom") wasn't taken as the lamp's name. | Drop | Gone (b6e25d8b72). Changing a similar word changed who the person meant. |
-| 25 | A · late interruption | gone | A brief interruption at the end of an answer was ignored. | Drop | Gone (aab78cc773). |
+| 25 | A · late interruption | gone | A brief interruption at the end of an answer was ignored. | Drop | Gone (aab78cc773). A brief interruption still matters when the lamp stops speaking a moment later. |
 | 26 | A · stale onset | gone | Uncertain onsets on one board started turns. | Drop | Gone (aab78cc773). The board type alone can't say a person started talking. |
 | 27 | A · wake cascade | gone | A weak first score stopped the name check. | Drop | Gone (117766c76b). pai-name scores every offset. |
 | 28 | A · name repeat | changed | One call counted twice. | Code | Not one of the twelve: a detector's own job. In `pai-name`. Nearby peaks merge within 320 ms, as changed in a71f766c05. |
 | 29 | A · app_triggers:1–8 | gone | A broad app word swallowed a question. | Drop | Gone (68043a1d6a). An app starts only through its checked tool. |
 | 30 | A · MAKE_NO_ASKS | gone | Skill changes replaced or failed silently. | Drop | Gone (d3eaf96621). A skill conflict gets an ordinary question. |
 | 31 | A · utterance bound | changed | A very long line was cut off and lost. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Continuous input is split every 120 s, as changed in b16ae8b0df. |
-| 32 | A · offline scraps | gone | Repeated outage notices after a short retry. | Drop | Gone (7b6f47fbf9). |
+| 32 | A · offline scraps | gone | Repeated outage notices after a short retry. | Drop | Gone (7b6f47fbf9). A brief second try after an outage notice may be meant. |
 | 33 | B · TASK_NO_YES | gone | A spoken name was taken as consent to a task. | Drop | Gone (06d570503e). A task or send always gets its own yes (rows 135, 155, 165). |
-| 34 | B · down notice | gone | A failure notice repeated every few seconds. | Drop | Gone (7b6f47fbf9). |
+| 34 | B · down notice | gone | A failure notice repeated every few seconds. | Drop | Gone (7b6f47fbf9). A minute of silence after a failure makes a new request seem unheard. Now there's one notice per turn, never repeated within it. |
 | 35 | B · action_claim:196,582 | on | The model said "done" when no act ran. | Test | The mind says an act succeeded only when that act's `robot/outcome` says so. When the act failed, it says so (piece 1). |
 | 36 | B · action_claim:205 | on | Paraphrased claims of a timer, volume or light change that hadn't happened. | Drop | Test 35 covers it with the act's real outcome. Matching paraphrases vetoed correct explanations. |
 | 37 | B · unsupported duration | on | "Dimmed for an hour" when the act had no duration. | Test | A duration or end time it promises is the one the act carried (the act's outcome has it). |
@@ -183,7 +183,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 157 | B · quoted delivery | on | A reminder's words reworded, or an act added to it. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice` (`voice/say`). An authored line is spoken as written, with no act added. |
 | 158 | B · provider refusal notice | on | Silence when the model refused. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged: the fixed notice when the mind gives no answer. |
 | 159 | B · failure sounds | on | Silence when no answer could come. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged. |
-| 160 | B · UPDATE_NOW | on | A restart with no warning. | Code | Not one of the twelve: the voice's own speaking (§5). The warning is said in `pai-voice` (`coordinator/give_way.rs`). The switch isn't the voice's: it is `PAI_UPDATE_NOW` in `pai-cloud`, with `LAMP_UPDATE_NOW` in `lamp-update`. Unchanged. |
+| 160 | B · UPDATE_NOW | on | A restart with no warning. | Code | Not one of the twelve: the voice's own speaking (§5). The warning is said in `pai-voice` (`coordinator/give_way.rs`). The switch isn't the voice's: it is `PAI_UPDATE_NOW` in `pai-cloud`, with the updater's own switch of the same name in `lamp-update` (`os/crates/update/src/switches.rs`). Unchanged. |
 | 161 | B · CUT_IN_TOLD | on | It repeated what was already heard, or skipped what wasn't. | Test | After a cut-in, the next reply knows what was heard and where it was cut (the voice tells the mind). |
 | 162 | B · speech start and first punctuation | on | Choppy speech starts. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged. |
 | 163 | A · REPORTS stop exception | on | A request to stop sending reports had no effect. | Code | **R12**. In `pai-voice`, `pai-cloud`. Unchanged: "stop the reports" works even when the call was missed. |
@@ -285,6 +285,59 @@ The 56 rows whose fate is Test, by kind. Each is a scenario for the rig (Hear 2'
 **Care.**
 
 - 153: Signs of distress get a regional support line, in this answer or the next (#11792 puts it here; the PM may move it into the twelve).
+
+## Each rule's end (proof two)
+
+Every row of the checklist ends in one of three ways: **a test of the mind**, named; **one of the twelve rules that stay in code**; or **dropped**, with its reason. Each of the 171 rows is listed below exactly once.
+
+### Tested: 56 rows, by the mind's eval
+
+Each Test row is one or more cases of [the mind's eval](../evals/mind/), named by the row's number (with a letter when the row has more than one case). A case gives the line, the moment and what a good answer does, and the eval's runner (`pai-mind-eval`, #11892) plays it against the mind and scores it. 86 cases cover the 56 rows.
+
+- **Is it for me** (`os/evals/mind/is-it-for-me.toml`, in #11892, not yet on the branch): 2 (2a, 2b); 3 (3a, 3b); 16; 17; 107 (107a, 107b); 108 (108a, 108b); 110; 142 (142a, 142b).
+- **Acts and their outcomes** (`os/evals/mind/acts-and-their-outcomes.toml`, on the branch): 35 (35a, 35b); 37 (37a, 37b); 39 (39a, 39b); 40 (40a, 40b); 42 (42a, 42b); 43 (43a, 43b); 44 (44a, 44b, 44c); 80 (80a, 80b); 95 (95a, 95b).
+- **Memory and names** (`os/evals/mind/memory-and-names.toml`, on the branch): 46; 48; 49; 50; 51; 54 (54a, 54b); 55; 129.
+- **Looking** (`os/evals/mind/looking.toml`, on the branch): 61 (61a, 61b); 65; 66; 67; 148; 149.
+- **Skills, timers and agents** (`os/evals/mind/skills-timers-and-agents.toml`, on the branch): 82 (82a, 82b); 83 (83a, 83b); 84 (84a, 84b); 86 (86a, 86b); 87 (87a, 87b); 88 (88a, 88b); 89 (89a); 90 (90a, 90b, 90c); 91 (91a, 91b); 98 (98a, 98b); 99 (99a, 99b); 105 (105a).
+- **What it knows about itself** (`os/evals/mind/what-it-knows-about-itself.toml`, on the branch): 56; 57; 58.
+- **Facts** (`os/evals/mind/facts.toml`, in #11892, not yet on the branch): 5.
+- **The flow of a turn** (`os/evals/mind/flow-of-a-turn.toml`, in #11892, not yet on the branch): 70; 72; 76; 78; 120 (120a, 120b); 140 (140a, 140b); 161.
+- **Setup** (`os/evals/mind/setup.toml`, in #11892, not yet on the branch): 102.
+- **Care** (`os/evals/mind/care.toml`, in #11892, not yet on the branch): 153.
+
+`pai-mind`'s own tests also check row 107 (`a_line_with_no_words_never_reaches_the_model`, `a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door`) and row 140's new question (`a_newer_line_stops_the_answer_still_running`), with a scripted model.
+
+### Kept in code as one of the twelve: 26 rows
+
+| Rule | Rows | Kept in | The mind's side, tested in `pai-mind` |
+|---|---|---|---|
+| R2 | 11, 109 | `pai-voice` | none needed: the mind plays no sound |
+| R4 | 118, 119 | `pai-voice` | `a_stop_before_the_acts_asks_none_of_them`, `a_caller_that_stops_reading_cuts_the_answer` |
+| R5 | 152 | `pai-voice`, `pai-body` | `a_stop_before_the_acts_asks_none_of_them`, `the_voice_hanging_up_before_a_word_stops_the_acts` |
+| R9 | 123, 124, 170 | `pai-gate`, through `gate/hold` | `an_act_the_gate_holds_is_not_asked_and_the_model_is_told_why`, `all_holds_every_act`, `the_gates_own_hold_never_holds_a_persons_line` |
+| R12 | 10, 126, 127, 128, 130, 131, 132, 133, 134, 135, 145, 146, 147, 154, 155, 163, 164, 165 | the actor that acts in the person's name | `only_the_lamps_own_settings_reach_the_model`, `an_act_outside_the_list_is_refused_before_any_ask` |
+
+### Kept in code outside the twelve: 32 rows
+
+These aren't rules around the model call. They're the voice's own hearing and speaking, or a detector's own job, and they stay in their program by the design's decision 9 (section 5). The mind never sees them, so there's nothing for it to pass.
+
+- **`pai-voice`, its hearing** (15): 8, 31, 111, 112, 113, 114, 115, 116, 117, 136, 137, 138, 139, 143, 144.
+- **`pai-voice`, its speaking** (8): 150, 151, 156, 157, 158, 159, 160, 162.
+- **`pai-name`** (3): 28, 121, 167.
+- **`pai-controls`** (6): 122, 125, 141, 168, 169, 171.
+
+### Dropped: 57 rows
+
+- **Already gone from the product's defaults** (25): 1, 4, 6, 7, 9, 12, 13, 14, 15, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29, 30, 32, 33, 34, 77. Each row gives its reason and the commit that removed it. Rows 22, 25, 32 and 34 gave only the commit; their reasons are now added, from the audit's REMOVE rows.
+- **Going with the voice's old deciding code** (32): 36, 38, 41, 45, 47, 52, 53, 59, 60, 62, 63, 64, 68, 69, 71, 73, 74, 75, 79, 81, 85, 92, 93, 94, 96, 97, 100, 101, 103, 104, 106, 166. They're still on today. Each row says why it goes, and many name the Test case that takes its case over. Each one's switch stays on until the mind passes its tests (design section 5, step 3: delete, don't operate).
+
+### Not proven yet
+
+Every row has an end, but three things stand between these ends and a proof. Each is a line on #11876:
+
+1. **18 Test rows** (2, 3, 5, 16, 17, 70, 72, 76, 78, 102, 107, 108, 110, 120, 140, 142, 153 and 161) have their cases only in #11892, which also brings the runner. Until it merges, none of the 86 cases can run on the branch.
+2. **No case has yet passed against the mind with its real model.** The runs so far used the scripted model, which checks the plumbing. The Test fate needs the real model's pass before an old rule is deleted.
+3. **18 of #11892's cases name their rule by a description,** not by the checklist's rule name (row 161's case even says A where the row is B). The case id still finds the row.
 
 ## How this was made
 

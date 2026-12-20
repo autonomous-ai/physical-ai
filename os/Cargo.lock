@@ -3004,6 +3004,7 @@ dependencies = [
  "serde",
  "serde_json",
  "signal-hook",
+ "tempfile",
 ]
 
 [[package]]
@@ -3237,6 +3238,7 @@ dependencies = [
  "pai-env",
  "pai-msgs",
  "signal-hook",
+ "tempfile",
 ]
 
 [[package]]
@@ -3393,6 +3395,9 @@ version = "0.1.0"
 dependencies = [
  "pai-actions",
  "pai-bus",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-model-standin",
  "pai-msgs",
  "reqwest",
  "rustix",
@@ -3402,6 +3407,18 @@ dependencies = [
  "tempfile",
  "tokio",
  "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-mind-eval"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-model-standin",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]
@@ -5103,6 +5120,7 @@ version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b2a0c28ca5908dbdbcd52e6fdaa00358ab88637f8ab33e1f188dd510eb44b53d"
 dependencies = [
+ "cc",
  "libc",
  "signal-hook-registry",
 ]

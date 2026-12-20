@@ -13,8 +13,9 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 |---|---|---|---|
 | The person's line | the voice: the loopback chat door, or `mind/hear` | each line | yes: the user message |
 | The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names) |
+| The lamp's local time and date | the system's zone (`pai_local_time`) and the wall clock the mind runs on: the host's, or the scene's on the virtual lamp's scene clock (`--clock-file`); the kernel says if the host's clock is set | each line and each moment, as it is asked | yes: the time exactly, the date and how it is said, as today's voice tells its second route (`time.rs`); a clock not set is told so, never a time. So "what time is it?" is answered with no round for a tool. A line's call that offers `list_reminders` is also told to call it first for the person's own timers and reminders; a moment's call has no tools, so it isn't |
 | What memory recalls for the line's words | `memory/recall` (private) | each line, at most 400 ms, then answered without it | yes, at most 6 entries, 1,500 bytes |
-| What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | each line, when it says `ready` for a known person: `memory/recall {ahead: true}` (branch `brain-mind/ahead`, opened once #11841 lands) | yes |
+| What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
 | The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
 | What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
@@ -24,7 +25,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | Ask | Of | For | Carries |
 |---|---|---|---|
 | `body/move` | `pai-body` | a named move: `nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down` | `{id, cause, claim, move}` |
-| `actions/call` (private) | `pai-actions` | the lamp's own settings: its volume, its light, its timers and reminders | `{op: call, name, args}` |
+| `actions/call` (private) | `pai-actions` | the lamp's own settings: its volume, its light, its timers and reminders | `{op: call, name, args, id, cause, claim}` |
 | `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only | `{id, cause, claim, skill, args}` |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep | `{op: remember, at_unix_ms, text}` |
 | `memory/recall` (private) | `pai-memory` | above | |
@@ -52,7 +53,9 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 - **`mind/moment`** (public, `pai-policy.service` as `pai`): `{impulses, opening, deadline_ms}` gives
   `{taken, said}`. See "Moments".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
-  `MindDecision`, checked before it goes out. Names and closed settings, never words.
+  `MindDecision`, checked before it goes out. Names and closed settings, never words. The mind
+  is listed as its publisher from its start, between decisions too: it shows it is alive every
+  third of the bus's lease, so `pai-bus info` names it and its readers aren't told it left.
 
 ## A line, step by step
 
@@ -77,13 +80,16 @@ The choice (`pai-policy`) lets the impulses with words through at an opening and
 `mind/moment`. The mind takes the asked ones that are a `moment` or its `own` (the hello, its line
 for company), words them in one model call (no tools; the model is told never to recite the facts'
 numbers), and says the first clause through `voice/say`. It answers `{taken, said: true}` as soon
-as the voice has taken those words, inside `deadline_ms` less 150 ms, and says the rest once
-written. One moment at a time: a newer one, or a person's line, stops the rest.
+as the voice has taken those words, and says the rest once written. **The deadline is the
+choice's:** `deadline_ms` counts from the ask as the bus stamped it when the choice sent it, not
+from when the mind reads it, so a moment read or begun late never has more time than the choice
+gave it. The first words are ready inside it less 150 ms, and the voice takes them inside it. One moment at a time: a newer one, or a person's line, stops the rest.
 
 It never takes an **owed** impulse: a reminder's words stay with its skill and never travel on the
 bus, so the choice runs the skill plain. **Past the deadline nothing is said**: the voice ask
-carries the choice's own deadline, so the voice never starts words asked too late, and words the
-voice took after the mind's deadline are stopped (`cancel`). The lamp never says a hello twice.
+expires with the choice's deadline, so the voice never starts words asked too late. The choice runs
+a skill plain only on this answer, never on its own clock, so words the voice took by the deadline
+are taken, and any it took past it are stopped (`cancel`). The lamp never says a hello twice.
 
 ## Its rules
 
@@ -91,15 +97,18 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 
 - **A stop ends the acts too.** Once the answer is cut (the voice hung up: a person talked over the
   lamp, said stop, touched it) or a newer line came, no act is asked.
-- **The gate's hold.** An act whose scope the gate holds is not asked (`move`, `light`, `all`),
-  read again before each act.
+- **The gate's hold.** Each act is asked of the gate as a person's (`GateHold::holds` with
+  `person` and its output), read again before each act. Every act in answer to a line is the
+  person's, and no scope holds one (contract 0.9, 0.10), so a person's turn is never held in part.
 - **Only the lamp's own settings reach the model**: its volume, its light, its timers and
   reminders. Anything else `pai-actions` offers (a send, a task, a forget, a rename) is neither
   given nor asked.
 - **Only the voice hands it a line.** On Linux the chat door finds its caller as the kernel names
   it (the socket in `/proc/net/tcp`, the process holding it, its cgroup). A caller inside any other
-  systemd service gets a 403. A caller in no service (a person's own login, the simulator's
-  container) is taken. `mind/hear` and `mind/moment` take their units by the bus's writer lists.
+  systemd service gets a 403. So does a caller in no service (a login session) where systemd runs
+  the host, as on a lamp. It is taken only where no systemd runs (the simulator's container, a
+  developer's machine) or with `--login-callers`, which a test on a systemd host passes and the
+  lamp's unit never does. `mind/hear` and `mind/moment` take their units by the bus's writer lists.
 - **No words leave it but the answer.** The decision, the journal and every topic carry ids,
   codes, counts and times only. A model's failure is logged by the client's short code.
 - **Every id is new across restarts** (contract 0.2): `<kind>-<start tag>-<n>`, the start tag the
@@ -116,7 +125,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | Each later piece | at most 10 s |
 | An actor's answer to an ask | at most 1.5 s |
 | A claim | holds 10 s |
-| A moment's first words taken by the voice | inside `deadline_ms` less 150 ms (the choice sends 2,000 ms) |
+| A moment's first words | ready inside `deadline_ms` less 150 ms and taken by the voice inside `deadline_ms`, both counted from the ask's stamp on the bus (the choice sends 2,000 ms, less any time the ask waited in its queue) |
 | A moment's words begin | within 3 s (`start_before_us`), kept by the voice at most 10 s |
 | The model connection | read to its end after `[DONE]` (at most 2 s) so it is kept; opened again ahead of a line when the world view's `open` turns to `arrived`, `to_me` or `paused` after 20 s idle |
 | A request on the chat door | whole within 5 s, head at most 16 KiB, body at most 256 KiB |
@@ -143,7 +152,7 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 
 ## Not yet
 
-- `memory/ahead` (waits for #11841) and `world/doing` (waits for #11858; on the lamp only).
+- `memory/ahead` in the call (waits for memory to confirm the line's person at hand-over) and `world/doing` (waits for #11858; on the lamp only).
 - `mind/hear` replies once with the whole answer; streaming over the bus waits for the voice to move
   to it.
 - `mind/thread` (memory's side of the talk) and `repair` decisions.

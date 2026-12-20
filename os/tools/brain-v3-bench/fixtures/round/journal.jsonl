@@ -1,0 +1,21 @@
+{"__REALTIME_TIMESTAMP": "1797760802300000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 11 heard 4 words, the last 250 ms after the line ended"}
+{"__REALTIME_TIMESTAMP": "1797760802310000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 11: its answer is played: begun within 20 s of the end of the lamp's last words (PAI_SIMPLE_CALL)"}
+{"__REALTIME_TIMESTAMP": "1797760803500000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 11 first answer audio 1200 ms after the words were heard"}
+{"__REALTIME_TIMESTAMP": "1797760817300000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 12 heard 6 words, the last 280 ms after the line ended"}
+{"__REALTIME_TIMESTAMP": "1797760818400000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 12 first answer audio 1100 ms after the words were heard"}
+{"__REALTIME_TIMESTAMP": "1797760832250000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 13 heard 7 words, the last 240 ms after the line ended"}
+{"__REALTIME_TIMESTAMP": "1797760833000000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 13 chat round 1 called light_warmer"}
+{"__REALTIME_TIMESTAMP": "1797760833200000", "_SYSTEMD_UNIT": "pai-actions.service", "_PID": "88", "MESSAGE": "pai-actions: light_warmer: done in 4 ms"}
+{"__REALTIME_TIMESTAMP": "1797760833400000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 13 first answer audio 1150 ms after the words were heard"}
+{"__REALTIME_TIMESTAMP": "1797760846800000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 14 heard 3 words, the last 260 ms after the line ended"}
+{"__REALTIME_TIMESTAMP": "1797760847500000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 14 chat round 1 called take_a_look"}
+{"__REALTIME_TIMESTAMP": "1797760847600000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 14: its answer is held back: not \"Hey Lamp\", and no conversation going on (PAI_SIMPLE_CALL)"}
+{"__REALTIME_TIMESTAMP": "1797760862300000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 15 heard 6 words, the last 300 ms after the line ended"}
+{"__REALTIME_TIMESTAMP": "1797760863300000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 15 first answer audio 1000 ms after the words were heard"}
+{"__REALTIME_TIMESTAMP": "1797760865000000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 15: 3 of its answer's 8 words were played, 1500 ms of it, before it was cut; request 16 is asked with only those as the lamp's"}
+{"__REALTIME_TIMESTAMP": "1797760877800000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 17 heard 8 words, the last 270 ms after the line ended"}
+{"__REALTIME_TIMESTAMP": "1797760878500000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 17 chat round 1 called set_timer"}
+{"__REALTIME_TIMESTAMP": "1797760878600000", "_SYSTEMD_UNIT": "pai-actions.service", "_PID": "88", "MESSAGE": "pai-actions: set_timer: done in 9 ms"}
+{"__REALTIME_TIMESTAMP": "1797760879000000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 17 first answer audio 1200 ms after the words were heard"}
+{"__REALTIME_TIMESTAMP": "1797760939600000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 18 first answer audio 300 ms after the words were heard: its fixed line, said now (local reminder)"}
+{"__REALTIME_TIMESTAMP": "1797760940000000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice schedule-consumer: reminder id 7 delivery 1: said; its completion is kept, to be acknowledged"}

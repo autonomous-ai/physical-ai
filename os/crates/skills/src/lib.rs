@@ -40,6 +40,7 @@ pub mod daily;
 pub mod did;
 pub mod glow;
 pub mod holds;
+pub mod impulses;
 pub mod journal;
 pub mod knowledge;
 pub mod known;
@@ -342,6 +343,10 @@ struct SkillFile {
     /// What the model is told of a call while the tool's run, which holds
     /// no pose, is under way.
     still: Option<String>,
+    /// The skill's own line on how its impulses are worded (Brain v3,
+    /// contract 0.7): what `skills/brief` gives the mind, one line of at
+    /// most 300 bytes.
+    brief: Option<String>,
     /// What a skill granted `prepare_unplug` says at each outcome
     /// ([`UnplugLines`]).
     unplug: Option<UnplugLines>,
@@ -2720,6 +2725,8 @@ pub struct Skill {
     flag: Option<FlagFile>,
     again: Option<Again>,
     still: String,
+    /// Its brief for the mind (`skills/brief`), if it has one.
+    brief: Option<String>,
     /// A search a person asked for (#1685): its calls are one run's looks.
     pub search: Option<Search>,
     /// With `[history]`: how far back a call is told who was at the lamp
@@ -3470,8 +3477,9 @@ pub struct Rise {
 
 /// Whether reading `paths` of `topic` reads what stays on the lamp (#1671): a
 /// topic of `pai_msgs::STAYS_ON_THE_LAMP`, or a field of
-/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP` or one inside it (`mood/state`'s
-/// `felt.kind`).
+/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`mood/state`'s
+/// `felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
+/// Reviewer 4's P3 on #11811).
 fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -> bool {
     if pai_msgs::STAYS_ON_THE_LAMP.contains(&topic) {
         return true;
@@ -3483,7 +3491,7 @@ fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -
     paths.any(|path| {
         pai_msgs::FIELDS_STAY_ON_THE_LAMP
             .iter()
-            .any(|(of, field)| *of == topic && inside(path, field))
+            .any(|(of, field)| *of == topic && (inside(path, field) || inside(field, path)))
     })
 }
 
@@ -5118,6 +5126,22 @@ fn manifest(
         }
         Some(still) => still,
     };
+    let brief = match file.brief {
+        // The reply's own check: one line of 1 to 300 bytes.
+        Some(brief)
+            if pai_msgs::SkillsBriefReply {
+                brief: Some(brief.clone()),
+            }
+            .check()
+            .is_err() =>
+        {
+            return Err(format!(
+                "brief is one line of 1 to {} bytes, what the mind is told of how to word the skill's impulses",
+                pai_msgs::SkillsBriefReply::BRIEF_MOST
+            ));
+        }
+        brief => brief,
+    };
     let mut conditions = Vec::new();
     for condition in file.conditions {
         let alone = condition.topic == Faces::TOPIC
@@ -6522,6 +6546,7 @@ fn manifest(
         flag: file.flag,
         again,
         still,
+        brief,
         search,
         history,
         knowledge,
@@ -9642,6 +9667,15 @@ impl Engine {
         }
     }
 
+    /// `skill`'s brief for the mind (`skills/brief`, contract 0.7): its
+    /// manifest's `brief`, if the skill is loaded and has one.
+    pub fn brief(&self, skill: &str) -> Option<&str> {
+        self.skills
+            .iter()
+            .find(|known| known.name == skill)
+            .and_then(|known| known.brief.as_deref())
+    }
+
     /// A run asked of the Policy was made at `now_us`, its answer `say_now`
     /// and its trigger still holding: with `[rest]`, whether it is noticed
     /// is watched for from now (#1685). Without the Policy asked, a run is
@@ -10520,6 +10554,12 @@ impl Engine {
                 }
                 wanted
             })
+    }
+
+    /// The newest value of `topic` the engine holds, if any (Brain v3's
+    /// impulses read `schedule/due` from it).
+    pub fn newest(&self, topic: &str) -> Option<&Value> {
+        self.latest.get(topic).map(|(value, _, _)| value)
     }
 
     /// A run asked of the Policy, when its answer comes: its calls made
@@ -13804,6 +13844,26 @@ pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A path that holds a field that stays reads it too (Reviewer 4's P3
+    /// on #11811): `self.mood` or `self` on `world/state` reads
+    /// `self.mood.felt`, as `felt.kind` inside `mood/state`'s `felt` does.
+    /// A field beside it, or a name that only starts the same, does not.
+    #[test]
+    fn a_path_that_holds_what_stays_reads_it() {
+        let reads = |topic: &str, path: &str| reads_what_stays(topic, std::iter::once(path));
+        for path in ["self", "self.mood", "self.mood.felt", "self.mood.felt.kind"] {
+            assert!(reads("world/state", path), "{path}");
+        }
+        for path in ["felt", "felt.kind"] {
+            assert!(reads("mood/state", path), "{path}");
+        }
+        for path in ["self.mood.energy", "self.moods", "sel", "people", "open"] {
+            assert!(!reads("world/state", path), "{path}");
+        }
+        assert!(!reads("mood/state", "energy"));
+        assert!(!reads("voice/state", "self.mood"));
+    }
 
     /// A names file is read as a regular file within its bound: no file is
     /// none, and a link, a FIFO (at once) and one over the bound are each an

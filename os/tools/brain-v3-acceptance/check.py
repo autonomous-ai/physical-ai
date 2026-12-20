@@ -9,21 +9,23 @@ numbers (`n`) it rests on; any FAIL makes the exit status 1.
     check.py SCENE RECORDING [--asked model.asked.jsonl] [--line TEXT] [--stand standing]
 
 SCENE is one of: line, posture, reminder, reminder-stalled, hello,
-company-unanswered.
+company-unanswered, company-answered, hello-asleep.
 Times are the bus header's `at_us` (the scene's clock); `recv_us` when a
 header has none. Shapes are the contract's (docs/brain-v3-contract.md).
 """
 import argparse
 import base64
 import json
+import os
 import sys
 
-SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered")
+SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
+          "hello-asleep", "hello-stalled")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "world/state",
-    "world/events", "learn/notes", "gate/senses", "gate/hold",
+    "world/events", "learn/notes", "gate/senses", "gate/hold", "world/doing", "memory/ahead",
 )
 ANSWER_MS = 3000  # decision 7: never past three seconds
 RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outcome
@@ -32,7 +34,20 @@ RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outc
 # recording must go on after it ends for "one lean" to show a rest.
 OWN_TOPICS = ("mood/impulses", "skills/impulses")
 LOOK_BACK_US = 8_000_000
+# The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
+HELLO_SKILL = "welcome-back"
 RESTS_SHOWN_US = 30 * 60 * 1_000_000
+# When the choice gives a go (contract 0.10, "When the choice gives a go"): the
+# openings each kind of impulse may go at, and how long something owed waits
+# over others' talk (`busy`) before it goes anyway, counted from its `since_us`.
+GO_AT = {
+    "moment": ("arrived", "settled"),
+    "owed": ("away", "arrived", "settled", "paused"),
+    "own": ("arrived", "settled"),
+}
+OWED_WAITS_AT_MOST_US = 120_000_000
+# With no world view the choice says it saw `unknown`; then what is owed goes and the rest waits.
+NO_WORLD = "unknown"
 
 
 class Message:
@@ -116,8 +131,19 @@ def voice_did(messages):
             if m.payload.get("who") == "voice" and m.payload.get("outcome") == "did"]
 
 
-def started(outcome):
-    return outcome.at_us - int(outcome.payload.get("took_ms") or 0) * 1000
+def words_began(messages, outcome):
+    """When the voice began the words `outcome` ended: the last change of
+    `voice/state` to speaking recorded before it, or None. Never the
+    outcome's `at_us` minus `took_ms`: that is when the words were asked for."""
+    start, speaking = None, False
+    for m in on(messages, "voice/state"):
+        if (m.n or 0) > (outcome.n or 0):
+            continue
+        now = m.payload.get("state") == "speaking"
+        if now and not speaking:
+            start = m.at_us
+        speaking = now
+    return start
 
 
 def heard_lines(messages):
@@ -126,8 +152,12 @@ def heard_lines(messages):
 
 
 def asked(path):
+    """The scripted model's calls. pai-sim removes its file at the start and
+    writes it at the first call, so a file that isn't there is no call."""
     if not path:
         return None
+    if not os.path.exists(path):
+        return []
     with open(path, encoding="utf-8") as lines:
         return [json.loads(line) for line in lines if line.strip()]
 
@@ -136,9 +166,71 @@ def request_text(request):
     return json.dumps(request.get("body", request), ensure_ascii=False).lower()
 
 
+# Where pai-mind's prompt puts the world view (`mind/src/lib.rs`, `prompt()`): this line, then the
+# view as one JSON object. Recalled memory comes after it, under RECALL_IN_PROMPT, and may hold a copy
+# of an old prompt, so the view is looked for only before that header.
+WORLD_IN_PROMPT = "The moment, from the lamp's own senses and body (the world view, counts and states only):\n"
+RECALL_IN_PROMPT = "\n\nWhat memory holds that may bear on this line, oldest first:"
+
+
+def world_in_call(request):
+    """The world view the call carries, decoded from the system message, or None: no view, a cut
+    one, or one that is not JSON fails closed."""
+    for message in (request.get("body", request).get("messages") or []):
+        content = message.get("content")
+        if message.get("role") != "system" or not isinstance(content, str):
+            continue
+        content = content.split(RECALL_IN_PROMPT, 1)[0]
+        if WORLD_IN_PROMPT not in content:
+            continue
+        try:
+            view, _ = json.JSONDecoder().raw_decode(content, content.index(WORLD_IN_PROMPT) + len(WORLD_IN_PROMPT))
+        except ValueError:
+            return None
+        return view if isinstance(view, dict) else None
+    return None
+
+
+def carries_stand(request, stand):
+    """The world view in the call says `self.posture.stand` is `stand`: the word elsewhere
+    ("not standing", or a recalled line after the view) is no match."""
+    value = world_in_call(request)
+    for key in ("self", "posture", "stand"):
+        if not isinstance(value, dict):
+            return False
+        value = value.get(key)
+    return value == stand
+
+
 # The checks every scene shares.
+def goes_fit_the_opening(messages, report):
+    """Every go on `policy/decisions` came at an opening the contract's table allows for its impulse's kind,
+    read from the `opening` the choice says it saw."""
+    goes = [m for m in on(messages, "policy/decisions") if m.payload.get("verdict") == "go"]
+    if not goes:
+        return
+    impulses = {}
+    for m in messages:
+        if m.topic in OWN_TOPICS:
+            for i in m.payload.get("impulses") or []:
+                since = i.get("since_us")
+                impulses.setdefault(i.get("id"), (i.get("kind"), since if isinstance(since, int) else m.at_us))
+    bad = []
+    for go in goes:
+        kind, since = impulses.get(go.payload.get("impulse"), (None, None))
+        opening = go.payload.get("opening")
+        fits = opening in GO_AT.get(kind, ()) or kind == "owed" and (
+            opening == NO_WORLD or opening == "busy" and go.at_us - since >= OWED_WAITS_AT_MOST_US)
+        if not fits:
+            what = f"an impulse of kind {kind}" if kind else "an impulse on neither topic"
+            bad.append(f"n={go.n}: {what}, at {opening}")
+    report.check(not bad, "go-fits-the-opening",
+                 f"each of {len(goes)} go(es) came at an opening its kind may go at (contract 0.10)" if not bad
+                 else "a go the contract's table doesn't allow: " + "; ".join(bad))
+
+
 def common(messages, report):
-    timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic == "voice/heard"]
+    timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
     for m in timed:
         clocks.setdefault(m.clock or "wall", set()).add(m.topic)
@@ -178,10 +270,11 @@ def answered_line(messages, report, text, requests):
                  f"`mind/decision` for the line: {len(decisions)} ({ns(decisions)})")
     said = [m for m in decisions if m.payload.get("said")]
     report.check(bool(said), "decided-to-speak", "the decision says `said: true`" if said else "no decision with `said: true`")
-    answers = [m for m in voice_did(messages) if line.at_us <= started(m) < until]
-    if report.check(bool(answers), "spoken", f"the voice's outcome `did` at n={answers[0].n}" if answers
-                    else "no `robot/outcome` from the voice with `did` after the line"):
-        late_ms = (started(answers[0]) - line.at_us) / 1000
+    answers = [(m, at_us) for m in voice_did(messages) for at_us in [words_began(messages, m)]
+               if at_us is not None and line.at_us <= at_us < until]
+    if report.check(bool(answers), "spoken", f"the voice's outcome `did` at n={answers[0][0].n}" if answers
+                    else "no `robot/outcome` from the voice with `did` for words `voice/state` shows begun after the line"):
+        late_ms = (answers[0][1] - line.at_us) / 1000
         report.check(late_ms <= ANSWER_MS, "in-time", f"speech began {late_ms:.0f} ms after the line (at most {ANSWER_MS})")
     if requests is not None:
         sent = [r for r in requests if line.payload["text"].lower() in request_text(r)]
@@ -207,8 +300,8 @@ def scene_posture(messages, report, args, requests):
     report.check(stand == args.stand, "world-posture", f"`world/state.self.posture.stand` the mind could read: {stand} (want {args.stand})")
     if requests is not None:
         sent = [r for r in requests if line.payload["text"].lower() in request_text(r)]
-        report.check(any(args.stand in request_text(r) for r in sent), "posture-in-the-call",
-                     f"the model call for the line carries \"{args.stand}\"")
+        report.check(any(carries_stand(r, args.stand) for r in sent), "posture-in-the-call",
+                     f"the model call for the line carries the world view's `stand: {args.stand}`")
 
 
 def says(m):
@@ -257,8 +350,12 @@ def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     bad = [m for m in goes if inside(spans, m.at_us)]
     report.check(not bad, "go-at-an-opening", "every go came while nobody spoke" if not bad else f"a go while the person spoke ({ns(bad)})")
     report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by it: {len(caused)} ({ns(caused)})")
-    over = [m for m in caused if inside(spans, started(m))]
-    report.check(not over, "not-over-the-person", "not said over the person" if not over else f"said while the person spoke ({ns(over)})")
+    began = [(m, words_began(messages, m)) for m in caused]
+    unseen = [m for m, at_us in began if at_us is None]
+    over = [m for m, at_us in began if at_us is not None and inside(spans, at_us)]
+    report.check(not over and not unseen, "not-over-the-person",
+                 f"said while the person spoke ({ns(over)})" if over
+                 else f"`voice/state` never shows when the words began ({ns(unseen)})" if unseen else "not said over the person")
     if caused:
         after = [m for m in renewals if m.at_us > caused[0].at_us + RENEW_GRACE_US]
         report.check(not after, "not-kept-after", "the impulse stopped once it was said" if not after
@@ -270,33 +367,110 @@ def scene_reminder(messages, report, args, requests):
     said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
 
 
-def scene_reminder_stalled(messages, report, args, requests):
-    got = said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
-    if not got:
-        return
-    _, goes, caused = got
+def plain_in_time(messages, report, goes, caused):
     if goes and caused:
-        ms = (started(caused[0]) - goes[0].at_us) / 1000
+        at_us = words_began(messages, caused[0])
+        if at_us is None or at_us < goes[0].at_us:
+            report.check(False, "plain-in-time", f"`voice/state` shows no words begun after the go ({ns(goes[:1])})")
+            return
+        ms = (at_us - goes[0].at_us) / 1000
         report.check(ms <= ANSWER_MS, "plain-in-time", f"the plain words began {ms:.0f} ms after the go (at most {ANSWER_MS})")
-    if requests is not None:
-        report.check(bool(requests), "mind-was-asked", f"the scripted model got {len(requests)} call(s) (it stalls)")
 
 
-def scene_hello(messages, report, args, requests):
+def scene_reminder_stalled(messages, report, args, requests):
+    """The mind never words a reminder (its words stay with its skill), so no model call is looked for."""
+    got = said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
+    if got:
+        plain_in_time(messages, report, got[1], got[2])
+
+
+def came_back(messages, report):
+    """Scene 5's case: the person left and arrived again (`world/events`)."""
     events = on(messages, "world/events")
     left = [m for m in events if m.payload.get("kind") == "left"]
     back = [m for m in events if m.payload.get("kind") == "arrived" and left and m.at_us > left[0].at_us]
-    if not report.check(bool(back), "came-back", f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}"):
-        return
+    return report.check(bool(back), "came-back",
+                        f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}")
+
+
+def scene_hello(messages, report, args, requests):
+    if not came_back(messages, report):
+        return None
     got = said_once_at_an_opening(messages, report, "moment",
-                                  lambda i: any(w in (i.get("skill") or "") for w in ("welcome", "hello")), need_wait=False)
+                                  lambda i: i.get("skill") == HELLO_SKILL, need_wait=False)
     if not got:
-        return
+        return None
     _, goes, _ = got
     for go in goes:
         world = latest_before(messages, "world/state", go.at_us)
         opening = world.payload.get("open") if world else None
         report.check(opening in ("arrived", "settled"), "hello-opening", f"`world/state.open` at the go: {opening} (want arrived or settled)")
+    return got
+
+
+def scene_hello_stalled(messages, report, args, requests):
+    """Scene 5's hello with a model that never answers: the mind gives up in time, and the skill says it plain."""
+    got = scene_hello(messages, report, args, requests)
+    if not got:
+        return
+    ident, goes, caused = got
+    mind = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == ident]
+    late = [m for m in mind if m.payload.get("quiet") == MIND_LATE]
+    report.check(bool(late) and len(late) == len(mind), "mind-was-late",
+                 f"`mind/decision` for the hello: {[m.payload.get('quiet') for m in mind]} (want only `{MIND_LATE}`; "
+                 "anything else, and the scene doesn't make the case)")
+    plain_in_time(messages, report, goes, caused)
+    if requests is not None:
+        sent = [r for r in requests if HELLO_SKILL in request_text(r)]
+        report.check(len(sent) == 1, "mind-was-asked", f"the scripted model was asked for the hello {len(sent)} time(s) (it stalls)")
+
+
+# The mind's code for a moment whose first words weren't ready by the choice's deadline (`mind/src/moment.rs`, `quiet`).
+MIND_LATE = "late"
+# The choice's code for a wait the gate's hold made (`choice/src/lib.rs`, `decide`), and how long a hold lasts.
+GATE_HOLDS = "gate_holds"
+GATE_LASTS_US = 3_000_000
+
+
+def holds_own(hold):
+    """Whether a `gate/hold` holds the lamp's own acts on every output (contract 0.9, "What a hold holds")."""
+    return hold is not None and bool({"own", "all"} & set(hold.payload.get("scopes") or []))
+
+
+def scene_hello_asleep(messages, report, args, requests):
+    """Scene 5's events on a lamp asleep: the gate holds `own`, so the hello waits and nothing of it is done."""
+    if not came_back(messages, report):
+        return
+    raised = {}
+    for m in on(messages, "skills/impulses"):
+        for i in m.payload.get("impulses") or []:
+            if i.get("kind") == "moment" and i.get("skill") == HELLO_SKILL:
+                raised.setdefault(i.get("id"), []).append(m)
+    if not report.check(bool(raised), "impulse", f"a `moment` impulse on `skills/impulses`: {sorted(raised)}"):
+        return
+    first = min(found[0].at_us for found in raised.values())
+    at_first = latest_before(messages, "gate/hold", first)
+    holds = [m for m in [at_first] + [m for m in on(messages, "gate/hold") if m.at_us > first] if m]
+    awake = [m for m in holds if not holds_own(m)]
+    # A hold lapses 3 s after it was last said (`GateHold`), so a gate gone silent holds nothing.
+    said = [m.at_us for m in holds] + [max(m.at_us for m in messages)]
+    awake += [m for m, after in zip(holds, said[1:]) if after - m.at_us > GATE_LASTS_US and m not in awake]
+    report.check(bool(at_first) and not awake, "asleep",
+                 f"`gate/hold` held `own` from the hello to the end ({len(holds)} said)" if at_first and not awake
+                 else "the lamp wasn't held asleep, so the scene doesn't make the case: make the clock with --at 23:30 "
+                 + (f"({ns(awake)})" if awake else "(no `gate/hold` before the hello)"))
+    decisions = [m for m in on(messages, "policy/decisions") if m.payload.get("impulse") in raised]
+    waits = [m for m in decisions if m.payload.get("verdict") == "wait"]
+    held = [m for m in waits if m.payload.get("why") == GATE_HOLDS]
+    report.check(bool(held), "held", f"`policy/decisions` wait, `{GATE_HOLDS}`, for the hello: {len(held)} ({ns(held)})" if held
+                 else f"the gate never held it: waits for {sorted({m.payload.get('why') or '' for m in waits})} ({ns(waits)})")
+    goes = [m for m in decisions if m.payload.get("verdict") == "go"]
+    report.check(not goes, "no-go", "the choice let no hello through" if not goes else f"a go for a held hello ({ns(goes)})")
+    # `own` holds every output, so a look or a glow for it counts as much as a word.
+    causes = set(raised) | {m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("cause_id") in raised}
+    acts = [m for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "did" and m.payload.get("cause") in causes]
+    report.check(not acts, "nothing-done", "nothing was said, moved or lit for it" if not acts
+                 else f"done for a held hello: {sorted({m.payload.get('what') or '' for m in acts})} ({ns(acts)})")
 
 
 def own_impulses(messages, skill):
@@ -330,11 +504,12 @@ def looked_back(world):
     return (world.payload.get("facing_lamp") or 0) > 0
 
 
-def scene_company_unanswered(messages, report, args, requests):
-    """Scene 6: a lean, then a look, nobody looks back, and it ends there."""
+def lean_then_look(messages, report):
+    """Scenes 6 and 7: the want's first two steps, a lean let through and done, then a look done.
+    Gives the leans, the looks, and when the look was done, or None when a step is missing."""
     leans = own_impulses(messages, "company-lean")
     if not report.check(bool(leans), "want", f"an `own` `company-lean` impulse on {' or '.join(OWN_TOPICS)}: {sorted(leans)}"):
-        return
+        return None
     report.check(len(leans) == 1, "one-lean", f"`company-lean` raised {len(leans)} time(s) ({sorted(leans)})")
     lean = sorted(leans, key=lambda k: leans[k][0].at_us)[0]
     first = leans[lean][0]
@@ -348,15 +523,24 @@ def scene_company_unanswered(messages, report, args, requests):
     lean_done = done(messages, lean)
     if not report.check(lean_done is not None, "leaned", f"the lean was done at n={lean_done.n}" if lean_done
                         else "no `did` names the lean (on `robot/outcome` or in `self.last[]`)"):
-        return
+        return None
     looks = {k: v for k, v in own_impulses(messages, "company-look").items() if v[0].at_us >= lean_done.at_us}
     if not report.check(len(looks) == 1, "then-a-look", f"one `company-look` raised after the lean was done: {sorted(looks)}"):
-        return
+        return None
     look = next(iter(looks))
     look_done = done(messages, look)
     if not report.check(look_done is not None, "looked", f"the look was done at n={look_done.n}" if look_done
                         else "no `did` names the look"):
+        return None
+    return leans, looks, look_done
+
+
+def scene_company_unanswered(messages, report, args, requests):
+    """Scene 6: a lean, then a look, nobody looks back, and it ends there."""
+    got = lean_then_look(messages, report)
+    if not got:
         return
+    leans, looks, look_done = got
     until = look_done.at_us + LOOK_BACK_US
     met = [m for m in on(messages, "world/state") if look_done.at_us <= m.at_us <= until and looked_back(m)]
     report.check(not met, "nobody-looked-back",
@@ -381,6 +565,51 @@ def scene_company_unanswered(messages, report, args, requests):
                  f" (at least {RESTS_SHOWN_US // 60_000_000} min, so one lean shows the rest)")
 
 
+def scene_company_answered(messages, report, args, requests):
+    """Scene 7: a lean, then a look, the person looks back, and the mind words one line, said once."""
+    got = lean_then_look(messages, report)
+    if not got:
+        return
+    leans, looks, look_done = got
+    until = look_done.at_us + LOOK_BACK_US
+    met = [m for m in on(messages, "world/state") if look_done.at_us <= m.at_us <= until and looked_back(m)]
+    report.check(bool(met), "looked-back",
+                 f"someone near faced the lamp in the 8 s after the look ({ns(met)})" if met
+                 else "nobody near faced the lamp in the 8 s after the look: the scene doesn't make the case")
+    lines = {k: v for k, v in own_impulses(messages, "company-line").items() if v[0].at_us >= look_done.at_us}
+    if not report.check(len(lines) == 1, "one-line", f"one `company-line` raised after the look was done: {sorted(lines)}"):
+        return
+    line = next(iter(lines))
+    first = lines[line][0]
+    report.check(first.at_us <= until + RENEW_GRACE_US, "line-when-met",
+                 f"the line was raised {(first.at_us - look_done.at_us) / 1e6:.1f} s after the look was done"
+                 f" (within the {LOOK_BACK_US // 1_000_000} s wait)")
+    raised = next(i for i in first.payload.get("impulses") or [] if i.get("id") == line)
+    report.check(raised.get("words") is True, "line-has-words", f"the line's impulse says `words: {raised.get('words')}`")
+    goes = [m for m in on(messages, "policy/decisions")
+            if m.payload.get("impulse") == line and m.payload.get("verdict") == "go"]
+    report.check(len(goes) == 1, "line-let-through", f"`policy/decisions` go for the line: {len(goes)} ({ns(goes)})")
+    report.check(bool(goes) and all(m.payload.get("to") == "mind" for m in goes), "line-to-the-mind",
+                 f"the go is to {[m.payload.get('to') for m in goes]} (want mind: an own line has no plain way)")
+    moments = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == line]
+    report.check(len(moments) == 1, "one-moment", f"`mind/decision` for the line: {len(moments)} ({ns(moments)})")
+    caused = [m for m in on(messages, "robot/outcome")
+              if m.payload.get("outcome") == "did" and says(m)
+              and m.payload.get("cause") in {line} | {d.payload.get("id") for d in moments}]
+    report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by the line: {len(caused)} ({ns(caused)})")
+    if caused:
+        after = [m for m in lines[line] if m.at_us > caused[0].at_us + RENEW_GRACE_US]
+        report.check(not after, "not-kept-after", "the line stopped once it was said" if not after
+                     else f"still renewed after it was said ({ns(after)})")
+        again = [k for k, v in leans.items() if v[0].at_us > caused[0].at_us]
+        report.check(not again, "rests-after-the-line", "no lean again after the line" if not again
+                     else f"a lean again after the line: {sorted(again)}")
+        last = messages[-1].at_us if messages else 0
+        report.check(last - caused[0].at_us >= RESTS_SHOWN_US, "rests",
+                     f"the recording goes on {(last - caused[0].at_us) / 60e6:.0f} min after the line"
+                     f" (at least {RESTS_SHOWN_US // 60_000_000} min, so no lean again shows the rest)")
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("scene", choices=SCENES)
@@ -392,6 +621,7 @@ def main(argv):
     messages = read(args.recording)
     report = Report()
     common(messages, report)
+    goes_fit_the_opening(messages, report)
     globals()["scene_" + args.scene.replace("-", "_")](messages, report, args, asked(args.asked))
     print("FAIL" if report.failed else "PASS", args.scene)
     return 1 if report.failed else 0

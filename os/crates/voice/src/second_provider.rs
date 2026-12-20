@@ -8836,6 +8836,12 @@ impl Engine {
                     .and_then(words_back)
                     .filter(|words| !words.is_empty())
                     .map(str::to_owned);
+                // Its words came back, and there were none: its sound has no
+                // more to give than the name heard in it.
+                let wordless = carried
+                    .as_ref()
+                    .and_then(words_back)
+                    .is_some_and(str::is_empty);
                 let before = match &name_words {
                     Some(words) => Some(words.clone()),
                     None => last
@@ -8940,9 +8946,10 @@ impl Engine {
                 }
                 self.kept = Some(match carried {
                     Some(kept) => {
-                        // The name heard in the piece counts by its time
-                        // alone; its sound goes again only when the name was
-                        // not heard, for speech to text to find it.
+                        // The name heard in the piece counts by its time. Its
+                        // sound goes again unless it came back with no words:
+                        // cut at a pause, "Hey Lamp, what" has more than the
+                        // name in it, and its words may not be back yet.
                         let name_heard = self
                             .shared
                             .name_sounded
@@ -8954,16 +8961,21 @@ impl Engine {
                                 kept.request,
                                 words.split_whitespace().count()
                             );
-                        } else if name_heard {
+                        } else if name_heard && wordless {
                             eprintln!(
                                 "pai-voice second: request {request} goes on from request {}: the name heard in it counts; its sound is not sent again",
                                 kept.request
                             );
                         } else {
                             eprintln!(
-                                "pai-voice second: request {request} goes on from request {}: its {} ms of sound go first",
+                                "pai-voice second: request {request} goes on from request {}: its {} ms of sound go first{}",
                                 kept.request,
-                                kept.samples.len() / 16
+                                kept.samples.len() / 16,
+                                if name_heard {
+                                    ", and the name heard in it counts"
+                                } else {
+                                    ""
+                                }
                             );
                             let _ = audio.try_send(LinePart::Sound(
                                 kept.samples.iter().copied().collect(),

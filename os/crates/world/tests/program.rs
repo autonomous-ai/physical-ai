@@ -440,3 +440,117 @@ fn the_voices_activity_is_said_as_the_contracts_turn_and_line() {
     assert!(opens.iter().any(|open| open == "paused"), "{opens:?}");
     assert!(world.0.try_wait().unwrap().is_none(), "{}", world.stderr());
 }
+
+/// One run of the real pai-world on `root`, given `extra` arguments, while a
+/// face is said on the scripted desk's clock (ten minutes ahead of this
+/// host's, under its own boot id, as `pai-sim scene` keeps it): the people
+/// in view pai-world says, read on that same clock.
+fn people_seen_on_the_desks_clock(name: &str, with_the_desks_clock: bool) -> Option<u64> {
+    use pai_msgs::{Face, Faces};
+    let root = root(name);
+    let clock = root.path().join("scene-clock");
+    let ahead = 600_000_000;
+    let set = |clock: &std::path::Path| {
+        std::fs::write(
+            clock,
+            format!("{} 1800000000000\n", pai_bus::monotonic_us() + ahead),
+        )
+        .unwrap();
+    };
+    set(&clock);
+    let reading = clock.clone();
+    let monotonic = move || -> u64 {
+        std::fs::read_to_string(&reading)
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let desk = Bus::new(root.path().join("bus"))
+        .unwrap()
+        .clocks(|| 1_800_000_000_000, monotonic)
+        .boot_id(Some("pai-sim-scene"));
+    let mut moments = desk
+        .subscribe_typed(WorldState::TOPIC, "test", WorldState::TYPE)
+        .unwrap();
+    let mut eyes = desk
+        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+        .unwrap();
+    assert!(eyes.stamp_monotonic_clock());
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-world"));
+    command
+        .env_clear()
+        .args(["--zone", "UTC", "--bus-root"])
+        .arg(root.path().join("bus"));
+    if with_the_desks_clock {
+        command
+            .arg("--clock-file")
+            .arg(&clock)
+            .args(["--boot-id", "pai-sim-scene"]);
+    }
+    let mut world = Running(
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let face = Face {
+        id: "f1".into(),
+        xmin: 0.2,
+        ymin: 0.2,
+        xmax: 0.4,
+        ymax: 0.5,
+        confidence: 0.9,
+        yaw: None,
+        facing: Some(true),
+        pitch: None,
+        looking: None,
+        speaking: None,
+        follows: None,
+    };
+    // Long enough for a first moment with the face; without the desk's clock
+    // it never comes, so that run waits less.
+    let wait = if with_the_desks_clock { 10 } else { 3 };
+    let deadline = Instant::now() + Duration::from_secs(wait);
+    let mut seen = None;
+    while Instant::now() < deadline {
+        set(&clock);
+        eyes.publish_json(
+            desk.now().monotonic_us,
+            &Faces {
+                faces: vec![face.clone()],
+            },
+        )
+        .unwrap();
+        while let Some(message) = moments.recv(Duration::from_millis(100)).unwrap() {
+            if message.header.source == pai_world::PUBLISHER {
+                let state: serde_json::Value = message.json().unwrap();
+                seen = state["people_in_view"].as_u64();
+                if seen == Some(1) {
+                    // Said on the desk's clock, as its own stamp says.
+                    assert_eq!(message.header.clock.as_deref(), Some("pai-sim-scene"));
+                    return seen;
+                }
+            }
+        }
+        if let Some(status) = world.0.try_wait().unwrap() {
+            panic!("pai-world ended, {status}: {}", world.stderr());
+        }
+    }
+    seen
+}
+
+/// Brain v3's rig, "the loop on the scene clock" (Brain Loop's 0 of 6): with
+/// `--clock-file` and `--boot-id`, pai-world takes the scripted desk's face,
+/// stamped on the desk's clock, and says the moment on that clock. Without
+/// them the face is another boot's, passed over as expired, and nobody is in
+/// view.
+#[test]
+fn on_the_desks_clock_pai_world_sees_the_desks_person() {
+    assert_eq!(people_seen_on_the_desks_clock("wsc1", true), Some(1));
+    assert_ne!(people_seen_on_the_desks_clock("wsc2", false), Some(1));
+}

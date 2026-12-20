@@ -14,6 +14,10 @@ pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 # pai-actions' catalog of settings, as a library: no other program's file is read.
 pai-actions = { path = "../actions" }
+# The lamp's zone for the time in the model's call, and the kernel's word on whether the clock is
+# set: both already built for pai-actions and pai-world, so no new package.
+pai-local-time = { path = "../local-time" }
+pai-ipc = { path = "../ipc" }
 # The process's user for the settings' owner check, and O_NOFOLLOW: the version and features
 # pai-bus builds, so no new package.
 rustix = { version = "1.1", features = ["fs", "process"] }
@@ -28,6 +32,8 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 
 [dev-dependencies]
 tempfile = "3"
+# The scripted model, for the program test on the scene's clock (tests only).
+pai-model-standin = { path = "../model-standin" }
 # `Server::bind_for_test`: a test names the caller the kernel would (off Linux none does).
 pai-bus = { path = "../bus", features = ["test-seam"] }
 
