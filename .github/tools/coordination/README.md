@@ -126,7 +126,7 @@ The bot stops by itself (exit 2) when two crate trains in a row time out, or a c
 A crate train whose only red is a cancelled job is cut again once first; the second such train in a row stops it ("A failed train with no PR to name" below).
 It also stops when a PR fails to compile or lint alone while main's own head is red (the same section).
 Once a lane has stopped the bot (the file `train-bot.stop` in the state folder), a round already under way builds no new train, and the bot ends when the other lane's train has finished (16 Nov, #7188: before, it ended at once and left that train running in the background).
-It says so on the Queue (#6811, the last issue in lib.sh's `COORD_QUEUE_ISSUES`).
+It says so on the Queue (`COORD_QUEUE_POST`, the last issue in lib.sh's `COORD_QUEUE_ISSUES`: #11258 now).
 If the Queue refuses the post (an issue takes at most 2,500 comments), the bot logs it instead.
 The no-crates lane stops alone (the file `train-bot.stop-nc` in the state folder) when two of its trains in a row time out or GitHub refuses its merge; delete the file, or restart the bot, to start it again.
 
@@ -311,7 +311,7 @@ the HOLD's findings at the current head.
   nothing`). A row whose first field is no PR number (fields split by spaces, not tabs) is said for every such PR.
 - The 12 hours are for whoever adds the row to check: `markers.py` doesn't count them.
 
-**Queue HOLDs.** A Queue comment of the last 3 days, on #4710, #5385, #6059, #6809 or #6811 (lib.sh's `COORD_QUEUE_ISSUES`, the one place the Queue's issue numbers live; #4710 hit GitHub's 2,500-comment limit on 5 Nov and #5385 on 10 Nov), whose first line is `HOLD <sha>` holds the PR whose head starts with that sha.
+**Queue HOLDs.** A Queue comment of the last 3 days, on any issue in lib.sh's `COORD_QUEUE_ISSUES` (#4710 through #11258 now: the one place the Queue's issue numbers live; #4710 hit GitHub's 2,500-comment limit on 5 Nov and #5385 on 10 Nov), whose first line is `HOLD <sha>` holds the PR whose head starts with that sha.
 **When the Queue fills** (2,500 comments): open the next Queue issue and append its number to `COORD_QUEUE_ISSUES` in `lib.sh`, last.
 Keep the older ones while their last 3 days of HOLDs matter; the bot posts on the last one.
 It stands until the same login posts a later READ-OK marker on the PR whose first 400 characters say the HOLD is lifted or cleared
