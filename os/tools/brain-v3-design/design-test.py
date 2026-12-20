@@ -18,7 +18,7 @@ CONTRACT = """**Version 0.9, 20 December 2026**
 | Name | Kind | Writer | Readers | Shape |
 |---|---|---|---|---|
 | `world/state` | kept; every second | `pai-world` | `pai-mind`, `pai-skills` (later) | `WorldState` |
-| `robot/outcome` | event | every actor: `pai-voice`, `pai-body` | `pai-world` | `RobotOutcome` |
+| `robot/outcome` | event | every actor: `pai-voice`, `pai-body`; and `pai-world` (until each tells its own, as `world_outcomes`, from `voice/state`) | `pai-world`, `pai-mind` | `RobotOutcome` |
 
 | Name | Provided by | Called by | Shape |
 |---|---|---|---|
@@ -53,7 +53,14 @@ class SmallDesign(unittest.TestCase):
         self.assertEqual(self.flags("name/heard"), {("pai-voice", "pai-world"): "today"})
 
     def test_every_actor_is_each_actor(self):
-        self.assertEqual(set(self.flags("robot/outcome")), {("pai-voice", "pai-world"), ("pai-body", "pai-world")})
+        self.assertEqual(set(self.flags("robot/outcome")), {
+            ("pai-voice", "pai-world"), ("pai-body", "pai-world"),
+            ("pai-voice", "pai-mind"), ("pai-body", "pai-mind"), ("pai-world", "pai-mind")})
+
+    def test_a_writer_after_the_actors_is_not_one(self):
+        d = bd.Design()
+        d.read_contract(CONTRACT)
+        self.assertEqual(d.groups["every actor"], ["pai-voice", "pai-body"])
 
     def test_topics_on_one_line_share_its_other_end(self):
         for topic in ("gate/senses", "gate/hold"):

@@ -245,8 +245,8 @@ class Design:
             self.contract_version, self.contract_date = m.group(1), m.group(2).strip()
         rows = table_after(lines, "| Name | Kind |")
         for r in rows:                                   # "every actor: `pai-voice`, ...": the group, named once
-            for c in r[2:4]:
-                g = re.match(r"every actor:\s*(.*)$", c)
+            for c in r[2:4]:                             # up to the first ";": a writer after it is no actor
+                g = re.match(r"every actor:\s*([^;]*)", c)
                 if g:
                     self.groups["every actor"] = [p for p in TICK.findall(g.group(1)) if PROG.match(p)]
         for r in rows:
