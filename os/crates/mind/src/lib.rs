@@ -16,6 +16,7 @@ pub mod clock;
 pub mod http;
 pub mod model;
 pub mod moment;
+pub mod outcomes;
 pub mod rules;
 pub mod time;
 
@@ -172,6 +173,11 @@ pub trait Senses: Send + Sync + 'static {
     /// What the person at the desk is doing (`world/doing`, kept, contract 0.5): its kind's code
     /// and how sure, when one is known. On the lamp only: it never goes into a prompt.
     fn doing(&self) -> Option<(String, f32)> {
+        None
+    }
+    /// A skill's own line on how its impulses are to be worded (`skills/brief`, contract 0.7):
+    /// none when it has none, or `pai-skills` doesn't answer.
+    fn brief(&self, _skill: &str) -> Option<String> {
         None
     }
     /// The lamp's local time and date as the model is told it ([`time`]), read as it is asked:
@@ -525,6 +531,8 @@ impl Mind {
         answer: &mut Answer,
     ) -> Vec<Value> {
         let mut results = Vec::new();
+        // Each act its actor took: where its result is, and its ask's id.
+        let mut awaited = Vec::new();
         for (at, call) in calls.iter().enumerate() {
             let not_asked = if answer.out.is_closed() {
                 Some(rules::why::CUT)
@@ -552,11 +560,27 @@ impl Mind {
             .await;
             match done {
                 Ok((act, result)) => {
+                    // An act its actor took ends with an outcome under the ask's id; one refused
+                    // has none.
+                    if act.is_some() && result["ok"] == true {
+                        awaited.push((results.len(), format!("{id}-a{}", at + 1)));
+                    }
                     answer.acts.extend(act);
                     results.push(result);
                 }
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
             }
+        }
+        // The words after the acts say only what the outcomes say (checklist test 35): waited
+        // for together, so a round's acts wait no longer than one of them.
+        let until = std::time::Instant::now() + outcomes::OUTCOME_WAIT;
+        for (at, ask) in awaited {
+            let actors = self.actors.clone();
+            let outcome = tokio::task::spawn_blocking(move || actors.outcome(&ask, until))
+                .await
+                .ok()
+                .flatten();
+            results[at] = outcomes::told(results[at].take(), outcome.as_ref());
         }
         results
     }

@@ -1,10 +1,14 @@
-//! pai-attention: reads the eyes' faces, the lamp's name heard and whether a
-//! conversation is open, and says one focus on `attention/focus`, on change
-//! and once a second (`docs/attention-focus.md`). It runs until SIGTERM or
+//! pai-attention: reads the eyes' faces, the lamp's name rising and heard in a
+//! line, and whether a conversation is open, and says one focus on
+//! `attention/focus`, on change
+//! and once a second, and after each look of the eyes the head's aim on
+//! `body/gaze_command` (`docs/attention-focus.md`). It runs until SIGTERM or
 //! SIGINT, and then says that it stops on purpose.
-use pai_attention::{Attention, Focus, PUBLISHER, SUBSCRIBER};
+use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER};
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_msgs::{CalledWhy, Diagnostic, Faces, HearingLine, Level, WorldState};
+use pai_msgs::{
+    Actor, CalledWhy, Diagnostic, Faces, HearingLine, Level, NameHeard, WorldState, WorldView,
+};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -33,6 +37,8 @@ struct Counts {
     received: u64,
     unreadable: u64,
     failing: u64,
+    /// Aims said on `body/gaze_command`, one after each look.
+    aimed: u64,
 }
 
 /// Takes what is waiting on `subscriber`, without waiting, and gives each
@@ -136,28 +142,39 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     // says it from today's voice topics until the voice says it itself, at
     // once when the name is heard in an open line.
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
+    // The lamp's name rising (`name/rising`, pai-name's first sign while the
+    // name is still being said): the caller is glanced at before the line is.
+    let mut rising = bus.subscribe_typed(NameHeard::RISING_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut world = bus.subscribe_typed(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE)?;
     let mut out = bus.publisher_declared(Focus::TOPIC, &Focus::declaration(), PUBLISHER)?;
+    // The head's aim: pai-body takes it from pai-attention.service as pai
+    // (`pai_body::targets::GAZE`), within its 250 ms.
+    let mut aim = bus.publisher_declared(Gaze::TOPIC, &Gaze::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
     if clock.is_some() {
         // Its stamps are that clock's, so a reader on it judges them by it.
         out.stamp_monotonic_clock();
+        aim.stamp_monotonic_clock();
         diagnostics.stamp_monotonic_clock();
     }
     let mut attention = Attention::new();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut trouble_said = 0;
-    eprintln!("pai-attention: started, attention/focus said on change and once a second");
+    eprintln!(
+        "pai-attention: started, attention/focus said on change and once a second, body/gaze_command after each look"
+    );
     while !stop.load(Ordering::Relaxed) {
         // Each message is timed by when it is read, on this part's clock: a
         // publisher's stamp may be on another clock (the virtual lamp's), and
         // a message arrives within milliseconds of being said.
+        let mut looked = false;
         let mut any = take(&mut faces, &mut counts, |message| {
             match message.parse::<Faces>() {
                 Ok(seen) => {
                     attention.faces(&seen, now());
+                    looked = true;
                     true
                 }
                 Err(_) => false,
@@ -177,16 +194,35 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 _ => false,
             }
         });
+        any |= take(&mut rising, &mut counts, |message| {
+            match message.parse::<NameHeard>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    attention.name_rising(heard.ago_ms, now());
+                    true
+                }
+                _ => false,
+            }
+        });
         any |= take(&mut world, &mut counts, |message| {
-            match message.parse::<WorldState>() {
-                Ok(state) => {
-                    attention.conversation(state.conversation_open);
+            match message.parse::<WorldView>() {
+                Ok(view) => {
+                    attention.conversation(view.state.conversation_open);
+                    attention.lamp_speaks(view.lamp.as_ref().is_some_and(|lamp| {
+                        lamp.doing
+                            .iter()
+                            .any(|act| act.who == Actor::Voice && act.what == "speaking")
+                    }));
                     true
                 }
                 Err(_) => false,
             }
         });
         let now_us = now();
+        // The head is aimed once a look, as the eyes' own aim was: from the
+        // newest look read, the focus as it stands after it.
+        if looked && aim.publish_json(now_us, &attention.aim(now_us)).is_ok() {
+            counts.aimed += 1;
+        }
         if let Some(focus) = attention.take(now_us)
             && focus.check().is_ok()
         {
@@ -201,7 +237,8 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             }
             .with("received", counts.received)
             .with("unreadable", counts.unreadable)
-            .with("failing", counts.failing);
+            .with("failing", counts.failing)
+            .with("aimed", counts.aimed);
             trouble_said = trouble;
             let _ = diagnostics.publish_json(now_us, &diagnostic);
             said_at = Some(now_us);

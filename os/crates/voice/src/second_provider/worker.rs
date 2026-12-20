@@ -3569,13 +3569,10 @@ pub fn serve(
         }
         crate::known_faces::keep_owner_fresh(owner_file.clone(), owner_faces.clone());
     }
-    // An installed app's facts (`apps/remember`, #7415 C166): kept for the
-    // owner, by their memory ids with the face's first, with the bus and memory;
-    // nothing comes unless pai-control's `PAI_APP_REMEMBER` is on. The
-    // owner kept fresh as above (once a process).
-    if let (Some(root), Some(memory)) = (files.bus_root.as_deref(), socket.clone()) {
+    // Whose an installed app's tools and context line are (`app_tools`,
+    // `app_context`): the owner kept fresh as above (once a process).
+    if files.bus_root.is_some() && socket.is_some() {
         crate::known_faces::keep_owner_fresh(owner_file.clone(), owner_faces.clone());
-        crate::app_remember::start(root, memory, crate::app_remember::owners_face_first);
     }
     // An installed app's live context line (`apps/context`, #7415): set or
     // cleared in this process's RAM as pai-control tells it; nothing reads
