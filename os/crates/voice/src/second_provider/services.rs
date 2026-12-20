@@ -3767,6 +3767,82 @@ pub(crate) mod tests {
         assert_eq!(*told.lock().unwrap(), [401]);
     }
 
+    /// Brain v3's test rig, part 3 (`docs/brain-v3.md`): the scripted model
+    /// (`pai-model-standin`) streams what the second route's own chat client
+    /// reads: its words as text, its call whole with its arguments, the
+    /// stream's end; a scripted failure as the client's error; and the
+    /// request the client sent kept in order, as the mind's tests read it.
+    #[tokio::test]
+    async fn the_scripted_model_is_read_by_the_second_routes_own_chat_client() {
+        use pai_model_standin::{Script, Standin};
+        let standin = Standin::start(
+            Script::parse(
+                r#"{"turns": [
+                    {"when": "timer", "first_ms": 0, "every_ms": 0, "say": "One minute, starting now.",
+                     "calls": [{"name": "set_timer", "arguments": {"seconds": 60}}]},
+                    {"when": "broken", "first_ms": 0, "status": 503}]}"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let config = config_at(
+            "model-standin",
+            standin.token(),
+            &standin.base_url(),
+            "http://127.0.0.1:9",
+        );
+        let net = Net::new(config, Arc::new(Vec::new)).unwrap();
+        let events: Vec<_> = net
+            .chat(vec![Message::user("Set a timer for one minute")])
+            .collect()
+            .await;
+        let words: String = events
+            .iter()
+            .filter_map(|event| match event {
+                Ok(ChatEvent::Text(text)) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(words, "One minute, starting now.", "{events:?}");
+        let calls: Vec<(String, serde_json::Value)> = events
+            .iter()
+            .filter_map(|event| match event {
+                Ok(ChatEvent::ToolCalls(calls)) => Some(calls),
+                _ => None,
+            })
+            .flatten()
+            .map(|call| (call.name.clone(), call.args.clone()))
+            .collect();
+        assert_eq!(
+            calls,
+            [("set_timer".to_owned(), serde_json::json!({"seconds": 60}))]
+        );
+        assert!(
+            matches!(events.last(), Some(Ok(ChatEvent::Done))),
+            "{events:?}"
+        );
+        let broken: Vec<_> = net.chat(vec![Message::user("broken")]).collect().await;
+        assert!(
+            broken
+                .iter()
+                .any(|event| matches!(event, Err(net::Error::Status(503)))),
+            "{broken:?}"
+        );
+        let asked = standin.asked();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[0].turn, Some(0));
+        assert_eq!(asked[0].body["stream"], true);
+        assert_eq!(
+            asked[0].body["messages"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()["content"],
+            "Set a timer for one minute"
+        );
+        assert!(standin.unused().is_empty());
+    }
+
     pub(crate) fn config_at(name: &str, key: &str, relay: &str, listening: &str) -> SecondConfig {
         use std::os::unix::fs::PermissionsExt;
         let directory =
