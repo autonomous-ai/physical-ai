@@ -10,17 +10,13 @@ hearing/turn	publisher	pai-voice (the Vision lead)
 hearing/line	publisher	pai-voice (the Vision lead)
 hearing/line	reader	pai-attention (hear-m2) and pai-world
 skills/impulses	publisher	pai-skills' impulses (Brain Choice, then Hear 2's skills)
-skills/impulses	reader	pai-policy's choice (Brain Choice)
 mind/decision	publisher	pai-mind (Brain Mind)
 world/events	reader	pai-mood's needs (Quiet) and pai-skills
 learn/notes	publisher	pai-learn (Builder 3)
 learn/notes	reader	pai-policy and pai-mood
 mind/thread	publisher	pai-mind (Brain Mind, later)
 mind/thread	reader	pai-memory (the memory owner) and pai-learn
-gate/senses	publisher	pai-gate (Builder 4)
 gate/senses	reader	every sense (pai-gate's piece)
-gate/hold	publisher	pai-gate (Builder 4)
-gate/hold	reader	every actor and the choice (pai-gate's piece)
 mind/hear	server	pai-mind (Brain Mind)
 mind/hear	caller	pai-voice (the Vision lead)
 mind/moment	server	pai-mind (Brain Mind)
