@@ -501,9 +501,19 @@ fn held(
     Ok(slot.as_mut().expect("made above"))
 }
 
-/// `mind/moment`: public, as pai-mind serves it.
+/// `mind/moment` is private, as `skills/run` is: where the lamp's user `pai`
+/// is (every lamp), only pai-mind's answer is taken, as the kernel names it
+/// (it runs as root). Elsewhere, and off Linux, where no kernel names a
+/// server, it is a private call to the one server bound. Off Linux only a
+/// private door names its caller, by its reply socket: a public ask was
+/// refused there as `not allowed`.
 fn mind_client(bus: &Bus) -> io::Result<Client> {
-    Client::new(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, SOURCE)
+    #[cfg(target_os = "linux")]
+    if pai_bus::caller::uid_named("pai").is_some() {
+        const MIND: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "root")];
+        return Client::new_private_from(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, SOURCE, MIND);
+    }
+    Client::new_private(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, SOURCE)
 }
 
 /// `skills/run` is private: where the lamp's user `pai` is (every lamp),
@@ -576,7 +586,7 @@ mod mind_asks {
     }
 
     fn bind(bus: &Bus) -> Server {
-        Server::bind_for_test(
+        Server::bind_private_for_test(
             bus,
             MIND_MOMENT_SERVICE,
             MIND_MOMENT_TYPE,
@@ -650,9 +660,10 @@ mod mind_asks {
                     while held.first().is_some_and(|(at, _)| at.elapsed() >= after) {
                         let (_, request) = held.remove(0);
                         let taken = request.body["impulses"].clone();
-                        server
-                            .reply(request, Ok(json!({"taken": taken, "said": true})))
-                            .unwrap();
+                        // A private door answers every ask joined under the
+                        // id: one whose caller gave up and went is its own
+                        // loss, as pai-mind logs it and goes on.
+                        let _ = server.reply(request, Ok(json!({"taken": taken, "said": true})));
                     }
                 }
             }
