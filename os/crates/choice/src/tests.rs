@@ -1099,3 +1099,172 @@ fn every_decision_reads_as_the_contracts_impulse_decision() {
         read.check().unwrap();
     }
 }
+
+fn outcome_of(ask: &str, cause: &str, outcome: &str) -> RobotOutcome {
+    RobotOutcome {
+        ask: ask.into(),
+        cause: Some(cause.into()),
+        who: "skills".into(),
+        what: "run".into(),
+        outcome: outcome.into(),
+        why: None,
+    }
+}
+
+fn noted(after: &str, what: pai_msgs::NoteWhat) -> pai_msgs::LearnNote {
+    pai_msgs::LearnNote {
+        after: after.into(),
+        what,
+        within_ms: 800,
+    }
+}
+
+/// The contract's `learn/notes` line (the PM's 01:17): a note only makes the
+/// lamp's own starts more careful. `cut_in` or `left` on an own act the
+/// choice let through makes that skill's next own impulse wait the back-off
+/// first ([`AGAIN_AFTER`]); `went_on` and `repeated` change nothing, and
+/// neither does a note on an owed act or on an act nobody let through here.
+#[test]
+fn a_note_that_the_person_did_not_want_it_makes_the_skills_next_own_start_wait() {
+    use pai_msgs::NoteWhat;
+    // The skill's own act goes, is done, and `what` is noted after it; then
+    // the skill raises its next own impulse at 20 s.
+    let next_after = |what: NoteWhat| {
+        let mut choice = gated();
+        choice.world(open(Open::Settled));
+        shown(
+            &mut choice,
+            10,
+            &[impulse(
+                "stretch-1",
+                "stretch-break",
+                Kind::Own,
+                false,
+                1,
+                100,
+            )],
+        );
+        assert!(has_run(&choice.step(10 * S), "stretch-break", false));
+        choice.outcome(12 * S, &outcome_of("run-1", "stretch-1", "did"));
+        choice.note(&noted("run-1", what));
+        shown(
+            &mut choice,
+            20,
+            &[impulse(
+                "stretch-2",
+                "stretch-break",
+                Kind::Own,
+                false,
+                20,
+                200,
+            )],
+        );
+        (
+            verdicts(&choice.step(20 * S)),
+            verdicts(&choice.step(26 * S)),
+        )
+    };
+    for what in [NoteWhat::CutIn, NoteWhat::Left] {
+        let (at_once, later) = next_after(what);
+        assert_eq!(
+            at_once,
+            [("stretch-2".into(), "wait", "again_soon".into())],
+            "{what:?}"
+        );
+        assert_eq!(
+            later,
+            [("stretch-2".into(), "go", "open".into())],
+            "{what:?}"
+        );
+    }
+    for what in [NoteWhat::WentOn, NoteWhat::Repeated] {
+        let (at_once, _) = next_after(what);
+        assert_eq!(
+            at_once,
+            [("stretch-2".into(), "go", "open".into())],
+            "{what:?}"
+        );
+    }
+    // A note on an ask the choice never let through changes nothing.
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    choice.note(&noted("someone-elses-ask", NoteWhat::CutIn));
+    shown(
+        &mut choice,
+        20,
+        &[impulse(
+            "stretch-2",
+            "stretch-break",
+            Kind::Own,
+            false,
+            20,
+            200,
+        )],
+    );
+    assert_eq!(
+        verdicts(&choice.step(20 * S)),
+        [("stretch-2".into(), "go", "open".into())]
+    );
+    // Nothing owed is ever held by a note: a reminder cut in on, then the
+    // next one, goes as before.
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    let owed = |id: &str, since_s: u64| {
+        impulse(id, "reminders", Kind::Owed, false, since_s, since_s + 7_200)
+    };
+    shown(&mut choice, 10, &[owed("reminders-1", 1)]);
+    assert!(has_run(&choice.step(10 * S), "reminders", true));
+    choice.outcome(12 * S, &outcome_of("run-r1", "reminders-1", "did"));
+    choice.note(&noted("run-r1", NoteWhat::CutIn));
+    shown(&mut choice, 20, &[owed("reminders-2", 20)]);
+    let acts = choice.step(20 * S);
+    assert_eq!(verdicts(&acts)[0].1, "go", "{:?}", verdicts(&acts));
+    // A careful wait is used once: the impulse after it starts as before.
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    shown(
+        &mut choice,
+        10,
+        &[impulse(
+            "stretch-1",
+            "stretch-break",
+            Kind::Own,
+            false,
+            1,
+            100,
+        )],
+    );
+    choice.step(10 * S);
+    choice.outcome(12 * S, &outcome_of("run-1", "stretch-1", "did"));
+    choice.note(&noted("run-1", NoteWhat::CutIn));
+    shown(
+        &mut choice,
+        20,
+        &[impulse(
+            "stretch-2",
+            "stretch-break",
+            Kind::Own,
+            false,
+            20,
+            200,
+        )],
+    );
+    choice.step(26 * S);
+    choice.outcome(28 * S, &outcome_of("run-2", "stretch-2", "did"));
+    shown(
+        &mut choice,
+        40,
+        &[impulse(
+            "stretch-3",
+            "stretch-break",
+            Kind::Own,
+            false,
+            40,
+            300,
+        )],
+    );
+    assert_eq!(
+        verdicts(&choice.step(40 * S)),
+        [("stretch-3".into(), "go", "open".into())]
+    );
+}

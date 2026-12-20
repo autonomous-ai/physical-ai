@@ -64,6 +64,21 @@ pub const MIND_AWAY_FOR: u64 = 30_000_000;
 /// An owed impulse held only because people are talking with each other
 /// goes anyway after this long: what a person asked to be told is told.
 pub const OWED_WAITS_AT_MOST: u64 = 120_000_000;
+/// The acts the choice let through, by their outcome's ask, kept for the
+/// notes `pai-learn` says about them (`learn/notes`, at most ten seconds
+/// after each act): the newest this many.
+pub const ACTS_KEPT: usize = 64;
+/// The most notes that make one skill's next own impulse wait: past it the
+/// wait is the longest anyway ([`AGAIN_AT_MOST`]).
+pub const CAREFUL_AT_MOST: u32 = 16;
+
+/// The wait after `misses` tries that didn't say it: [`AGAIN_AFTER`],
+/// doubling, at most [`AGAIN_AT_MOST`].
+fn back_off(misses: u32) -> u64 {
+    AGAIN_AFTER
+        .saturating_mul(1u64 << misses.min(16))
+        .min(AGAIN_AT_MOST)
+}
 
 /// `skills/impulses`: every impulse true now, renewed each second.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -557,9 +572,7 @@ impl Track {
             self.told = Some((Verdict::Dropped, "plain_once"));
             return;
         }
-        let wait = AGAIN_AFTER
-            .saturating_mul(1u64 << self.misses.min(16))
-            .min(AGAIN_AT_MOST);
+        let wait = back_off(self.misses);
         self.misses += 1;
         self.phase = Phase::Waiting {
             again_at: now_us + wait,
@@ -592,6 +605,13 @@ pub struct Choice {
     /// When each person was last greeted: the hello once an hour to each
     /// person, as the old gate held it (`hello.rs`).
     hellos: HashMap<u8, u64>,
+    /// The acts it let through that ended, newest last: each outcome's ask,
+    /// the skill and the kind, for `learn/notes` ([`Choice::note`]).
+    acted: std::collections::VecDeque<(String, String, Kind)>,
+    /// Each skill whose own act the person didn't want since its last own
+    /// impulse (`cut_in` or `left`), and how many times: its next own
+    /// impulse waits that back-off first.
+    careful: HashMap<String, u32>,
 }
 
 /// One hello an hour to each person.
@@ -623,8 +643,19 @@ impl Choice {
             match self.tracks.get_mut(&impulse.id) {
                 Some(track) => track.impulse = impulse.clone(),
                 None => {
-                    self.tracks
-                        .insert(impulse.id.clone(), Track::new(impulse.clone()));
+                    let mut track = Track::new(impulse.clone());
+                    // The person didn't want this skill's last own act: its
+                    // next own impulse waits the back-off first, as after
+                    // tries that weren't said (contract, `learn/notes`).
+                    if impulse.kind == Kind::Own
+                        && let Some(times) = self.careful.remove(&impulse.skill)
+                    {
+                        track.misses = times;
+                        track.phase = Phase::Waiting {
+                            again_at: now_us + back_off(times - 1),
+                        };
+                    }
+                    self.tracks.insert(impulse.id.clone(), track);
                 }
             }
         }
@@ -665,6 +696,16 @@ impl Choice {
             .map(str::to_owned);
         let Some(id) = id else { return };
         let track = self.tracks.get_mut(&id).expect("found above");
+        if !self.acted.iter().any(|(ask, ..)| *ask == outcome.ask) {
+            self.acted.push_back((
+                outcome.ask.clone(),
+                track.impulse.skill.clone(),
+                track.impulse.kind,
+            ));
+            while self.acted.len() > ACTS_KEPT {
+                self.acted.pop_front();
+            }
+        }
         let owed_words = track.impulse.kind == Kind::Owed && track.impulse.words;
         // What is owed in words is discharged only by words said, and by
         // words said whenever they come: a late "did" after a fallback, or
@@ -706,6 +747,25 @@ impl Choice {
                 self.done.insert(id, now_us);
             }
         }
+    }
+
+    /// What `pai-learn` says happened after an act (`learn/notes`, contract):
+    /// a note only makes the lamp's own starts more careful. `cut_in` or
+    /// `left` on an own act the choice let through makes that skill's next
+    /// own impulse wait the back-off; `repeated`, `went_on` and the rest
+    /// change nothing, and a note on anything owed, a moment or an act
+    /// nobody let through here changes nothing.
+    pub fn note(&mut self, note: &pai_msgs::LearnNote) {
+        use pai_msgs::NoteWhat;
+        if !matches!(note.what, NoteWhat::CutIn | NoteWhat::Left) {
+            return;
+        }
+        let Some((_, skill, Kind::Own)) = self.acted.iter().find(|(ask, ..)| *ask == note.after)
+        else {
+            return;
+        };
+        let times = self.careful.entry(skill.clone()).or_insert(0);
+        *times = (*times + 1).min(CAREFUL_AT_MOST);
     }
 
     /// A `mind/decision`: one on a moment (`cause: moment`) names the
