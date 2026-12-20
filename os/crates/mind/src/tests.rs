@@ -1624,10 +1624,11 @@ async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
     assert_eq!(decision.quiet.as_deref(), Some(quiet::CUT));
 }
 
-/// The decision is said before the first words go, so pai-world gives the reply that follows to
-/// it (`world/src/outcome.rs`), however long the answer.
+/// The decision goes out with the first words, not at the end, however long the answer. It is
+/// handed to the decisions' thread as they go (#11952), so it may land just after them; pai-world
+/// gives a reply its decision within 5 s either way (`world/src/outcome.rs`).
 #[tokio::test]
-async fn the_decision_is_said_before_the_first_words() {
+async fn the_decision_is_said_with_the_first_words() {
     let (mind, _, kept) = lamp(vec![
         Turn::says(&["One. ", "Two. ", "Three."]).every(Duration::from_millis(200)),
     ]);
@@ -1637,6 +1638,11 @@ async fn the_decision_is_said_before_the_first_words() {
         async move { mind.hear(line("l-40", "count"), tx).await }
     });
     assert_eq!(rx.recv().await.unwrap(), "One. ");
+    // Well before the next words, 200 ms on.
+    let started = std::time::Instant::now();
+    while kept.all().is_empty() && started.elapsed() < Duration::from_millis(150) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     let told = kept.all();
     assert_eq!(told.len(), 1, "said with the first words, not at the end");
     assert!(told[0].said && told[0].quiet.is_none());
@@ -2437,4 +2443,66 @@ async fn whether_the_model_answers_is_its_status_or_why_not() {
     drop(closed);
     let chat = ChatModel::new(route(port), "k").unwrap();
     assert_eq!(chat.reach().await, Err("no connection"));
+}
+
+/// The first words never wait for the decision to go out (Brain Loop's score, 20 Dec: 3.6 to 8.1 s
+/// to the first words against a stand-in answering in 0.7 s, once the decision was published on
+/// the answer's own thread before them). Against the scripted model, with a publish that takes
+/// 3 s (a bus touching a busy disk, a journal whose reader is slow), the first words come within
+/// 1.5 s, and the decisions still go out, in order.
+#[tokio::test]
+async fn the_first_words_never_wait_for_the_decision_to_go_out() {
+    use crate::model::{ChatModel, Route};
+    struct Slow(Mutex<Vec<Decision>>);
+    impl Decisions for Slow {
+        fn publish(&self, decision: &Decision) {
+            std::thread::sleep(Duration::from_secs(3));
+            self.0.lock().unwrap().push(decision.clone());
+        }
+    }
+    let script = pai_model_standin::Script::parse(
+        r#"{"model": "lamp-mind", "turns": [{"again": true, "first_ms": 700, "every_ms": 20, "say": "Sure, I can help with that."}]}"#,
+    )
+    .unwrap();
+    let token = pai_model_standin::fresh_token().unwrap();
+    let standin = pai_model_standin::Standin::start_at(
+        script,
+        std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
+        token.clone(),
+        None,
+    )
+    .unwrap();
+    let route = Route {
+        url: format!("{}/chat/completions", standin.base_url()),
+        model: MODEL_NAME.into(),
+        extra: serde_json::Map::new(),
+        deepseek: false,
+    };
+    let model = Arc::new(ChatModel::new(route, &token).unwrap());
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let slow = Arc::new(Slow(Mutex::default()));
+    let mind = Mind::new(model, Arc::new(senses), slow.clone(), Stage::none());
+    let (tx, mut rx) = mpsc::channel(16);
+    let started = std::time::Instant::now();
+    let hearing = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-80", "what can you do?"), tx).await }
+    });
+    let first = rx.recv().await.expect("first words");
+    let first_at = started.elapsed();
+    assert!(!first.trim().is_empty());
+    assert!(
+        first_at < Duration::from_millis(1_500),
+        "first words at {first_at:?}: they waited for the decision"
+    );
+    while rx.recv().await.is_some() {}
+    let heard = hearing.await.unwrap();
+    assert_eq!(heard.ended, ended::WHOLE);
+    // Once the line is done, its decision has gone out.
+    let told = slow.0.lock().unwrap().clone();
+    assert_eq!(told.last(), Some(&heard.decision));
 }
