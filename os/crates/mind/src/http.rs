@@ -41,9 +41,10 @@ pub fn check_listen(address: SocketAddr) -> Result<SocketAddr, String> {
 pub type Identify = fn(SocketAddr, SocketAddr) -> crate::caller::Caller;
 
 /// Serves the door until the listener fails. A caller not on loopback is closed unanswered, and
-/// one that is not the voice is refused ([`crate::caller`]).
-pub async fn serve(listener: TcpListener, mind: Arc<Mind>) -> io::Result<()> {
-    serve_identifying(listener, mind, crate::caller::of).await
+/// one that is not the voice is refused ([`crate::caller`]); one in no service is taken only when
+/// `login_callers`.
+pub async fn serve(listener: TcpListener, mind: Arc<Mind>, login_callers: bool) -> io::Result<()> {
+    serve_identifying(listener, mind, crate::caller::of, login_callers).await
 }
 
 /// [`serve`], with callers named by `identify`: the tests' seam, since a test that runs inside a
@@ -52,6 +53,7 @@ pub async fn serve_identifying(
     listener: TcpListener,
     mind: Arc<Mind>,
     identify: Identify,
+    login_callers: bool,
 ) -> io::Result<()> {
     let lines = Arc::new(AtomicU64::new(0));
     loop {
@@ -59,7 +61,14 @@ pub async fn serve_identifying(
         if !peer.ip().is_loopback() {
             continue;
         }
-        tokio::spawn(checked(stream, peer, identify, mind.clone(), lines.clone()));
+        tokio::spawn(checked(
+            stream,
+            peer,
+            identify,
+            login_callers,
+            mind.clone(),
+            lines.clone(),
+        ));
     }
 }
 
@@ -77,6 +86,7 @@ async fn checked(
     mut stream: TcpStream,
     peer: SocketAddr,
     identify: Identify,
+    login_callers: bool,
     mind: Arc<Mind>,
     lines: Arc<AtomicU64>,
 ) {
@@ -86,7 +96,7 @@ async fn checked(
     let caller = tokio::task::spawn_blocking(move || identify(peer, local))
         .await
         .unwrap_or(crate::caller::Caller::Unknown);
-    if !crate::caller::allowed(&caller) {
+    if !crate::caller::allowed(&caller, login_callers) {
         eprintln!(
             "pai-mind: a line refused from {caller:?}: only {} hands the mind a line",
             crate::caller::VOICE_UNIT
