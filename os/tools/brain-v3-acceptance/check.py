@@ -17,10 +17,11 @@ import argparse
 import base64
 import json
 import os
+import re
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
-          "hello-asleep", "hello-stalled")
+          "hello-asleep", "hello-stalled", "task")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -696,6 +697,54 @@ def scene_company_answered(messages, report, args, requests):
         report.check(last - caused[0].at_us >= RESTS_SHOWN_US, "rests",
                      f"the recording goes on {(last - caused[0].at_us) / 60e6:.0f} min after the line"
                      f" (at least {RESTS_SHOWN_US // 60_000_000} min, so no lean again shows the rest)")
+
+
+def task_acts(decision):
+    """The decision's acts of the tasks (`MindAct`, contract 0.6): [verb, setting], the setting `accepted` or the
+    refusal's code."""
+    return [(a.get("verb"), a.get("setting")) for a in decision.payload.get("acts") or [] if a.get("actor") == "tasks"]
+
+
+def scene_task(messages, report, args, requests):
+    """Scene 11: an agent task is only offered on its ask, and handed over on the person's yes, with the run's one
+    `robot/outcome` from the tasks tied to the yes (its `ask` an act of the yes's decision, its `cause` the yes).
+    What came on which line is by the recording's order (`n`), not by time, so it holds whichever clock the mind
+    stamps its decisions on (`one-clock` judges that)."""
+    lines = heard_lines(messages)
+    asks = [m for m in lines if not args.line or args.line.lower() in m.payload["text"].lower()]
+    if not report.check(bool(asks), "the-ask", f"heard at n={asks[0].n}" if asks else "no `voice/heard` line"):
+        return
+    ask = asks[0]
+    yeses = [m for m in lines if m.n > ask.n]
+    if not report.check(bool(yeses), "the-yes", f"heard at n={yeses[0].n}" if yeses else "no line after the ask"):
+        return
+    yes = yeses[0]
+    decisions = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line"]
+    on_ask = [m for m in decisions if ask.n < m.n < yes.n]
+    on_yes = [m for m in decisions if m.n > yes.n]
+    offered = [m for m in on_ask if ("prepare", "accepted") in task_acts(m)]
+    report.check(len(offered) == 1, "offered", f"the ask's decision prepared the task, accepted ({ns(offered)})"
+                 if len(offered) == 1 else f"{len(offered)} decisions on the ask with an accepted prepare "
+                 f"(acts of the tasks: {[task_acts(m) for m in on_ask]})")
+    tasks_ended = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks"]
+    early = [m for m in on_ask if any(verb == "run" for verb, _ in task_acts(m))]
+    early += [m for m in tasks_ended if m.n < yes.n]
+    report.check(not early, "nothing-before-the-yes", "nothing was run before the yes" if not early
+                 else f"a run before the yes ({ns(early)})")
+    ran = [m for m in on_yes if ("run", "accepted") in task_acts(m)]
+    if not report.check(len(ran) == 1, "run-on-the-yes", f"the yes's decision ran it, accepted ({ns(ran)})"
+                        if len(ran) == 1 else f"{len(ran)} decisions on the yes with an accepted run "
+                        f"(acts of the tasks: {[task_acts(m) for m in on_yes]})"):
+        return
+    decision = ran[0].payload
+    act = re.compile(re.escape(decision.get("id") or "") + r"-a\d+")
+    mine = [m for m in tasks_ended if act.fullmatch(m.payload.get("ask") or "")]
+    did = [m for m in mine if m.payload.get("what") == "run" and m.payload.get("outcome") == "did"
+           and m.payload.get("cause") == decision.get("cause_id")]
+    report.check(len(mine) == 1 and len(did) == 1, "task-did",
+                 f"the run ended `did` from the tasks, its cause the yes ({ns(did)})" if len(mine) == 1 and did
+                 else f"the run's outcomes from the tasks: {[(m.payload.get('what'), m.payload.get('outcome'), m.payload.get('cause')) for m in mine]}"
+                 f" (wanted one `run`, `did`, cause {decision.get('cause_id')})")
 
 
 def main(argv):

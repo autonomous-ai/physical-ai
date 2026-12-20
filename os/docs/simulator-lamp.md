@@ -367,7 +367,7 @@ caller's move against both columns: a part that moves must still answer under `p
 | `pai-skills` | with `--kit`, unless `--services-outside` (`kit_skills.rs`) | itself (`:212`; a second one for run steps at `:319` when the first is missing) |
 | `pai-memory`, `pai-policy` | with `--kit --full`, unless `--services-outside` (`kit_parts.rs`) | itself: `pai-memory` when a memory folder is mounted (`:334`), `pai-policy` beside `pai-skills` when the binary is there (`:223`) |
 | `pai-tasks`, the real one | with `--agent` and the developer's relay key (`agent.rs`) | itself, with `--tasks-outside` (the full image and a relay key, `:299`) or with no key for a skill's run steps (`:314`) |
-| `pai-tasks`, the stand-in | with `--tasks`: a thread of pai-sim itself, no process (`tasks.rs`) | never |
+| `pai-tasks`, the stand-in | with `--tasks`: a thread of pai-sim itself, no process (`tasks.rs`). It answers pai-control, and Brain v3's mind as pai-tasks does: `tasks/status`, `tasks/prepare` and the `tasks/run` goal, each run ended with one `robot/outcome` (`tasks/run.rs`) | never |
 | `pai-bridge`, the kit's door | with `--kit` (`kit.rs`) | itself, with the kit on (`:375`) |
 | `pai-phonon` | with `--kit`, unless the run is silent (`phonon_run.rs`) | itself, with no relay key and no silent run (`:125`) |
 | Stand-ins: think fast, `eyes/who` | in pai-sim with `--kit` (`kit_stand_ins.rs`) | `think-standin.mjs` and `pai-sim kit-who` (`:325`, `:360`) |

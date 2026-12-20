@@ -1031,8 +1031,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let tasks_on = tasks_stand_in || agent_on || pai_sim::tasks::outside(args);
     if tasks_stand_in {
         let (folder, tasks_bus) = (pai_sim::tasks::folder(dir), bus.clone());
+        // The mind's runs end on `robot/outcome`, on the scene's time when the lamp runs on its clock, as the other actors'.
+        let outcomes_bus = match &scene_clock {
+            Some(clock) => pai_sim::scene::Clock::attach(clock)?.bus(&bus_root)?,
+            None => bus.clone(),
+        };
         threads.push(spawn_named("tasks stand-in", move || {
-            if let Err(error) = pai_sim::tasks::serve(&folder, &tasks_bus) {
+            if let Err(error) = pai_sim::tasks::serve(&folder, &tasks_bus, &outcomes_bus) {
                 eprintln!("pai-sim: the tasks stand-in ended: {error}");
             }
         }));

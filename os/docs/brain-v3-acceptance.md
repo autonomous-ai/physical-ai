@@ -161,6 +161,20 @@ The mind words a hello, so a model that never answers does hold it up. It must g
 | `plain-in-time` | The plain hello began at most 3 s after the go. |
 | `mind-was-asked` | With `--asked`: the scripted model got exactly one call for the hello. |
 
+### 11. An agent task handed over on a yes: `task`
+
+Long work goes to the lamp's agent only on the person's yes (R12, [the mind's checklist](brain-v3-mind-checklist.md) rows 135, 155 and 165). The ask is only offered: the mind has `pai-tasks` prepare it and reads it back, and nothing runs. The yes runs it (`tasks/run`), and the run ends with one `robot/outcome` of the tasks, tied to the yes. The scene is `crates/sim/scenes/task.scene`: "Hey Lamp, ask the agent to tidy my notes." at 0:15, "Yes, go ahead." at 0:25. Its model is `crates/sim/scenes/task.model.json`, which calls `start_agent_task` on the ask and `confirm_agent_task` on the yes. Run it with `--tasks` beside `--brain`: `pai-sim run DIR --brain --tasks --mind-script crates/sim/scenes/task.model.json`. The stand-in pai-tasks then answers the mind as pai-tasks does (`sim/src/tasks/run.rs`): a run ends `did` once its scripted steps have ended, about 3 s after the yes. Play it at real time (`--speed 1`): the yes counts for 120 s of the host's time. What came on which line is read by the recording's order, not by time, so these checks hold whichever clock the mind stamps its decisions on. `one-clock` judges that.
+
+| Check | What must hold |
+|---|---|
+| `the-ask`, `the-yes` | The ask is heard (the first line, or `--line`), and a line after it. |
+| `offered` | Exactly one `mind/decision` on the ask has an act of the tasks `prepare`, `accepted`. |
+| `nothing-before-the-yes` | No decision on the ask runs anything, and the tasks end nothing before the yes. |
+| `run-on-the-yes` | Exactly one decision on the yes has an act of the tasks `run`, `accepted`. |
+| `task-did` | The tasks end that decision's act exactly once: `what: run`, `did`, its `ask` the decision's act (`<id>-a<n>`) and its `cause` the yes (the decision's `cause_id`). This is the bench's `task did` on a lamp. |
+
+On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain-v3` at `89dd62897e` with this scene), every one of these passed, and `one-clock` failed: `mind/decision` was on the host's clock until pai-mind takes the scene's (#11992).
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.

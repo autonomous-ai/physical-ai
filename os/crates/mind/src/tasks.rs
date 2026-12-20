@@ -256,7 +256,7 @@ pub struct BusTasks {
     bus: Bus,
     target: String,
     /// A test's: each reply named as `pai-tasks.service`'s in the kernel's place.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-seam"))]
     named: bool,
 }
 
@@ -271,15 +271,16 @@ impl BusTasks {
         Self {
             bus,
             target,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-seam"))]
             named: false,
         }
     }
 
     /// [`Self::new`] whose requests take only `pai-tasks.service`'s replies, each reply's sender
     /// named so by the bus's test seam (root here: `pai` is no user on a test machine), so a test
-    /// runs the lamp's path on Linux too.
-    #[cfg(test)]
+    /// runs the lamp's path on Linux too; with `test-seam`, another crate's test (pai-sim's tasks
+    /// stand-in).
+    #[cfg(any(test, feature = "test-seam"))]
     pub fn named_for_test(bus: Bus) -> Self {
         Self {
             named: true,
@@ -297,7 +298,7 @@ impl BusTasks {
         // Off Linux no reply's sender is named, and a named server's reply is never taken.
         #[cfg(not(target_os = "linux"))]
         let client = Client::new_private(&self.bus, &name, &stem, SOURCE);
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-seam"))]
         let client = if self.named {
             const NAMED: &[Writer] = &[Writer::new("pai-tasks.service", "root")];
             let namer = Box::new(|_: Option<&pai_bus::service::Caller>| {

@@ -3784,6 +3784,7 @@ dependencies = [
  "pai-env",
  "pai-eyes",
  "pai-ipc",
+ "pai-mind",
  "pai-model-standin",
  "pai-msgs",
  "pai-tasks",

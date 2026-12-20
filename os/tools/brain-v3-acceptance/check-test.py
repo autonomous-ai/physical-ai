@@ -234,6 +234,27 @@ def company_scene(looked_back=False, line=False, second_lean=False, renewed_afte
 FAILED = []
 
 
+def task_scene(offered="accepted", ran="accepted", ended="did", cause="l2", ask="d2-a1", run_early=False, twice=False,
+               told_early=False):
+    """Scene 11: the ask at 1 s is offered, the yes at 10 s runs it, and the tasks end the run at 14 s."""
+    r = Recording().world(0.5).add(1.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes.",
+                                                        "finished": True})
+    r.add(1.4, "mind/decision", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True, "quiet": None,
+                                 "acts": [{"actor": "tasks", "verb": "prepare", "setting": offered}]
+                                 + ([{"actor": "tasks", "verb": "run", "setting": "accepted"}] if run_early else [])})
+    if told_early:
+        r.outcome(5.0, "d1-a1", "l1", took_ms=100, who="tasks", what="run")
+    r.add(10.0, "voice/heard", {"text": "Yes, go ahead.", "finished": True})
+    acts = [{"actor": "tasks", "verb": "run", "setting": ran}]
+    r.add(10.4, "mind/decision", {"id": "d2", "cause": "line", "cause_id": "l2", "acts": acts, "said": True,
+                                  "quiet": None})
+    if ended:
+        r.outcome(14.0, ask, cause, took_ms=3500, who="tasks", what="run", outcome=ended)
+        if twice:
+            r.outcome(14.5, "d2-a2", cause, took_ms=4000, who="tasks", what="run", outcome=ended)
+    return r
+
+
 def expect(name, got, status, needle=None):
     code, printed = got
     ok = code == status and (needle is None or needle in printed)
@@ -456,6 +477,28 @@ def main():
     expect("company-unanswered: the same answered recording fails there",
            answered().run("company-unanswered"), 1, "FAIL nobody-looked-back")
     expect("company-unanswered: no want at all fails", Recording().world(1.0).run("company-unanswered"), 1, "FAIL want")
+
+    expect("task: passes", task_scene().run("task"), 0)
+    expect("task: a refused offer fails", task_scene(offered="untrusted").run("task"), 1, "FAIL offered")
+    expect("task: a run on the ask itself fails", task_scene(run_early=True).run("task"), 1,
+           "FAIL nothing-before-the-yes")
+    expect("task: a run refused on the yes fails", task_scene(ran="stale_confirmation").run("task"), 1,
+           "FAIL run-on-the-yes")
+    expect("task: no outcome from the tasks fails", task_scene(ended=None).run("task"), 1, "FAIL task-did")
+    expect("task: a run that failed fails", task_scene(ended="failed").run("task"), 1, "FAIL task-did")
+    expect("task: an outcome for another decision's act fails", task_scene(ask="d9-a1").run("task"), 1,
+           "FAIL task-did")
+    expect("task: an outcome not caused by the yes fails", task_scene(cause="l1").run("task"), 1, "FAIL task-did")
+    expect("task: the run told twice fails", task_scene(twice=True).run("task"), 1, "FAIL task-did")
+    expect("task: a tasks outcome before the yes fails", task_scene(told_early=True).run("task"), 1,
+           "FAIL nothing-before-the-yes")
+    r = task_scene()
+    for row in r.rows:
+        if row.get("header", {}).get("topic") == "mind/decision":
+            row["header"]["clock"], row["header"]["at_us"] = None, row["header"]["at_us"] + 20 * S
+    code, printed = r.run("task")
+    expect("task: decisions on another clock are still placed by the recording's order",
+           (0 if "PASS run-on-the-yes" in printed and "PASS offered" in printed else 1, printed), 0)
 
     print(f"{len(FAILED)} failed")
     return 1 if FAILED else 0
