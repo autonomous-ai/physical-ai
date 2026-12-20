@@ -13,7 +13,14 @@ Run it from a checkout at the artifact's commit, since the added parts' units ar
 - **stopped:** none by default. `--stop` names today's programs that must not run beside B, for example one that Brain v3 has removed;
 - **carried:** `pai-bus`, the bench's recorder.
 
-**How the voice reaches the mind** (`--hear`): `door`, the default, is the mind's chat door on loopback. `bus` is the private asks `mind/hear` and `mind/words` (#12011), and needs a build that has them. To prove the bus way, make two scripts from one artifact, one for each, and play the same lines with both. `on` of the second changes only the voice's line and restarts the programs, with no `back` between. The bus way is right when no line fails or is said twice, "stop" ends the answer, and the first word comes no later than by the door.
+**How the voice reaches the mind** (`--hear`): `door`, the default, is the mind's chat door on loopback. `bus` is the private asks `mind/hear` and `mind/words` (#12011), and needs a build that has them. To prove the bus way, make two scripts from one artifact, one for each, and play the same lines with both. `on` of the second changes only the voice's line and restarts the programs, with no `back` between. The chat door goes once the bus way has met the voice team's bars (21 Dec 2026), and `--hear` goes with it:
+- **order:** ABBA, door against bus, at least 20 lines an arm, the same lines in the same order;
+- **first sound:** the bus's p50 at most 50 ms over the door's, and its p95 at most 100 ms over. Post both arms' p50 and p95, with counts;
+- **lines:** none failed, none said twice, none answered under another line's id;
+- **"stop":** at least 5 an arm. On the bus every one ends the answer within 1 s, and none does worse than on the door;
+- **a call said in two parts** ("Hey Lamp, …", a pause, the rest) is answered on the bus as on the door.
+
+If one misses, post it as a CHECK with its numbers. The door then stays until the PM rules.
 
 **What it checks before it writes:** each binary is in the artifact and matches the artifact's own `SHA256SUMS`, and each added part has a unit here (`os/deploy/product`, else its crate's) that starts it from `/opt/pai/<part>/current/`. Anything else and it refuses. The script is never copied out of a comment by hand.
 
