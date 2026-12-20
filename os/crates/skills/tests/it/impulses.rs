@@ -289,6 +289,7 @@ fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
     fs::write(
         wave.join("skill.toml"),
         "[trigger]\ntopic = \"fixture/state\"\nfield = \"ready\"\nequals = true\n\
+         [ask]\npolicy = \"nudge\"\n\
          [[do]]\nbody = { gesture = \"nod\" }\n\
          [permissions]\ntopics = [\"fixture/state\"]\nbody = true\n",
     )
