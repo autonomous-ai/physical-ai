@@ -1,0 +1,80 @@
+# pai-mind
+
+Brain v3's mind, first version ([brain-v3.md](../../docs/brain-v3.md), piece 6;
+[the contract](../../docs/brain-v3-contract.md), `mind/hear` and `mind/decision`).
+
+One handler, `Mind::hear`, serves two doors:
+
+- **The voice's hand-over** ([second-voice.md](../../docs/second-voice.md), "Local agent as the
+  mind"): a loopback chat-completions endpoint, `POST /v1/chat/completions` on `--listen`
+  (default `127.0.0.1:18454`). The voice sends the final line as one user message with model
+  `lamp-mind`, streaming on, and speaks the answer as it streams back. Point the voice at it with
+  `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`. It takes a line from
+  the voice alone: on Linux a caller inside any other systemd service (an agent's task, an app) gets
+  a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
+  cgroup), because the mind acts at the person's priority. A caller in no service (a person's own
+  login session, the simulator's container) is taken; off Linux every loopback caller is.
+- **The bus ask `mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. In
+  this version the reply comes once, when the answer has ended: `{accepted, clauses: [..],
+  decision, said, ended}` (read as `MindHearReply`). Streaming back over the bus waits for the voice
+  to move to this ask.
+
+Every id the mind makes (a decision `d-…`, an act `d-…-a<n>`, a chat line `h-…`, a recall's call
+id) carries a tag of the process's start (contract 0.2), so after a restart no actor answers a new
+act from the replies it kept. The decision goes out as `pai_msgs::MindDecision`, checked first.
+
+For each line it reads the kept `world/state`, asks `memory/recall` (at most 400 ms, answered
+without it after that), and asks the fast model with a small list of acts. It sends the answer out
+clause by clause as each is whole, asks each act of the actor that owns it, asks the model once
+more, with no functions, to word what the acts came to, and publishes `mind/decision`
+(`{id, cause: "line", cause_id, acts: [{actor, verb, setting}], said, quiet}`: names and closed
+settings, no words; `quiet` only when nothing was said, as the contract has it). A newer line from
+either door stops an older answer at its next piece; a caller that stops reading cuts it. On the
+chat door, an answer that ends whole ends with `[DONE]`; a cut one doesn't, and a line with nothing
+said gets a 502, so the voice knows.
+
+## Acts
+
+At most two model rounds a line: one that may ask acts (at most four), one that only words them.
+
+| Function | Ask | Actor | In the decision |
+|---|---|---|---|
+| `move` (`nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down`) | `body/move` | `pai-body` | `body` · `move` · the move |
+| `run_skill` (a name; arguments numbers, yes or no and short names only) | `skills/run` | `pai-skills` | `skills` · `run` · the skill |
+| each setting in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
+| `remember` (the person's words) | `memory/remember` | `pai-memory` | not listed: words, and memory is no actor |
+
+The contract's new asks (`body/move`, `skills/run`) carry `{id, cause, claim}`: the act's id
+(`<decision>-a<n>`), the line's id, and a claim at the person's priority for 10 s on the host's
+monotonic clock. The asks that exist today (`actions/call`, `memory/remember`) keep their shapes.
+An actor that refuses, isn't there or doesn't answer within 1.5 s is told to the model as a short
+code (`not_there`, `no_answer`, `not_allowed`, its own `why`); a function outside the list, a move
+not on it or a skill argument that is free text is refused before any ask.
+
+## The model
+
+The fast model the voice's second route asks, from the same settings file (`--second-config`, the
+voice's `second.json`): DeepSeek through the relay, thinking off, at temperature 0.3, when the
+settings name the relay; otherwise the configured `llm_*` chat. A small streamed chat client of
+its own (reqwest, rustls with ring): no dependency on pai-voice. Plain `http` only to a loopback
+literal, for the scripted model on the same machine. Without `--second-config` it runs, and every
+line fails at once, saying so.
+
+## Running it
+
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+
+`pai-mind.service` here is its unit. It stays beside the crate, not in `deploy/product`, until the
+mind joins the product build. `pai-sim run DIR` starts it when the binary is beside pai-sim, with
+`DIR/mind/second.json` as its settings when that file is there.
+
+## Not yet
+
+- Memory takes `memory/recall` from the voice's unit alone today, so on a lamp the mind's recall is
+  refused and it answers without memory until memory names `pai-mind.service`.
+- On a lamp, `actions/call` and `memory/remember` take today's callers alone (the voice, control,
+  skills, cloud), so the mind's settings and remembering are refused (`not_allowed`) until those
+  servers name `pai-mind.service`; `body/move` and `skills/run` are served once their pieces land.
+- Agents (`tasks/run`) are not in the list yet: handing work to an agent needs the person's yes
+  first (rule R12), and the tasks' prepare-then-confirm flow.
+- `mind/thread` and `mind/moment` come later.

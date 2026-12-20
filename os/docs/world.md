@@ -73,7 +73,7 @@ words through every input and checks none reaches the snapshot
 
 ## Brain v3: what it adds (first/brain-v3 only)
 
-On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these fields after the ones above. A field is left out while it is not known, so a reader of today's `WorldState` reads the message as before. The types are in `crates/world/src/contract.rs` until they move into `pai_msgs`.
+On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these fields after the ones above. A field is left out while it is not known, so a reader of today's `WorldState` reads the message as before. The types are `pai_msgs`' (`WorldView`, `crates/msgs/src/brain_world.rs`).
 
 | Field | What it is | From |
 |---|---|---|
@@ -81,18 +81,25 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `self.doing[]` | `{who, what, since_us}`: the voice `listening`, `thinking` or `speaking`, and the gesture the body is playing for an ask | `voice/state`, `body/gesture` |
 | `self.last[]` | The newest 8 outcomes, oldest first: `{ask, cause, act, outcome, why}`. A skill can check that something it owed was said from the stored state as well as from the event (contract 0.1) | `robot/outcome` |
 | `self.posture` | `{stand, share}`, when said within 3 s | `body/posture` |
+| `self.mood` | `{awake, energy, warmth}`, each from 0 to 1, while `mood/state` is fresh (2.5 s). `felt` stays out: a face read starts some of it, so `mood/state` gives it to a skill only with the face-expressions yes, and `world/state` reaches every skill. A part that needs it reads `mood/state` | `mood/state` |
+| `self.needs` | `{company, rest, curiosity}`, each from 0 (met) to 1, once `pai-mood` says them in `mood/state`; a value outside 0 to 1 is not taken | `mood/state` |
+| `self.health` | A short code: `ok`, or the level and the worst part (`warn:body`). Never the message's words. Said within 15 s | `robot/health` |
+| `self.waiting[]` | `{kind, since_us}`: each impulse held, as its kind and skill (`owed:reminders`), while `skills/impulses` is renewed (3 s); and `answer` while the voice thinks | `skills/impulses`, `voice/state` |
+| `people[]` | At most 4, nearest (tallest face) first: `{track, known, familiar, near, facing, speaking, here_s}`. `track` is the eyes' passing id for the face, made a code, kept across a new track the eyes say follows it. `known` and `familiar` are the nearest person's only (the eyes recognise the person at the lamp). What a person is doing stays out (contract 0.3): the eyes' read of it stays on the lamp, away from skills and the bridge (#10529), until the vision owner says how it may reach the mind. `near` is a face at least 0.14 of the picture's height, the voice's own bar for someone come to sit. `speaking` is the eyes' read of the mouth; when the mouth was not judged, it is true while a person is heard and only one face is in view. `here_s` counts from when the face came into view. Gone with the faces after 5 s | `humans/faces/tracked`, `humans/familiar`, `voice/heard`, `ears/classes` |
+| `hold[]` | `{scope, why}` for each scope `gate/hold` holds, while it is renewed (3 s) | `gate/hold` |
 | `touch` | `{kind, ms_ago}`: the newest touch for 60 s, only with touch controls on | `controls/touch` |
 | `air` | `{feel, co2_ppm}`, when said within 15 s | `air/state` |
+| `focus` | `{track, why}`: who the lamp attends to, the eyes' passing face id (never a name) and why (`called`, `speaking`, `facing` or `arrived`), when said within 3 s; left out when nobody is the focus (`attention-focus.md`) | `attention/focus` |
 
-`world/state` is still sent at once on a change and once a second, but at most 10 times a second. A change to `touch.ms_ago` alone does not count as a change.
+`world/state` is still sent at once on a change and once a second, but at most 10 times a second. A change to `touch.ms_ago` or a person's `here_s` alone does not count as a change. Each view is checked by `WorldView::check` before it is sent.
 
 `world/events` is an event topic: `{kind, at_us, ref}`. `kind` is `arrived`, `left` (when the held presence says nobody), `paused`, `touch` or `outcome` (`ref` is the ask's id). Every event also shows in `world/state`, so a lost event costs nothing.
 
 **`robot/outcome` before the actors send it.** pai-world builds it from what the actors publish today, and no actor changes. It publishes the result under the bus name `world_outcomes`:
 
-- `body/gesture`: `over` after `began` gives `did`. `dropped` before it began gives `dropped`, and `why` is the reason's first code (`dropped: busy, skill` gives `busy`). `dropped` with `ended: by WHO` after it began gives `cut` by WHO. The body's own rest moves (`idle`, `tilt_left`, `tilt_right`, `look_up`, `dip`, `settle`) with no named asker are not asks.
+- `body/gesture`: no outcome since `pai-body` sends its own (#11816), for every gesture and move, refused ones included. `body/gesture` only says what the body is playing for an ask (`self.doing`): `over`, or a drop that ended it after it began (`ended: ...`), ends it. A refused second ask of the same clip leaves it playing. The body's own rest moves (`idle`, `tilt_left`, `tilt_right`, `look_up`, `dip`, `settle`), when `pai-body` reports them done with no cause, are its idle life: they stay out of `self.last` and `world/events`, or they would fill the last eight within a minute.
 - The voice: a reply starts at its first `voice/said` piece and ends with its `voice/line`, as `did`, or as `cut` if the line was cut. The ask is `voice-<request>`. `voice/said` alone cannot tell a cut. Any other line ends when `voice/state` leaves `speaking` or when the next line begins. A voice that stops or restarts makes everything it had begun `failed`, with `voice_gone`. A reply whose line never comes within 60 s is dropped with no outcome, because how it went is not known.
-- `actions/done`: every act of pai-actions gives an outcome, but not its reads (`volume_level`, `list_reminders`, `caps_*`). The doors of the body, the voice and the tasks give one only when they refuse (`dropped`) or fail (`failed`): when they accept an ask, their own topic says how it went.
+- `actions/done`: every act of pai-actions gives an outcome, but not its reads (`volume_level`, `list_reminders`, `caps_*`). The doors of the voice and the tasks, and the body's for a mood or a gaze, give one only when they refuse (`dropped`) or fail (`failed`): when they accept an ask, their own topic says how it went. The body reports its own gestures and moves, and a busy refusal of one. A malformed move (`bad_request`) never reaches the body's choice of a gesture, so it and a failure at the body door are still reported here.
 
 An ask's id comes from the time of the message that started it (`body-<at_us>`, `voice-line-<at_us>`), so replaying a recording gives the same ids. A line the voice starts within 5 s after a `mind/decision` that said something gets that decision's id as its `cause`; one decision is the cause of one line only. Every other outcome has `cause` = `null`, because today's messages carry no cause. pai-world takes in `robot/outcome` from every other actor and ignores the messages it sent itself. When an actor starts sending its own outcomes, its part of the builder is deleted.
 

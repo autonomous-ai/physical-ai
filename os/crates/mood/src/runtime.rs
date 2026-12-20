@@ -3,6 +3,7 @@
 use crate::{
     engine::{Engine, Event},
     input::{INPUTS, InputAdapter},
+    needs::{IMPULSES_TOPIC, Impulses, Needs, NeedsState, Seen},
 };
 use jiff::Timestamp;
 use pai_bus::{Bus, Publisher, Subscriber};
@@ -31,6 +32,13 @@ pub const SHUTDOWN_WAIT: Duration = Duration::from_millis(200);
 const MIN_PUBLISH_US: u64 = 20_000;
 const HEARTBEAT_US: u64 = 1_000_000;
 const OUTPUT_MAX_AGE_US: u64 = 250_000;
+/// The world view and the acts' outcomes, which the needs read.
+const WORLD_TOPIC: &str = "world/state";
+const WORLD_TYPE: &str = "pai_msgs/WorldState";
+const OUTCOME_TOPIC: &str = "robot/outcome";
+const OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
+/// The most outcomes read at one poll.
+const DRAIN_OUTCOMES: usize = 16;
 
 fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.into())
@@ -170,6 +178,47 @@ pub trait Transport: Send + 'static {
     fn session_id(&self) -> &str;
     fn poll(&mut self, counts: &Counters) -> io::Result<Vec<Event>>;
     fn publish(&mut self, state: &MoodState, counts: &Counters) -> io::Result<()>;
+    /// What the needs read: the newest world view, and acts done. A
+    /// transport without them gives none, and the needs only build.
+    fn poll_world(&mut self, _counts: &Counters) -> io::Result<Vec<WorldInput>> {
+        Ok(Vec::new())
+    }
+    /// The state with the needs, and the lamp's own impulses. A transport
+    /// without them publishes the state alone.
+    fn publish_needs(&mut self, out: &Output, counts: &Counters) -> io::Result<()> {
+        self.publish(&out.state, counts)
+    }
+}
+
+/// What the needs take from the bus.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WorldInput {
+    /// One `world/state`.
+    World(Seen),
+    /// An act ended with `did`: its ask's id and its cause.
+    Did(Vec<String>),
+}
+
+/// One publication: `mood/state` with the needs, and `mood/impulses`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Output {
+    pub state: MoodState,
+    pub needs: Needs,
+    pub impulses: Impulses,
+}
+
+/// `mood/state` as written: today's state, and the needs beside it as an
+/// optional field that today's readers pass over (contract 0.1).
+#[derive(Serialize)]
+struct StateWithNeeds<'a> {
+    #[serde(flatten)]
+    state: &'a MoodState,
+    needs: &'a Needs,
+}
+
+enum Input {
+    Mood(Event),
+    World(WorldInput),
 }
 
 struct BusTransport<C> {
@@ -177,6 +226,9 @@ struct BusTransport<C> {
     inputs: Vec<Subscriber>,
     adapter: InputAdapter,
     output: Publisher,
+    impulses: Publisher,
+    world: Subscriber,
+    outcomes: Subscriber,
     diagnostic: Publisher,
     diagnostic_at: Option<u64>,
     // Fields drop in declaration order. Keep the lock until bus/socket Drops
@@ -212,6 +264,9 @@ impl<C: Clock> BusTransport<C> {
         let owner = owner_lock(root)?;
         let bus = Bus::new(root)?;
         let output = bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")?;
+        let impulses = bus.publisher_declared(IMPULSES_TOPIC, &Impulses::declaration(), "mood")?;
+        let world = bus.subscribe_typed(WORLD_TOPIC, "mood", WORLD_TYPE)?;
+        let outcomes = bus.subscribe_typed(OUTCOME_TOPIC, "mood", OUTCOME_TYPE)?;
         let diagnostic =
             bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "mood")?;
         let inputs = INPUTS
@@ -225,6 +280,9 @@ impl<C: Clock> BusTransport<C> {
             inputs,
             adapter,
             output,
+            impulses,
+            world,
+            outcomes,
             diagnostic,
             diagnostic_at: None,
         })
@@ -282,6 +340,83 @@ impl<C: Clock> Transport for BusTransport<C> {
     fn publish(&mut self, state: &MoodState, counts: &Counters) -> io::Result<()> {
         state.check().map_err(io::Error::other)?;
         self.output.publish_json(state.stamp.at_us, state)?;
+        self.diagnose(state, counts);
+        Ok(())
+    }
+
+    fn poll_world(&mut self, counts: &Counters) -> io::Result<Vec<WorldInput>> {
+        let mut inputs = Vec::new();
+        // The world view is kept: only the newest counts.
+        let mut newest = None;
+        for _ in 0..DRAIN_PER_TOPIC {
+            match self.world.recv(Duration::ZERO) {
+                Ok(Some(message)) => newest = Some(message),
+                Ok(None) => break,
+                Err(_) => {
+                    counts.read_errors.fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            }
+        }
+        let _ = self.world.notices();
+        if let Some(message) = newest {
+            counts.received.fetch_add(1, Ordering::Relaxed);
+            match message.json() {
+                Ok(world) => inputs.push(WorldInput::World(Seen::from_world(&world))),
+                Err(_) => {
+                    counts.rejected.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+        for _ in 0..DRAIN_OUTCOMES {
+            let message = match self.outcomes.recv(Duration::ZERO) {
+                Ok(Some(message)) => message,
+                Ok(None) => break,
+                Err(_) => {
+                    counts.read_errors.fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            };
+            counts.received.fetch_add(1, Ordering::Relaxed);
+            let Ok(outcome) = message.json() else {
+                counts.rejected.fetch_add(1, Ordering::Relaxed);
+                continue;
+            };
+            if outcome["outcome"] == "did" {
+                let ids = [outcome["ask"].as_str(), outcome["cause"].as_str()]
+                    .into_iter()
+                    .flatten()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>();
+                if !ids.is_empty() {
+                    inputs.push(WorldInput::Did(ids));
+                }
+            }
+        }
+        let _ = self.outcomes.notices();
+        Ok(inputs)
+    }
+
+    fn publish_needs(&mut self, out: &Output, counts: &Counters) -> io::Result<()> {
+        let state = &out.state;
+        state.check().map_err(io::Error::other)?;
+        self.output.publish_json(
+            state.stamp.at_us,
+            &StateWithNeeds {
+                state,
+                needs: &out.needs,
+            },
+        )?;
+        out.impulses.check().map_err(io::Error::other)?;
+        self.impulses
+            .publish_json(state.stamp.at_us, &out.impulses)?;
+        self.diagnose(state, counts);
+        Ok(())
+    }
+}
+
+impl<C: Clock> BusTransport<C> {
+    fn diagnose(&mut self, state: &MoodState, counts: &Counters) {
         if self
             .diagnostic_at
             .is_none_or(|last| state.stamp.at_us.saturating_sub(last) >= HEARTBEAT_US)
@@ -315,11 +450,14 @@ impl<C: Clock> Transport for BusTransport<C> {
             }
             self.diagnostic_at = Some(state.stamp.at_us);
         }
-        Ok(())
     }
 }
 
-fn send_batch(batch: Vec<Event>, sender: &SyncSender<Event>, counts: &Counters) -> bool {
+fn send_batch(
+    batch: impl IntoIterator<Item = Input>,
+    sender: &SyncSender<Input>,
+    counts: &Counters,
+) -> bool {
     for event in batch.into_iter().take(MAX_BATCH) {
         match sender.try_send(event) {
             Ok(()) => {}
@@ -366,7 +504,8 @@ pub fn run<C: Clock, T: Transport>(
     )
     .map_err(io::Error::other)?;
     let session = transport.session_id().to_owned();
-    let latest = Arc::new(Mutex::new(None::<MoodState>));
+    let mut needs = NeedsState::new(&session, sample.now_us);
+    let latest = Arc::new(Mutex::new(None::<Output>));
     let counts = Arc::new(Counters::default());
     let (sender, receiver) = mpsc::sync_channel(INPUT_QUEUE);
     let worker_latest = latest.clone();
@@ -379,23 +518,27 @@ pub fn run<C: Clock, T: Transport>(
             .spawn(move || -> io::Result<()> {
                 while !worker_stop.load(Ordering::Acquire) {
                     let batch = transport.poll(&worker_counts)?;
+                    let world = transport.poll_world(&worker_counts)?;
                     if worker_stop.load(Ordering::Acquire) {
                         break;
                     }
-                    if !send_batch(batch, &sender, &worker_counts) {
+                    let inputs = world
+                        .into_iter()
+                        .map(Input::World)
+                        .chain(batch.into_iter().map(Input::Mood));
+                    if !send_batch(inputs, &sender, &worker_counts) {
                         break;
                     }
                     let output = worker_latest
                         .try_lock()
                         .ok()
                         .and_then(|mut slot| slot.take());
-                    if let Some(state) = output {
+                    if let Some(out) = output {
                         let now = worker_clock.sample()?;
-                        if state.stamp.at_us > now.now_us
-                            || now.now_us - state.stamp.at_us > OUTPUT_MAX_AGE_US
-                        {
+                        let at_us = out.state.stamp.at_us;
+                        if at_us > now.now_us || now.now_us - at_us > OUTPUT_MAX_AGE_US {
                             worker_counts.old_outputs.fetch_add(1, Ordering::Relaxed);
-                        } else if transport.publish(&state, &worker_counts).is_ok() {
+                        } else if transport.publish_needs(&out, &worker_counts).is_ok() {
                             worker_counts.published.fetch_add(1, Ordering::Relaxed);
                         } else {
                             worker_counts.publish_errors.fetch_add(1, Ordering::Relaxed);
@@ -410,6 +553,7 @@ pub fn run<C: Clock, T: Transport>(
         ..Report::default()
     };
     let mut last: Option<MoodState> = None;
+    let mut last_impulses = Impulses { impulses: vec![] };
     let mut sequence = 0u64;
     let mut failure = None;
     let loop_result = (|| -> io::Result<()> {
@@ -420,20 +564,28 @@ pub fn run<C: Clock, T: Transport>(
                 failure = Some(io::Error::other("Mood transport worker stopped"));
                 break;
             }
-            for event in receiver.try_iter().take(INPUT_QUEUE) {
+            for input in receiver.try_iter().take(INPUT_QUEUE) {
                 let now = clock.sample()?;
                 engine
                     .advance(now.now_us, now.local_minute)
                     .map_err(io::Error::other)?;
-                match engine.apply(now.now_us, event) {
-                    Ok(_) => report.accepted = report.accepted.saturating_add(1),
-                    Err(_) => report.engine_rejected = report.engine_rejected.saturating_add(1),
+                needs.advance(now.now_us, engine.asleep());
+                match input {
+                    Input::Mood(event) => match engine.apply(now.now_us, event) {
+                        Ok(_) => report.accepted = report.accepted.saturating_add(1),
+                        Err(_) => report.engine_rejected = report.engine_rejected.saturating_add(1),
+                    },
+                    Input::World(WorldInput::World(seen)) => needs.world(seen),
+                    Input::World(WorldInput::Did(ids)) => ids.iter().for_each(|id| needs.did(id)),
                 }
             }
             let now = clock.sample()?;
             engine
                 .advance(now.now_us, now.local_minute)
                 .map_err(io::Error::other)?;
+            needs.advance(now.now_us, engine.asleep());
+            needs.decide();
+            let impulses = needs.impulses();
             report.steps = report.steps.saturating_add(1);
             let next_sequence = sequence
                 .checked_add(1)
@@ -443,12 +595,19 @@ pub fn run<C: Clock, T: Transport>(
                 .map_err(io::Error::other)?;
             let should_publish = last.as_ref().is_none_or(|old| {
                 let age = now.now_us.saturating_sub(old.stamp.at_us);
-                age >= HEARTBEAT_US || (age >= MIN_PUBLISH_US && changed(old, &state))
+                age >= HEARTBEAT_US
+                    || (age >= MIN_PUBLISH_US
+                        && (changed(old, &state) || impulses != last_impulses))
             });
             if should_publish && let Ok(mut slot) = latest.try_lock() {
                 sequence = next_sequence;
-                *slot = Some(state.clone());
+                *slot = Some(Output {
+                    state: state.clone(),
+                    needs: needs.needs(),
+                    impulses: impulses.clone(),
+                });
                 last = Some(state);
+                last_impulses = impulses;
             }
             thread::sleep(TICK);
         }
@@ -491,6 +650,7 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_bus::{Declaration, Kind};
 
     #[test]
     fn diagnostic_failure_does_not_reclassify_a_successful_mood_publication() {
@@ -521,5 +681,85 @@ mod tests {
             .parse()
             .unwrap();
         assert_eq!(retained, state);
+    }
+
+    #[test]
+    fn needs_read_the_world_and_outcomes_and_go_out_beside_the_state() {
+        let root = tempfile::Builder::new()
+            .prefix("mod")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let clock = Arc::new(SystemClock::new("UTC", Some("needs-test")).unwrap());
+        let mut transport = BusTransport::new(root.path(), clock.clone()).unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let now = clock.sample().unwrap();
+        let mut world = bus
+            .publisher_declared(
+                WORLD_TOPIC,
+                &Declaration::new(WORLD_TYPE, 1, Kind::Latest),
+                "world",
+            )
+            .unwrap();
+        world
+            .publish_json(
+                now.now_us,
+                &serde_json::json!({"open": "settled", "people": [{"facing": true, "near": true}]}),
+            )
+            .unwrap();
+        let mut outcomes = bus
+            .publisher_declared(
+                OUTCOME_TOPIC,
+                &Declaration::new(OUTCOME_TYPE, 1, Kind::Event),
+                "world_outcomes",
+            )
+            .unwrap();
+        for (ask, outcome) in [("body-1", "cut"), ("body-2", "did")] {
+            outcomes
+                .publish_json(
+                    now.now_us,
+                    &serde_json::json!({"ask": ask, "cause": "company-x-1-lean",
+                        "who": "body", "what": "gesture", "outcome": outcome,
+                        "why": null, "by": null, "at_us": now.now_us, "took_ms": 3}),
+                )
+                .unwrap();
+        }
+        let counts = Counters::default();
+        let inputs = transport.poll_world(&counts).unwrap();
+        assert_eq!(inputs.len(), 2, "{inputs:?}");
+        let WorldInput::World(seen) = &inputs[0] else {
+            panic!("the world first: {inputs:?}")
+        };
+        assert!(seen.looked_back);
+        assert_eq!(
+            inputs[1],
+            WorldInput::Did(vec!["body-2".into(), "company-x-1-lean".into()])
+        );
+
+        let engine = Engine::new(clock.clock_id().into(), now.now_us, now.local_minute).unwrap();
+        let mut needs =
+            NeedsState::new(transport.session_id(), now.now_us).with_levels(0.9, 0.2, 0.1);
+        needs.world(seen.clone());
+        needs.advance(now.now_us + 31_000_000, false);
+        needs.decide();
+        let out = Output {
+            state: engine
+                .snapshot(now.now_us, 1, transport.session_id())
+                .unwrap(),
+            needs: needs.needs(),
+            impulses: needs.impulses(),
+        };
+        assert_eq!(out.impulses.impulses.len(), 1);
+        transport.publish_needs(&out, &counts).unwrap();
+        let state = bus.latest(MoodState::TOPIC).unwrap().unwrap();
+        let read: MoodState = state.parse().unwrap();
+        assert_eq!(read, out.state, "today's readers read the state as before");
+        assert_eq!(state.json().unwrap()["needs"]["company"], 0.9);
+        let impulses: Impulses = bus
+            .latest(IMPULSES_TOPIC)
+            .unwrap()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(impulses, out.impulses);
     }
 }

@@ -22,7 +22,7 @@ use std::{
 };
 
 /// Every input has a separate bounded drain so noisy text cannot starve a stop.
-pub const INPUTS: [(&str, &str); 16] = [
+pub const INPUTS: [(&str, &str); 17] = [
     (VoiceTiming::TOPIC, VoiceTiming::TYPE),
     (VoiceProgress::TOPIC, VoiceProgress::TYPE),
     (PersonActivity::TOPIC, PersonActivity::TYPE),
@@ -39,6 +39,9 @@ pub const INPUTS: [(&str, &str); 16] = [
     (SuddenSound::TOPIC, SuddenSound::TYPE),
     (ControlGesture::TOPIC, ControlGesture::TYPE),
     (ScheduleDue::TOPIC, ScheduleDue::TYPE),
+    // Brain v3: the person's turn, read in place of `voice/activity` once
+    // the voice says it (`Engine::activity_of_turn`).
+    (pai_msgs::HearingTurn::TOPIC, pai_msgs::HearingTurn::TYPE),
 ];
 /// The head's topics (#711), and the voice's mute that says when the head
 /// put it to sleep, read only with `serve --head-touch`.
@@ -240,6 +243,8 @@ pub fn input_from_message(
         Faces::TOPIC => 2_000,
         // Said every second and kept three (#711).
         VoiceMute::TOPIC => 3_000,
+        // Said every 100 ms while a line is open; over after five periods.
+        pai_msgs::HearingTurn::TOPIC => pai_msgs::HearingTurn::LASTS.as_millis() as u64,
         "light/command" => 10_000,
         _ => 2_000,
     };
@@ -319,6 +324,10 @@ pub fn input_from_message(
             stamp,
             value: message.parse()?,
         },
+        pai_msgs::HearingTurn::TOPIC => Input::Turn {
+            stamp,
+            value: message.parse()?,
+        },
         _ => unreachable!("INPUTS, HEAD_INPUTS and this match list the same topics"),
     })
 }
@@ -336,6 +345,13 @@ pub fn mood_in(message: Option<&pai_bus::Message>, now_us: u64) -> (Option<f64>,
         mood.breath_at(now_us).map(|(phase, _)| phase),
         Some(mood.liveliness()),
     )
+}
+
+/// What Mood's last state says the lamp feels at `now_us` (`felt`, #3691),
+/// for the head (Brain v3, `feeling.rs`): `None` for no state, or one that
+/// [`mood_in`] would not take, or one that feels nothing.
+pub fn felt_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<pai_msgs::Felt> {
+    pai_msgs::MoodState::fresh_in(message?, now_us)?.felt
 }
 
 /// The journal's line when the idle layer takes Mood's liveliness: only from
@@ -732,6 +748,7 @@ impl Service {
             }
             self.engine.set_mood_breath(phase);
             self.engine.set_mood_liveliness(liveliness);
+            self.engine.set_mood_felt(felt_in(state.as_ref(), began));
         }
         // The zone or offset given, and a minute since the last (#820).
         let due = self.local.is_some()

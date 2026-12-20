@@ -4,16 +4,22 @@
 //! The gate only closes. It says two things, each kept and said again every
 //! second:
 //!
-//! - `gate/senses`: whether the senses may take anything in. Shut while the
-//!   privacy slide is closed, and shut while a slide this gate has seen can't
-//!   be read: a slide that can't be read may be closed.
+//! - `gate/senses`: whether the senses may take anything in. Shut until the
+//!   controls first say the slide is open or that none is wired, shut while
+//!   the slide is closed, and shut while it can't be read: a slide that can't
+//!   be read may be closed. Today's voice stays muted the same way while its
+//!   slide is unknown (`voice/src/physical_privacy.rs`).
 //! - `gate/hold`: what every actor and the choice must hold. While the lamp
 //!   is asleep (`mood/state`), its own acts (`own`): the idle life and the
 //!   moments it would start itself. Never a person's ask or something owed,
 //!   so an alarm still rings and a person who speaks is still answered.
 //!
-//! A lamp whose controls say no slide is wired, or that never shows a slide
-//! reading, keeps its senses open: that is what today's code does there.
+//! The senses open only on a reading that says open, so the gate never says
+//! open where today's voice would stay muted (contract 0.2). A lamp built
+//! without a slide says open, with why `no_slide`. On a lamp whose controls
+//! don't read the slide (`PAI_PRIVACY_CONTROLS` unset), the voice reads it
+//! itself and the gate can't, so the senses stay shut (`slide_elsewhere`)
+//! until the slide's reading is said on the bus.
 //! Mute and the person's sleep stay with the voice for now (rules R6, R9 in
 //! `docs/brain-v3-rules-in-code.md`); they move here when the voice says
 //! them on the bus.
@@ -37,7 +43,8 @@ pub enum Slide {
     Fault,
     /// The controls say no slide is wired on this lamp.
     NotWired,
-    /// The controls say nothing of a slide (its reading is off).
+    /// The controls say nothing of a slide: its reading is off, and the
+    /// voice reads it itself.
     Unsaid,
 }
 
@@ -96,17 +103,21 @@ impl Gate {
             why: None,
         };
         let Some((slide, at_us)) = self.slide else {
-            return open;
+            return shut("unknown");
         };
         if self.slide_seen && now_us.saturating_sub(at_us) >= CONTROLS_GONE_US {
             return shut("controls_gone");
         }
         match slide {
             Slide::Read { closed: true } => shut("slide"),
-            Slide::Read { closed: false } | Slide::NotWired => open,
-            Slide::Fault if self.slide_seen => shut("slide_fault"),
+            Slide::Read { closed: false } => open,
+            Slide::NotWired => GateSenses {
+                open: true,
+                why: Some("no_slide".to_owned()),
+            },
+            Slide::Fault => shut("slide_fault"),
             Slide::Unsaid if self.slide_seen => shut("slide_unsaid"),
-            Slide::Fault | Slide::Unsaid => open,
+            Slide::Unsaid => shut("slide_elsewhere"),
         }
     }
 

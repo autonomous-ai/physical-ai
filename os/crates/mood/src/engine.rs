@@ -305,6 +305,11 @@ impl Engine {
         self.now_us
     }
 
+    /// Whether the lamp is asleep now: the needs read it.
+    pub fn asleep(&self) -> bool {
+        self.asleep
+    }
+
     /// Reject atomically, including when advancing time would enter sleep
     /// before a queued event's old observation. True means a visible change
     /// of at least .01, an attention change, or a sleep transition.

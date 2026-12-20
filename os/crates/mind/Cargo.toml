@@ -1,0 +1,34 @@
+[package]
+name = "pai-mind"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Brain v3's mind (docs/brain-v3.md, piece 6; docs/brain-v3-contract.md, `mind/hear`): a line
+# in, the world view and memory read, one fast-model call, the answer out clause by clause, its
+# decision published. The model is asked as the voice's second route asks it, from the same settings
+# file, by a small streamed chat client of its own (no dependency on pai-voice).
+[dependencies]
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+# pai-actions' catalog of settings, as a library: no other program's file is read.
+pai-actions = { path = "../actions" }
+serde.workspace = true
+serde_json.workspace = true
+# The versions, features and TLS setup (ring, webpki roots) pai-voice and pai-cloud build, so no new
+# package.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "pai-mind"
+path = "src/main.rs"
