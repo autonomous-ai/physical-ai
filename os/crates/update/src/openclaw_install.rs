@@ -38,8 +38,10 @@
 //! With no gateway running, a call fails closed: it never runs in a new
 //! namespace of its own nor in the lamp's. A restart of the gateway ends
 //! its panes with its namespace. It is given only pai-cloud's
-//! local forwarder token ([`TOKEN`], as [`TOKEN_ENV`]: the forwarder is the
-//! one Hermes uses) and its search-only token ([`SEARCH_TOKEN`], as
+//! local forwarder token (OpenClaw's own,
+//! [`hermes_install::ENGINE_TOKEN`]`openclaw` (#10758 part 2), else the
+//! shared [`TOKEN`] when that is missing or empty, as [`TOKEN_ENV`]: the
+//! forwarder is the one Hermes uses) and its search-only token ([`SEARCH_TOKEN`], as
 //! [`SEARCH_TOKEN_ENV`], empty without the file). With [`SKILLS_SWITCH`] on, the namespace also shows
 //! pai-skills' socket folder, read-only, as Hermes's does with its own
 //! switch.
@@ -163,7 +165,9 @@ pub const NS: &str = "/usr/local/lib/pai/openclaw-ns";
 /// ([`WANTS`]) on fresh installs and started when selected, restarted by an
 /// install; disabled and stopped by the round with the switch off.
 pub const UNIT: &str = "pai-openclaw-gateway.service";
-/// pai-cloud's forwarder token, the one Hermes is given.
+/// pai-cloud's shared forwarder token, the one Hermes is given: OpenClaw's
+/// fallback when its own ([`hermes_install::ENGINE_TOKEN`]`openclaw`) is
+/// missing or empty (#10758 part 2).
 pub const TOKEN: &str = hermes_install::TOKEN;
 /// The variable the forwarder's key is given in: the same as Hermes's, so
 /// pai-tasks' provider entry names `${PAI_HERMES_TOKEN}`.
@@ -332,7 +336,7 @@ pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # a PID namespace of its own, and every other call joins the running gateway's namespaces, so OpenClaw sees and can
 # signal only OpenClaw's processes, never a lamp service; with no gateway running, a call fails. It is never run any
 # other way.
-T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
+T=$(cat /var/lib/pai-cloud/engine-token-openclaw 2>/dev/null) && [ -n "$T" ] || T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
   echo "openclaw: no forwarder token at /var/lib/pai-cloud/hermes-token; pai-cloud makes it" >&2
   exit 1
 }
@@ -1423,10 +1427,108 @@ pub fn said_default(socket: &Path) -> Option<Said> {
     default_of(&asked().ok()?)
 }
 
+/// pai-tasks' unit, as `pai`: the only server whose answer is taken on the
+/// bus.
+const TASKS_SERVER: &[pai_bus::service::Writer] =
+    &[pai_bus::service::Writer::new("pai-tasks.service", "pai")];
+
+/// Where lamp-update asks pai-tasks for the lamp's default agent (#10152):
+/// the bus's private `tasks/app_engine_default_state`, which pai-tasks
+/// answers for `lamp-update.service` and `lamp-update-harness.service` as
+/// root, and its app socket ([`TASKS_APP_SOCKET`]) when the bus gives no
+/// answer: no bus, or a pai-tasks one build apart that serves only the
+/// socket. Cloning shares the bus's callers.
+#[derive(Clone)]
+pub struct Tasks {
+    bus: Option<pai_bus::service::Calls>,
+    socket: PathBuf,
+}
+
+impl Tasks {
+    /// Asked on the bus at `bus_root` (`None`: the socket only), then at
+    /// `socket`.
+    pub fn new(bus_root: Option<&Path>, socket: PathBuf) -> Self {
+        let bus = bus_root
+            .and_then(|root| pai_bus::Bus::new(root).ok())
+            .map(|bus| {
+                pai_bus::service::Calls::new_private_from(
+                    &bus,
+                    "tasks/app_engine_default_state",
+                    "pai_msgs/TasksEngineDefaultState",
+                    "update",
+                    TASKS_SERVER,
+                )
+            });
+        Self { bus, socket }
+    }
+
+    /// The lamp's, under `root`: its bus at [`crate::UPDATE_BUS_ROOT`] and
+    /// pai-tasks' app socket, both under `root`.
+    pub fn at(root: &Path) -> Self {
+        let bus = root.join(crate::UPDATE_BUS_ROOT.trim_start_matches('/'));
+        Self::new(
+            Some(bus.as_path()),
+            root.join(TASKS_APP_SOCKET.trim_start_matches('/')),
+        )
+    }
+
+    /// [`Tasks::new`] with the bus's calls given, for a test whose
+    /// stand-in pai-tasks is named in the kernel's place.
+    #[cfg(test)]
+    fn with_calls(calls: pai_bus::service::Calls, socket: PathBuf) -> Self {
+        Self {
+            bus: Some(calls),
+            socket,
+        }
+    }
+
+    /// pai-tasks' answer: on the bus first, else at the socket
+    /// ([`said_default`]); `None` when neither answers, or for a refusal.
+    pub fn said(&self) -> Option<Said> {
+        if let Some(calls) = &self.bus
+            && let Ok((reply, _)) = calls.call_attached(
+                &call_id(),
+                &serde_json::json!({"op": "app_engine_default_state"}),
+                None,
+                0,
+                TASKS_WAIT,
+            )
+        {
+            return default_of_value(&reply);
+        }
+        said_default(&self.socket)
+    }
+}
+
+/// A call id no other call has: this process, when it first called, and
+/// its count.
+fn call_id() -> String {
+    use std::sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    };
+    static STARTED: OnceLock<u128> = OnceLock::new();
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    let started = STARTED.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    });
+    format!(
+        "{}.{started}.{}",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
 /// pai-tasks' answer read ([`said_default`]): `None` for a refusal or a
 /// line that is not its answer.
 fn default_of(reply: &str) -> Option<Said> {
-    let reply: serde_json::Value = serde_json::from_str(reply.trim()).ok()?;
+    default_of_value(&serde_json::from_str(reply.trim()).ok()?)
+}
+
+/// [`default_of`] on an answer already read (the bus's reply).
+fn default_of_value(reply: &serde_json::Value) -> Option<Said> {
     if reply.get("ok").and_then(serde_json::Value::as_bool) != Some(true) {
         return None;
     }
@@ -1907,9 +2009,9 @@ fn install_with(
     say: &mut dyn FnMut(&str),
     kit: &Kit,
 ) -> Result<Option<OpenclawInstall>, String> {
-    let socket = root.join(TASKS_APP_SOCKET.trim_start_matches('/'));
+    let tasks = Tasks::at(root);
     install_said(root, records, run, now_unix_ms, say, kit, &mut || {
-        said_default(&socket)
+        tasks.said()
     })
 }
 

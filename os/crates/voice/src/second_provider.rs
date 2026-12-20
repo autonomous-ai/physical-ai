@@ -132,6 +132,8 @@ impl RefusedGate {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::whole_turn_engine;
 
 /// Said once before the first answer after a quiet spell, so the person
 /// knows the different voice is the lamp's. Never said when this route is
@@ -530,6 +532,9 @@ pub(crate) fn without_kept_calls(history: &[Message]) -> Option<(Vec<Message>, u
 /// "Added", and the second write of a kind in the conversation was read
 /// back by the model itself, no call, three rows of three).
 ///
+/// A hand-over's [`crate::agent_tasks::START`] is never kept here: only
+/// by its answer, [`kept_start`].
+///
 /// A skill's call through [`crate::use_skill::NAME`] is kept with its
 /// `skill`, `choice`, `flag` and `kind` only, [`SKILL_KEPT_FIELDS`] (a
 /// skill's name, a word from its own list, a yes-or-no, a word from its
@@ -544,6 +549,10 @@ pub(crate) fn kept_args(name: &str, args: &serde_json::Value) -> Option<serde_js
     // (#8406: "a bad knee" never rides a later turn).
     if crate::app_tools::is_app_function(name) || crate::app_tools::was_called(name) {
         return Some(bare());
+    }
+    // A hand-over's start is kept by its answer ([`kept_start`]).
+    if name == crate::agent_tasks::START {
+        return None;
     }
     if args.as_object().is_none_or(serde_json::Map::is_empty) {
         return Some(bare());
@@ -586,6 +595,160 @@ pub(crate) fn kept_args(name: &str, args: &serde_json::Value) -> Option<serde_js
 /// earlier one's would name an event that may be gone.
 pub(crate) const WRITE_KEPT_FIELDS: [&str; 3] = ["service", "action", "send_id"];
 
+/// The only fields a kept [`crate::agent_tasks::START`] keeps
+/// ([`kept_start`]): who was named and the place, never the task or the
+/// session, which are the person's words (#10766).
+pub(crate) const START_KEPT_FIELDS: [&str; 2] = [crate::agent_tasks::WHO, "where"];
+
+/// How the id of a `start_agent_task` code issues itself begins, the heard
+/// words as its task (`PAI_NAMED_AGENT_TAKES_LINE`, #7269; after a named
+/// agent's ask again, #6547 cause 3): `handed-<request>`.
+pub(crate) const HANDED_ID: &str = "handed-";
+
+/// A [`crate::agent_tasks::START`] that ran, as kept for a later turn's
+/// history (`PAI_HISTORY_KEEPS_CALLS`, #10766), or `None`: not kept. Each
+/// earlier hand-over was told as the ask, the lamp's read-back in words
+/// and the answer, with no call, and the model copied it: round 1 read the
+/// next task back in words and called nothing.
+///
+/// Kept only when it was asked with a task and prepared the task or handed
+/// it over (never a session opened with no work, #6274, work already
+/// waiting, or a refusal), with its `who` and `where` only when each is a
+/// word from the function's own lists ([`START_KEPT_FIELDS`]), never its
+/// `task` or `session`. The code's own hand-over (`handed`) carries the
+/// heard words alone: it is kept with `who` the agent those words named
+/// (`named`, as `start_agent_task` sets it from them), and not at all
+/// without one: never bare. A model's own start keeps only the `who` and
+/// `where` it gave, so it can be told bare; [`TASK_PREPARED`]'s "a new ask
+/// needs its own start_agent_task with the whole ask" guards against a
+/// task-less call copied from it. Its result:
+/// [`TASK_HANDED_OVER`] when handed over; [`TASK_PREPARED`] when prepared
+/// for a yes; the plain kept result when the person's yes came in the same
+/// turn and the model was told to confirm it (`agent_tasks::ALREADY_YES`).
+pub(crate) fn kept_start(
+    args: &serde_json::Value,
+    told: &serde_json::Value,
+    handed: bool,
+    named: Option<&str>,
+) -> Option<(serde_json::Value, Option<&'static str>)> {
+    let said = |field: &str| told.get(field) == Some(&serde_json::Value::Bool(true));
+    let asked = args
+        .get("task")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|task| !task.trim().is_empty());
+    if !asked || !(said("prepared") || said("handing_over")) {
+        return None;
+    }
+    let listed = |field: &str, value: &str| {
+        if field == crate::agent_tasks::WHO {
+            crate::agent_tasks::agent_names().contains(&value)
+        } else {
+            [crate::agent_tasks::PAI_TARGET, "computer"].contains(&value)
+        }
+    };
+    let mut kept = serde_json::Map::new();
+    for field in START_KEPT_FIELDS {
+        if let Some(value) = args
+            .get(field)
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| listed(field, value))
+        {
+            kept.insert(field.to_owned(), value.into());
+        }
+    }
+    if handed && !kept.contains_key(crate::agent_tasks::WHO) {
+        let who = named.filter(|who| listed(crate::agent_tasks::WHO, who))?;
+        kept.insert(crate::agent_tasks::WHO.to_owned(), who.into());
+    }
+    let result = if said("handing_over") {
+        Some(TASK_HANDED_OVER)
+    } else if told["next"]
+        .as_str()
+        .is_some_and(|next| next.contains(crate::agent_tasks::ALREADY_YES))
+    {
+        None
+    } else {
+        Some(TASK_PREPARED)
+    };
+    Some((serde_json::Value::Object(kept), result))
+}
+
+/// The cold-start hand-over (#10766 class C1): a turn's chat whose
+/// messages hold no `start_agent_task` call yet (none kept from an earlier
+/// turn, none in this turn's rounds) is asked with one fixed hand-over
+/// before its history ([`cold_start_example`]), on a person's spoken ask
+/// only. With no hand-over in the history the fast brain answered agent
+/// asks itself; once one kept start was there, it handed them over in
+/// round 1.
+///
+/// The note told right before it, so it is never taken for this
+/// conversation.
+pub(crate) const COLD_START_NOTE: &str = "(An example of how a hand-over goes; not part of this conversation; never mention it. Nothing from it is waiting: never start or confirm its task.)";
+/// The example's person's line: plainly an agent's work (a look-up and a
+/// save), unlike a creative or quick ask the lamp answers itself.
+pub(crate) const COLD_START_ASK: &str =
+    "Hey Lamp, find the city library's opening hours this week and put them in a file.";
+/// The example's read-back after its call: the ask's words, then the yes.
+pub(crate) const COLD_START_SAID: &str =
+    "The city library's opening hours this week, put in a file. Shall I start it?";
+/// The example call's id, never a kept call's (`thread::KEPT_CALL_ID`).
+pub(crate) const COLD_START_ID: &str = "example-start";
+
+/// The hand-over a chat on `messages` is asked with before its history,
+/// after [`COLD_START_NOTE`], or `None`: a `start_agent_task` call already
+/// in `messages`, the function not declared, or nowhere to hand work to
+/// read yet ([`crate::agent_tasks::has_a_target`]). It is told as a kept start
+/// is ([`kept_start`], `worker::messages_told`): the person's line, the
+/// call with no field at all, as a start that names no agent and no place
+/// (so the work goes where an unplaced ask goes, the remote default,
+/// #8697), [`TASK_PREPARED`], then the read-back. It is added only to
+/// what the chat is sent ([`chat_for`]): never in the thread, so never
+/// said, kept, journalled or summarised, and never read by the turn's own
+/// checks of its history.
+fn cold_start_example(
+    services: &dyn Services,
+    without: &[&str],
+    messages: &[Message],
+) -> Option<Vec<Message>> {
+    if messages
+        .iter()
+        .flat_map(|message| &message.tool_calls)
+        .any(|call| call["function"]["name"] == crate::agent_tasks::START)
+        || services.declares(messages, without, crate::agent_tasks::START) != Some(true)
+        || !crate::agent_tasks::has_a_target()
+    {
+        return None;
+    }
+    cold_start_told()
+}
+
+/// The cold-start hand-over's messages as [`cold_start_example`] tells
+/// them, whenever due: also what the hand-over probe asks with
+/// (`probe::handover::messages`).
+fn cold_start_told() -> Option<Vec<Message>> {
+    let (args, result) = kept_start(
+        &serde_json::json!({ "task": COLD_START_ASK }),
+        &serde_json::json!({ "prepared": true }),
+        false,
+        None,
+    )?;
+    let mut told = vec![Message::system(COLD_START_NOTE)];
+    told.extend(worker::messages_told(crate::thread::Recent {
+        written: None,
+        person: COLD_START_ASK.to_owned(),
+        lamp: COLD_START_SAID.to_owned(),
+        room: false,
+        cut: false,
+        calls: vec![crate::thread::KeptCall {
+            id: COLD_START_ID.to_owned(),
+            name: crate::agent_tasks::START.to_owned(),
+            args,
+            result,
+        }],
+    }));
+    Some(told)
+}
+
 /// The only fields a kept `use_skill` call may have ([`kept_args`]).
 pub(crate) const SKILL_KEPT_FIELDS: [&str; 4] = ["skill", "choice", "flag", "kind"];
 
@@ -602,6 +765,11 @@ pub(crate) const SKILL_KEPT_FIELDS: [&str; 4] = ["skill", "choice", "flag", "kin
 /// asks that called only `check_agent_task` said there was nothing
 /// (#10672).
 pub(crate) const TASK_HANDED_OVER: &str = "(done earlier: handed over then, runs on its own. A bare \"how far is it\", \"is it done\" or \"how's it going\" is about it: call check_agent_task, or recall for earlier work it does not list. A new ask, even in the same words, needs its own start_agent_task.)";
+
+/// A kept [`crate::agent_tasks::START`] that prepared a task, as told in a
+/// later turn's history ([`kept_result`]): the read-back after it came
+/// from the call, and a new ask is a call of its own (#10766).
+pub(crate) const TASK_PREPARED: &str = "(done earlier: prepared, nothing started; the read-back the lamp said next came from this call and waited for a yes. The rest of its result was not kept. A new ask needs its own start_agent_task with the whole ask.)";
 
 /// A kept skill's call, as told in a later turn's history ([`kept_result`]):
 /// it ran then, and a new ask for it is a call of its own (#7076).
@@ -798,19 +966,6 @@ pub(crate) struct HeldKeepYes(());
 /// run on a line its person's by their face alone in view
 /// ([`crate::memory_scope::ScopeLease::mark_own_keep_undone`]).
 pub(crate) struct OwnKeepUndone(());
-
-/// A one-face line's person's yes to the named forget the lamp asked them
-/// about once (`PAI_PERSON_SCOPE_ONE_FACE_READS`, the PM's cost ruling on
-/// #5627, [`ask_once_forget`]). Only this module makes one, so only that
-/// yes marks the one forget by id that may run on such a line
-/// ([`crate::memory_scope::ScopeLease::mark_forget_agreed`]).
-pub(crate) struct OneFaceForgetYes(());
-
-/// [`OneFaceForgetYes`] for a test of the memory route's agreed forget.
-#[cfg(test)]
-pub(crate) fn one_face_forget_yes_for_test() -> OneFaceForgetYes {
-    OneFaceForgetYes(())
-}
 
 /// [`OwnKeepUndone`] for a test of the scope's mark itself.
 #[cfg(test)]
@@ -1057,30 +1212,6 @@ pub const JOIN_CUT_WORDS_ENVIRONMENT: &str = "PAI_JOIN_CUT_WORDS";
 /// asked). Only with [`JOIN_CUT_WORDS_ENVIRONMENT`] or
 /// [`NAME_CARRIES_ENVIRONMENT`].
 pub const JOIN_SAME_VOICE_ENVIRONMENT: &str = "PAI_JOIN_SAME_VOICE";
-
-#[cfg(test)]
-thread_local! {
-    /// [`ONE_FACE_FORGETS_ON_YES_ENVIRONMENT`] for one test's own thread
-    /// ([`set_one_face_forgets_on_yes_for_test`]).
-    static ONE_FACE_FORGETS_ON_YES_FOR_TEST: std::cell::Cell<Option<bool>> =
-        const { std::cell::Cell::new(None) };
-}
-
-/// The product never treats a single face as authorization.
-pub fn one_face_forgets_on_yes() -> bool {
-    #[cfg(test)]
-    if let Some(on) = ONE_FACE_FORGETS_ON_YES_FOR_TEST.with(std::cell::Cell::get) {
-        return on;
-    }
-    false
-}
-
-/// [`ONE_FACE_FORGETS_ON_YES_ENVIRONMENT`] on or off for the calling test's
-/// thread alone; `None` reads the environment again.
-#[cfg(test)]
-pub(crate) fn set_one_face_forgets_on_yes_for_test(on: Option<bool>) {
-    ONE_FACE_FORGETS_ON_YES_FOR_TEST.with(|cell| cell.set(on));
-}
 
 /// Talks dropped by a refused forget they asked for
 /// ([`refused_forget_drops`]), for the journal's count and tests.
@@ -2386,7 +2517,7 @@ struct Shared {
     /// ([`Engine::cutting_first_at_mark`]).
     first_at_mark: bool,
     /// Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`,
-    /// [`crate::speaking_faces`]): the eyes' looks and their known file.
+    /// [`crate::speaking_faces`]): the eyes' looks and their known answer.
     speaking: Option<(
         Arc<crate::speaking_faces::SpeakingFaces>,
         std::path::PathBuf,
@@ -2434,7 +2565,7 @@ struct Shared {
     /// asks no face question ([`yes_save`]).
     face_no_ask: bool,
     /// Where the eyes read speaking (`PAI_EYES_SPEAKING=on`): the eyes'
-    /// looks and their known file, and a held keep's yes counts only from
+    /// looks and their known answer, and a held keep's yes counts only from
     /// the held person's face seen saying it (#2377). A held forget's yes
     /// is the line's person's: no mouth is asked of it (#10529).
     forget_sight: Option<(
@@ -5912,7 +6043,7 @@ impl Engine {
             // `ScopeLease::face_at_end`), armed only if the face cache was
             // cold at its start or went cold before its end plus
             // `KEEPER_WAIT` (after a restart, a privacy change, a face
-            // remembered or a known-file change, for up to `COLD_FOR` with
+            // remembered or a change of who the eyes know, for up to `COLD_FOR` with
             // no face named), and if only during the line, only for a face
             // the eyes saw in view as it began; a warm cache with no change
             // through the line arms nothing (El's P2 on #3108).
@@ -5975,7 +6106,7 @@ impl Engine {
 
     /// A line any face other than the known person's was seen speaking
     /// through is told and kept as the room's (`PAI_SECOND_SPEAKING_FACE=on`,
-    /// [`crate::speaking_faces`]): `known` is the eyes' known file, with its
+    /// [`crate::speaking_faces`]): `known` is the eyes' known answer, with its
     /// face beside it. Only after [`Self::with_memory_scope`] with a scoped
     /// builder, as every lamp's is; refused otherwise (a test's).
     pub fn seeing_who_speaks(
@@ -6267,7 +6398,7 @@ impl Engine {
 
     /// A held forget's yes counts only from the held person's face seen
     /// saying it (`PAI_EYES_SPEAKING=on`, #2377): `eyes` are the eyes'
-    /// looks and `known` their known file, with its face beside it. Without
+    /// looks and `known` their known answer, with its face beside it. Without
     /// it, the yes runs it while their face is the one at the lamp, as
     /// #2340 did.
     pub fn confirming_forgets_by_sight(
@@ -11179,10 +11310,10 @@ async fn spoken(
     // itself, not once the words are back, which on a lamp is often past the
     // end plus `KEEPER_WAIT` (reviewer-three's P2 on #3108). Whether it is
     // armed (the cache cold at its start, or gone cold by the end plus
-    // `KEEPER_WAIT`: on lamp-c0a4 the eyes' known file changed mid-line) is
+    // `KEEPER_WAIT`: on lamp-c0a4 the eyes' known answer changed mid-line) is
     // decided there too; with the eyes' view (their passing id beside the
-    // known file, `PAI_EYES_SPEAKING=on`) it keeps only for a face they saw
-    // in view as the line began, cold at its start or not: the known file
+    // known answer, `PAI_EYES_SPEAKING=on`) it keeps only for a face they saw
+    // in view as the line began, cold at its start or not: the known answer
     // also changes when a known person walks in (El's and reviewer-three's
     // P2s on #3108). Without the eyes' view, a line armed mid-line keeps for
     // nobody, and one begun cold only for a face named within one refresh
@@ -11560,7 +11691,7 @@ async fn spoken(
                 // No face seen speaking it, in their conversation going on,
                 // and no other face in view through it: carried as that
                 // conversation's, never memory's (#4339, lamp-3e83).
-                // Their own face only: a known file naming someone else
+                // Their own face only: a known answer naming someone else
                 // names no face that may be in view.
                 let own_face = pair
                     .as_ref()
@@ -11724,27 +11855,7 @@ async fn spoken(
                         );
                     }
                 }
-                // With `PAI_ONE_FACE_FORGETS_ON_YES` (the memory owner's
-                // call Q2 of 1 Dec on #8654, "Yes, it's mine"): their own
-                // face and another in view, nobody seen speaking it, is
-                // theirs, never narrowed to the room, for recall, keep and
-                // forget; only a face not theirs seen speaking it makes it
-                // another's (`speaking_faces::someone_elses`, the empty
-                // speakers here). Their face not in view: as before.
-                let two_faces_unspoken = !carried
-                    && shared.scope_seen
-                    && one_face_forgets_on_yes()
-                    && speakers.is_empty()
-                    && eyes.looked_between(begun, finishing)
-                    && eyes.face_followed_between(own_face, begun, finishing)
-                    && !eyes.no_other_face_in_view(own_face, begun, finishing);
-                if two_faces_unspoken {
-                    eprintln!(
-                        "pai-voice second: request {request}: their face and another in view, nobody seen speaking it: kept as theirs (PAI_ONE_FACE_FORGETS_ON_YES)"
-                    );
-                }
                 let theirs = carried
-                    || two_faces_unspoken
                     || !crate::speaking_faces::not_theirs(
                         &speakers,
                         &person,
@@ -12102,7 +12213,7 @@ async fn spoken(
         } else if crate::remember::room_speaker_on() {
             // Who said a room line (#2849, the room speaker): the
             // same reading, kept for the line's own writes (its exchange,
-            // a remember it asks for), never waited for: the known file is
+            // a remember it asks for), never waited for: the known answer is
             // read beside the turn, and a line whose reading isn't in yet
             // when it is written simply has no speaker.
             let speakers = eyes.speakers_with_boot(begun, finishing);
@@ -13003,7 +13114,7 @@ async fn spoken(
         let asker = forget_asker(scope.as_ref());
         let _ = asked_just_before(
             &shared,
-            (request, &text),
+            request,
             true,
             forgets_asked(&text),
             asker.as_ref(),
@@ -15847,6 +15958,9 @@ struct Prepared {
     /// the cut line's, still true of the same words, so it fits when the
     /// held line tells nothing beside them they didn't.
     in_place: bool,
+    /// Whether it was asked with the cold-start hand-over
+    /// ([`cold_start_example`]).
+    example: bool,
 }
 
 impl Drop for Prepared {
@@ -15882,10 +15996,9 @@ impl Prepared {
         messages.extend(notes.iter().cloned().map(Message::system));
         messages.push(Message::user(words.clone()));
         let wire = shared.measure_stages.then(stage_clocks::Wire::default);
-        let mut chat = stage_clocks::Wire::observing(
-            wire.as_ref(),
-            chat_for(shared, scope, messages.clone(), false),
-        );
+        // Asked ahead only on a person's own words, so a spoken ask's.
+        let (chat, example) = chat_for(shared, scope, messages.clone(), false, true);
+        let mut chat = stage_clocks::Wire::observing(wire.as_ref(), chat);
         let (kept, events) = mpsc::unbounded_channel();
         let task = tokio::spawn(async move {
             while let Some(event) = chat.next().await {
@@ -15905,6 +16018,7 @@ impl Prepared {
             at: Instant::now(),
             task: Some(task),
             in_place: false,
+            example,
         }
     }
 
@@ -17880,24 +17994,6 @@ struct HeldForget {
     /// (`known_faces::unclear_answer_to_keep`), asked about once more: the
     /// next unclear answer drops it ([`take_held_forget`]).
     asked_again: bool,
-    /// A named forget on a line theirs only by their face alone in view,
-    /// which the lamp asks about once ([`ask_once_forget`], #5627): only
-    /// their yes within `remember::ONE_FACE_FORGET_YES_FOR`, seen said or
-    /// in the private room, runs it ([`take_held_forget`]).
-    one_face: bool,
-    /// The lamp's answer that asked about it offered only this forget: its
-    /// last question, with no "or" in it
-    /// ([`crate::remember::offers_only_forgetting`], the second read's P2
-    /// on #8215). Only then is a plain yes run in code
-    /// ([`OneFaceAnswer::PlainYes`]); "…, or keep it?" or a question after
-    /// it leaves the yes to the model.
-    offered_alone: bool,
-    /// Held on a line theirs by their face alone in view, for a yes on such
-    /// a line (`PAI_ONE_FACE_FORGETS_ON_YES`, [`hold_on_face_yes`]): only
-    /// a yes on a line [`YesLine::in_view`], none but theirs seen speaking
-    /// it, or one their face is seen saying, runs it, and its held run marks
-    /// it agreed ([`Taken::Runs`]). Never on a carried, sticky or gap line.
-    face_yes: bool,
 }
 
 /// A person's spoken turn, for the turn after it: the forgets its own
@@ -17908,8 +18004,6 @@ struct SpokenBefore {
     asker: Option<(u64, String)>,
     at: Instant,
     asked: Vec<&'static str>,
-    /// Whether its words name a thing (`remember::named_subject`).
-    named: bool,
 }
 
 /// The forgets that `said` asks for and names: `forget_everything` and
@@ -17944,206 +18038,6 @@ struct HeldForgets {
     /// was held: its request, the faces seen speaking it and the known
     /// person with their face (`PAI_EYES_SPEAKING=on`, #2377).
     sight: Option<SightRead>,
-    /// The latest requests whose model called anything, newest last, at
-    /// most [`CALLED_KEPT`] ([`note_called`]): a one-face yes runs a bare
-    /// forget at once only when none came between their keep and it
-    /// ([`agreed_on_face_yes`]).
-    called: std::collections::VecDeque<u64>,
-    /// The spoken line before the last one: its request, and whether its
-    /// words named a thing (`remember::named_subject`), for the one-face
-    /// yes ([`agreed_on_face_yes`]: a yes after "Forget my dentist note"
-    /// answered in words is never the forget of their last keep).
-    prior: Option<(u64, bool)>,
-    /// The latest plain keep the second route ran on a line theirs by
-    /// their own face alone in view, with the id the memory told it
-    /// ([`mark_kept_by_face`]): what a bare forget after it peeks when the
-    /// memory route's own mark gives nothing ([`face_kept_id`], row 8654
-    /// L2: on lamp-06c1 that mark was not found for a keep it should have
-    /// made).
-    kept: Option<FaceKept>,
-}
-
-/// Whether `call` is a bare forget on the line `said`: no `source_id` (a
-/// forget by id, the model's or the one [`agreed_on_face_yes`] makes, is
-/// never bare), and no `about`, or one bare by the reading
-/// `ask_once_forget` refuses one by (`remember::pick_forget` giving
-/// [`crate::remember::ForgetPick::Last`]: no `about` heard where the line
-/// asks to forget), so an `about` of `""`, `[]` or an unheard guess is bare
-/// too (row 8654 L2 at 6c76c3257f, lamp-06c1: the model's `about` of 0
-/// words was taken as named and the hold let it go with no line). No
-/// `about` at all stays bare on a line that is only a yes ("Yes, please."),
-/// as before.
-fn bare_forget(call: &net::ToolCall, said: &str) -> bool {
-    call.name == crate::remember::FORGET
-        && call.args.get("source_id").is_none_or(Value::is_null)
-        && (call.args.get("about").is_none_or(Value::is_null)
-            || matches!(
-                crate::remember::pick_forget(
-                    &pai_gemini::ToolCall {
-                        id: call.id.clone(),
-                        name: call.name.clone(),
-                        args: call.args.clone(),
-                    },
-                    Some(said),
-                    &crate::remember::Recent::default(),
-                ),
-                crate::remember::ForgetPick::Last
-            ))
-}
-
-/// [`HeldForgets::kept`]: whose keep, in which session and request, its
-/// id, and when.
-struct FaceKept {
-    session: u64,
-    person: String,
-    request: u64,
-    id: u64,
-    at: Instant,
-}
-
-/// With `PAI_ONE_FACE_FORGETS_ON_YES`, after the second route ran `call`
-/// in `request` and was told `told`: a plain new keep (`remember`, not a
-/// correction, not one the store had already, with its id told) on a line
-/// theirs by their own face alone in view (`ScopeLease::in_view_by_one_face`)
-/// is marked as theirs ([`HeldForgets::kept`]). As the memory route's own
-/// mark (`tools::ONE_FACE_KEPT`), any memory call but a bare forget ends
-/// it, in the keep's own request too: after a recall or a forget by what
-/// or which, "that" may be something else.
-fn mark_kept_by_face(
-    shared: &Shared,
-    (request, said): (u64, &str),
-    call: &net::ToolCall,
-    told: &Value,
-    scope: Option<&crate::memory_scope::ScopeLease>,
-) {
-    if !one_face_forgets_on_yes() || !crate::remember::is_tool(&call.name) {
-        return;
-    }
-    let bare = bare_forget(call, said);
-    let asker = scope
-        .filter(|lease| {
-            call.name == crate::remember::REMEMBER
-                && !crate::remember::corrects(&call.name, &call.args)
-                && lease.in_view_by_one_face()
-        })
-        .and_then(|lease| {
-            let asker = keep_asker(Some(lease))?;
-            (lease.kept_by_one_face().as_deref() == Some(asker.1.as_str())).then_some(asker)
-        });
-    let kept = told["remembered"] == true
-        && told.get("replaced").is_none_or(Value::is_null)
-        && told["existing"] != true
-        && told["note"] != crate::remember::ALREADY_KEPT;
-    let id = told["id"].as_u64().filter(|_| kept);
-    let Ok(mut hold) = shared.held_forget.lock() else {
-        return;
-    };
-    // Any memory call but a bare forget ends it, its own request included
-    // (El's P2 1 at 6c76c3257f: a recall after the keep in the same
-    // request, as the memory route's mark ends then too); a plain keep
-    // then sets it anew.
-    if !bare {
-        hold.kept = None;
-    }
-    if let (Some((session, person)), Some(id)) = (asker, id) {
-        hold.kept = Some(FaceKept {
-            session,
-            person,
-            request,
-            id,
-            at: (shared.clock)(),
-        });
-    }
-}
-
-/// The keep a bare forget in `request`, on a line `asker`'s by their face
-/// alone in view, is about: `(its request, its id)`, by the memory route's
-/// mark (`tools::one_face_kept_why`), or else by the second route's own
-/// ([`HeldForgets::kept`]: the same session and person, an earlier
-/// request, within `remember::HELD_FORGET_FOR`), then `true`. `Err` with
-/// the memory route's reason, in machine words, when neither has it.
-fn face_kept_id(
-    shared: &Shared,
-    lease: &crate::memory_scope::ScopeLease,
-    asker: &HeldAsker,
-    request: u64,
-) -> Result<((u64, u64), bool), &'static str> {
-    let why = match crate::tools::one_face_kept_why(lease.key(), &asker.1) {
-        Ok(kept) => return Ok((kept, false)),
-        Err(why) => why,
-    };
-    let now = (shared.clock)();
-    shared
-        .held_forget
-        .lock()
-        .ok()
-        .and_then(|hold| {
-            hold.kept
-                .as_ref()
-                .filter(|kept| {
-                    kept.session == asker.0
-                        && kept.person == asker.1
-                        && kept.request < request
-                        && now.saturating_duration_since(kept.at)
-                            <= crate::remember::HELD_FORGET_FOR
-                })
-                .map(|kept| ((kept.request, kept.id), true))
-        })
-        .ok_or(why)
-}
-
-/// How many requests [`HeldForgets::called`] keeps: more than the lines a
-/// one-face keep's window (`remember::HELD_FORGET_FOR`) can hold between it
-/// and a yes is never needed, as an older one is past it.
-const CALLED_KEPT: usize = 8;
-
-/// Why a bare forget on their plain yes in `request` is not their agreement
-/// to forget the keep of `kept_at` ([`agreed_on_face_yes`]), if it isn't.
-fn agreed_yes_refused(shared: &Shared, kept_at: u64, request: u64) -> Option<&'static str> {
-    let asked = shared.lamp_said.lock().is_ok_and(|said| {
-        said.0 > kept_at
-            && said.0 < request
-            && crate::remember::asks_about_forgetting(&said.1, crate::remember::FORGET)
-    });
-    if !asked {
-        return Some("the lamp's last answer asked nothing about forgetting");
-    }
-    // The line the lamp's last answer was to (El's P3 1 at 2c7cdd0d21): a
-    // heard line it never answered, between its ask and this yes, is not.
-    let answered = shared.lamp_said.lock().map_or(0, |said| said.0);
-    let unnamed = shared.held_forget.lock().is_ok_and(|hold| {
-        hold.prior
-            .is_some_and(|(at, named)| at > kept_at && at < request && at == answered && !named)
-    });
-    if !unnamed {
-        return Some("the line the lamp answered named a thing, or is not known");
-    }
-    if called_between(shared, kept_at, request) {
-        return Some("a request between their keep and it called something");
-    }
-    None
-}
-
-/// Marks `request` as one whose model called something.
-fn note_called(shared: &Shared, request: u64) {
-    if let Ok(mut hold) = shared.held_forget.lock()
-        && hold.called.back() != Some(&request)
-    {
-        if hold.called.len() == CALLED_KEPT {
-            hold.called.pop_front();
-        }
-        hold.called.push_back(request);
-    }
-}
-
-/// Whether a request after `kept_at` and before `request` called anything,
-/// or the record of it may have been let go ([`HeldForgets::called`]).
-fn called_between(shared: &Shared, kept_at: u64, request: u64) -> bool {
-    let Ok(hold) = shared.held_forget.lock() else {
-        return true;
-    };
-    (hold.called.len() == CALLED_KEPT && hold.called.front().is_some_and(|first| *first > kept_at))
-        || hold.called.iter().any(|at| *at > kept_at && *at < request)
 }
 
 /// A line's request, the faces seen speaking it, and the known person's
@@ -18363,17 +18257,33 @@ impl Shared {
 
 /// The turn's chat: every function, or none of memory's for a line held
 /// only by a gap ([`held_by_gap`]); [`crate::say::STAY_QUIET`] only on a
-/// moment's turn.
+/// moment's turn. With `example` (a spoken ask's round, not one asked
+/// again after a refusal), the cold-start hand-over goes first after the
+/// system message when it is due ([`cold_start_example`]); with whether it
+/// went.
 fn chat_for(
     shared: &Shared,
     scope: Option<&crate::memory_scope::ScopeLease>,
-    messages: Vec<Message>,
+    mut messages: Vec<Message>,
     moment: bool,
-) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
-    match withheld(scope, moment) {
+    example: bool,
+) -> (
+    futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
+    bool,
+) {
+    let told = example
+        .then(|| cold_start_example(shared.services.as_ref(), withheld(scope, moment), &messages))
+        .flatten();
+    let sent = told.is_some();
+    if let Some(told) = told {
+        let at = usize::from(messages.first().is_some_and(|first| first.role == "system"));
+        messages.splice(at..at, told);
+    }
+    let chat = match withheld(scope, moment) {
         [] => shared.services.chat(messages),
         without => shared.services.chat_without(messages, without),
-    }
+    };
+    (chat, sent)
 }
 
 /// Round 1 of a line that named a skill ([`Engine::calling_skills_named`]):
@@ -18650,31 +18560,14 @@ fn not_theirs(line: Option<&HeldAsker>, held: &HeldAsker) -> Option<&'static str
     }
 }
 
-/// A one-face yes's lateness, then its person
-/// ([`not_theirs`]): a late yes
-/// reads as late, whoever the line is theirs by by then (Thirteen's row on
-/// #5627, 42 s after the hold, journaled as "not the same person").
-fn late_or_not_theirs(
-    late: bool,
-    line: Option<&HeldAsker>,
-    held: &HeldAsker,
-) -> Option<&'static str> {
-    if late {
-        Some(TOO_LATE)
-    } else {
-        not_theirs(line, held)
-    }
-}
-
 /// What became of a held forget on a turn ([`take_held_forget`]).
 enum Taken {
     /// Nothing held, or dropped: nothing runs and nothing is told (but see
     /// [`Taken::Unseen`], [`Taken::Unknown`] and [`Taken::NotTheirs`]).
     Nothing,
     /// Their yes runs exactly this call, with a carried keep's heard line
-    /// ([`HeldForget::line`]), and whether it is a one-face line's named
-    /// forget the lamp asked about ([`HeldForget::one_face`]).
-    Runs(net::ToolCall, Option<String>, bool),
+    /// ([`HeldForget::line`]).
+    Runs(net::ToolCall, Option<String>),
     /// A yes that would have run it, but the eyes did not see the held
     /// person's face say it (`PAI_EYES_SPEAKING=on`, #2377): dropped, and
     /// the model is told the yes did not count.
@@ -18685,40 +18578,15 @@ enum Taken {
     /// the model is told the yes did not count and that they may say it
     /// facing the lamp ([`crate::remember::unknown_yes_told`], #7454).
     Unknown(String),
-    /// A one-face line's named forget the lamp asked about, on a later line
-    /// that may be their yes (theirs, in time, seen saying it or in the
-    /// private room): whether it is a yes is the model's to judge, with no
-    /// yes word list (the owner's 13 Nov rule; the first builder's ruling
-    /// on leg (e) of #7960's ROW, where "Lamp, yes." heard as "Loan. Yes."
-    /// lost the forget). The model's `forget` on this line, naming nothing
-    /// else, runs exactly this call ([`agreed_forget_call`]); no such call
-    /// runs nothing and it is kept.
-    Agrees(net::ToolCall),
     /// A held forget's yes from another known person, dropped: the model is
     /// told it was not theirs to give and nothing was forgotten, naming
     /// nothing of what was held ([`crate::remember::not_theirs_told`],
     /// #7478).
     NotTheirs,
-    /// A held one-face forget's line dropped (not seen saying it, from no
-    /// one known, too late, theirs in a later session or another person's),
-    /// so nothing
-    /// runs, and the note is told only if the model's round on this line
-    /// calls that forget, by [`Taken::Agrees`]'s door (#7971), as the
-    /// call's answer; a line it answers with no such call is told nothing
-    /// (the Reviewer-lead's P2 on #7490: an hour-late "good morning" was
-    /// told to ask about the old forget again).
-    OnForget(net::ToolCall, String),
     /// A held keep's answer that was neither a yes nor a no
     /// (`known_faces::unclear_answer_to_keep`): held on for this turn, which
     /// the model is told to ask once more ([`crate::remember::KEEP_ASKED_AGAIN`]).
     AskAgain,
-    /// A held one-face forget's answer that is only a no
-    /// ([`OneFaceAnswer::OnlyNo`], #8185): dropped, it is kept, and the
-    /// lamp says [`crate::remember::KEPT_IT_LINE`] itself with no model
-    /// round ([`kept_line_clip`]). Where that line is not rendered ahead in
-    /// the owner's language, as [`Taken::OnForget`] with the said-no note,
-    /// told to the model beside the line too.
-    KeptAtOnce(net::ToolCall, String),
 }
 
 /// What a held forget `name` dropped for `why` tells the model (#7478): a
@@ -18743,26 +18611,6 @@ fn dropped_yes(name: String, why: &str, line: Option<&HeldAsker>, held: &HeldAsk
     }
 }
 
-/// A dropped one-face yes is reported only when the model calls that forget.
-/// A late line from no one known names neither the kind of thing held nor its call.
-fn dropped_on_forget(
-    call: net::ToolCall,
-    why: &str,
-    line: Option<&HeldAsker>,
-    held: &HeldAsker,
-) -> Taken {
-    let said = crate::remember::THAT_YES;
-    let note = match dropped_yes(call.name.clone(), why, line, held) {
-        Taken::NotTheirs => crate::remember::not_theirs_told(said),
-        Taken::Unknown(_) if why == TOO_LATE && line.is_none() => {
-            crate::remember::unknown_late_told(said)
-        }
-        Taken::Unknown(name) => crate::remember::unknown_told(&name, said),
-        _ => return Taken::Nothing,
-    };
-    Taken::OnForget(call, note)
-}
-
 impl Taken {
     /// What the model is told of this, if anything ([`answer`]).
     fn told(&self) -> Option<String> {
@@ -18771,12 +18619,7 @@ impl Taken {
             Taken::Unknown(name) => Some(crate::remember::unknown_yes_told(name)),
             Taken::NotTheirs => Some(crate::remember::not_theirs_told(crate::remember::THAT_YES)),
             Taken::AskAgain => Some(crate::remember::KEEP_ASKED_AGAIN.to_owned()),
-            // Told only on the model's forget call ([`told_on_forget`]).
-            Taken::Nothing
-            | Taken::Runs(..)
-            | Taken::Agrees(_)
-            | Taken::OnForget(..)
-            | Taken::KeptAtOnce(..) => None,
+            Taken::Nothing | Taken::Runs(..) => None,
         }
     }
 }
@@ -18941,85 +18784,12 @@ fn a_yes_held(shared: &Shared) -> bool {
         || crate::services::write_waits(now)
 }
 
-/// How an answer to the one-face forget question is read (#8165), only
-/// ever toward keeping: the model judges what it means (the owner's rule),
-/// and the words here only stop a forget.
-#[derive(Debug, PartialEq)]
-enum OneFaceAnswer {
-    /// A plain yes and nothing else (`agent_tasks::plain_yes_with`: "Yes.",
-    /// "Yeah, go ahead.", "Okay lamp, please do."; #8185): it runs before
-    /// round 1, as a one-face yes did before the model judged it
-    /// ([`Taken::Runs`]), so it runs though the model calls no forget.
-    PlainYes,
-    /// Any other yes, or anything else: the model's forget call on the
-    /// line, naming nothing else, runs it ([`Taken::Agrees`]).
-    ModelsCall,
-    /// A no with no forget word, or with every forget word negated ("No,
-    /// don't forget it.", `known_faces::refuses`): kept, whatever the model
-    /// calls.
-    Refuses,
-    /// A [`Self::Refuses`] that is only a no ("No.", "Lamp, no.", "No, keep
-    /// it.", "No, don't forget it.", `known_faces::only_refuses`; #8185):
-    /// kept, and answered by the lamp with no model round
-    /// ([`Taken::KeptAtOnce`]).
-    OnlyNo,
-    /// Forget said and taken back in one line: a forget word negated and one
-    /// not ("Forget it… no wait, don't delete it."). Kept, and asked once
-    /// more.
-    Unclear,
-}
-
-/// [`OneFaceAnswer`] of the line `said`, a plain yes only where the lamp's
-/// question offered the forget alone (`offered_alone`,
-/// [`HeldForget::offered_alone`]).
-fn one_face_answer(said: &str, offered_alone: bool) -> OneFaceAnswer {
-    if offered_alone && crate::agent_tasks::plain_yes_with(said, &[], &[]) {
-        OneFaceAnswer::PlainYes
-    } else if crate::known_faces::only_refuses(said) {
-        OneFaceAnswer::OnlyNo
-    } else if crate::known_faces::refuses(said) {
-        OneFaceAnswer::Refuses
-    } else if crate::remember::negates_a_forget(said) && crate::remember::forgets_unnegated(said) {
-        OneFaceAnswer::Unclear
-    } else {
-        OneFaceAnswer::ModelsCall
-    }
-}
-
-/// [`crate::remember::KEPT_IT_LINE`]'s clip, if it can be said now
-/// ([`Taken::KeptAtOnce`]): in English, empty, said by the voice as the
-/// turn's piece; in the owner's language, only its clip rendered ahead
-/// ([`FixedClips`]).
-fn kept_line_clip(shared: &Shared) -> Option<Vec<i16>> {
-    match shared.language {
-        None => Some(Vec::new()),
-        Some(_) => shared.fixed_clips.kept(crate::remember::KEPT_IT_LINE),
-    }
-}
-
-/// What a dropped one-face forget's note may name of the thing kept: its
-/// subject in their words, only while no one else is in view, by the
-/// private read-backs' gate (`services::owner_sees_alone`: the private
-/// room, or the one face the eyes see; the person is already theirs here);
-/// otherwise nothing.
-fn kept_subject(held: &net::ToolCall) -> Option<&str> {
-    (crate::person::private_room() || crate::services::owner_alone())
-        .then(|| held.args["about"].as_str())
-        .flatten()
-}
-
 /// What a held call's yes line is by the one-face rule
 /// ([`take_held_forget`]): theirs by it at all (`ScopeLease::by_one_face`,
-/// carried lines among them), and, with `PAI_ONE_FACE_FORGETS_ON_YES` on,
-/// its known person's for a yes with no face count and no mouth check
-/// (`ScopeLease::theirs_for_a_yes`, the memory owner's call of 30 Nov on
-/// #8654).
+/// carried lines among them).
 #[derive(Clone, Copy, Debug, Default)]
 struct YesLine {
     by_one_face: bool,
-    /// Theirs for a yes (`ScopeLease::theirs_for_a_yes`); the name is the
-    /// old rule's, their face alone in view.
-    in_view: bool,
     /// A carried line or a held name (`ScopeLease::changes_refused`): no
     /// face the eyes match now judged it, so it is no yes to a held forget.
     carried: bool,
@@ -19030,20 +18800,17 @@ impl YesLine {
     fn of(scope: Option<&crate::memory_scope::ScopeLease>) -> Self {
         Self {
             by_one_face: scope.is_some_and(crate::memory_scope::ScopeLease::by_one_face),
-            in_view: one_face_forgets_on_yes()
-                && scope.is_some_and(crate::memory_scope::ScopeLease::theirs_for_a_yes),
             carried: scope.is_some_and(crate::memory_scope::ScopeLease::changes_refused),
         }
     }
 }
 
-/// A line theirs by the one-face rule or not, never by their face alone in
-/// view (a test's yes line).
+/// A line theirs by the one-face rule or not, never carried (a test's yes
+/// line).
 impl From<bool> for YesLine {
     fn from(by_one_face: bool) -> Self {
         Self {
             by_one_face,
-            in_view: false,
             carried: false,
         }
     }
@@ -19068,23 +18835,11 @@ fn take_held_forget(
     let Some(held) = hold.held.take() else {
         return Taken::Nothing;
     };
-    // With `PAI_ONE_FACE_FORGETS_ON_YES` (the memory owner's call of 30
-    // Nov 15:2x on #8654, "keep it simple, single user experience"): this
-    // yes line is its known person's (`ScopeLease::theirs_for_a_yes`), so
-    // their yes counts with no face count and no mouth check: by sight or
-    // by their face alone in view, whoever else is in view or seen
-    // speaking. A carried, sticky, gap-held or narrowed line never is one,
-    // and the yes is still theirs only ([`not_theirs`]).
-    let face_yes_line = yes_line.in_view && one_face_forgets_on_yes();
     // A hold past its window and a grace (`remember::HELD_FORGET_GRACE`) is
     // let go silently: nothing runs, the thing stays kept, nothing is told,
     // and this line goes as a plain line, so a new ask long after is never
     // a late yes (the first builder on #7490).
-    let window = if held.one_face {
-        crate::remember::ONE_FACE_FORGET_YES_FOR
-    } else {
-        crate::remember::HELD_FORGET_FOR
-    };
+    let window = crate::remember::HELD_FORGET_FOR;
     if now.saturating_duration_since(held.at) > window + crate::remember::HELD_FORGET_GRACE {
         eprintln!(
             "pai-voice second: request {request}: let go a held forget ({}, held in request {}): past its {} s and {} s of grace; this line is a plain line",
@@ -19095,124 +18850,6 @@ fn take_held_forget(
         );
         return Taken::Nothing;
     }
-    // A one-face line's named forget the lamp asked about once (#5627): only
-    // a plain yes from the same session's person (`line_person`, whoever
-    // the line is theirs by), within `remember::ONE_FACE_FORGET_YES_FOR`,
-    // their face seen saying it, or in the private room on a line theirs by
-    // their face alone in view. Too late or anyone else's keeps it. Whether
-    // it is a yes is the model's ([`Taken::Agrees`]), but a no keeps it
-    // whatever the model calls, and a line that says forget and takes it
-    // back is asked once more ([`one_face_answer`], #8165).
-    if held.one_face {
-        let seen = shared.forget_sight.is_some()
-            && sight.is_some_and(|(seen, speakers, known)| {
-                seen == request
-                    && crate::speaking_faces::seen_saying(&speakers, &held.asker.1, known)
-            });
-        let dropped = if !heard {
-            Some("a turn the lamp wrote")
-        } else if !held.asked {
-            Some("the lamp did not ask about it")
-        } else if held.request >= request {
-            Some("not a later turn")
-        } else if let Some(why) = late_or_not_theirs(
-            now.saturating_duration_since(held.at) > crate::remember::ONE_FACE_FORGET_YES_FOR,
-            line_person,
-            &held.asker,
-        ) {
-            Some(why)
-        } else if seen || (by_one_face && crate::person::private_room()) || face_yes_line {
-            None
-        } else {
-            eprintln!(
-                "pai-voice second: request {request}: dropped a held one-face forget (held in request {}): their face was not seen saying the yes, outside the private room (PAI_PERSON_SCOPE_ONE_FACE_READS)",
-                held.request
-            );
-            // Told only if this line's round calls that forget (#7490).
-            let note = crate::remember::unseen_yes_told(&held.call.name);
-            return Taken::OnForget(held.call, note);
-        };
-        return match dropped {
-            Some(why) => {
-                eprintln!(
-                    "pai-voice second: request {request}: dropped a held one-face forget (held in request {}): {why}; it is kept",
-                    held.request
-                );
-                // A line from no one known (#7454), too late or another
-                // person's (#7478) is told, so the model never says it is
-                // forgotten, but only if this line's round calls that
-                // forget (#7490): any other line is told nothing.
-                dropped_on_forget(held.call, why, line_person, &held.asker)
-            }
-            None => {
-                let how = if seen {
-                    "seen saying it"
-                } else if by_one_face && crate::person::private_room() {
-                    "the private room"
-                } else {
-                    "their face the one face in view"
-                };
-                match one_face_answer(said, held.offered_alone) {
-                    OneFaceAnswer::PlainYes => {
-                        eprintln!(
-                            "pai-voice second: request {request}: their plain yes runs the one-face forget held in request {} before round 1 ({how}, PAI_PERSON_SCOPE_ONE_FACE_READS)",
-                            held.request
-                        );
-                        Taken::Runs(held.call, None, true)
-                    }
-                    OneFaceAnswer::OnlyNo => {
-                        eprintln!(
-                            "pai-voice second: request {request}: dropped a held one-face forget (held in request {}): their line is only a no ({how}); it is kept, and the lamp says so itself (PAI_PERSON_SCOPE_ONE_FACE_READS)",
-                            held.request
-                        );
-                        let note = crate::remember::said_no_told(kept_subject(&held.call));
-                        Taken::KeptAtOnce(held.call, note)
-                    }
-                    OneFaceAnswer::ModelsCall => {
-                        eprintln!(
-                            "pai-voice second: request {request}: the one-face forget held in request {} runs on the model's forget call on this line, naming nothing else ({how})",
-                            held.request
-                        );
-                        Taken::Agrees(held.call)
-                    }
-                    OneFaceAnswer::Refuses => {
-                        eprintln!(
-                            "pai-voice second: request {request}: dropped a held one-face forget (held in request {}): they said no ({how}); it is kept, whatever the model calls (PAI_PERSON_SCOPE_ONE_FACE_READS)",
-                            held.request
-                        );
-                        let note = crate::remember::said_no_told(kept_subject(&held.call));
-                        Taken::OnForget(held.call, note)
-                    }
-                    OneFaceAnswer::Unclear if held.asked_again => {
-                        eprintln!(
-                            "pai-voice second: request {request}: dropped a held one-face forget (held in request {}): asked once more, its answer still said forget and took it back ({how}); it is kept (PAI_PERSON_SCOPE_ONE_FACE_READS)",
-                            held.request
-                        );
-                        let note = crate::remember::still_unclear_told(kept_subject(&held.call));
-                        Taken::OnForget(held.call, note)
-                    }
-                    OneFaceAnswer::Unclear => {
-                        eprintln!(
-                            "pai-voice second: request {request}: held a one-face forget (held in request {}) on: its answer said forget and took it back ({how}); nothing runs, and the model's forget on this line asks once more (PAI_PERSON_SCOPE_ONE_FACE_READS)",
-                            held.request
-                        );
-                        // Its answer must ask about it again
-                        // ([`settle_held_forget`]), and the next answer is
-                        // judged as this one was, from now.
-                        let call = held.call.clone();
-                        hold.held = Some(HeldForget {
-                            request,
-                            at: now,
-                            asked: false,
-                            asked_again: true,
-                            ..held
-                        });
-                        Taken::OnForget(call, crate::remember::FORGET_ASKED_AGAIN.to_owned())
-                    }
-                }
-            }
-        };
-    }
     // A held keep's yes on a line theirs by the face-in-view rule
     // (`ScopeLease::by_one_face`: their known face the one face in view, or
     // the line carried and read as theirs, no face seen speaking it, no
@@ -19221,24 +18858,13 @@ fn take_held_forget(
     // else". Its person is the line's own (`line_person`), since such a
     // line holds no forget asker; another face seen speaking the yes is
     // never theirs. A held forget's yes is unchanged.
-    // A held call's (`PAI_ONE_FACE_FORGETS_ON_YES`, [`hold_on_face_yes`])
-    // is never a carried line's keep: only [`face_yes_line`] lets it go
-    // without the mouth.
     let keep_by_face = held.call.name == crate::remember::REMEMBER
-        && !held.face_yes
         && by_one_face
         && crate::keep_quietly::one_face_on()
         && !sight
             .as_ref()
             .is_some_and(|(seen, speakers, _)| *seen == request && !speakers.is_empty());
-    // A call held for a yes by their face alone in view, on such a line: its
-    // person is the line's own, as such a line holds no forget asker.
-    let by_face = held.face_yes && face_yes_line;
-    let asker = if keep_by_face || by_face {
-        line_person
-    } else {
-        asker
-    };
+    let asker = if keep_by_face { line_person } else { asker };
     let dropped = if !heard {
         Some("a turn the lamp wrote")
     } else if !held.asked {
@@ -19276,15 +18902,11 @@ fn take_held_forget(
         Some(why)
     } else if now.saturating_duration_since(held.at) > crate::remember::HELD_FORGET_FOR {
         Some(TOO_LATE)
-    } else if held.call.name == crate::remember::REMEMBER
-        && !by_face
-        && shared.forget_sight.is_none()
-    {
+    } else if held.call.name == crate::remember::REMEMBER && shared.forget_sight.is_none() {
         // A carried line's keep is let go only on a yes their face is seen
-        // saying ([`hold_carried_keep`]); a correction held for their yes by
-        // their face alone in view needs no sight (`by_face`).
+        // saying ([`hold_carried_keep`]).
         Some("the eyes don't read who speaks")
-    } else if keep_by_face || by_face {
+    } else if keep_by_face {
         None
     } else if by_one_face && yes_line.carried {
         // A carried line (`PAI_CONVERSATION_CARRIED_MEMORY`) is no yes to a
@@ -19334,16 +18956,6 @@ fn take_held_forget(
                 "pai-voice second: request {request}: dropped a held forget ({}, held in request {}): {why}",
                 held.call.name, held.request
             );
-            // A call held for a yes by their face says so in machine words
-            // too (row 8654 L4): one still not asked when a later line takes
-            // it is one whose turn was cut and never settled.
-            if held.face_yes {
-                eprintln!(
-                    "pai-voice second: request {request}: face-hold: dropped: {} ({}) (PAI_ONE_FACE_FORGETS_ON_YES)",
-                    if held.asked { "on_line" } else { "unfinished" },
-                    held.call.name
-                );
-            }
             // A yes too late or not theirs is told (#7478).
             dropped_yes(held.call.name, why, asker, &held.asker)
         }
@@ -19354,16 +18966,7 @@ fn take_held_forget(
                     held.request
                 );
             }
-            if by_face {
-                eprintln!(
-                    "pai-voice second: request {request}: their plain yes runs the {} held in request {}: no face was seen saying it, their face the one face in view (PAI_ONE_FACE_FORGETS_ON_YES)",
-                    held.call.name, held.request
-                );
-            }
-            // A call held for a yes by their face (seen saying it too) is
-            // marked agreed by its held run, so it passes the one-face
-            // refusal ([`one_face_refused`]) on a line theirs by one face.
-            Taken::Runs(held.call, held.line, held.face_yes)
+            Taken::Runs(held.call, held.line)
         }
     }
 }
@@ -19924,19 +19527,6 @@ fn hold_forget(
     asker: (u64, String),
     now: Instant,
 ) -> Holding {
-    hold_forget_as(shared, request, call, asker, now, (false, false))
-}
-
-/// [`hold_forget`], with `one_face` as [`HeldForget::one_face`] and
-/// `face_yes` as [`HeldForget::face_yes`].
-fn hold_forget_as(
-    shared: &Shared,
-    request: u64,
-    call: &net::ToolCall,
-    asker: (u64, String),
-    now: Instant,
-    (one_face, face_yes): (bool, bool),
-) -> Holding {
     let Ok(mut hold) = shared.held_forget.lock() else {
         return Holding::Stale;
     };
@@ -19964,384 +19554,8 @@ fn hold_forget_as(
         asked: false,
         line: None,
         asked_again: false,
-        one_face,
-        offered_alone: false,
-        face_yes,
     });
     Holding::Held
-}
-
-/// Whether the model's `forget` call `args`, on a line saying `said`,
-/// agrees to the one-face forget `held` ([`Taken::Agrees`]): it names
-/// nothing else. A `source_id` other than the held one, or words of its own
-/// that the line names ([`crate::remember::named_subject`]), make it that
-/// other forget.
-fn agreed_forget_call(held: &net::ToolCall, args: &Value, said: &str) -> bool {
-    let other_id = args
-        .get("source_id")
-        .filter(|id| !id.is_null())
-        .is_some_and(|id| *id != held.args["source_id"]);
-    !other_id && crate::remember::named_subject(said).is_none()
-}
-
-/// [`Taken::Agrees`] on this round's `calls`: the first `forget` that
-/// agrees ([`agreed_forget_call`]) becomes the held call, keeping its id,
-/// marked agreed on `scope` so it runs as held
-/// ([`crate::memory_scope::ScopeLease::agreed_forget`]); with none, the held
-/// forget runs nothing and the kept thing stays.
-fn agree_held_forget(
-    request: u64,
-    round: usize,
-    said: &str,
-    held: net::ToolCall,
-    calls: &mut [net::ToolCall],
-    scope: Option<&crate::memory_scope::ScopeLease>,
-) {
-    let agreed = calls.iter_mut().find(|call| {
-        call.name == crate::remember::FORGET && agreed_forget_call(&held, &call.args, said)
-    });
-    match (agreed, scope, held.args["source_id"].as_u64()) {
-        (Some(call), Some(scope), Some(id)) => {
-            scope.mark_forget_agreed(&OneFaceForgetYes(()), id, held.args["about"].as_str());
-            call.args = held.args;
-            eprintln!(
-                "pai-voice second: request {request} chat round {round}: the model's forget is their yes: the one-face forget held runs as held (PAI_PERSON_SCOPE_ONE_FACE_READS)"
-            );
-        }
-        _ => eprintln!(
-            "pai-voice second: request {request} chat round {round}: dropped a held one-face forget: no forget on this line agrees to it; it is kept"
-        ),
-    }
-}
-
-/// [`Taken::OnForget`] on this round's `calls`: the id of the first call to
-/// the dropped forget `held` that agrees to it ([`agreed_forget_call`], the
-/// door of [`Taken::Agrees`], #7971), answered with the note and never run;
-/// with none, nothing is told (the Reviewer-lead's P2 on #7490).
-fn told_on_forget(
-    request: u64,
-    round: usize,
-    said: &str,
-    held: &net::ToolCall,
-    calls: &[net::ToolCall],
-) -> Option<String> {
-    let call = calls
-        .iter()
-        .find(|call| call.name == held.name && agreed_forget_call(held, &call.args, said));
-    match call {
-        Some(call) => {
-            eprintln!(
-                "pai-voice second: request {request} chat round {round}: {} not run: the held forget was dropped on this line; the model is told nothing was forgotten",
-                call.name
-            );
-            Some(call.id.clone())
-        }
-        None => {
-            eprintln!(
-                "pai-voice second: request {request} chat round {round}: the held forget dropped on this line: no forget on it agrees, nothing told"
-            );
-            None
-        }
-    }
-}
-
-/// With `PAI_ONE_FACE_FORGETS_ON_YES`: a bare `forget` the model calls on
-/// a line that is only a yes (`remember::heard::only_a_yes`), theirs by
-/// their own face alone in view, none seen speaking it
-/// (`ScopeLease::in_view_by_one_face`), after a line between it and their
-/// one-face keep (the model's own ask in words) and within that keep's
-/// window ([`face_kept_id`], `remember::HELD_FORGET_FOR`): the
-/// model judged the yes as agreeing to forget it, so the call is that
-/// forget by the kept id, marked agreed (`ScopeLease::mark_forget_agreed`),
-/// and runs now, never held and asked again (row 8654 L2). `None` for any
-/// other call or line, or the switch off: a carried, sticky or gap-held
-/// line, a second face, another person's yes or a late yes runs nothing.
-fn agreed_on_face_yes(
-    shared: &Shared,
-    request: u64,
-    (heard, said): (bool, &str),
-    call: &net::ToolCall,
-    scope: Option<&crate::memory_scope::ScopeLease>,
-) -> Option<net::ToolCall> {
-    let lease = scope?;
-    let bare = bare_forget(call, said);
-    if !one_face_forgets_on_yes()
-        || !bare
-        || !heard
-        || held_by_gap(scope)
-        || !lease.in_view_by_one_face()
-        || !crate::remember::heard::only_a_yes(said)
-    {
-        return None;
-    }
-    let asker = keep_asker(scope)?;
-    if lease.kept_by_one_face().as_deref() != Some(asker.1.as_str()) {
-        return None;
-    }
-    let ((kept_at, id), _) = face_kept_id(shared, lease, &asker, request).ok()?;
-    if kept_at.checked_add(1)? >= lease.key().request {
-        return None;
-    }
-    // Only a yes to the lamp's own question about forgetting their keep
-    // (the Reviewer-lead's must-fix and El's P2 on #8654): the lamp's last
-    // answer, after the keep, asked about forgetting
-    // (`remember::asks_about_forgetting`); the person's line it answered,
-    // the one before this yes, named nothing (`remember::named_subject`: "Forget
-    // my dentist note" answered in words is about another thing); and no
-    // request between the keep and this yes called anything (a keep, then
-    // "Want the forecast too?", then "Yes."). Otherwise the forget is held
-    // and asked, as before.
-    let why = agreed_yes_refused(shared, kept_at, request);
-    if let Some(why) = why {
-        eprintln!(
-            "pai-voice second: request {request}: a bare forget on their plain yes is not run at once: {why} (PAI_ONE_FACE_FORGETS_ON_YES)"
-        );
-        return None;
-    }
-    lease.mark_forget_agreed(&OneFaceForgetYes(()), id, None);
-    eprintln!(
-        "pai-voice second: request {request}: their plain yes, their face the one face in view, agrees to the forget the model asked about: it runs as the forget of their keep in request {kept_at}, not asked again (PAI_ONE_FACE_FORGETS_ON_YES)"
-    );
-    Some(net::ToolCall {
-        id: call.id.clone(),
-        name: crate::remember::FORGET.to_owned(),
-        args: serde_json::json!({ "source_id": id }),
-        extra: None,
-    })
-}
-
-/// Whether `message` is the quiet note (`PAI_KEEP_QUIETLY`,
-/// [`crate::keep_quietly::quiet_note`]) as told beside the person's words.
-fn is_quiet_note(message: &Message) -> bool {
-    message.role == "system"
-        && message.words().is_some_and(|words| {
-            words == crate::keep_quietly::QUIET_NOTE
-                || words == crate::keep_quietly::QUIET_NOTE_UNSURE
-        })
-}
-
-/// With `PAI_ONE_FACE_FORGETS_ON_YES` (the memory owner's ruling on
-/// #8570): on a spoken line its person's by their own known face alone in
-/// view, the mouth not seen saying it (`ScopeLease::in_view_by_one_face`),
-/// with or without the voice's own copy of the eyes' speaking, `call` is
-/// held for their one yes
-/// ([`HeldForget::face_yes`]), never run now and never refused: a
-/// `forget_everything` (unless `everything_refused`, these words asking
-/// for something less or not to), a `forget_my_face`, a correction (a
-/// `remember` with `replaces`), or a bare forget right after their
-/// one-face keep, as the forget of that kept id
-/// ([`face_kept_id`]). The model is told to ask once, by the
-/// same notes as a held forget ([`crate::remember::held_forget_told`]) and,
-/// for a correction, [`crate::remember::held_correction_told`]. With the
-/// memory owner's call of 30 Nov 15:2x on #8654 ("keep it simple, single
-/// user experience"), any line its known person's holds them, with no face
-/// count and no mouth check (`ScopeLease::theirs_for_a_yes`): off a
-/// one-face line (seen saying it, another face in view) any forget or
-/// correction is held as called. `None`, and the call goes on as before,
-/// for any other call or line, or the switch off.
-fn hold_on_face_yes(
-    shared: &Shared,
-    request: u64,
-    (heard, said): (bool, &str),
-    call: &net::ToolCall,
-    scope: Option<&crate::memory_scope::ScopeLease>,
-    everything_refused: bool,
-) -> Option<Value> {
-    // Off: as before, byte for byte, no line.
-    if !one_face_forgets_on_yes() {
-        return None;
-    }
-    // A forget of any kind, or a correction, not held says which check let
-    // it go, in machine words only (row 8654 L2: lamp-06c1's journal could
-    // not tell, twice).
-    let held_kind = call.name == crate::remember::FORGET
-        || call.name == crate::remember::FORGET_EVERYTHING
-        || call.name == crate::known_faces::FORGET
-        || crate::remember::corrects(&call.name, &call.args);
-    let refused = |why: &str| {
-        if held_kind {
-            eprintln!(
-                "pai-voice second: request {request}: face-hold: refused: {why} ({}) (PAI_ONE_FACE_FORGETS_ON_YES)",
-                call.name
-            );
-        }
-    };
-    let Some(lease) = scope else {
-        refused("no_scope");
-        return None;
-    };
-    let bare = bare_forget(call, said);
-    // No face count and no mouth check (the memory owner's call of 30 Nov
-    // 15:2x on #8654, "keep it simple, single user experience"): any line
-    // its known person's, by sight or by their face alone in view, however
-    // many faces are in view (`ScopeLease::theirs_for_a_yes`).
-    let why = if !heard {
-        Some("not_heard")
-    } else if held_by_gap(scope) {
-        Some("gap_held")
-    } else if !lease.theirs_for_a_yes() {
-        Some("not_theirs")
-    } else {
-        None
-    };
-    if let Some(why) = why {
-        refused(why);
-        return None;
-    }
-    // Their face alone in view, the mouth not seen: as before, the line's
-    // keep theirs by it, and a bare forget is the forget of that keep.
-    let in_view = lease.in_view_by_one_face();
-    let Some(asker) = keep_asker(scope)
-        .filter(|asker| !in_view || lease.kept_by_one_face().as_deref() == Some(asker.1.as_str()))
-    else {
-        refused("not_theirs");
-        return None;
-    };
-    // On a line theirs otherwise (by sight, or with another face in view):
-    // the call is held as called, a forget of any kind, by what, which or
-    // bare, among them; never the lamp's own take-back of its own keep, nor
-    // a call their yes already agreed to.
-    if !in_view
-        && ((call.name == crate::remember::FORGET
-            && (lease.undoes_own_keep(&call.args) || lease.agreed_forget(&call.args)))
-            || lease.held_yes_agreed(&call.name, &call.args))
-    {
-        return None;
-    }
-    let held = if !in_view && call.name == crate::remember::FORGET {
-        call.clone()
-    } else if bare {
-        // "Forget that" right after their one-face keep, its line naming
-        // nothing else: the kept id, peeked, never taken.
-        if crate::remember::named_subject(said).is_some() {
-            refused("named");
-            return None;
-        }
-        let id = match face_kept_id(shared, lease, &asker, request) {
-            Ok(((_, id), own)) => {
-                if own {
-                    eprintln!(
-                        "pai-voice second: request {request}: face-hold: own_mark (PAI_ONE_FACE_FORGETS_ON_YES)"
-                    );
-                }
-                id
-            }
-            Err(why) => {
-                refused(why);
-                return None;
-            }
-        };
-        net::ToolCall {
-            id: call.id.clone(),
-            name: crate::remember::FORGET.to_owned(),
-            args: serde_json::json!({ "source_id": id }),
-            extra: None,
-        }
-    } else if (call.name == crate::remember::FORGET_EVERYTHING && !everything_refused)
-        || call.name == crate::known_faces::FORGET
-        || crate::remember::corrects(&call.name, &call.args)
-    {
-        call.clone()
-    } else {
-        refused(if call.name == crate::remember::FORGET_EVERYTHING {
-            "everything_refused"
-        } else {
-            "not_bare"
-        });
-        return None;
-    };
-    match hold_forget_as(
-        shared,
-        request,
-        &held,
-        asker,
-        (shared.clock)(),
-        (false, true),
-    ) {
-        Holding::Held => {
-            // A held correction goes with its line's heard words, as a
-            // carried, near or doubted keep's hold does: their yes runs it
-            // against those, never the yes's own words, which are only a
-            // yes and keep nothing (`remember::heard::yes_alone`; the row
-            // on #9329: "ran", nothing kept).
-            if crate::remember::corrects(&held.name, &held.args)
-                && let Ok(mut hold) = shared.held_forget.lock()
-                && let Some(kept) = hold.held.as_mut().filter(|kept| kept.request == request)
-            {
-                kept.line = Some(said.to_owned());
-            }
-            eprintln!(
-                "pai-voice second: request {request}: {}{} on a line theirs by their face alone in view is held for their yes (PAI_ONE_FACE_FORGETS_ON_YES)",
-                call.name,
-                if bare && in_view {
-                    ", right after their keep,"
-                } else {
-                    ""
-                }
-            );
-            Some(if crate::remember::corrects(&held.name, &held.args) {
-                crate::remember::held_correction_told()
-            } else {
-                crate::remember::held_forget_told(&held.name)
-            })
-        }
-        Holding::OneWaits => {
-            refused("one_waits");
-            Some(serde_json::json!({"error": crate::remember::ONE_FORGET_HELD}))
-        }
-        Holding::Stale => {
-            refused("stale");
-            None
-        }
-    }
-}
-
-/// With `PAI_ONE_FACE_FORGETS_ON_YES`, the memory owner's calls of 27 Nov
-/// on #8654 ("yes-alone rule cover this too, like forgets and corrections",
-/// 17:34; "Run on the request", 17:5x): a `set_role` or `end_role` on a
-/// spoken line its person's by their own known face alone in view, the
-/// mouth not seen saying it (`ScopeLease::in_view_by_one_face`: not
-/// carried, sticky, narrowed or answering words seen said), the mouth not
-/// used, not held by a face's gap, and the private room on,
-/// runs on the request itself: no hold, no question, no new words. It marks
-/// the lease (`ScopeLease::mark_held_yes`), so [`one_face_refused`] and the
-/// memory's role gate (`remember::DaysClient::role_for_guarded`) let that
-/// one call by. Off, or any other call or line: nothing, as before.
-fn role_on_request(
-    request: u64,
-    heard: bool,
-    call: &net::ToolCall,
-    scope: Option<&crate::memory_scope::ScopeLease>,
-) {
-    if !one_face_forgets_on_yes()
-        || (call.name != crate::remember::role::SET_ROLE
-            && call.name != crate::remember::role::END_ROLE)
-    {
-        return;
-    }
-    let Some(lease) = scope else {
-        return;
-    };
-    // No `forget_sight` needed: the mouth is not used (the memory owner,
-    // 27 Nov 14:11; off in the product since #8791).
-    if !heard
-        || held_by_gap(scope)
-        || !lease.in_view_by_one_face()
-        || !crate::person::private_room()
-    {
-        return;
-    }
-    if keep_asker(scope)
-        .filter(|asker| lease.kept_by_one_face().as_deref() == Some(asker.1.as_str()))
-        .is_none()
-    {
-        return;
-    }
-    lease.mark_held_yes(&OneFaceForgetYes(()), &call.name, &call.args);
-    eprintln!(
-        "pai-voice second: request {request}: {} on a line theirs by their face alone in view runs on the request (PAI_ONE_FACE_FORGETS_ON_YES)",
-        call.name
-    );
 }
 
 /// What [`run_held_call`] did with a held call.
@@ -20357,20 +19571,15 @@ enum HeldRun {
     Ran(Value),
 }
 
-/// A call held for a yes ([`HeldForget`]), run: on their yes before round
-/// 1 ([`Taken::Runs`]), and, with `PAI_ONE_FACE_FORGETS_ON_YES`, at the
-/// end of the held turn whose answer asked nothing (the memory owner's
-/// call Q1 of 1 Dec on #8654, "Run it anyway", [`settle_held_forget`]).
-/// One set of guards for both, so they never drift apart: the rule's hold
-/// and the Policy, the scope, the words' one memory write, the marks its
-/// run needs on the lease (everything asked, a carried keep let go, the
-/// one-face forget and held yes agreed), and a forget's end of a rename
-/// asked before it. `line` is a carried line's held keep; `one_face` a
-/// call held for a yes by their face ([`HeldForget::face_yes`]).
+/// A call held for a yes ([`HeldForget`]), run on their yes before round
+/// 1 ([`Taken::Runs`]), through the rule's hold and the Policy, the scope,
+/// the words' one memory write, the marks its run needs on the lease
+/// (everything asked, a carried keep let go), and a forget's end of a
+/// rename asked before it. `line` is a carried line's held keep.
 async fn run_held_call(
     shared: &Shared,
     (request, heard): (u64, bool),
-    (call, line, one_face): (&net::ToolCall, Option<&str>, bool),
+    (call, line): (&net::ToolCall, Option<&str>),
     scope: Option<&crate::memory_scope::ScopeLease>,
     memory_write_owner: Option<&WriteOwner>,
     (ran_tool, dispatched): (&AtomicBool, &AtomicBool),
@@ -20438,27 +19647,6 @@ async fn run_held_call(
         held_rename::forgot(shared, request);
         forget_carried_context(shared);
     }
-    // Their yes to the one-face forget the lamp asked about (#5627): that
-    // exact forget by id may run on this line, though it is theirs by one
-    // face too.
-    if one_face
-        && let Some(scope) = scope
-        && let Some(id) = call.args["source_id"].as_u64()
-    {
-        scope.mark_forget_agreed(&OneFaceForgetYes(()), id, call.args["about"].as_str());
-    }
-    // Their yes to the `forget_everything`, `forget_my_face` or correction
-    // held on a line theirs by their face alone in view
-    // (`PAI_ONE_FACE_FORGETS_ON_YES`, [`hold_on_face_yes`]): that exact
-    // call may run on this line too; with the switch, a `forget` held as
-    // called too (the memory owner's call of 30 Nov on #8654: held by
-    // sight, its yes by one face).
-    if one_face
-        && (call.name != crate::remember::FORGET || one_face_forgets_on_yes())
-        && let Some(scope) = scope
-    {
-        scope.mark_held_yes(&OneFaceForgetYes(()), &call.name, &call.args);
-    }
     let result = run_tool(shared, request, heard, call, scope).await;
     if scope.is_some_and(|scope| !scope.is_current()) {
         return HeldRun::Gone;
@@ -20501,31 +19689,22 @@ fn held_not_done(result: &Value) -> Option<&'static str> {
     (!done).then_some("no_outcome")
 }
 
-/// A call held for a yes by their face ([`HeldForget::face_yes`]) whose
-/// turn's answer asked nothing, taken from the hold by
-/// [`settle_held_forget`] to run anyway (the memory owner's call Q1 of 1
-/// Dec on #8654): its call and carried line.
-type RunsAnyway = (net::ToolCall, Option<String>);
-
 /// The held turn `request` is over: its hold stands only if `answer`, the
 /// lamp's words said whole, asks them about a forget
 /// (`remember::asks_about_forgetting`: a question that names one). An
 /// answer cut, failed or held (`None`) or one that asks anything else drops
-/// it. On top of the call, so what the model writes never widens it. With
-/// `PAI_ONE_FACE_FORGETS_ON_YES`, a call held for a yes by their face
-/// whose answer, said whole, asks nothing ([`asks_anything`]: no `?`) is not
-/// dropped but taken to run anyway (the memory owner's call Q1 of 1 Dec on
-/// #8654, "Run it anyway"): returned, for the turn's end to run through
-/// [`run_held_call`]. One that asks anything else is still dropped, and so
-/// is a `forget_everything` or `forget_my_face` ([`runs_anyway`]).
-fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Option<RunsAnyway> {
+/// it. On top of the call, so what the model writes never widens it.
+fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) {
     let Ok(mut hold) = shared.held_forget.lock() else {
-        return None;
+        return;
     };
-    let held = hold
+    let Some(held) = hold
         .held
         .as_mut()
-        .filter(|held| held.request == request && !held.asked)?;
+        .filter(|held| held.request == request && !held.asked)
+    else {
+        return;
+    };
     let why = match answer {
         Some(answer)
             if if held.call.name == crate::remember::REMEMBER {
@@ -20535,26 +19714,7 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Op
             } =>
         {
             held.asked = true;
-            held.offered_alone = held.call.name != crate::remember::REMEMBER
-                && crate::remember::offers_only_forgetting(answer, &held.call.name);
-            return None;
-        }
-        // A call held for a yes by their face, the answer asking nothing at
-        // all: run anyway, never dropped (Q1). An answer that asks them
-        // something else ("Which one do you mean?") drops it below, never
-        // run on the model's guess before they reply (the Reviewer-lead's
-        // P2 on #8654, 1 Dec). Never a `forget_everything` or
-        // `forget_my_face`, which only their yes runs ([`runs_anyway`]).
-        Some(answer)
-            if held.face_yes
-                && one_face_forgets_on_yes()
-                && runs_anyway(&held.call.name)
-                && !asks_anything(answer) =>
-        {
-            let held = hold.held.take()?;
-            // Run on its own line, whose heard words hold it as any call's
-            // do: never the line a yes on a later one runs against.
-            return Some((held.call, None));
+            return;
         }
         Some(_) => "the lamp's answer asked nothing about it",
         None => "its answer did not finish",
@@ -20563,36 +19723,7 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Op
         "pai-voice second: request {request}: dropped a held forget ({}, held in request {request}): {why}",
         held.call.name
     );
-    // A one-face hold's drop in machine words too (row 8654 L4: the model
-    // neither asked nor called, and the hold went; whether the lamp may say
-    // a fixed ask then is the owner's open question).
-    if held.face_yes {
-        eprintln!(
-            "pai-voice second: request {request}: face-hold: dropped: {} ({}) (PAI_ONE_FACE_FORGETS_ON_YES)",
-            match answer {
-                Some(answer) if asks_anything(answer) => "asked_other",
-                Some(_) if !runs_anyway(&held.call.name) => "needs_yes",
-                Some(_) => "no_ask",
-                None => "unfinished",
-            },
-            held.call.name
-        );
-    }
     hold.held = None;
-    None
-}
-
-/// Whether a call held for a yes by their face may run anyway when its
-/// answer asks nothing ([`settle_held_forget`]): a forget of one thing or a
-/// correction. `forget_everything` and `forget_my_face` never are, only
-/// their yes runs them (Fifth's HOLD, P2, on #9329).
-fn runs_anyway(name: &str) -> bool {
-    name != crate::remember::FORGET_EVERYTHING && name != crate::known_faces::FORGET
-}
-
-/// Whether the lamp's answer asks them anything: a `?` or `？` in it.
-fn asks_anything(answer: &str) -> bool {
-    answer.contains(['?', '\u{ff1f}'])
 }
 
 /// The forgets the same person's own spoken turn just before `request`, in
@@ -20605,7 +19736,7 @@ fn asks_anything(answer: &str) -> bool {
 /// nothing counts.
 fn asked_just_before(
     shared: &Shared,
-    (request, said): (u64, &str),
+    request: u64,
     heard: bool,
     asked: Vec<&'static str>,
     asker: Option<&(u64, String)>,
@@ -20622,13 +19753,11 @@ fn asked_just_before(
         return Vec::new();
     }
     let before = hold.before.take();
-    hold.prior = before.as_ref().map(|before| (before.request, before.named));
     hold.before = heard.then(|| SpokenBefore {
         request,
         asker: asker.cloned(),
         at: now,
         asked,
-        named: crate::remember::named_subject(said).is_some(),
     });
     match before {
         Some(before)
@@ -21717,23 +20846,13 @@ async fn answer(
     let asker = forget_asker(scope.as_ref());
     let asked_before = asked_just_before(
         shared,
-        (request, &said),
+        request,
         heard,
         forgets_asked(&said),
         asker.as_ref(),
         (shared.clock)(),
     );
     let forget_may_run = crate::remember::forget_may_run(heard, asks_now);
-    // A one-face forget whose yes is the model's to judge on this line
-    // ([`Taken::Agrees`]): run by its `forget` call, naming nothing else.
-    let mut held_forget_agreed = None;
-    // A one-face forget dropped on this line, and its note, told
-    // only on the model's call to that forget ([`Taken::OnForget`]).
-    let mut held_forget_dropped = None;
-    // A held one-face forget's answer that is only a no, said by the lamp
-    // with no model round: its clip, empty for English said by the voice
-    // ([`Taken::KeptAtOnce`]).
-    let mut kept_at_once = None;
     let (mut held_forget_runs, unseen_yes) = match take_held_forget(
         shared,
         request,
@@ -21757,32 +20876,7 @@ async fn answer(
             );
             (None, None)
         }
-        Taken::Runs(call, line, one_face) => (Some((call, line, one_face)), None),
-        Taken::Agrees(call) => {
-            held_forget_agreed = Some(call);
-            (None, None)
-        }
-        Taken::OnForget(call, note) => {
-            held_forget_dropped = Some((call, note));
-            (None, None)
-        }
-        // Only a no (#8185): the lamp's own line, with no model round,
-        // when it can be said now; else the model is told they said no,
-        // beside the line and on its forget call.
-        Taken::KeptAtOnce(call, note) => match kept_line_clip(shared) {
-            Some(clip) => {
-                kept_at_once = Some(clip);
-                (None, None)
-            }
-            None => {
-                eprintln!(
-                    "pai-voice second: request {request}: \"{}\" is not rendered ahead in the owner's language yet; the model answers their no",
-                    crate::remember::KEPT_IT_LINE
-                );
-                held_forget_dropped = Some((call, note.clone()));
-                (None, Some(note))
-            }
-        },
+        Taken::Runs(call, line) => (Some((call, line)), None),
         told @ (Taken::Unseen(_) | Taken::Unknown(_) | Taken::NotTheirs | Taken::AskAgain) => {
             (None, told.told())
         }
@@ -22014,7 +21108,6 @@ async fn answer(
     let prepared_for = prepared
         .filter(|_| {
             held_forget_runs.is_none()
-                && kept_at_once.is_none()
                 && unseen_yes.is_none()
                 && held_save_runs.is_none()
                 && held_save_dropped.is_none()
@@ -22118,10 +21211,6 @@ async fn answer(
     // wait sound ([`GAP_CUE_AFTER`]): it is timed by the next audio, not by
     // the round's words (row-8646: words in time, audio 1.3 s late).
     let (round_out, round_waited) = tokio::sync::watch::channel(false);
-    // The scope and write owner a call held for a yes by their face runs
-    // in at the turn's end, its answer asking nothing ([`run_held_call`]).
-    let scope_at_end = scope.clone();
-    let write_owner_at_end = memory_write_owner.clone();
     // The carried look, for the chat refusing its still ([`Carrying`]).
     let carrying_ref = carrying.as_ref();
     let writing = async move {
@@ -22140,28 +21229,6 @@ async fn answer(
             shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
             queue.own_words = true;
             queue.push(words).await?;
-            return Ok(());
-        }
-        // Only a no to the one-face forget question (#8185): kept, and the
-        // lamp says so itself, with no model round.
-        if let Some(clip) = kept_at_once {
-            let line = shared.fixed(crate::remember::KEPT_IT_LINE);
-            eprintln!(
-                "pai-voice second: request {request}: their no keeps the one-face forget's thing; \"{line}\" said{} with no chat asked (PAI_PERSON_SCOPE_ONE_FACE_READS)",
-                if clip.is_empty() {
-                    ""
-                } else {
-                    " from its clip rendered ahead"
-                }
-            );
-            // The lamp's own words, as its other own lines are: no model
-            // answered this turn.
-            shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
-            if clip.is_empty() {
-                queue.push(line.to_owned()).await?;
-            } else {
-                queue.push_clip(line, clip).await?;
-            }
             return Ok(());
         }
         // The memory's note asked as the line began, waited for here, never
@@ -22254,11 +21321,11 @@ async fn answer(
         let mut held_keep_ran = false;
         let mut call_statuses = Vec::new();
         let mut forgot_before_question = false;
-        if let Some((call, line, one_face)) = held_forget_runs.take() {
+        if let Some((call, line)) = held_forget_runs.take() {
             match run_held_call(
                 shared,
                 (request, heard),
-                (&call, line.as_deref(), one_face),
+                (&call, line.as_deref()),
                 scope.as_ref(),
                 memory_write_owner.as_ref(),
                 (ran_tool, dispatched),
@@ -22685,7 +21752,7 @@ async fn answer(
                 "pai-voice second: request {request}: the heard words named {agent} for the work: round 1 hands them over in code (PAI_NAMED_AGENT_TAKES_LINE)"
             );
             named_call = Some(net::ToolCall {
-                id: format!("handed-{request}"),
+                id: format!("{HANDED_ID}{request}"),
                 name: crate::agent_tasks::START.to_owned(),
                 args: serde_json::json!({ "task": words }),
                 extra: None,
@@ -22708,6 +21775,14 @@ async fn answer(
         // Whether round 1 was asked again without the history's kept calls
         // ([`without_kept_calls`]), once.
         let mut kept_calls_dropped = false;
+        // Whether round 1, as last asked, went with the cold-start
+        // hand-over ([`cold_start_example`]).
+        let mut example_sent = false;
+        // Whether round 1 is asked again without it, after a refusal of a
+        // round that had it, and whether its journal line was said: once
+        // a turn.
+        let mut example_dropped = false;
+        let mut example_logged = false;
         // A held line answering cut words goes on from the rounds their
         // answer finished (#5026).
         // After a forget run before the question, none: they carry what was
@@ -23122,11 +22197,16 @@ async fn answer(
                     eprintln!("{line}");
                 }
             }
-            let mut stream = match prepared.take() {
+            // The cold-start hand-over goes with a spoken ask's rounds
+            // only, never once round 1 was refused (`cold_start_example`).
+            let example = heard && !kept_calls_dropped && !example_dropped;
+            let (mut stream, sent) = match prepared.take() {
                 // The skill the heard words named: its call alone, at once.
-                _ if by_words.is_some() => named_round(by_words.take()),
+                _ if by_words.is_some() => (named_round(by_words.take()), false),
                 // Quoted lines and rounds beyond the cap declare no functions.
-                _ if quoted || words_round => shared.services.chat_only(messages.clone(), &[]),
+                _ if quoted || words_round => {
+                    (shared.services.chat_only(messages.clone(), &[]), false)
+                }
                 Some(prepared) if round == 1 => {
                     if let Some(noted) = tools_noted
                         && let Ok(mut noted) = noted.lock()
@@ -23138,15 +22218,14 @@ async fn answer(
                     {
                         times.wire.clone_from(&prepared.wire);
                     }
-                    prepared.into_events()
+                    let sent = prepared.example;
+                    (prepared.into_events(), sent)
                 }
                 _ => match (round, kept_for.take()) {
-                    (1, Some(begun)) => kept_round::start(
-                        shared,
-                        request,
-                        begun,
-                        messages.clone(),
-                        shared
+                    (1, Some(begun)) => {
+                        let (chat, sent) =
+                            chat_for(shared, scope.as_ref(), messages.clone(), moment, example);
+                        let wire = shared
                             .measure_stages
                             .then(|| {
                                 writing_times
@@ -23154,13 +22233,31 @@ async fn answer(
                                     .ok()
                                     .and_then(|times| times.wire.clone())
                             })
-                            .flatten()
-                            .as_ref(),
-                        chat_for(shared, scope.as_ref(), messages.clone(), moment),
-                    ),
-                    _ => chat_for(shared, scope.as_ref(), messages.clone(), moment),
+                            .flatten();
+                        (
+                            kept_round::start(
+                                shared,
+                                request,
+                                begun,
+                                messages.clone(),
+                                wire.as_ref(),
+                                chat,
+                                sent,
+                            ),
+                            sent,
+                        )
+                    }
+                    _ => chat_for(shared, scope.as_ref(), messages.clone(), moment, example),
                 },
             };
+            if round == 1 {
+                example_sent = sent;
+                if sent && !std::mem::replace(&mut example_logged, true) {
+                    eprintln!(
+                        "pai-voice second: request {request} round 1 is asked with the cold-start hand-over example"
+                    );
+                }
+            }
             // `PAI_LOOK_SAYS_AT_ONCE`: the round the force makes call the
             // look is asked, so the lamp says it will look now, once a
             // turn, from its clip rendered ahead when there is one, rather
@@ -23629,6 +22726,9 @@ async fn answer(
                         };
                         seeing = false;
                         live.unseen();
+                        // A round with the cold-start example asked again
+                        // without it too: the refusal may be the example's.
+                        example_dropped |= example_sent;
                         refused = true;
                         break;
                     }
@@ -23645,7 +22745,8 @@ async fn answer(
                             began.elapsed(),
                         );
                         // Refused with the history's kept calls in it: asked
-                        // once more without them, in words only.
+                        // once more without them, in words only (and without
+                        // the cold-start example).
                         if first
                             && round == 1
                             && !kept_calls_dropped
@@ -23660,6 +22761,24 @@ async fn answer(
                             messages.splice(..asked_at, without);
                             asked_at -= dropped;
                             kept_calls_dropped = true;
+                            refused = true;
+                            break;
+                        }
+                        // A request refused as malformed with the cold-start
+                        // example in it (`cold_start_example`): asked once
+                        // more without it. Never for a sign-in, payment,
+                        // missing-model or size refusal, which it can't cause.
+                        if first
+                            && round == 1
+                            && !kept_calls_dropped
+                            && example_sent
+                            && !example_dropped
+                            && let net::Error::Status(status @ (400 | 422)) = &error
+                        {
+                            eprintln!(
+                                "pai-voice second: request {request} the chat refused round 1 with the cold-start hand-over example ({status}); asked again without it"
+                            );
+                            example_dropped = true;
                             refused = true;
                             break;
                         }
@@ -24623,7 +23742,7 @@ async fn answer(
                     // never asked ("couldn't reach Claude Code").
                     called_us = monotonic_us();
                     calls.push(net::ToolCall {
-                        id: format!("handed-{request}"),
+                        id: format!("{HANDED_ID}{request}"),
                         name: start.to_owned(),
                         args: serde_json::json!({ "task": named_words.as_deref().unwrap_or_default() }),
                         extra: None,
@@ -25482,9 +24601,6 @@ async fn answer(
             // by its place, never by its name (#5326).
             let batch_start = turn_called.len();
             let mut batch_dropped = 0;
-            if !calls.is_empty() {
-                note_called(shared, request);
-            }
             turn_called.extend(
                 calls
                     .iter()
@@ -25936,28 +25052,6 @@ async fn answer(
             // ([`refused_forget_drops`], #10166): the thread goes
             // once every call of the round is answered, never before, so no
             // call of it loses the line it was heard in.
-            // Their yes to the one-face forget held, as the model judged
-            // it: its `forget` naming nothing else runs the held call
-            // exactly, by its kept id and words, never the raw call; one
-            // naming another thing is that other forget, and the held one
-            // is kept ([`Taken::Agrees`]).
-            if let Some(held) = held_forget_agreed.take() {
-                agree_held_forget(
-                    request,
-                    round,
-                    &heard_words,
-                    held,
-                    &mut calls,
-                    scope.as_ref(),
-                );
-            }
-            // A held forget dropped on this line (#7478): its note is the
-            // answer to the model's call to that forget, by the same door,
-            // and that call runs nothing; with no such call nothing is told
-            // ([`Taken::OnForget`], the Reviewer-lead's P2 on #7490).
-            let dropped_told = held_forget_dropped.take().and_then(|(held, note)| {
-                told_on_forget(request, round, &heard_words, &held, &calls).map(|id| (id, note))
-            });
             // A forget the model called, whatever becomes of it below
             // (held for their yes, asked about once, refused): its
             // exchange is kept out of the journal and the conversation it
@@ -26068,10 +25162,6 @@ async fn answer(
                     ));
                     continue;
                 }
-                if let Some((_, note)) = dropped_told.as_ref().filter(|(id, _)| *id == call.id) {
-                    messages.push(Message::tool(call.id.clone(), note.clone()));
-                    continue;
-                }
                 // The request's change of the schedule runs whole or not at
                 // all, across its rounds (`policy_holds::Change`): a set the
                 // rule holds runs once a cancel or a move of the request took
@@ -26147,51 +25237,6 @@ async fn answer(
                 // is asked of it (the owner, #10529, 18 Dec). Only a held
                 // name's or a carried line's is refused, by either runner
                 // ([`one_face_refused`]).
-                // With `PAI_ONE_FACE_FORGETS_ON_YES`, their face alone in
-                // view: a forget of everything, of their face, a correction
-                // or a bare forget after their keep is held for their yes.
-                // Their plain yes to the model's own ask in words about their
-                // keep, and the model's bare forget on it: that call is the
-                // agreement, so it runs now as the forget of the kept id,
-                // asked once (row 8654 L2; CLAUDE.md rule 8: no second ask).
-                let agreed_now = if held_forget_ran {
-                    None
-                } else {
-                    agreed_on_face_yes(shared, request, (heard, &heard_words), call, scope.as_ref())
-                };
-                let call = agreed_now.as_ref().unwrap_or(call);
-                let everything_refused = call.name == crate::remember::FORGET_EVERYTHING
-                    && !crate::remember::forget_unguarded()
-                    && (everything_now == Some(false)
-                        || (everything_now.is_none() && asks_now && !asked_just_before));
-                // Not a call their yes already agreed to and runs now (it is
-                // no hold's: no `refused: not_bare` for it), nor any once a
-                // held call ran on this yes line (never asked again): the
-                // Reviewer-lead's P3s 1 and 2 on #8654.
-                if agreed_now.is_none()
-                    && !held_forget_ran
-                    && let Some(told) = hold_on_face_yes(
-                        shared,
-                        request,
-                        (heard, &heard_words),
-                        call,
-                        scope.as_ref(),
-                        everything_refused,
-                    )
-                {
-                    // A held correction asks to keep it the new way: its ask
-                    // is the code's own, as a carried keep's is, so it is
-                    // said (`Quiet::held_keep`), and the quiet note's "never
-                    // ask whether you should" is not told beside it (row
-                    // 8654 L4, lamp-06c1: 2 of 2 asked nothing and dropped).
-                    if crate::remember::corrects(&call.name, &call.args) {
-                        quiet.held_keep();
-                        messages.retain(|message| !is_quiet_note(message));
-                    }
-                    messages.push(Message::tool(call.id.clone(), told.to_string()));
-                    continue;
-                }
-                role_on_request(request, heard, call, scope.as_ref());
                 if one_face_refused(scope.as_ref(), call) {
                     eprintln!(
                         "pai-voice second: request {request} chat round {round}: {} not run: a held name's or carried line (PAI_FACE_STICKY, PAI_CONVERSATION_CARRIED_MEMORY)",
@@ -26242,18 +25287,7 @@ async fn answer(
                     && heard
                     && !crate::remember::forget_unguarded()
                     && forget_asker(scope.as_ref()).is_some();
-                // Their yes to the one-face forget held, the model's call
-                // already made the held one ([`agree_held_forget`]): it runs.
-                // Not once the held forget ran before round 1 (#8185): the
-                // model's own forget of it then is told it ran, never run
-                // again.
-                let agreed = !held_forget_ran
-                    && call.name == crate::remember::FORGET
-                    && scope
-                        .as_ref()
-                        .is_some_and(|scope| scope.agreed_forget(&call.args));
                 if crate::remember::is_forget(&call.name)
-                    && !agreed
                     && ((!forget_may_run && !asked_just_before) || everything_waits)
                 {
                     let holding = match forget_asker(scope.as_ref()) {
@@ -26673,15 +25707,6 @@ async fn answer(
                 // A cancel or a move that took its one away lets the
                 // request's sets after it run ([`crate::policy_holds::Change`]).
                 change.ran(&call.name, &answer.told);
-                // A plain keep by their face alone in view, or a memory call
-                // ending one, for a bare forget after it (row 8654 L2).
-                mark_kept_by_face(
-                    shared,
-                    (request, &heard_words),
-                    call,
-                    &answer.told,
-                    scope.as_ref(),
-                );
                 // An app the model started (`start_app`, #7415) took the
                 // line and speaks for itself: the request ends after this
                 // round as the fast path's does, with no further round and
@@ -27056,7 +26081,8 @@ async fn answer(
                 // words alone were copied as "Done." with no call, and a
                 // timer turn as "Timer set." with none), or a service
                 // write's with its service, action and send id, told its
-                // status ([`kept_result`]).
+                // status ([`kept_result`]), or a hand-over's start with its
+                // who and where ([`kept_start`], #10766).
                 if did
                     && call.name != worker::MORE
                     && let Some(keep) = &shared.keeps_calls
@@ -27064,6 +26090,18 @@ async fn answer(
                         .made_names
                         .as_ref()
                         .and_then(|_| kept_made(&call.name, &answer.told))
+                        .or_else(|| {
+                            (call.name == crate::agent_tasks::START)
+                                .then(|| {
+                                    kept_start(
+                                        &call.args,
+                                        &answer.told,
+                                        call.id.starts_with(HANDED_ID),
+                                        named_agent.as_deref(),
+                                    )
+                                })
+                                .flatten()
+                        })
                         .or_else(|| {
                             kept_args(&call.name, &call.args)
                                 .map(|args| (args, kept_result(&call.name, &answer.told)))
@@ -27432,36 +26470,12 @@ async fn answer(
         ));
     }
     report_reply(&playback, &ended, &ran, &turn_tools).await;
-    // A forget held in this turn stands only on its answer said whole; one
-    // held for a yes by their face whose answer asked nothing runs anyway
-    // (the memory owner's call Q1 of 1 Dec on #8654), through the held
-    // yes's own guards, never a `forget_everything` or `forget_my_face`
-    // ([`runs_anyway`]). The model does not hear its result in this turn.
-    if let Some((call, line)) = settle_held_forget(
+    // A forget held in this turn stands only on its answer said whole.
+    settle_held_forget(
         shared,
         request,
         ended.as_ref().ok().map(|(_, whole)| whole.as_str()),
-    ) {
-        let outcome = run_held_call(
-            shared,
-            (request, heard),
-            (&call, line.as_deref(), true),
-            scope_at_end.as_ref(),
-            write_owner_at_end.as_ref(),
-            (&ran, &acted),
-        )
-        .await;
-        eprintln!(
-            "pai-voice second: request {request}: face-hold: {} ({}) (PAI_ONE_FACE_FORGETS_ON_YES)",
-            match outcome {
-                HeldRun::Ran(_) => "ran: no_ask",
-                HeldRun::LineHeld { .. } => "dropped: no_ask_line_held",
-                HeldRun::WriteTaken => "dropped: no_ask_write_taken",
-                HeldRun::Gone => "dropped: no_ask_gone",
-            },
-            call.name
-        );
-    }
+    );
     // Only declined, nothing said, run or done, with words it cut short
     // waiting on it (`PAI_CUT_ASK_ANSWERED`, #5961): the turn is not over,
     // those words are answered in its place ([`answered_if_declined`]).
@@ -28382,7 +27396,7 @@ mod requested_audio_tests {
             let face = directory.path.join("face");
             let cache = Arc::new(crate::memory_scope::FaceCache::default());
             let observe = |name: &str| {
-                std::fs::write(&face, name).unwrap();
+                crate::eyes_known::text(&face, name);
                 assert!(cache.replace(
                     cache.begin_refresh(),
                     crate::known_faces::FaceObservation::read(&face)

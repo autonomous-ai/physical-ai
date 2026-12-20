@@ -703,6 +703,10 @@ fn on_with_harness_there_installs_the_pinned_openclaw_as_lampos() {
 fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     assert!(WRAPPER_TEXT.starts_with("#!/bin/sh\n"));
     assert!(WRAPPER_TEXT.contains(&format!("$(cat {TOKEN} 2>/dev/null)")));
+    assert!(WRAPPER_TEXT.contains(&format!(
+        "\nT=$(cat {}openclaw 2>/dev/null) && [ -n \"$T\" ] || T=$(cat {TOKEN} 2>/dev/null) && [ -n \"$T\" ] || {{\n",
+        crate::hermes_install::ENGINE_TOKEN
+    )));
     assert!(WRAPPER_TEXT.contains(&format!("S=$(cat {SEARCH_TOKEN} 2>/dev/null) || S=\n")));
     assert!(WRAPPER_TEXT.contains(&format!(
         "export {TOKEN_ENV}=\"$T\" {SEARCH_TOKEN_ENV}=\"$S\" {STATE_ENV}={STATE} OPENCLAW_NO_AUTO_UPDATE=1 PATH=\"{NODE_BIN}:$PATH\" "
@@ -759,12 +763,17 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     .unwrap();
     fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755)).unwrap();
     let token = folder.path().join("hermes-token");
+    let own = folder.path().join("engine-token-openclaw");
     let search = folder.path().join("search-token");
     let wrapper = folder.path().join("openclaw");
     fs::write(
         &wrapper,
         WRAPPER_TEXT
             .replace(TOKEN, &token.to_string_lossy())
+            .replace(
+                crate::hermes_install::ENGINE_TOKEN,
+                &folder.path().join("engine-token-").to_string_lossy(),
+            )
             .replace(SEARCH_TOKEN, &search.to_string_lossy())
             .replace("/usr/bin/unshare", &printer.to_string_lossy())
             .replace("/usr/bin/nsenter", &printer.to_string_lossy())
@@ -811,6 +820,14 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     let old_unit = ran_with(&[OLD_GATEWAY_ENV]);
     assert!(old_unit.status.success(), "{old_unit:?}");
     assert_eq!(old_unit.stdout, good.stdout);
+    // OpenClaw's own forwarder token (#10758 part 2) when pai-cloud made it,
+    // in the same variable; empty (or missing, above), the shared one.
+    fs::write(&own, "tok_openclaw\n").unwrap();
+    let out = String::from_utf8_lossy(&ran(true).stdout).into_owned();
+    assert!(out.contains("token=tok_openclaw search= state="), "{out}");
+    fs::write(&own, "").unwrap();
+    assert_eq!(ran(true).stdout, good.stdout);
+    fs::remove_file(&own).unwrap();
     fs::write(&search, "srch_0123456789\n").unwrap();
     let out = String::from_utf8_lossy(&ran(true).stdout).into_owned();
     assert!(
@@ -5955,6 +5972,114 @@ fn lamp_tasks_is_asked_for_the_default_on_its_app_socket() {
         served.join().unwrap(),
         "{\"op\":\"app_engine_default_state\"}\n"
     );
+}
+
+/// #10152: with no pai-tasks on the bus (a lamp one build apart, whose
+/// pai-tasks serves only its app socket), lamp-update still reads the
+/// default at the socket; with neither, no answer. A bus reply's rule is
+/// the socket's: `ok: true` with a default, else none.
+#[test]
+fn lamp_update_reads_the_default_at_the_socket_when_the_bus_has_no_tasks() {
+    use std::io::{BufRead, BufReader, Write};
+    let folder = tempfile::tempdir().unwrap();
+    let bus = folder.path().join("bus");
+    fs::create_dir(&bus).unwrap();
+    let socket = folder.path().join("app.sock");
+    let tasks = Tasks::new(Some(bus.as_path()), socket.clone());
+    assert_eq!(tasks.said(), None, "nobody on the bus or the socket");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let served = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        (&stream)
+            .write_all(b"{\"ok\":true,\"default\":\"openclaw\"}\n")
+            .unwrap();
+        line
+    });
+    assert_eq!(
+        tasks.said(),
+        Some(Said {
+            default: Some("openclaw".to_owned()),
+        })
+    );
+    assert_eq!(
+        served.join().unwrap(),
+        "{\"op\":\"app_engine_default_state\"}\n"
+    );
+    assert_eq!(
+        default_of_value(&serde_json::json!({"ok": true, "default": "hermes"})),
+        Some(Said {
+            default: Some("hermes".to_owned()),
+        })
+    );
+    assert_eq!(
+        default_of_value(&serde_json::json!({"ok": true, "default": null})),
+        Some(Said { default: None })
+    );
+    assert_eq!(
+        default_of_value(&serde_json::json!({"ok": false, "error": "untrusted"})),
+        None
+    );
+}
+
+/// #10152: pai-tasks answering on the bus (a stand-in named
+/// `pai-tasks.service` in the kernel's place, taking `lamp-update.service`)
+/// is read there, with the op and type pai-tasks binds; no socket is there,
+/// so the answer can only be the bus's.
+#[test]
+fn lamp_update_reads_the_default_on_the_bus_first() {
+    use pai_bus::service::{Caller, Calls, Server, Writer};
+    const UPDATE: &[Writer] = &[Writer::new("lamp-update.service", "root")];
+    const TASKS: &[Writer] = &[Writer::new("pai-tasks.service", "root")];
+    fn named(unit: &str) -> Caller {
+        Caller {
+            pid: std::process::id(),
+            uid: 0,
+            unit: Some(unit.into()),
+        }
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let bus = pai_bus::Bus::new(folder.path()).unwrap();
+    let mut server = Server::bind_private_for_test(
+        &bus,
+        "tasks/app_engine_default_state",
+        "pai_msgs/TasksEngineDefaultState",
+        "tasks",
+        UPDATE,
+        named("lamp-update.service"),
+    )
+    .unwrap();
+    let served = std::thread::spawn(move || {
+        let request = server
+            .recv(std::time::Duration::from_secs(5))
+            .unwrap()
+            .unwrap();
+        let op = request.body["op"].clone();
+        server
+            .reply(
+                request,
+                Ok(serde_json::json!({"ok": true, "default": "openclaw"})),
+            )
+            .unwrap();
+        op
+    });
+    let calls = Calls::new_private_from_naming(
+        &bus,
+        "tasks/app_engine_default_state",
+        "pai_msgs/TasksEngineDefaultState",
+        "update",
+        TASKS,
+        std::sync::Arc::new(|| Box::new(|_| Some(named("pai-tasks.service")))),
+    );
+    let tasks = Tasks::with_calls(calls, folder.path().join("app.sock"));
+    assert_eq!(
+        tasks.said(),
+        Some(Said {
+            default: Some("openclaw".to_owned()),
+        })
+    );
+    assert_eq!(served.join().unwrap(), "app_engine_default_state");
 }
 
 /// #8105: a round with OpenClaw there that doesn't want the gateway

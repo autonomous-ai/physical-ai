@@ -159,6 +159,7 @@ enum When {
 
 #[derive(Clone)]
 struct Script {
+    recording: Option<Arc<[i16]>>,
     second: bool,
     /// `PAI_VOICE_ROUTE=second`: the second route alone, in `rig.provider`,
     /// with no Gemini worker (`second` is then not read).
@@ -354,6 +355,7 @@ struct Script {
 impl Script {
     fn question(live: Live) -> Self {
         Self {
+            recording: None,
             second: true,
             only: false,
             live: vec![live],
@@ -1102,7 +1104,14 @@ impl Peers {
                     )
                 }),
                 reference: Default::default(),
-                samples: vec![if speech { 2_000 } else { 7 }; 160],
+                samples: match &self.script.recording {
+                    Some(pcm) if speech => {
+                        let start = self.speech_offset.unwrap_or(self.script.speech_from);
+                        let at = (frame - start) as usize * pai_audio::CAPTURE_SAMPLES;
+                        pcm[at..at + pai_audio::CAPTURE_SAMPLES].to_vec()
+                    }
+                    _ => vec![if speech { 2_000 } else { 7 }; 160],
+                },
                 timing: CaptureTiming {
                     first_read_started_at_us: at,
                     last_read_started_at_us: at,
@@ -1968,7 +1977,13 @@ fn hand_stop_state(at_us: u64) -> pai_msgs::ControlsState {
     state
 }
 
+mod whole_turn;
+
 fn run(script: Script) -> Run {
+    run_with_engine(script, None)
+}
+
+fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine>) -> Run {
     let limit = script.limit;
     let notices = if script.notices {
         FailureNotices::synthetic_offline().line_again(script.repeat_outage)
@@ -2138,7 +2153,17 @@ fn run(script: Script) -> Run {
     let mut owner = Controller::new(new_boot().unwrap(), now());
     let boot = owner.snapshot(now()).unwrap().boot();
     let mut startup = StartupEvents::default();
-    if script.live_late.is_none() {
+    let mut talk = engine.map(|engine| {
+        let at = peers.iter().position(|peer| peer.role == "second").unwrap();
+        whole_turn::start(
+            peers.remove(at),
+            &mut rig.provider,
+            boot,
+            engine,
+            &mut startup,
+        )
+    });
+    if talk.is_none() && script.live_late.is_none() {
         startup
             .cloud
             .observe(ready_link(1, 1), monotonic_us())
@@ -2219,6 +2244,9 @@ fn run(script: Script) -> Run {
                             code: "second route scenario limit".into(),
                         });
                 }
+            }
+            if let Some(worker) = &mut talk {
+                worker(deadline, &state.seen)?;
             }
             privacy.tick(Some(deadline))?;
             state.tick(Some(deadline))
@@ -3704,10 +3732,16 @@ fn news_is_told_once_at_the_next_quiet_moment_on_the_second_route_as_on_live() {
         } else {
             &run.seen.live
         };
+        // The note as the worker gives it on (#10672: the coordinator tags
+        // what became of a task, and the worker takes the tag off).
         let notes: Vec<u64> = sent
             .iter()
             .filter_map(|input| match input {
-                ProviderInput::Written { request, text, .. } if text == NOTE => Some(*request),
+                ProviderInput::Written { request, text, .. }
+                    if crate::task_news::kept_here(*request, text.clone()) == NOTE =>
+                {
+                    Some(*request)
+                }
                 _ => None,
             })
             .collect();

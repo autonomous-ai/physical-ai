@@ -1,7 +1,7 @@
 //! The faces a lamp knows, and removing one, for the app's Lamp 2 page
 //! (`face.list`, `face.remove`; Mobile on #1396, mobile-P3 item 3; #2192).
 //! Removing is the privacy half of the photo faces (`faces.add_photo`,
-//! `crate::photos`). Both go to the eyes over their request socket, as the
+//! `crate::photos`). Both go to the eyes on the bus (`eyes/who`), as the
 //! voice's own "who do you know?" and "forget my face" do: pai-cloud keeps
 //! nothing. A list is the names only, never a print or a photo, with a face
 //! from a photo still waiting for its person's yes marked so (an ask only
@@ -11,8 +11,11 @@
 //! #2199, 13:08): the eyes' own forget (their prints, their familiarity and
 //! their name in any set-aside record; a forget that waits for those says
 //! so, #1586), then everything memory keeps for them and their rules, by
-//! memory's one narrow call for it, `forget_person`, on its app socket
-//! (`PAI_MEMORY_FORGET_SOCKET`, `docs/memory.md` "Forgetting a person"):
+//! memory's one narrow call for it, `forget_person`, on the bus's
+//! `memory/forget` (which takes `pai-cloud.service` for that op alone; the
+//! bus program data goal), on the same bus as the eyes; the face-remove
+//! command run by hand still asks memory's own socket (`docs/memory.md`
+//! "Forgetting a person"):
 //! pai-cloud can forget a person there and read nothing. Memory then tells
 //! the lamp's other parts on `memory/forgot`, as for a forget by voice. The
 //! answer says whether memory went, so the app never says gone when it
@@ -20,7 +23,7 @@
 //! memory is not asked.
 //!
 //! They come over the lamp's own account channel only, as `faces.add_photo`
-//! does. There wherever the eyes' request socket (`PAI_EYES_WHO_SOCKET`)
+//! does. There wherever pai-cloud has a bus (the eyes' `eyes/who`)
 //! is named.
 use serde_json::{Value, json};
 use std::{path::PathBuf, time::Duration};
@@ -35,29 +38,69 @@ pub const MOST_NAME_CHARS: usize = crate::photos::MOST_NAME_CHARS;
 /// waited for on the runtime that keeps the broker's connection alive.
 pub const DEADLINE: Duration = Duration::from_secs(2);
 
-/// The eyes to ask, and memory's narrow socket, when it is given.
+/// The eyes to ask (on the bus), and how memory is asked: on that bus's
+/// `memory/forget` ([`Self::memory_on_bus`], pai-cloud's own), or on a
+/// socket of memory's (the face-remove command run by hand, and tests).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Eyes {
-    pub socket: PathBuf,
+    /// The bus root the eyes are asked on (`eyes/who`, #10152).
+    pub who: PathBuf,
     pub memory: Option<PathBuf>,
+    /// Memory asked on `who`'s bus, `memory/forget`, before any socket.
+    pub memory_on_bus: bool,
+}
+
+/// Memory's forget service on the bus (private since #11759), and the only
+/// server it is asked of: `pai-memory.service`'s own user owns its socket and
+/// sends its replies (the request folder is the bus group's, so another of
+/// the group could bind there first).
+pub const MEMORY_SERVICE: &str = "memory/forget";
+const MEMORY_SERVICE_TYPE: &str = "pai_msgs/Forget";
+const MEMORY_SERVER: &[pai_bus::service::Writer] = &[pai_bus::service::Writer::new(
+    "pai-memory.service",
+    "pai-memory",
+)];
+
+/// One `forget_person` asked of memory on `bus` as a call: memory's own
+/// answer, `{"ok":false,"error":code}` for its refusal, or `None` when it
+/// could not be reached (as the socket's [`crate::photos::exchange`]).
+fn ask_memory_on_bus(
+    client: &mut pai_bus::service::Client,
+    ask: &Value,
+    deadline: Duration,
+) -> Option<Value> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let call = format!(
+        "cloud-forget-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    );
+    match client.call(&call, ask, deadline) {
+        Ok(answer) => Some(answer),
+        Err(error) if error.kind() == std::io::ErrorKind::Other => {
+            Some(json!({"ok": false, "error": error.to_string()}))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+            Some(json!({"ok": false, "error": "not allowed"}))
+        }
+        Err(_) => None,
+    }
 }
 
 impl Eyes {
-    /// From the environment: `None` unless the eyes' socket's path is
-    /// absolute; memory's only if absolute.
-    pub fn from_environment() -> Option<Self> {
-        Self::from(|name| pai_env::var(name).ok())
+    /// From pai-cloud's bus root `who`: `None` with no bus; memory asked on
+    /// that bus. `PAI_MEMORY_FORGET_SOCKET`, which units from before set, is
+    /// no longer read: the face-remove command keeps its own socket.
+    pub fn from_environment(who: Option<PathBuf>) -> Option<Self> {
+        Self::from(|name| pai_env::var(name).ok(), who)
     }
 
-    pub fn from(var: impl Fn(&str) -> Option<String>) -> Option<Self> {
-        let absolute = |name| {
-            var(name)
-                .map(PathBuf::from)
-                .filter(|path: &PathBuf| path.is_absolute())
-        };
+    pub fn from(_var: impl Fn(&str) -> Option<String>, who: Option<PathBuf>) -> Option<Self> {
         Some(Self {
-            socket: absolute(crate::photos::SOCKET_ENVIRONMENT)?,
-            memory: absolute(MEMORY_ENVIRONMENT),
+            who: who?,
+            memory: None,
+            memory_on_bus: true,
         })
     }
 }
@@ -177,7 +220,7 @@ pub fn memory_told(answers: &[Option<Value>]) -> Value {
 /// `face.list`: the names the eyes keep, and those that wait for a yes.
 pub fn list(eyes: &Eyes) -> Result<Value, String> {
     let ask = json!({"list": true, "waiting": true});
-    match crate::photos::exchange(&eyes.socket, &ask, DEADLINE) {
+    match crate::photos::ask_eyes(&eyes.who, &ask, DEADLINE) {
         Some(answer) => listed(&answer),
         None => Err("the lamp's eyes did not answer".to_owned()),
     }
@@ -229,7 +272,7 @@ pub fn remove_asking(
     })?;
     let entirely = entirely(data)?;
     let (mut told, id, name_id_free) =
-        match crate::photos::exchange(&eyes.socket, &json!({"forget": name}), DEADLINE) {
+        match crate::photos::ask_eyes(&eyes.who, &json!({"forget": name}), DEADLINE) {
             Some(answer) => {
                 let id = answer["id"].as_str().map(str::to_owned);
                 // Eyes that say no word (an older build) said no id either:
@@ -259,6 +302,25 @@ pub fn remove_asking(
     let memory = match &eyes.memory {
         // The face only: memory is not asked, and says so.
         _ if !entirely => json!({"memory": "not asked"}),
+        _ if eyes.memory_on_bus => {
+            let client = pai_bus::Bus::new(&eyes.who).and_then(|bus| {
+                pai_bus::service::Client::new_private_from(
+                    &bus,
+                    MEMORY_SERVICE,
+                    MEMORY_SERVICE_TYPE,
+                    "cloud",
+                    MEMORY_SERVER,
+                )
+            });
+            let answers: Vec<Option<Value>> = match client {
+                Ok(mut client) => asks
+                    .iter()
+                    .map(|ask| ask_memory_on_bus(&mut client, ask, DEADLINE))
+                    .collect(),
+                Err(_) => asks.iter().map(|_| None).collect(),
+            };
+            memory_told(&answers)
+        }
         Some(socket) => {
             let answers: Vec<Option<Value>> = asks
                 .iter()
@@ -283,7 +345,7 @@ pub fn remove_asking(
     if let Some(reminders) = reminders {
         told["reminders"] = reminders;
     }
-    let asked = if entirely && eyes.memory.is_some() {
+    let asked = if entirely && (eyes.memory_on_bus || eyes.memory.is_some()) {
         asks
     } else {
         vec![]
@@ -308,39 +370,89 @@ pub fn reminders_forgotten(schedule: &pai_actions::schedule::Adapter, asks: &[Va
 mod tests {
     use super::*;
 
+    /// The bus program data goal: a person's forget is a call on memory's
+    /// `memory/forget`, memory's line word for word; its answer is told as
+    /// the socket's was, a refusal by its code, and no memory is unreached.
+    #[test]
+    fn a_person_is_forgotten_with_a_call_on_memorys_bus_service() {
+        use pai_bus::service::{Caller, Client, Server, Writer};
+        let root = format!("/tmp/fpbus{}", std::process::id());
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        // The stand-in is bound as memory binds it (private). The product's
+        // owner check (`MEMORY_SERVER`) is left out: off a lamp no
+        // `pai-memory` user owns the stand-in's socket.
+        let mut client =
+            Client::new_private(&bus, MEMORY_SERVICE, MEMORY_SERVICE_TYPE, "cloud").unwrap();
+        let ask = json!({"op": "forget_person", "person": "lan"});
+        let wait = Duration::from_secs(10);
+        assert_eq!(
+            ask_memory_on_bus(&mut client, &ask, Duration::from_millis(200)),
+            None,
+            "no memory"
+        );
+        let mut memory = Server::bind_private_for_test(
+            &bus,
+            MEMORY_SERVICE,
+            MEMORY_SERVICE_TYPE,
+            "memory",
+            // The product's writer is `pai-cloud.service` as `pai`; `root`
+            // is a user every test machine has.
+            &[Writer::new("pai-cloud.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-cloud.service".into()),
+            },
+        )
+        .unwrap();
+        for (reply, told) in [
+            (
+                Ok(json!({"ok": true, "removed": 3, "rules": 1})),
+                json!({"memory": "forgotten"}),
+            ),
+            (
+                Err("storage".to_owned()),
+                json!({"memory": "kept", "reason": "the lamp's memory refused to forget"}),
+            ),
+        ] {
+            std::thread::scope(|scope| {
+                let asking = scope.spawn(|| ask_memory_on_bus(&mut client, &ask, wait));
+                let request = memory.recv(wait).unwrap().expect("a call");
+                assert_eq!(request.body, ask);
+                memory.reply(request, reply).unwrap();
+                assert_eq!(memory_told(&[asking.join().unwrap()]), told);
+            });
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn required_face_storage_refusal_never_removes_memory_or_claims_success() {
-        use std::io::{BufRead, BufReader, Write};
         use std::os::unix::net::UnixListener;
         let root =
             std::env::temp_dir().join(format!("cloud-required-forget-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
-        let who = root.join("who.sock");
+        let who = pai_ipc::eyes_who::test_root();
         let memory = root.join("memory.sock");
-        let eyes_listener = UnixListener::bind(&who).unwrap();
         let memory_listener = UnixListener::bind(&memory).unwrap();
         memory_listener.set_nonblocking(true).unwrap();
-        let server = std::thread::spawn(move || {
-            for error in [
-                "storage",
-                "required_face_unavailable",
-                "ambiguous",
-                "authority",
-                "busy",
-            ] {
-                let (mut stream, _) = eyes_listener.accept().unwrap();
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                assert_eq!(
-                    serde_json::from_str::<Value>(&line).unwrap(),
-                    json!({"forget":"Generated Person"})
-                );
-                writeln!(stream, "{}", json!({"error":error})).unwrap();
-            }
+        let mut errors = [
+            "storage",
+            "required_face_unavailable",
+            "ambiguous",
+            "authority",
+            "busy",
+        ]
+        .into_iter();
+        let server = pai_ipc::eyes_who::fake_eyes_by(&who, "pai-cloud.service", 5, move |ask| {
+            assert_eq!(ask, &json!({"forget":"Generated Person"}));
+            errors.next().map(|error| json!({ "error": error }))
         });
         let eyes = Eyes {
-            socket: who,
+            who,
             memory: Some(memory),
+            memory_on_bus: false,
         };
         for _ in 0..5 {
             assert!(remove(&eyes, &json!({"name":"Generated Person"}), None).is_err());
@@ -361,39 +473,28 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("cloud-required-delayed-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
-        let who = root.join("who.sock");
+        let who = pai_ipc::eyes_who::test_root();
         let memory = root.join("memory.sock");
-        let eyes_listener = UnixListener::bind(&who).unwrap();
         let memory_listener = UnixListener::bind(&memory).unwrap();
         memory_listener.set_nonblocking(true).unwrap();
-        let (release, wait) = mpsc::channel();
+        let (release, wait) = mpsc::channel::<()>();
         let (accepted, read) = mpsc::channel();
         let stable = person_id("Generated Original");
         let reply_id = stable.clone();
-        let server = std::thread::spawn(move || {
-            let (mut stream, _) = eyes_listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            assert_eq!(
-                serde_json::from_str::<Value>(&line).unwrap(),
-                json!({"forget":"Generated Rename"})
-            );
+        let server = pai_ipc::eyes_who::fake_eyes_by(&who, "pai-cloud.service", 1, move |ask| {
+            assert_eq!(ask, &json!({"forget":"Generated Rename"}));
             accepted.send(()).unwrap();
             wait.recv_timeout(Duration::from_secs(1)).unwrap();
-            writeln!(
-                stream,
-                "{}",
-                json!({"forgot":true,"id":reply_id,"name_id_free":false})
-            )
-            .unwrap();
+            Some(json!({"forgot":true,"id":reply_id,"name_id_free":false}))
         });
         let (finished, result) = mpsc::channel();
         let client = std::thread::spawn(move || {
             finished
                 .send(remove_asking(
                     &Eyes {
-                        socket: who,
+                        who,
                         memory: Some(memory),
+                        memory_on_bus: false,
                     },
                     &json!({"name":"Generated Rename"}),
                     None,
@@ -431,19 +532,16 @@ mod tests {
     }
 
     #[test]
-    fn it_is_there_only_with_the_eyes_socket() {
-        let env = |socket: &'static str| {
-            move |name: &str| (name == crate::photos::SOCKET_ENVIRONMENT).then(|| socket.to_owned())
-        };
+    fn it_is_there_only_with_a_bus_for_the_eyes() {
         assert_eq!(
-            Eyes::from(env("/run/pai-eyes/who.sock")),
+            Eyes::from(|_| None, Some("/run/pai-bus".into())),
             Some(Eyes {
-                socket: "/run/pai-eyes/who.sock".into(),
+                who: "/run/pai-bus".into(),
                 memory: None,
+                memory_on_bus: true,
             })
         );
-        assert_eq!(Eyes::from(env("who.sock")), None);
-        assert_eq!(Eyes::from(|_| None), None);
+        assert_eq!(Eyes::from(|_| None, None), None);
     }
 
     #[test]
@@ -499,33 +597,23 @@ mod tests {
         assert!(removed("Lan", &json!({"error": "storage"})).is_err());
     }
 
-    /// Over the socket: the eyes are asked as the voice asks them, and
-    /// nothing answering is said.
+    /// On the bus (`eyes/who`): the eyes are asked as the voice asks them,
+    /// and nothing answering is said.
     #[test]
-    fn the_eyes_are_asked_over_their_socket() {
-        use std::io::{BufRead, BufReader, Write};
-        let dir = std::env::temp_dir().join(format!("cloud-faces-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let socket = dir.join("who.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        let eyes_side = std::thread::spawn(move || {
-            let mut asked = Vec::new();
-            for answer in [
+    fn the_eyes_are_asked_on_the_bus() {
+        let dir = pai_ipc::eyes_who::test_root();
+        let eyes_side = pai_ipc::eyes_who::fake_eyes(
+            &dir,
+            "pai-cloud.service",
+            vec![
                 json!({"people": ["Lan"], "waiting": ["Bo"]}),
                 json!({"forgot": true}),
-            ] {
-                let (stream, _) = listener.accept().unwrap();
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                asked.push(serde_json::from_str::<Value>(line.trim()).unwrap());
-                writeln!(&stream, "{answer}").unwrap();
-            }
-            asked
-        });
+            ],
+        );
         let eyes = Eyes {
-            socket: socket.clone(),
+            who: dir.clone(),
             memory: None,
+            memory_on_bus: false,
         };
         assert_eq!(
             list(&eyes).unwrap(),
@@ -542,7 +630,12 @@ mod tests {
                 json!({"forget": "Lan"})
             ]
         );
-        std::fs::remove_file(&socket).unwrap();
+        // The eyes gone: said.
+        let eyes = Eyes {
+            who: dir.join("gone"),
+            memory: None,
+            memory_on_bus: false,
+        };
         assert_eq!(
             list(&eyes),
             Err("the lamp's eyes did not answer".to_owned())
@@ -635,15 +728,17 @@ mod tests {
                 asked
             })
         };
-        let (who, memory) = (dir.join("who.sock"), dir.join("memory.sock"));
-        let eyes_side = answering(who.clone(), vec![json!({"forgot": true})]);
+        let (who, memory) = (pai_ipc::eyes_who::test_root(), dir.join("memory.sock"));
+        let eyes_side =
+            pai_ipc::eyes_who::fake_eyes(&who, "pai-cloud.service", vec![json!({"forgot": true})]);
         let memory_side = answering(
             memory.clone(),
             vec![json!({"ok": true, "removed": 4, "rules": 1})],
         );
         let eyes = Eyes {
-            socket: who,
+            who,
             memory: Some(memory),
+            memory_on_bus: false,
         };
         assert_eq!(
             remove(&eyes, &json!({"name": "Lan"}), None).unwrap(),
@@ -677,8 +772,9 @@ mod tests {
             assert!(entirely(&json!({"name": "Lan", "entirely": wrong})).is_err());
         }
         let eyes = Eyes {
-            socket: "/nonexistent/who.sock".into(),
+            who: "/nonexistent/bus".into(),
             memory: Some("/nonexistent/forget.sock".into()),
+            memory_on_bus: false,
         };
         // The app's probe: a nameless remove with `entirely` is refused
         // naming it; without the field, plainly, as an older lamp does.
@@ -702,35 +798,27 @@ mod tests {
     /// socket given, and the answer says it wasn't.
     #[test]
     fn a_remove_of_the_face_only_never_asks_memory() {
-        use std::io::{BufRead, BufReader, Write};
         let dir = std::env::temp_dir().join(format!("cloud-faces-only-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let (who, memory) = (dir.join("who.sock"), dir.join("memory.sock"));
-        let eyes_listener = std::os::unix::net::UnixListener::bind(&who).unwrap();
-        let eyes_side = std::thread::spawn(move || {
-            let (stream, _) = eyes_listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            writeln!(
-                &stream,
-                "{}",
-                json!({"forgot": true, "id": person_id("Lan")})
-            )
-            .unwrap();
-            serde_json::from_str::<Value>(line.trim()).unwrap()
-        });
+        let (who, memory) = (pai_ipc::eyes_who::test_root(), dir.join("memory.sock"));
+        let eyes_side = pai_ipc::eyes_who::fake_eyes(
+            &who,
+            "pai-cloud.service",
+            vec![json!({"forgot": true, "id": person_id("Lan")})],
+        );
         let memory_listener = std::os::unix::net::UnixListener::bind(&memory).unwrap();
         memory_listener.set_nonblocking(true).unwrap();
         let eyes = Eyes {
-            socket: who,
+            who,
             memory: Some(memory),
+            memory_on_bus: false,
         };
         assert_eq!(
             remove(&eyes, &json!({"name": "Lan", "entirely": false}), None).unwrap(),
             json!({"removed": "Lan", "memory": "not asked"})
         );
-        assert_eq!(eyes_side.join().unwrap(), json!({"forget": "Lan"}));
+        assert_eq!(eyes_side.join().unwrap(), [json!({"forget": "Lan"})]);
         assert!(
             memory_listener.accept().is_err(),
             "memory was asked for a face-only remove"
@@ -770,8 +858,9 @@ mod tests {
         );
         assert_eq!(left, with_rules(&[&person_id("Mai")]), "only Mai's stays");
         let eyes = Eyes {
-            socket: "/nonexistent/who.sock".into(),
+            who: "/nonexistent/bus".into(),
             memory: None,
+            memory_on_bus: false,
         };
         // Unreachable eyes still refuse; an unknown face's refusal stands
         // for a face-only remove and for a name another person holds.
@@ -804,14 +893,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("cloud-faces-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let (who, memory) = (dir.join("who.sock"), dir.join("memory.sock"));
-        let eyes_listener = std::os::unix::net::UnixListener::bind(&who).unwrap();
-        let eyes_side = std::thread::spawn(move || {
-            let (stream, _) = eyes_listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            writeln!(&stream, "{told}").unwrap();
-        });
+        let (who, memory) = (pai_ipc::eyes_who::test_root(), dir.join("memory.sock"));
+        let eyes_side = pai_ipc::eyes_who::fake_eyes(&who, "pai-cloud.service", vec![told]);
         let memory_listener = std::os::unix::net::UnixListener::bind(&memory).unwrap();
         let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
         let memory_side = std::thread::spawn(move || {
@@ -844,8 +927,9 @@ mod tests {
             kept
         });
         let eyes = Eyes {
-            socket: who,
+            who,
             memory: Some(memory),
+            memory_on_bus: false,
         };
         let answer = remove(&eyes, &data, None).unwrap();
         assert_eq!(answer["removed"], "Lan", "{answer}");

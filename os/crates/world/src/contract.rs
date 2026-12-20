@@ -1,0 +1,91 @@
+//! The Brain v3 contract's messages that pai-world writes or reads
+//! (`docs/brain-v3-contract.md`), as `pai_msgs` defines them, and the few
+//! things pai-world adds: how it makes a short code, and what it reads of
+//! `mood/state` before `pai-mood` says its needs. Counts, states and closed
+//! names only: no word a person said, and no name.
+pub use pai_msgs::{
+    Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision,
+    Needs, Opening, RobotOutcome, SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting,
+    Went, WorldAir, WorldEvent, WorldEventKind, WorldFocus, WorldHold, WorldPerson, WorldSelf,
+    WorldTouch, WorldView,
+};
+use serde::{Deserialize, Serialize};
+
+/// The longest code pai-world makes.
+pub const CODE_MOST: usize = pai_msgs::BRAIN_CODE_MOST;
+
+/// A short closed code, as the contract takes one ([`pai_msgs::is_code`]).
+pub fn code(text: &str) -> bool {
+    pai_msgs::is_code(text)
+}
+
+/// Text made into a [`code`]: lower case, anything else as `_`, cut to fit.
+/// None when nothing of it is left.
+pub fn to_code(text: &str) -> Option<String> {
+    let made: String = text
+        .trim()
+        .chars()
+        .map(|c| c.to_ascii_lowercase())
+        .map(|c| {
+            if c.is_ascii_lowercase() || c.is_ascii_digit() || "_-:.".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(CODE_MOST)
+        .collect();
+    let made = made.trim_matches('_').to_string();
+    (!made.is_empty()).then_some(made)
+}
+
+/// A closed value's wire name (`owed`, `reading`): what serde writes it as.
+pub fn wire_name<T: Serialize>(value: &T) -> Option<String> {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().and_then(to_code))
+}
+
+/// What pai-world reads of the focus (`attention/focus`, kept, from
+/// `pai-attention`): the face and why. Its aim and times are passed over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FocusSeen {
+    pub track: Option<String>,
+    pub why: Option<FocusWhy>,
+}
+
+impl FocusSeen {
+    pub const TOPIC: &str = "attention/focus";
+    /// Said each second: three periods old, it is not known.
+    pub const LASTS_US: u64 = 3_000_000;
+}
+
+/// What pai-world reads of `mood/state`: the feeling, and the needs once
+/// `pai-mood` says them (each from 0 to 1, [`Needs`]). The rest is passed
+/// over, `felt` with it: it never reaches the world view.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MoodSeen {
+    pub awake: f32,
+    pub energy: f32,
+    pub warmth: f32,
+    #[serde(default)]
+    pub needs: Option<Needs>,
+}
+
+/// Each need is from 0 to 1.
+pub fn needs_sound(needs: &Needs) -> bool {
+    [needs.company, needs.rest, needs.curiosity]
+        .iter()
+        .all(|need| (0.0..=1.0).contains(need))
+}
+
+/// `body/posture` is said on change and each second: three periods old, it
+/// is not known.
+pub const POSTURE_US: u64 = 3_000_000;
+/// `hearing/turn` is said each 100 ms while a line is open: older than
+/// this, the line is over.
+pub const TURN_US: u64 = 500_000;
+/// `gate/hold` is republished each second: three periods old, not known.
+pub const HOLD_US: u64 = 3_000_000;
+/// `skills/impulses` not renewed for three periods mean nothing.
+pub const IMPULSES_US: u64 = 3_000_000;

@@ -550,24 +550,38 @@ mod sleep_name {
         assert_eq!(stamp.at_us - u64::from(got.ago_ms) * 1_000, 9_050_000);
     }
 
+    /// Brain v3: the person's turn is read by the contract's name
+    /// (`hearing/turn`, from pai-world's bridge until the voice says it),
+    /// stamped by its age as the older topics are; `voice/activity` is no
+    /// longer an input of the service.
     #[test]
-    fn activity_adaptation_keeps_the_source_clock_and_owner() {
-        let mut value = activity(9_900_000, true);
-        value.stamp.clock_id = "another-boot".into();
-        value.stamp.sequence = 42;
+    fn the_turn_is_read_by_its_contract_name_and_voice_activity_no_longer() {
+        let value = pai_msgs::HearingTurn {
+            line: "line-1".into(),
+            state: pai_msgs::TurnState::Pausing,
+            since_us: 9_500_000,
+        };
         let item = message(
-            PersonActivity::TOPIC,
-            PersonActivity::TYPE,
+            pai_msgs::HearingTurn::TOPIC,
+            pai_msgs::HearingTurn::TYPE,
             serde_json::to_value(&value).unwrap(),
         );
-        let Input::Activity(got) =
+        let Input::Turn { stamp, value: got } =
             runtime::input_from_message(&item, 10_000_000, 1_250, "test", 8).unwrap()
         else {
-            panic!("activity must retain its typed variant");
+            panic!("the turn must be read as a turn");
         };
-        // The adapter must leave a foreign clock visible for Engine to reject,
-        // not replace it with this service's clock or its wall-age conversion.
+        // Received 250 ms after it was said, on this service's clock.
+        assert_eq!(stamp.at_us, 9_750_000);
+        assert_eq!(stamp.clock_id, "test");
+        assert_eq!(stamp.sequence, 8);
         assert_eq!(got, value);
+        let activity = message(
+            PersonActivity::TOPIC,
+            PersonActivity::TYPE,
+            serde_json::to_value(activity(9_900_000, true)).unwrap(),
+        );
+        assert!(runtime::input_from_message(&activity, 10_000_000, 1_250, "test", 8).is_err());
     }
 
     /// #1670, through the service and its bus: with Mood's state saying the
@@ -610,7 +624,8 @@ mod sleep_name {
         faces: Publisher,
         room: Publisher,
         name: Publisher,
-        activity: Publisher,
+        /// The person's turn (`hearing/turn`), as pai-world's bridge says it.
+        turn: Publisher,
         /// With `serve --head-touch`: the head's requests and `voice/privacy`.
         head: Option<(Publisher, Publisher)>,
         /// With the lamp's one breath read (#1670): Mood's state, said each
@@ -705,11 +720,11 @@ mod sleep_name {
                 name: bus
                     .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
                     .unwrap(),
-                activity: bus
+                turn: bus
                     .publisher_declared(
-                        PersonActivity::TOPIC,
-                        &PersonActivity::declaration(),
-                        "voice",
+                        pai_msgs::HearingTurn::TOPIC,
+                        &pai_msgs::HearingTurn::declaration(),
+                        "world_hearing",
                     )
                     .unwrap(),
                 head: head.then(|| {
@@ -948,10 +963,22 @@ mod sleep_name {
         }
 
         fn speech(&mut self, speaking: bool) {
-            // The next step receives a 250 ms old typed observation, still
-            // within the unchanged 300 ms activity bound. Its envelope is new.
-            self.activity
-                .publish_json(987_654_321, &activity(self.now_us - 50_000, speaking))
+            // The person's turn by the contract's name (Brain v3): speaking,
+            // or paused since 50 ms ago. Its envelope is new.
+            let state = if speaking {
+                pai_msgs::TurnState::Speaking
+            } else {
+                pai_msgs::TurnState::Pausing
+            };
+            self.turn
+                .publish_json(
+                    987_654_321,
+                    &pai_msgs::HearingTurn {
+                        line: "line-1".into(),
+                        state,
+                        since_us: self.now_us - 50_000,
+                    },
+                )
                 .unwrap();
         }
     }
@@ -1251,6 +1278,103 @@ fn without_a_pause_said_expression_asks_exactly_as_before() {
         (body, light)
     };
     assert_eq!(asked(None), asked(Some(false)));
+}
+
+/// What Expression asks of the body and the light while `source` keeps
+/// `gate/hold` holding `scopes` (Brain v3), said now on the bus's clock.
+fn asked_under_hold(source: &str, scopes: &[&str]) -> (bool, bool) {
+    let root = Root::new();
+    let bus = Bus::new(&root.0).unwrap();
+    let wall = populate(&bus, 10_000_000);
+    let mut gate = bus
+        .publisher_declared(
+            pai_msgs::GateHold::TOPIC,
+            &pai_msgs::GateHold::declaration(),
+            source,
+        )
+        .unwrap();
+    let hold = pai_msgs::GateHold {
+        scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+        why: (!scopes.is_empty()).then(|| "asleep".to_owned()),
+    };
+    gate.publish_json(bus.now().monotonic_us, &hold).unwrap();
+    let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test")
+        .unwrap()
+        .with_gate(&bus);
+    let output = service.step(|| 10_000_000, wall);
+    (output.body.is_some(), output.light.is_some())
+}
+
+#[test]
+fn the_gate_holds_the_body_the_light_or_both_and_nothing_else_holds_them() {
+    assert_eq!(asked_under_hold(runtime::GATE_SOURCE, &[]), (true, true));
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["move"]),
+        (false, true)
+    );
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["light"]),
+        (true, false)
+    );
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["all"]),
+        (false, false)
+    );
+    // `own` holds only what the lamp would start itself: a resting lamp's
+    // requests go on.
+    assert_eq!(
+        asked_under_hold(runtime::GATE_SOURCE, &["own"]),
+        (true, true)
+    );
+    // A hold said by another program is not the gate's.
+    assert_eq!(asked_under_hold("voice", &["all"]), (true, true));
+}
+
+#[test]
+fn a_hold_read_holds_only_while_the_gate_says_it() {
+    let root = Root::new();
+    let bus = Bus::new(&root.0).unwrap();
+    let latest = || bus.latest(pai_msgs::GateHold::TOPIC).unwrap();
+    // Nothing said: nothing held, as on a lamp without the gate.
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld::default()
+    );
+    let mut gate = bus
+        .publisher_declared(
+            pai_msgs::GateHold::TOPIC,
+            &pai_msgs::GateHold::declaration(),
+            runtime::GATE_SOURCE,
+        )
+        .unwrap();
+    let all = pai_msgs::GateHold {
+        scopes: vec!["all".into()],
+        why: Some("asleep".into()),
+    };
+    // Said 10 s ago and not since: it has lapsed (the gate says it each
+    // second, and it lasts 3 s).
+    let old = bus.now().monotonic_us.saturating_sub(10_000_000);
+    gate.publish_json(old, &all).unwrap();
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld::default()
+    );
+    gate.publish_json(bus.now().monotonic_us, &all).unwrap();
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld {
+            own: true,
+            body: true,
+            light: true,
+        }
+    );
+    // A hold that can't be read holds nothing.
+    gate.publish_json(bus.now().monotonic_us, &serde_json::json!({"scopes": 7}))
+        .unwrap();
+    assert_eq!(
+        runtime::gate_held_in(latest()),
+        runtime::GateHeld::default()
+    );
 }
 
 /// #711: with `--head-touch`, a request from the head is weighed with the

@@ -1,0 +1,99 @@
+# Brain v3: the contract
+
+The messages and services the Brain v3 programs share. The design is [brain-v3.md](brain-v3.md); the plan for the first working loop is [brain-v3-mvp.md](brain-v3-mvp.md).
+
+**Version 0.8, 20 Dec 2026** (0.8: a moment with a plain way goes plain once, as an owed impulse does. 0.7: what the choice decides and what asks its actor directly; a skill's brief for the mind. 0.6: a tasks act's setting is one code; whose an agent's news is. 0.5: what a person is doing, by the vision owner's rule; memory ahead of the turn; how a claim is renewed. 0.4: the agents' asks; who an actor takes asks from; consent as today. 0.3: an impulse carries no words, its skill keeps them; what a person is doing is not in the world view until the vision owner says how it may travel. 0.2: an id is unique across its maker's restarts; the gate starts shut. 0.1: the claim is today's `Claim`; the kept world view carries each outcome's ids; how a grown topic fits a lamp that runs today's build). Every component builds against this page. It changes only by a pull request to this file, read by the PM, so that two teams never build to two shapes. The types live in `pai_msgs` on this branch; where this page and the code differ, fix the code or change this page first.
+
+Kinds: **kept** (the latest value stays for a reader that starts later), **event** (may be lost when a reader is busy, so it is never the only carrier of something that must not be lost), **service** (an ask, acknowledged).
+
+Rules for every message: times are microseconds on the host's monotonic clock (`_us`); ids are opaque strings of at most 64 bytes that the cause carries to its outcome, and an id is never made twice, across restarts of its maker too (it carries a tag of that process's start), because a bus server answers a repeated call id from what it kept, without doing the act again; no topic carries a person's words or a name, except the private `mind/thread`.
+
+## Topics
+
+| Name | Kind | Written by | Read by | Shape |
+|---|---|---|---|---|
+| `body/posture` | kept; on change and each second | `pai-posture` | `pai-world` | `{stand: "folded" \| "rising" \| "standing" \| "folding", share: 0..100, aim: {yaw_rad, pitch_rad}, moving: bool, at_us}` |
+| `robot/outcome` | event | every actor: `pai-voice`, `pai-body`, `pai-light`, `pai-actions`, `pai-skills`, `pai-tasks` | `pai-world`, `pai-policy`, `pai-mind`, `pai-learn` | `{ask: id, cause: id \| null, who: "voice" \| "body" \| "light" \| "actions" \| "skills" \| "tasks", what: act name, outcome: "did" \| "dropped" \| "failed" \| "cut", why: short code \| null, by: who cut or outranked it \| null, at_us, took_ms}` |
+| `hearing/turn` | kept; each 100 ms while a line is open | `pai-voice` | `pai-expression`, `pai-world` | `{line: id, state: "speaking" \| "pausing" \| "ended" \| "resumed", since_us}` |
+| `hearing/line` | event | `pai-voice` | `pai-attention`, `pai-world`, `pai-learn` | `{line: id, final: bool, called: {open: bool, why: "name" \| "window" \| "touch" \| "computer" \| null}, who: person slot \| null, start_us}`. No words: the words go only by `mind/hear` |
+| `skills/impulses` | kept; renewed each second while any is true | `pai-skills` (needs join later, from `pai-mood`) | `pai-policy` | `{impulses: [{id, skill, kind: "owed" \| "moment" \| "own", words: bool, plain: bool (its skill can say it in its own words if the mind is late: an owed impulse, and a moment that has one, such as the hello; the choice runs it plain once when the mind has not begun it within its window or answers without taking it, so a slow model never costs what the lamp says today), person: slot \| null, since_us, until_us, facts: {numbers and states only}}]}`. The words themselves never travel on this topic: the skill keeps them, and says them when the choice runs it plain |
+| `policy/decisions` | event | `pai-policy` | `pai-learn`, the why tool | `{impulse: id, verdict: "go" \| "wait" \| "dropped", why: short code, to: "skill" \| "mind" \| null, opening: the opening it saw, deadline_ms}` |
+| `mind/decision` | event | `pai-mind` | `pai-learn`, `pai-world` | `{id, cause: "line" \| "moment" \| "repair", cause_id, acts: [{actor, verb, setting}], said: bool, quiet: why \| null}`. Names and closed settings, no words |
+| `world/state` | kept; on change, at most 10 a second, and each second | `pai-world` | every program | Today's fields stay. Added: `people[<=4]{track, known, familiar, near, facing, speaking, here_s}` (what a person is doing never shows here as a kind; see "What a person is doing" below), `open: "away" \| "busy" \| "settled" \| "arrived" \| "paused" \| "to_me"`, `self{doing[], last[<=8]{ask, cause, act, outcome, why}, mood{awake, energy, warmth, felt}, needs{company, rest, curiosity}, health, posture{stand, share}, waiting[]{kind, since_us}}`, `touch{kind, ms_ago}`, `air{feel, co2_ppm}`, `hold[]{scope, why}`. No words |
+| `world/events` | event | `pai-world` | `pai-mood`, `pai-skills`, `pai-learn` | `{kind: "arrived" \| "left" \| "paused" \| "touch" \| "outcome", at_us, ref: id \| null}`. Each also shows in the kept state, so a lost event costs nothing |
+| `learn/notes` | event | `pai-learn` | `pai-policy`, `pai-mood` | `{after: outcome ask id, what: "repeated" \| "corrected" \| "cut_in" \| "left" \| "thanked" \| "went_on", within_ms}` |
+| `world/doing` | kept; stays on the lamp, never read by a skill | `pai-world` | `pai-mind` alone | `{track, kind, sure, since_s}`. See "What a person is doing" |
+| `memory/ahead` | kept | `pai-memory` | `pai-mind` | `{line: id \| null, known: bool, state: "recalling" \| "ready" \| "none", entries: how many, took_ms \| null, at_us}`. No words and no person's id: what was recalled is fetched by the private ask `memory/recall {ahead: true}`, which answers at once from what is kept. Only for a known person in view |
+| `mind/thread` | kept; private to its two readers | `pai-mind` (later) | `pai-memory`, `pai-learn` | The thread of the talk. The one topic here that carries words, so it is private: only those two may read it |
+| `gate/senses`, `gate/hold` | kept; republished each second | `pai-gate` | every sense; every actor and the choice | `{open: bool, why}`; `{scopes: [..], why}`. **The gate starts shut** and opens only on a reading that says open: a slide not yet read, or read with a fault, is shut, as today's voice stays muted. A lamp built without a slide says open, with `why: "no_slide"`. The gate never says open where today's voice would stay muted |
+
+## Services
+
+| Name | Provided by | Called by | Ask and answer |
+|---|---|---|---|
+| `mind/hear` | `pai-mind` | `pai-voice` | `{line: id, words, who: slot \| null, called{open, why}, start_us}`. Accepted or busy within 100 ms. The answer's words stream back to the caller clause by clause. In the first loop the voice uses its existing hand-over (the final line to a local endpoint, the answer streamed back), and `pai-mind` serves both doors with one handler |
+| `mind/moment` | `pai-mind` | `pai-policy` | `{impulses: [id..], opening, deadline_ms}` gives `{taken: [id..], said: bool}`. Everything waiting, at an opening |
+| `skills/run` | `pai-skills` | `pai-policy`, `pai-mind` | `{skill, impulse: id \| null, args}` gives accepted or refused with a short code |
+| `skills/brief` | `pai-skills` | `pai-mind` | `{skill}` gives `{brief}`: the skill's own line on how its impulses are to be worded, from its manifest, at most 300 bytes, or none. Private to the mind, because it is words; the mind keeps it for the skill until the skill changes. A skill with no brief gets one plain line from the mind |
+| `body/move` | `pai-body` | `pai-mind`, `pai-skills` | `{move: name, claim}` gives accepted or refused; how it went is a `robot/outcome`. Later than the first loop: until then the body's present entrances stay |
+| `voice/say`, `actions/call`, `tasks/run`, `memory/recall`, `eyes/who`, `schedule/call` | as today | as in the table of programs in [brain-v3.md](brain-v3.md) | unchanged |
+
+## An ask, a claim, an outcome
+
+Every ask to an actor carries `{id, cause: id | null, claim}`. An actor that takes an ask ends it with exactly one `robot/outcome` whose `ask` is that id.
+
+**The claim is the one the code already has:** `pai_msgs::arbitration::Claim`, `{source, priority, clock_id, until_us}`. No second kind of claim is added.
+
+- `priority` is its order, lowest first: `idle`, `skill`, `conversation`, `safety`, `person`. A request gives way to any of higher priority.
+- `source` is the asking part's name, or a skill's as `skill:<name>`.
+- A claim lapses at `until_us` unless it is asked again, and holds for 30 s at most.
+- **Who asks at which priority.** `person`: what a person asked for: the mind for a line said to the lamp (its `cause` is that line), the touch controls, the app. `conversation`: the mind's own acts inside a talk, and the listening signs. `skill`: what the choice let through, the lamp's own line at an opening included. `idle`: the idle life.
+- **Who may say `person`.** Only the parts that speak for a person: `pai-mind`, `pai-controls` and the app's bridge. An actor knows its sender by its unit, as the kernel names it; any other sender that claims `person` is refused.
+- A higher claim takes the actor, and the act it ends reports `cut`, with `by` the new claim's source. An ask that cannot be taken reports `dropped`, with `by` the holder. Only the asker cancels its own ask; a person's stop and a higher claim are settled inside the actor.
+
+## What a person is doing
+
+The vision owner's rule (#10529, 20 Dec), kept exactly:
+
+- `humans/doing_now` stays on the lamp and is never read by a skill, as today. **`pai-world` is its one new reader**, named in the code's guard with this reason.
+- **`world/state` carries no activity kind.** `pai-world` uses the reading only to set `open` (on a call is `busy`), only while it is fresh (at most 15 s old), and drops it at once when the owner's seen-activity yes lapses.
+- **The kind itself travels on `world/doing`,** kept, written by `pai-world`, read by `pai-mind` alone, with the same two guards as the eyes' topic, and cleared on a lapse.
+- **It stays out of the model's prompt.** `pai-mind` may use it on the lamp only, for example to hold an impulse while the person is busy, until the product owner rules whether it may go to the model's provider.
+
+## What the choice decides, and what it does not
+
+The choice decides the moment for what the lamp starts by itself toward a person: anything with words or sound, and any act of its own while someone is there. That is what can come at a bad moment, so that is what waits for a good one.
+
+Three things never raise an impulse. Each asks its actor directly:
+
+- **A reflex:** a glance at a laugh or a sound. Through the choice it would come a tick late, and a late glance looks like a machine.
+- **A look or a change made for nobody:** watching someone leave, the light going out in an empty room. Nobody is there to be disturbed, and the choice lets nothing of the lamp's own through at `away`.
+- **A warning:** asked of the voice at `safety`, in its skill's exact words, never worded by the mind and never held for manners. When a warning may sound on a sleeping or held lamp is settled when it is calibrated for the product; until then it is as today.
+
+Each of the three still carries a claim (`skill`, or `safety` for a warning), obeys `gate/hold` as every act of the lamp's own does (a warning's rule apart), and ends with one `robot/outcome` whose `cause` is its own id. So the kept world view and the why tool show it like anything else.
+
+## Renewing a claim
+
+A claim lapses unless it is asked again. Asking again is a new call with a fresh id that names the ask it renews: `renews: id`, with the same source, cause and priority and a later `until_us`, sent before the claim lapses. The actor extends the act it is doing, without starting it again. A renewal is answered accepted or refused and has no outcome of its own: the act still ends with exactly one `robot/outcome`, under the first ask's id.
+
+## The agents' asks, and who an actor takes asks from
+
+- **Every actor takes `pai-mind.service` as a caller,** beside the callers it has today, and the mind may say `person` for a line said to the lamp. That is `pai-tasks` (`tasks/status`, `tasks/prepare`, `tasks/run`), `pai-actions`, `pai-skills`, `pai-body` and `pai-voice`.
+- **An ask's bus call id is its ask id.** The agents' prepare and confirm bodies also take an optional `cause` and `claim`, so `pai-tasks`' outcomes carry the cause.
+- **A tasks act in `mind/decision`:** the verbs `prepare`, `run` and `cancel` (a plain no to an offer). Its `setting` is one code, as every act's is: `accepted`, or the refusal's code. The target is not in the decision.
+- **Whose an agent's news is.** No program reads another's processes to find out. An agent's news is something owed, raised as an impulse like a due reminder. The choice asks the mind to word it; when the mind is not there, the call is not served and the news goes the way it goes today. It has one speaker and is never said twice, by the same pattern as the reminder's.
+- **`tasks/status`'s settled task has `no_news: bool`,** filled by `pai-tasks`, so a reader knows not to say a kit task's news.
+- **Consent is as today's voice has it:** a yes within the time allowed, with no check of who said it. `mind/hear`'s `who` is carried for the record and is not needed for a consent act. Refusing when the offer and the yes come from two placed people is a change to when the lamp acts for a person, so it waits for a test with real people.
+
+## Fitting a lamp that runs today's build
+
+The first loop runs on a test lamp beside today's programs, with no reboot, so:
+
+- A topic that grows keeps its type name and its kind. The bus refuses a publisher that names another type or kind for a topic until the lamp restarts; the version, the period and the lifespan are the newest publisher's to say.
+- Fields added to a message that exists are optional, and old readers ignore them. No grown type refuses unknown fields.
+- `robot/did` stays as it is (it refuses new fields). `robot/outcome` is a new topic beside it, and its writers move one by one.
+- A new program never needs a file that only a new install has.
+
+## What must not be lost
+
+A person's line reaches the mind by a call. Something owed (a reminder, a timer, a task's news) is an impulse that its skill renews until it sees it was said: a `robot/outcome` whose `cause` is the impulse's id, or the same ids in the kept world view's `self.last`, whichever comes first. So a lost event never makes the lamp say it twice, or not at all. Events only tell readers sooner what the kept state already holds.

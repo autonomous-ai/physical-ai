@@ -1231,7 +1231,10 @@ them. That record is the one thing that tells a v2 lamp from any other: the
 product unit and the body are the same, so it takes every update from a
 build that has lamp body v2. A body from before this option says it does not
 read `--body` and stays still, so until the stable build has lamp body v2 a
-v2 lamp stays off updates ([install.md](install.md), "At the factory, once per lamp"). A lamp with
+v2 lamp stays off updates ([install.md](install.md), "At the factory, once per lamp"). A 21233 lamp
+the hardware kit gave lamp body v2 is given this record by the rename, with
+the kit's stand ([updates.md](updates.md), "Private verification for the
+product rename"). A lamp with
 no such record is v1 and behaves as before. `--body` is a fact about the
 hardware, written once with its calibration, not a setting to turn on or
 off. The pitch servo must store limits of its own with the stand inside
@@ -1381,8 +1384,9 @@ Always on in the product's body (#4899, after lamp-52e6's runs on #4501;
   again by itself once it reads under 50 for 5 min, or when its head is
   held a second` (`Glimpse::seat_rests`).
 - **A seat says one line** (the seat's cooling, `src/seat_say.rs`).
-  As a seat begins, pai-body asks the voice's say service
-  (`/run/pai-say/say.sock`, `"exact": true`, the first stand's way) for
+  As a seat begins, pai-body asks the voice's say service, as a goal on
+  its `voice/say` bus action (`seat_say::ask_on_bus`, which takes
+  `pai-body.service` as `pai`; `"exact": true`, no longer on `say.sock`) for
   one fixed line, said in the owner's language (`language::FIXED_LINES`):
   "I'm a bit warm, so I'll rest a little while." only when it will stand by
   itself, and "I need a rest. Hold my head a second when you'd like me
@@ -4739,3 +4743,49 @@ trajectory. It reports Ready only from fresh physically settled samples, not
 from pause or the trajectory fraction. The inhibit lasts until reboot, including
 across a body-service restart. See [the protocol and proof](unplug.md); no lamp
 validation is claimed yet.
+
+## Brain v3 moves
+
+When the bus is on, `body/move` accepts a named clip alongside the existing
+socket. The [contract](brain-v3-contract.md) defines the request and reply.
+Body checks the caller's unit, the boot clock and a deadline at most 30 seconds
+away. Skills may ask up to `skill`. Mind may ask up to `conversation`, or
+`person` with a cause. A stronger claim wins and a tie leaves the holder in
+place. When a socket gesture competes with a claim, Body caps the
+socket's unverified priority at `skill`. Two socket gestures still use their
+existing rules. A stop, fold or protective sit that interrupts playback
+reports `cut`. Only a clip that runs out of frames can report `did`.
+Expiry drops a waiting move or eases a playing one out. Hand, pause,
+reach and anti-tip checks still apply.
+A move received while waiting for a hand to set the pose or paused for
+unplugging ends as `dropped` and frees its result slot. Waiting for a pose
+reports `waiting` without naming a person. A Voice socket gesture loses
+to a `conversation` claim and ties a `skill` claim at most.
+
+Body keeps results through missed limp reads, a restart after a hand moved
+the resting lamp, and a slump that clears a waiting move. If no result
+arrives within 500 ms after expiry, the worker reports `cut` for observed
+playback or `dropped` otherwise. Late results cannot close a reused slot.
+This allowance only affects reporting. It never extends a move.
+
+The Linux virtual lamp has no service manager. Only inside the kit container
+with unit id `pai-sim` and a servo port resolving to a numeric PTY under
+`/dev/pts`, the bus accepts the same user and Body checks the caller's
+executable against the installed Mind and Skills binaries. The caller's
+text cannot grant priority. A name answered with attention while a face is
+visible reports one `move.called` even without a glance.
+
+To extend a live move, send a fresh call and ask id with `renews` set to the
+original id. Keep the same caller, source, cause, priority, boot and clip.
+The later deadline must still be within 30 seconds of the call. Body checks
+the eight deadlines once per step. A renewal uses the original slot, even
+when all eight are taken. It never restarts playback or adds an outcome.
+
+An accepted reply means queued. A worker handles calls and publishes
+`pai_msgs/RobotOutcome` on `robot/outcome`. Up to eight accepted asks have
+reserved result slots. Each ends with its id and cause, `who=body`,
+`what=move.<clip>` and one of `did`, `dropped`, `failed` or `cut`. The
+winner's source appears in `by` when a claim interrupts another. Socket
+gestures, idle shifts, the glance at a call and yielding to a hand get local
+ids. The servo loop never waits for the bus. The existing `body/gesture`
+and `robot/did` formats stay unchanged.

@@ -21,3 +21,49 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 2 giây và tiếp tục nhường nếu còn lực cản. Tư thế đã lưu không thay đổi.
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
+
+## Chuyển động trong Brain v3
+
+Khi bật bus, `body/move` nhận tên động tác song song với socket hiện có.
+[Hợp đồng](../brain-v3-contract.md) quy định yêu cầu và phản hồi. Body kiểm tra
+dịch vụ gửi, đồng hồ của lần khởi động này và thời hạn tối đa 30 giây.
+Skills được yêu cầu đến mức `skill`. Mind được yêu cầu đến mức
+`conversation`, hoặc `person` nếu có nguyên nhân. Mức cao hơn được ưu tiên.
+Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi so với yêu cầu có quyền,
+Body giới hạn mức ưu tiên chưa xác minh từ socket ở `skill`. Hai cử chỉ từ
+socket vẫn dùng quy tắc cũ. Nếu phải dừng, gập lại hoặc ngồi xuống để bảo vệ
+khớp giữa chừng, Body báo `cut`. Chỉ khi chạy hết các khung mới có thể báo
+`did`. Khi hết hạn, động tác đang chờ
+bị bỏ, còn động tác đang chạy thì dừng dần. Các kiểm tra khi có tay giữ,
+tạm dừng, giới hạn tầm với và chống lật vẫn áp dụng.
+Khi đợi người đặt lại tư thế hoặc tạm dừng để rút điện, Body báo
+`dropped` cho động tác nhận được và giải phóng chỗ giữ kết quả. Khi đợi đặt tư thế,
+Body báo `waiting` và không quy cho người nào. Cử chỉ từ socket của Voice
+thua yêu cầu `conversation` và cao nhất chỉ ngang mức `skill`.
+
+Body giữ kết quả khi đọc trượt lúc thả lỏng, khi khởi động lại vì có tay
+di chuyển đèn đang nghỉ và khi đèn rũ xuống làm mất động tác đang chờ.
+Nếu sau khi hết hạn 500 ms vẫn chưa có kết quả, luồng xử lý báo `cut` nếu
+đã thấy động tác chạy, còn lại báo `dropped`. Kết quả đến muộn không thể
+đóng chỗ đã cấp lại. Khoảng chờ báo kết quả không kéo dài động tác.
+
+Đèn ảo Linux không có trình quản lý dịch vụ. Chỉ trong container của bộ
+công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số trong
+`/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
+của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
+Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
+
+Để gia hạn động tác còn hiệu lực, dùng mã mới cho lời gọi và yêu cầu,
+đặt `renews` bằng mã ban đầu. Giữ nguyên bên gọi, nguồn, nguyên nhân, mức
+ưu tiên, phiên khởi động và động tác. Hạn mới phải muộn hơn nhưng không
+quá 30 giây kể từ lúc gọi. Body đọc tám hạn mỗi bước. Gia hạn dùng lại chỗ
+ban đầu kể cả khi cả tám chỗ đã đầy, không chạy lại và không thêm kết quả.
+
+Phản hồi chấp nhận nghĩa là yêu cầu đã vào hàng đợi. Một luồng riêng nhận
+yêu cầu và gửi `pai_msgs/RobotOutcome` trên `robot/outcome`. Tối đa tám yêu
+cầu đã nhận có chỗ dành riêng cho kết quả. Mỗi yêu cầu kết thúc với mã và
+nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn kết quả
+`did`, `dropped`, `failed`, `cut`. Khi bị ngắt bởi yêu cầu ưu tiên hơn,
+`by` ghi nguồn của yêu cầu đó. Động tác từ socket, cử động lúc nghỉ, quay
+nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
+servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.

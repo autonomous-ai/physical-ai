@@ -16,6 +16,8 @@ path = "src/main.rs"
 
 [dependencies]
 pai-env = { path = "../pai-env" }
+# Brain v3's scripted model (`pai-sim model`, its test rig's part 3).
+pai-model-standin = { path = "../model-standin" }
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
@@ -54,6 +56,8 @@ workspace = true
 
 [dev-dependencies]
 pai-tasks = { path = "../tasks" }
+# A stand-in mind on a test bus: `mind/hear` is private, and only a test names its caller.
+pai-bus = { path = "../bus", features = ["test-seam"] }
 # The argv pai-sim gives `pai-voice serve` must be one the voice parses (a test of real_voice.rs), and
 # the voice's own names for a look's paths, held to the stand-in eyes' (eyes.rs), and its real keeper taking a
 # stand-in frame: tested against, never linked into pai-sim. This adds pai-voice to pai-sim's test build

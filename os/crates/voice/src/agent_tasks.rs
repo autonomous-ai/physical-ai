@@ -584,6 +584,21 @@ fn lamp_there() -> bool {
     PAI_THERE.load(Ordering::Relaxed)
 }
 
+/// Whether the tasks part has anywhere to hand work to now, as last read:
+/// the lamp's own target or a computer (`second_provider::cold_start_example`).
+pub(crate) fn has_a_target() -> bool {
+    // A test reads only its own thread's: one that reads a tasks part
+    // ([`read_staff`]) sets the process's [`PAI_THERE`], which would give
+    // every other thread's spoken turn the example.
+    #[cfg(test)]
+    let lamp = tests::PAI_THERE_HERE
+        .with(std::cell::Cell::get)
+        .unwrap_or(false);
+    #[cfg(not(test))]
+    let lamp = lamp_there();
+    lamp || !computers_now().0.is_empty()
+}
+
 /// The lamp's own engines as last read from the tasks part's `targets`
 /// answer (#6492): Harness engine ids ("hermes", "openclaw", "claude",
 /// "codex", "pi", …), the lamp's default first; empty without the lamp's
@@ -817,6 +832,84 @@ pub const NONE_PAIRED: &str = " No computer is paired: never say work goes to on
 /// (#6547, V2's P1 on 12587): nothing was started, and the person decides.
 pub const NO_COMPUTER_PAIRED: &str = "Nothing was started: no computer is paired with the lamp. Tell the person so, and ask whether the lamp's own agent should do it here instead.";
 
+/// The lamp's agent named for the work that is not its `default` (rule 2,
+/// 25 Nov), by the person's heard `words` first ([`named_for_work_in`]:
+/// "Ask OpenClaw to …"), else by `who`: one of the lamp's `names`
+/// ([`lamp_names`]), as its id. With no computer paired, such an ask is
+/// answered by rule 2b ([`not_available`]), never with
+/// [`NO_COMPUTER_PAIRED`]'s offer of the lamp's own agent.
+fn not_the_default_in(
+    args: &Value,
+    words: Option<&str>,
+    names: &[String],
+    default: &str,
+) -> Option<String> {
+    let by_the_words = words
+        .and_then(|words| named_for_work_in(words, names, &[]))
+        .and_then(|name| lamp_engine_called(names, &name).cloned());
+    let by_who = || {
+        args.get(WHO)
+            .and_then(Value::as_str)
+            .and_then(|who| lamp_engine_called(names, who).cloned())
+    };
+    by_the_words
+        .or_else(by_who)
+        .filter(|engine| !engine.eq_ignore_ascii_case(default))
+}
+
+/// Why the unpaired refusal kept [`NO_COMPUTER_PAIRED`]'s offer, for its
+/// journal line (#11694 on lamp-dbda, 19 Dec: the rule-2b branch didn't
+/// fire, and the journal couldn't say why). The heard words by count only,
+/// never the words (#8556): the agent of the lamp's they name for work,
+/// what `who` and `where` are, and the lamp's `default`.
+fn unpaired_why(args: &Value, words: Option<&str>, names: &[String], default: &str) -> String {
+    let heard = words.map_or_else(
+        || "no heard words".to_owned(),
+        |words| format!("{} heard words", words.split_whitespace().count()),
+    );
+    let by_the_words = words
+        .and_then(|words| named_for_work_in(words, names, &[]))
+        .map_or_else(
+            || "naming no agent for work".to_owned(),
+            |name| format!("naming {name} for work"),
+        );
+    let who = args
+        .get(WHO)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|who| !who.is_empty());
+    let who = match who {
+        None => "no who".to_owned(),
+        Some(who) => {
+            let bare = plain(who.trim_start_matches("the "));
+            if let Some(engine) = lamp_engine_called(names, who) {
+                format!("who {}", display_name(engine))
+            } else if let Some(kind) = KINDS
+                .iter()
+                .find(|kind| kind.close.contains(&bare.as_str()))
+            {
+                format!("who {}, a computer's agent", kind.name)
+            } else {
+                format!("who an unknown name of {} bytes", who.len())
+            }
+        }
+    };
+    let place = match args
+        .get("where")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|place| !place.is_empty())
+    {
+        None => "no where".to_owned(),
+        Some(PAI_TARGET) => "where the lamp".to_owned(),
+        Some(place) => format!("where {} bytes, not the lamp", place.len()),
+    };
+    format!(
+        "{heard}, {by_the_words}, {who}, {place}, the lamp's default {}",
+        display_name(default)
+    )
+}
+
 /// Whether a [`START`] call asks for a computer: `where` names one, or
 /// `who` names someone who is neither the lamp nor one of its `engines`
 /// ("Claude Code" on a lamp with Hermes alone). With none paired such a
@@ -983,10 +1076,24 @@ fn named_in_with_rest(
     }
     let mut agents: Vec<Agent> = Vec::new();
     for engine in lamp_engines {
-        let forms: Vec<String> = [plain(engine), plain(display_name(engine))]
+        // Its id, its display name, and the forms speech to text gives for
+        // it ([`KINDS`]' `heard`: "open clause" for OpenClaw), so the lamp's
+        // own engine is known as a computer's agent is (core-loop-m2 on
+        // #9961, lamp-dbda's "Ask OpenClaw …" that named no agent).
+        let heard = KINDS
+            .iter()
+            .filter(|kind| kind.engine == engine.as_str())
+            .flat_map(|kind| kind.heard.iter().copied());
+        let mut forms: Vec<String> = Vec::new();
+        for form in [engine.as_str(), display_name(engine)]
             .into_iter()
-            .filter(|form| !form.is_empty())
-            .collect();
+            .chain(heard)
+            .map(plain)
+        {
+            if !form.is_empty() && !forms.contains(&form) {
+                forms.push(form);
+            }
+        }
         if forms.is_empty() {
             continue;
         }
@@ -1116,6 +1223,9 @@ fn named_in_with_rest(
         let found = (1..=MOST_NAME_WORDS.min(words.len() - at))
             .rev()
             .filter(|&count| together(at, count))
+            // A possessive's "s" is never a name's last word: "OpenClaw's"
+            // is "openclaw" and "s", not the heard form "open claws".
+            .filter(|&count| count == 1 || words[at + count - 1] != "s")
             .find_map(|count| {
                 let said = words[at..at + count].concat();
                 agents
@@ -4155,7 +4265,7 @@ const NOTHING_PREPARED: &str = "Nothing is prepared yet: call start_agent_task n
 /// What `start_agent_task`'s answer says, with [`ONE_YES_FLAG`], when the
 /// person's yes to a read-back said only in words is the line that prepared
 /// it ([`yes_in_the_same_turn`]): start it now, never ask again.
-const ALREADY_YES: &str = "The person has already said yes to this task as you said it back: call confirm_agent_task now, and do not ask again.";
+pub(crate) const ALREADY_YES: &str = "The person has already said yes to this task as you said it back: call confirm_agent_task now, and do not ask again.";
 
 /// Whether, with [`ONE_YES_FLAG`] (#5169), a yes in the very request that
 /// prepared `pending` may start it. The model said the task back in words
@@ -5750,8 +5860,23 @@ fn run_for_asked(
             // prepared, never quietly the lamp's. Without the lamp's target
             // it goes to the configured target as before.
             if unpaired && there && asks_a_computer(&call.args, &lamp_names()) {
+                // An agent of the lamp's named that is not its default (rule
+                // 2b, 25 Nov): said not available, never offered the lamp's
+                // own agent instead (lamp-dbda, 19 Dec: "Ask OpenClaw …",
+                // then a yes to that offer went to Hermes).
+                let words = heard_words(request, heard);
+                if let Some(named) =
+                    not_the_default_in(&call.args, words.as_deref(), &lamp_names(), &lamp_default())
+                    && let Err(reason) = computer_with(staff, &named)
+                {
+                    eprintln!(
+                        "pai-voice provider: request {request}: a computer was asked for, none is paired, and an agent not the lamp's default was named ({reason}): nothing prepared, nothing offered"
+                    );
+                    return (not_available(display_name(&named), reason), true);
+                }
                 eprintln!(
-                    "pai-voice provider: request {request}: a computer was asked for and none is paired: refused, nothing prepared"
+                    "pai-voice provider: request {request}: a computer was asked for and none is paired: refused, nothing prepared ({})",
+                    unpaired_why(&call.args, words.as_deref(), &lamp_names(), &lamp_default())
                 );
                 return (json!({"error": NO_COMPUTER_PAIRED}), true);
             }
@@ -6088,18 +6213,24 @@ fn run_for_asked(
                     let cloud = member.is_some_and(|member| {
                         member.alias == sent_to && member.kind.engine == "devin-cloud"
                     });
+                    let named_as = session.map(|session| match kept_id(session) {
+                        Some(called) => called.to_owned(),
+                        None => format!("the session \"{session}\""),
+                    });
                     let place_said = if cloud {
                         format!("{who}, in Devin's cloud")
-                    } else if let Some(session) = session.filter(|_| sent_to == PAI_TARGET) {
+                    } else if let Some(session) =
+                        named_as.as_ref().filter(|_| sent_to == PAI_TARGET)
+                    {
                         // Looked for on the lamp first, then the computers
                         // (#5978): where it is found is said once it is.
                         format!(
-                            "the session \"{session}\", on the lamp or, found only there, on their computer, not a new one"
+                            "{session}, on the lamp or, found only there, on their computer, not a new one"
                         )
-                    } else if let Some(session) = session {
+                    } else if let Some(session) = named_as {
                         // The read-back says who, and where it goes (#5535).
                         format!(
-                            "{who}, in the session \"{session}\" on {}, not a new one",
+                            "{who}, in {session} on {}, not a new one",
                             where_done(&sent_to)
                         )
                     } else if who == OWN_ENGINE {
@@ -6266,6 +6397,10 @@ fn run_for_asked(
                             store,
                             pending.id,
                             asker.person.as_deref(),
+                            (
+                                &format!("{}: {}", pending.who, pending.text),
+                                pending.request,
+                            ),
                         );
                     }
                     // Its linked record, for the person whose yes it was
@@ -6549,12 +6684,16 @@ fn look_at(
 /// none to open or say (#6274): plainly, never a guess, nothing new
 /// started.
 fn not_looked(code: &str, said: &str) -> Value {
+    let fits = match kept_id(said) {
+        Some(called) => format!("is {called}"),
+        None => format!("fits \"{said}\""),
+    };
     let told = match code {
         "session_not_found" => format!(
-            "No session of theirs fits \"{said}\". Say so plainly in a few words; never guess one, and start nothing new."
+            "No session of theirs {fits}. Say so plainly in a few words; never guess one, and start nothing new."
         ),
         "session_ambiguous" => format!(
-            "More than one of their sessions fits \"{said}\": ask which one they mean, in a few words. Never guess."
+            "More than one of their sessions {fits}: ask which one they mean, in a few words. Never guess."
         ),
         "session_stopped" | "session_closed" => "That session is closed, and I can't open it again from here. Say so in a few words: they can open it in the Harness app and ask again, or ask for new work.".to_owned(),
         "cancelled" => "Nothing more: the conversation moved on before their sessions were read.".to_owned(),
@@ -6575,8 +6714,15 @@ fn session_said(found: &Value, said: &str) -> String {
             "the one asked to {}",
             crate::task_news::quoted(&without_paths(ask), MOST_NOW_ASKED_CHARS).0
         ),
-        _ => said.to_owned(),
+        _ => kept_id(said).unwrap_or(said).to_owned(),
     }
+}
+
+/// How a session named by a kept Harness agent id (#10738, a recalled
+/// task's `session`) is said in the words the model is given: as that
+/// task's session, never the id. `None` for a session named in words.
+fn kept_id(session: &str) -> Option<&'static str> {
+    pai_msgs::harness_agent_id(session.trim()).then_some("the session of that earlier task")
 }
 
 /// [`START`] with a session named and no work (#6274): the session is
@@ -8201,6 +8347,21 @@ pub(crate) mod tests {
         pub(crate) static REMOTE_DEFAULT_HERE: std::cell::RefCell<Option<super::RemoteDefault>> =
             const { std::cell::RefCell::new(None) };
     }
+    /// One paired Mac known, or none, for a test on this thread only
+    /// ([`super::computers_now`]).
+    pub(crate) fn one_computer_here(one: bool) {
+        COMPUTERS_HERE.with(|here| {
+            here.borrow_mut().0 = if one {
+                super::computers_in(&serde_json::json!({"targets": [
+                    {"alias": "macbook", "engine": "claude", "status": "online"}
+                ]}))
+                .0
+            } else {
+                Vec::new()
+            };
+        });
+    }
+
     /// Sets the lamp's engines, the default first, for a test on this
     /// thread only (#6492); `None` goes back to the engines as last read.
     pub(crate) fn lamp_engines_here(engines: Option<&[&str]>) {
@@ -9567,6 +9728,120 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert!(answered && told.get("error").is_some(), "{told}");
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// #10738: a session named by the Harness agent id the memory kept for
+    /// a past task goes to the tasks part as that id, and nothing the model
+    /// is given to say holds it: the read-back says the session of that
+    /// earlier task, for a computer's target and for the lamp's own (which
+    /// looks on the computers too), and so do a look's not found, ambiguous
+    /// and fallback.
+    #[test]
+    fn a_kept_agent_id_is_sent_and_never_put_in_words_to_say() {
+        const KEPT: &str = "11111111-1111-4111-8111-111111111111";
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let directory =
+            std::env::temp_dir().join(format!("agent-tasks-kept-id-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        let seen = tasks_part(
+            &directory,
+            vec![
+                ("request.sock", status.clone()),
+                (
+                    "request.sock",
+                    json!({"ok":true,"id":7,"prepared_digest":"abc","revision":1}),
+                ),
+                ("request.sock", status),
+                (
+                    "request.sock",
+                    json!({"ok":true,"id":8,"prepared_digest":"abd","revision":1}),
+                ),
+            ],
+        );
+        let mut on = place(&directory, false);
+        on.reply_named = true;
+        let (told, answered) = run(
+            &on,
+            &ToolCall {
+                id: "c".into(),
+                name: START.into(),
+                args: json!({"task":"What did you find about the book club?","session":KEPT}),
+            },
+            3,
+            true,
+            PEER_WAIT,
+        );
+        assert!(answered && told["prepared"] == json!(true), "{told}");
+        assert!(!told.to_string().contains(KEPT), "{told}");
+        assert!(
+            told["where"]
+                .as_str()
+                .unwrap()
+                .contains("the session of that earlier task"),
+            "{told}"
+        );
+        assert_eq!(seen.recv().unwrap()["op"], "status");
+        assert_eq!(seen.recv().unwrap()["session"], KEPT);
+        // To the lamp's own target.
+        PAI_THERE_HERE.with(|here| here.set(Some(true)));
+        lamp_engines_here(Some(&["hermes", "openclaw"]));
+        let (told, answered) = run(
+            &on,
+            &ToolCall {
+                id: "c".into(),
+                name: START.into(),
+                args: json!({"task":"What did you find about the book club?","session":KEPT,"where":"lamp"}),
+            },
+            4,
+            true,
+            PEER_WAIT,
+        );
+        lamp_engines_here(None);
+        PAI_THERE_HERE.with(|here| here.set(None));
+        assert!(answered && told["prepared"] == json!(true), "{told}");
+        assert!(!told.to_string().contains(KEPT), "{told}");
+        assert!(
+            told["where"]
+                .as_str()
+                .unwrap()
+                .starts_with("the session of that earlier task, on the lamp or"),
+            "{told}"
+        );
+        assert_eq!(seen.recv().unwrap()["op"], "status");
+        let prepare = seen.recv().unwrap();
+        assert_eq!(
+            (&prepare["session"], &prepare["target"]),
+            (&json!(KEPT), &json!(PAI_TARGET)),
+            "{prepare}"
+        );
+        for code in ["session_not_found", "session_ambiguous", "look_failed"] {
+            let told = not_looked(code, KEPT).to_string();
+            assert!(!told.contains(KEPT), "{code}: {told}");
+        }
+        assert!(
+            not_looked("session_not_found", KEPT)["error"]
+                .as_str()
+                .unwrap()
+                .contains("the session of that earlier task")
+        );
+        assert_eq!(
+            session_said(&json!({}), KEPT),
+            "the session of that earlier task"
+        );
+        // A session named in words is said as before.
+        assert_eq!(session_said(&json!({}), "docs"), "docs");
+        assert!(
+            not_looked("session_not_found", "docs")["error"]
+                .as_str()
+                .unwrap()
+                .contains("fits \"docs\"")
+        );
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -16353,6 +16628,81 @@ pub(crate) mod tests {
         assert!(asked.first(6_547_001));
     }
 
+    #[test]
+    fn the_unpaired_refusal_says_why_without_the_words() {
+        let names = ["hermes".to_owned(), "openclaw".to_owned()];
+        assert_eq!(
+            unpaired_why(
+                &json!({"who": "computer"}),
+                Some("Ask Open Law to write a poem"),
+                &names,
+                "hermes"
+            ),
+            "7 heard words, naming no agent for work, who an unknown name of 8 bytes, no where, the lamp's default Hermes"
+        );
+        assert_eq!(
+            unpaired_why(&json!({"where": "computer"}), None, &names, "hermes"),
+            "no heard words, naming no agent for work, no who, where 8 bytes, not the lamp, the lamp's default Hermes"
+        );
+        let why = unpaired_why(
+            &json!({"who": "Codex"}),
+            Some("Ask OpenClaw to write a poem"),
+            &names,
+            "openclaw",
+        );
+        assert_eq!(
+            why,
+            "6 heard words, naming OpenClaw for work, who Codex, a computer's agent, no where, the lamp's default OpenClaw"
+        );
+        // Never the words themselves.
+        assert!(!why.contains("poem"));
+    }
+
+    #[test]
+    fn with_none_paired_an_agent_not_the_default_is_never_offered_the_lamps() {
+        // lamp-dbda, 19 Dec (#9961): "Ask OpenClaw to write a poem" on a
+        // Hermes lamp with no computer paired was offered Hermes instead,
+        // and a yes took it. Rule 2b: said not available, nothing offered.
+        let names = ["hermes".to_owned(), "openclaw".to_owned()];
+        let none = json!({});
+        let say = |words: &str, args: &Value, default: &str| {
+            not_the_default_in(args, Some(words), &names, default)
+        };
+        assert_eq!(
+            say(
+                "Ask OpenClaw to write a two line poem about the morning.",
+                &none,
+                "hermes"
+            )
+            .as_deref(),
+            Some("openclaw")
+        );
+        assert_eq!(
+            say("Open Claw, make a file called tea.md", &none, "hermes").as_deref(),
+            Some("openclaw")
+        );
+        // By `who` when the words name none.
+        assert_eq!(
+            say("write a poem", &json!({"who": "OpenClaw"}), "hermes").as_deref(),
+            Some("openclaw")
+        );
+        assert_eq!(
+            not_the_default_in(&json!({"who": "the Hermes"}), None, &names, "openclaw").as_deref(),
+            Some("hermes")
+        );
+        // The default named, a computer's agent, a mention, or none: the
+        // offer as before.
+        for (words, args) in [
+            ("Ask Hermes to write a poem.", none.clone()),
+            ("Ask Codex to fix my repo.", none.clone()),
+            ("What is OpenClaw?", none.clone()),
+            ("write a poem on my computer", json!({"where": "computer"})),
+            ("write a poem", json!({"who": "Claude Code"})),
+        ] {
+            assert_eq!(say(words, &args, "hermes"), None, "{words}");
+        }
+    }
+
     /// #7023: a name called first in the line, as speech to text hears it:
     /// the vocative comma dropped, a stop after the name or before it, the
     /// name split or in lower case. The doer when a comma, or a work verb
@@ -17808,6 +18158,20 @@ pub(crate) mod tests {
             ("Plan my week using OpenClaw", lamp("openclaw")),
             ("send it via open claw", lamp("openclaw")),
             ("get Open Claw to tidy up my notes", lamp("openclaw")),
+            // The lamp's own engine as speech to text gives it (KINDS'
+            // `heard`), one line per form.
+            ("Ask Open Clause to write a two line poem", lamp("openclaw")),
+            ("ask open close to plan my day", lamp("openclaw")),
+            ("Tell open clow to check the weather", lamp("openclaw")),
+            ("have open klaw write a packing list", lamp("openclaw")),
+            ("get open claws to tidy up my notes", lamp("openclaw")),
+            ("Hey Lamp, open clause, plan my day.", lamp("openclaw")),
+            ("ask codecs to fix the tests", lamp("codex")),
+            // The same words as everyday words name nothing.
+            ("open the blinds and close the door", none.clone()),
+            ("Open, close, open again.", none.clone()),
+            ("Tell me about Open Claw's update.", none.clone()),
+            ("what does open clause mean?", none.clone()),
             ("can you ask Hermes to turn on the light", lamp("hermes")),
             // First in the line before a comma, after an opening.
             ("Hermes, write me a haiku.", lamp("hermes")),

@@ -115,12 +115,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     else \
       find crates ../sdk deploy ../skills docs ../models vendor third_party .cargo -type f -exec touch {} +; \
     fi \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression --features pai-voice/sim-paths \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-attention -p pai-mind -p pai-mood -p pai-learn --features pai-voice/sim-paths \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-cloud --example forwarder \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice -p pai-policy \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
- && for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-memory pai-tasks pai-actions pai-schedule pai-bridge pai-expression; do install -m 0755 "target/release/$part" /out/; done \
+ && for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-memory pai-tasks pai-actions pai-schedule pai-bridge pai-expression pai-world pai-posture pai-gate pai-attention pai-mind pai-mood pai-learn; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder \
  && install -m 0755 target/release/pai-phonon /out/pai-phonon \
  && install -m 0755 target/release/pai-same-voice /out/pai-same-voice \
@@ -186,7 +186,6 @@ COPY os/crates/sim/src/audio.mjs /opt/lampos/lampOS/crates/sim/src/audio.mjs
 COPY os/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
 COPY os/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
 COPY os/tools/virtual-lamp/door-relay.mjs /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs
-COPY os/tools/virtual-lamp/who-standin.mjs /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs
 COPY os/tools/virtual-lamp/think-standin.mjs /opt/lampos/lampOS/tools/virtual-lamp/think-standin.mjs
 # pai-expression's catalogue, where its unit reads it.
 COPY os/deploy/product/settings/expression.json /etc/pai/expression/expression.json

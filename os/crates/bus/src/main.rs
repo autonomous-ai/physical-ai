@@ -4,6 +4,8 @@
 //! `tap` is an ordinary subscriber and can be as slow as it likes without a
 //! publisher noticing.
 use pai_bus::logging::{Log, LogLevel, keep::Kept};
+
+mod record_all;
 use pai_bus::{Bus, Declaration, Header, Kind, Message, Notice, Publisher, Subscriber};
 use serde::Deserialize;
 use std::{
@@ -60,6 +62,12 @@ usage: pai-bus [--root PATH] COMMAND ...
   latest TOPIC
       Print the topic's current value, expired or not. Status 1 if it keeps
       none.
+  call NAME TYPE JSON [--private on] [--seconds S]
+      Call the service NAME (its type stem TYPE, pai_msgs/...) once as
+      lamp_bus_cli with the JSON body and print its answer; with --private
+      on, as a private call, its answer to this process alone. The server
+      decides whether it takes the call from this process's unit and user.
+      Status 1 if it is refused, fails or has no answer within S seconds (5).
   pub TOPIC latest|event JSON [--at-us N] [--type NAME]
       Publish one JSON message as lamp_bus_cli. With --type, as a publisher
       that declares the topic to carry NAME: status 1 if the topic is
@@ -68,6 +76,13 @@ usage: pai-bus [--root PATH] COMMAND ...
       Append every message of the topics to DIR/<topic with / as _>.jsonl
       until killed or for S seconds, a topic's declaration before its
       messages. A file stops growing at N MiB (64).
+  record-all FILE [--seconds S] [--max-mb N] [--media on]
+      Every topic on the bus, and each one that appears later, in one new
+      FILE, in the order the messages came: each line numbered (n) and
+      stamped with when it was read (recv_us), with what the bus said of
+      each source. A payload that is not JSON is left out (its size kept)
+      unless --media on. Until killed or for S seconds; the file stops
+      growing at N MiB (64). replay takes it as it takes a record file.
   record-privacy DIR --seconds S [--max-mb N]
       Historical voice/privacy metadata in a NEW directory; S is 1..21600,
       N is 1..2048 (64). STOP requests clean completion; never live permission.
@@ -76,13 +91,64 @@ usage: pai-bus [--root PATH] COMMAND ...
       each topic declared as the recording says it was.
 
 The root is --root, else $PAI_BUS_ROOT, else /run/pai-bus.
+With --clock-file FILE and --boot-id ID, every command runs on another
+clock, as the virtual lamp's scripted desk does (pai-sim scene: DIR/scene-clock
+and pai-sim-scene): its stamps, and its judging of others', are the file's
+time (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id.
 ";
 
 /// Every option takes one value.
-const OPTIONS: [&str; 12] = [
-    "root", "name", "count", "seconds", "max-mb", "speed", "at-us", "type", "part", "level",
-    "file-kb", "files",
+const OPTIONS: [&str; 16] = [
+    "root",
+    "name",
+    "count",
+    "seconds",
+    "max-mb",
+    "speed",
+    "at-us",
+    "type",
+    "part",
+    "level",
+    "file-kb",
+    "files",
+    "private",
+    "media",
+    "clock-file",
+    "boot-id",
 ];
+
+/// `bus` on the clock in `file` under `boot`, as the scripted desk's processes run (`sim/src/scene.rs`): both, or neither.
+fn on_clock(bus: Bus, file: Option<PathBuf>, boot: Option<String>) -> Result<Bus, Failure> {
+    let (file, boot) = match (file, boot) {
+        (None, None) => return Ok(bus),
+        (Some(file), Some(boot)) => (file, boot),
+        _ => {
+            return Err(Failure::Usage(
+                "--clock-file and --boot-id go together".into(),
+            ));
+        }
+    };
+    let read = |file: &Path| -> Option<(u64, u64)> {
+        let text = fs::read_to_string(file).ok()?;
+        let mut words = text.split_whitespace();
+        let monotonic = words.next()?.parse().ok()?;
+        let wall = words.next()?.parse().ok()?;
+        Some((monotonic, wall))
+    };
+    if read(&file).is_none() {
+        return Err(Failure::Failed(format!(
+            "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
+            file.display()
+        )));
+    }
+    let (wall_file, monotonic_file) = (file.clone(), file);
+    Ok(bus
+        .clocks(
+            move || read(&wall_file).map_or(0, |(_, wall)| wall),
+            move || read(&monotonic_file).map_or(0, |(monotonic, _)| monotonic),
+        )
+        .boot_id(Some(&boot)))
+}
 
 /// A wait is cut into pieces this long: an empty one is when a subscriber
 /// looks at the topic's kept value.
@@ -213,6 +279,11 @@ fn run(given: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
+    let bus = on_clock(
+        bus,
+        arguments.option::<PathBuf>("clock-file", "a path")?,
+        arguments.option::<String>("boot-id", "an id")?,
+    )?;
     let Some(command) = arguments.words.first().cloned() else {
         return Err(Failure::Usage("no command".into()));
     };
@@ -312,6 +383,37 @@ fn run(given: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
                 None => Err(Failure::Failed(format!("{} keeps no value", words[0]))),
             }
         }
+        "call" => {
+            let private = match arguments.option::<String>("private", "on")?.as_deref() {
+                None => false,
+                Some("on") => true,
+                Some(other) => {
+                    return Err(Failure::Usage(format!("--private is on, not {other}")));
+                }
+            };
+            let seconds = arguments.amount("seconds")?.unwrap_or(5.0);
+            let words = arguments.words(3, 3)?;
+            let body: serde_json::Value = serde_json::from_str(&words[2])
+                .map_err(|error| Failure::Usage(format!("{:?} is not JSON: {error}", words[2])))?;
+            let mut client = if private {
+                pai_bus::service::Client::new_private(&bus, &words[0], &words[1], "lamp_bus_cli")?
+            } else {
+                pai_bus::service::Client::new(&bus, &words[0], &words[1], "lamp_bus_cli")?
+            };
+            // An id of its own: this process and when it called.
+            let id = format!(
+                "cli.{}.{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_nanos())
+            );
+            let answer = client
+                .call(&id, &body, Duration::from_secs_f64(seconds))
+                .map_err(|error| Failure::Failed(format!("{}: {error}", words[0])))?;
+            println!("{answer}");
+            Ok(ExitCode::SUCCESS)
+        }
         "pub" => {
             let at_us = arguments.option::<u64>("at-us", "a whole number")?;
             let type_name = arguments.option::<String>("type", "a type's name")?;
@@ -387,6 +489,25 @@ fn run(given: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
                 &words[1..],
                 seconds.map(Duration::from_secs_f64),
                 megabytes,
+            )
+        }
+        "record-all" => {
+            let seconds = arguments.amount("seconds")?;
+            let megabytes = arguments.amount("max-mb")?.unwrap_or(64.0);
+            let media = match arguments.option::<String>("media", "on")?.as_deref() {
+                None => false,
+                Some("on") => true,
+                Some(other) => {
+                    return Err(Failure::Usage(format!("--media takes on, not {other}")));
+                }
+            };
+            let words = arguments.words(1, 1)?;
+            record_all::record_all(
+                &bus,
+                Path::new(&words[0]),
+                seconds.map(Duration::from_secs_f64),
+                megabytes,
+                media,
             )
         }
         "replay" => {
@@ -1088,6 +1209,12 @@ struct Line {
     payload_b64: Option<String>,
     topic: Option<String>,
     declaration: Option<Declaration>,
+    /// record-all: what the bus said of the topic's source.
+    notice: Option<String>,
+    /// record-all's first line: what the recording was made on.
+    recording: Option<serde_json::Value>,
+    /// record-all: a payload left out, by its size.
+    payload_skipped: Option<u64>,
 }
 
 fn replay(bus: &Bus, file: &Path, speed: f64) -> Result<ExitCode, Failure> {
@@ -1097,7 +1224,7 @@ fn replay(bus: &Bus, file: &Path, speed: f64) -> Result<ExitCode, Failure> {
     // its clock said then. The spacing kept is the one within an instance:
     // two publishers need not have shared a clock.
     let mut instances: HashMap<String, (Instant, u64)> = HashMap::new();
-    let (mut sent, mut refused) = (0u64, 0u64);
+    let (mut sent, mut refused, mut skipped) = (0u64, 0u64, 0u64);
     // What the publishers that were replaced had delivered and dropped.
     let mut before = (0u64, 0u64);
     for (index, text) in lines.enumerate() {
@@ -1123,6 +1250,16 @@ fn replay(bus: &Bus, file: &Path, speed: f64) -> Result<ExitCode, Failure> {
                 .publisher_declared(topic, declaration, "replay")
                 .map_err(|error| wrong(error.to_string()))?;
             publishers.push(publisher);
+            continue;
+        }
+        // record-all's other lines: what it was made on, what the bus said
+        // of a source, and a message whose payload was left out. None is
+        // published again.
+        if line.notice.is_some() || line.recording.is_some() {
+            continue;
+        }
+        if line.payload_skipped.is_some() {
+            skipped += 1;
             continue;
         }
         let (Some(header), Some(payload_b64)) = (line.header, line.payload_b64) else {
@@ -1174,8 +1311,14 @@ fn replay(bus: &Bus, file: &Path, speed: f64) -> Result<ExitCode, Failure> {
             (delivered + totals.delivered, dropped + totals.dropped)
         });
     eprintln!(
-        "pai-bus: replay: {sent} messages, {} delivered, {} dropped",
-        totals.0, totals.1
+        "pai-bus: replay: {sent} messages, {} delivered, {} dropped{}",
+        totals.0,
+        totals.1,
+        if skipped > 0 {
+            format!(", {skipped} left out (recorded without their payload)")
+        } else {
+            String::new()
+        }
     );
     Ok(if refused > 0 {
         ExitCode::FAILURE

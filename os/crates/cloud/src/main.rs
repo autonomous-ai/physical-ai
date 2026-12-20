@@ -144,8 +144,18 @@ fn main() -> ExitCode {
     let rotated =
         std::env::var_os("STATE_DIRECTORY").map(|dir| PathBuf::from(dir).join("rotated.json"));
     let Some(setup) = account::kept(&credentials.join("account")) else {
-        say("setup's account cannot be read");
-        return ExitCode::from(2);
+        // An account that is there but doesn't read is a fault, shown as
+        // one (hear-m2 on #11536): only the unit's empty fallback is none.
+        if !no_account(&credentials.join("account")) {
+            say("setup's account cannot be read");
+            return ExitCode::from(2);
+        }
+        // A robot set up on the network it is already on has no Backend
+        // account (#10751): its agents still reach the model as the lamp's
+        // do, through the forwarder with the voice's own key. Nothing that
+        // needs the account runs.
+        say("no setup account: only the agents' forwarder, with the voice's key");
+        return forwarder_only(&credentials);
     };
     let account = rotated
         .as_deref()
@@ -173,6 +183,7 @@ fn main() -> ExitCode {
     let hermes_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
     // The person's own model for the agent too (#8735), with PAI_OWN_KEYS=on:
     // the model service's files the unit hands in, read once.
+    // The reasoning agents' own model too (#10758), when the app set one.
     let hermes_own = (pai_env::var(pai_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
         .then(|| pai_cloud::hermes_llm::OwnKeys::credentials(&credentials));
     let build = std::fs::read_to_string(credentials.join("build"))
@@ -182,6 +193,13 @@ fn main() -> ExitCode {
         Some(root) => pai_bus::Bus::new(&root).ok(),
         None => pai_bus::Bus::from_environment().ok(),
     };
+    // Each model call and search through the forwarder said on
+    // `cloud/model_calls` (#10724 step 5), off the request's path.
+    if let Some(bus) = &bus
+        && let Err(error) = pai_cloud::hermes_llm::receipts_on(bus)
+    {
+        eprintln!("pai-cloud: model call receipts off: {error}");
+    }
     // The build the lamp runs now, for the ping, the app and the reports
     // alike (#8874, #8884): lamp-update's word on the bus, the credential's
     // until it says one.
@@ -239,6 +257,8 @@ fn main() -> ExitCode {
     let beat_bus = bus.clone();
     // The energy kept with the character words, said for the body (#6893).
     let energy_bus = bus.clone();
+    // The app's voice preview, asked of the voice's `voice/say` action.
+    let say_bus = bus.clone();
     let alerts_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
     // A made skill sent to the Skills Store (fourteen-P13), with the skills
     // page.
@@ -260,6 +280,8 @@ fn main() -> ExitCode {
     let attachments = pai_cloud::attach::on_from_environment()
         .then(|| pai_cloud::attach::Attachments::product(&account, &key, bus.clone()))
         .flatten();
+    // The eyes are asked on this part's own bus (`eyes/who`, #10152).
+    let who_bus = bus.as_ref().map(|bus| bus.root().to_path_buf());
     let mut lamp = Real {
         places: Places::default(),
         bus,
@@ -270,7 +292,7 @@ fn main() -> ExitCode {
         // Skills' lines alone (#1685): only with PAI_SKILL_MESSAGES=on.
         texts: Texts::on(pai_cloud::chat::on_from_environment())
             .carrying_skill_lines(pai_cloud::unasked::on_from_environment())
-            .knowing(pai_env::var_os(pai_cloud::lamp::KNOWN_FILE_ENVIRONMENT).map(PathBuf::from)),
+            .checking_names_at(who_bus.clone()),
         reports: shared,
         // The app's skills page (#1722).
         skills: skills::on_from_environment().then(skills::Places::product),
@@ -286,11 +308,13 @@ fn main() -> ExitCode {
             )
             .taking_the_place(pai_cloud::settings::place_on_from_environment())
             .taking_the_voice(pai_cloud::settings::voice_on_from_environment())
+            .previewing_on(say_bus)
         }),
         // A face from the app's photo (#1968): only with PAI_PHOTO_FACES=on.
-        photos: pai_cloud::photos::Place::from_environment(),
-        // The faces it knows, and removing one (#2192): where the eyes' request socket is.
-        faces: pai_cloud::faces::Eyes::from_environment(),
+        photos: pai_cloud::photos::Place::from_environment(who_bus.clone()),
+        // The faces it knows, and removing one (#2192): where the eyes can be
+        // asked, on the bus.
+        faces: pai_cloud::faces::Eyes::from_environment(who_bus),
         // The lamp's timers and reminders for the app (#2195).
         schedule: pai_cloud::schedule::from_environment(),
         // The lamp's software update for the app (#2194).
@@ -553,6 +577,63 @@ fn main() -> ExitCode {
     } else {
         ExitCode::from(1)
     }
+}
+
+/// Whether setup's account is none: the unit's empty fallback
+/// (`SetCredential=account:\n`, a robot with no Backend account), or no
+/// file at all. One with anything in it that doesn't read is not.
+fn no_account(path: &Path) -> bool {
+    match std::fs::read(path) {
+        Ok(bytes) => bytes.trim_ascii().is_empty(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+/// pai-cloud with no setup account: the agents' forwarder alone, with the
+/// voice's key and its relay as in the whole service, until SIGTERM.
+fn forwarder_only(credentials: &Path) -> ExitCode {
+    let key = std::fs::read_to_string(credentials.join("key"))
+        .map(|key| key.trim().to_owned())
+        .unwrap_or_default();
+    if key.is_empty() {
+        say("no voice key either: nothing to forward with");
+        return ExitCode::from(2);
+    }
+    let second = std::fs::read_to_string(credentials.join("second")).ok();
+    let own = (pai_env::var(pai_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
+        .then(|| pai_cloud::hermes_llm::OwnKeys::credentials(credentials));
+    let state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(_) => {
+            say("no runtime");
+            return ExitCode::from(2);
+        }
+    };
+    runtime.block_on(async move {
+        let stop = async {
+            match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+                Ok(mut terminate) => {
+                    terminate.recv().await;
+                }
+                Err(_) => std::future::pending().await,
+            }
+        };
+        let mut said = |line: &str| say(line);
+        pai_cloud::hermes_llm::run(
+            state.as_deref(),
+            second.as_deref(),
+            &key,
+            own,
+            stop,
+            &mut said,
+        )
+        .await
+    });
+    ExitCode::SUCCESS
 }
 
 #[cfg(test)]

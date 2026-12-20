@@ -26,13 +26,13 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 - **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/light`](#topic-expression-light), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state), [`mood/nudge`](#topic-mood-nudge), [`mood/state`](#topic-mood-state)
 - **[Senses](#senses)**: [`air/state`](#topic-air-state), [`attention/addressed`](#topic-attention-addressed), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
-- **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
+- **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/arrival`](#topic-voice-arrival), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/permission`](#topic-voice-permission), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/remarked`](#topic-voice-remarked), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_accounting`](#topic-voice-turn_accounting), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/engines`](#topic-tasks-engines), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/did`](#topic-robot-did), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`brain/events`](#topic-brain-events), [`peek/monitor`](#topic-peek-monitor)
+- **[Other](#other)**: [`brain/events`](#topic-brain-events), [`consent/state`](#topic-consent-state), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in)
 
 ## Body
 
@@ -59,7 +59,7 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`expression/state`](#topic-expression-state) | `pai_msgs/ExpressionState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Planned behaviors, shadow/enabled status, missing facts and warnings |
 | [`expression/unplug_state`](#topic-expression-unplug_state) | `json` | latest | while the body holds a ready fold: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 | [`mood/nudge`](#topic-mood-nudge) | `pai_msgs/MoodNudge` | event | as it happens | not seen on the lamp read | A kept add-on's mood for `pai-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. |
-| [`mood/state`](#topic-mood-state) | `pai_msgs/MoodState` | latest | at least every 1 s; each good for 2.5 s | none in 4 s | The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`. |
+| [`mood/state`](#topic-mood-state) | `pai_msgs/MoodState` | latest | at least every 1 s; each good for 2.5 s | none in 4 s | The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client:… |
 
 <a id="topic-body-gaze_command"></a>
 
@@ -75,7 +75,7 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 
 **Type** `pai_msgs/BodyGesture` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dropped` (asked and dropped before it began, the anti-tip rule's refusal and #1239's `busy` and `held by a hand` included, or ended for a higher ask, so no `over` follows). Said by pai-body with `PAI_BUS=on` where its journal says the same (body.md, "On the bus"). Under `pai-body --arbitration on` (#940), a drop or an end also carries optional `source` (whose it was), `why` (the journal's reason) and `by` (who holds the body instead, a skill or the conversation that named itself), each left out when not known, so the message is unchanged without the switch. A move refused as it was read (`dropped`, why `dropped: a move this body cannot play: …`, #8999) also carries optional `mark`, its datagram's FNV-1a hash as 16 hex digits (`pai_body::moves::mark`), with or without the switch, so pai-control knows which of its sends it was. Read-only. `body_topics()` lists it
+What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dropped` (asked and dropped before it began, the anti-tip rule's refusal and #1239's `busy` and `held by a hand` included, or ended for a higher ask, so no `over` follows; a long dance's second laid over its first says the first `dropped` and then `began` of the same name in one step, and one `over`, the second's). Said by pai-body with `PAI_BUS=on` where its journal says the same (body.md, "On the bus"). Under `pai-body --arbitration on` (#940), a drop or an end also carries optional `source` (whose it was), `why` (the journal's reason) and `by` (who holds the body instead, a skill or the conversation that named itself), each left out when not known, so the message is unchanged without the switch. A move refused as it was read (`dropped`, why `dropped: a move this body cannot play: …`, #8999) also carries optional `mark`, its datagram's FNV-1a hash as 16 hex digits (`pai_body::moves::mark`), with or without the switch, so pai-control knows which of its sends it was. Read-only. `body_topics()` lists it
 
 Fields of `BodyGesture` (`crates/msgs/src/lib.rs`):
 
@@ -662,7 +662,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MoodState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 2.5 s · **Seen** none in 4 s
 
-The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`. `mood_topics()` lists it
+The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client: the bridge takes it out of every state it sends (#1671). `mood_topics()` lists it
 
 Fields of `MoodState` (`crates/msgs/src/mood.rs`):
 
@@ -678,7 +678,7 @@ Fields of `MoodState` (`crates/msgs/src/mood.rs`):
 | `familiarity` | one of `unknown` | — | — |
 | `familiar` | one of `new`, `regular`, `close` (may be absent) | — | How familiar the remembered person at the lamp is, while the eyes say they are there (#1670, `humans/familiar`): a level only, no name. |
 | `breath` | object, see [`MoodBreath`](#type-moodbreath) (may be absent) | — | The lamp's one breath (#1670). |
-| `felt` | object, see [`Felt`](#type-felt) (may be absent) | — | What the lamp felt, while it holds (#3691). |
+| `felt` | object, see [`Felt`](#type-felt) (may be absent) | — | What the lamp felt, while it holds (#3691), kept on the lamp: the bridge takes it out of every state it sends (#1671). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -1623,6 +1623,7 @@ Who is at the desk, what they are doing, and how the room is.
 | [`humans/bodies/tracked`](#topic-humans-bodies-tracked) | `pai_msgs/Bodies` | latest | each good for 1 s | not seen on the lamp read | The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… |
 | [`humans/doing`](#topic-humans-doing) | `pai_msgs/HumanDoing` | latest | at least every 30 s; each good for 90 s | none in 4 s | What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, ea… |
 | [`humans/doing_more`](#topic-humans-doing_more) | `pai_msgs/HumanDoingMore` | latest | at least every 30 s; each good for 90 s | none in 4 s | The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on… |
+| [`humans/doing_now`](#topic-humans-doing_now) | `pai_msgs/HumanDoingNow` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | What the person at the desk is doing now as the lamp's own eyes read it, never through the bridge: it stays on the lamp (#10529), so no client is told of this topic. |
 | [`humans/doing_seen`](#topic-humans-doing_seen) | `pai_msgs/DoingSeen` | event | each good for 5 s | none in 4 s | One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. |
 | [`humans/faces/tracked`](#topic-humans-faces-tracked) | `pai_msgs/Faces` | latest | as it happens | 1.8 a second | A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `PAI_EYES_SPEAKING=on` whether its mout… |
 | [`humans/familiar`](#topic-humans-familiar) | `pai_msgs/HumanFamiliar` | latest | at least every 2 s; each good for 5 s | 2 in 4 s | How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. |
@@ -1630,7 +1631,7 @@ Who is at the desk, what they are doing, and how the room is.
 | [`humans/hands/tracked`](#topic-humans-hands-tracked) | `pai_msgs/HandTrack` | event | as it happens | none in 4 s | A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. |
 | [`humans/hands/wanted`](#topic-humans-hands-wanted) | `pai_msgs/HandsWanted` | latest | as it happens | 1 in 4 s | Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends. |
 | [`humans/posture`](#topic-humans-posture) | `pai_msgs/HumanPosture` | latest | at least every 30 s; each good for 90 s | none in 4 s | How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… |
-| [`humans/seems`](#topic-humans-seems) | `pai_msgs/HumanSeems` | latest | at least every 2 s; each good for 5 s | none in 4 s | How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. |
+| [`humans/seems`](#topic-humans-seems) | `pai_msgs/HumanSeems` | latest | at least every 2 s; each good for 5 s | none in 4 s | How the near face seems, never through the bridge: a mood is read on the lamp and never leaves it (#1671), so no client is told of this topic. |
 | [`room/activity`](#topic-room-activity) | `pai_msgs/RoomActivity` | latest | at least every 1 s; each good for 3 s | 1.2 a second | What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… |
 | [`room/presence`](#topic-room-presence) | `pai_msgs/RoomPresence` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm throug… |
 | [`room/state`](#topic-room-state) | `pai_msgs/RoomState` | latest | as it happens | 1.2 a second | Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`… |
@@ -1642,9 +1643,9 @@ Who is at the desk, what they are doing, and how the room is.
 
 **Type** `pai_msgs/Bodies` v1 · **Kind** latest · **Rate** each good for 1 s · **Seen** not seen on the lamp read
 
-The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one (MoveNet SinglePose): its `score` (the points' mean, at least 0.2, `Bodies::LEAST_SCORE`) and `keypoints`, COCO's 17 in order (`Bodies::KEYPOINTS`: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles), each `x` and `y` a share of the whole frame from its left and top, 0 to 1, and a `score`; and `model`, the model's id. Never a picture, never who. Said by the eyes, MoveNet on the NPU (pai-npu's `pose`, asked on their faces socket with the 192 by 192 input they fit from each look's own picture), with each look (2 to 4 a second, at most once each 100 ms) while their `room/presence` says someone, or while a sure body (both shoulders seen and apart) said within 20 s holds it, for up to 10 minutes after the last face or voice (`bodies::HOLD`, `bodies::MOST_HELD`), through `pose`'s own heat budget; nothing otherwise (eyes.md, "The body in view"). `bodies_topics()` lists it
+The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one (MoveNet SinglePose): its `score` (the points' mean, at least 0.2, `Bodies::LEAST_SCORE`) and `keypoints`, COCO's 17 in order (`Bodies::KEYPOINTS`: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles), each `x` and `y` a share of the whole frame from its left and top, 0 to 1, and a `score`; and `model`, the model's id. Never a picture, never who. Said by the eyes, MoveNet on the NPU (pai-npu's `pose`, asked on the bus's private call `npu/body` with the 192 by 192 input they fit from each look's own picture), with each look (2 to 4 a second, at most once each 100 ms) while their `room/presence` says someone, or while a sure body (both shoulders seen and apart) said within 20 s holds it, for up to 10 minutes after the last face or voice (`bodies::HOLD`, `bodies::MOST_HELD`), through `pose`'s own heat budget; nothing otherwise (eyes.md, "The body in view"). `bodies_topics()` lists it
 
-- **Published by:** Eyes: MoveNet on the NPU (pai-npu's `pose` on the faces socket) on each look's own picture, only while `room/presence` says someone (which a sure body holds); the eyes, MoveNet on the NPU (pai-npu's `pose` on their faces socket) on each look's own picture, at most one each 100 ms, while `room/presence` says someone, which a sure body holds (eyes.md, "The body in view")
+- **Published by:** Eyes: MoveNet on the NPU (pai-npu's `pose` on the bus's private call `npu/body`) on each look's own picture, only while `room/presence` says someone (which a sure body holds); the eyes, MoveNet on the NPU (pai-npu's `pose` on the bus's private call `npu/body`) on each look's own picture, at most one each 100 ms, while `room/presence` says someone, which a sure body holds (eyes.md, "The body in view")
 - **Listened to by:** the eyes' presence, read back off the bus as `eyes_presence`: a sure body holds `room/presence`'s someone for a person whose face is out of view, and runs that find nobody end its pause (presence.md); the eyes' gestures (a wave, a raised hand, as they are built); a skill naming it in `[permissions] topics`, the private `body_pose` use (cloud.md)
 
 Fields of `Bodies` (`crates/msgs/src/bodies.rs`):
@@ -1756,6 +1757,35 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
+<a id="topic-humans-doing_now"></a>
+
+### `humans/doing_now`
+
+**Type** `pai_msgs/HumanDoingNow` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 15 s · **Seen** not seen on the lamp read
+
+What the person at the desk is doing now as the lamp's own eyes read it, never through the bridge: it stays on the lamp (#10529), so no client is told of this topic. Nothing on the lamp reads it yet.
+
+What the person at the desk is doing now, as the lamp's own eyes read it (#10529, eyes.md, "The activity read"): `doing`, `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting` or `none` (something else, or not sure), and `confidence`, 0 to 1 (the named kind's share of the seven, for `none` under the 0.35 line the largest share, or with the call cue the share of the last 20 s read speaking; `check` keeps it from 0 to 1). From Perception Encoder Core B16 (Apache-2.0) on the NPU and a linear head in pai-eyes, over the last 4 pictures; with `PAI_BUS=on` and `PAI_EYES_NPU`'s `,activity`, only while the seen-activity yes holds and a face is in view; nothing said without pai-npu's answer. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`); nothing on the lamp reads it yet. No name, face or picture. `doing_now_topics()` lists it
+
+- **Published by:** Eyes, with `PAI_EYES_NPU`'s `,activity` and the seen-activity yes (#10529)
+- **Listened to by:** not said in docs/bus.md
+
+Fields of `HumanDoingNow` (`crates/msgs/src/doing_now.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `doing` | one of `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting`, `none` | — | What they are doing; `none` for something else, or not sure. |
+| `confidence` | number | 0 to 1 | How sure the read is, 0 to 1: the named kind's share of the seven (for `none` under the line, the largest share), or with the call cue the share of the last 20 s the face was read speaking. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "doing": "working",
+  "confidence": 0.5
+}
+```
+
 <a id="topic-humans-doing_seen"></a>
 
 ### `humans/doing_seen`
@@ -1833,9 +1863,9 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HumanFamiliar` v1 · **Kind** latest · **Rate** at least every 2 s; each good for 5 s · **Seen** 2 in 4 s
 
-How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. No name (#1670, eyes.md)
+How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. No name. Said only while `seen/opt_in` says yes (#1670, eyes.md)
 
-- **Published by:** Eyes, with `--visits on` (#1670)
+- **Published by:** Eyes, while `seen/opt_in` says yes (#1670)
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `HumanFamiliar` (`crates/msgs/src/familiar.rs`):
@@ -1980,7 +2010,9 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HumanSeems` v1 · **Kind** latest · **Rate** at least every 2 s; each good for 5 s · **Seen** none in 4 s
 
-How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus` or `blendshapes`, the reader that said it; without it, `fer_plus` (the one reader before it). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Mood reads its kind, whichever reader said it, so a lamp trying it runs one reader (mood.md) (#1671, eyes.md)
+How the near face seems, never through the bridge: a mood is read on the lamp and never leaves it (#1671), so no client is told of this topic. It is for the lamp's own parts (Mood).
+
+How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus`, `blendshapes` or `expression` (the expression model on the NPU beside Blendshape V2), the reader that said it; without it, `fer_plus` (the one reader before it). `mood` (optional): `happy`, `sad`, `stressed`, `tired`, `focused` or `none`, said by the product's readers, with the expression read the mood the sitting's last seconds of reads name together (the eyes' `friend`, `none` until three reads); `kind` stays the read's own, happy `positive` and sad or stressed `negative`, tired, focused and none `unsure`. Stays on the lamp (`STAYS_ON_THE_LAMP`). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Mood reads its kind, whichever reader said it, so a lamp trying it runs one reader (mood.md) (#1671, eyes.md)
 
 - **Published by:** Eyes, with `--seems` or `--seems-blendshapes` (#1671)
 - **Listened to by:** not said in docs/bus.md
@@ -1990,16 +2022,18 @@ Fields of `HumanSeems` (`crates/msgs/src/seems.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `kind` | one of `positive`, `negative`, `unsure` | — | — |
-| `confidence` | number | 0 to 1 | The model's share for the kind, 0 to 1; for `unsure`, the larger of the positive and negative shares. |
-| `from` | one of `fer_plus`, `blendshapes` (may be absent) | — | — |
+| `confidence` | number | 0 to 1 | How sure the read is, 0 to 1: FER+'s and Blendshape V2's, the model's share for the kind (for `unsure`, the larger of the positive and negative shares); the expression read's, its named group's sha… |
+| `from` | one of `fer_plus`, `blendshapes`, `expression` (may be absent) | — | — |
+| `mood` | one of `happy`, `sad`, `stressed`, `tired`, `focused`, `none` (may be absent) | — | The mood (#1671), said by the product's readers; absent from FER+'s and from an older eyes'. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "kind": "positive",
-  "confidence": 0.5,
-  "from": "fer_plus"
+  "kind": "negative",
+  "confidence": 0.7,
+  "from": "expression",
+  "mood": "sad"
 }
 ```
 
@@ -2641,7 +2675,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceMute` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** 1 a second
 
-Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for the restart guard's or an older build's mute (#711). Only while muted, `muted_by` (#4332) says who or what muted it: `sleep`, `button` (a mute with no reason an older build's hold left; since #9036 a hold is a `sleep`), `restart_guard` (`HandControls::restored_after_fault`) or `unreadable` (a record read as muted because the voice couldn't trust it); `pai-cloud`'s `mic.get` passes it on. It's a field, not new `reason`s: a `reason` an older reader doesn't know fails its parse, a field it doesn't know is skipped, and a voice before it says none. `control: true`, only while muted, when a paired computer holds a mute through pai-control (`listen.set false`), alone (then with no `muted_by`: an older reader reads the mute as it always was) or beside the person's; for the same reason a field and not a `muted_by` value, which an older reader would refuse. Said by the voice with `PAI_HEAD_TOUCH=on` and `--controls-mute`, when it changes and every second; Expression's `--head-touch` sleeps from it. `mute_topics()` lists it. Not the physical slide. Older voices may send `hears_name: true` only while asleep. The current voice omits it (false).
+Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for the restart guard's or an older build's mute (#711). Only while muted, `muted_by` (#4332) says who or what muted it: `sleep`, `button` (a mute with no reason an older build's hold left; since #9036 a hold is a `sleep`), `restart_guard` (kept for older readers; no voice says it since #9961, as no start restores the guard's mute) or `unreadable` (a record read as muted because the voice couldn't trust it); `pai-cloud`'s `mic.get` passes it on. It's a field, not new `reason`s: a `reason` an older reader doesn't know fails its parse, a field it doesn't know is skipped, and a voice before it says none. `control: true`, only while muted, when a paired computer holds a mute through pai-control (`listen.set false`), alone (then with no `muted_by`: an older reader reads the mute as it always was) or beside the person's; for the same reason a field and not a `muted_by` value, which an older reader would refuse. Said by the voice with `PAI_HEAD_TOUCH=on` and `--controls-mute`, when it changes and every second; Expression's `--head-touch` sleeps from it. `mute_topics()` lists it. Not the physical slide. Older voices may send `hears_name: true` only while asleep. The current voice omits it (false).
 
 Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 
@@ -4511,7 +4545,7 @@ Fields of `MessageOut` (`crates/msgs/src/chat.rs`):
 | `from` | string | — | Who sends it: `skill:<name>`, stamped by the part that publishes it, never by the skill's own files. |
 | `text` | string | — | One line, at most `MESSAGE_TEXT_BYTES`: never a picture, and a name of anyone the lamp saw only in guard mode's named text, for someone who said yes to being named (`PAI_GUARD_NAMES`, #2562). |
 | `unnamed` | string (may be absent) | — | With a name in `text`: the same line as it reads with no name, the words guard mode says with names off. |
-| `named` | list of string (may be absent) | — | With `unnamed`: who `text` names, as their `crate::known::person_id`s, never their names, for `pai-cloud` to check against the eyes' `tellable` as it sends (`crate::known::still_tellable`). |
+| `named` | list of string (may be absent) | — | With `unnamed`: who `text` names, as their `crate::known::person_id`s, never their names, for `pai-cloud` to ask the eyes about as it sends (`{"tellable_check":[ids]}` on the bus's `eyes/who`, `cra`… |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5628,7 +5662,9 @@ Topics no group above takes.
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
 | [`brain/events`](#topic-brain-events) | `pai_msgs/BrainEvent` | event | as it happens | not seen on the lamp read | A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… |
+| [`consent/state`](#topic-consent-state) | `pai_msgs/ConsentState` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… |
 | [`peek/monitor`](#topic-peek-monitor) | `pai_msgs/PeekMonitor` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… |
+| [`seen/opt_in`](#topic-seen-opt_in) | `pai_msgs/SeenOptIn` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. |
 
 <a id="topic-brain-events"></a>
 
@@ -5669,6 +5705,48 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
+<a id="topic-consent-state"></a>
+
+### `consent/state`
+
+**Type** `pai_msgs/ConsentState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
+
+The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::allowed`'s answer, the voice's `PAI_NOTICING_BY_DEFAULT` with it), and, left out when false or unknown, `no` (a kept `"no"`), `by` (who kept it: `app`, `voice`, or `default` for a missing file read as on; at most 32 bytes), `at_unix_s` and `gone` (no file at all). `Consent::kept` gives a reader the `Kept` its file gave, the default's yes only for no file. Said at once on a change (three times, 10 ms apart) and every second. A reader takes it only from `pai-voice.service` run as root, never from the kept file, and fails closed: no message, one past its lifespan (from its monotonic stamp, never past 3 s), or one that does not read as a checked `ConsentState` is no to every yes
+
+- **Published by:** Voice, with `PAI_BUS=on` (`consent_out.rs`), its own writes and root's helper's seen by a watch on the folder; the voice (`pai-voice serve`, `consent_out.rs`), at each change to the consent folder and once a second (onboarding.md, "The yeses on the bus")
+- **Listened to by:** pai-eyes (the seems read and the activity read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in) and pai-skills (where a face looks and what Mood felt, the desk cover), from the voice's service alone
+
+Fields of `ConsentState` (`crates/msgs/src/consent_state.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `face_expressions` | object, see [`Consent`](#type-consent) | — | The face expressions yes (`consent::FACE_EXPRESSIONS`): the eyes' seems read, and where a face looks and what Mood felt for pai-skills. |
+| `room_sounds` | object, see [`Consent`](#type-consent) | — | The room sounds yes (`consent::ROOM_SOUNDS`): pai-ears' sound classes on a lamp with no slide. |
+| `seen_activity` | object, see [`Consent`](#type-consent) | — | The owner's yes to seen activity (`consent::SEEN_ACTIVITY`): pai-seen, the eyes' activity read and pai-skills' desk cover. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "face_expressions": {
+    "allowed": true,
+    "by": "app",
+    "at_unix_s": 1765880000
+  },
+  "room_sounds": {
+    "allowed": false,
+    "no": true,
+    "by": "voice",
+    "at_unix_s": 1765880000
+  },
+  "seen_activity": {
+    "allowed": true,
+    "by": "default",
+    "gone": true
+  }
+}
+```
+
 <a id="topic-peek-monitor"></a>
 
 ### `peek/monitor`
@@ -5682,6 +5760,31 @@ Fields of `PeekMonitor` (`crates/msgs/src/peek_monitor.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `on` | boolean | — | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "on": true
+}
+```
+
+<a id="topic-seen-opt_in"></a>
+
+### `seen/opt_in`
+
+**Type** `pai_msgs/SeenOptIn` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
+
+Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. The eyes count visits and say `humans/familiar` only while it says yes, and stop at once on a no (#1670). It is a gate, so its writer is checked: the eyes take it only from `pai-seen.service` as `pai` (`SeenOptIn::WRITERS`, bus.md), never from the kept file. Until #10152's topic rule moved it here, a file `pai-seen` kept for the eyes' unit at start (`eyes-visits.env`). `seen_opt_in_topics()` lists it
+
+- **Published by:** `pai-seen` (seen.md)
+- **Listened to by:** not said in docs/bus.md
+
+Fields of `SeenOptIn` (`crates/msgs/src/seen_opt_in.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `on` | boolean | — | Yes, the opt-in stands now; no, it doesn't. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5866,6 +5969,20 @@ Microseconds on this machine's CLOCK_MONOTONIC, never a publisher's private proc
 | `clock_id` | string | — | — |
 | `at_us` | integer | µs | — |
 | `sequence` | integer | — | — |
+
+<a id="type-consent"></a>
+
+### `Consent`
+
+One consent as `consent::allowed` reads its file, and what a reader needs beside it: who kept it, when, and whether there is a file at all.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `allowed` | boolean | — | Allowed now: a kept `"yes"`; a missing file with `PAI_NOTICING_BY_DEFAULT` on once the old nos are kept (#7767). |
+| `no` | boolean (may be absent) | — | A person's kept no (`KEY` exactly `"no"`), as against no file or one that can't be read. |
+| `by` | string (may be absent) | — | Who kept the yes or the no (`app`, `voice`), or `default` for a missing file read as on; at most `Consent::MOST_BY_BYTES`. |
+| `at_unix_s` | integer (may be absent) | s since 1970 | When it was kept, in Unix seconds, if its file says. |
+| `gone` | boolean (may be absent) | — | No file at all, as against a file that holds no yes. |
 
 <a id="type-controlfault"></a>
 

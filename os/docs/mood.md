@@ -59,7 +59,7 @@ no history of anyone.
 | Warmth | Baseline 0.60. Kindly touch adds 0.05 to an excess capped at 0.25; the excess has a 20-minute half-life and a 10-second cooldown. |
 | Future explicit feedback | While awake, typed thanks adds 0.04 and laughter 0.03, within the same warmth bound and cooldown. These are not inferred from words or available as live semantic observations. |
 | Smiled at (#1671) | Two `positive` reads in a row of the near face (about 4 s) add 0.10 energy, half an accepted bang's, with the same 15-second half-life, and 0.03 warmth, as laughter, within its bound and cooldown. At most once in 120 seconds; a smile held on doesn't add again. Seen only as the resting ring's breath a touch quicker and the idle head a touch livelier for some seconds: nothing turns to the person and nothing is said. |
-| Someone low (#1671) | Three `negative` reads in a row (about 6 s) let go energy's transient and lower energy 0.10 for two minutes while a face is near: a slower breath and fewer idle moves, keeping them company quietly. A smile, or nobody near (said, or the face's lease lapsing), ends it, and it doesn't come back with the face. It doesn't renew while they stay low: after two minutes the lamp is its usual self beside them. A change of near face doesn't end it or a run of reads, since one person's passing id changes often; a second person who sits down beside someone low finds the lamp quiet for the rest of those two minutes. |
+| Someone low (#1671) | Three `negative` reads in a row (about 6 s; with the eyes' expression model, `PAI_EYES_NPU`'s `,expression`, a sad or stressed face reads `negative`, where Blendshape V2 alone almost never did) let go energy's transient and lower energy 0.10 for two minutes while a face is near: a slower breath and fewer idle moves, keeping them company quietly. A smile, or nobody near (said, or the face's lease lapsing), ends it, and it doesn't come back with the face. It doesn't renew while they stay low: after two minutes the lamp is its usual self beside them. A change of near face doesn't end it or a run of reads, since one person's passing id changes often; a second person who sits down beside someone low finds the lamp quiet for the rest of those two minutes. |
 | Air | Fresh CO2 at or above 1,200 ppm must remain uninterrupted for ten minutes before an energy offset can grow toward -0.08, with a five-minute half-life. Freshness loss or clear air ends the sustained qualification. |
 | What it felt (#3691) | Mood names the feeling behind the numbers in `mood/state`'s optional `felt`. A smile or kindly touch is `glad` for 90 seconds (`FELT_HOLD_US`). Three negative face readings start a two-minute `low` spell that ends early when nobody is near. A smile ends the spell, even during its cooldown. A kindly touch still lifts warmth during the spell and leaves `low` in place. A bang and the air affect energy alone. Sleep ends any feeling. |
 
@@ -158,7 +158,15 @@ stamp and no more than two minutes after it (`MOOD_FELT_MOST_US`). A state
 without it felt nothing to name. Mood publishes a state at once, within its
 20 ms floor, when a feeling begins, changes or ends. An older reader ignores
 the field, and Expression and the ring read the state as before. Its first
-reader is to be the `feelings` skill.
+reader is to be the `feelings` skill. A face read starts some of it (a smile,
+someone low), so it never leaves the lamp: the developer kit's bridge takes
+`felt` out of every state it sends (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`), and
+a skill sees it only with the face-expressions yes (`MoodState::for_skills`,
+as a face's `pitch` and `looking`: the yes as `consent/state` holds it, which
+pai-skills follows; none heard, run out or a no is no); without it, the rest
+of the state comes to the skill and `felt` does not (#1671). The numbers a face read
+moves (energy, warmth and the breath's pace, by the small steps above) still
+leave the lamp with the state.
 
 The timestamp belongs to state computation, not a successful publication
 receipt. A future consumer must check the payload clock, session, sequence
@@ -168,6 +176,66 @@ fresh. A stopped or blocked publisher is optional; it must not keep a consumer
 acting on expired state. The ring's reader takes only a checked state from
 source `mood` whose stamp is no later than now and no older than the 2.5 s
 lifespan, on the ring's own monotonic clock; anything else is the plain pace.
+
+## Needs and the lamp's own impulse (Brain v3, first/brain-v3 only)
+
+On the Brain v3 branch (`docs/brain-v3.md`, piece 8), Mood also keeps the
+lamp's needs (`crates/mood/src/needs.rs`). `mood/state` carries them as an
+optional field, `needs: {company, rest, curiosity}`. Each is from 0 (met) to 1
+(built up all the way), in hundredths. A reader of today's `MoodState` passes
+over the field. pai-world shows them as `world/state`'s `self.needs` (its
+part 2, #11818).
+
+| Need | Builds | Is met by |
+|---|---|---|
+| `company` | from 0 to 1 over 4 waking hours | a talk with the lamp (`open` = `to_me`): all of it, while the talk lasts. A touch: 0.3 |
+| `rest` | from 0 to 1 over 16 waking hours | sleep: it halves each hour asleep |
+| `curiosity` | from 0 to 1 over 2 waking hours | someone arriving: 0.5. A touch: 0.3. A talk starting: 0.6 |
+
+Company and curiosity don't build while the lamp sleeps. Mood reads
+`world/state` (`open`, `people[]`, `touch`, `hold[]`, `muted`, `privacy`,
+`quiet_hours` and `self.last[]`). A world view from before `open` is read
+from today's fields, the way the choice reads it. It doesn't read
+`robot/outcome`: the kept view's `self.last[]` carries the same ids within a
+tenth of a second, and each more bus handle lengthens the worker's stop past
+its 200 ms bound.
+
+**The lamp's own impulse for company.** When company is at least 0.75 and
+the person has been `settled` or `paused` at the desk for 30 s, Mood raises
+an impulse of kind `own` on `mood/impulses`. That topic has the same type as
+`skills/impulses`, `pai_msgs/Impulses`. It is kept, written each second
+while an impulse stands and once, empty, when the last ends, and nothing is
+written while none stands. A set left by a mood that stopped lapses by its own
+3 s lifespan. A hold, the mute, a slide that isn't read `open` (closed, or
+`unknown`: the gate starts shut, contract 0.2), quiet hours or sleep keep any
+impulse from being raised. Each step goes out on its own, and the next step
+waits for the step's id (as `ask` or `cause`) to show as `did` in
+`self.last[]`.
+
+1. `company-lean`, no words, held 60 s: a small lean.
+2. `company-look`, no words, held 30 s: the head turns up to the person.
+3. Mood waits up to 8 s to be looked back at: someone in `people[]` facing
+   the lamp and near (before `people[]`, a face turned to the lamp).
+4. `company-line`, with words, held 20 s: the mind words one line.
+
+A lean and a look nobody answers end the want. It then rests 2 h. After a
+line, or when the person speaks first once looked back at, it rests 3 h. If
+a step never goes (the moment passed, they left or began to talk, or a hold
+came), it rests 20 min. The impulse ids are `company-<session>-<n>-<step>`,
+new after a restart. Their only fact is `company`. They carry no words,
+names or person.
+
+On the virtual lamp's scene clock, `pai-mood serve --clock-file FILE
+--boot-id ID` (as `pai-bus` takes them, both or neither) reads Mood's time
+from the scene clock's file, "MONOTONIC_US WALL_MS", and its bus stamps and
+judges by it under that boot id. A desk played fast then builds the needs
+over the scene's hours: the acceptance's scene 6, `company-unanswered`
+([brain-v3-acceptance.md](brain-v3-acceptance.md)).
+
+The scenes in `crates/mood/tests/fixtures/needs/*.jsonl` are replayed one
+second at a time (`cargo test -p pai-mood --test it needs::`). The choice
+reading `mood/impulses`, and `skills/run` for the lean and the look, belong
+to the choice's pull request.
 
 ## Pure engine and clocks
 
@@ -222,8 +290,8 @@ shape, age and ordering checks before the pure engine accepts an event.
 | `ears/sudden` / `SuddenSound` | `ears` | 1 s | A qualified sudden sound, with onset age included, not a known direction or a wake request. |
 | `air/state` / `AirState` | `air` | 15 s | Fresh CO2 metadata for the sustained air offset. |
 | `schedule/due` / `ScheduleDue` | `schedule` | 3 s | A user-created due-item token, not reminder text, delivery acknowledgement or speech permission. |
-| `humans/familiar` / `HumanFamiliar` | `eyes` | 5 s | The level of the remembered person recognised at the lamp, or none; no name (#1670, `pai-eyes --visits on`). Held for its lease, never kept. |
-| `humans/seems` / `HumanSeems` | `eyes` | 5 s | How the near face seems, as its kind only (`unsure` is none, the confidence stays the reader's) (#1671, `pai-eyes --seems` or `--seems-blendshapes`). Only the count of reads in a row of one kind is kept, never a read or whose face. With both of the eyes' readers on (the measure's set-up), only Blendshape V2's reads are taken: a FER+ read (`from: fer_plus`, or no `from`) within 10 s of Blendshape's last (`BLENDSHAPES_HOLD_US`) is dropped, so FER+ never breaks the product reader's run. FER+ alone is taken as before (Ten's 75c9 run on #2602, 22 Oct 02:05: each FER+ smile was followed by Blendshape's `unsure`, and Mood never smiled). |
+| `humans/familiar` / `HumanFamiliar` | `eyes` | 5 s | The level of the remembered person recognised at the lamp, or none; no name (#1670; said only while the owner's opt-in on `seen/opt_in` stands, and `null` once when it ends). Held for its lease, never kept. |
+| `humans/seems` / `HumanSeems` | `eyes` | 5 s | How the near face seems, as its kind only (`unsure` is none, the confidence stays the reader's) (#1671, `pai-eyes --seems` or `--seems-blendshapes`). Only the count of reads in a row of one kind is kept, never a read or whose face. With both of the eyes' readers on (the measure's set-up), only the product reader's reads are taken (Blendshape V2's, `from: blendshapes`, and with `PAI_EYES_NPU`'s `,expression` the expression read's, `from: expression`): a FER+ read (`from: fer_plus`, or no `from`) within 10 s of the product reader's last (`BLENDSHAPES_HOLD_US`) is dropped, so FER+ never breaks the product reader's run. FER+ alone is taken as before (Ten's 75c9 run on #2602, 22 Oct 02:05: each FER+ smile was followed by Blendshape's `unsure`, and Mood never smiled). |
 | `mood/nudge` / `MoodNudge` | `addons` | 3 s | A kept add-on's nudge (#2530, [addons.md](addons.md)), written only by the add-ons' judge with `PAI_ADDONS=on`. Energy moves both ways and warmth up only, each 0.1 at most, added before Mood's own clamps, so neither passes them. Held until its `until_us` (10 minutes at most), fading over its last minute; the newest replaces the last; none is taken asleep, and sleep ends one. |
 
 **On the second voice route** (`PAI_VOICE_ROUTE=second`, the owner's rule
@@ -409,9 +477,10 @@ The rule for turning Mood on on a lamp, lamp-4ace first (the first builder on
   #1749, so the ring and Expression read Mood's breath, and `pai-mood` from
   the same build. lamp-4ace's Expression is pinned by hash, so it moves too.
 - **One publisher.** The ring and Expression read the same fresh `mood/state`. Run trials only where no other Mood service is publishing.
-- **Familiarity stays off** (`pai-eyes --visits`): new data about a
-  person, the owner's decision. With it off, `familiar` is absent and nothing
-  else changes.
+- **Familiarity follows the owner's opt-in** (the eyes count visits only
+  while `seen/opt_in` says yes, eyes.md): new data about a person, the
+  owner's decision. With it off, `familiar` is absent and nothing else
+  changes.
 
 **The lamp minute,** `os/tools/mood-minute.sh`, run as root with the
 person away from the arm:

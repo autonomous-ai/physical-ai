@@ -4433,6 +4433,7 @@ fn gesture_run_full(
             let second = then.filter(|(at, _)| !then_asked && time.get() >= *at);
             then_asked |= second.is_some();
             Asked {
+                deadlines: Default::default(),
                 toward: None,
                 seen: None,
                 gesture: due.then_some(clip).or(second.map(|(_, clip)| clip)),
@@ -4568,6 +4569,7 @@ fn expression_run_with(
         None,
         move || Some((mood, 60)),
         move || Asked {
+            deadlines: Default::default(),
             toward: None,
             seen: None,
             gesture: None,
@@ -4743,6 +4745,7 @@ fn speaking_run_with(
             })
         },
         move || Asked {
+            deadlines: Default::default(),
             toward: None,
             seen: None,
             gesture: None,
@@ -5458,6 +5461,7 @@ fn rest_glances_watched(
         None,
         || Some((Mood::Resting, 0)),
         move || Asked {
+            deadlines: Default::default(),
             toward: None,
             seen: None,
             gesture: None,
@@ -5536,6 +5540,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
             let looking = now >= Duration::from_secs(12);
             let steps = ((now.as_millis() as f32 - 12_000.0) / 200.0).floor() + 1.0;
             Asked {
+                deadlines: Default::default(),
                 toward: None,
                 seen: None,
                 gesture: None,
@@ -6869,6 +6874,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
         None,
         || Some((Mood::Speaking, 60)),
         || Asked {
+            deadlines: Default::default(),
             toward: None,
             seen: None,
             gesture: None,
@@ -6945,6 +6951,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
         None,
         || Some((Mood::Speaking, 60)),
         move || Asked {
+            deadlines: Default::default(),
             toward: None,
             seen: None,
             gesture: (!std::mem::replace(&mut asked_once, true)).then_some(&crate::clips::NOD),
@@ -7039,6 +7046,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
             let due = !asked_once && time.get() >= Duration::from_secs(8);
             asked_once |= due;
             Asked {
+                deadlines: Default::default(),
                 toward: None,
                 seen: None,
                 gesture: due.then_some(&crate::clips::STRETCHING),
@@ -7802,6 +7810,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                 last = now;
                 let there = (from..until).contains(&now.as_secs());
                 Asked {
+                    deadlines: Default::default(),
                     toward: None,
                     seen: Some(Seen {
                         face: there.then_some(crate::gaze::Sight {
@@ -7891,6 +7900,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 return Asked::PAUSED;
             }
             Asked {
+                deadlines: Default::default(),
                 toward: None,
                 seen: Some(Seen {
                     face: (now >= Duration::from_secs(2)).then_some(crate::gaze::Sight {
@@ -7985,6 +7995,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 return Asked::ASLEEP;
             }
             Asked {
+                deadlines: Default::default(),
                 toward: None,
                 seen: Some(Seen {
                     face: (now >= Duration::from_secs(2)).then_some(crate::gaze::Sight {
@@ -10597,6 +10608,7 @@ fn called_run(
                 last = now;
             }
             Asked {
+                deadlines: Default::default(),
                 toward: None,
                 seen: look.then(|| Seen {
                     face: face_from
@@ -10702,6 +10714,7 @@ fn called_standing_run(
                 last = now;
             }
             Asked {
+                deadlines: Default::default(),
                 toward: None,
                 seen: look.then(|| Seen {
                     face: face_from
@@ -26972,3 +26985,4 @@ fn an_intake_that_spends_a_millisecond_in_every_step_moves_no_stop_hand_or_let_g
         );
     }
 }
+mod claims;

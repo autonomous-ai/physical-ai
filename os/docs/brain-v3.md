@@ -1,0 +1,181 @@
+# Brain v3
+
+The lamp's brain, modelled on a person's: what each part of a human brain does, which program does that job in the lamp, how the programs work together, and the order we build it in.
+
+**Status, 20 Dec 2026.** The design is decided (the nine decisions are at the end). It is built on this branch, in draft pull requests, after the migration is released, and it blocks nothing else. Nothing here is in the product yet.
+
+## 1. The brain's parts, and the lamp's programs
+
+| Part of the brain | In a person | The lamp today | Brain v3 |
+|---|---|---|---|
+| **The whole** | No conductor. Most of it runs at once. Only deliberate thought goes one thing at a time. | **partly:** One conductor in name. In fact the voice's rules, the skills and the body each decide alone. | Many parts decide at once on the lamp, one choice starts things, and one mind finds the words. |
+| 1. **Sensory cortex** | Turns light, sound and touch into things, and feels where the body is. | **partly:** Eyes, ears, name, touch and air each detect. Hearing is inside the voice. "Is someone there" is worked out in 10 programs. Nothing says whether the lamp is standing or folded. | One detector for each sense turns raw data into features. `pai-posture` is new. Presence is worked out once. |
+| 2. **Thalamus** | Relays the senses, and closes in sleep. | **partly:** The bus relays everything. The one gate, the permission to capture, is held by the voice, so a voice restart blinds and deafens the lamp. | The bus, and `pai-gate`: a tiny program that only closes. |
+| 3. **Association cortex** | Joins the senses into one scene. | **partly:** `pai-world` publishes a world view and one program reads it. Every other part joins the senses for itself. | Every part reads the one world view. It gains the lamp itself, touch, the air and whether the person is open to a word. |
+| 4. **Hippocampus** | Records what happens, and recalls a whole memory from one cue. | **partly:** Memory works: what you told it comes back right 90% of the time. It is asked on the answer's path, about 0.3 s, and it sees only what the voice writes to it. | It recalls ahead of the turn, and reads the talk's thread itself. |
+| 5. **Amygdala** | A fast, coarse feeling before any thought. | **partly:** `pai-mood` names a feeling, glad or low. Only the breath and the idle moves read it. | The feeling shows at once in the light and the head, and the choice and the mind read it. |
+| 6. **Hypothalamus** | The body clock, sleep, and needs that build until they are met. | **missing:** No needs. Six places can put the lamp to sleep. | Needs for company, rest and curiosity build and are met. One sleep state. |
+| 7. **Basal ganglia** | Many impulses arise at once. One is let through. Habits live here. | **partly:** 11 of 21 skills start themselves on their own timers. Five places say go or no-go, and none learns. | Skills raise impulses. One choice lets one through at the right moment. |
+| 8. **Prefrontal cortex** | Deliberate thought: a conversation, a plan, stopping yourself. | **partly:** Rules decide whether to answer, which tool to use and many of the sentences: 170 hooks around the model. The model words what the rules let through. | One mind: a fast model decides the words and the acts on purpose. Twelve rules stay in code. |
+| 9. **Anterior cingulate** | Notices "that went wrong" within a tenth of a second. | **missing:** The lamp's decisions are published and no program reads them. Only our tests notice, afterwards. | Every actor reports how its act went. `pai-learn` notes what happened next. |
+| 10. **Motor cortex** | Plans a movement and sends it down one final path. | **partly:** The body has 5 entrances in 3 formats, and the newest ask wins. Seven programs write to the mouth's socket. Only the light arbitrates. | One program owns each output, with one entrance. Each ask carries a claim and ends with one outcome. |
+| 11. **Cerebellum** | Timing, and the smooth correction of every movement. | **works:** The body plays every move smoothly, and body, light and voice follow one clock. A nod at a pause ships, not yet checked on a lamp. | Unchanged. The nod is proven and tuned on a lamp. |
+| 12. **Brainstem, spinal cord** | Reflexes in a few hundredths of a second, before the cortex knows. | **works:** Fast and fine: it looks up at its name, startles, and stops on a tap. But a reflex tells nobody what it did, and obeys no shared hold. | The same reflexes. They report what they did and obey the gate. |
+| 13. **Language areas** | One area understands words. Another produces them. | **partly:** Both are inside `pai-voice`, together with the thinking. | `pai-voice` still hears and speaks, and no longer thinks: the mind is a program of its own. |
+
+The lamp today is graded as it works, partly works or is missing, from audits of the code.
+
+## 2. How the parts work together
+
+The brain has no conductor, and neither does this design. Many parts read the same world view and decide at once, on the lamp, with no model. Only words go one at a time, through the mind.
+
+```mermaid
+flowchart LR
+    D["Devices (hardware): camera, microphones, servo joints, touch pads, air sensor"] -->|raw data| S["Detectors: raw data into features"]
+    S -->|features| W["The world view: pai-world"]
+    W -->|one picture, to every part| A["On the lamp, at once, no model: reflexes, where it looks, feelings and needs, habits"]
+    A -->|impulses, held inside the lamp| C["The choice: pai-policy"]
+    S -.->|a line said to the lamp| M["The mind: pai-mind (one fast model)"]
+    C -.->|with words, at an opening| M
+    A -.->|asks| X["Actors: pai-voice, pai-body, pai-light, pai-actions, pai-skills, pai-tasks"]
+    C -.->|no words: go| X
+    M -.->|say, do| X
+    M -.->|recall| Y["Memory: pai-memory, pai-schedule"]
+    X -->|how each act went| W
+    X -->|outcomes| R["Learning: pai-learn"]
+```
+
+Solid arrows are topics and dashed arrows are services. Reflexes, the gaze, the feelings and the idle life ask the actors directly, so the body never waits for a thought. What the lamp would start by itself passes the choice. Only what needs words reaches the mind.
+
+### The words, one meaning each
+
+- **Program.** One process with one job. It meets the others only on the bus.
+- **Topic.** News. One program publishes it, any program may read it, and nobody answers.
+- **Service.** An ask. One program asks one other program and gets an answer. A busy reader can miss a topic; an ask cannot go unnoticed.
+- **Message type.** The form a message is written on: its boxes, what each one means, and its unit. Two topics that say the same kind of thing share one. All of them are defined in one place.
+- **Detector.** A program that turns raw data into features: pictures into faces, sound into words, joint angles into a posture. It reports, and never decides.
+- **Action.** Not a bus word. It is plain English for something the lamp does in the room: it speaks, it moves, it changes its light. A deliberate, one-off action is asked with a service. A continuous one, such as where the lamp looks, travels as a topic. A reflex has no ask at all.
+- **Impulse.** How the lamp starts something by itself. A skill does not act the second its timer fires. It raises an impulse inside the lamp, and the choice lets it through at the right moment, holds it or drops it. The lamp never asks the person anything.
+
+The bus has two kinds of traffic, topics and services. The third kind the docs teach today is built from those two and no program of the product calls one, so v3 drops it as a kind.
+
+## 3. The programs and their topics
+
+Each "in" names the program it comes from, and each "out" where it goes. A name marked (ask) is a service. A service is listed with the program that provides it in the last column.
+
+The table is the design. Where `first/brain-v3`'s code doesn't do a link yet, the link says **not yet**, with what the code does today where something else does it. **Today also** lists what a program does now that the design doesn't give it: mostly the old way of reading the senses directly, which the world view replaces. Read against the code at `b22ab5d7b8` (20 Dec), from each program's bus declarations, its readers and its `Client`/`Server` calls. A call over the socket beside a service is counted as a call of it ([bus.md](bus.md), the private services).
+
+| Program | Status | In | Out | Services it provides |
+|---|---|---|---|---|
+| `pai-body`<br>owns the servos: moves them and reads them | to improve | the servos' own readings (hardware)<br>`body/gaze_command` from `pai-attention` (not yet: today from `pai-skills`)<br>`expression/body` from `pai-expression`<br>`name/heard` from `pai-name`<br>today also `controls/state` from `pai-controls` and `room/presence` from `pai-eyes` | the servos (hardware)<br>`body/joint_states` to `pai-posture`<br>`body/limits` to `pai-posture`<br>`body/hand` to `pai-world` (not yet)<br>`robot/outcome` (new) to `pai-world`, `pai-learn`; to `pai-policy`, `pai-mind` not yet<br>`voice/say` (ask) to `pai-voice`: the seat line | `body/move` (new) called by `pai-mind`; by `pai-skills` not yet |
+| `pai-voice`<br>hears and speaks: the microphone, the turn, the words, speech, the speaker | to improve | microphone 2 (hardware)<br>`name/heard` from `pai-name`<br>today also some 60 more topics, mostly for its old deciding code, which Brain v3 replaces: among them `world/state`, `mood/state`, `policy/decisions`, `schedule/due` and `tasks/status` | the speaker (hardware)<br>`mic2/audio` to `pai-name`<br>`hearing/turn` (new) to `pai-world`, `pai-expression`: today `pai-world` makes it from the voice's own topics<br>`hearing/line` (new) to `pai-learn`, `pai-attention`: today made by `pai-world` too<br>`mind/hear` (ask) (new) to `pai-mind` (not yet: today the voice reaches the mind by its chat door, over loopback)<br>`voice/progress` to `pai-expression`<br>`robot/outcome` (new) to `pai-world`, `pai-learn`, `pai-policy`, `pai-mind`: today `pai-world` says the voice's part for it | `voice/say` called by `pai-skills` (by its socket), `pai-mind` |
+| `pai-name`<br>hears its name | built | `mic2/audio` from `pai-voice` | `name/heard` to `pai-voice`, `pai-world`, `pai-body`; to `pai-attention` not yet |  |
+| `pai-posture`<br>where its own body is | new | `body/joint_states` from `pai-body`<br>`body/limits` from `pai-body` | `body/posture` (new) to `pai-world` |  |
+| `pai-eyes`<br>reads the camera: faces, who, doing | to improve | the camera (hardware)<br>today also `body/joint_states` from `pai-body` and `mic2/audio` from `pai-voice` (its own speech) | `humans/faces/tracked` to `pai-world`, `pai-attention`<br>`room/presence` to `pai-world` | `eyes/who` called by `pai-memory`, `pai-mind` (neither yet: today by `pai-voice`, `pai-cloud`, `pai-skills` and the bridge) |
+| `pai-ears`<br>reads microphone 1: the room's sounds | built | microphone 1 (hardware) | `ears/classes` to `pai-world`<br>`ears/sudden` to `pai-expression` |  |
+| `pai-controls`<br>reads touch pads, button and slide | built | touch pads, button, slide (hardware)<br>today also `body/hand` from `pai-body` | `controls/touch` to `pai-world`, `pai-expression`<br>`controls/state` to `pai-gate` |  |
+| `pai-air`<br>reads the air sensor | built | the air sensor (hardware) | `air/state` to `pai-world` |  |
+| `pai-gate`<br>the hard stops | new | `controls/state` from `pai-controls`<br>`mood/state` from `pai-mood` | `gate/senses` (new) to every sense (no sense reads it yet)<br>`gate/hold` (new) to every actor, and the choice: today `pai-world` and `pai-expression` read it, and `pai-mind` obeys it in the world view |  |
+| `pai-world`<br>the world view | to improve | `humans/faces/tracked` from `pai-eyes`<br>`hearing/turn` (new) from `pai-voice` (today its own, below)<br>`body/posture` (new) from `pai-posture`<br>`robot/outcome` (new) from every actor (today `pai-body`'s; it says the others' itself, below)<br>`room/presence` from `pai-eyes`<br>`name/heard` from `pai-name`<br>`controls/touch` from `pai-controls`<br>`body/hand` from `pai-body` (not yet)<br>`air/state` from `pai-air`<br>`ears/classes` from `pai-ears`<br>`mood/state` from `pai-mood`<br>`tasks/status` from `pai-tasks`<br>`schedule/due` from `pai-schedule`<br>today also `gate/hold` from `pai-gate`, `attention/focus` from `pai-attention`, `mind/decision` from `pai-mind`, `skills/impulses`, and the voice's own topics it makes `hearing/*` from | `world/state` to `pai-mood`, `pai-mind`; to `pai-expression`, `pai-skills`, `pai-policy` not yet (today `pai-attention` and `pai-voice` read it too)<br>`world/events` (new) to `pai-learn`; to `pai-mood`, `pai-skills` not yet<br>today also `hearing/turn`, `hearing/line` and `robot/outcome`, made from the voice's and the actors' own topics until they say their own, and `world/doing` (new) |  |
+| `pai-mood`<br>feelings and needs | to improve | `world/state` from `pai-world`<br>`world/events` (new) from `pai-world` (not yet)<br>`learn/notes` (new) from `pai-learn` (not yet)<br>today also the senses themselves: `hearing/turn`, `humans/faces/tracked`, `name/heard`, `ears/sudden`, `body/joint_states`, `light/command`, `schedule/due`, `voice/progress` | `mood/state` to `pai-gate`, `pai-world`, `pai-expression`; to `pai-policy` not yet<br>`mood/impulses` (new) to `pai-mind` |  |
+| `pai-memory`<br>what is known | to improve | `mind/thread` (new) from `pai-mind` (not yet)<br>`eyes/who` (ask) from `pai-eyes` (not yet) | `memory/forgot` to `pai-mind` (not yet: today `pai-voice` and `pai-seen` read it) | `memory/recall` called by `pai-mind` |
+| `pai-schedule`<br>what is due | built |  | `schedule/due` to `pai-world`, `pai-skills` | `schedule/call` called by `pai-actions` (by its socket) |
+| `pai-learn`<br>what happened next ([learn.md](learn.md)) | new | `robot/outcome` (new) from every actor<br>`hearing/line` (new) from `pai-voice`<br>`world/events` (new) from `pai-world`<br>`mind/decision` (new) from `pai-mind` (later)<br>`policy/decisions` from `pai-policy` (later) | `learn/notes` (new) to `pai-mood`, `pai-policy` (neither reads it yet) |  |
+| `pai-attention`<br>one focus: where it looks | new | `humans/faces/tracked` from `pai-eyes`<br>`name/heard` from `pai-name` (not yet)<br>`hearing/line` (new) from `pai-voice`<br>today also `world/state` from `pai-world` | `body/gaze_command` to `pai-body` (not yet: today `attention/focus` to `pai-world`) |  |
+| `pai-expression`<br>idle life, listening signs, reactions | to improve | `world/state` from `pai-world` (not yet)<br>`mood/state` from `pai-mood`<br>`hearing/turn` (new) from `pai-voice`<br>`ears/sudden` from `pai-ears`<br>`controls/touch` from `pai-controls`<br>`voice/progress` from `pai-voice`<br>`gate/hold` (new) from `pai-gate`<br>today also the senses themselves: `humans/faces/tracked`, `name/heard`, `body/joint_states`, `light/command`, `schedule/due` | `expression/body` to `pai-body`<br>`light/request` to `pai-light` (not yet: today `expression/light`, which nothing reads) |  |
+| `pai-skills`<br>habits: an impulse, then a run | to improve | `world/state` from `pai-world` (not yet)<br>`world/events` (new) from `pai-world` (not yet)<br>`schedule/due` from `pai-schedule`<br>today also `body/hand`, `body/limits`, `humans/faces/tracked`, `policy/decisions` | `skills/impulses` (new) to `pai-policy` (not yet published)<br>`voice/say` (ask) to `pai-voice` (by its socket)<br>`body/move` (ask) (new) to `pai-body` (not yet)<br>`light/request` to `pai-light` (today `pai-voice` reads it and draws the ring)<br>today also `body/gaze_command` to `pai-body`: a skill's look | `skills/run` (new) called by `pai-policy`, `pai-mind` (not yet served: `pai-mind` already calls it) |
+| `pai-policy`<br>the choice | to improve | `skills/impulses` (new) from `pai-skills` (not yet)<br>`world/state` from `pai-world` (not yet)<br>`mood/state` from `pai-mood` (not yet)<br>`robot/outcome` (new) from every actor (not yet)<br>`learn/notes` (new) from `pai-learn` (not yet)<br>today also `humans/faces/tracked`, `name/heard`, `tasks/status` and the voice's turn topics | `policy/decisions` to `pai-learn` (later; today `pai-skills` and `pai-voice` read it)<br>`skills/run` (ask) (new) to `pai-skills` (not yet)<br>`mind/moment` (ask) (new) to `pai-mind` (not yet) |  |
+| `pai-mind`<br>words, and acts on purpose | new | `world/state` from `pai-world`<br>`eyes/who` (ask) from `pai-eyes` (not yet)<br>`memory/recall` (ask) from `pai-memory`<br>`robot/outcome` (new) from every actor (not yet)<br>`memory/forgot` from `pai-memory` (not yet)<br>today also `skills/impulses` and `mood/impulses` (new) | `voice/say` (ask) to `pai-voice`<br>`body/move` (ask) (new) to `pai-body`<br>`actions/call` (ask) to `pai-actions`<br>`skills/run` (ask) (new) to `pai-skills` (nothing serves it yet)<br>`tasks/run` (ask) to `pai-tasks` (not yet: #11875)<br>`mind/decision` (new) to `pai-learn` (later; today `pai-world` reads it)<br>`mind/thread` (new) to `pai-memory` (not yet)<br>today also `memory/remember` (ask) to `pai-memory` | `mind/hear` (new) called by `pai-voice` (not yet: the voice uses the chat door)<br>`mind/moment` (new) called by `pai-policy` (not yet) |
+| `pai-tasks`<br>the agents: long work | built |  | `tasks/status` to `pai-world` | `tasks/run` called by `pai-mind` (not yet: #11875) |
+| `pai-light`<br>drives the ring of light | new | `light/request` from `pai-expression`, `pai-skills`<br>`light/command` from `pai-actions`<br>(no such program yet: today `pai-voice` reads both and draws the ring) | the ring of light (hardware)<br>`robot/outcome` (new) to `pai-world`, `pai-learn`, `pai-policy`, `pai-mind` |  |
+| `pai-actions`<br>settings: volume, light, timers | built |  | `light/command` to `pai-light` (today `pai-voice` draws it)<br>`schedule/call` (ask) to `pai-schedule` (by its socket)<br>`robot/outcome` (new) to `pai-world`, `pai-learn`, `pai-policy`, `pai-mind`: today `pai-world` says its part for it (#11829 gives it its own) | `actions/call` called by `pai-mind` |
+
+- **Raw data, then detectors.** Hardware gives raw data: pictures, sound, joint angles. A detector turns raw data into features the rest can use. Most detectors read their own hardware. Two raw streams are shared on the bus: the microphone's sound, which `pai-name` reads, and the joints' angles, which `pai-posture` reads.
+- **`pai-voice` hears and speaks, and it does not think.** It keeps the microphone, the turn, the words, the speech and the speaker in one program, because they have to stay in step every hundredth of a second. The thinking is what moves out, to `pai-mind`: the voice hands it the line and speaks what comes back.
+- **`pai-body` is the same kind of program.** It moves the servos, and it also reads them.
+- **The lamp does not feel its own body today.** `pai-body` already publishes the raw angle of every joint and its own folded and standing poses. Nothing reads them to say "standing" or "folded". `pai-posture` is that missing detector, and the body itself does not change.
+- **No orphans.** Every name above has a program that puts it out and a program that takes it in. The page this file is made from does not build otherwise.
+
+## 4. How we build it
+
+The architecture first, then one piece at a time. First the skeleton is made right. Then each piece is added by itself, works by itself, and makes the earlier pieces better.
+
+### Step one: the architecture
+
+Most of the skeleton exists. Step one finishes it. Nothing a person sees or hears changes.
+
+| Part of the architecture | Today | What step one does |
+|---|---|---|
+| The bus: topics and services | **built:** `pai-bus` runs on every lamp | It stays. The docs teach two kinds, not three |
+| The shared message types | **built:** one place defines the shape of every message, so that programs understand each other. The lamp has 143 topics and 24 services today | It stays. Step one creates no new message. A message is created in the same step as the program that sends it and the program that uses it (the table below) |
+| The world view | **to improve:** `pai-world` publishes `world/state`, and one program reads it. It holds nothing about the lamp's own body | Its shape gains the lamp itself: its body (standing or folded, where its head points), what it is doing and how its last act went. Also touch, the air, and whether the person is open to a word |
+| How each act went | **to improve:** only the skills report it, and nobody reads it | One shape for every actor, `robot/outcome`, and the world view reads it |
+| One entrance for each actor | **to improve:** the light has one. The body has three private doors and the mouth a private socket | The entrance and the claim are written down for all of them. Each actor then moves in its own piece |
+| The test rig | **to improve:** the virtual lamp runs the body and the skills. It has no clock to move, no known person and no world view | A virtual desk: a scripted person, a clock we can move and a scripted model. **new:** a recorder that keeps the order of arrival, and a "why" tool ([`os/tools/brain-v3-why`](../tools/brain-v3-why/README.md): one act's chain by id, from the recording) |
+| The voice's safety net | **to improve:** the voice has about 9,700 tests, but none runs a whole turn through its two halves together off a lamp | **new:** a whole-turn test of the real voice on recorded sound, and one lamp check run before and after every step. Both exist before anything in the voice changes |
+| The no-orphans check | **new:** nothing today stops a topic that nobody reads | A check on every pull request: each topic has a reader, and each service a caller |
+| The written architecture | **to improve:** the docs describe three older designs | One page in the repo: this one |
+
+Three rules keep it flexible. A program reads topics, usually the world view. It publishes its own topic, or raises an impulse. And it asks an actor only through that actor's one entrance. A program that keeps to these can be added, replaced or removed without touching any other program.
+
+### The new messages, and who uses each
+
+v3 adds one kind of message and changes five that exist. Each message is created in the same step as the program that sends it and the program that uses it, not in a step of its own beforehand.
+
+| Message | Replaces today's | Written by | Read by | What the lamp does with it | Piece |
+|---|---|---|---|---|---|
+| How an act went<br>`robot/outcome` | `robot/did`, which only the skills write and no program reads | `pai-voice`, `pai-body`, `pai-light`, `pai-actions` | `pai-world`, `pai-learn`, `pai-policy`, `pai-mind` | It says so when something failed, and keeps a reminder until it has really been said | 1 |
+| The posture<br>`body/posture` | nothing: it is new | `pai-posture` | `pai-world` | It knows whether it is standing or folded | 2 |
+| The turn<br>`hearing/turn` | `voice/activity`, which cannot say "pausing" or "ended" | `pai-voice` | `pai-world`, `pai-expression` | It nods at your pause, looks away while it thinks, and stops talking when you cut in | 3 |
+| An impulse<br>`skills/impulses` | `skills/ask`, a single shout that can be lost | `pai-skills` | `pai-policy` | It starts things at a good moment, one at a time, and what it owes you is never lost | 4 and 5 |
+| A decision<br>`policy/decisions` | today's record of decisions, with the reason added | `pai-policy` | `pai-learn` | It can answer "why did it say that now?", and learning has something to learn from | 5 |
+| The heard line<br>`hearing/line` | `voice/heard` and `voice/line` | `pai-voice` | `pai-learn`, `pai-attention` | It knows which lines were meant for it, and what came after each thing it did | 6 |
+
+### When is a piece done?
+
+1. **Another program reads it.** Every topic it publishes has a reader, and every service it answers has a caller.
+2. **It changes what the lamp does.** On the test rig there is a scenario where the lamp acts differently with the piece than without it, and the trace runs from the piece to that action.
+3. **A person can tell.** Where a person can see or hear it, its measure moved, with real people.
+
+### Then the pieces, in this order
+
+| # | The piece | Who reads it | What the lamp then does differently |
+|---|---|---|---|
+| 1 | Every actor reports how its act went | `pai-world`, `pai-mind`, `pai-policy` | It says so when something failed, and keeps a reminder until it has really been said |
+| 2 | The world view grows. Its first new sense is the lamp's own body: `pai-posture` | `pai-mood`, `pai-expression`, `pai-skills`, `pai-policy` | It knows whether it is standing or folded. Every part agrees whether someone is there, so the hello fits the moment |
+| 3 | The body answers first. `pai-voice` publishes the turn | `pai-expression` reads the turn | It nods at your pause and looks away while it thinks |
+| 4 | What you asked for is always told | `pai-policy` reads the impulses | A reminder is said in plain words when the model is slow, and never lost |
+| 5 | The choice | `pai-skills` and `pai-mind` take its go | It starts things at a good moment, one at a time. The hello comes first |
+| 6 | The mind, `pai-mind`, built beside the voice. The voice hands it your line and speaks what comes back | `pai-voice`, `pai-body` and the other actors take its asks | It answers, and it words everything the lamp says. The voice's old deciding code is then deleted, one family at a time, so the voice shrinks without being cut open |
+| 7 | Three programs of their own: `pai-attention`, `pai-light`, `pai-gate`. Hearing and speaking stay together in `pai-voice` | The same readers as before | The same behaviour, but each part restarts alone. Its test: stop each program in turn, and the lamp stays alive |
+| 8 | Needs, quick reactions, habits and learning | `pai-expression`, `pai-policy`, `pai-mind` | It looks up when it wants company, reacts to a laugh, and offers a routine after the third ask |
+
+Each piece is compared with the build before it on a test lamp. What a person can see or hear is tried with real people before it reaches a customer.
+
+## 5. The voice
+
+`pai-voice` is about 634,000 lines. About one fifth of it hears and speaks. The rest is thinking, features and rules that sit inside it.
+
+**What stays in `pai-voice`:** the microphone and the speaker, taking its own voice out of what it hears, noticing when a person starts and stops talking, turning speech into words and words into speech, playing the sound, stopping when a person cuts in, and deciding whose turn it is to make sound. These stay together because one authority hands the speaker a permit for each 10 ms of sound and stops the answer within a tenth of a second.
+
+**What comes out, and how.** Nothing is cut out by hand. Each new part is built beside the voice and compared on a test lamp. The old code is deleted only after the new part has won.
+
+1. **The safety net first.** A test that runs a whole turn through the real voice on recorded sound, and one lamp check run before and after every step. Today no test runs a whole turn through both halves of the voice together.
+2. **`pai-mind`, built beside the voice.** The voice hands it the final line and speaks the answer as it streams back. That hand-over already exists in the voice.
+3. **Delete, don't operate.** When the new mind is at least as good, the voice's old deciding code is deleted, one family at a time: the model call and its rules, memory's side of a talk, skills made by voice, the agents' work and news, the first-run walk.
+4. **The light ring and the privacy slide** become `pai-light` and `pai-gate`, later.
+
+There is no separate hearing, mouth or sound program. Splitting them can be looked at again when the voice is small and fully covered.
+
+## 6. Decided on 20 Dec 2026
+
+1. **Who decides what.** Many parts decide at once on the lamp, one choice starts things, and one mind finds the words.
+2. **The mind is built new,** beside the voice, and compared with today's on a test lamp before it replaces anything.
+3. **The skeleton and the test rig first,** then one piece at a time. The work lives on its own branch, with draft pull requests only. The migration is released first, and this work blocks nothing else.
+4. **The lamp may want company:** a lean, a look, and one line only once the look is met. The goal is a robot that feels alive.
+5. **No off switches.** Two builds are compared on one lamp. The model call nothing uses stops, and `pai-addons` is removed.
+6. **Three changes ship only after a test with real people.** The tests come once the pieces they test are built.
+7. **Answer time:** a sign of listening within half a second, a first word at about two seconds, never past three. Good enough is the bar; it is not to be over-optimised.
+8. **Two kinds on the bus:** topics and services. An action is something the lamp does.
+9. **The voice stays one program that hears and speaks.** Only the thinking moves out. Its safety net is built before anything in it changes.
+

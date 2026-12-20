@@ -4,9 +4,10 @@
 //! `,print=shadow`), both, or neither.
 //!
 //! The eyes' own picture (`picture.rs`: 320x256, planes of blue, green and
-//! red, whole numbers 0 to 255) goes as bytes to pai-npu's `faces` socket
-//! (`/run/pai-npu/faces.sock`, `pai_npu::faces`), which answers with
-//! YuNet's twelve raw output tensors. They are read through their own
+//! red, whole numbers 0 to 255) goes as bytes to pai-npu's `faces` op on
+//! the bus's private call `npu/look` ([`Link`]: the bytes attached as a
+//! sealed memory file, #10152), which answers with YuNet's twelve raw output
+//! tensors, attached the same way. They are read through their own
 //! quantisation, put back in the order the ONNX model gives them (the cut
 //! graph keeps each output's channels apart, `[1, C, H, W]`; the ONNX gives
 //! each cell's channels together), and decoded by [`faces::decode`], the
@@ -15,12 +16,14 @@
 //! - `shadow`: each look runs the CPU detector (tract) as before, and its
 //!   faces are the look's; the NPU is asked too and the two compared. Every
 //!   10 s the journal says how they agreed.
-//! - `on`: the NPU's faces are the look's. Any failure (no socket, a
-//!   refusal such as `private`, `rate` or `busy`, a late or malformed
-//!   answer) makes that look the CPU detector's, counted in the journal.
+//! - `on`: the NPU's faces are the look's. Any failure (no pai-npu on the
+//!   bus, a refusal such as `private`, `rate` or `busy`, a late or
+//!   malformed answer) makes that look the CPU detector's, counted in the
+//!   journal. A late answer is never waited for: the look goes on at its
+//!   wait, and the answer is passed over unread when it comes.
 //!
 //! With `,mesh` after either (`shadow,mesh`, `on,mesh`), the face mesh
-//! (`--mouth-model`, Face Mesh V2) is asked of the same socket's `mesh` op
+//! (`--mouth-model`, Face Mesh V2) is asked of the same call's `mesh` op
 //! for each face meshed whose eyes are [`MESH_LEAST_EYES_PX`] or more apart
 //! in the picture: the crop as `mesh::crop` cuts it, as bytes (each value
 //! times 255, rounded), and the landmarks back, read as the CPU's mesh
@@ -36,7 +39,7 @@
 //! - `on,mesh`: the NPU's landmarks are used, and the CPU's mesh for a face
 //!   on any failure or timeout, counted.
 //!
-//! With `,print`, SFace (`--recogniser`) on the same socket's `print` op
+//! With `,print`, SFace (`--recogniser`) on the same call's `print` op
 //! for each recognition check ([`print`]): `,print` follows the first word,
 //! and `,print=shadow` keeps the CPU's print deciding while the detector
 //! and the mesh are `on`.
@@ -47,12 +50,11 @@ use crate::{
     faces::{self, Face, LEAST_SCORE},
     picture::{HEIGHT, Picture, WIDTH},
 };
+use pai_bus::{Bus, service::Calls};
+use pai_msgs::{NPU_SERVER, NpuActivity, NpuAsd, NpuBody, NpuExpression, NpuLook};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    io::{BufRead, BufReader, Read, Write},
-    os::unix::net::UnixStream,
-    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -62,10 +64,10 @@ use std::{
 
 /// The switch.
 pub const ENVIRONMENT: &str = "PAI_EYES_NPU";
-/// pai-npu's `faces` socket.
-pub const SOCKET: &str = "/run/pai-npu/faces.sock";
-/// The longest one ask may take, from connecting to the last byte of the
+/// The longest one ask may take, from its call to the last byte of the
 /// answer: an NPU run is about 2 ms on lamp-6baf, the CPU's about 57 ms.
+/// Past it the look goes on without the answer, and the ask, stale, is
+/// passed over by pai-npu unrun (its `expires_ms`).
 pub const WAIT: Duration = Duration::from_millis(150);
 /// The longest a look's `faces` ask waits out pai-npu's pace, with `on`: one
 /// refused as `rate` (its heat budget: one look each 250 ms when the board is
@@ -84,7 +86,7 @@ pub const PACE_WAIT_MOST: Duration = Duration::from_millis(40);
 /// pai-npu says `retry_ms` in whole ms, rounded down: the wait is one more.
 pub const PACE_MARGIN: Duration = Duration::from_millis(1);
 /// The least of [`WAIT`] left for the ask after a wait for the pace: about
-/// an NPU run and its socket on the lamp, as the gaze's `LEAST_ASK`; with
+/// an NPU run and its call on the lamp, as the gaze's `LEAST_ASK`; with
 /// less, the CPU's at once, never a second ask likely to time out.
 pub const PACE_LEAST_ASK: Duration = Duration::from_millis(25);
 
@@ -172,9 +174,89 @@ impl Paced {
 pub const REPORT_EVERY: Duration = Duration::from_secs(10);
 /// Times kept for one report, at most (four looks a second for 10 s is 40).
 const MOST_TIMES: usize = 400;
-/// The longest answer line, and the most answer bytes, read.
-const MOST_LINE_BYTES: u64 = 4096;
-const MOST_ANSWER_BYTES: u64 = 1 << 20;
+/// The most answer bytes read.
+const MOST_ANSWER_BYTES: usize = 1 << 20;
+
+/// Where the eyes ask pai-npu (#10152, "100% of vision data over bus
+/// topics"): a private call on the bus, `npu/look` for a look's `faces`,
+/// `mesh` and `print` (the gaze's and the hands' asks too), `npu/asd` for
+/// Light-ASD's encoders, `npu/body` for the body, `npu/expression` for the
+/// expression read and `npu/activity` for the activity read. The ask's line
+/// is the call's body and its bytes an attachment, a sealed memory file
+/// (`docs/bus.md`, "Attachments"); the answer comes the same way, taken only
+/// from pai-npu's own unit as the kernel names it
+/// ([`pai_msgs::NPU_SERVER`]). Each thread that asks has a caller of its
+/// own ([`Calls`]), so one thread's ask never waits for another's.
+/// Cloning shares the callers.
+#[derive(Clone)]
+pub struct Link {
+    calls: Calls,
+}
+
+impl Link {
+    /// `npu/look` on `bus`.
+    pub fn faces(bus: &Bus) -> Self {
+        Self {
+            calls: Calls::new_private_from(bus, NpuLook::NAME, NpuLook::STEM, "eyes", NPU_SERVER),
+        }
+    }
+
+    /// `npu/asd` on `bus`.
+    pub fn asd(bus: &Bus) -> Self {
+        Self {
+            calls: Calls::new_private_from(bus, NpuAsd::NAME, NpuAsd::STEM, "eyes", NPU_SERVER),
+        }
+    }
+
+    /// `npu/body` on `bus`: the eyes' body (`pose`), on a call and a pai-npu
+    /// thread of its own, so a look never waits behind MoveNet.
+    pub fn body(bus: &Bus) -> Self {
+        Self {
+            calls: Calls::new_private_from(bus, NpuBody::NAME, NpuBody::STEM, "eyes", NPU_SERVER),
+        }
+    }
+
+    /// `npu/expression` on `bus`: the seems read's expression model (#1671),
+    /// on a call and a pai-npu thread of its own, whose run waits for the NPU
+    /// (behind a Light-ASD or activity run) and never holds a look.
+    pub fn expression(bus: &Bus) -> Self {
+        Self {
+            calls: Calls::new_private_from(
+                bus,
+                NpuExpression::NAME,
+                NpuExpression::STEM,
+                "eyes",
+                NPU_SERVER,
+            ),
+        }
+    }
+
+    /// `npu/activity` on `bus`: the activity read's Perception Encoder
+    /// (#10529), on a call and a pai-npu thread of its own, as the
+    /// expression read's.
+    pub fn activity(bus: &Bus) -> Self {
+        Self {
+            calls: Calls::new_private_from(
+                bus,
+                NpuActivity::NAME,
+                NpuActivity::STEM,
+                "eyes",
+                NPU_SERVER,
+            ),
+        }
+    }
+
+    /// Asks made with `calls`: a test's, its server named in the kernel's
+    /// place (pai-npu's tests ask its calls as the eyes do with this).
+    pub fn with_calls(calls: Calls) -> Self {
+        Self { calls }
+    }
+
+    /// The call's name, for the journal.
+    pub fn name(&self) -> &str {
+        self.calls.name()
+    }
+}
 /// A face is meshed on the NPU from this many pixels between its eyes in
 /// the picture the detector ran on; under it, on the CPU (lamp-6baf, 4 Dec:
 /// from 12 px the NPU's landmarks were 0.15 px mean, 0.33 p95 and its
@@ -234,9 +316,11 @@ impl Mode {
 }
 
 /// The whole switch: the detector's mode, whether the mesh goes too, the
-/// print's mode, if it goes, and whether the eyes may ask Light-ASD's two
+/// print's mode, if it goes, whether the eyes may ask Light-ASD's two
 /// encoders (`,asd`, #9157; the speaking read asks them only with
-/// `PAI_EYES_SPEAKING_ASD`, [`crate::asd`]).
+/// `PAI_EYES_SPEAKING_ASD`, [`crate::asd`]), whether the seems read
+/// asks the expression model (`,expression`, #1671), and whether the
+/// activity read asks Perception Encoder Core B16 (`,activity`, #10529).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Switch {
     pub mode: Mode,
@@ -250,6 +334,12 @@ pub struct Switch {
     /// the eyes' gaze worker asks for the largest face with `,mesh` `on`
     /// ([`crate::gaze_worker`]).
     pub gaze: bool,
+    /// `,expression`: the seems read (`--seems-blendshapes`) asks pai-npu's
+    /// `expression` op for the near face's mood ([`crate::expression`]).
+    pub expression: bool,
+    /// `,activity`: the look's picture goes to pai-npu's `activity` op for
+    /// what the person at the desk is doing ([`crate::doing_now`]).
+    pub activity: bool,
 }
 
 impl Switch {
@@ -259,17 +349,20 @@ impl Switch {
         print: None,
         asd: false,
         gaze: false,
+        expression: false,
+        activity: false,
     };
 
     /// `shadow` or `on`, then any of `,mesh`, `,print` or `,print=shadow`,
-    /// `,asd` and `,gaze`, each once, in any order: `shadow,mesh`,
-    /// `on,mesh,print=shadow`, `on,print`, `on,mesh,print,asd,gaze`. Unset, empty or `off` is off;
+    /// `,asd`, `,gaze`, `,expression` and `,activity`, each once, in any order:
+    /// `shadow,mesh`, `on,mesh,print=shadow`, `on,print`,
+    /// `on,mesh,print,asd,gaze,expression,activity`. Unset, empty or `off` is off;
     /// anything else (`mesh` or `print` alone, after `off`, twice, or
     /// another word) is off and said.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd and ,gaze: off",
+                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd, ,gaze, ,expression and ,activity: off",
                 value.unwrap_or("")
             )
         };
@@ -281,6 +374,8 @@ impl Switch {
             print: None,
             asd: false,
             gaze: false,
+            expression: false,
+            activity: false,
         };
         for part in parts {
             match part {
@@ -290,6 +385,8 @@ impl Switch {
                 "print=shadow" if switch.print.is_none() => switch.print = Some(Mode::Shadow),
                 "asd" if !switch.asd => switch.asd = true,
                 "gaze" if !switch.gaze => switch.gaze = true,
+                "expression" if !switch.expression => switch.expression = true,
+                "activity" if !switch.activity => switch.activity = true,
                 _ => return Err(refused()),
             }
         }
@@ -303,14 +400,14 @@ pub enum Failure {
     /// pai-npu refused, with its code (`private`, `rate`, `busy`,
     /// `unavailable`, `bad_request`).
     Refused(String),
-    /// The socket, or a late, cut or malformed answer, or one whose numbers
-    /// are not sane (not numbers, a box off the picture, landmarks off the
+    /// No pai-npu on the bus, or a late, cut or malformed answer, or one
+    /// whose numbers are not sane (not numbers, a box off the picture, landmarks off the
     /// crop, a print of no length).
     Failed(String),
     /// Not asked: the op's [`Breaker`] is open, the CPU's alone for now.
     Open,
-    /// Not sent: its caller withdrew it after the connection was made and
-    /// before the first byte was written (a clear, Light-ASD's read). It says
+    /// Not sent: its caller withdrew it once its bytes were built and
+    /// before it was sent (a clear, Light-ASD's read). It says
     /// nothing of pai-npu, so it leaves its breaker as it was.
     Withdrawn,
 }
@@ -360,6 +457,15 @@ pub struct Breaker {
     open_until: Option<Instant>,
     /// The one ask after a cool-off is under way.
     probing: bool,
+    /// What is said of the op while it is open: the CPU's model alone; for
+    /// the expression read (no CPU model) Blendshape V2's read alone; for
+    /// the activity read (none either) no read at all.
+    instead: &'static str,
+    /// Whether a failed try after a cool-off is said only when its word
+    /// changes (the expression read, which waits for the Store's model).
+    quiet: bool,
+    /// The word of the last failure said.
+    said: Option<String>,
     pub opened: u64,
     pub closed: u64,
 }
@@ -373,9 +479,32 @@ impl Breaker {
             open_since: None,
             open_until: None,
             probing: false,
+            instead: "the CPU's alone",
+            quiet: false,
+            said: None,
             opened: 0,
             closed: 0,
         }
+    }
+
+    /// For an op with no CPU model (the expression read, #1671, and the
+    /// activity read, #10529): `instead` is said of it while it is open
+    /// (`Blendshape V2's read alone`, `no activity read`); a model pai-npu
+    /// doesn't have
+    /// (`unavailable`) keeps it open for `cool_off` each time, any other
+    /// failure for [`COOL_OFF`] as the others; and a failed try after it is
+    /// said only when its word changes, so a lamp whose Store has no model
+    /// yet says so once, not every cool-off.
+    pub fn standing_in(mut self, instead: &'static str, cool_off: Duration) -> Self {
+        self.instead = instead;
+        self.cool_off = cool_off;
+        self.quiet = true;
+        self
+    }
+
+    /// Until when it is open, if it opened: no ask goes before then.
+    pub fn open_until(&self) -> Option<Instant> {
+        self.open_until
     }
 
     /// Whether it is open now: the op the CPU's alone.
@@ -406,13 +535,26 @@ impl Breaker {
                 if self.probing || (self.open_until.is_none() && self.in_a_row >= BREAK_AFTER) {
                     let again = self.probing;
                     self.probing = false;
-                    self.open_until = Some(now + self.cool_off);
+                    // A standing-in op waits long only for a model pai-npu
+                    // doesn't have; a late answer (behind two faces'
+                    // Light-ASD runs) costs the usual cool-off.
+                    let cool_off = if self.quiet && failure.word() != "unavailable" {
+                        COOL_OFF
+                    } else {
+                        self.cool_off
+                    };
+                    self.open_until = Some(now + cool_off);
                     if !again {
                         self.open_since = Some(now);
                         self.opened += 1;
                     }
+                    let word = failure.word().to_owned();
+                    if self.quiet && again && self.said.as_deref() == Some(word.as_str()) {
+                        return None;
+                    }
+                    self.said = Some(word);
                     return Some(format!(
-                        "{ENVIRONMENT} {}: {} ({}): the CPU's alone for {} s (breaker open)",
+                        "{ENVIRONMENT} {}: {} ({}): {} for {} s (breaker open)",
                         self.op,
                         if again {
                             "the NPU failed again".to_owned()
@@ -420,7 +562,8 @@ impl Breaker {
                             format!("{} failures in a row", self.in_a_row)
                         },
                         failure.word(),
-                        self.cool_off.as_secs_f32()
+                        self.instead,
+                        cool_off.as_secs_f32()
                     ));
                 }
                 None
@@ -430,6 +573,7 @@ impl Breaker {
                 self.in_a_row = 0;
                 self.probing = false;
                 self.open_until = None;
+                self.said = None;
                 self.open_since.take().map(|since| {
                     self.closed += 1;
                     format!(
@@ -578,6 +722,175 @@ pub fn may_look(next_look: Option<&NextLook>, now: Instant) -> bool {
     next_look.is_none_or(|next| next.reached(now))
 }
 
+/// How long past its due a look waits for Light-ASD's read at most
+/// (`PAI_EYES_ASD_LOOK_WAITS`, development, #9157; [`look_hold`]).
+pub const ASD_LOOK_WAIT: Duration = Duration::from_millis(400);
+
+/// How long past its due a look waits for the activity read's run at most
+/// (#10529; [`look_hold`]), as long as for Light-ASD's.
+pub const ACTIVITY_LOOK_WAIT: Duration = Duration::from_millis(400);
+
+/// How long the activity read's ask is expected to hold the NPU from its
+/// start: B16's run at p95 on lamp-9e5f (447 ms, 16 Dec, `vpm_run`) and the
+/// ask's own transfer. A due look is held for it only until then
+/// ([`look_hold`]): an ask still in flight after it is waiting behind other
+/// work on the NPU, and a look held longer would fall to the CPU all the
+/// same.
+pub const ACTIVITY_RUN_EXPECTED: Duration = Duration::from_millis(470);
+
+/// When the activity read's ask began, while it is in flight: set by its
+/// thread around each ask ([`ask_activity_marked`]), read by the look loop
+/// ([`look_hold`]). Never set without the read.
+#[derive(Clone, Debug, Default)]
+pub struct ActivityRun(Arc<Mutex<Option<Instant>>>);
+
+/// An ask in flight; dropped when its answer (or its failure) is in.
+#[derive(Debug)]
+pub struct ActivityRunning(Arc<Mutex<Option<Instant>>>);
+
+impl ActivityRun {
+    /// An ask begins now: in flight until the returned guard is dropped.
+    pub fn begin(&self) -> ActivityRunning {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Instant::now());
+        ActivityRunning(self.0.clone())
+    }
+
+    /// How long the ask in flight has been, at `now`; none when none is.
+    pub fn in_flight_for(&self, now: Instant) -> Option<Duration> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .map(|began| now.saturating_duration_since(began))
+    }
+}
+
+impl Drop for ActivityRunning {
+    fn drop(&mut self) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+}
+
+/// [`ask_activity`], `run` saying the ask is in flight from just before it
+/// is built and sent until it ends, however it ends (the activity read's
+/// thread).
+pub fn ask_activity_marked(
+    run: &ActivityRun,
+    link: &Link,
+    picture: &[u8],
+    wait: Duration,
+) -> Result<Vec<f32>, Failure> {
+    let _in_flight = run.begin();
+    ask_activity(link, picture, wait)
+}
+
+/// What holds a due look, if anything ([`look_hold`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    /// The look begins now.
+    None,
+    /// Light-ASD's read is asking pai-npu (`PAI_EYES_ASD_LOOK_WAITS`).
+    Asd,
+    /// The activity read's run holds the NPU (#10529).
+    Activity,
+}
+
+/// What the look loop knows of the NPU when a look is due.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LookGate {
+    /// How long past its due the look is.
+    pub past_due: Duration,
+    /// Whether `PAI_EYES_ASD_LOOK_WAITS` holds a look now
+    /// ([`asd_look_waits`]).
+    pub asd_waits: bool,
+    /// Whether Light-ASD's read is asking pai-npu now.
+    pub asd_asking: bool,
+    /// How long the activity read's ask has been in flight, if it is
+    /// ([`ActivityRun::in_flight_for`]).
+    pub activity_for: Option<Duration>,
+    /// Whether the looks go to the NPU now: `on`, not `shadow` (whose looks
+    /// are the CPU's), and the faces breaker closed.
+    pub looks_on_npu: bool,
+}
+
+/// Whether a due look waits, and for what (frames keep being read):
+/// - for Light-ASD's read while it asks, up to [`ASD_LOOK_WAIT`] past due,
+///   with `PAI_EYES_ASD_LOOK_WAITS` (as before);
+/// - for the activity read's run (#10529): only while the looks go to the
+///   NPU, Light-ASD is not asking (the activity run would then be queued
+///   behind its read or ahead of it, and the NPU busy past the hold), and
+///   the run is expected to end within the wait left: the ask in flight
+///   under [`ACTIVITY_RUN_EXPECTED`], and what is left of that no more than
+///   what is left of [`ACTIVITY_LOOK_WAIT`] past due. An ask begun too
+///   close to the look's due (under about 70 ms before it) is not waited
+///   for, as the look would wait the whole 400 ms and still find the run
+///   going. So a look waits about 230 ms once a read (B16's run begun just
+///   after the look before) instead of being answered `busy` and made on
+///   the CPU, and is held only for a run expected to end within the wait.
+pub fn look_hold(gate: LookGate) -> Hold {
+    if gate.asd_waits && gate.asd_asking && gate.past_due < ASD_LOOK_WAIT {
+        Hold::Asd
+    } else if gate.looks_on_npu
+        && !gate.asd_asking
+        && gate.past_due < ACTIVITY_LOOK_WAIT
+        && gate.activity_for.is_some_and(|in_flight| {
+            in_flight < ACTIVITY_RUN_EXPECTED
+                && ACTIVITY_RUN_EXPECTED - in_flight <= ACTIVITY_LOOK_WAIT - gate.past_due
+        })
+    {
+        Hold::Activity
+    } else {
+        Hold::None
+    }
+}
+
+/// The looks held for the activity read's run, for the minute line: how
+/// many, and the longest the hold kept one past due.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeldLooks {
+    pub looks: u32,
+    pub longest: Duration,
+    /// The look now due was held: how far past due at its last held turn
+    /// (counted once, when it begins).
+    holding: Option<Duration>,
+}
+
+impl HeldLooks {
+    /// A turn of the look loop held the due look, `past_due` past due, for
+    /// the activity run.
+    pub fn held(&mut self, past_due: Duration) {
+        self.holding = Some(self.holding.map_or(past_due, |was| was.max(past_due)));
+    }
+
+    /// The due look begins: counted if it was held, with how long the hold
+    /// itself kept it (to the loop's turn), not any wait after it (pai-npu's
+    /// legacy `may_look`).
+    pub fn began(&mut self) {
+        if let Some(past_due) = self.holding.take() {
+            self.looks += 1;
+            self.longest = self.longest.max(past_due);
+        }
+    }
+
+    /// The camera closed: a look held before it is not the next open's
+    /// first look, and is not counted.
+    pub fn forget(&mut self) {
+        self.holding = None;
+    }
+
+    /// The minute's counts, and a new minute (a look held now stays held).
+    pub fn take(&mut self) -> (u32, Duration) {
+        let said = (self.looks, self.longest);
+        (self.looks, self.longest) = (0, Duration::ZERO);
+        said
+    }
+}
+
 /// Whether `PAI_EYES_ASD_LOOK_WAITS` (`asked`) holds a due look for
 /// Light-ASD's read now: never while pai-npu runs looks first
 /// ([`NextLook::kept`]), which holds Light-ASD for the look, so the two would
@@ -593,10 +906,10 @@ pub fn next_due_in(every: Duration, look_every: Duration) -> Duration {
     every.min(look_every)
 }
 
-/// The `faces` asker on `socket`: with `next_look`, each ask says the next
+/// The `faces` asker on `link`: with `next_look`, each ask says the next
 /// look's due and each answer whether pai-npu keeps it.
 pub fn faces_asker(
-    socket: PathBuf,
+    link: Link,
     next_look: Option<NextLook>,
     paced: Option<Arc<Paced>>,
     wait: Duration,
@@ -608,7 +921,7 @@ pub fn faces_asker(
                 .as_ref()
                 .and_then(|next| next.next_ms(Instant::now()))
         };
-        let (answer, said) = ask_said_paced(&socket, picture, wait, &next_ms, paced.as_deref())?;
+        let (answer, said) = ask_said_paced(&link, picture, wait, &next_ms, paced.as_deref())?;
         if let Some(next) = next_look.as_ref() {
             next.answered(said.looks_first);
             if let Some(after) = said.next_after_ms.filter(|_| said.looks_first) {
@@ -619,7 +932,7 @@ pub fn faces_asker(
     })
 }
 
-/// A look's `faces` and `mesh` askers on `socket` in `mode`, each ask's wait
+/// A look's `faces` and `mesh` askers on `link` in `mode`, each ask's wait
 /// `wait`, and the counts of the `faces` asks' waits for pai-npu's pace, for
 /// the [`Npu`]: only `on` waits the pace out ([`PACE_WAIT_MOST`]); `shadow`
 /// asks once, the CPU's kept, as before. The mesh is never waited for: the
@@ -629,20 +942,20 @@ pub fn faces_asker(
 /// no grid and come later each time. A mesh `rate` is the CPU's, as before.
 pub fn look_askers(
     mode: Mode,
-    socket: &Path,
+    link: &Link,
     next_look: Option<NextLook>,
     wait: Duration,
 ) -> (Asker, MeshAsker, Arc<Paced>) {
     let paced = Arc::<Paced>::default();
     let faces = faces_asker(
-        socket.to_path_buf(),
+        link.clone(),
         next_look,
         (mode == Mode::On).then(|| paced.clone()),
         wait,
     );
     let mesh: MeshAsker = Box::new({
-        let socket = socket.to_path_buf();
-        move |crop| ask_mesh(&socket, crop, wait)
+        let link = link.clone();
+        move |crop| ask_mesh(&link, crop, wait)
     });
     (faces, mesh, paced)
 }
@@ -774,64 +1087,30 @@ pub fn outputs_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<Vec<f32>>, Stri
     Ok(outputs)
 }
 
-/// A stream read until one deadline, however its bytes come.
-struct Within<'a> {
-    stream: &'a UnixStream,
-    until: Instant,
-}
-
-impl Read for Within<'_> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let left = self.until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(std::io::ErrorKind::TimedOut.into());
-        }
-        // macOS refuses the timeout (EINVAL) once the other end has sent its
-        // last byte and closed; what it sent is still there to read, and a
-        // closed socket never blocks, so read it anyway.
-        let _ = self.stream.set_read_timeout(Some(left));
-        let mut stream = self.stream;
-        stream.read(buf)
-    }
-}
-
-/// Connects to `socket` without waiting: a listener whose queue is full (a
-/// pai-npu stopped mid-run, the asks it never took waiting in its queue)
-/// is a failure at once, never a look blocked in `connect`; no socket, or
-/// nobody at it, is one at once too.
-pub fn connect_now(socket: &Path) -> std::io::Result<UnixStream> {
-    use rustix::net::{AddressFamily, SocketAddrUnix, SocketType};
-    let address = SocketAddrUnix::new(socket)?;
-    let fd = rustix::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
-    rustix::io::fcntl_setfd(&fd, rustix::io::FdFlags::CLOEXEC)?;
-    rustix::io::ioctl_fionbio(&fd, true)?;
-    rustix::net::connect(&fd, &address)?;
-    rustix::io::ioctl_fionbio(&fd, false)?;
-    Ok(UnixStream::from(fd))
-}
-
-/// One ask on the socket at `socket`: `line`, then `bytes`; the answer's
-/// line and the bytes after it, all within `wait`.
+/// One ask on `link`: `line`, its `bytes` attached; the answer's line and
+/// the bytes attached to it, all within `wait`.
 pub(crate) fn exchange(
-    socket: &Path,
+    link: &Link,
     line: &Value,
     bytes: &[u8],
     wait: Duration,
 ) -> Result<(Value, Vec<u8>), Failure> {
-    exchange_gated(socket, line, bytes, wait, &|| true)
+    exchange_gated(link, line, bytes, wait, &|| true)
 }
 
-/// [`exchange`], `go_on` asked last, after the connection is made and the
-/// ask's bytes are built, just before the first byte is written: `false`
-/// sends nothing ([`Failure::Withdrawn`]).
-fn exchange_gated(
-    socket: &Path,
+/// [`exchange`], `go_on` asked last, once the ask's bytes are built, just
+/// before it is sent: `false` sends nothing ([`Failure::Withdrawn`]). No
+/// pai-npu on the bus is a failure at once, never a wait; an answer not
+/// come within `wait` is one at `wait`, and is passed over unread when it
+/// comes.
+pub(crate) fn exchange_gated(
+    link: &Link,
     line: &Value,
     bytes: &[u8],
     wait: Duration,
     go_on: &dyn Fn() -> bool,
 ) -> Result<(Value, Vec<u8>), Failure> {
-    exchange_retry(socket, line, bytes, wait, go_on).map_err(|(failure, _)| failure)
+    exchange_retry(link, line, bytes, wait, go_on).map_err(|(failure, _)| failure)
 }
 
 /// A paced exchange's end ([`exchange_paced`]): the answer, its bytes, when
@@ -850,13 +1129,13 @@ type PacedExchange = Result<(Value, Vec<u8>, Instant, Option<Waited>), (Failure,
 /// waited; a failure with what it waited. The caller counts it
 /// ([`Paced::ended`]) once the answer is read.
 fn exchange_paced(
-    socket: &Path,
+    link: &Link,
     line: &dyn Fn() -> Value,
     bytes: &[u8],
     wait: Duration,
 ) -> PacedExchange {
     let began = Instant::now();
-    match exchange_retry(socket, &line(), bytes, wait, &|| true) {
+    match exchange_retry(link, &line(), bytes, wait, &|| true) {
         Err((Failure::Refused(code), Some(retry))) if code == "rate" => {
             let Some(pause) = pace_wait(retry, began.elapsed(), wait) else {
                 return Err((Failure::Refused(code), None));
@@ -872,7 +1151,7 @@ fn exchange_paced(
             let Some(left) = pace_left(began.elapsed(), wait) else {
                 return Err((Failure::Refused(code), Some(waited)));
             };
-            exchange_retry(socket, &line(), bytes, left, &|| true)
+            exchange_retry(link, &line(), bytes, left, &|| true)
                 .map(|(answer, bytes)| (answer, bytes, asked, Some(waited)))
                 .map_err(|(failure, _)| (failure, Some(waited)))
         }
@@ -926,77 +1205,49 @@ fn retry_of(answer: &Value) -> Option<Duration> {
     answer["retry_ms"].as_u64().map(Duration::from_millis)
 }
 
-/// [`exchange_gated`], a refusal with pai-npu's `retry_ms` beside it.
+/// [`exchange_gated`], a refusal with pai-npu's `retry_ms` beside it. An
+/// answer that says no bytes (`"bytes": 0`, as `pose`'s) may come with
+/// nothing attached.
 fn exchange_retry(
-    socket: &Path,
+    link: &Link,
     line: &Value,
     bytes: &[u8],
     wait: Duration,
     go_on: &dyn Fn() -> bool,
 ) -> Result<(Value, Vec<u8>), (Failure, Option<Duration>)> {
-    let began = Instant::now();
+    static ASKED: AtomicU64 = AtomicU64::new(0);
     let failed = |why: String| (Failure::Failed(why), None);
-    let stream =
-        connect_now(socket).map_err(|error| failed(format!("{}: {error}", socket.display())))?;
-    let until = began + wait;
-    stream
-        .set_write_timeout(Some(wait))
-        .map_err(|error| failed(error.to_string()))?;
     if !go_on() {
         return Err((Failure::Withdrawn, None));
     }
-    let mut writer = &stream;
-    let wrote = writeln!(writer, "{line}").and_then(|()| writer.write_all(bytes));
-    let mut reader = BufReader::new(Within {
-        stream: &stream,
-        until,
-    });
-    let mut answer = String::new();
-    if let Err(error) = wrote {
-        // pai-npu answers a refusal it can give from the line alone (three
-        // of Light-ASD's asks already waiting, `busy`; an op not served)
-        // before it reads the bytes, then closes: the rest of the write
-        // fails (EPIPE), and its answer waits to be read. A refusal read
-        // within the wait is that answer, counted as its code; anything else
-        // is the write's failure.
-        let refused = (&mut reader)
-            .take(MOST_LINE_BYTES)
-            .read_line(&mut answer)
-            .ok()
-            .filter(|_| answer.ends_with('\n'))
-            .and_then(|_| serde_json::from_str::<Value>(answer.trim_end()).ok())
-            .filter(|answer| answer["ok"] != true);
-        return Err(match refused {
-            Some(answer) => (
+    let call = format!(
+        "{}.{}",
+        std::process::id(),
+        ASKED.fetch_add(1, Ordering::Relaxed)
+    );
+    let (answer, tensors) = link
+        .calls
+        .call_attached(&call, line, Some(bytes), MOST_ANSWER_BYTES, wait)
+        .map_err(|error| failed(format!("{}: {error}", link.name())))?;
+    match answer["ok"].as_bool() {
+        Some(true) => {}
+        Some(false) => {
+            return Err((
                 Failure::Refused(answer["code"].as_str().unwrap_or("refused").to_owned()),
                 retry_of(&answer),
-            ),
-            None => failed(format!("ask: {error}")),
-        });
+            ));
+        }
+        None => return Err(failed("an answer not understood".to_owned())),
     }
-    (&mut reader)
-        .take(MOST_LINE_BYTES)
-        .read_line(&mut answer)
-        .map_err(|error| failed(format!("answer: {error}")))?;
-    if !answer.ends_with('\n') {
-        return Err(failed("no whole answer line".to_owned()));
-    }
-    let answer: Value = serde_json::from_str(answer.trim_end())
-        .map_err(|_| failed("an answer not JSON".to_owned()))?;
-    if answer["ok"] != true {
-        return Err((
-            Failure::Refused(answer["code"].as_str().unwrap_or("refused").to_owned()),
-            retry_of(&answer),
-        ));
-    }
-    let length = answer["bytes"]
-        .as_u64()
-        .filter(|length| *length <= MOST_ANSWER_BYTES)
-        .ok_or_else(|| failed("an answer of no size, or too large".to_owned()))?;
-    let mut tensors = vec![0u8; length as usize];
-    reader
-        .read_exact(&mut tensors)
-        .map_err(|error| failed(format!("tensors: {error}")))?;
+    let tensors = match (tensors, answer["bytes"].as_u64()) {
+        (Some(tensors), Some(said)) if said == tensors.len() as u64 => tensors,
+        (None, Some(0)) => Vec::new(),
+        _ => {
+            return Err(failed(
+                "an answer without its bytes, or not the size it says".to_owned(),
+            ));
+        }
+    };
     Ok((answer, tensors))
 }
 
@@ -1014,12 +1265,13 @@ pub struct Pose {
 /// The body's input side (pai-npu's `faces::POSE_SIDE`): MoveNet's 192.
 pub const POSE_SIDE: usize = 192;
 
-/// Asks the socket at `socket` for the body in one input (192 by 192, red,
-/// green and blue interleaved: `crate::bodies::input`), within `wait`:
-/// pai-npu's `pose` op, its service's MoveNet. A failure carries how long
-/// pai-npu asked to wait before the next (`retry_ms`), when it said.
+/// Asks `link` (`npu/body`, [`Link::body`]) for the body in one input (192
+/// by 192, red, green and blue interleaved: `crate::bodies::input`, attached),
+/// within `wait`: pai-npu's `pose` op, its service's MoveNet. A failure
+/// carries how long pai-npu asked to wait before the next (`retry_ms`),
+/// when it said.
 pub fn ask_pose(
-    socket: &Path,
+    link: &Link,
     rgb: &[u8],
     wait: Duration,
 ) -> Result<Pose, (Failure, Option<Duration>)> {
@@ -1029,7 +1281,7 @@ pub fn ask_pose(
     }
     let line = serde_json::json!({"op": "pose", "width": POSE_SIDE, "height": POSE_SIDE,
         "layout": "rgb_interleaved", "bytes": rgb.len()});
-    let (answer, _) = exchange_retry(socket, &line, rgb, wait, &|| true)?;
+    let (answer, _) = exchange_retry(link, &line, rgb, wait, &|| true)?;
     let model = answer["model"]
         .as_str()
         .ok_or_else(|| failed("no model named"))?
@@ -1056,20 +1308,20 @@ pub fn ask_pose(
     Ok(Pose { person, model })
 }
 
-/// Asks the socket at `socket` for one picture's faces, within `wait`.
-pub fn ask(socket: &Path, picture: &Picture, wait: Duration) -> Result<Answer, Failure> {
-    ask_next(socket, picture, wait, None)
+/// Asks `link` for one picture's faces, within `wait`.
+pub fn ask(link: &Link, picture: &Picture, wait: Duration) -> Result<Answer, Failure> {
+    ask_next(link, picture, wait, None)
 }
 
 /// [`ask`], saying the next look is due `next_ms` after it, if said
 /// ([`NextLook`]).
 pub fn ask_next(
-    socket: &Path,
+    link: &Link,
     picture: &Picture,
     wait: Duration,
     next_ms: Option<u64>,
 ) -> Result<Answer, Failure> {
-    ask_said(socket, picture, wait, next_ms).map(|(answer, _)| answer)
+    ask_said(link, picture, wait, next_ms).map(|(answer, _)| answer)
 }
 
 /// The longest a share puts the next look off: pai-npu's own most
@@ -1080,12 +1332,12 @@ pub const MOST_PUT_OFF_MS: u64 = 650;
 
 /// [`ask_next`], and what the answer said of looks first ([`Said`]).
 pub fn ask_said(
-    socket: &Path,
+    link: &Link,
     picture: &Picture,
     wait: Duration,
     next_ms: Option<u64>,
 ) -> Result<(Answer, Said), Failure> {
-    ask_said_paced(socket, picture, wait, &|| next_ms, None)
+    ask_said_paced(link, picture, wait, &|| next_ms, None)
 }
 
 /// [`ask_said`], `next_ms` taken at each ask; with `paced`, a `rate`
@@ -1093,7 +1345,7 @@ pub fn ask_said(
 /// `took` holds the frame's making, as it always has, and the answered
 /// ask's own time, not the wait or the refused ask before it.
 pub fn ask_said_paced(
-    socket: &Path,
+    link: &Link,
     picture: &Picture,
     wait: Duration,
     next_ms: &dyn Fn() -> Option<u64>,
@@ -1106,13 +1358,13 @@ pub fn ask_said_paced(
     match paced {
         Some(paced) => paced_ask(
             paced,
-            exchange_paced(socket, &line, &frame, wait),
+            exchange_paced(link, &line, &frame, wait),
             |answer, bytes, asked| {
                 faces_answer(answer, bytes, asked.checked_sub(framed).unwrap_or(asked))
             },
         ),
         None => {
-            let (answer, bytes) = exchange(socket, &line(), &frame, wait)?;
+            let (answer, bytes) = exchange(link, &line(), &frame, wait)?;
             faces_answer(&answer, &bytes, framing)
         }
     }
@@ -1194,9 +1446,9 @@ pub fn landmarks_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String>
     Ok(numbers)
 }
 
-/// Asks the socket at `socket` for one crop's landmarks, within `wait`.
-pub fn ask_mesh(socket: &Path, crop: &[f32], wait: Duration) -> Result<MeshAnswer, Failure> {
-    ask_mesh_as(socket, &mesh_ask_line(), crop, wait)
+/// Asks `link` for one crop's landmarks, within `wait`.
+pub fn ask_mesh(link: &Link, crop: &[f32], wait: Duration) -> Result<MeshAnswer, Failure> {
+    ask_mesh_as(link, &mesh_ask_line(), crop, wait)
 }
 
 /// The ask's line for the gaze's mesh crop (`gaze_mesh`, pai-npu's
@@ -1209,22 +1461,22 @@ pub fn gaze_mesh_ask_line() -> Value {
 
 /// [`ask_mesh`] for the gaze's crop, on pai-npu's `gaze_mesh`: the same
 /// model with its own budget, so the gaze never spends the mouth's.
-pub fn ask_gaze_mesh(socket: &Path, crop: &[f32], wait: Duration) -> Result<MeshAnswer, Failure> {
-    ask_mesh_as(socket, &gaze_mesh_ask_line(), crop, wait)
+pub fn ask_gaze_mesh(link: &Link, crop: &[f32], wait: Duration) -> Result<MeshAnswer, Failure> {
+    ask_mesh_as(link, &gaze_mesh_ask_line(), crop, wait)
 }
 
 /// [`ask_gaze_mesh`] for a crop already its bytes (`npu::crop_bytes` of
 /// `mesh::crop_full`, made on the gaze's thread).
 pub fn ask_gaze_mesh_bytes(
-    socket: &Path,
+    link: &Link,
     crop: &[u8],
     wait: Duration,
 ) -> Result<MeshAnswer, Failure> {
-    ask_mesh_bytes_as(socket, &gaze_mesh_ask_line(), crop, wait, Instant::now())
+    ask_mesh_bytes_as(link, &gaze_mesh_ask_line(), crop, wait, Instant::now())
 }
 
 fn ask_mesh_as(
-    socket: &Path,
+    link: &Link,
     line: &Value,
     crop: &[f32],
     wait: Duration,
@@ -1233,12 +1485,12 @@ fn ask_mesh_as(
     if crop.len() != 3 * MESH_SIDE * MESH_SIDE {
         return Err(Failure::Failed(format!("a crop of {} numbers", crop.len())));
     }
-    ask_mesh_bytes_as(socket, line, &crop_bytes(crop), wait, began)
+    ask_mesh_bytes_as(link, line, &crop_bytes(crop), wait, began)
 }
 
 /// The ask of a crop as its bytes; its answer's `took` counts from `began`.
 fn ask_mesh_bytes_as(
-    socket: &Path,
+    link: &Link,
     line: &Value,
     crop: &[u8],
     wait: Duration,
@@ -1247,7 +1499,7 @@ fn ask_mesh_bytes_as(
     if crop.len() != 3 * MESH_SIDE * MESH_SIDE {
         return Err(Failure::Failed(format!("a crop of {} bytes", crop.len())));
     }
-    let (answer, bytes) = exchange(socket, line, crop, wait)?;
+    let (answer, bytes) = exchange(link, line, crop, wait)?;
     mesh_answer(&answer, &bytes, began)
 }
 
@@ -1299,18 +1551,120 @@ pub fn gaze_of(answer: &Value, bytes: &[u8]) -> Result<[f32; 2], String> {
     Ok(angles)
 }
 
-/// Asks the socket at `socket` for one patch's gaze, within `wait`.
-pub fn ask_gaze(socket: &Path, patch: &[u8], wait: Duration) -> Result<GazeAnswer, Failure> {
+/// Asks `link` for one patch's gaze, within `wait`.
+pub fn ask_gaze(link: &Link, patch: &[u8], wait: Duration) -> Result<GazeAnswer, Failure> {
     let began = Instant::now();
     if patch.len() != crate::gaze::PATCH_BYTES {
         return Err(Failure::Failed(format!("a patch of {} bytes", patch.len())));
     }
-    let (answer, bytes) = exchange(socket, &gaze_ask_line(), patch, wait)?;
+    let (answer, bytes) = exchange(link, &gaze_ask_line(), patch, wait)?;
     let angles = gaze_of(&answer, &bytes).map_err(Failure::Failed)?;
     Ok(GazeAnswer {
         angles,
         took: began.elapsed(),
     })
+}
+
+/// The ask's line for one face of the expression read (#1671).
+pub fn expression_ask_line() -> Value {
+    json!({"op": "expression", "width": crate::expression::SIDE, "height": crate::expression::SIDE, "layout": "rgb_interleaved", "bytes": crate::expression::BYTES})
+}
+
+/// The eight scores tensor an answer describes: `[1, 8]`.
+pub fn expression_scores_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String> {
+    let [described] = tensors else {
+        return Err(format!("{} tensors, not 1", tensors.len()));
+    };
+    if described["dims"] != json!([1, 8]) {
+        return Err(format!("scores of {}, not [1, 8]", described["dims"]));
+    }
+    let scores = dequantise(described, bytes)?;
+    if scores.len() != 8 || scores.iter().any(|score| !score.is_finite()) {
+        return Err("not eight scores".to_owned());
+    }
+    Ok(scores)
+}
+
+/// How long the seems thread waits for pai-npu's expression answer: off
+/// the look, so longer than a look's [`WAIT`], and time to wait behind one
+/// Light-ASD encoder run (`asd_visual`: 354 ms at p50 and 397 ms at most,
+/// npu.md) and, once the activity read is on (#10814), one of its runs
+/// (B16's 435 ms at p50, 447 ms at p95 on lamp-9e5f), before its own run:
+/// about 850 ms at the worst.
+pub const EXPRESSION_WAIT: Duration = Duration::from_millis(900);
+/// How long the expression read's breaker stays open: pai-npu answers
+/// `unavailable` until the Store has the model, which comes once, so a
+/// try each 5 minutes is enough.
+pub const EXPRESSION_COOL_OFF: Duration = Duration::from_secs(300);
+
+/// Asks `link` (`npu/expression`, [`Link::expression`]) for one face's eight
+/// expression scores, the face attached
+/// (`face`: [`crate::expression::Cut::bytes`]), within `wait`.
+pub fn ask_expression(link: &Link, face: &[u8], wait: Duration) -> Result<Vec<f32>, Failure> {
+    if face.len() != crate::expression::BYTES {
+        return Err(Failure::Failed(format!("a face of {} bytes", face.len())));
+    }
+    let (answer, bytes) = exchange(link, &expression_ask_line(), face, wait)?;
+    let tensors = answer["tensors"]
+        .as_array()
+        .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
+    expression_scores_of(tensors, &bytes).map_err(Failure::Failed)
+}
+
+/// The ask's line for one picture of the activity read (#10529).
+pub fn activity_ask_line() -> Value {
+    json!({"op": "activity", "width": crate::doing_now::SIDE, "height": crate::doing_now::SIDE, "layout": "rgb_interleaved", "bytes": crate::doing_now::BYTES})
+}
+
+/// The embedding tensor an answer describes: `[1, 768]`, its numbers read
+/// back through its quantisation (Perception Encoder Core B16's int16).
+pub fn activity_embedding_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String> {
+    let [described] = tensors else {
+        return Err(format!("{} tensors, not 1", tensors.len()));
+    };
+    if described["dims"] != json!([1, crate::doing_now::EMBEDDING]) {
+        return Err(format!(
+            "an embedding of {}, not [1, {}]",
+            described["dims"],
+            crate::doing_now::EMBEDDING
+        ));
+    }
+    let embedding = dequantise(described, bytes)?;
+    if embedding.len() != crate::doing_now::EMBEDDING
+        || embedding.iter().any(|value| !value.is_finite())
+    {
+        return Err(format!("not {} numbers", crate::doing_now::EMBEDDING));
+    }
+    Ok(embedding)
+}
+
+/// How long the activity thread waits for pai-npu's answer: off the look,
+/// so longer than a look's [`WAIT`]. A run takes 435 ms at p50 and 447 ms at
+/// p95 on lamp-9e5f (`vpm_run`, 200 runs, 16 Dec), and it may wait on the
+/// NPU behind a Light-ASD visual run (354 ms at p50, 397 ms at most on
+/// lamp-6baf) and the expression read: 900 ms leaves room for all three,
+/// so a run behind speech is not taken for a failure.
+pub const ACTIVITY_WAIT: Duration = Duration::from_millis(900);
+/// How long the activity read's breaker stays open: pai-npu answers
+/// `unavailable` until the Store has the model, which comes once, so a try
+/// each 5 minutes is enough, as for the expression read.
+pub const ACTIVITY_COOL_OFF: Duration = Duration::from_secs(300);
+
+/// Asks `link` (`npu/activity`, [`Link::activity`]) for one picture's
+/// embedding, the picture attached (`picture`:
+/// [`crate::doing_now::picture_bytes`]), within `wait`.
+pub fn ask_activity(link: &Link, picture: &[u8], wait: Duration) -> Result<Vec<f32>, Failure> {
+    if picture.len() != crate::doing_now::BYTES {
+        return Err(Failure::Failed(format!(
+            "a picture of {} bytes",
+            picture.len()
+        )));
+    }
+    let (answer, bytes) = exchange(link, &activity_ask_line(), picture, wait)?;
+    let tensors = answer["tensors"]
+        .as_array()
+        .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
+    activity_embedding_of(tensors, &bytes).map_err(Failure::Failed)
 }
 
 /// A face's eyes apart, in the pixels of the picture the detector ran on.
@@ -1657,8 +2011,15 @@ impl Npu {
         if switch.mode == Mode::Off {
             return None;
         }
+        let bus = match Bus::from_environment() {
+            Ok(bus) => bus,
+            Err(why) => {
+                eprintln!("pai-eyes: {ENVIRONMENT}: the bus: {why}: nothing asked of the NPU");
+                return None;
+            }
+        };
         eprintln!(
-            "pai-eyes: {ENVIRONMENT}={}{}: faces{} asked of the NPU at {SOCKET}{}",
+            "pai-eyes: {ENVIRONMENT}={}{}: faces{} asked of the NPU on the bus's {}{}",
             switch.mode.word(),
             if switch.mesh { ",mesh" } else { "" },
             if switch.mesh {
@@ -1668,13 +2029,14 @@ impl Npu {
             } else {
                 String::new()
             },
+            NpuLook::NAME,
             if switch.mode == Mode::Shadow {
                 ", the CPU's kept"
             } else {
                 ", the CPU's when it fails"
             }
         );
-        let socket = PathBuf::from(SOCKET);
+        let link = Link::faces(&bus);
         // With `,asd`, each `faces` ask says when the next look is due.
         let next_look = switch.asd.then(NextLook::default);
         if next_look.is_some() {
@@ -1683,7 +2045,7 @@ impl Npu {
             );
         }
         // Only `on` waits out pai-npu's pace: `shadow` keeps the CPU's.
-        let (faces, mesh, paced) = look_askers(switch.mode, &socket, next_look.clone(), WAIT);
+        let (faces, mesh, paced) = look_askers(switch.mode, &link, next_look.clone(), WAIT);
         let mut npu = Self::new(switch.mode, faces, Instant::now());
         npu.next_look = next_look;
         npu.paced = paced;
@@ -1722,7 +2084,7 @@ impl Npu {
                 );
                 npu.with_print(
                     mode,
-                    Box::new(move |aligned| print::ask(&socket, aligned, WAIT)),
+                    Box::new(move |aligned| print::ask(&link, aligned, WAIT)),
                 )
             }
             None => npu,
@@ -1746,6 +2108,13 @@ impl Npu {
             next_look: None,
             paced: Arc::default(),
         }
+    }
+
+    /// Whether the looks go to the NPU at `now`: `on` (not `shadow`, whose
+    /// looks are the CPU's) and the faces breaker closed. A look is held for
+    /// the activity run only then ([`LookGate::looks_on_npu`]).
+    pub fn looks_on_npu(&self, now: Instant) -> bool {
+        self.mode == Mode::On && !self.breaker.is_open(now)
     }
 
     /// With `,gaze` in the switch ([`Npu::reads_gaze`]).
@@ -1990,5 +2359,7 @@ impl Npu {
 pub mod asd;
 pub mod print;
 
+#[cfg(test)]
+pub(crate) mod stand_in;
 #[cfg(test)]
 mod tests;

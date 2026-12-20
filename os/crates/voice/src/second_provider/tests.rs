@@ -10,6 +10,7 @@ mod care_turn;
 mod checking_line;
 mod clash_note;
 mod code_yes_name_only;
+mod cold_start_example;
 mod cut_to_a_person;
 mod day_shed_held;
 mod decline_silent;
@@ -79,6 +80,7 @@ use std::sync::atomic::AtomicUsize;
 /// back; a sentence containing "FAIL" cannot be spoken.
 #[derive(Default)]
 struct Script {
+    recording: Option<Arc<Mutex<Vec<i16>>>>,
     agent_route: bool,
     listen_error: Option<net::Error>,
     /// How long each stream takes to open, in the order they are asked for.
@@ -182,6 +184,7 @@ struct FinishGate {
 }
 
 struct ScriptListener {
+    recording: Option<Arc<Mutex<Vec<i16>>>>,
     heard: net::Result<String>,
     samples: Arc<AtomicUsize>,
     early: Vec<net::Early>,
@@ -234,6 +237,9 @@ impl Listener for ScriptListener {
         let sent = self.sent.fetch_add(samples.len(), Ordering::Relaxed) + samples.len();
         if self.drops_after.is_some_and(|after| sent > after) {
             return Err(net::Error::Transport("speech-to-text stream"));
+        }
+        if let Some(recording) = &self.recording {
+            recording.lock().unwrap().extend_from_slice(samples);
         }
         self.samples.fetch_add(samples.len(), Ordering::Relaxed);
         Ok(())
@@ -292,6 +298,7 @@ impl Services for Script {
                     .pop_front()
                     .unwrap_or_else(|| Ok(String::new())),
                 samples: self.samples_heard.clone(),
+                recording: self.recording.clone(),
                 early: self.early.lock().unwrap().pop_front().unwrap_or_default(),
                 live_early: self.live_early.lock().unwrap().take(),
                 finish_after: self.finish_after,
@@ -4549,6 +4556,7 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
         at: Instant::now(),
         task: None,
         in_place: false,
+        example: false,
     };
     let base = [Message::system("SYSTEM".to_owned())];
     assert_eq!(prepared.misfit(&base, &[], "Lamp, what time is it?"), None);
@@ -6942,7 +6950,7 @@ async fn a_known_others_cancel_or_go_ahead_of_the_owners_write_is_the_models() {
             std::process::id(),
             heard.len()
         ));
-        std::fs::write(&path, "Bob").unwrap();
+        crate::eyes_known::text(&path, "Bob");
         let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(heard.to_owned())].into()),
@@ -6989,7 +6997,7 @@ async fn a_known_others_cancel_or_go_ahead_of_the_owners_write_is_the_models() {
             "{heard}: the owner's write still waits"
         );
         crate::services::pending_for_test(None);
-        std::fs::remove_file(&path).unwrap();
+        crate::eyes_known::nobody(&path);
     }
     crate::person::set_private_room_for_test(None);
 }
@@ -9949,7 +9957,6 @@ type LookHit = (u64, String, Option<String>);
 #[tokio::test]
 async fn a_look_is_told_what_was_asked_and_goes_on_in_the_askers_scope() {
     use crate::memory_scope::{FaceCache, ScopeLease};
-    use crate::speaking_faces::known_face_of;
     const STILL: &str = "\n\n(Your head did not move for this look: say only what is in front of you, and never say you turned or looked to a side.)";
     let jpeg = [0xFF, 0xD8, 0xFF];
     for on in [true, false] {
@@ -9958,8 +9965,8 @@ async fn a_look_is_told_what_was_asked_and_goes_on_in_the_askers_scope() {
             std::process::id(),
             std::thread::current().id()
         ));
-        std::fs::write(&path, "A").unwrap();
-        std::fs::write(known_face_of(&path), "f1\n").unwrap();
+        crate::eyes_known::name(&path, "A", None);
+        crate::eyes_known::face(&path, Some("f1"));
         let script = Arc::new(Script {
             heard: Mutex::new(
                 [
@@ -10113,8 +10120,7 @@ async fn a_look_is_told_what_was_asked_and_goes_on_in_the_askers_scope() {
             thread.look_let_go(9101);
             thread.look_let_go(9103);
         }
-        std::fs::remove_file(known_face_of(&path)).unwrap();
-        std::fs::remove_file(path).unwrap();
+        crate::eyes_known::nobody(&path);
     }
 }
 
@@ -10126,12 +10132,11 @@ async fn a_look_is_told_what_was_asked_and_goes_on_in_the_askers_scope() {
 #[tokio::test]
 async fn a_look_that_finds_someone_else_is_the_rooms_and_a_dropped_one_lets_its_ask_go() {
     use crate::memory_scope::{FaceCache, ScopeLease};
-    use crate::speaking_faces::known_face_of;
     let tag = format!("{}-{:?}", std::process::id(), std::thread::current().id());
     let known = |name: &str, face: &str| {
         let path = std::env::temp_dir().join(format!("look-other-{name}-{tag}"));
-        std::fs::write(&path, name).unwrap();
-        std::fs::write(known_face_of(&path), format!("{face}\n")).unwrap();
+        crate::eyes_known::name(&path, name, None);
+        crate::eyes_known::face(&path, Some(face));
         path
     };
     let (path_a, path_b) = (known("A", "f1"), known("B", "f2"));
@@ -10274,8 +10279,7 @@ async fn a_look_that_finds_someone_else_is_the_rooms_and_a_dropped_one_lets_its_
         "its exchange waits no longer"
     );
     for path in [path_a, path_b] {
-        std::fs::remove_file(known_face_of(&path)).unwrap();
-        std::fs::remove_file(path).unwrap();
+        crate::eyes_known::nobody(&path);
     }
 }
 
@@ -10774,7 +10778,7 @@ async fn only_a_turn_the_lamp_answered_aloud_marks_whom_it_was_talking_with() {
     ] {
         let path =
             std::env::temp_dir().join(format!("twelve-answered-{}-{held}", std::process::id()));
-        std::fs::write(&path, "A").unwrap();
+        crate::eyes_known::text(&path, "A");
         let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
         let script = Arc::new(Script {
             heard: Mutex::new([Ok("What did I keep?".to_owned())].into()),
@@ -10806,7 +10810,7 @@ async fn only_a_turn_the_lamp_answered_aloud_marks_whom_it_was_talking_with() {
             held,
             "answered aloud: {held}"
         );
-        std::fs::remove_file(&path).unwrap();
+        crate::eyes_known::nobody(&path);
     }
 }
 
@@ -10821,7 +10825,7 @@ async fn a_request_of_no_words_neither_starts_nor_uses_up_a_held_gap() {
     use crate::memory_scope::{FaceCache, GAP, ScopeLease};
     let known = crate::remember::person_id("A");
     let path = std::env::temp_dir().join(format!("twelve-gap-sound-{}", std::process::id()));
-    std::fs::write(&path, "A").unwrap();
+    crate::eyes_known::text(&path, "A");
     let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
     let script = Arc::new(Script {
         heard: Mutex::new(
@@ -10882,7 +10886,7 @@ async fn a_request_of_no_words_neither_starts_nor_uses_up_a_held_gap() {
     engine.submit(audio(3, 1));
     engine.submit(end(3));
     turn(&mut engine).await;
-    std::fs::remove_file(&path).unwrap();
+    crate::eyes_known::nobody(&path);
 }
 
 /// The first builder's 22:10 and 01:43 on #2265 (the short face hold):
@@ -10894,7 +10898,7 @@ async fn a_request_of_no_words_neither_starts_nor_uses_up_a_held_gap() {
 async fn a_line_held_only_by_a_gap_is_told_no_memory_reads_or_hits() {
     use crate::memory_scope::{FaceCache, GAP, ScopeLease};
     let path = std::env::temp_dir().join(format!("twelve-gap-told-{}", std::process::id()));
-    std::fs::write(&path, "A").unwrap();
+    crate::eyes_known::text(&path, "A");
     let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
     let script = Arc::new(Script {
         heard: Mutex::new(
@@ -10975,7 +10979,7 @@ async fn a_line_held_only_by_a_gap_is_told_no_memory_reads_or_hits() {
         1,
         "hits for the seen line only"
     );
-    std::fs::remove_file(&path).unwrap();
+    crate::eyes_known::nobody(&path);
 }
 
 /// The first builder on #2805, 22 Oct 20:28 (`PAI_MEMORY_EVENTS`): a
@@ -11297,7 +11301,7 @@ async fn asked_with_the_note_ahead(
     client.telling_events();
     let (note_ahead, scoped) = super::worker::reading_ahead(client.clone(), AHEAD_WAIT);
     let face = std::env::temp_dir().join(format!("lv-ahead-event-{name}-{}", std::process::id()));
-    std::fs::write(&face, "Synthetic owner").unwrap();
+    crate::eyes_known::text(&face, "Synthetic owner");
     let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
     let script = Arc::new(Script {
         heard: Mutex::new(lines.iter().map(|line| Ok((*line).to_owned())).collect()),
@@ -11353,7 +11357,7 @@ async fn asked_with_the_note_ahead(
         turn_within(&mut engine, AHEAD_WAIT).await;
     }
     drop(engine);
-    std::fs::remove_file(&face).unwrap();
+    crate::eyes_known::nobody(&face);
     *crate::thread::THREAD
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = kept;
@@ -11443,7 +11447,7 @@ async fn a_note_read_ahead_withholds_its_dated_follow_up_after_a_first_request()
 async fn a_gap_held_greeting_is_not_asked_for_a_dated_follow_up_s_line() {
     use crate::memory_scope::{FaceCache, GAP, ScopeLease};
     let path = std::env::temp_dir().join(format!("twelve-gap-event-{}", std::process::id()));
-    std::fs::write(&path, "A").unwrap();
+    crate::eyes_known::text(&path, "A");
     let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
     let script = Arc::new(Script {
         heard: Mutex::new([Ok("Hi!".to_owned()), Ok("Hello!".to_owned())].into()),
@@ -11494,7 +11498,7 @@ async fn a_gap_held_greeting_is_not_asked_for_a_dated_follow_up_s_line() {
     let ask_first = Message::system("ASK FIRST".to_owned());
     assert!(asked[0].contains(&ask_first));
     assert!(!asked[1].contains(&ask_first));
-    std::fs::remove_file(&path).unwrap();
+    crate::eyes_known::nobody(&path);
 }
 
 /// The reviewer's P2 on #2449: on a line held only by a gap, a memory call
@@ -11510,7 +11514,7 @@ async fn a_memory_call_on_a_gap_held_line_runs_for_no_one() {
     ] {
         let path =
             std::env::temp_dir().join(format!("twelve-gap-call-{}-{name}", std::process::id()));
-        std::fs::write(&path, "A").unwrap();
+        crate::eyes_known::text(&path, "A");
         let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
         let script = Arc::new(Script {
             heard: Mutex::new(
@@ -11569,7 +11573,7 @@ async fn a_memory_call_on_a_gap_held_line_runs_for_no_one() {
         let asked = script.asked.lock().unwrap();
         let told = format!("{:?}", asked.last().unwrap());
         assert!(told.contains("can't see who is talking"), "{name}: {told}");
-        std::fs::remove_file(&path).unwrap();
+        crate::eyes_known::nobody(&path);
     }
 }
 
@@ -11589,7 +11593,7 @@ async fn a_held_lines_yes_runs_for_no_one_though_the_face_is_back_before_the_cal
     ] {
         let path =
             std::env::temp_dir().join(format!("twelve-gap-yes-{}-{name}", std::process::id()));
-        std::fs::write(&path, "A").unwrap();
+        crate::eyes_known::text(&path, "A");
         let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
         let script = Arc::new(Script {
             heard: Mutex::new([Ok("Hello.".to_owned()), Ok("Yes, you may.".to_owned())].into()),
@@ -11656,7 +11660,7 @@ async fn a_held_lines_yes_runs_for_no_one_though_the_face_is_back_before_the_cal
             let told = format!("{:?}", asked.last().unwrap());
             assert!(told.contains("can't see who is talking"), "{name}: {told}");
         }
-        std::fs::remove_file(&path).unwrap();
+        crate::eyes_known::nobody(&path);
     }
 }
 
@@ -11936,7 +11940,7 @@ async fn memory_scope_is_bound_before_answer_and_revoked_with_the_turn() {
         std::process::id(),
         std::thread::current().id()
     ));
-    std::fs::write(&path, "A").unwrap();
+    crate::eyes_known::text(&path, "A");
     let cache = Arc::new(FaceCache::default());
     cache.replace(
         cache.begin_refresh(),
@@ -11972,7 +11976,7 @@ async fn memory_scope_is_bound_before_answer_and_revoked_with_the_turn() {
         Some(crate::remember::person_id("A").as_str())
     );
     // No answer or tool has run yet. A later observation cannot rename this turn.
-    std::fs::write(&path, "B").unwrap();
+    crate::eyes_known::text(&path, "B");
     cache.replace(
         cache.begin_refresh(),
         crate::known_faces::FaceObservation::read(&path),
@@ -12008,7 +12012,7 @@ async fn memory_scope_is_bound_before_answer_and_revoked_with_the_turn() {
     assert_eq!(cache.snapshot(std::time::Instant::now()).person(), None);
     engine.retire_through(2);
     assert!(!next.is_current());
-    std::fs::remove_file(path).unwrap();
+    crate::eyes_known::nobody(&path);
 }
 
 #[tokio::test]
@@ -12367,7 +12371,7 @@ async fn a_carried_write(said: &str, first: ToolCall, gap: bool, requested: bool
         engine.memory_camera(true, 1);
         // Maya answered, then gone from view: her next line is held by the
         // gap alone.
-        std::fs::write(&known, "Maya").unwrap();
+        crate::eyes_known::text(&known, "Maya");
         let seen = crate::known_faces::FaceObservation::read(&known).unwrap();
         cache.replace_seen(cache.begin_refresh(), Some(seen), Some(1));
         cache.answered(&cache.snapshot(Instant::now()), Instant::now());
@@ -12410,7 +12414,7 @@ async fn a_carried_write(said: &str, first: ToolCall, gap: bool, requested: bool
             .iter()
             .any(|message| format!("{message:?}").contains("already tried for these words"))
     });
-    let _ = std::fs::remove_file(&known);
+    crate::eyes_known::nobody(&known);
     (writes.load(Ordering::SeqCst), told)
 }
 
@@ -12879,7 +12883,7 @@ async fn a_held_forget_their_yes_runs_owns_the_yes_words_writes() {
     );
     engine.memory_camera(true, 1);
     let known = std::env::temp_dir().join(format!("held-yes-write-{}", std::process::id()));
-    std::fs::write(&known, "Maya").unwrap();
+    crate::eyes_known::text(&known, "Maya");
     let face = crate::known_faces::FaceObservation::read(&known).unwrap();
     cache.replace_seen(cache.begin_refresh(), Some(face), Some(1));
     engine.submit(start(1));
@@ -12927,7 +12931,7 @@ async fn a_held_forget_their_yes_runs_owns_the_yes_words_writes() {
     })
     .await
     .expect("the held line answers the yes's words");
-    std::fs::remove_file(&known).unwrap();
+    crate::eyes_known::nobody(&known);
     assert_eq!(
         *calls.lock().unwrap(),
         [crate::remember::FORGET_EVERYTHING.to_owned()],
@@ -16857,7 +16861,7 @@ async fn scoped_system_is_built_for_the_admitted_scope_not_the_face_in_view() {
         std::thread::current().id()
     ));
     let observe = |cache: &FaceCache, name: &str| {
-        std::fs::write(&path, name).unwrap();
+        crate::eyes_known::text(&path, name);
         cache.replace(
             cache.begin_refresh(),
             crate::known_faces::FaceObservation::read(&path),
@@ -16905,7 +16909,7 @@ async fn scoped_system_is_built_for_the_admitted_scope_not_the_face_in_view() {
         Message::system(format!("for {:?}", Some(a.as_str())))
     );
     assert_eq!(asked[1][0], Message::system("for None"));
-    std::fs::remove_file(path).unwrap();
+    crate::eyes_known::nobody(&path);
 }
 
 /// A Start marked as the coordinator marks it: begun over the lamp's
@@ -19014,7 +19018,7 @@ async fn b_first_line_after_a_reaches_the_memory_as_bs() {
         std::thread::current().id()
     ));
     let observe = |cache: &FaceCache, name: &str| {
-        std::fs::write(&path, name).unwrap();
+        crate::eyes_known::text(&path, name);
         cache.replace(
             cache.begin_refresh(),
             crate::known_faces::FaceObservation::read(&path),
@@ -19091,7 +19095,7 @@ async fn b_first_line_after_a_reaches_the_memory_as_bs() {
     assert_eq!(asked[2][0], b_told, "B's first round is told for B");
     assert_eq!(asked[3][0], b_told, "and so is its round after the call");
     assert!(asked[2..].iter().all(|messages| messages[0] != a_told));
-    std::fs::remove_file(path).unwrap();
+    crate::eyes_known::nobody(&path);
 }
 
 /// Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`, the first builder
@@ -19103,15 +19107,15 @@ async fn b_first_line_after_a_reaches_the_memory_as_bs() {
 #[tokio::test]
 async fn a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs() {
     use crate::memory_scope::{FaceCache, ScopeLease};
-    use crate::speaking_faces::{SpeakingFaces, known_face_of};
+    use crate::speaking_faces::SpeakingFaces;
     use std::sync::atomic::{AtomicBool, Ordering};
     let path = std::env::temp_dir().join(format!(
         "ten-speaking-face-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     ));
-    std::fs::write(&path, "A").unwrap();
-    std::fs::write(known_face_of(&path), "f1\n").unwrap();
+    crate::eyes_known::name(&path, "A", None);
+    crate::eyes_known::face(&path, Some("f1"));
     let remember = || {
         vec![
             Ok(ChatEvent::ToolCalls(vec![call(
@@ -19246,8 +19250,7 @@ async fn a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs
     assert_eq!(asked[1][0], room, "and so is its round after the call");
     assert_eq!(asked[2][0], a_told, "A's own face's line stays A's");
     assert_eq!(asked[4][0], room, "both faces' line is the room's");
-    std::fs::remove_file(known_face_of(&path)).unwrap();
-    std::fs::remove_file(path).unwrap();
+    crate::eyes_known::nobody(&path);
 }
 
 /// The reviewer on #2008: the control for
@@ -19258,14 +19261,14 @@ async fn a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs
 #[tokio::test]
 async fn without_the_switch_a_line_another_face_spoke_stays_the_known_persons() {
     use crate::memory_scope::{FaceCache, ScopeLease};
-    use crate::speaking_faces::{SpeakingFaces, known_face_of};
+    use crate::speaking_faces::SpeakingFaces;
     let path = std::env::temp_dir().join(format!(
         "ten-speaking-face-off-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     ));
-    std::fs::write(&path, "A").unwrap();
-    std::fs::write(known_face_of(&path), "f1\n").unwrap();
+    crate::eyes_known::name(&path, "A", None);
+    crate::eyes_known::face(&path, Some("f1"));
     let script = Arc::new(Script {
         heard: Mutex::new([Ok("Lamp, remember that my test code is 417.".to_owned())].into()),
         chats: Mutex::new(
@@ -19346,8 +19349,7 @@ async fn without_the_switch_a_line_another_face_spoke_stays_the_known_persons() 
         asked[0][0],
         Message::system(format!("for {:?}", Some(a.as_str())))
     );
-    std::fs::remove_file(known_face_of(&path)).unwrap();
-    std::fs::remove_file(path).unwrap();
+    crate::eyes_known::nobody(&path);
 }
 
 /// Second on #2008: without a scoped builder (every lamp has one; a test
@@ -20700,7 +20702,7 @@ async fn requested_music_through_the_installed_runner_keeps_its_offer_private() 
         let cache = Arc::new(crate::memory_scope::FaceCache::default());
         let face = directory.path.join("face");
         let observe = |name: &str| {
-            std::fs::write(&face, name).unwrap();
+            crate::eyes_known::text(&face, name);
             assert!(cache.replace(
                 cache.begin_refresh(),
                 crate::known_faces::FaceObservation::read(&face),
@@ -20968,7 +20970,7 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
         let face = directory.path.join("face");
         let cache = Arc::new(crate::memory_scope::FaceCache::default());
         let observe = |name: &str| {
-            std::fs::write(&face, name).unwrap();
+            crate::eyes_known::text(&face, name);
             assert!(cache.replace(
                 cache.begin_refresh(),
                 crate::known_faces::FaceObservation::read(&face),
@@ -23447,7 +23449,7 @@ async fn the_first_line_after_a_restart_keeps_for_the_face_the_eyes_name_later()
         std::process::id(),
         std::thread::current().id()
     ));
-    std::fs::write(&path, "A").unwrap();
+    crate::eyes_known::text(&path, "A");
     let a = crate::remember::person_id("A");
     let lease_of = |engine: &Engine| {
         engine
@@ -23498,7 +23500,7 @@ async fn the_first_line_after_a_restart_keeps_for_the_face_the_eyes_name_later()
             "reads stay the room's"
         );
     }
-    std::fs::remove_file(&path).unwrap();
+    crate::eyes_known::nobody(&path);
 }
 
 /// Eighth's P1 and P2 on #3108, through the second voice's own line end:
@@ -23520,16 +23522,16 @@ async fn the_first_line_after_a_restart_keeps_for_the_face_the_eyes_name_later()
 ///   rewritten by another writer (a face remembered through the eyes' own
 ///   socket) just before the line: cold again, A is the keeper.
 /// - The #2807 run on lamp-c0a4 at 05:13 on 23 October: warm as the line
-///   began; the eyes' known file changed mid-line (cold, naming nobody), then
+///   began; the eyes' known answer changed mid-line (cold, naming nobody), then
 ///   A was named, before the line's end plus `KEEPER_WAIT`: A is the keeper,
 ///   A's face (`f1`) in view since before the line and named beside the
-///   known file (`PAI_EYES_SPEAKING`). El's walk-in: the same, A's face
+///   known answer (`PAI_EYES_SPEAKING`). El's walk-in: the same, A's face
 ///   first in view as the known set changes: the keep stays the room's. And
 ///   with the eyes' speaking off, a mid-line change keeps for nobody.
 #[tokio::test]
 async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
     use crate::memory_scope::{FaceCache, KEEPER_WAIT, ScopeLease};
-    use crate::speaking_faces::{SpeakingFaces, known_face_of};
+    use crate::speaking_faces::SpeakingFaces;
     use std::sync::atomic::{AtomicBool, Ordering};
     let directory = std::env::temp_dir().join(format!(
         "keep-late-speaking-{}-{:?}",
@@ -23538,9 +23540,8 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
     ));
     std::fs::create_dir_all(&directory).unwrap();
     let path = directory.join("known");
-    let names = directory.join("tellable");
-    std::fs::write(&path, "A").unwrap();
-    std::fs::write(known_face_of(&path), "f1\n").unwrap();
+    crate::eyes_known::name(&path, "A", None);
+    crate::eyes_known::face(&path, Some("f1"));
     let a = crate::remember::person_id("A");
     // (what, the face speaking the line, A named during the line or only
     // after its end and the wait, when the final words come back after the
@@ -23615,12 +23616,13 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
         let mid_line = what.starts_with("warm, the known set");
         // Seen first as the known set changes, not before the line.
         let walks_in = what.ends_with("A walks in");
-        // `PAI_EYES_SPEAKING` off: no passing id beside the known file.
+        // `PAI_EYES_SPEAKING` off: no passing id beside the known answer.
         let sight = mid_line && !what.ends_with("speaking off");
         let a_in_view = Arc::new(AtomicBool::new(!walks_in));
         let lamp = what.starts_with("restart") || what.starts_with("known");
-        // Fresh for this case: the known file names A for 3 s from now.
-        std::fs::write(&path, "A").unwrap();
+        // Fresh for this case: the eyes name A, on `f1`, for 4 s from now.
+        crate::eyes_known::name(&path, "A", None);
+        crate::eyes_known::face(&path, Some("f1"));
         let script = Arc::new(Script {
             finish_after,
             heard: Mutex::new(
@@ -23694,7 +23696,7 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
             cache.cold_since(long_ago);
             assert!(cache.replace(cache.begin_refresh(), None));
         }
-        // A refresh as the worker's: the known file's mark, then its
+        // A refresh as the worker's: the known answer's mark, then its
         // observation.
         let refresh = || {
             let mut token = cache.begin_refresh();
@@ -23709,7 +23711,7 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
         if what.starts_with("restart") {
             // The voice restarted 1 s ago; a refresh since named nobody.
             cache.cold_since(Instant::now() - Duration::from_secs(1));
-            let _ = std::fs::remove_file(&path);
+            crate::eyes_known::nobody(&path);
             assert!(!refresh());
         }
         if what.starts_with("known set") {
@@ -23717,16 +23719,10 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
             // socket and rewrite their names file, which the next refresh
             // reads, naming nobody yet.
             cache.cold_since(long_ago);
-            let _ = std::fs::remove_file(&path);
-            std::fs::write(&names, "A\n").unwrap();
+            crate::eyes_known::nobody(&path);
             assert!(!refresh(), "the first read sets the mark");
             assert!(!cache.is_cold(Instant::now()), "{what}: warm");
-            std::fs::File::options()
-                .write(true)
-                .open(&names)
-                .unwrap()
-                .set_modified(std::time::SystemTime::now() + Duration::from_secs(5))
-                .unwrap();
+            crate::eyes_known::names_changed(&path);
             assert!(refresh(), "{what}: the known set changed");
         }
         if what.starts_with("known file") {
@@ -23734,21 +23730,21 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
             // socket), then A looks away and the file names nobody.
             cache.cold_since(long_ago);
             assert!(!refresh(), "the first read sets the mark");
-            std::fs::remove_file(&path).unwrap();
+            crate::eyes_known::nobody(&path);
             assert!(refresh(), "{what}: A no longer named");
         }
         if mid_line {
             // Warm and nobody named as the line begins: the first read sets
             // the mark.
-            let _ = std::fs::remove_file(&path);
-            std::fs::write(&names, "A\n").unwrap();
+            crate::eyes_known::nobody(&path);
             assert!(!refresh(), "{what}: the first read sets the mark");
             assert!(!cache.is_cold(Instant::now()), "{what}: warm");
         }
         if lamp {
             assert!(cache.is_cold(Instant::now()), "{what}: cold");
-            // A named during the line, from the known file.
-            std::fs::write(&path, "A").unwrap();
+            // A named during the line, by the eyes.
+            crate::eyes_known::name(&path, "A", None);
+            crate::eyes_known::face(&path, Some("f1"));
         }
         let done = Arc::new(AtomicBool::new(false));
         let feeder = {
@@ -23818,17 +23814,12 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
                 a_in_view.store(true, Ordering::Release);
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
-            std::fs::write(known_face_of(&path), "f1\n").unwrap();
-            std::fs::File::options()
-                .write(true)
-                .open(&names)
-                .unwrap()
-                .set_modified(std::time::SystemTime::now() + Duration::from_secs(5))
-                .unwrap();
+            crate::eyes_known::names_changed(&path);
             assert!(refresh(), "{what}: the known set changed mid-line");
             assert!(cache.is_cold(Instant::now()), "{what}: cold mid-line");
             assert!(lease.looks_later(), "{what}: armed mid-line");
-            std::fs::write(&path, "A").unwrap();
+            crate::eyes_known::name(&path, "A", None);
+            crate::eyes_known::face(&path, Some("f1"));
             refresh();
             assert!(!cache.is_cold(Instant::now()), "{what}: A named");
         } else if during {
@@ -27899,4 +27890,63 @@ async fn agent_quoted_audio_at_the_limit_needs_clean_eof() {
         assert!(script.asked.lock().unwrap().is_empty());
         assert!(calls.lock().unwrap().is_empty());
     }
+}
+
+/// Reuse the engine suite's remote services at the coordinator boundary.
+pub(crate) fn whole_turn_engine(cut: bool, answer_samples: usize) -> (Engine, impl FnOnce(&[i16])) {
+    let recording = Arc::new(Mutex::new(Vec::new()));
+    let question = "What time is it?";
+    let answer = "It is noon.";
+    let mut script = Script {
+        recording: Some(recording.clone()),
+        lasting: Some((answer, answer_samples)),
+        ..Script::default()
+    };
+    let mut lines = vec![(question, answer)];
+    if cut {
+        lines.push(("Please stop talking.", "Okay."));
+    }
+    for (words, reply) in &lines {
+        script
+            .heard
+            .get_mut()
+            .unwrap()
+            .push_back(Ok(words.to_string()));
+        script
+            .chats
+            .get_mut()
+            .unwrap()
+            .push_back(vec![text(reply), Ok(ChatEvent::Done)]);
+    }
+    let script = Arc::new(script);
+    let engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        Arc::new(|_, _, _, _| panic!("unexpected tool call")),
+        Arc::new(crate::scenario_clock::instant),
+    )
+    .announcing(false);
+    (engine, move |pcm| {
+        let captured = recording.lock().unwrap();
+        let first = captured
+            .windows(pcm.len())
+            .position(|w| w == pcm)
+            .expect("first recording");
+        if cut {
+            // Admission can trim the start of the interruption. Check a voiced
+            // block inside the second utterance, past the entire first one.
+            let middle = &pcm[4_800..6_400];
+            assert!(
+                captured[first + pcm.len()..]
+                    .windows(middle.len())
+                    .any(|w| w == middle)
+            );
+        }
+        let asked = script.asked.lock().unwrap();
+        assert_eq!(asked.len(), lines.len());
+        for (messages, (words, reply)) in asked.iter().zip(lines) {
+            assert_eq!(messages.last(), Some(&Message::user(words)));
+            assert!(script.spoken.lock().unwrap().iter().any(|s| s == reply));
+        }
+    })
 }

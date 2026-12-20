@@ -66,10 +66,49 @@ still fails the ownership check and is left alone.
 The CDN migration drops the retired switch name from its drop-in (#10932).
 The skill schema title says PhysicalAI (#10971). The skills bundle includes
 the question “what can you do?” in the `faq` skill’s `when:` line (#10682).
-In `light-out`’s `skill.toml`, one comment now says that Messages reads no
-`room/presence` and that pai-skills holds it 20 s (#11135); nothing it does
-changes. The test checks the original and installed bundles against separate
-SHA-256 digests.
+The installer and bundle omit five disabled trials (#11243). The 71 files
+retained from the previous 84-file bundle are byte-identical. Removing
+the five skills without a trigger (#11244) leaves 59 files. Only
+`faq/knowledge.md` changes to describe the remaining nudges, and
+`welcome-back`'s `SKILL.md` gains its moment sentence (#10683). `light-out`'s
+comment change (#11135) left the bundle with it. The published
+skills service keeps its historical comment to avoid a unit rewrite.
+The test checks the original and installed bundles against separate SHA-256
+digests.
+
+The eyes' known files are retired (#10686, #10152): `pai-eyes.service` (the
+product's and lamp-4ace's) drops `--known-file`, `pai-cloud.service` drops
+`PAI_CLOUD_KNOWN_FILE` and its comment, and `pai-skills.service` (both) loses
+`PAI_SKILLS_KNOWN_FILE` (`stable_writes.rs`, `EDITED`). lamp-4ace's is given
+`PAI_EYES_WHO_SOCKET` in its place; the product's was too, until the who
+socket went (below), and now has neither. An older binary on a newer unit, or a newer
+one on an older unit, takes the line it does not know or misses one it does
+not need, as updates.md's one-build-apart rule asks.
+
+The app's photo of a person comes to the eyes in parts on the bus's
+`eyes/photo` (#10152): the folder pai-cloud and the eyes shared,
+`/run/pai-photos`, goes from `pai.conf` and from every unit that named
+it (`pai-eyes` drops `--photo-dir` and its comment's words for it,
+`pai-cloud` drops `PAI_EYES_PHOTO_DIR`, the folder from `ReadWritePaths=`
+and its comment's words for the eyes' `--photo-dir`, `pai-bridge`,
+`pai-npu` and `pai-seen` drop it from `InaccessiblePaths=`, and
+`pai-bridge`'s comment no longer names the photos). A newer pai-eyes takes an older unit's `--photo-dir`
+once and ignores it. An older pai-eyes serves no `eyes/photo`, so a newer
+pai-cloud's parts reach nobody and the app is told the eyes did not answer.
+A newer pai-eyes answers an older pai-cloud's file ask `photos_off`, told as
+the eyes don't take photos; and an older pai-cloud writes into a folder that
+is no longer made (its write fails) and is told the photo could not be
+handed on.
+
+The eyes' who socket is gone (#10152): every caller asks the eyes on the
+bus. `pai-cloud.service` and `pai-skills.service` (the product's) drop
+`PAI_EYES_WHO_SOCKET` and its comment, as nothing reads them now; an
+older pai-cloud or pai-skills on a newer unit knows nobody. pai-eyes'
+`--who-socket` and the voice's `PAI_EYES_WHO_SOCKET` stay for one build:
+an older pai-eyes will not start with the recogniser and without the
+flag, and a newer one takes it once and ignores it; the voice reads the
+variable as its on-switch alone. lamp-4ace's units stay as they are: its
+pinned binaries take them.
 
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
@@ -78,10 +117,61 @@ to the historical units before comparing them. While the Store lacks the
 30 minutes. The eyes use the face mesh alone. Returning to 21233 restores
 its units without `,gaze`.
 
+The same two units then add `,expression` after `,gaze`, each with its own
+comment after the gaze's (#10790). The test applies just those edits too.
+While the Store lacks the `expression/` model, pai-npu answers the op
+`unavailable` and retries the fetch after 30 seconds, doubling the delay up
+to 30 minutes; the eyes ask again every 5 minutes, and their seems read is
+Blendshape V2's alone. Returning to 21233 restores its units without
+`,expression`.
+
+The same two units then add `,activity` after `,expression`, each with its
+own comment after the expression's (#10814). The test applies just those
+edits too. While the Store lacks the `activity/` model, pai-npu answers the
+op `unavailable` and retries the fetch after 30 seconds, doubling the delay
+up to 30 minutes; the eyes ask again every 5 minutes and make no activity
+read meanwhile. Returning to 21233 restores its units without `,activity`.
+
 pai-npu's unit takes no `--socket` and pai-control's comment names the
 bus's `npu/app` instead of `npu.sock` (#10152: `npu.sock` moved onto the
-bus). The test applies just those edits (`stable_writes.rs`, `CHANGED`)
-after the edits above.
+bus). pai-npu's unit takes no `--faces-socket` either, and its and
+pai-eyes' comments name the bus's `npu/look` instead of `faces.sock`
+(#10152: `faces.sock` moved onto the bus). The test applies just those
+edits (`stable_writes.rs`, `CHANGED`) after the edits above.
+
+The eyes' camera helper moved onto the bus too (#10152): `pai-eyes.service`
+passes `--camera-helper on` in place of the helper's socket, and its comment
+names the bus's `camera/reauthorize`. The test applies just those two edits
+(`CHANGED`). Its helper is a unit 21233 does not have,
+`pai-eyes-camera-helper.service`, resident and in the target; with no
+fixture to compare, the test pins its reviewed bytes by SHA-256
+(`added_digest`). 21233's `pai-eyes-camera.socket` and
+`pai-eyes-camera@.service` are no longer installed (below, "A unit a build
+no longer carries").
+
+`pai-cloud.service` runs without setup's account (#11536, #10751: a robot
+set up on the network it is already on runs the agents' forwarder alone,
+with the voice's key). It loses its `ConditionPathExists` on setup's
+account, with a comment saying why, and gets an empty `account` credential
+(`SetCredential=account:\n`) that pai-cloud reads as none. Its
+`ExecStartPre` stops os-server only when setup's account is there. The test
+applies just those three edits (`CHANGED`). Returning to 21233 restores its
+unit, which again needs the account.
+
+Codex's and Claude Code's namespace scripts and OpenClaw's wrapper read
+their engine's own forwarder token, `engine-token-<engine>`, before
+`hermes-token` (#10758 part 2, docs/cloud.md). The test prefixes just that
+read to each one's token line (`stable_writes.rs`), before `CHANGED`;
+the rest of each script keeps its 21233 bytes. A round rewrites them as
+for any changed entry point, with no reinstall.
+
+The product units `pai-eyes.service` and `pai-seen.service` drop the eyes'
+visits file, deliberately: the eyes' visits follow `seen/opt_in` (seen.md,
+"The opt-in on the bus"). pai-eyes loses the file's comment,
+`Environment=PAI_EYES_VISITS=`, the `EnvironmentFile=` line and
+`$PAI_EYES_VISITS`; pai-seen loses its `ExecStartPre=` and its runtime folder,
+with their comments. The test applies just those edits to the historical
+units, each found once.
 
 For a future intentional change, review the exact difference and
 its effect on updates and recovery. Keep the historical fixtures unchanged.
@@ -1482,9 +1572,8 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   `lamp-product-skills` beside the binaries: JSON (`lampos-skills/1`) of
   every file of each `install::PRODUCT_SKILLS` folder but its `tests/` and
   hidden files, each as text, the bundle at most 1 MiB and 256 files
-  (`product_skills::MOST_BYTES`, `MOST_FILES`); the `skill.toml` of each of
-  `install::PRODUCT_SKILLS_OFF` with `enabled = false` above it
-  (`install::OFF_LINE`), as install writes it. It is listed in the manifest's
+  (`product_skills::MOST_BYTES`, `MOST_FILES`). Install and the bundle use
+  each included skill’s own enabled `skill.toml`. It is listed in the manifest's
   `files` with its SHA-256 and size, as a binary is, so it is signed with
   the manifest. No field is added to the manifest: it denies unknown
   fields, so a new one would make every older updater refuse every build.
@@ -1515,7 +1604,7 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   written whole beside and renamed, 0644, read never through a link). One
   the lamp turned off again takes it out. A file a build wrote on (a build
   before shipped the skill on, then this one ships it off, as
-  `PRODUCT_SKILLS_OFF` does) is the build's, not a choice: it goes off
+  older builds with `PRODUCT_SKILLS_OFF` did) is the build's, not a choice: it goes off
   unless `on` names it (the app's turn-on, `skills.on`, which writes the
   name in `on` even when the file is already on, so an app off then on is
   kept).
@@ -1882,6 +1971,7 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `Update now: no quiet in 10 s (…); switching anyway` | an Update now round's 10 s for the voice passed without 3 s of quiet: the switch goes on anyway |
 | `Auto update is on: the switch waits for no quiet moment` | the owner's Auto update (#8769, "Auto update" below) takes this round's switch: it gives way as Update now does, then `Auto update: the voice gave way; switching` or `Auto update: no quiet in 10 s (…); switching anyway` |
 | `not switched: Auto update is off: the new build waits for the owner's Update now` | the owner turned Auto update off (#8769): the round ends `not-quiet` and only Update now switches |
+| `adding <unit>` | the updater is about to publish the staged path or slice and any missing enablement links. A local entry can still prevent publication |
 | `switching to build N` | the parts' switch begins |
 | `… is moved aside to …, the build's pai-body taking the servo's own acceleration cap (#7946)` | a switch that changes pai-body, after its journal is saved: the factory's acceleration drop-in (`head_touch::acceleration_only`) is copied into the records' `aside/` folder, never deleted, and taken from its place |
 | `… is put back where it was (#7946)` | a build put back, or a round cut short: that drop-in written back where it was, before the reload, for the old pai-body |
@@ -2759,6 +2849,32 @@ development lamp on `deploy/units/lamp-update.service`, pinned with no
 or newer") until it is installed again. The test:
 `an_updater_of_level_eight_climbs_before_it_switches_any_part`.
 
+### A unit a build no longer carries
+
+No round removes a unit: a unit the lamp has that the build no longer
+carries is left as it is, enabled or not. The first such units are the eyes'
+camera socket and its template (#10152): their helper now answers the bus's
+`camera/reauthorize` from its own resident unit,
+`pai-eyes-camera-helper.service`, which a round adds as any new part ("A part
+added over the air", below) and the move adds as an older lamp's region watch
+(`catalog::ADDED`, "Preparing and reversing private state" below).
+
+The move to the new names retires 21233's `lamp-eyes-camera.socket` and
+`lamp-eyes-camera@.service` (`catalog::RETIRED`, `Graph::retiring`): each
+file it finds and the socket's `sockets.target.wants` link are saved as
+originals with nothing in their place, and a return puts them back as found.
+Left as found, the socket failed at every boot after the move, since its
+`SocketGroup=lampos` names the group the move renames to `pai` (Bench M2 on
+22641, #10966). A lamp updated by rounds from an older build of the new names
+keeps `pai-eyes-camera.socket` listening, with its template. That
+leftover is inert: the socket has `Accept=yes`, so a connection starts only
+the template, whose command (`pai-eyes reauthorize-camera`) the new eyes
+binary no longer has, and which ends refused, answering nothing and never
+touching the camera. The new eyes never connect there, and nothing in the
+leftover names, starts or hands a socket to the new helper, whose name is its
+own for that reason. A build put back finds the old pair as it left it.
+Retiring such units is an updater step not yet built.
+
 ### A part added over the air (#3689)
 
 From updater level 8 (`manifest::ADDS_UPDATER`) a round adds a product unit
@@ -2786,6 +2902,21 @@ for at least level 8 (9 since second-P1, above), so an updater of level 7 climbs
   one reads as missing, which fails safe. A round can't write
   `/etc/passwd`, so one that runs as a user or a group the lamp lacks is not
   added, and that is said. `lamp-update install` makes them.
+
+**Missing paths and slices (#11395).** On a managed lamp already using
+`pai.target`, the running updater supplies missing product paths and slices
+from its embedded install table only if its size and SHA-256 match the
+signed release. If the old updater already recorded that build, the new
+updater can finish these additions on the next authorized round for the
+same sequence and commit. It keeps the previous build and its unit backups.
+A path needs its target, follows the install enablement list and starts
+after the watch if the product is active. Existing files, masks and valid
+links stay in place. The round rechecks vacancies after waiting for quiet.
+The journal names a private directory for each addition. Each new file
+or symlink is published with an exclusive hard link to the staged inode.
+Until the journal clears, recovery can distinguish the same inode from a
+local file with identical bytes or a link with the same target. Recovery
+never stops a slice, which may already contain running services.
 
 **A unit newer than the updater that runs the round.** A round runs under
 the updater the lamp already has, whose `install::PRODUCT` is as old as that
@@ -2878,7 +3009,7 @@ Each is started once with `systemctl start --no-block`, which returns once
 systemd has the job, and each start writes one journal line. A running part
 is never restarted. A failed part, a timer, a timed service, and a unit
 wanted only by another target (the waking face, the Wi-Fi restore,
-recovery, the eyes' camera socket by `sockets.target`) are left for the next start, as `install` leaves them. A lamp whose
+recovery) are left for the next start, as `install` leaves them. A lamp whose
 `pai.target` is not running (not set up) starts none: the target starts
 them. A start that fails is said, and the round stays switched.
 
@@ -3844,6 +3975,36 @@ started when none will. An older pai-cloud never says a check, and a newer
 lamp-update waits as before. Even when one is taken, the app follows the
 round on `update.status`, not on the check's reply.
 
+Who is known at the lamp (#10152) is another. The eyes no longer write
+their known file and its siblings in `/run/pai-eyes`; they answer
+`{"known":true}` and `{"tellable_check":[ids]}` on the bus's `eyes/who`,
+and the waits on `eyes/known` (their who socket and its
+`{"known_subscribe":true}` until #10152's last step)
+([eyes.md](eyes.md#who-is-known-asked-10152)). New eyes beside an older
+voice, pai-skills or pai-cloud: the old readers find no file, or no who
+socket, and read nobody known, and the cloud sends a named text unnamed,
+until they are switched too. An older unit that still passes `--known-file`
+or `--who-socket` to new eyes starts them: the flag is taken and ignored,
+with a journal line.
+A new voice, pai-skills or pai-cloud asks on the bus, so older
+eyes, which serve no `eyes/who` or `eyes/known`, are not reached: nobody
+known and nothing tellable, never a stale name, and the voice's journal
+says the eyes' who service is not reached. Either way a known
+person is not named for that while, and nobody is named who should not be.
+
+The yeses on `consent/state` are another. A reader from before the topic
+(the eyes, pai-ears, pai-seen, pai-skills) still reads the consent
+folder itself, which the voice and root's helper still keep as before, so
+a new voice changes nothing for it; under a new unit, which hides the
+folder, it would read no, the safe side, but the update brings each unit
+with its build. A new reader beside an old voice hears
+no message and takes every yes for no (no face read, no room sounds
+classified, no desk picture, no gaze for skills) until the new voice says
+it, within a second of its start: the safe side. Root's helper no longer
+restarts pai-ears after the app's room sounds yes (pai-ears follows the
+topic); an old pai-ears beside a new helper, which read that yes only at
+its start, takes it at its next start, as the update restarts it.
+
 Dependency order changes which side moves first; it does not remove the
 compatibility rule. The updater reads the managed base service files:
 drop-ins, aliases, symlinked units and dependency paths through external,
@@ -3971,7 +4132,7 @@ the file is never read back.
 | skills | skills the person turned off, `/var/lib/pai-skills-state/off` (cloud reads it too, `cloud/src/skills.rs:81`) | text lines | none | n/a | n/a | a line that isn't a plain name is skipped with no line (`skills/src/lib.rs:3158-3170`) and gone at the next rewrite (`lib.rs:3178-3190`) |
 | cloud | login a ping rotated, `/var/lib/pai-cloud/rotated.json` | JSON | none | read (`cloud/src/account.rs:14`) | n/a | unreadable falls back to setup's account silently (`main.rs:124-128`); the next rotation overwrites it whole |
 | records | voice sessions, `/var/lib/pai/voice/sessions` | folders | n/a | an extra file in a session is refused (`records/src/store.rs:22-28`, `394-396`) | n/a | that session is kept and reported and the run exits 1 (`run.rs:253-261`); a newer voice's sessions are never pruned |
-| eyes | faces from photos, `<people>.from-photos` (only with `--photo-dir`, in the product unit since 9 Nov, #5750) | JSON | `version` 1; any other **deletes the file** (`eyes/src/photo.rs:195-209`) | read | n/a | dropped with a line. On in the product |
+| eyes | faces from photos, `<people>.from-photos` (whenever the eyes remember faces since #10152; before, only with `--photo-dir`, in the product unit since 9 Nov, #5750) | JSON | `version` 1; any other **deletes the file** (`eyes/src/photo.rs:136-150`) | read | n/a | dropped with a line. On in the product |
 | voice | person's light, `/var/lib/pai/light/person.json` (`PAI_LIGHT_KEEP`, on in the product since #8634; read by the ring and by sleep, `ring_asleep.rs`) | JSON | none | read (`msgs/src/lib.rs:597`) | an unknown colour filtered (`ring_light.rs:170-175`) | dropped silently, overwritten at the next change. On |
 | voice | made skills index, `/var/lib/pai/voice/made-skills/made.json` (`PAI_MAKE_SKILL`, on in the product since fourteen-P15) | JSON | none | `Value` | n/a | unreadable reads as `[]` (`made_skill.rs:510-515`) and is overwritten (`547-575`). On |
 | tasks | mark of machine-written targets, `targets.json.from-machines` (only `--targets-from-machines`, on in the product unit since 3 Nov) | text | none | n/a | n/a | may overwrite a newer build's targets file whose hash is marked (`runtime.rs:1186-1220`) |
@@ -3996,7 +4157,7 @@ the file is never read back.
 | voice | second route's settings, `/etc/pai/voice/second.json` | JSON | none | read past and named, as `provider.json` (`second_config.rs:79`, `319`; line `pai-voice second: …`), a key's field refused by name | `tts_provider` is a string checked against a list (`second_config.rs:338-347`), still refused | as `provider.json`: unreadable or a bad known value refuses to start, naming the file (`second_config.rs:310-336`) |
 | voice | conversation thread, `/run/pai-voice/thread.json` (kept across a restart) | JSON | none | refused (`thread.rs:153`) | n/a | set aside as `.unreadable-<ms>` with a line (`thread.rs:368-372`, `917-940`) |
 | voice | news told, tasks typed, `/var/lib/pai/voice/tasks-told`, `tasks-typed` | text lines | none | n/a | n/a | read as empty, no line (`task_news.rs:419-423`): news may be told again |
-| voice | room sounds yes, `/var/lib/pai/consent/room-sounds.json` (`PAI_ONBOARDING`, no-slide lamps only) | JSON | `version` 1, ignored | ignored | only `"yes"` is yes | pai-ears reads anything else, or no file, as no; the voice removes it at start when its progress holds no yes, unless it is the owner's yes from the app (`"by":"app"`, #5500) given after the step's last redo and any later "no"; never writes it back (`onboarding/storage.rs`). `by` is read by the voice only; a build before it reads an app yes as its own and removes it at start when no `done` is behind it |
+| voice | room sounds yes, `/var/lib/pai/consent/room-sounds.json` (`PAI_ONBOARDING`, no-slide lamps only) | JSON | `version` 1, ignored | ignored | only `"yes"` is yes | the voice reads anything else, or no file, as no, and says so to pai-ears on `consent/state` (a pai-ears from before it read the file itself); the voice removes it at start when its progress holds no yes, unless it is the owner's yes from the app (`"by":"app"`, #5500) given after the step's last redo and any later "no"; never writes it back (`onboarding/storage.rs`). `by` is read by the voice only; a build before it reads an app yes as its own and removes it at start when no `done` is behind it |
 | voice | onboarding progress, `/var/lib/pai/voice/onboarding/progress.json` | JSON | none | ignored | a step name this build doesn't know is read past and kept, the walk goes on with the steps it knows (#2110); an outcome it doesn't know is refused | an unreadable file stops the walk with `onboarding_storage_failed` (`onboarding.rs`, `Progress::check`) |
 | voice | relay key `/etc/pai/voice/credential`; person's name `/etc/pai/person/name` | text | n/a | n/a | n/a | key read raw (`config.rs:400`); an unfit name is no name, with a line (`person.rs`) |
 | voice | sessions and first output, `/var/lib/pai/voice/sessions/…`, `first-output/*.jsonl` | JSONL | first output `schema` 1 | — | — | written only, never read back at start |
@@ -4657,8 +4818,8 @@ existing restart rule still accepts a condition skip only when the previous
 unit had the same conditions. Install the profile and units together before
 starting a new robot.
 
-Voice includes name and phonon, eyes includes the camera socket, camera
-service and seen, body includes the motor port, light controls waking,
+Voice includes name and phonon, eyes includes the camera helper and seen,
+body includes the motor port, light controls waking,
 and air includes the sensor clock. Ears, expression and controls each have
 their own marker. Shared services such as actions and policy still run.
 Health reads the same hardware choices when it starts. Install a robot profile
@@ -4747,6 +4908,8 @@ The migration inventory includes the robot file pair, the sysstat opt-in and the
 
 The migration carries the lamp's own `controls/controls.json`, `controls/controls-pins.json` and `expression/expression.json` from `/etc/lampOS/` into `/etc/pai/`, in place of the build's defaults. The build's pins are the v1 board's, so a HAT v2 lamp would otherwise read its privacy slide backwards, and every lamp would lose its factory head calibration (`head_pads`, `head_rest`). The old files stay untouched, and a return removes only the new copies. `records.json` names paths, so it stays the build's. A HAT v2 lamp's carried pins gain `button_chip` by the same rule a round uses (`hatv2_buttons::given_text`, #9865), unless a unit that is not the kit's own sits at `/etc/systemd/system/lamp-hatv2-reset.service`. When the carried pins then read BT_3, the switch stops the kit's reset stand-in and sets its unit aside by digest as `lamp-hatv2-reset.service.before-pai`, leaving its enablement link, so the renamed Controls reads the reset straight after the switch. Every return puts the unit back byte for byte and starts it again, because the old Controls cannot read BT_3.
 
+A lamp the hardware kit gave lamp body v2 on 21233 has one drop-in on `lamp-body`, `zz-hw-body-v2.conf`, that runs the kit's own v2 `lamp-body` on the low stand in `/opt/hw-first/body-v2/stand.env`; the kit never changes `lamp.env`. The switch sets every `*.conf` in `lamp-body.service.d` aside by its actual digest as `<name>.before-pai`, with Body stopped, and gives each back byte for byte on a return; none is judged or refused. `lamp-body.service` becomes an alias of `pai-body.service`, and systemd loads an alias's drop-ins, so a file left there would run the new Body with the old start line. Only its pinned `exit-note.conf` is checked by bytes, as on every old unit. A drop-in there that is not a plain file, or whose `.before-pai` name is already taken, is left as found, as on every old unit (#11562); only the kit's own `zz-hw-body-v2.conf.before-pai` already taken stops the capture by its path. The migration then recognises exactly the kit (`migration/host/body_v2.rs`): the drop-in byte for byte as the kit writes it for this lamp's name and 21233's `lamp-body` start line, the stand file as the kit derives it from this lamp's `lamp.env` (pitch 994 under home, shoulder 431 and elbow 1 over the fold, its own roll and yaw), and the kit's binary by its digest. For that lamp, once the move is committed, the switch also keeps the moved `/etc/pai/body/lamp.env` beside as `lamp.env.before-pai` and writes in its place the same file with the kit's stand and `--body v2` on its poses line, under one comment line: the form a v2 lamp has on this product ([body.md](body.md), "The low stand"), so the renamed Body stands as low and lets go at rest. A return withdraws that file and puts the lamp's own `lamp.env` and the drop-in back byte for byte before the old product starts, so the kit's `lamp-body` runs again. A `lamp.env` changed since the switch refuses an optional return, as a changed robot profile does. Anything at the drop-in's path that is not exactly the kit's is set aside the same way but not carried: that lamp's Body runs the poses its own `lamp.env` has, the same servos on the default stand. The carried `lamp.env` needs a Body with lamp body v2, so this rides in the same build as it.
+
 After startup a restore can lose later writes or revive deleted records.
 The offline restore refuses to replace changed stores. It reports which
 fixed roots were created, changed, missing or could not be verified.
@@ -4766,7 +4929,7 @@ and pin. Verify the original state, rules, enabled units and person proofs,
 then reboot into the original product. This tests process interruption.
 Any other exit at the cut is a failed drill. Never bypass a changed store.
 
-The forward guest checks local systemd overrides under /etc and /run before copying. An edited Store drop-in or an extra override on either name, a template instance, dash prefix or unit type stops the switch. Drop-ins the image itself laid down pass and stay in place, by exact path and bytes from the shipped image catalog (`deploy/image/shipped.json`), such as Voice's `lamp-fault-keep.conf` on every 21233 lamp. Post-switch health accepts the same files, including the new product's own `pai-voice.service.d/pai-fault-keep.conf`, which a new-product round leaves on a lamp that then returned. Without it, the lamp's next migration would return on its own. Changed bytes are still a local override. Drop-ins that are classified private stores pass too, because the store move carries them. A store that cannot be sealed is named by its fixed path in the refusal, never by an inner path or link target. `migrate --check` reads every store, even after one refuses, and lists each refused store once per kind of entry it refuses, with a count when there is more than one (`cannot seal private store (symlink, Other; 2 entries) in /var/lib/lampos-tasks`), so one check finds every finding. The switch's own read of the stores says the same before it stops; only a copy stops at its first refusal. On a running lamp an agent can write its store while `migrate --check` reads it. The check then reads that store up to three times, a second apart. If it changes on every read, the check reads `/proc` to see who can write it: any process running as the store's owner, or with its folder or an open file inside it. If the switch's own fence stops every one of them (each runs in a unit that fence holds, or an instance of one of its templates, as the check computes the switch's graph), the check prints `live writes in /var/lib/lampos-hermes on 3 reads; the switch seals it again after stopping writers` and does not count it as a refusal. If any writer runs outside the fence, such as under a lingering user's manager, it stays a refusal and names only the kind of writer: `… in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop`. A `--root` snapshot that changes is refused as it is. A store's own shape, such as a link, socket or hard link, is still refused on the first read. The switch itself seals every store strictly, after stopping writers. The journal preserves the original store.conf when present. Only the new template reads /etc/pai/skills/store.env after switching. Restore withdraws the new drop-in and returns the original inode or its prior absence.
+The forward guest checks local systemd overrides under /etc and /run before copying. An edited Store drop-in or an extra override on either name, a template instance, dash prefix or unit type stops the switch. Drop-ins the image itself laid down pass and stay in place, by exact path and bytes from the shipped image catalog (`deploy/image/shipped.json`), such as Voice's `lamp-fault-keep.conf` on every 21233 lamp. Post-switch health accepts the same files, including the new product's own `pai-voice.service.d/pai-fault-keep.conf`, which a new-product round leaves on a lamp that then returned. Without it, the lamp's next migration would return on its own. Changed bytes are still a local override. Drop-ins that are classified private stores pass too, because the store move carries them. Every `*.conf` in `lamp-body.service.d` passes too, because the switch sets each aside by its actual digest and gives it back on a return (the hardware kit's lamp body v2 above, carried only when it is exactly the kit's). A store that cannot be sealed is named by its fixed path in the refusal, never by an inner path or link target. `migrate --check` reads every store, even after one refuses, and lists each refused store once per kind of entry it refuses, with a count when there is more than one (`cannot seal private store (symlink, Other; 2 entries) in /var/lib/lampos-tasks`), so one check finds every finding. The switch's own read of the stores says the same before it stops; only a copy stops at its first refusal. On a running lamp an agent can write its store while `migrate --check` reads it. The check then reads that store up to three times, a second apart. If it changes on every read, the check reads `/proc` to see who can write it: any process running as the store's owner, or with its folder or an open file inside it. If the switch's own fence stops every one of them (each runs in a unit that fence holds, or an instance of one of its templates, as the check computes the switch's graph), the check prints `live writes in /var/lib/lampos-hermes on 3 reads; the switch seals it again after stopping writers` and does not count it as a refusal. If any writer runs outside the fence, such as under a lingering user's manager, it stays a refusal and names only the kind of writer: `… in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop`. A `--root` snapshot that changes is refused as it is. A store's own shape, such as a link, socket or hard link, is still refused on the first read. The switch itself seals every store strictly, after stopping writers. The journal preserves the original store.conf when present. Only the new template reads /etc/pai/skills/store.env after switching. Restore withdraws the new drop-in and returns the original inode or its prior absence.
 
 The offline copy and verification routines in `crates/update/src/migration`
 are library code. They do not yet change a running update. They require stopped
@@ -4824,7 +4987,13 @@ withdrawn private copies and clears the verification key and personal proofs.
 The previous setup program can then reset its original stores on its own.
 A cleanup failure keeps the services stopped for recovery.
 
-The updater maps 61 static unit names in `migration/original-units.txt`.
+The updater maps 60 static unit names in `migration/original-units.txt`.
+One of them, `lamp-eyes-camera-helper.service`, no lamp has: its new unit was
+added after 21233 (#10152), so the move adds it as it adds a region watch an
+older lamp lacks (`catalog::ADDED`, `Graph::adding_unit`): the file and its
+`pai.target` link, both withdrawn by a return. 21233's camera socket and
+template have no row: the move leaves them as they are ("A unit a build no
+longer carries").
 Factory images can carry different versions of the same unit. The job
 reads only regular, root-owned files of 1 to 65,536 bytes that neither
 group nor others can write. It records names and SHA-256 digests in the
@@ -4999,7 +5168,13 @@ expired or names another build. A grant for the same build only renews or
 widens the list, never narrows it, and a grant for a newer build is never
 replaced by an older head's. Taking a lamp out of `LAMPOS_DEV_LAMPS`
 refuses every renewal for the current build: its live grant lapses within six
-hours, and the next build's grant has the shorter list. A lamp leaves the feed
+hours, and the next build's grant has the shorter list. A run takes the list
+as it was when the run started: a push run that started before the list
+changed still grants its build to the old list, and since a grant for the same
+build is never narrowed, every lamp on it takes that build. So change the list
+before the merge whose build should reach fewer lamps (20 Dec: 22693 reached
+all eight lamps, the list having changed five minutes into its push run, #9961).
+A lamp leaves the feed
 by removing its own drop-in. A run cut off after its upload or between its
 renames is finished by the next: a grant left under the new name is deleted and
 uploaded again, and with none in place the revision follows the newest kept.
@@ -5055,6 +5230,19 @@ move, the updater rewrites absolute Tasks paths before starting Tasks.
 Even a version probe can rewrite the launcher. Undo restores its saved bytes
 before sealing the reverse inventory and restores the original link. Other
 Tasks writes survive and a deleted launcher stays absent.
+Harness's own records of the old home move with it (#11635, 20 Dec): after the move
+the updater rewrites the original home to `/var/lib/pai-tasks` in
+`.harness/runtime/current-node`, `current-grid` and `current-tmux`,
+`.harness/hook-routes/*.json`, `.harness/dsh/installed.json`, the agents'
+hook settings (`.claude/settings.json`, `.codex/config.toml`) and
+`.config/autostart/harnessd.desktop`, and a return puts the old bytes back
+(`migration/host/texts.rs`). A `current-node` left on the old home made
+Harness's daemon start from a folder that isn't there, so `harness start`
+never bound. A lamp moved before this build gets its three `current-*`
+records repaired by Tasks itself when it starts after the next update
+(`crates/tasks/src/moved_home.rs`): forward only, only a record of one path
+whose twin under the new home exists. The other files keep resolving
+through the old home's link to the new one, which stays.
 Factory reset keeps the Harness executable because it is installed software.
 The Tasks home moves as a unit, so the old launcher target and the new one
 refer to the same program. The reset plan wipes the owner's authentication,

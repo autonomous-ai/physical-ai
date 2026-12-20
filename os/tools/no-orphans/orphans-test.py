@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""The no-orphans check's own tests, on a small made-up tree of crates.
+
+    python3 -B -I os/tools/no-orphans/orphans-test.py
+"""
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import orphans  # noqa: E402
+
+MSGS = """
+pub struct Mood;
+impl Mood {
+    pub const TYPE: &str = "pai_msgs/Mood";
+    pub const TOPIC: &str = "mood/state";
+}
+pub struct Speech;
+impl Speech {
+    pub const TOPICS: [&str; 2] = ["voice/heard", "voice/said"];
+}
+pub struct Photo;
+impl Photo {
+    pub const NAME: &'static str = "eyes/photo";
+}
+"""
+
+# The voice: publishes mood/state through a table and a loop, voice/heard by
+# a constant's index, a private one nobody reads, and one only in a test.
+VOICE = """
+use pai_msgs::{Mood as Feeling, Speech};
+const OUT: [&str; 2] = [Feeling::TOPIC, "line/one"];
+fn run(bus: &Bus) {
+    for topic in OUT {
+        bus.publisher_declared(topic, &d, "voice");
+    }
+    bus.publisher(Speech::TOPICS[0], "voice");
+    bus.publisher(
+        "voice/lonely",
+        "voice",
+    );
+    let photo = Client::new(&bus, Photo::NAME, "pai_msgs/Photo", "voice");
+    // bus.subscribe("voice/in_a_comment", "x");
+    let s = "bus.subscribe(\\"voice/in_a_string\\")";
+}
+#[cfg(test)]
+mod tests {
+    fn t(bus: &Bus) { bus.publisher("voice/only_in_tests", "t"); }
+}
+"""
+
+# The body: reads mood/state through a helper's parameter, voice/heard by a
+# closure, line/one by a format!, and a topic nobody publishes; and keeps a
+# list of topics it never reads: named, not read.
+BODY = """
+use pai_msgs::Mood;
+pub const NEVER_READ: [&str; 1] = ["voice/said"];
+fn on(bus: &Bus, topic: &str) {
+    bus.subscribe_typed(topic, "body", "t");
+}
+fn start(bus: &Bus) {
+    on(bus, Mood::TOPIC);
+    let read = |topic| bus.latest(topic);
+    read(pai_msgs::Speech::TOPICS[0]);
+    let gap = "line";
+    bus.subscribe(&format!("line/{gap}"), "body");
+    bus.subscribe("body/never_sent", "body");
+}
+"""
+
+# The eyes: serve eyes/photo; the sim, a development crate, reads the lonely
+# topic, which must not count.
+EYES = """
+fn serve(bus: &Bus) {
+    let server = Server::bind(&bus, "eyes/photo", "pai_msgs/Photo", "eyes", WRITERS);
+    let unused = Server::bind(&bus, "eyes/nobody", "pai_msgs/Nobody", "eyes", WRITERS);
+}
+"""
+SIM = """
+fn main() { bus.subscribe("voice/lonely", "sim"); }
+"""
+SKILLS = """
+fn run(bus: &Bus) { bus.publisher("voice/said", "skills"); }
+"""
+
+
+def tree(root: Path) -> None:
+    for name, package, source, main in [
+        ("msgs", "pai-msgs", MSGS, False),
+        ("voice", "pai-voice", VOICE, True),
+        ("body", "pai-body", BODY, True),
+        ("eyes", "pai-eyes", EYES, True),
+        ("sim", "pai-sim", SIM, True),
+        ("skills", "pai-skills", SKILLS, True),
+    ]:
+        crate = root / "crates" / name
+        (crate / "src").mkdir(parents=True)
+        (crate / "Cargo.toml").write_text(f'[package]\nname = "{package}"\n')
+        (crate / "src" / ("main.rs" if main else "lib.rs")).write_text(source)
+    (root / "crates" / "voice" / "src" / "tests.rs").write_text('fn t() { bus.subscribe("voice/lonely", "t"); }\n')
+    (root / "deploy").mkdir()
+    (root / "deploy" / "package-binaries.json").write_text(json.dumps(
+        {"core": ["pai-voice", "pai-body", "pai-eyes", "pai-skills"], "development": ["pai-sim"]}))
+
+
+class Check(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.dir.name)
+        tree(cls.root)
+        cls.out = cls.root / "out.json"
+        cls.none = ["--awaited", ""]
+        orphans.main(["--root", str(cls.root), "--json", str(cls.out), "--markdown", str(cls.root / "out.md")] + cls.none)
+        cls.report = json.loads(cls.out.read_text())
+        cls.found = {(f["name"], f["orphan"]) for f in cls.report["orphans"]}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    def uses(self, name, kind):
+        return set(self.report["names"].get(name, {}).get(kind, {}))
+
+    def test_a_table_and_a_loop_publish_through_an_alias(self):
+        self.assertEqual(self.uses("mood/state", "publish"), {"pai-voice"})
+        self.assertEqual(self.uses("line/one", "publish"), {"pai-voice"})
+
+    def test_a_helper_parameter_and_a_closure_read(self):
+        self.assertEqual(self.uses("mood/state", "read"), {"pai-body"})
+        self.assertEqual(self.uses("voice/heard", "read"), {"pai-body"})
+
+    def test_a_format_gap_matches_its_name(self):
+        self.assertIn("line/*", self.report["names"])
+        self.assertNotIn(("line/one", "unread"), self.found)
+
+    def test_an_unread_topic_is_an_orphan(self):
+        self.assertIn(("voice/lonely", "unread"), self.found)
+
+    def test_a_development_crate_does_not_read_for_the_lamp(self):
+        self.assertEqual(self.uses("voice/lonely", "read"), {"pai-sim"})
+        self.assertIn(("voice/lonely", "unread"), self.found)
+
+    def test_a_read_nobody_publishes_is_an_orphan(self):
+        self.assertIn(("body/never_sent", "unpublished"), self.found)
+
+    def test_services_served_and_called(self):
+        self.assertEqual(self.uses("eyes/photo", "serve"), {"pai-eyes"})
+        self.assertEqual(self.uses("eyes/photo", "call"), {"pai-voice"})
+        self.assertNotIn(("eyes/photo", "uncalled"), self.found)
+        self.assertIn(("eyes/nobody", "uncalled"), self.found)
+
+    def test_a_name_in_a_list_is_named_not_read(self):
+        self.assertIn(("voice/said", "named-only"), self.found)
+
+    def test_tests_comments_and_strings_are_not_calls(self):
+        for name in ("voice/only_in_tests", "voice/in_a_comment", "voice/in_a_string"):
+            self.assertNotIn(name, self.report["names"])
+
+    def test_check_passes_on_its_own_base_and_fails_on_a_new_orphan(self):
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", str(self.out)] + self.none), 0)
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", str(self.without("voice/lonely"))] + self.none), 1)
+
+    def without(self, name):
+        """A base whose run had every orphan of this one but `name`'s."""
+        base = self.root / f"base-{name.replace('/', '-')}.json"
+        report = dict(self.report)
+        report["orphans"] = [f for f in self.report["orphans"] if f["name"] != name]
+        base.write_text(json.dumps(report))
+        return base
+
+    def awaited(self, text):
+        path = self.root / "awaited.tsv"
+        path.write_text("# a comment\n" + text)
+        return ["--awaited", str(path)]
+
+    def test_an_awaited_end_lets_its_new_orphan_pass(self):
+        base = str(self.without("voice/lonely"))
+        promised = self.awaited("voice/lonely\treader\tthe reader's piece\n")
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", base] + promised), 0)
+        # The wrong end promised does not excuse it.
+        wrong = self.awaited("voice/lonely\tpublisher\tthe reader's piece\n")
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", base] + wrong), 1)
+
+    def test_a_row_whose_end_has_come_fails_until_it_is_taken_out(self):
+        base = str(self.out)
+        # eyes/photo has its caller: the row is stale.
+        stale = self.awaited("eyes/photo\tcaller\tthe voice\n")
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", base] + stale), 1)
+        # A name with no end yet stays, as both its rows.
+        fresh = self.awaited("mind/hear\tserver\tthe mind\nmind/hear\tcaller\tthe voice\n")
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", base] + fresh), 0)
+        # A development crate's read is no lamp program's: still awaited.
+        own = self.awaited("voice/lonely\treader\tthe reader's piece\n")
+        self.assertEqual(orphans.main(["--root", str(self.root), "--check", base] + own), 0)
+
+    def test_a_bad_row_is_refused(self):
+        for text in ("x/y\tlistener\tp\n", "x/y\treader\n", "x/y\treader\tp\nx/y\treader\tq\n"):
+            with self.assertRaises(ValueError):
+                orphans.main(["--root", str(self.root)] + self.awaited(text))
+
+
+class Pieces(unittest.TestCase):
+    def test_brackets_skip_strings_chars_and_comments(self):
+        text = 'fn a<\'x>(v: &\'x str) { let c = \'{\'; let s = "}{"; let r = r#"(}"#; // }\n f(g(1), [2]) }'
+        self.assertEqual(orphans.matching(text, text.index("{")), len(text) - 1)
+        args = orphans.top_level_args(text, text.index("f(") + 1)
+        self.assertEqual([a for a, _ in args], ["g(1)", "[2]"])
+
+    def test_imports_follow_groups_and_aliases(self):
+        found = orphans.imports("use pai_body::unplug::{Phase, STATE_TOPIC};\nuse pai_msgs::{A as B};\nuse crate::x::Y;")
+        self.assertEqual(found["Phase"], ("pai-body", "Phase"))
+        self.assertEqual(found["STATE_TOPIC"], ("pai-body", "STATE_TOPIC"))
+        self.assertEqual(found["B"], ("pai-msgs", "A"))
+        self.assertEqual(found["Y"], ("", "Y"))
+
+
+
+# The choice (#11808): a helper `Ear::new` reads its `topic` parameter, and
+# elsewhere in the crate `Client::new` calls a service by a constant. The
+# client's constant is no argument of Ear's `new`.
+POLICY = """
+const MOMENT_SERVICE: &str = "mind/moment";
+struct Ear { subscriber: Subscriber }
+impl Ear {
+    fn new(bus: &Bus, topic: &'static str, type_name: &str) -> io::Result<Self> {
+        Ok(Self { subscriber: bus.subscribe_typed(topic, NAME, type_name)? })
+    }
+}
+fn ears(bus: &Bus) {
+    let heard = Ear::new(bus, "policy/in", "t");
+}
+fn mind_client(bus: &Bus) -> io::Result<Client> {
+    Client::new(bus, MOMENT_SERVICE, MOMENT_TYPE, SOURCE)
+}
+mod listen {
+    pub fn newest(bus: &Bus, topic: &str) {
+        bus.latest(topic);
+    }
+}
+fn look(bus: &Bus) {
+    listen::newest(bus, "policy/also");
+}
+"""
+MIND = """
+fn serve(bus: &Bus) {
+    let server = Server::bind(&bus, "mind/moment", "pai_msgs/MindMoment", "mind", WRITERS);
+    bus.publisher("policy/in", "mind");
+    bus.publisher("policy/also", "mind");
+}
+"""
+
+
+class Callers(unittest.TestCase):
+    def test_a_client_by_a_constant_calls_its_service_and_is_no_helpers_argument(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            for crate, package, source in [("policy", "pai-policy", POLICY), ("mind", "pai-mind", MIND)]:
+                (root / "crates" / crate / "src").mkdir(parents=True)
+                (root / "crates" / crate / "Cargo.toml").write_text(f'[package]\nname = "{package}"\n')
+                (root / "crates" / crate / "src" / "main.rs").write_text(source)
+            (root / "deploy").mkdir()
+            (root / "deploy" / "package-binaries.json").write_text(
+                json.dumps({"core": ["pai-policy", "pai-mind"], "development": []}))
+            out = root / "out.json"
+            orphans.main(["--root", str(root), "--json", str(out), "--awaited", ""])
+            report = json.loads(out.read_text())
+            moment = report["names"]["mind/moment"]
+            self.assertEqual(set(moment.get("call", {})), {"pai-policy"})
+            self.assertNotIn("read", moment, "Client::new's name is no topic Ear reads")
+            self.assertEqual(set(report["names"]["policy/in"].get("read", {})), {"pai-policy"})
+            # A free function called through its module still reads (Builder 4's HOLD).
+            self.assertEqual(set(report["names"]["policy/also"].get("read", {})), {"pai-policy"})
+            self.assertEqual(report["orphans"], [])
+
+    def test_a_call_is_told_by_the_type_it_goes_through(self):
+        text = "impl Ear {\n fn new(x: u8) {}\n}\nfn f() { Ear::new(1); Client::new(2); Self::new(3); new(4); }\n"
+        self.assertEqual(orphans.impl_type(text, text.index("fn new") + 5), "Ear")
+        self.assertIsNone(orphans.impl_type(text, text.index("fn f")))
+        self.assertEqual(orphans.qualifier(text, text.index("new(1)")), "Ear")
+        self.assertEqual(orphans.qualifier(text, text.index("new(2)")), "Client")
+        self.assertEqual(orphans.qualifier(text, text.index("new(3)")), "Self")
+        self.assertIsNone(orphans.qualifier(text, text.index("new(4)")))
+
+if __name__ == "__main__":
+    unittest.main()

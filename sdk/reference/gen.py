@@ -697,16 +697,24 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
          + "\n".join(failed))
 
 
-# What stays on the lamp: what the lamp did (#7757) and a person's body
-# sounds (#7685). Only the crates their guards name
+# What stays on the lamp: what the lamp did (#7757), a person's body
+# sounds (#7685), how a face seems (`humans/seems`, #1671: a mood is read
+# on the lamp and never sent out) and what the person at the desk is doing
+# as the eyes read it (`humans/doing_now`, #10529); `humans/seems` has no
+# guard test of its own yet: the bridge never lists it and pai-skills
+# never gives it to a skill. Only the
+# crates their guards name
 # (`crates/msgs/tests/lamp_did_stays_home.rs`,
-# `crates/ears/tests/body_sounds_stay_home.rs`) may name a topic, type or
+# `crates/ears/tests/body_sounds_stay_home.rs`,
+# `crates/msgs/tests/doing_now_stays_home.rs`) may name a topic, type or
 # field of theirs, and the bridge is not one, so the bridge's test leaves
 # their examples out; these are the guards' own names. gen.py still reads
 # each one back as its type before it writes the pages (`check_examples`).
 STAYS_HOME = (
     "lamp/did", "robot/did", "LampDid", "did_history", "DidHistory",
     "ears/body", "BodySound", "BodyClass", "BodyScores", "throat_clear",
+    "humans/seems", "HumanSeems", "SeemsKind", "SeemsReader", "SeemsMood",
+    "humans/doing_now", "HumanDoingNow", "DoingNow",
 )
 
 
@@ -1419,6 +1427,16 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
         "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},
         "light": {"on": True, "colour": "blue", "level": 2},
     },
+    # A read that names a mood is the expression read's (#1671): FER+ never
+    # says one.
+    "HumanSeems": {"kind": "negative", "confidence": 0.7, "from": "expression", "mood": "sad"},
+    # A yes from the app, a kept no, and no file read as the default's yes: never a yes that is also a kept no
+    # (consent_state.rs, `Consent::check`).
+    "ConsentState": {
+        "face_expressions": {"allowed": True, "by": "app", "at_unix_s": 1765880000},
+        "room_sounds": {"allowed": False, "no": True, "by": "voice", "at_unix_s": 1765880000},
+        "seen_activity": {"allowed": True, "by": "default", "gone": True},
+    },
 }
 
 # What a source says that the code no longer does: per topic, the words in
@@ -1505,6 +1523,11 @@ TOPIC_NOTES: dict[str, str] = {
     "ears/body": "The bridge excludes this reserved topic (#7685).",
     "robot/did": "Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client "
                 "is told of this topic. It is for the lamp's own parts.",
+    "humans/seems": "How the near face seems, never through the bridge: a mood is read on the lamp and never "
+                    "leaves it (#1671), so no client is told of this topic. It is for the lamp's own parts (Mood).",
+    "humans/doing_now": "What the person at the desk is doing now as the lamp's own eyes read it, never through the "
+                        "bridge: it stays on the lamp (#10529), so no client is told of this topic. Nothing on the "
+                        "lamp reads it yet.",
     **{t: _UNPLUG_WARNING + " " + _UNPLUG_WARNING_MORE + " On in the product, but a part makes this topic's folder "
           "only when it first publishes, so " + when + " until the lamp restarts" + off + ", and nothing holds it before."
        for t, when, off in (("body/unplug_request", "a lamp lists it from the first unplug run", ""),
@@ -1917,7 +1940,8 @@ SERVICES = {
         "example": ({"op": "status"}, None),
     },
     "eyes/who": {
-        "socket": "who",
+        # The bridge asks the eyes on the bus (`eyes/who`, #10152), no socket.
+        "socket": None,
         "does": "Ask the eyes about faces they know. Common requests are below, one operation per call; [Who is there](../../os/docs/eyes.md#who-is-there) describes the full contract, consent and guarded enrollment. The eyes take these four from the kit only while Connect SDK is on, and answer any other request from it `{\"error\":\"authority\"}` ([who may ask](../../os/docs/eyes.md#who-is-there)). The eyes may refuse a request because of privacy or enrollment settings, including `speaker_required` for an unguarded remember.",
         "request": [("remember", "string", "Take the face at the lamp as this name (it takes a few seconds)."), ("forget", "string", "Forget everything kept of this name; inspect the reply for incomplete deletion."), ("list", "boolean", "`true`: list remembered names."), ("who", "boolean", "`true`: ask who is at the lamp now.")],
         "response": "The eyes' answer. Success includes `{\"remembered\":NAME,\"replaced\":[]}` or `{\"forgot\":true,\"name_id_free\":true}`. `forgot` and `name_id_free` can be false; `unsearched` counts files that still prevent a complete forget. Other operations and settings add fields; errors include `{\"error\":\"no_face\"}`, `{\"error\":\"too_far\"}` and `{\"error\":\"two_faces\"}`.",
@@ -2038,7 +2062,7 @@ SERVICES = {
     },
     "robot/socket": {
         "socket": None,
-        "does": "One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`), named exactly; any other path is refused before anything connects.",
+        "does": "One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `tasks/call`, `think/fast`; `eyes/who` is a call on the bus, #10152), named exactly; any other path is refused before anything connects.",
         "request": [
             ("path", "string", "The socket's absolute path: one of the kit's, exactly."),
             ("line", "JSON or string", "What to send: JSON as JSON, a string as it is; a line end is added."),
@@ -2059,7 +2083,7 @@ def render_services(services: dict, catalog: dict) -> str:
         "say": services["sockets"].get("say"), "mood": services["sockets"].get("mood"),
         "gaze": services["sockets"].get("gaze"), "actions": services["sockets"].get("actions"),
         "skills": services["sockets"].get("skills"), "schedule": services["sockets"].get("schedule"),
-        "memory": services["sockets"].get("memory"), "who": services["sockets"].get("who"),
+        "memory": services["sockets"].get("memory"),
         "tasks": services["sockets"].get("tasks"), "think_fast": services["sockets"].get("think_fast"),
     }
     for key, path in socket_paths.items():
@@ -2415,7 +2439,9 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "made up, back as its own Rust type each time it makes the pages, and `gen.py --check` says whether a page "
         "is still what the sources say; CI doesn't run `gen.py`. CI runs `sdk/bridge/tests/reference_examples.rs`, "
         "made with the pages, with `cargo test -p lamp-bridge` from `os/`: the same read-back for every example but those of "
-        "what stays on the lamp (`STAYS_HOME`: `robot/did` and its history, #7757, and a person's body sounds, #7685, "
+        "what stays on the lamp (`STAYS_HOME`: `robot/did` and its history, #7757, a person's body sounds, #7685, "
+        "how a face seems, `humans/seems`, #1671, and what the person at the desk is doing as the eyes read it, "
+        "`humans/doing_now`, #10529, "
         "which only `gen.py` checks), so a "
         "type the examples no longer fit fails CI, and a page left behind its sources does not. A few made-up "
         "values the types' own code checks "

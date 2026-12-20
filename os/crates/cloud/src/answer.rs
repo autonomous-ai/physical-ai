@@ -167,7 +167,7 @@ pub trait Lamp {
         None
     }
     /// The eyes asked for the faces they know and to forget one (#2192,
-    /// `crate::faces`): there only with the eyes' request socket.
+    /// `crate::faces`): there only with a bus for the eyes.
     fn faces(&self) -> Option<crate::faces::Eyes> {
         None
     }
@@ -371,10 +371,11 @@ pub trait Lamp {
         Err(not_here("engines.install"))
     }
 
-    /// pai-tasks' app socket, where the lamp's default agent is chosen
-    /// and read (`engines.default`, #6492, `crate::engine_default`).
-    fn tasks_app_socket(&self) -> std::path::PathBuf {
-        crate::harness_sign_in::SOCKET.into()
+    /// Where the lamp's default agent is chosen and read in pai-tasks
+    /// (`engines.default`, #6492, `crate::engine_default`): its app socket
+    /// here, its bus services where the lamp has a bus (#10152).
+    fn tasks_app(&self) -> crate::engine_default::Tasks {
+        crate::engine_default::Tasks::Socket(crate::harness_sign_in::SOCKET.into())
     }
 
     /// Asks setup's change helper to restart the lamp (`system.reboot`, #2193): its
@@ -432,7 +433,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 94] = [
+pub const KINDS: [(&str, Switch); 97] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -482,6 +483,10 @@ pub const KINDS: [(&str, Switch); 94] = [
     (crate::settings::KEYS_KINDS[0], KEYS),
     (crate::settings::KEYS_KINDS[1], KEYS),
     (crate::settings::KEYS_KINDS[2], KEYS),
+    // The reasoning agents' own model (#10758), with the keys' switch.
+    (crate::settings::AGENT_MODEL_KINDS[0], KEYS),
+    (crate::settings::AGENT_MODEL_KINDS[1], KEYS),
+    (crate::settings::AGENT_MODEL_KINDS[2], KEYS),
     (crate::settings::KINDS[0], SETTINGS),
     (crate::settings::KINDS[1], SETTINGS),
     (crate::settings::KINDS[2], SETTINGS),
@@ -707,6 +712,12 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             // own, and `make_skill_most_bytes` (18 Nov), those in bytes at
             // most, four a letter, only while `can` names it, so the app
             // holds a lamp that says neither, an older one, to 480 bytes.
+            // `agent_model_version` (#10758): the agents' model contract,
+            // only while its kinds are taken, so an app hides the screen
+            // on a lamp that says none.
+            if on(lamp, crate::settings::AGENT_MODEL_KINDS[2]) {
+                info["agent_model_version"] = json!(crate::settings::AGENT_MODEL_VERSION);
+            }
             if on(lamp, "skills.make") {
                 info[crate::make_skill::MOST_CHARS_FIELD] =
                     json!(crate::make_skill::MOST_WORDS_CHARS);
@@ -799,9 +810,10 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             }
         }
         // The owner's two yeses from the app (#5500): read where they are
-        // kept, and set through root's helper, which answers at once; the
-        // reply is what the files say after it. Room sounds only on a lamp
-        // with no slide, where pai-ears reads it.
+        // kept (the app's view, with each key's revision), and set through
+        // root's helper, which answers at once; the reply is what the files
+        // say after it. Room sounds only on a lamp with no slide, where
+        // pai-ears follows it on `consent/state`.
         kind if crate::consent::KINDS.contains(&kind) && on(lamp, kind) => {
             let place = lamp.consent().ok_or_else(|| not_here(kind))?;
             if kind == crate::consent::KINDS[0] {
@@ -854,7 +866,10 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         }
         // A person's own keys (#2094), with PAI_OWN_KEYS=on too: to root's
         // keys helper, which checks each once before it keeps it.
-        kind if crate::settings::KEYS_KINDS.contains(&kind) && on(lamp, kind) => {
+        // The reasoning agents' own model (#10758) too, the same way: the
+        // helper keeps it apart from the fast brain's. Off, it falls to "not
+        // on this lamp", as on an older lamp.
+        kind if crate::settings::is_keys_kind(kind) && on(lamp, kind) => {
             let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
             changes.start_keys(kind, data)?;
             Ok(None)
@@ -914,7 +929,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         "faces.add_photo" if on(lamp, kind) => {
             let place = lamp.photos().ok_or_else(|| not_here(kind))?;
             let (name, photo) = crate::photos::asked(data)?;
-            crate::photos::add(&place, &name, &photo, crate::chat::now_ms()).map(Some)
+            crate::photos::add(&place, &name, &photo).map(Some)
         }
         // The faces the lamp knows, and removing one (#2192): names only,
         // and the eyes' own forget. Over the lamp's own account channel only.
@@ -1059,7 +1074,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             // The default agent beside the agents (#6492), when pai-tasks
             // says one; never a failure of the status.
             if let Some(status) = status.as_mut() {
-                crate::engine_default::add_to(status, &lamp.tasks_app_socket());
+                crate::engine_default::add_to(status, &lamp.tasks_app());
                 // The owner's Auto update (#8769), for the app's switch:
                 // on unless setup's change helper kept the off mark.
                 crate::update::add_auto(status, std::path::Path::new("/"));
@@ -1117,7 +1132,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
                 .flatten()
                 .map(|status| status["engines"].clone())
                 .unwrap_or_default();
-            crate::engine_default::choose(&lamp.tasks_app_socket(), data, &engines).map(Some)
+            crate::engine_default::choose(&lamp.tasks_app(), data, &engines).map(Some)
         }
         // A restart from the app (#2193): asked of setup's change helper,
         // never done here; it answers first and refuses under an update.
@@ -1450,10 +1465,12 @@ pub mod tests {
             self.update_checks
                 .ask_install(self.update_bus.as_ref(), engine, now)
         }
-        fn tasks_app_socket(&self) -> std::path::PathBuf {
-            self.tasks_app
-                .clone()
-                .unwrap_or_else(|| "/nowhere/app.sock".into())
+        fn tasks_app(&self) -> crate::engine_default::Tasks {
+            crate::engine_default::Tasks::Socket(
+                self.tasks_app
+                    .clone()
+                    .unwrap_or_else(|| "/nowhere/app.sock".into()),
+            )
         }
         fn restarts(&self) -> bool {
             self.restart
@@ -2648,6 +2665,9 @@ pub mod tests {
                     "keys.set",
                     "keys.remove",
                     "keys.get",
+                    "agents.model.set",
+                    "agents.model.remove",
+                    "agents.model.get",
                 ],
             ),
             (
@@ -2696,8 +2716,7 @@ pub mod tests {
                 "photos",
                 |f| {
                     f.photos = Some(crate::photos::Place {
-                        dir: std::path::PathBuf::from("/nowhere/photos"),
-                        socket: std::path::PathBuf::from("/nowhere/eyes.sock"),
+                        who: std::path::PathBuf::from("/nowhere/bus"),
                     })
                 },
                 &["faces.add_photo"],
@@ -2706,8 +2725,9 @@ pub mod tests {
                 "faces page",
                 |f| {
                     f.faces = Some(crate::faces::Eyes {
-                        socket: std::path::PathBuf::from("/nowhere/eyes.sock"),
+                        who: std::path::PathBuf::from("/nowhere/bus"),
                         memory: None,
+                        memory_on_bus: false,
                     })
                 },
                 &["face.list", "face.remove"],
@@ -3378,6 +3398,41 @@ pub mod tests {
             wifi.then(|| (std::path::PathBuf::from("/nowhere/wifi.sock"), wait)),
             keys.then(|| (std::path::PathBuf::from("/nowhere/keys.sock"), wait)),
         ))
+    }
+
+    /// #10758: the agents' model kinds, in `can` and `system.info`'s
+    /// `agent_model_version`, only with the keys helper (`PAI_OWN_KEYS`);
+    /// without it, each is "not on this lamp", word for word an older
+    /// lamp's (wire.rs), and `system.info` says no version.
+    #[test]
+    fn the_agents_model_is_taken_and_named_only_with_the_keys_switch() {
+        let data = json!({"for": "agents", "auth": "api_key", "service": "openrouter", "key": "sk-planted-10758", "model": "m"});
+        for changes in [None, changes_of(false, false)] {
+            let mut off = Fake {
+                changes,
+                ..Fake::default()
+            };
+            for kind in crate::settings::AGENT_MODEL_KINDS {
+                assert!(!can(&off).contains(&kind));
+                let refused = answer(&mut off, kind, &data);
+                assert_eq!(refused, Err(format!("not on this lamp: {kind}")));
+            }
+            let info = answer(&mut off, "system.info", &json!({}))
+                .unwrap()
+                .unwrap();
+            assert!(info.get("agent_model_version").is_none());
+        }
+        let mut on = Fake {
+            changes: changes_of(false, true),
+            ..Fake::default()
+        };
+        for kind in crate::settings::AGENT_MODEL_KINDS {
+            assert!(can(&on).contains(&kind));
+        }
+        let info = answer(&mut on, "system.info", &json!({})).unwrap().unwrap();
+        assert_eq!(info["agent_model_version"], 1);
+        // Taken: `starting`, its result later (the helper isn't here).
+        assert_eq!(answer(&mut on, "agents.model.get", &json!({})), Ok(None));
     }
 
     /// #7659: `attach.<id>` is taken, and `can` names `attach`, only with

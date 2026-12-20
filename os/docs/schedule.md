@@ -7,6 +7,10 @@ When enabled, Schedule answers both `call.sock` and the private bus service
 voice (root) send the same JSON object on either path. The reply body keeps
 the socket's exact answer, including refusals and uncertain outcomes. Both
 paths share one store queue, the same guards and the same size bounds.
+Off Linux (the simulator on a developer's machine) the bus service also
+takes the developer's own processes, as `pai-mind`'s `mind/hear` does, since
+no kernel names a caller there: `pai-sim scene`'s `remind` sets its reminder
+that way. On a lamp it takes the three units only.
 On a bus retry keep the same `call_id` and the original guarded request.
 A queued change must start before both the call and store deadlines.
 Only the receipt on `schedule/call/done` is public. Existing callers still

@@ -1,0 +1,622 @@
+//! Brain v3's world (`docs/brain-v3-contract.md`): what `world/state`
+//! gains, the world's events, the learning's notes and the gate's two
+//! kept states. Nothing publishes them yet.
+//!
+//! `world/state` keeps today's [`WorldState`] as it is: the contract's
+//! fields travel beside it in the same message, under the same type, as
+//! [`WorldView`] writes them. A reader of today's state reads a view as
+//! one and passes over the fields it does not know; a reader of the view
+//! reads today's state with every addition absent.
+use crate::brain_v3::{Actor, Opening, Stand, Went, check_code, check_id, check_name, check_unit};
+use crate::{AirFeel, FamiliarLevel, FeltKind, Invalid, TouchGesture, WorldState, invalid};
+use pai_bus::{Declaration, Kind};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+/// One person the world view holds: states only, never who. What they are
+/// doing (`humans/doing_now`) is not here (contract 0.3): it stays on the
+/// lamp, away from skills and the bridge, until the vision owner says how it
+/// may reach the mind.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldPerson {
+    /// The eyes' track id for the face, or the hearing's for a voice not
+    /// seen.
+    pub track: String,
+    /// The eyes recognise them.
+    pub known: bool,
+    /// How familiar, while known and counted (`humans/familiar`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub familiar: Option<FamiliarLevel>,
+    /// Within reach of the lamp.
+    pub near: bool,
+    /// Turned to the lamp.
+    pub facing: bool,
+    /// Talking now.
+    pub speaking: bool,
+    /// How long they have been there, in seconds.
+    pub here_s: u32,
+}
+
+/// An act under way, as `pai-world` holds it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfDoing {
+    pub who: Actor,
+    pub what: String,
+    pub since_us: u64,
+}
+
+/// One of the lamp's own last acts, with its outcome's ids (contract 0.1):
+/// something owed is confirmed from the kept state as well as from the
+/// `robot/outcome` event, so a lost event never makes the lamp say it
+/// twice, or not at all.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastAct {
+    /// The outcome's ask id.
+    pub ask: String,
+    /// The outcome's cause: for something owed, the impulse's id. Written
+    /// as null when there is none, as `pai-world` writes it.
+    #[serde(default)]
+    pub cause: Option<String>,
+    pub act: String,
+    pub outcome: Went,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+/// The lamp's feeling, as `mood/state` holds it. `felt` stays on the lamp
+/// (`FIELDS_STAY_ON_THE_LAMP`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SelfMood {
+    /// Each from 0 to 1.
+    pub awake: f32,
+    pub energy: f32,
+    pub warmth: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub felt: Option<FeltKind>,
+}
+
+/// The lamp's needs, each from 0 (met) to 1 (built up all the way).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Needs {
+    pub company: f32,
+    pub rest: f32,
+    pub curiosity: f32,
+}
+
+/// The lamp's posture, as `body/posture` last said it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfPosture {
+    pub stand: Stand,
+    /// From folded (0) to standing (100), in percent.
+    pub share: u8,
+}
+
+/// Something the lamp is waiting on: an impulse held, an answer from the
+/// mind.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waiting {
+    pub kind: String,
+    pub since_us: u64,
+}
+
+/// The lamp itself (`self` on the wire).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorldSelf {
+    /// The acts under way.
+    #[serde(default)]
+    pub doing: Vec<SelfDoing>,
+    /// Its last acts, newest last, at most 8.
+    #[serde(default)]
+    pub last: Vec<LastAct>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mood: Option<SelfMood>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Needs>,
+    /// Its health, as a short code (`ok`, `hot`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub health: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posture: Option<SelfPosture>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting: Vec<Waiting>,
+}
+
+impl WorldSelf {
+    /// The most last acts held.
+    pub const LAST_MOST: usize = 8;
+    /// The most acts under way, and things waited on.
+    pub const LIST_MOST: usize = 16;
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.doing.len() > Self::LIST_MOST || self.waiting.len() > Self::LIST_MOST {
+            return invalid(format!(
+                "self: at most {} acts under way and things waited on",
+                Self::LIST_MOST
+            ));
+        }
+        for act in &self.doing {
+            check_name("self.doing.what", &act.what)?;
+        }
+        if self.last.len() > Self::LAST_MOST {
+            return invalid(format!(
+                "self.last has {}: at most {}",
+                self.last.len(),
+                Self::LAST_MOST
+            ));
+        }
+        for last in &self.last {
+            check_id("self.last.ask", &last.ask)?;
+            if let Some(cause) = &last.cause {
+                check_id("self.last.cause", cause)?;
+            }
+            check_name("self.last.act", &last.act)?;
+            if let Some(why) = &last.why {
+                check_code("self.last.why", why)?;
+            }
+        }
+        if let Some(mood) = &self.mood {
+            check_unit("self.mood.awake", mood.awake)?;
+            check_unit("self.mood.energy", mood.energy)?;
+            check_unit("self.mood.warmth", mood.warmth)?;
+        }
+        if let Some(needs) = &self.needs {
+            check_unit("self.needs.company", needs.company)?;
+            check_unit("self.needs.rest", needs.rest)?;
+            check_unit("self.needs.curiosity", needs.curiosity)?;
+        }
+        if let Some(health) = &self.health {
+            check_code("self.health", health)?;
+        }
+        if let Some(posture) = &self.posture
+            && posture.share > 100
+        {
+            return invalid(format!("self.posture.share is {}: 0 to 100", posture.share));
+        }
+        for waiting in &self.waiting {
+            check_code("self.waiting.kind", &waiting.kind)?;
+        }
+        Ok(())
+    }
+}
+
+/// The newest touch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldTouch {
+    /// What kind, as `controls/touch` names it.
+    pub kind: TouchGesture,
+    pub ms_ago: u64,
+}
+
+/// The air, as `air/state` last said it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldAir {
+    pub feel: AirFeel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub co2_ppm: Option<u16>,
+}
+
+/// A hold in force, as `gate/hold` and the actors say it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldHold {
+    pub scope: String,
+    pub why: String,
+}
+
+/// Why the lamp attends to a face, in the order that wins
+/// (`attention/focus`, `docs/attention-focus.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FocusWhy {
+    Called,
+    Speaking,
+    Facing,
+    Arrived,
+}
+
+/// Who the lamp attends to (`world/state`'s `focus`, from `pai-attention`):
+/// the face's track, as `people[].track` has it, never a name, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldFocus {
+    pub track: String,
+    pub why: FocusWhy,
+}
+
+/// `world/state` with Brain v3's additions: today's [`WorldState`], and
+/// beside it the people, the opening, the lamp itself, the touch, the air
+/// and the holds, each absent until `pai-world` fills it. The same topic,
+/// type and declaration as [`WorldState`]. No words.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorldView {
+    #[serde(flatten)]
+    pub state: WorldState,
+    /// At most 4.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<WorldPerson>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<Opening>,
+    #[serde(rename = "self", default, skip_serializing_if = "Option::is_none")]
+    pub lamp: Option<WorldSelf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touch: Option<WorldTouch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub air: Option<WorldAir>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hold: Vec<WorldHold>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<WorldFocus>,
+}
+
+impl WorldView {
+    pub const TYPE: &str = WorldState::TYPE;
+    pub const VERSION: u32 = WorldState::VERSION;
+    pub const TOPIC: &str = WorldState::TOPIC;
+    /// The most people held.
+    pub const PEOPLE_MOST: usize = 4;
+    /// The most holds.
+    pub const HOLDS_MOST: usize = 16;
+    /// The field of `self` that stays on the lamp, as a dotted path.
+    pub const FELT: &str = "self.mood.felt";
+
+    /// Today's state, with nothing added.
+    pub fn from_state(state: WorldState) -> Self {
+        Self {
+            state,
+            people: Vec::new(),
+            open: None,
+            lamp: None,
+            touch: None,
+            air: None,
+            hold: Vec::new(),
+            focus: None,
+        }
+    }
+
+    pub fn declaration() -> Declaration {
+        WorldState::declaration()
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        self.state.check()?;
+        if self.people.len() > Self::PEOPLE_MOST {
+            return invalid(format!(
+                "{} people: at most {}",
+                self.people.len(),
+                Self::PEOPLE_MOST
+            ));
+        }
+        for (at, person) in self.people.iter().enumerate() {
+            check_id("people.track", &person.track)?;
+            if self.people[..at]
+                .iter()
+                .any(|before| before.track == person.track)
+            {
+                return invalid(format!("track {} twice", person.track));
+            }
+            if person.familiar.is_some() && !person.known {
+                return invalid(format!("track {}: familiar but not known", person.track));
+            }
+        }
+        if let Some(lamp) = &self.lamp {
+            lamp.check()?;
+        }
+        if self.hold.len() > Self::HOLDS_MOST {
+            return invalid(format!(
+                "{} holds: at most {}",
+                self.hold.len(),
+                Self::HOLDS_MOST
+            ));
+        }
+        for hold in &self.hold {
+            check_code("hold.scope", &hold.scope)?;
+            check_code("hold.why", &hold.why)?;
+        }
+        if let Some(focus) = &self.focus {
+            check_id("focus.track", &focus.track)?;
+        }
+        Ok(())
+    }
+}
+
+/// What happened, as the world saw it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorldEventKind {
+    Arrived,
+    Left,
+    Paused,
+    Touch,
+    Outcome,
+}
+
+/// Something that happened (`world/events`). Each also shows in the kept
+/// state, so a lost event costs nothing. Written by `pai-world`, read by
+/// `pai-mood` and `pai-skills`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldEvent {
+    pub kind: WorldEventKind,
+    pub at_us: u64,
+    /// What it is about: a track, an outcome's ask. Written as null when
+    /// there is none, as `pai-world` writes it.
+    #[serde(default)]
+    pub r#ref: Option<String>,
+}
+
+impl WorldEvent {
+    pub const TYPE: &str = "pai_msgs/WorldEvent";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "world/events";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.at_us == 0 {
+            return invalid("at_us is 0".into());
+        }
+        if let Some(reference) = &self.r#ref {
+            check_id("ref", reference)?;
+        }
+        Ok(())
+    }
+}
+
+/// What a person did after an act.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteWhat {
+    Repeated,
+    Corrected,
+    CutIn,
+    Left,
+    Thanked,
+    WentOn,
+}
+
+/// What happened next (`learn/notes`). Written by `pai-learn` (later),
+/// read by `pai-policy` and `pai-mood`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LearnNote {
+    /// The outcome's ask id.
+    pub after: String,
+    pub what: NoteWhat,
+    pub within_ms: u32,
+}
+
+impl LearnNote {
+    pub const TYPE: &str = "pai_msgs/LearnNote";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "learn/notes";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("after", &self.after)
+    }
+}
+
+/// Whether the senses may take anything in (`gate/senses`). Written by
+/// `pai-gate` (later), read by every sense.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateSenses {
+    pub open: bool,
+    /// Why, as a short code; always given when shut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+/// Republished each second, each good for three.
+const GATE_EVERY: Duration = Duration::from_secs(1);
+const GATE_LASTS: Duration = Duration::from_secs(3);
+
+impl GateSenses {
+    pub const TYPE: &str = "pai_msgs/GateSenses";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "gate/senses";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(GATE_EVERY)
+            .lasting(GATE_LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        match &self.why {
+            Some(why) => check_code("why", why),
+            None if self.open => Ok(()),
+            None => invalid("shut senses say why".into()),
+        }
+    }
+}
+
+/// What every actor and the choice must hold (`gate/hold`). Written by
+/// `pai-gate` (later).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateHold {
+    /// What is held, as short codes (`speak`, `move`, `light`); none when
+    /// nothing is.
+    pub scopes: Vec<String>,
+    /// Why, as a short code; always given when anything is held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+impl GateHold {
+    pub const TYPE: &str = "pai_msgs/GateHold";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "gate/hold";
+    pub const SCOPES_MOST: usize = 16;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(GATE_EVERY)
+            .lasting(GATE_LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.scopes.len() > Self::SCOPES_MOST {
+            return invalid(format!(
+                "{} scopes: at most {}",
+                self.scopes.len(),
+                Self::SCOPES_MOST
+            ));
+        }
+        for scope in &self.scopes {
+            check_code("scope", scope)?;
+        }
+        match &self.why {
+            Some(why) => check_code("why", why),
+            None if self.scopes.is_empty() => Ok(()),
+            None => invalid("a hold says why".into()),
+        }
+    }
+}
+
+/// What the person at the lamp is doing (`world/doing`, contract 0.5, the
+/// vision owner's rule on #10529): the kind the eyes read on
+/// `humans/doing_now`, passed on by `pai-world` for `pai-mind` alone. Kept,
+/// said on change and each second while the reading is fresh (15 s at most)
+/// and the owner's seen-activity yes holds; cleared at once (`kind` `none`)
+/// when either ends. It never leaves the lamp
+/// ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it (pai-skills'
+/// `NEVER_READ`); `world/state` carries no kind.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorldDoing {
+    /// The track of the person it is of, as `world/state`'s `people[]` names
+    /// it (the nearest face); null when cleared, or with no face in view.
+    pub track: Option<String>,
+    /// The kind, as a short code (`working`, `on_a_call`), or
+    /// [`WorldDoing::NONE`] when cleared.
+    pub kind: String,
+    /// How sure the eyes are, from 0 to 1; 0 when cleared.
+    pub sure: f32,
+    /// How long this kind has held, in whole seconds; 0 when cleared.
+    pub since_s: u32,
+}
+
+impl WorldDoing {
+    pub const TYPE: &str = "pai_msgs/WorldDoing";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "world/doing";
+    /// The kind of a cleared value: nothing is known.
+    pub const NONE: &str = "none";
+    /// Said each second while it holds.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Not renewed for three periods, it means nothing.
+    pub const LASTS: Duration = Duration::from_secs(3);
+
+    /// Nothing known: the reading ran out or the yes lapsed.
+    pub fn cleared() -> Self {
+        Self {
+            track: None,
+            kind: Self::NONE.into(),
+            sure: 0.0,
+            since_s: 0,
+        }
+    }
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_code("kind", &self.kind)?;
+        if let Some(track) = &self.track {
+            check_id("track", track)?;
+        }
+        check_unit("sure", self.sure)?;
+        if self.kind == Self::NONE
+            && (self.track.is_some() || self.sure != 0.0 || self.since_s != 0)
+        {
+            return invalid("a cleared value has no track, no sureness and no time".into());
+        }
+        Ok(())
+    }
+}
+
+/// The world's, the learning's and the gate's Brain v3 topics. `world/state`
+/// is not among them: it is declared once, as [`WorldState`]'s.
+pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
+    vec![
+        (WorldEvent::TOPIC, WorldEvent::declaration()),
+        (WorldDoing::TOPIC, WorldDoing::declaration()),
+        (LearnNote::TOPIC, LearnNote::declaration()),
+        (GateSenses::TOPIC, GateSenses::declaration()),
+        (GateHold::TOPIC, GateHold::declaration()),
+        (MemoryAhead::TOPIC, MemoryAhead::declaration()),
+    ]
+}
+
+/// Where a line's recall ahead of the turn is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AheadState {
+    Recalling,
+    Ready,
+    /// No line kept, or its recall found nothing or failed.
+    None,
+}
+
+/// Whether memory holds a recall for the line now open (`memory/ahead`,
+/// contract 0.5): kept, from `pai-memory`, for `pai-mind`. No words and no
+/// person's id: what was recalled is fetched by the private ask
+/// `memory/recall {ahead: true}`, answered at once from what is kept. Only
+/// for a known person in view.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryAhead {
+    /// The line's id; null when no line is kept.
+    #[serde(default)]
+    pub line: Option<String>,
+    /// Recalled for a person the eyes know (never who).
+    pub known: bool,
+    pub state: AheadState,
+    /// How many entries were recalled.
+    pub entries: u32,
+    /// How long the recall took, once it is done; null before.
+    #[serde(default)]
+    pub took_ms: Option<u32>,
+    pub at_us: u64,
+}
+
+impl MemoryAhead {
+    pub const TYPE: &str = "pai_msgs/MemoryAhead";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "memory/ahead";
+    /// Said on a change and once a second.
+    pub const EVERY: Duration = Duration::from_secs(1);
+
+    /// The newest replaces the last; promised each second, as `pai-memory`
+    /// declares it.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Self::EVERY)
+    }
+
+    /// A recall, under way or ready, is only for a known person in view
+    /// (contract 0.5): an unknown person's line is `none`. A ready recall
+    /// has a line and a time; none recalled has no entries.
+    pub fn check(&self) -> Result<(), Invalid> {
+        if let Some(line) = &self.line {
+            check_id("line", line)?;
+        }
+        match self.state {
+            AheadState::Ready | AheadState::Recalling if !self.known => {
+                invalid("a recall is only for a known person: an unknown one's is none".into())
+            }
+            AheadState::Ready if self.line.is_none() || self.took_ms.is_none() => {
+                invalid("a ready recall names its line and how long it took".into())
+            }
+            AheadState::Recalling if self.line.is_none() => {
+                invalid("a recall under way names its line".into())
+            }
+            AheadState::None if self.entries > 0 => {
+                invalid("nothing recalled has no entries".into())
+            }
+            _ if self.at_us == 0 => invalid("at_us is 0".into()),
+            _ => Ok(()),
+        }
+    }
+}

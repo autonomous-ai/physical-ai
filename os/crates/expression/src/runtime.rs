@@ -25,7 +25,6 @@ use std::{
 pub const INPUTS: [(&str, &str); 16] = [
     (VoiceTiming::TOPIC, VoiceTiming::TYPE),
     (VoiceProgress::TOPIC, VoiceProgress::TYPE),
-    (PersonActivity::TOPIC, PersonActivity::TYPE),
     (VoicePlayout::TOPIC, VoicePlayout::TYPE),
     (VoiceSound::TOPIC, VoiceSound::TYPE),
     (JointState::TOPIC, JointState::TYPE),
@@ -39,6 +38,10 @@ pub const INPUTS: [(&str, &str); 16] = [
     (SuddenSound::TOPIC, SuddenSound::TYPE),
     (ControlGesture::TOPIC, ControlGesture::TYPE),
     (ScheduleDue::TOPIC, ScheduleDue::TYPE),
+    // Brain v3: the person's turn (`Engine::activity_of_turn`), the contract's
+    // name only: pai-world's bridge says it from `voice/activity` until the
+    // voice says it itself, so `voice/activity` is no longer read here.
+    (pai_msgs::HearingTurn::TOPIC, pai_msgs::HearingTurn::TYPE),
 ];
 /// The head's topics (#711), and the voice's mute that says when the head
 /// put it to sleep, read only with `serve --head-touch`.
@@ -76,6 +79,69 @@ fn read_privacy_muted(bus: &Bus) -> bool {
         Err(_) => true,
     }
 }
+
+/// What `gate/hold` holds of Expression (Brain v3, `docs/brain-v3-contract.md`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GateHeld {
+    /// `own`: the lamp's own acts, while it sleeps. Nothing it would start
+    /// itself begins; what a person does (a tap, a hand, a turn) is answered.
+    pub own: bool,
+    /// `move` or `all`: nothing is asked of the body.
+    pub body: bool,
+    /// `light` or `all`: nothing is asked of the light.
+    pub light: bool,
+}
+
+impl GateHeld {
+    fn said(self) -> String {
+        let held: Vec<&str> = [
+            (self.own, "own"),
+            (self.body, "body"),
+            (self.light, "light"),
+        ]
+        .into_iter()
+        .filter_map(|(held, name)| held.then_some(name))
+        .collect();
+        if held.is_empty() {
+            "nothing".into()
+        } else {
+            held.join(", ")
+        }
+    }
+}
+
+/// The name pai-gate publishes under (`gate/src/main.rs`).
+pub const GATE_SOURCE: &str = "gate";
+
+/// What the gate holds, from the last `gate/hold`: nothing when there is
+/// none, it has expired (the gate said nothing for 3 s, by the clock its
+/// header names), it can't be read, or another program said it. So read,
+/// as pai-world reads it, a lamp without the gate is held as it was before.
+pub fn gate_held_in(message: Option<pai_bus::Message>) -> GateHeld {
+    let Some(message) = message else {
+        return GateHeld::default();
+    };
+    if message.expired || message.header.source != GATE_SOURCE {
+        return GateHeld::default();
+    }
+    let Some(hold) = message
+        .parse::<pai_msgs::GateHold>()
+        .ok()
+        .filter(|hold| hold.check().is_ok())
+    else {
+        return GateHeld::default();
+    };
+    let all = hold.scopes.iter().any(|scope| scope == "all");
+    let has = |name: &str| all || hold.scopes.iter().any(|scope| scope == name);
+    GateHeld {
+        own: has("own"),
+        body: has("move"),
+        light: has("light"),
+    }
+}
+
+/// How often `gate/hold` is read: a hand on the head must stop the body soon.
+const GATE_READ_US: u64 = 100_000;
 
 /// The skill's claim on the night's sleep (#940), if `message` is a valid
 /// one from pai-skills said within [`pai_msgs::EXPRESSION_SLEEP_CLAIM_FRESH_US`]
@@ -240,6 +306,8 @@ pub fn input_from_message(
         Faces::TOPIC => 2_000,
         // Said every second and kept three (#711).
         VoiceMute::TOPIC => 3_000,
+        // Said every 100 ms while a line is open; over after five periods.
+        pai_msgs::HearingTurn::TOPIC => pai_msgs::HearingTurn::LASTS.as_millis() as u64,
         "light/command" => 10_000,
         _ => 2_000,
     };
@@ -319,6 +387,10 @@ pub fn input_from_message(
             stamp,
             value: message.parse()?,
         },
+        pai_msgs::HearingTurn::TOPIC => Input::Turn {
+            stamp,
+            value: message.parse()?,
+        },
         _ => unreachable!("INPUTS, HEAD_INPUTS and this match list the same topics"),
     })
 }
@@ -336,6 +408,13 @@ pub fn mood_in(message: Option<&pai_bus::Message>, now_us: u64) -> (Option<f64>,
         mood.breath_at(now_us).map(|(phase, _)| phase),
         Some(mood.liveliness()),
     )
+}
+
+/// What Mood's last state says the lamp feels at `now_us` (`felt`, #3691),
+/// for the head (Brain v3, `feeling.rs`): `None` for no state, or one that
+/// [`mood_in`] would not take, or one that feels nothing.
+pub fn felt_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<pai_msgs::Felt> {
+    pai_msgs::MoodState::fresh_in(message?, now_us)?.felt
 }
 
 /// The journal's line when the idle layer takes Mood's liveliness: only from
@@ -512,6 +591,9 @@ pub struct Service {
     /// The last rest refusal said in the journal, so a renewal refused for
     /// the same reason is not said again.
     rest_refusal_said: Option<String>,
+    /// `gate/hold` (Brain v3): when it was last read, and what it holds.
+    gate: Option<(Bus, Option<u64>)>,
+    held: GateHeld,
     unplug: Option<crate::unplug::Unplug>,
     pub counts: Counts,
     _lock: File,
@@ -588,6 +670,8 @@ impl Service {
             rest: None,
             sleep_claim: None,
             rest_refusal_said: None,
+            gate: None,
+            held: GateHeld::default(),
             unplug: unplug
                 .then(|| crate::unplug::Unplug::new(bus, resting))
                 .transpose()?,
@@ -630,6 +714,14 @@ impl Service {
         self.sleep_claim = Some((bus.clone(), None, None));
         self.engine = self.engine.with_rest_requests();
         Ok(self)
+    }
+
+    /// Obey the gate (Brain v3, `gate/hold`): while it holds `own`, nothing
+    /// the lamp would start itself begins; `move` asks nothing of the body,
+    /// `light` nothing of the light, and `all` neither.
+    pub fn with_gate(mut self, bus: &Bus) -> Self {
+        self.gate = Some((bus.clone(), None));
+        self
     }
 
     /// `PAI_REST_THROUGH_SOUNDS=on` (#1672): asleep for the night, only the
@@ -732,6 +824,7 @@ impl Service {
             }
             self.engine.set_mood_breath(phase);
             self.engine.set_mood_liveliness(liveliness);
+            self.engine.set_mood_felt(felt_in(state.as_ref(), began));
         }
         // The zone or offset given, and a minute since the last (#820).
         let due = self.local.is_some()
@@ -875,6 +968,17 @@ impl Service {
             self.engine.set_privacy_muted(read_privacy_muted(bus));
         }
         let at_us = now();
+        if let Some((bus, looked)) = self.gate.as_mut()
+            && looked.is_none_or(|at| at_us.saturating_sub(at) >= GATE_READ_US)
+        {
+            *looked = Some(at_us);
+            let held = gate_held_in(bus.latest(pai_msgs::GateHold::TOPIC).ok().flatten());
+            if held != self.held {
+                eprintln!("pai-expression: the gate holds {}", held.said());
+                self.held = held;
+            }
+            self.engine.set_own_held(held.own);
+        }
         // Paused by the keeper: no new request to the body or the light;
         // those already sent run out with their leases.
         let paused = self.pause.paused();
@@ -894,6 +998,13 @@ impl Service {
         if paused {
             output.light = None;
             output.body = None;
+        }
+        // Held by the gate the same way: what was sent runs out with its lease.
+        if self.held.body {
+            output.body = None;
+        }
+        if self.held.light {
+            output.light = None;
         }
         let unplug_request = self.unplug.as_mut().and_then(|unplug| {
             unplug.apply(

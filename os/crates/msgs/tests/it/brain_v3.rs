@@ -1,0 +1,1263 @@
+//! Brain v3's contract (`docs/brain-v3-contract.md`): each type is written
+//! as the contract's shape, reads back, passes over a field it does not
+//! know, refuses one it needs, and checks its sense; each topic and ask is
+//! declared as the contract says and found by `declaration_of`.
+use pai_bus::{Declaration, Kind};
+use pai_msgs::*;
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, fmt::Debug};
+
+/// `value` reads as `T`, checks, is written back as `value`, and reads
+/// again with an unknown field added. Without each of `needed` it is
+/// refused.
+fn contract<T>(value: Value, needed: &[&str]) -> T
+where
+    T: Serialize + DeserializeOwned + PartialEq + Debug,
+{
+    let read: T = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&read).unwrap(), value);
+    let mut more = value.clone();
+    more["from_a_newer_writer"] = json!(7);
+    assert_eq!(serde_json::from_value::<T>(more).unwrap(), read);
+    for field in needed {
+        let mut less = value.clone();
+        less.as_object_mut().unwrap().remove(*field);
+        assert!(
+            serde_json::from_value::<T>(less).is_err(),
+            "read without {field}"
+        );
+    }
+    read
+}
+
+fn declared(topic: &str, declaration: Declaration) {
+    assert_eq!(declaration_of(topic), Some(declaration), "{topic}");
+}
+
+fn posture() -> Value {
+    json!({"stand": "standing", "share": 100, "aim": {"yaw_rad": 0.4, "pitch_rad": -0.1},
+           "moving": false, "at_us": 5})
+}
+
+#[test]
+fn a_posture_is_the_contracts_and_kept_each_second() {
+    let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
+    assert_eq!(read.stand, Stand::Standing);
+    assert_eq!(read.check(), Ok(()));
+    for stand in ["folded", "rising", "standing", "folding"] {
+        let mut value = posture();
+        value["stand"] = json!(stand);
+        serde_json::from_value::<BodyPosture>(value).unwrap();
+    }
+    let mut lying = posture();
+    lying["stand"] = json!("lying");
+    assert!(serde_json::from_value::<BodyPosture>(lying).is_err());
+    for bad in [
+        BodyPosture { share: 101, ..read },
+        BodyPosture {
+            aim: Aim {
+                yaw_rad: f64::NAN,
+                pitch_rad: 0.0,
+            },
+            ..read
+        },
+        BodyPosture {
+            aim: Aim {
+                yaw_rad: 0.0,
+                pitch_rad: 7.0,
+            },
+            ..read
+        },
+        BodyPosture { at_us: 0, ..read },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    let declaration = BodyPosture::declaration();
+    assert_eq!(
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
+        (Kind::Latest, Some(1_000), Some(3_000))
+    );
+    assert_eq!(BodyPosture::TYPE, "pai_msgs/BodyPosture");
+    declared("body/posture", declaration);
+}
+
+fn outcome() -> Value {
+    json!({"ask": "say-17", "cause": "line-4", "who": "voice", "what": "say",
+           "outcome": "cut", "why": "talked_over", "by": "person", "at_us": 9, "took_ms": 1200})
+}
+
+#[test]
+fn an_outcome_is_the_contracts_one_event_for_every_actor() {
+    let read: RobotOutcome = contract(
+        outcome(),
+        &["ask", "who", "what", "outcome", "at_us", "took_ms"],
+    );
+    assert_eq!((read.who, read.outcome), (Actor::Voice, Went::Cut));
+    assert_eq!(read.check(), Ok(()));
+    for who in ["voice", "body", "light", "actions", "skills", "tasks"] {
+        for went in ["did", "dropped", "failed", "cut"] {
+            let mut value = outcome();
+            value["who"] = json!(who);
+            value["outcome"] = json!(went);
+            value.as_object_mut().unwrap().remove("by");
+            let read: RobotOutcome = serde_json::from_value(value).unwrap();
+            assert_eq!(read.check(), Ok(()), "{who} {went}");
+        }
+    }
+    // The cause, why and by are absent when there is nothing to say.
+    let plain: RobotOutcome = serde_json::from_value(
+        json!({"ask": "a", "who": "body", "what": "move.nod", "outcome": "did",
+               "at_us": 1, "took_ms": 0}),
+    )
+    .unwrap();
+    assert_eq!(plain.check(), Ok(()));
+    // Written as pai-world's bridge writes one: absent ids as null.
+    assert_eq!(serde_json::to_value(&plain).unwrap()["cause"], Value::Null);
+    for bad in [
+        // A person's words are not an id, a name or a code.
+        RobotOutcome {
+            ask: "set a timer".into(),
+            ..read.clone()
+        },
+        RobotOutcome {
+            what: "Say".into(),
+            ..read.clone()
+        },
+        RobotOutcome {
+            why: Some("they talked over it".into()),
+            ..read.clone()
+        },
+        RobotOutcome {
+            outcome: Went::Did,
+            ..read.clone()
+        },
+        RobotOutcome {
+            by: Some("skill:Hello there".into()),
+            ..read.clone()
+        },
+        RobotOutcome {
+            outcome: Went::Failed,
+            why: None,
+            ..read.clone()
+        },
+        RobotOutcome {
+            at_us: 0,
+            ..read.clone()
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    // `by` is the claim's source: a part, or a skill as `skill:<name>`.
+    let outranked = RobotOutcome {
+        outcome: Went::Dropped,
+        by: Some("skill:hello".into()),
+        ..read.clone()
+    };
+    assert_eq!(outranked.check(), Ok(()));
+    assert_eq!(RobotOutcome::declaration().kind, Kind::Event);
+    declared("robot/outcome", RobotOutcome::declaration());
+}
+
+#[test]
+fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
+    let read: HearingTurn = contract(
+        json!({"line": "line-4", "state": "pausing", "since_us": 3}),
+        &["line", "state", "since_us"],
+    );
+    assert_eq!(read.state, TurnState::Pausing);
+    assert_eq!(read.check(), Ok(()));
+    for state in ["speaking", "pausing", "ended", "resumed"] {
+        serde_json::from_value::<HearingTurn>(json!({"line": "l", "state": state, "since_us": 1}))
+            .unwrap();
+    }
+    assert!(
+        HearingTurn {
+            since_us: 0,
+            ..read.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        HearingTurn {
+            line: String::new(),
+            ..read
+        }
+        .check()
+        .is_err()
+    );
+    let declaration = HearingTurn::declaration();
+    assert_eq!(
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
+        (Kind::Latest, None, Some(500))
+    );
+    declared("hearing/turn", declaration);
+}
+
+#[test]
+fn a_line_carries_no_words_and_says_why_exactly_when_called() {
+    let read: HearingLine = contract(
+        json!({"line": "line-4", "final": true, "called": {"open": true, "why": "name"},
+               "who": 1, "start_us": 2}),
+        &["line", "final", "called", "start_us"],
+    );
+    assert!(read.r#final);
+    assert_eq!(read.check(), Ok(()));
+    for why in ["name", "window", "touch", "computer"] {
+        let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+            "called": {"open": true, "why": why}, "start_us": 1}))
+        .unwrap();
+        assert_eq!(line.check(), Ok(()));
+    }
+    let not_called: HearingLine = serde_json::from_value(
+        json!({"line": "l", "final": false, "called": {"open": false}, "start_us": 1}),
+    )
+    .unwrap();
+    assert_eq!(not_called.check(), Ok(()));
+    // A slot is a number: a name is not read as one.
+    assert!(
+        serde_json::from_value::<HearingLine>(json!({"line": "l", "final": true,
+            "called": {"open": false}, "who": "alice", "start_us": 1}))
+        .is_err()
+    );
+    for bad in [
+        HearingLine {
+            called: Called {
+                open: true,
+                why: None,
+            },
+            ..read.clone()
+        },
+        HearingLine {
+            called: Called {
+                open: false,
+                why: Some(CalledWhy::Touch),
+            },
+            ..read.clone()
+        },
+        HearingLine {
+            start_us: 0,
+            ..read
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    declared("hearing/line", HearingLine::declaration());
+}
+
+fn reminder() -> Value {
+    json!({"id": "imp-1", "skill": "reminders", "kind": "owed", "words": true,
+           "plain": true, "person": 0, "since_us": 10, "until_us": 90,
+           "facts": {"late_s": 30.5, "repeat": false, "due": "now"}})
+}
+
+#[test]
+fn impulses_are_kept_while_any_stands_and_carry_facts_not_words() {
+    let read: Impulses = contract(
+        json!({"impulses": [reminder(),
+            {"id": "imp-2", "skill": "hello", "kind": "moment", "words": true,
+             "since_us": 10, "until_us": 20}]}),
+        &["impulses"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    let owed = &read.impulses[0];
+    assert_eq!(owed.kind, ImpulseKind::Owed);
+    assert_eq!(owed.facts["late_s"], Fact::Number(30.5));
+    assert_eq!(owed.facts["repeat"], Fact::Flag(false));
+    assert_eq!(owed.facts["due"], Fact::State("now".into()));
+    for field in ["id", "skill", "kind", "words", "since_us", "until_us"] {
+        let mut less = reminder();
+        less.as_object_mut().unwrap().remove(field);
+        assert!(serde_json::from_value::<Impulse>(less).is_err(), "{field}");
+    }
+    let one = |impulse: Impulse| Impulses {
+        impulses: vec![impulse],
+    };
+    let mut words_as_a_fact = owed.facts.clone();
+    words_as_a_fact.insert("note".into(), Fact::State("call your mother".into()));
+    let mut many = BTreeMap::new();
+    for n in 0..=FACTS_MOST {
+        many.insert(format!("f{n}"), Fact::Number(1.0));
+    }
+    // Contract 0.8: a moment with a plain way (the hello) may be plain too.
+    assert_eq!(
+        one(Impulse {
+            kind: ImpulseKind::Moment,
+            ..owed.clone()
+        })
+        .check(),
+        Ok(())
+    );
+    for bad in [
+        one(Impulse {
+            kind: ImpulseKind::Own,
+            ..owed.clone()
+        }),
+        one(Impulse {
+            words: false,
+            ..owed.clone()
+        }),
+        one(Impulse {
+            skill: "Reminders".into(),
+            ..owed.clone()
+        }),
+        one(Impulse {
+            until_us: 9,
+            ..owed.clone()
+        }),
+        one(Impulse {
+            facts: words_as_a_fact,
+            ..owed.clone()
+        }),
+        one(Impulse {
+            facts: many,
+            ..owed.clone()
+        }),
+        Impulses {
+            impulses: vec![owed.clone(), owed.clone()],
+        },
+        Impulses {
+            impulses: vec![owed.clone(); Impulses::MOST + 1],
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    // Contract 0.3: no words travel. A plain is a yes or no; words in its
+    // place are refused, and null or absent reads as no.
+    let mut words = reminder();
+    words["plain"] = json!("It's time for your call.");
+    assert!(serde_json::from_value::<Impulse>(words).is_err());
+    let mut null = reminder();
+    null["plain"] = Value::Null;
+    assert!(!serde_json::from_value::<Impulse>(null).unwrap().plain);
+    let not_plain = Impulse {
+        plain: false,
+        ..owed.clone()
+    };
+    assert!(
+        !serde_json::to_string(&not_plain).unwrap().contains("plain"),
+        "a no is left out"
+    );
+    let declaration = Impulses::declaration();
+    assert_eq!(
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
+        (Kind::Latest, None, Some(3_000))
+    );
+    declared("skills/impulses", declaration);
+}
+
+#[test]
+fn an_impulse_decision_is_todays_decision_with_the_contracts_fields() {
+    let go = ImpulseDecision::new(
+        "imp-1",
+        ImpulseVerdict::Go,
+        "opening",
+        Opening::Settled,
+        Some((DecisionTo::Mind, 2_500)),
+        3,
+    );
+    assert_eq!(go.check(), Ok(()));
+    let value = serde_json::to_value(&go).unwrap();
+    assert_eq!(value["about"], "impulse");
+    assert_eq!(value["choice"], "go");
+    assert_eq!(value["impulse"], "imp-1");
+    assert_eq!(value["verdict"], "go");
+    assert_eq!(value["to"], "mind");
+    assert_eq!(value["opening"], "settled");
+    assert_eq!(value["deadline_ms"], 2_500);
+    let read: ImpulseDecision = contract(value.clone(), &["impulse", "verdict", "why", "opening"]);
+    assert_eq!(read, go);
+    // Today's readers read it as theirs.
+    let today: Decision = serde_json::from_value(value).unwrap();
+    assert_eq!(today, go.decision);
+    assert_eq!(today.check(), Ok(()));
+    // Today's decisions are not impulse decisions.
+    let attention = json!({"about": "attention", "choice": "answer", "probability": 0.9,
+        "answers": {}, "by": "rule", "took_ms": 1, "shadow": false});
+    assert!(serde_json::from_value::<ImpulseDecision>(attention).is_err());
+    let wait = ImpulseDecision::new(
+        "imp-2",
+        ImpulseVerdict::Wait,
+        "busy",
+        Opening::Busy,
+        None,
+        0,
+    );
+    assert_eq!(wait.check(), Ok(()));
+    let dropped = ImpulseDecision::new(
+        "imp-3",
+        ImpulseVerdict::Dropped,
+        "too_late",
+        Opening::Away,
+        None,
+        0,
+    );
+    assert_eq!(dropped.check(), Ok(()));
+    let mut not_about = go.clone();
+    not_about.decision.about = "hello".into();
+    let mut other_choice = go.clone();
+    other_choice.decision.choice = "wait".into();
+    for bad in [
+        not_about,
+        other_choice,
+        ImpulseDecision {
+            to: None,
+            ..go.clone()
+        },
+        ImpulseDecision {
+            deadline_ms: None,
+            ..go.clone()
+        },
+        ImpulseDecision {
+            to: Some(DecisionTo::Skill),
+            ..wait.clone()
+        },
+        ImpulseDecision {
+            why: "it was busy".into(),
+            ..wait
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    assert_eq!(ImpulseDecision::TYPE, Decision::TYPE);
+    declared("policy/decisions", ImpulseDecision::declaration());
+}
+
+#[test]
+fn a_mind_decision_names_acts_and_never_words() {
+    let read: MindDecision = contract(
+        json!({"id": "mind-1", "cause": "line", "cause_id": "line-4",
+               "acts": [{"actor": "voice", "verb": "say"},
+                        {"actor": "body", "verb": "nod", "setting": "small"}],
+               "said": true}),
+        &["id", "cause", "cause_id", "said"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    let quiet: MindDecision = serde_json::from_value(json!({"id": "m", "cause": "moment",
+        "cause_id": "imp-1", "said": false, "quiet": "busy"}))
+    .unwrap();
+    assert_eq!(quiet.check(), Ok(()));
+    assert!(quiet.acts.is_empty());
+    let act = read.acts[1].clone();
+    for bad in [
+        MindDecision {
+            quiet: Some("busy".into()),
+            ..read.clone()
+        },
+        MindDecision {
+            quiet: Some("they were busy".into()),
+            said: false,
+            ..read.clone()
+        },
+        MindDecision {
+            acts: vec![act.clone(); 9],
+            ..read.clone()
+        },
+        MindDecision {
+            acts: vec![MindAct {
+                setting: Some("a little nod".into()),
+                ..act
+            }],
+            ..read.clone()
+        },
+        MindDecision {
+            cause_id: String::new(),
+            ..read
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    serde_json::from_value::<MindDecision>(json!({"id": "m", "cause": "repair",
+        "cause_id": "say-1", "said": false}))
+    .unwrap();
+    declared("mind/decision", MindDecision::declaration());
+}
+
+fn state() -> Value {
+    json!({"people_in_view": 1, "known_in_view": 1, "facing_lamp": 1, "someone_talking": false,
+           "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+           "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+           "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1})
+}
+
+fn view() -> Value {
+    let mut value = state();
+    let more = json!({
+        "people": [{"track": "f1", "known": true, "familiar": "regular", "near": true,
+                    "facing": true, "speaking": false, "here_s": 600}],
+        "open": "settled",
+        "self": {"doing": [{"who": "body", "what": "breath", "since_us": 3}], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
+                 "mood": {"awake": 0.75, "energy": 0.5, "warmth": 0.625, "felt": "glad"},
+                 "needs": {"company": 0.25, "rest": 0.125, "curiosity": 0.375},
+                 "health": "ok", "posture": {"stand": "standing", "share": 100},
+                 "waiting": [{"kind": "mind", "since_us": 4}]},
+        "touch": {"kind": "stroke", "ms_ago": 2000},
+        "air": {"feel": "fine", "co2_ppm": 900},
+        "hold": [{"scope": "speak", "why": "quiet_hours"}]
+    });
+    for (key, field) in more.as_object().unwrap() {
+        value[key] = field.clone();
+    }
+    value
+}
+
+#[test]
+fn the_world_view_is_todays_state_with_the_additions_beside_it() {
+    let read: WorldView = contract(view(), &["seq", "people_in_view"]);
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(read.open, Some(Opening::Settled));
+    let lamp = read.lamp.as_ref().unwrap();
+    assert_eq!(lamp.posture.unwrap().stand, Stand::Standing);
+    // Today's readers read a view as today's state.
+    let today: WorldState = serde_json::from_value(view()).unwrap();
+    assert_eq!(today, read.state);
+    // A view reads today's state, with nothing added, and writes it back
+    // as it was.
+    let bare: WorldView = serde_json::from_value(state()).unwrap();
+    assert_eq!(bare, WorldView::from_state(today));
+    assert_eq!(serde_json::to_value(&bare).unwrap(), state());
+    let with = |change: &dyn Fn(&mut WorldView)| {
+        let mut view = read.clone();
+        change(&mut view);
+        view
+    };
+    for bad in [
+        with(&|v| v.people = vec![v.people[0].clone(); 2]),
+        with(&|v| {
+            v.people = (0..5)
+                .map(|n| WorldPerson {
+                    track: format!("f{n}"),
+                    ..v.people[0].clone()
+                })
+                .collect()
+        }),
+        with(&|v| v.people[0].known = false),
+        with(&|v| v.lamp.as_mut().unwrap().mood.as_mut().unwrap().energy = 1.5),
+        with(&|v| v.lamp.as_mut().unwrap().needs.as_mut().unwrap().rest = -0.1),
+        with(&|v| v.lamp.as_mut().unwrap().posture.as_mut().unwrap().share = 101),
+        with(&|v| {
+            let last = v.lamp.as_ref().unwrap().last[0].clone();
+            v.lamp.as_mut().unwrap().last = vec![last; 9]
+        }),
+        with(&|v| v.lamp.as_mut().unwrap().last[0].ask = "no id".into()),
+        with(&|v| v.lamp.as_mut().unwrap().last[0].cause = Some(String::new())),
+        with(&|v| v.hold[0].why = String::new()),
+        with(&|v| v.state.seq = 0),
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    assert_eq!(WorldView::TYPE, WorldState::TYPE);
+    declared("world/state", WorldView::declaration());
+}
+
+#[test]
+fn what_the_lamp_felt_stays_on_the_lamp_in_the_world_view_too() {
+    let payload = serde_json::to_vec(&view()).unwrap();
+    let out: Value = serde_json::from_slice(&leaving_the_lamp("world/state", &payload)).unwrap();
+    assert!(out["self"]["mood"].get("felt").is_none(), "{out}");
+    assert_eq!(out["self"]["mood"]["energy"], 0.5);
+    assert_eq!(out["people"], view()["people"]);
+    // Today's state, and a mood/state, leave as before.
+    let today = serde_json::to_vec(&state()).unwrap();
+    assert_eq!(&*leaving_the_lamp("world/state", &today), &today[..]);
+    let mood = br#"{"felt":{"kind":"glad","until_us":5},"awake":0.5}"#;
+    let out: Value = serde_json::from_slice(&leaving_the_lamp("mood/state", mood)).unwrap();
+    assert_eq!(out, json!({"awake": 0.5}));
+}
+
+#[test]
+fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
+    let event: WorldEvent = contract(
+        json!({"kind": "arrived", "at_us": 4, "ref": "f1"}),
+        &["kind", "at_us"],
+    );
+    assert_eq!(event.check(), Ok(()));
+    for kind in ["arrived", "left", "paused", "touch", "outcome"] {
+        serde_json::from_value::<WorldEvent>(json!({"kind": kind, "at_us": 1})).unwrap();
+    }
+    assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
+    declared("world/events", WorldEvent::declaration());
+
+    let note: LearnNote = contract(
+        json!({"after": "say-17", "what": "cut_in", "within_ms": 800}),
+        &["after", "what", "within_ms"],
+    );
+    assert_eq!(note.check(), Ok(()));
+    for what in [
+        "repeated",
+        "corrected",
+        "cut_in",
+        "left",
+        "thanked",
+        "went_on",
+    ] {
+        serde_json::from_value::<LearnNote>(json!({"after": "a", "what": what, "within_ms": 1}))
+            .unwrap();
+    }
+    assert!(
+        LearnNote {
+            after: "no id".into(),
+            ..note
+        }
+        .check()
+        .is_err()
+    );
+    declared("learn/notes", LearnNote::declaration());
+
+    let senses: GateSenses = contract(json!({"open": false, "why": "slide"}), &["open"]);
+    assert_eq!(senses.check(), Ok(()));
+    assert_eq!(
+        GateSenses {
+            open: true,
+            why: None
+        }
+        .check(),
+        Ok(())
+    );
+    assert!(
+        GateSenses {
+            open: false,
+            why: None
+        }
+        .check()
+        .is_err()
+    );
+    let hold: GateHold = contract(
+        json!({"scopes": ["speak", "move"], "why": "sleep"}),
+        &["scopes"],
+    );
+    assert_eq!(hold.check(), Ok(()));
+    assert_eq!(
+        GateHold {
+            scopes: vec![],
+            why: None
+        }
+        .check(),
+        Ok(())
+    );
+    assert!(
+        GateHold {
+            why: None,
+            ..hold.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        GateHold {
+            scopes: vec!["Speak".into()],
+            ..hold
+        }
+        .check()
+        .is_err()
+    );
+    for (topic, declaration) in [
+        ("gate/senses", GateSenses::declaration()),
+        ("gate/hold", GateHold::declaration()),
+    ] {
+        assert_eq!(
+            (
+                declaration.kind,
+                declaration.period_ms,
+                declaration.lifespan_ms
+            ),
+            (Kind::Latest, Some(1_000), Some(3_000))
+        );
+        declared(topic, declaration);
+    }
+}
+
+#[test]
+fn each_ask_is_declared_as_the_bus_declares_a_service() {
+    for (service, stem, request, reply) in [
+        (
+            MindHearRequest::SERVICE,
+            MindHearRequest::STEM,
+            (
+                MindHearRequest::TOPIC,
+                MindHearRequest::TYPE,
+                MindHearRequest::declaration(),
+            ),
+            (
+                MindHearReply::TOPIC,
+                MindHearReply::TYPE,
+                MindHearReply::declaration(),
+            ),
+        ),
+        (
+            MindMomentRequest::SERVICE,
+            MindMomentRequest::STEM,
+            (
+                MindMomentRequest::TOPIC,
+                MindMomentRequest::TYPE,
+                MindMomentRequest::declaration(),
+            ),
+            (
+                MindMomentReply::TOPIC,
+                MindMomentReply::TYPE,
+                MindMomentReply::declaration(),
+            ),
+        ),
+        (
+            SkillsRunRequest::SERVICE,
+            SkillsRunRequest::STEM,
+            (
+                SkillsRunRequest::TOPIC,
+                SkillsRunRequest::TYPE,
+                SkillsRunRequest::declaration(),
+            ),
+            (
+                SkillsRunReply::TOPIC,
+                SkillsRunReply::TYPE,
+                SkillsRunReply::declaration(),
+            ),
+        ),
+        (
+            BodyMoveRequest::SERVICE,
+            BodyMoveRequest::STEM,
+            (
+                BodyMoveRequest::TOPIC,
+                BodyMoveRequest::TYPE,
+                BodyMoveRequest::declaration(),
+            ),
+            (
+                BodyMoveReply::TOPIC,
+                BodyMoveReply::TYPE,
+                BodyMoveReply::declaration(),
+            ),
+        ),
+    ] {
+        // `pai_bus::service`: `<name>/request` of `<stem>Request` and
+        // `<name>/reply` of `<stem>Reply`, version 1 events.
+        assert_eq!(request.0, format!("{service}/request"));
+        assert_eq!(reply.0, format!("{service}/reply"));
+        assert_eq!(request.1, format!("{stem}Request"));
+        assert_eq!(reply.1, format!("{stem}Reply"));
+        assert_eq!(
+            request.2,
+            Declaration::new(&format!("{stem}Request"), 1, Kind::Event)
+        );
+        assert_eq!(
+            reply.2,
+            Declaration::new(&format!("{stem}Reply"), 1, Kind::Event)
+        );
+        declared(request.0, request.2);
+        declared(reply.0, reply.2);
+    }
+    assert_eq!(
+        [
+            MindHearRequest::SERVICE,
+            MindMomentRequest::SERVICE,
+            SkillsRunRequest::SERVICE,
+            BodyMoveRequest::SERVICE
+        ],
+        ["mind/hear", "mind/moment", "skills/run", "body/move"]
+    );
+}
+
+#[test]
+fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
+    let ask: MindHearRequest = contract(
+        json!({"line": "line-4", "words": "what's the weather like?", "who": 0,
+               "called": {"open": true, "why": "name"}, "start_us": 2}),
+        &["line", "words", "called", "start_us"],
+    );
+    assert_eq!(ask.check(), Ok(()));
+    const { assert!(MindHearRequest::PRIVATE) };
+    for bad in [
+        MindHearRequest {
+            words: " ".into(),
+            ..ask.clone()
+        },
+        MindHearRequest {
+            words: "a".repeat(4_001),
+            ..ask.clone()
+        },
+        MindHearRequest {
+            called: Called {
+                open: true,
+                why: None,
+            },
+            ..ask.clone()
+        },
+        MindHearRequest { start_us: 0, ..ask },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    let taken: MindHearReply = contract(json!({"accepted": true}), &["accepted"]);
+    assert_eq!(taken.check(), Ok(()));
+    let busy: MindHearReply = contract(json!({"accepted": false, "why": "busy"}), &["accepted"]);
+    assert_eq!(busy.check(), Ok(()));
+    assert!(
+        MindHearReply {
+            accepted: false,
+            why: None
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        MindHearReply {
+            accepted: true,
+            why: Some("busy".into())
+        }
+        .check()
+        .is_err()
+    );
+}
+
+#[test]
+fn a_moment_takes_only_what_it_was_asked() {
+    let ask: MindMomentRequest = contract(
+        json!({"impulses": ["imp-1", "imp-2"], "opening": "arrived", "deadline_ms": 2500}),
+        &["impulses", "opening", "deadline_ms"],
+    );
+    assert_eq!(ask.check(), Ok(()));
+    for opening in ["away", "busy", "settled", "arrived", "paused", "to_me"] {
+        serde_json::from_value::<MindMomentRequest>(
+            json!({"impulses": ["i"], "opening": opening, "deadline_ms": 1}),
+        )
+        .unwrap();
+    }
+    for bad in [
+        MindMomentRequest {
+            impulses: vec![],
+            ..ask.clone()
+        },
+        MindMomentRequest {
+            impulses: vec!["i".into(), "i".into()],
+            ..ask.clone()
+        },
+        MindMomentRequest {
+            deadline_ms: 0,
+            ..ask.clone()
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    let answer: MindMomentReply = contract(
+        json!({"taken": ["imp-1"], "said": true}),
+        &["taken", "said"],
+    );
+    assert_eq!(answer.check_answers(&ask), Ok(()));
+    let none = MindMomentReply {
+        taken: vec![],
+        said: false,
+    };
+    assert_eq!(none.check_answers(&ask), Ok(()));
+    assert!(
+        MindMomentReply {
+            taken: vec![],
+            said: true
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        MindMomentReply {
+            taken: vec!["imp-9".into()],
+            said: true
+        }
+        .check_answers(&ask)
+        .is_err()
+    );
+}
+
+fn claim() -> Value {
+    json!({"source": "pai-policy", "priority": "skill", "clock_id": "boot-1", "until_us": 99})
+}
+
+#[test]
+fn an_ask_to_an_actor_carries_an_id_a_cause_and_a_claim() {
+    let run: SkillsRunRequest = contract(
+        json!({"id": "run-1", "cause": "imp-2", "claim": claim(), "skill": "hello",
+               "impulse": "imp-2", "args": {"warm": true}}),
+        &["id", "claim", "skill"],
+    );
+    assert_eq!(run.check(), Ok(()));
+    let move_: BodyMoveRequest = contract(
+        json!({"id": "move-1", "claim": claim(), "move": "nod"}),
+        &["id", "claim", "move"],
+    );
+    assert_eq!(move_.check(), Ok(()));
+    let mut words = BTreeMap::new();
+    words.insert("text".into(), Fact::State("say hi to Ann".into()));
+    for bad in [
+        SkillsRunRequest {
+            claim: Claim {
+                source: String::new(),
+                ..run.claim.clone()
+            },
+            ..run.clone()
+        },
+        SkillsRunRequest {
+            claim: Claim {
+                clock_id: String::new(),
+                ..run.claim.clone()
+            },
+            ..run.clone()
+        },
+        SkillsRunRequest {
+            skill: "say hello".into(),
+            ..run.clone()
+        },
+        SkillsRunRequest {
+            args: words,
+            ..run.clone()
+        },
+        SkillsRunRequest {
+            cause: Some(String::new()),
+            ..run
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    assert!(
+        BodyMoveRequest {
+            r#move: "Nod!".into(),
+            ..move_
+        }
+        .check()
+        .is_err()
+    );
+    let refused: SkillsRunReply =
+        contract(json!({"accepted": false, "why": "held"}), &["accepted"]);
+    assert_eq!(refused.check(), Ok(()));
+    assert!(
+        SkillsRunReply {
+            accepted: false,
+            why: None
+        }
+        .check()
+        .is_err()
+    );
+    let moved: BodyMoveReply = contract(json!({"accepted": true}), &["accepted"]);
+    assert_eq!(moved.check(), Ok(()));
+    assert!(
+        BodyMoveReply {
+            accepted: false,
+            why: Some("Busy".into())
+        }
+        .check()
+        .is_err()
+    );
+}
+
+/// Contract 0.3: what a person is doing is not in the world view. A view
+/// that says it anyway is read without it and never writes it back.
+#[test]
+fn what_a_person_is_doing_stays_out_of_the_world_view() {
+    let mut said = view();
+    said["people"][0]["doing"] = json!("reading");
+    let read: WorldView = serde_json::from_value(said).unwrap();
+    assert_eq!(read.check(), Ok(()));
+    let written = serde_json::to_value(&read).unwrap();
+    assert!(written["people"][0].get("doing").is_none(), "{written}");
+}
+
+/// Every id is at most 64 bytes; every list is bounded, one past each bound
+/// refused.
+#[test]
+fn ids_and_lists_are_bounded() {
+    assert!(is_id(&"a".repeat(BRAIN_ID_MOST)));
+    assert!(!is_id(&"a".repeat(BRAIN_ID_MOST + 1)));
+    assert!(!is_id(""));
+    assert!(is_code(&"a".repeat(BRAIN_CODE_MOST)));
+    assert!(!is_code(&"a".repeat(BRAIN_CODE_MOST + 1)));
+    assert!(is_name(&"a".repeat(BRAIN_NAME_MOST)));
+    assert!(!is_name(&"a".repeat(BRAIN_NAME_MOST + 1)));
+    let long = "a".repeat(BRAIN_ID_MOST + 1);
+    let outcome: RobotOutcome = serde_json::from_value(outcome()).unwrap();
+    assert!(
+        RobotOutcome {
+            ask: long.clone(),
+            ..outcome
+        }
+        .check()
+        .is_err()
+    );
+
+    // A moment and its answer: at most as many impulses as skills hold.
+    let ids = |n: usize| (0..n).map(|n| format!("i{n}")).collect::<Vec<_>>();
+    let moment = MindMomentRequest {
+        impulses: ids(MindMomentRequest::MOST),
+        opening: Opening::Settled,
+        deadline_ms: 1,
+    };
+    assert_eq!(moment.check(), Ok(()));
+    let over = MindMomentRequest {
+        impulses: ids(MindMomentRequest::MOST + 1),
+        ..moment.clone()
+    };
+    assert!(over.check().is_err());
+    let all = MindMomentReply {
+        taken: ids(MindMomentRequest::MOST),
+        said: true,
+    };
+    assert_eq!(all.check(), Ok(()));
+    let too_many = MindMomentReply {
+        taken: ids(MindMomentRequest::MOST + 1),
+        said: true,
+    };
+    assert!(too_many.check().is_err());
+
+    // The gate's scopes and the view's holds, the lamp's acts under way and
+    // what it waits on.
+    let scopes = |n: usize| (0..n).map(|n| format!("s{n}")).collect::<Vec<_>>();
+    let hold = GateHold {
+        scopes: scopes(GateHold::SCOPES_MOST),
+        why: Some("sleep".into()),
+    };
+    assert_eq!(hold.check(), Ok(()));
+    let more = GateHold {
+        scopes: scopes(GateHold::SCOPES_MOST + 1),
+        ..hold
+    };
+    assert!(more.check().is_err());
+    let view: WorldView = serde_json::from_value(view()).unwrap();
+    let held = |n: usize| WorldView {
+        hold: (0..n)
+            .map(|_| WorldHold {
+                scope: "speak".into(),
+                why: "sleep".into(),
+            })
+            .collect(),
+        ..view.clone()
+    };
+    assert_eq!(held(WorldView::HOLDS_MOST).check(), Ok(()));
+    assert!(held(WorldView::HOLDS_MOST + 1).check().is_err());
+    let lamp = view.lamp.clone().unwrap();
+    let busy = |doing: usize, waiting: usize| WorldView {
+        lamp: Some(WorldSelf {
+            doing: vec![lamp.doing[0].clone(); doing],
+            waiting: vec![lamp.waiting[0].clone(); waiting],
+            ..lamp.clone()
+        }),
+        ..view.clone()
+    };
+    assert_eq!(
+        busy(WorldSelf::LIST_MOST, WorldSelf::LIST_MOST).check(),
+        Ok(())
+    );
+    assert!(busy(WorldSelf::LIST_MOST + 1, 0).check().is_err());
+    assert!(busy(0, WorldSelf::LIST_MOST + 1).check().is_err());
+}
+
+/// The verdict's `by` is a name and its model's answers are bounded.
+#[test]
+fn an_impulse_decisions_by_and_answers_are_bounded() {
+    let go = ImpulseDecision::new(
+        "imp-1",
+        ImpulseVerdict::Go,
+        "opening",
+        Opening::Settled,
+        Some((DecisionTo::Mind, 2_500)),
+        3,
+    );
+    let mut by_jev = go.clone();
+    by_jev.decision.by = "typesafe/jev-1.13".into();
+    assert_eq!(by_jev.check(), Ok(()));
+    let mut by_words = go.clone();
+    by_words.decision.by = "the policy, because".into();
+    assert!(by_words.check().is_err());
+    let answered = |n: usize| {
+        let mut asked = go.clone();
+        asked.decision.answers = (0..n).map(|n| (format!("q{n}"), 0.5)).collect();
+        asked
+    };
+    assert_eq!(answered(ImpulseDecision::ANSWERS_MOST).check(), Ok(()));
+    assert!(answered(ImpulseDecision::ANSWERS_MOST + 1).check().is_err());
+    let mut asked_in_words = go;
+    asked_in_words
+        .decision
+        .answers
+        .insert("is it a good time?".into(), 0.5);
+    assert!(asked_in_words.check().is_err());
+}
+
+/// Contract 0.6: a tasks act (`prepare`, `run`, `cancel`) says one code,
+/// `accepted` or its refusal's, and never its target.
+#[test]
+fn a_tasks_act_says_one_code_and_never_its_target() {
+    let read: MindDecision = serde_json::from_value(json!({"id": "d-1", "cause": "line",
+        "cause_id": "line-4", "said": true, "acts": [
+            {"actor": "tasks", "verb": "prepare", "setting": "accepted"},
+            {"actor": "tasks", "verb": "run", "setting": "no_yes"},
+            {"actor": "tasks", "verb": "cancel"},
+            {"actor": "body", "verb": "move", "setting": "nod"}]}))
+    .unwrap();
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(read.acts[0].setting.as_deref(), Some("accepted"));
+    // The 0.4 shape, a target and an answer, is no longer read.
+    assert!(
+        serde_json::from_value::<MindDecision>(json!({"id": "d-1", "cause": "line",
+            "cause_id": "line-4", "said": true, "acts": [{"actor": "tasks", "verb": "run",
+            "setting": {"target": "hermes", "answer": "accepted"}}]}))
+        .is_err()
+    );
+    let task = read.acts[0].clone();
+    for bad in [
+        MindAct {
+            verb: "start".into(),
+            ..task.clone()
+        },
+        MindAct {
+            setting: Some("they said no".into()),
+            ..task
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+}
+
+/// Contract 0.5: a renewal names the ask it renews, with an id of its own.
+#[test]
+fn a_renewal_names_the_ask_it_renews() {
+    let renewal: BodyMoveRequest = contract(
+        json!({"id": "move-2", "cause": "line-4", "claim": claim(), "renews": "move-1",
+               "move": "nod"}),
+        &["id", "claim", "move"],
+    );
+    assert_eq!(renewal.check(), Ok(()));
+    assert!(
+        BodyMoveRequest {
+            renews: Some("move-2".into()),
+            ..renewal.clone()
+        }
+        .check()
+        .is_err(),
+        "a renewal's id is fresh"
+    );
+    assert!(
+        BodyMoveRequest {
+            renews: Some("not an id".into()),
+            ..renewal
+        }
+        .check()
+        .is_err()
+    );
+    let run: SkillsRunRequest = contract(
+        json!({"id": "run-2", "claim": claim(), "renews": "run-1", "skill": "hello"}),
+        &["id", "claim", "skill"],
+    );
+    assert_eq!(run.check(), Ok(()));
+    // A first ask says nothing of renewing.
+    let first: SkillsRunRequest =
+        serde_json::from_value(json!({"id": "run-1", "claim": claim(), "skill": "hello"})).unwrap();
+    assert_eq!(first.renews, None);
+    assert!(!serde_json::to_string(&first).unwrap().contains("renews"));
+}
+
+/// Contract 0.5: memory says whether it holds a recall for the open line,
+/// with no words and no person's id, as `pai-memory` declares it.
+#[test]
+fn memory_ahead_says_where_the_recall_is_without_words() {
+    let ready: MemoryAhead = contract(
+        json!({"line": "line-4", "known": true, "state": "ready", "entries": 3,
+               "took_ms": 120, "at_us": 9}),
+        &["known", "state", "entries", "at_us"],
+    );
+    assert_eq!(ready.check(), Ok(()));
+    let idle: MemoryAhead = serde_json::from_value(json!({"line": null, "known": false,
+        "state": "none", "entries": 0, "took_ms": null, "at_us": 9}))
+    .unwrap();
+    assert_eq!(idle.check(), Ok(()));
+    // An unknown person's open line is `none`, which still checks.
+    let unknown: MemoryAhead = serde_json::from_value(json!({"line": "line-5", "known": false,
+        "state": "none", "entries": 0, "took_ms": null, "at_us": 9}))
+    .unwrap();
+    assert_eq!(unknown.check(), Ok(()));
+    for bad in [
+        MemoryAhead {
+            took_ms: None,
+            ..ready.clone()
+        },
+        MemoryAhead {
+            line: None,
+            state: AheadState::Recalling,
+            ..ready.clone()
+        },
+        MemoryAhead {
+            state: AheadState::None,
+            ..ready.clone()
+        },
+        // Contract 0.5: only for a known person in view.
+        MemoryAhead {
+            known: false,
+            ..ready.clone()
+        },
+        MemoryAhead {
+            known: false,
+            state: AheadState::Recalling,
+            took_ms: None,
+            entries: 0,
+            ..ready.clone()
+        },
+        MemoryAhead { at_us: 0, ..ready },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    assert_eq!(
+        MemoryAhead::declaration(),
+        Declaration::new("pai_msgs/MemoryAhead", 1, Kind::Latest)
+            .every(std::time::Duration::from_secs(1))
+    );
+    declared("memory/ahead", MemoryAhead::declaration());
+}
+
+/// Contract 0.7: a skill's brief for the mind is a private ask, one line of
+/// at most 300 bytes, or none.
+#[test]
+fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
+    let ask: SkillsBriefRequest = contract(json!({"skill": "reminders"}), &["skill"]);
+    assert_eq!(ask.check(), Ok(()));
+    assert!(
+        SkillsBriefRequest {
+            skill: "Reminders!".into()
+        }
+        .check()
+        .is_err()
+    );
+    const { assert!(SkillsBriefRequest::PRIVATE) };
+    let brief: SkillsBriefReply = contract(
+        json!({"brief": "Say the reminder plainly, with its time, in one sentence."}),
+        &[],
+    );
+    assert_eq!(brief.check(), Ok(()));
+    let none: SkillsBriefReply = serde_json::from_value(json!({"brief": null})).unwrap();
+    assert_eq!(none.check(), Ok(()));
+    assert_eq!(
+        serde_json::from_value::<SkillsBriefReply>(json!({})).unwrap(),
+        none
+    );
+    for bad in [" ".to_owned(), "x".repeat(301), "two\nlines".to_owned()] {
+        assert!(
+            SkillsBriefReply { brief: Some(bad) }.check().is_err(),
+            "a bad brief"
+        );
+    }
+    assert_eq!(SkillsBriefRequest::SERVICE, "skills/brief");
+    assert_eq!(
+        SkillsBriefRequest::declaration(),
+        Declaration::new("pai_msgs/SkillsBriefRequest", 1, Kind::Event)
+    );
+    assert_eq!(
+        SkillsBriefReply::declaration(),
+        Declaration::new("pai_msgs/SkillsBriefReply", 1, Kind::Event)
+    );
+    declared("skills/brief/request", SkillsBriefRequest::declaration());
+    declared("skills/brief/reply", SkillsBriefReply::declaration());
+}

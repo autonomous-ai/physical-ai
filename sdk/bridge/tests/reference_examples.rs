@@ -57,7 +57,6 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::HandTrack>(&mut failed, "topics.md humans/hands/tracked", r#"{"x": 0.5, "y": 0.5, "size": 0.5, "open": true, "confidence": 0.5}"#);
     check::<pai_msgs::HandsWanted>(&mut failed, "topics.md humans/hands/wanted", r#"{"wanted": true}"#);
     check::<pai_msgs::HumanPosture>(&mut failed, "topics.md humans/posture", r#"{"window_s": 1, "bad_share": 0.5, "region": "neck"}"#);
-    check::<pai_msgs::HumanSeems>(&mut failed, "topics.md humans/seems", r#"{"kind": "positive", "confidence": 0.5, "from": "fer_plus"}"#);
     check::<pai_msgs::RoomActivity>(&mut failed, "topics.md room/activity", r#"{"state": "away", "for_s": 1, "sitting_s": 1, "baseline": true, "yawns": 1}"#);
     check::<pai_msgs::RoomPresence>(&mut failed, "topics.md room/presence", r#"{"someone": true, "someone_now": true, "nobody_s": 1, "by": "face"}"#);
     check::<pai_msgs::RoomState>(&mut failed, "topics.md room/state", r#"{"state": "unknown", "another_voice": true}"#);
@@ -155,6 +154,8 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::EngineInstallAsk>(&mut failed, "topics.md update/engine_install", r#"{"engine": "example"}"#);
     check::<pai_msgs::UpdateStatus>(&mut failed, "topics.md update/status", r#"{"running": {"sequence": 1, "commit": "example"}, "now": "example", "last": {"cause": "skill_incompatible", "outcome": "example", "sequence": 1, "at_unix_ms": 1, "reason": "example", "started_at_unix_ms": 1}, "harness": {"install": "example", "revision": 1, "at_unix_ms": 1, "version": "example", "pinned": true, "error": "example", "from_version": "example", "message": "example"}, "round": {"started_at_unix_ms": 1, "step_started_at_unix_ms": 1, "target": {"sequence": 1, "commit": "example"}, "waiting": "example", "asked": "example"}, "engines": {"example": {"state": "example", "version": "example", "reason": "example", "at_unix_ms": 1}}, "refused": {"sequence": 1, "reason": "example", "at_unix_ms": 1}, "retry": {"sequence": 1, "cause": "example", "attempts": 1}}"#);
     check::<pai_msgs::BrainEvent>(&mut failed, "topics.md brain/events", r#"{"store_id": "example", "task": 1, "engine": "example", "revision": 1, "hand_over": "prepared", "result": {"observation": 1, "state": "working", "answer_bytes": 1}}"#);
+    check::<pai_msgs::ConsentState>(&mut failed, "topics.md consent/state", r#"{"face_expressions": {"allowed": true, "by": "app", "at_unix_s": 1765880000}, "room_sounds": {"allowed": false, "no": true, "by": "voice", "at_unix_s": 1765880000}, "seen_activity": {"allowed": true, "by": "default", "gone": true}}"#);
     check::<pai_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);
+    check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
