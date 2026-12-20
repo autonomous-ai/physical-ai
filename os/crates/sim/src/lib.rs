@@ -6,12 +6,17 @@
 #[cfg(test)]
 pub(crate) static FAKE_PROGRAM: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// The folder a test makes its own under: the system's temp folder, or `/tmp`
-/// when that one is too long for the bus's sockets. A Unix socket's address
-/// holds 103 bytes, and macOS's temp folder (`/var/folders/…/T/`, about 49
-/// bytes) left the ring's and the voice's test sockets at 105 to 119.
+/// The folder a test makes its own under: the memory-backed `/dev/shm` where there is one (a test's bus is thousands of small
+/// files, and on a disk that others are writing to the desk's ten minutes took 801 s in place of 1: a lamp keeps its bus in
+/// memory for the same reason), else the system's temp folder, or `/tmp` when that one is too long for the bus's sockets. A Unix
+/// socket's address holds 103 bytes, and macOS's temp folder (`/var/folders/…/T/`, about 49 bytes) left the ring's and the
+/// voice's test sockets at 105 to 119.
 #[cfg(test)]
 pub(crate) fn test_root() -> std::path::PathBuf {
+    let memory = std::path::Path::new("/dev/shm");
+    if memory.is_dir() {
+        return memory.to_path_buf();
+    }
     let temp = std::env::temp_dir();
     if temp.as_os_str().len() > 24 {
         std::path::PathBuf::from("/tmp")
@@ -57,6 +62,8 @@ fn macos_boot_session() -> Option<String> {
 fn macos_boot_session() -> Option<String> {
     None
 }
+
+use std::path::Path;
 
 pub mod agent;
 #[cfg(target_os = "macos")]
@@ -125,5 +132,73 @@ mod boot_id_tests {
             assert_eq!(id, String::from_utf8(out.stdout).unwrap().trim());
             assert!(!id.starts_with("lamp-sim-"), "{id}");
         }
+    }
+}
+
+/// The sockets a lamp run makes inside its folder, by name. A Unix socket's address is short (`pai_bus::MOST_SOCKET_PATH_BYTES`),
+/// and a path past it was not refused anywhere: a part's listener could not bind, and the hand-over's line never reached the mind.
+pub const RUN_SOCKETS: [&str; 10] = [
+    "world.sock",
+    "say.sock",
+    "act.sock",
+    "manage.sock",
+    "screen-feed.sock",
+    "page-audio.sock",
+    "a.sock",
+    "mood.sock",
+    "lease.sock",
+    "gaze.sock",
+];
+
+/// Why a lamp run in `dir` cannot make all its sockets, or `None`: the longest of [`RUN_SOCKETS`] under `dir` is checked against the
+/// limit, and the answer names that path and says where to run instead.
+pub fn socket_path_problem(dir: &Path) -> Option<String> {
+    let longest = RUN_SOCKETS
+        .iter()
+        .map(|name| dir.join(name))
+        .max_by_key(|path| path.as_os_str().len())?;
+    let bytes = longest.as_os_str().len();
+    (bytes > pai_bus::MOST_SOCKET_PATH_BYTES).then(|| {
+        format!(
+            "{} is {bytes} bytes, past the {} a Unix socket's path may have: use a shorter folder for this lamp, e.g. `mkdir -m 700 ~/.lampsim` and `pai-sim run ~/.lampsim/b` (the folder's own path may be at most {} bytes)",
+            longest.display(),
+            pai_bus::MOST_SOCKET_PATH_BYTES,
+            pai_bus::MOST_SOCKET_PATH_BYTES - longest_name(),
+        )
+    })
+}
+
+fn longest_name() -> usize {
+    RUN_SOCKETS
+        .iter()
+        .map(|name| name.len() + 1)
+        .max()
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod socket_path_tests {
+    use super::*;
+
+    /// A lamp folder whose longest socket would pass the limit is refused with the path and the way out; one that fits is not.
+    #[test]
+    fn a_lamp_folder_too_long_for_its_sockets_is_said_before_anything_starts() {
+        let fits = Path::new("/tmp/lamp");
+        assert_eq!(socket_path_problem(fits), None);
+        let edge = "/tmp/".to_owned()
+            + &"d".repeat(pai_bus::MOST_SOCKET_PATH_BYTES - longest_name() - "/tmp/".len());
+        assert_eq!(
+            socket_path_problem(Path::new(&edge)),
+            None,
+            "exactly at the limit"
+        );
+        let past = format!("{edge}d");
+        let said = socket_path_problem(Path::new(&past)).expect("one byte past");
+        assert!(said.contains(&past), "{said}");
+        assert!(
+            said.contains("screen-feed.sock"),
+            "the longest socket is named: {said}"
+        );
+        assert!(said.contains("shorter folder"), "{said}");
     }
 }

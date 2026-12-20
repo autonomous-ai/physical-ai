@@ -654,6 +654,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     // One absolute folder for the whole lamp: the real voice's files and bus root must be absolute paths.
     let dir = &dir.canonicalize()?;
+    // Before anything starts: a socket path past the limit was not refused by any part, and a line never reached the mind.
+    if let Some(problem) = pai_sim::socket_path_problem(dir) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            problem,
+        ));
+    }
     // Say it here, not as five silent body restarts: the real pai-body refuses
     // a lock folder under a folder others can write to.
     if let Some((folder, mode, why)) = writable_ancestor(dir) {

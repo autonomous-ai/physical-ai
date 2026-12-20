@@ -129,7 +129,7 @@ target/debug/pai-sim code ~/.lampsim/b           # a pairing code and pin, then 
 `DIR` must be private and outside any folder that group or others can write to
 (`pai-body` refuses a lock folder under `/tmp`, or under a home made with umask
 0002), and short: Unix socket paths hold 103 bytes. Make the parent yourself with
-`mkdir -m 700 ~/.lampsim`; `pai-sim run` says which folder is the trouble before it
+`mkdir -m 700 ~/.lampsim`; a folder whose longest socket path (`screen-feed.sock` under it) passes 103 bytes is refused at the start, naming the path and a shorter folder to use; `pai-sim run` says which folder is the trouble before it
 starts, and, if the body still ends at start, prints its reason (the last line of
 `DIR/body.log`), not `null`.
 
