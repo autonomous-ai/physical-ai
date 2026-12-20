@@ -219,8 +219,16 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   ceiling.rotation.x = Math.PI / 2;
   ceiling.castShadow = false;
   box(root, accent, 10, CEILING - FLOOR, 0.1, 0.5, (CEILING + FLOOR) / 2, WALL - 0.05).castShadow = false;
-  box(root, wall, 0.1, CEILING - FLOOR, 9, -1.75, (CEILING + FLOOR) / 2, 1).castShadow = false;
-  box(root, wall, 0.1, CEILING - FLOOR, 9, 3.6, (CEILING + FLOOR) / 2, 1).castShadow = false;
+  // Like the ceiling, the side walls face inward. When the orbit moves outside
+  // the room, the near wall and its window trim must not block the view.
+  function sidePanel(material: T.Material, width: number, height: number, x: number, y: number, z: number) {
+    const panel = part(root, new T.PlaneGeometry(width, height), material, x, y, z);
+    panel.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+    panel.castShadow = false;
+    return panel;
+  }
+  sidePanel(wall, 9, CEILING - FLOOR, -1.7, (CEILING + FLOOR) / 2, 1);
+  sidePanel(wall, 9, CEILING - FLOOR, 3.55, (CEILING + FLOOR) / 2, 1);
 
   // The side table with the robot, a framed photo and a small bowl; the sofa beside it.
   place(props, root, 'side_table_01', -0.4, FLOOR, -0.08, 1, 0);
@@ -271,12 +279,10 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   call.rotation.x = Math.PI / 2;
   const wz = 0.75, ww = 1.2, wy = 0.95, wh = 1.45;
   const view = new T.MeshBasicMaterial({ map: dusk(), color: new T.Color(ctx.hdr ? 1.3 : 1, ctx.hdr ? 1.25 : 0.95, ctx.hdr ? 1.2 : 0.9) });
-  const pane = part(root, new T.PlaneGeometry(ww, wh), view, -1.696, wy, wz);
-  pane.rotation.y = Math.PI / 2;
-  pane.castShadow = pane.receiveShadow = false;
+  sidePanel(view, ww, wh, -1.696, wy, wz).receiveShadow = false;
   const frame = surface('#f0ebe2', 0.5);
-  for (const dz of [-ww / 2, 0, ww / 2]) box(root, frame, 0.06, wh + 0.05, 0.045, -1.685, wy, wz + dz);
-  for (const dy of [-wh / 2, wh / 2]) box(root, frame, 0.06, 0.045, ww + 0.05, -1.685, wy + dy, wz);
+  for (const dz of [-ww / 2, 0, ww / 2]) sidePanel(frame, 0.045, wh + 0.05, -1.655, wy, wz + dz);
+  for (const dy of [-wh / 2, wh / 2]) sidePanel(frame, ww + 0.05, 0.045, -1.655, wy + dy, wz);
 
   // The TV across the room, on a low walnut unit, showing the film.
   const media = new T.Group();

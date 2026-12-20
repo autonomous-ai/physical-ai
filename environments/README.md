@@ -38,6 +38,14 @@ follow playback speed. Speaker audio and Python's `time.sleep` use real time.
 
 ## One directory per environment
 
+The table describes the source folders in this repository. A pip install gives you
+the viewer and downloads the files needed to run a scenario. To try the examples,
+get them from this repository and save a copy of your own `main.py` first.
+
+**Review code before you run it.** Room builders are executable TypeScript.
+They run in the viewer with access to the simulator. The checker runs Python
+examples with your local permissions.
+
 Use [photo-booth](photo-booth/) as the reference. Put one directory under
 `environments/` at the repository root. Its name uses lowercase letters,
 digits and single hyphens between words. Use UTF-8 throughout.
@@ -50,7 +58,7 @@ digits and single hyphens between words. Use UTF-8 throughout.
 | [room/](photo-booth/room/) | `<name>.ts` exports `build(ctx)` using the viewer's shared `./index` types and `./kit`. Keep art alongside it and prefix asset names with the slug. Use `/mirror/rooms/<filename>` in the viewer. |
 | [starter/](photo-booth/starter/) | A runnable `main.py` and optional `facts.json`. Programs connect with `pai.connect()` and can read current facts with `pai.latest("sim/facts")`. |
 | [NOTES.md](photo-booth/NOTES.md) | Optional practice tips included in the generated `PROBLEM.md`. |
-| [examples/](photo-booth/examples/) | `good.py` and `weak.py` illustrate contrasting approaches. Copy one over your working main.py to try it after saving your edits. |
+| [examples/](photo-booth/examples/) | `good.py` and `weak.py` illustrate contrasting approaches. Try one in place of your working `main.py`. |
 | [picture.jpg](photo-booth/picture.jpg) | Card image. Use this relative path for the challenge picture. |
 | `voices/` | Optional recorded lines under `<moment>/v0/` with `manifest.json` mapping spoken lines to audio filenames. |
 
