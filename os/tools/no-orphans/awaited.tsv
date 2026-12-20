@@ -6,8 +6,6 @@
 #
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
 skills/impulses	publisher	pai-skills' impulses (Brain Choice, then Hear 2's skills)
-world/events	reader	pai-mood's needs (Quiet) and pai-skills
-learn/notes	publisher	pai-learn (Builder 3)
 learn/notes	reader	pai-policy and pai-mood
 mind/thread	publisher	pai-mind (Brain Mind, later)
 mind/thread	reader	pai-memory (the memory owner) and pai-learn
