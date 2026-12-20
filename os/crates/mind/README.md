@@ -24,14 +24,20 @@ id) carries a tag of the process's start (contract 0.2), so after a restart no a
 act from the replies it kept. The decision goes out as `pai_msgs::MindDecision`, checked first.
 
 For each line it reads the kept `world/state`, asks `memory/recall` (at most 400 ms, answered
-without it after that), and asks the fast model with a small list of acts. It sends the answer out
-clause by clause as each is whole, asks each act of the actor that owns it, asks the model once
-more, with no functions, to word what the acts came to, and publishes `mind/decision`
-(`{id, cause: "line", cause_id, acts: [{actor, verb, setting}], said, quiet}`: names and closed
-settings, no words; `quiet` only when nothing was said, as the contract has it). A newer line from
-either door stops an older answer at its next piece; a caller that stops reading cuts it. On the
-chat door, an answer that ends whole ends with `[DONE]`; a cut one doesn't, and a line with nothing
-said gets a 502, so the voice knows.
+without it after that), and asks the fast model with a small list of acts. On the chat door it sends
+the model's text on as it comes, piece by piece, so the voice cuts its own first words and its
+first sound waits for a few words, not a clause; the bus door replies with clauses. It asks each act
+of the actor that owns it, asks the model once more, with no functions, to word what the acts came
+to, and publishes `mind/decision` (`{id, cause: "line", cause_id, acts: [{actor, verb, setting}],
+said, quiet}`: names and closed settings, no words; `quiet` only when nothing was said, as the
+contract has it). The decision is said as the first words go, because pai-world gives a reply to the
+decision said before it began; if the mind acts after those words, it is said again, whole, under
+the same id. A line that says nothing is decided at its end. A newer line from either door stops an
+older answer at its next piece; the voice hanging up cuts it, and no act is asked after that. On the
+chat door, an answer that ends whole ends with `[DONE]` (one that only acted, with no words, too); a
+cut one doesn't, and a line with nothing said and nothing done gets a 502, so the voice knows. Each
+line's journal line says how it ended, when its first words went and when it ended, and a model's
+failure by its short code: never the words.
 
 ## Acts
 
@@ -81,7 +87,12 @@ voice's `second.json`): DeepSeek through the relay, thinking off, at temperature
 settings name the relay; otherwise the configured `llm_*` chat. A small streamed chat client of
 its own (reqwest, rustls with ring): no dependency on pai-voice. Plain `http` only to a loopback
 literal, for the scripted model on the same machine. Without `--second-config` it runs, and every
-line fails at once, saying so.
+line fails at once, saying so. The settings and the key are read as the voice reads its private
+files: not a link, owned by this user or root, written by their owner alone, and small; a file that
+doesn't parse is named by where, never with its contents. An answer's body is read to its end after
+`[DONE]`, so its connection is kept for the next line, and as a talk begins (the world view's `open`
+turns to `arrived`, `to_me` or `paused`) a connection idle 20 s is opened again ahead of the line, as
+the voice warms its chat.
 
 ## Running it
 

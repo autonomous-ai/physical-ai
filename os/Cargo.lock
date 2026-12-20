@@ -3382,6 +3382,7 @@ dependencies = [
  "pai-bus",
  "pai-msgs",
  "reqwest",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",
