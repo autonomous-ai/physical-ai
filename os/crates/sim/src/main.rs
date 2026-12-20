@@ -1049,6 +1049,17 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if real_voice.is_some() || sounds {
         senses = senses.beside_real_voice();
     }
+    // On a scene's clock the scene is the eyes (`scene.rs`): it says the faces, `room/presence`, `eyes/near`,
+    // `room/activity` and `room/stood_up` as the person arrives, sits, leaves and comes back. The stand-in's one face
+    // from `DIR/people` would be said beside it, as fresh at `--speed 1`, and every reader would see someone there
+    // throughout (scene 5, `hello`).
+    let scene_says_people = scene_clock.is_some();
+    if scene_says_people {
+        senses = senses.scene_says_people();
+        eprintln!(
+            "pai-sim: on the scene's clock the scene says who is here; the stand-in eyes say nothing"
+        );
+    }
     let view = dir.join("ring.json");
     let sight = dir.join("sight.jpg");
     // The picture turns with the head (`--camera-warp=off` leaves it as it is);
@@ -1293,7 +1304,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
                 None => camera.step(host_open),
             }
-            if tick.is_multiple_of(5) {
+            if tick.is_multiple_of(5) && !scene_says_people {
                 let _ = people.say();
                 let _ = people.say_presence();
             }
