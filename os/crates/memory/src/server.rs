@@ -117,6 +117,8 @@ pub struct Server {
     calls: Option<ServiceCalls>,
     /// The app's narrow socket, its path and its role.
     narrows: Vec<(UnixListener, PathBuf, Door)>,
+    /// A line's recall kept ahead of the turn (`crate::ahead`), with `--bus-root`.
+    ahead: Option<crate::ahead::Shared>,
 }
 
 /// Ends a running server from another thread.
@@ -253,7 +255,25 @@ impl Server {
             forgot: None,
             calls: None,
             narrows: Vec::new(),
+            ahead: None,
         })
+    }
+
+    /// Recall ahead of the turn (`crate::ahead`): a watcher on the bus at
+    /// `root` recalls on this server's own socket when a person's line opens
+    /// and keeps the answer for `memory/recall`'s `ahead`. It ends with the
+    /// server.
+    pub fn recalling_ahead(&mut self, root: &Path) -> io::Result<()> {
+        let kept = crate::ahead::Shared::default();
+        crate::ahead::watch(
+            root,
+            self.socket.clone(),
+            kept.clone(),
+            Arc::clone(&self.stop),
+            pai_ipc::monotonic_us,
+        )?;
+        self.ahead = Some(kept);
+        Ok(())
     }
 
     /// Optional numeric reporting for the group socket only.
@@ -528,6 +548,24 @@ impl Server {
         clock: &mut dyn FnMut() -> u64,
         health: Option<&crate::health::State>,
     ) -> protocol::Answer {
+        // Recall ahead (`crate::ahead`): who the voice asks about, and a
+        // forget, which may remove what was recalled.
+        if let Some(kept) = self.ahead.as_ref()
+            && let Ok(request) = serde_json::from_slice::<serde_json::Value>(line)
+            && let Ok(mut kept) = kept.lock()
+        {
+            match request["op"].as_str() {
+                Some(op) if op.starts_with("forget") => kept.forget(),
+                // The voice's own, never the watcher's about_me, which
+                // would name the person again at each line.
+                Some("remember" | "recall") => {
+                    if let Some(person) = request["person"].as_str() {
+                        kept.named(person, pai_ipc::monotonic_us());
+                    }
+                }
+                _ => {}
+            }
+        }
         if let Some(health) = health {
             let ticket = health.begin(line);
             let answer = store.answer(line, clock());

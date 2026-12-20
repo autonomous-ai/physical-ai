@@ -241,3 +241,179 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
     stop.stop();
     assert!(!worker.join().unwrap().join("\n").contains("private"));
 }
+
+/// The mind may recall, and only recall.
+#[test]
+fn the_mind_recalls_and_never_writes_or_forgets() {
+    assert!(
+        Operation::Recall
+            .line(Some(MIND.unit), json!({"query":"tea"}))
+            .is_ok()
+    );
+    assert!(
+        Operation::Remember
+            .line(Some(MIND.unit), json!({"text":"x"}))
+            .is_err()
+    );
+    assert!(
+        Operation::Forget
+            .line(Some(MIND.unit), json!({"op":"forget_all"}))
+            .is_err()
+    );
+    let (_, _, callers) = Operation::Recall.descriptor();
+    assert!(callers.contains(&MIND));
+}
+
+/// Recall ahead of the turn, through the application's own server loop,
+/// Days store, socket and bus: the voice having named a known person, their
+/// speech opening a voice turn is recalled at once and said ready on `memory/ahead` with no words; the
+/// mind's `memory/recall` with `ahead` takes what was kept; a forget drops
+/// it.
+#[test]
+fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
+    use crate::ahead::{self, MemoryAhead, State};
+    use pai_msgs::{ClockStamp, PersonActivity};
+    let root = PathBuf::from(format!("/tmp/lma{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let path = scratch.0.join("m");
+    let bus_root = scratch.0.join("b");
+    let bus = Bus::new(&bus_root).unwrap();
+    let mut said = bus
+        .subscribe_typed(ahead::TOPIC, "observer", ahead::TYPE)
+        .unwrap();
+    let mut server = Server::bind(&path).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+        })
+        .unwrap();
+    server.recalling_ahead(&bus_root).unwrap();
+    let stop = server.stopper();
+    let options = Options {
+        dir: scratch.0.join("store"),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let kept = socket(
+        &path,
+        json!({"op":"remember","person":PERSON,"text":"likes green tea","at_unix_ms":NOW}),
+    );
+    assert_eq!(kept["ok"], true, "{kept}");
+    let mut recall = client(&bus, Operation::Recall);
+    let ahead = json!({"ahead": true});
+    assert_eq!(
+        recall.call("early", &ahead, WAIT).unwrap_err().to_string(),
+        "none"
+    );
+
+    let mut voice = bus
+        .publisher_declared(
+            PersonActivity::TOPIC,
+            &PersonActivity::declaration(),
+            "voice",
+        )
+        .unwrap();
+    let mut line = |turn: u64| {
+        voice
+            .publish_json(
+                pai_ipc::monotonic_us(),
+                &PersonActivity {
+                    stamp: ClockStamp {
+                        clock_id: "ahead-test".into(),
+                        at_us: 1,
+                        sequence: turn,
+                    },
+                    session_id: "s1".into(),
+                    turn,
+                    request: turn,
+                    speaking: true,
+                },
+            )
+            .unwrap();
+    };
+    // The voice named the person (the remember above), but nobody known is
+    // in view: a line is not recalled for them.
+    line(3);
+    let stranger = loop {
+        let ahead: MemoryAhead = said.recv(WAIT).unwrap().unwrap().parse().unwrap();
+        if ahead.line.is_some() {
+            break ahead;
+        }
+    };
+    assert_eq!(
+        (stranger.line.as_deref(), stranger.known, stranger.state),
+        (Some("voice-s1-3"), false, State::None)
+    );
+    // The world view counts a known person in view.
+    let mut world = bus
+        .publisher_declared(
+            pai_msgs::WorldState::TOPIC,
+            &pai_msgs::WorldState::declaration(),
+            "lamp_world",
+        )
+        .unwrap();
+    world
+        .publish_json(
+            pai_ipc::monotonic_us(),
+            &json!({"people_in_view":1,"known_in_view":1}),
+        )
+        .unwrap();
+    // What was said before this line: nothing kept.
+    while let Some(message) = said.recv(Duration::ZERO).unwrap() {
+        assert_ne!(message.parse::<MemoryAhead>().unwrap().state, State::Ready);
+    }
+    line(4);
+    let mut seen = Vec::new();
+    let ready = loop {
+        let message = said.recv(WAIT).unwrap().expect("memory/ahead said");
+        assert!(!String::from_utf8_lossy(&message.payload).contains("tea"));
+        let ahead: MemoryAhead = message.parse().unwrap();
+        if ahead.state == State::Ready {
+            break ahead;
+        }
+        seen.push(ahead);
+        assert!(seen.len() < 8, "never ready: {seen:?}");
+    };
+    assert_eq!(ready.line.as_deref(), Some("voice-s1-4"));
+    assert!(ready.known && ready.entries >= 1, "{ready:?}");
+    let answer = recall.call("mind1", &ahead, WAIT).unwrap();
+    assert_eq!(answer["ahead"], "voice-s1-4");
+    assert!(
+        answer["entries"].to_string().contains("likes green tea"),
+        "{answer}"
+    );
+    // The mind's own words recall still goes to the store.
+    let found = recall
+        .call("mind2", &json!({"person":PERSON,"query":"tea"}), WAIT)
+        .unwrap();
+    assert!(
+        found["entries"].to_string().contains("green tea"),
+        "{found}"
+    );
+
+    let gone = socket(&path, json!({"op":"forget_all"}));
+    assert_eq!(gone["ok"], true, "{gone}");
+    assert_eq!(
+        recall.call("mind3", &ahead, WAIT).unwrap_err().to_string(),
+        "none"
+    );
+    stop.stop();
+    worker.join().unwrap();
+}
