@@ -148,7 +148,7 @@ class BrainV3Acts(unittest.TestCase):
         self.assertTrue(done("move.look_left"))
         self.assertTrue(done("move.look_down"))
         for what in ("move.nod", "move.look", "move.look_around", "lookout"):
-            self.assertFalse(done(what), what)  # only the four directions (Core Loop's HOLD on #11983)
+            self.assertFalse(done(what), what)  # only the mind's own looks (Core Loop's HOLD on #11983)
         self.assertFalse(done("move.look_left", "cut"))
         self.assertFalse(done("say.look", who="voice"))  # a say about looking is not a look
         self.assertEqual(side.act_name("say.reminders"), ("say", "reminders"))
@@ -166,6 +166,40 @@ class BrainV3Acts(unittest.TestCase):
         self.assertFalse(r["act_done"])
         self.assertEqual(r["outcomes"], {"body.move.look_up:did": 1, "body.move.look_left:did": 1})  # kept in the counts
         self.assertFalse(self.look({"ask": "d-7-a1", "cause": "l-21", "who": "body", "what": "move.look_up", "outcome": "did"}, line=False)["act_done"])
+
+    def door(self, decision_ms, *outcomes, request=False):
+        # Ids as the programs make them on the B lamp: pai-world names hearing/line, the mind's chat door its own.
+        played = [{"id": "look", "start_ms": 1001000, "end_ms": 1002000, "said": "Hey Lamp, look at me."},
+                  {"id": "time", "start_ms": 1010000, "end_ms": 1011000, "said": "Hey Lamp, what time is it?"}]
+        rows = [jrow(1002400, "pai-voice.service", "pai-voice second: request 21 heard 5 words, the last 400 ms after the line ended")] if request else []
+        heard = [] if request else [(1002300, "hearing/line", {"line": "w1-line-21", "final": True})]
+        return side.analyze(rec(*heard, *[(1003000 + k, "robot/outcome", o) for k, o in enumerate(outcomes)],
+                                (decision_ms, "mind/decision", {"id": "d-5f-7", "cause": "line", "cause_id": "h-5f-6", "acts": []})),
+                            rows, played, self.spec)["lines"][0]
+
+    def test_a_look_by_the_chat_door_s_own_line_id_is_tied_by_its_decision_s_time(self):
+        # Reviewer 4's probe on #11983: no topic joins the two line ids, and the decision comes after the outcome.
+        look = {"ask": "d-5f-7-a1", "cause": "h-5f-6", "who": "body", "what": "move.look_up", "outcome": "did"}
+        self.assertTrue(self.door(1004000, look)["act_done"])
+        self.assertTrue(self.door(1004000, look, request=True)["act_done"])  # heard by the voice, no hearing/line
+        self.assertFalse(self.door(1012000, look)["act_done"])  # the decision is in the next line's window
+        self.assertFalse(self.door(1004000, {**look, "ask": "body-123-1", "cause": None})["act_done"])
+        for ask in ("d-5f-70-a1", "d-5f-7-b1", "d-5f-7"):
+            self.assertFalse(self.door(1004000, {**look, "ask": ask})["act_done"], ask)
+
+    def test_a_decision_naming_another_heard_line_is_that_line_s(self):
+        played = [{"id": "look", "start_ms": 1001000, "end_ms": 1002000, "said": "Hey Lamp, look at me."}]
+        r = side.analyze(rec((1000100, "hearing/line", {"line": "l-20", "final": True}), (1002300, "hearing/line", {"line": "l-21", "final": True}),
+                             (1002500, "mind/decision", {"id": "d-6", "cause": "line", "cause_id": "l-20", "acts": []}),
+                             (1003000, "robot/outcome", {"ask": "d-6-a1", "cause": "l-20", "who": "body", "what": "move.look_up", "outcome": "did"})),
+                         [], played, self.spec)["lines"][0]
+        self.assertFalse(r["act_done"])
+
+    def test_look_at_me_is_look_at_face(self):
+        # #11986: the mind's "look at me". With no face to turn to, the body drops it.
+        look = {"ask": "d-5f-7-a1", "cause": "h-5f-6", "who": "body", "what": "move.look_at_face", "outcome": "did"}
+        self.assertTrue(self.door(1004000, look)["act_done"])
+        self.assertFalse(self.door(1004000, {**look, "outcome": "dropped", "why": "no_face"})["act_done"])
 
     def test_a_look_dropped_is_not_done(self):
         played = [{"id": "look", "start_ms": 1001000, "end_ms": 1002000, "said": "Hey Lamp, look at me."}]

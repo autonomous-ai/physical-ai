@@ -291,7 +291,8 @@ def is_say(what):
     return act_name(what)[0] == "say"
 
 
-LOOKS = {"look_left", "look_right", "look_up", "look_down"}  # the mind's look moves (mind/src/acts.rs, MOVES)
+# The mind's look moves (mind/src/acts.rs, MOVES), and look_at_face, its "look at me" (#11986).
+LOOKS = {"look_left", "look_right", "look_up", "look_down", "look_at_face"}
 
 
 def line_of(messages, end_ms):
@@ -302,22 +303,33 @@ def line_of(messages, end_ms):
     return None
 
 
-def look_done(messages, line, start_ms, end_ms):
-    """A look the body did for this line (Core Loop's HOLD on #11983): a `did` `move.look_<left|right|up|down>`
-    from the body whose cause is the line's id, or whose ask is one of the mind's decision on that line
-    (`<decision>-a1`). An idle look of the body's own carries no cause and isn't one; it stays in the counts."""
-    if line is None:
+def decisions_on(messages, line, start_ms, end_ms):
+    """The ids of the mind's decisions on this line.
+
+    By id, when the mind was handed the line's hearing/line id (mind/hear). The chat door the voice uses on the
+    B lamp makes a line id of its own (mind/src/http.rs, new_id("h")) that no topic joins to hearing/line, so
+    there it's by time: a decision on a line published in this line's window. One whose cause_id is another
+    line on hearing/line is that line's, whenever it came."""
+    known = {pl.get("line") for _, t, pl in messages if t == "hearing/line"}
+    return {pl["id"] for ms, t, pl in messages if t == "mind/decision" and pl.get("cause") == "line" and pl.get("id")
+            and (pl.get("cause_id") == line if pl.get("cause_id") in known else start_ms <= ms < end_ms)}
+
+
+def look_done(messages, line, heard, start_ms, end_ms):
+    """A look the body did for this line: a `did` from the body for one of LOOKS, whose cause is the line's
+    hearing/line id, or whose ask is an act (`<decision>-a<n>`) of the mind's decision on the line (the HOLDs on
+    #11983). An idle look of the body's own has neither: it stays in the counts. A line never heard has none."""
+    if line is None and not heard:
         return False
-    decisions = {pl.get("id") for ms, t, pl in messages if t == "mind/decision" and pl.get("cause") == "line"
-                 and pl.get("cause_id") == line and pl.get("id")}
+    decisions = decisions_on(messages, line, start_ms, end_ms)
     for ms, t, pl in messages:
         if t != "robot/outcome" or not start_ms <= ms < end_ms:
             continue
         verb, target = act_name(pl.get("what"))
         if pl.get("who") != "body" or verb != "move" or target not in LOOKS or pl.get("outcome") != "did":
             continue
-        ask = pl.get("ask") or ""
-        if pl.get("cause") == line or any(ask.startswith(d + "-") for d in decisions):
+        ask = re.fullmatch(r"(.+)-a\d+", pl.get("ask") or "")
+        if (line is not None and pl.get("cause") == line) or (ask and ask.group(1) in decisions):
             return True
     return False
 
@@ -430,7 +442,7 @@ def analyze(recording_lines, journal_rows, played, spec):
         elif act == "look":
             by_voice = bool(calls & LOOK_CALLS) or any(a in LOOK_CALLS for _, a in done)
             r["line"] = line_of(messages, p["end_ms"])
-            r["act_done"] = by_voice or look_done(messages, r["line"], p["end_ms"], nxt)
+            r["act_done"] = by_voice or look_done(messages, r["line"], r["request"] is not None, p["end_ms"], nxt)
             r["act_by"] = "voice call" if by_voice else ("robot/outcome" if r["act_done"] else None)
         elif act == "task":
             # A: the voice's calls and its hand-over and news lines. B: pai-tasks' robot/outcome (who: tasks).
