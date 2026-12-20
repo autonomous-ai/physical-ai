@@ -1951,13 +1951,15 @@ this room" until someone asks to be recognised.
   | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
   | `list` with `waiting` | pai-cloud | the owner's page (`face.list`) |
   | `who` | the voice; the kit's bridge | the voice's who is here; the kit's who |
-  | `known` | the voice (in full); pai-skills (the name, its id, its age and `names_rev` alone) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)) |
+  | `known` | the voice (in full); pai-skills (the name, its id, its age and `names_rev` alone); pai-memory (the same, the plain ask only, never a wait) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)); pai-memory's: whom to recall for when a person's line opens (Brain v3, `memory.md` "Recall ahead of the turn") |
   | `tellable_check` | pai-cloud | whether a named text from an older sender may name those it names: a yes or no, no name |
 
   - The voice is `pai-voice.service` run as root; pai-cloud is
     `pai-cloud.service`, pai-skills `pai-skills.service` and the kit's
     bridge `pai-bridge.service`, each run as `pai` (its uid read from
-    `/etc/passwd` at start: with none, none of them may ask). The bridge only while the app's Connect SDK is on
+    `/etc/passwd` at start: with none, none of them may ask); pai-memory is
+    `pai-memory.service` run as its own user, `pai-memory` (its uid read the
+    same way: with none, it may not ask). The bridge only while the app's Connect SDK is on
     (`pai_msgs::kit::on`, read at each of its requests, as the skills'
     manage helper reads it; [developer-kit-product.md](developer-kit-product.md)).
     The programs the kit deploys run in its unit, and are taken as it is.
