@@ -380,6 +380,10 @@ class Lamp:
             if not self._open:
                 raise self._gone()
         _this_process().lamps.add(self)
+        # Only the child's connection to the assigned practice simulator counts.
+        if (os.environ.get("PAI_ENV_READY") == "1" and os.environ.get("PAI_ENV_PRACTICE") == "1"
+                and url.rstrip("/") == "ws://" + os.environ.get("ROBOT", "")):
+            os.write(2, b"PAI_ENV_READY\n")
 
     # What a developer calls.
 
@@ -473,7 +477,7 @@ class Lamp:
         with self._cond:
             self._check_open()
             near = [] if topic in self._channel_of else difflib.get_close_matches(topic, list(self._channel_of), n=3, cutoff=0.6)
-        if near:
+        if near and os.environ.get("PAI_ENV_PRACTICE") != "1":
             log.warning(
                 "pai: no topic %r on this robot yet, waiting for it; did you mean %s?", topic, " or ".join(repr(each) for each in near)
             )
