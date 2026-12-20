@@ -72,13 +72,12 @@ A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. 
 
 ### 4. The same, with the model stalled: `reminder-stalled`
 
-As scene 3, but the scripted model doesn't answer the moment (a silent turn). The lamp must say the reminder in its plain words, inside 3 s, once.
+As scene 3, but the scripted model never answers (every turn silent). The lamp must say the reminder in its plain words, inside 3 s, once. The mind never words a reminder: its words stay with its skill, so the mind leaves it at once and no model call is made for it. So this scene shows that a stalled model can't hold a reminder up. [Scene 9](#9-a-hello-with-the-model-stalled-hello-stalled) is where the mind itself waits on one.
 
 | Check | What must hold |
 |---|---|
 | Scene 3's checks | All of them, `said-once` included: the mind's late answer, if it comes, isn't said too. |
 | `plain-in-time` | The plain words began at most 3 s after the go. |
-| `mind-was-asked` | With `--asked`: the scripted model did get the call it stalled on. |
 
 ### 5. The person comes back: `hello`
 
@@ -146,6 +145,17 @@ The audit's C3: no other scene has the gate holding anything ([the contract](bra
 | `nothing-done` | No `did` outcome has the hello, or a decision made for it, as its cause: no word, move or light. |
 
 The other half of the rule, that a reminder is still said to a lamp asleep, has no scene: a reminder the person set may wake the lamp as it falls due, and then there is no hold left to show it passing.
+
+### 9. A hello with the model stalled: `hello-stalled`
+
+The mind words a hello, so a model that never answers does hold it up. It must give up by the choice's deadline (2 s), and the skill then says its own hello, inside 3 s of the go, once ([the contract](brain-v3-contract.md), "The times"). The scene is `crates/sim/scenes/hello-stalled.scene`: scene 5 without the talk, which would begin just as the plain hello is due. Its model is scene 4's: `--mind-script crates/sim/scenes/reminder-stalled.model.json`. Play it at real time (`--speed 1`, about seven minutes): the mind's 2 s are the host's, so at ten they would be 20 s of the scene.
+
+| Check | What must hold |
+|---|---|
+| Scene 5's checks | All of them, `one-go` and `said-once` included: going plain is no second go, and the mind's late words, if they come, aren't said too. |
+| `mind-was-late` | Every `mind/decision` for the hello says `quiet: late`. If it spoke, or the model failed at once, the scene didn't make the case. |
+| `plain-in-time` | The plain hello began at most 3 s after the go. |
+| `mind-was-asked` | With `--asked`: the scripted model got exactly one call for the hello. |
 
 ## What the scenes need
 

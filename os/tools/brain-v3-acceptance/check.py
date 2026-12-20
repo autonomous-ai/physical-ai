@@ -20,7 +20,7 @@ import os
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
-          "hello-asleep")
+          "hello-asleep", "hello-stalled")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -351,16 +351,17 @@ def scene_reminder(messages, report, args, requests):
     said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
 
 
-def scene_reminder_stalled(messages, report, args, requests):
-    got = said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
-    if not got:
-        return
-    _, goes, caused = got
+def plain_in_time(report, goes, caused):
     if goes and caused:
         ms = (started(caused[0]) - goes[0].at_us) / 1000
         report.check(ms <= ANSWER_MS, "plain-in-time", f"the plain words began {ms:.0f} ms after the go (at most {ANSWER_MS})")
-    if requests is not None:
-        report.check(bool(requests), "mind-was-asked", f"the scripted model got {len(requests)} call(s) (it stalls)")
+
+
+def scene_reminder_stalled(messages, report, args, requests):
+    """The mind never words a reminder (its words stay with its skill), so no model call is looked for."""
+    got = said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
+    if got:
+        plain_in_time(report, got[1], got[2])
 
 
 def came_back(messages, report):
@@ -374,18 +375,38 @@ def came_back(messages, report):
 
 def scene_hello(messages, report, args, requests):
     if not came_back(messages, report):
-        return
+        return None
     got = said_once_at_an_opening(messages, report, "moment",
                                   lambda i: i.get("skill") == HELLO_SKILL, need_wait=False)
     if not got:
-        return
+        return None
     _, goes, _ = got
     for go in goes:
         world = latest_before(messages, "world/state", go.at_us)
         opening = world.payload.get("open") if world else None
         report.check(opening in ("arrived", "settled"), "hello-opening", f"`world/state.open` at the go: {opening} (want arrived or settled)")
+    return got
 
 
+def scene_hello_stalled(messages, report, args, requests):
+    """Scene 5's hello with a model that never answers: the mind gives up in time, and the skill says it plain."""
+    got = scene_hello(messages, report, args, requests)
+    if not got:
+        return
+    ident, goes, caused = got
+    mind = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == ident]
+    late = [m for m in mind if m.payload.get("quiet") == MIND_LATE]
+    report.check(bool(late) and len(late) == len(mind), "mind-was-late",
+                 f"`mind/decision` for the hello: {[m.payload.get('quiet') for m in mind]} (want only `{MIND_LATE}`; "
+                 "anything else, and the scene doesn't make the case)")
+    plain_in_time(report, goes, caused)
+    if requests is not None:
+        sent = [r for r in requests if HELLO_SKILL in request_text(r)]
+        report.check(len(sent) == 1, "mind-was-asked", f"the scripted model was asked for the hello {len(sent)} time(s) (it stalls)")
+
+
+# The mind's code for a moment whose first words weren't ready by the choice's deadline (`mind/src/moment.rs`, `quiet`).
+MIND_LATE = "late"
 # The choice's code for a wait the gate's hold made (`choice/src/lib.rs`, `decide`), and how long a hold lasts.
 GATE_HOLDS = "gate_holds"
 GATE_LASTS_US = 3_000_000

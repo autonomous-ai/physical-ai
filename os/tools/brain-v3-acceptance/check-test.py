@@ -96,6 +96,24 @@ def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", c
     return r.outcome(404, "a9", "m1", took_ms=1000)
 
 
+def stalled_hello(quiet="late", asked=True, say_at=405.0, twice=False):
+    """Scene 5's hello, the model silent: the mind gives it up as late, and the skill says it plain."""
+    r = Recording()
+    r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
+    r.world(400.5, open_="arrived")
+    hello = {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment", "words": True, "plain": True}]}
+    r.add(401, "skills/impulses", hello)
+    r.add(402, "policy/decisions", {"impulse": "h1", "verdict": "go", "why": "opening", "to": "mind", "opening": "arrived"})
+    if quiet != "none":
+        r.add(403.9, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": quiet is None,
+                                       "quiet": quiet})
+    call = {"body": {"messages": [{"role": "user", "content": "What you have to say:\n- welcome-back (a moment that fits)"}]}}
+    r.files = {"asked.jsonl": json.dumps(call) + "\n" if asked else ""}
+    if twice:
+        r.outcome(say_at + 2, "a10", "m1", took_ms=500)
+    return r.outcome(say_at, "a9", "h1", took_ms=500, who="skills", what="say.welcome-back")
+
+
 def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=False, gate=True, why="gate_holds",
                  gate_until=411):
     """Scene 5's events on a lamp asleep: the hello is raised and held, and nothing is done."""
@@ -291,6 +309,18 @@ def main():
            "FAIL go-fits-the-opening")
     expect("hello: another skill whose name has 'hello' is not the hello",
            hello_scene(skill="say-hello-to-the-cat").run("hello"), 1, "FAIL impulse")
+
+    asked = ("--asked", "{dir}/asked.jsonl")
+    expect("reminder-stalled: no model call is looked for", reminder_scene(say_at=7.5, took_ms=500).run("reminder-stalled", *asked), 0)
+    expect("hello-stalled: passes", stalled_hello().run("hello-stalled", *asked), 0, "PASS mind-was-asked")
+    expect("hello-stalled: passes without the asked file", stalled_hello().run("hello-stalled"), 0)
+    expect("hello-stalled: past 3 s fails", stalled_hello(say_at=406.0).run("hello-stalled", *asked), 1, "FAIL plain-in-time")
+    expect("hello-stalled: said by the mind too fails", stalled_hello(twice=True).run("hello-stalled", *asked), 1, "FAIL said-once")
+    expect("hello-stalled: a mind that spoke didn't stall", stalled_hello(quiet=None).run("hello-stalled", *asked), 1, "FAIL mind-was-late")
+    expect("hello-stalled: a model that failed at once didn't stall",
+           stalled_hello(quiet="model_failed").run("hello-stalled", *asked), 1, "FAIL mind-was-late")
+    expect("hello-stalled: no word from the mind fails", stalled_hello(quiet="none").run("hello-stalled", *asked), 1, "FAIL mind-was-late")
+    expect("hello-stalled: a model never asked fails", stalled_hello(asked=False).run("hello-stalled", *asked), 1, "FAIL mind-was-asked")
 
     expect("hello-asleep: passes", asleep_scene().run("hello-asleep"), 0)
     expect("hello-asleep: `all` holds it too", asleep_scene(scopes=("all",)).run("hello-asleep"), 0)
