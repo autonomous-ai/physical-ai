@@ -1422,6 +1422,15 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
+    // The real pai-learn, as every lamp runs it: it reads each act's outcome, the heard lines and the world's events and
+    // says on `learn/notes` what the person did next (kit_parts.rs `learn`).
+    match pai_sim::kit_parts::learn(&bin, &bus_root) {
+        Ok(part) => {
+            let child = watched_group(part.program).args(part.args).spawn()?;
+            extras.push((part.name, child));
+        }
+        Err(line) => eprintln!("pai-sim: {line}"),
+    }
     // `--brain`: pai-mind beside the world view, listening for the voice's hand-over (brain.rs).
     // Its model: the real voice's own settings, else the scripted model, kept running for the lamp's life (`_mind_model`).
     let mut _mind_model = None;
