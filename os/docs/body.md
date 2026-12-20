@@ -2983,6 +2983,16 @@ hold 4096 KB`), and the kept ones still play.
 
 ### Who may ask over whom (#940)
 
+The body's entrances are pinned on the virtual lamp by
+`crates/sim/tests/body_entrances.rs` (the real `pai-body` on the simulated
+servo bus; `cargo build -p pai-sim -p pai-body -p pai-control` first): a gesture
+asked while another plays is dropped whatever `priority` it is stamped with
+(the product unit runs without `--arbitration`); an ask with an unknown
+`priority` or field is dropped and said; the lease door lets one holder hold
+and gives the body back; a mood on `body/mood_command` from an unnamed sender
+is not read, the same mood on the mood socket is. Changing who may ask or what
+wins means changing those tests in the same pull request.
+
 A gesture or a move on the mood socket may say who asks: `{"gesture":"nod","source":"voice","priority":"conversation"}`,
 or `"source"` and `"priority"` beside `"move"`. `source` is free text for
 the journal (`skill:<name>`, `voice`); `priority` is one of `person`,
