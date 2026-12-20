@@ -8,6 +8,10 @@
 //! replay, or a reader such as the why tool, takes them in that order.
 //!
 //! The lines, one JSON object each, whole lines only:
+//! - first, what the recording was made on: `{"recording": {"format": 1,
+//!   "boot": the kernel's boot id or null, "recv_us", "recv_unix_ms"}}`, so a
+//!   reader can judge a header's `clock` as the lamp did and turn `recv_us`
+//!   into the wall clock;
 //! - a topic's declaration before its first message, and again when it
 //!   changes, as `record` writes it: `{"topic", "declaration"}`;
 //! - a message: `{"n", "recv_us", "header", "payload_b64"}`, with
@@ -30,14 +34,14 @@
 //! monotonic clock; a stamp of 0, which says no clock, counts as the time it
 //! was read), and the notices after them.
 use crate::Failure;
-use pai_bus::{Bus, Declaration, Message, Notice, Subscriber, monotonic_us};
+use pai_bus::{Bus, Declaration, Message, Notice, Subscriber, kernel_boot_id, monotonic_us};
 use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// How often the bus is looked at again for a topic not yet recorded.
 pub const LOOK_FOR_TOPICS: Duration = Duration::from_millis(500);
@@ -168,12 +172,27 @@ pub fn record_all(
         .write(true)
         .create_new(true)
         .open(file)?;
+    let recv_unix_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        });
+    let first = serde_json::json!({"recording": {
+        "format": 1,
+        "boot": kernel_boot_id(),
+        "recv_us": monotonic_us(),
+        "recv_unix_ms": recv_unix_ms,
+    }});
+    let mut first_line = serde_json::to_vec(&first).map_err(io::Error::from)?;
+    first_line.push(b'\n');
+    out_file.write_all(&first_line)?;
+    let mut bytes = first_line.len() as u64;
     let until = lasting.map(|lasting| Instant::now() + lasting);
     let mut ears: Vec<Ear> = Vec::new();
     let mut seen = HashSet::new();
     let mut looked_for = None::<Instant>;
     let mut took = Took::default();
-    let (mut n, mut bytes) = (0u64, 0u64);
+    let mut n = 0u64;
     let mut lines = Vec::new();
     let mut full = false;
     while until.is_none_or(|until| Instant::now() < until) {

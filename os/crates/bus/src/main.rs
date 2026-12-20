@@ -1155,6 +1155,8 @@ struct Line {
     declaration: Option<Declaration>,
     /// record-all: what the bus said of the topic's source.
     notice: Option<String>,
+    /// record-all's first line: what the recording was made on.
+    recording: Option<serde_json::Value>,
     /// record-all: a payload left out, by its size.
     payload_skipped: Option<u64>,
 }
@@ -1194,9 +1196,10 @@ fn replay(bus: &Bus, file: &Path, speed: f64) -> Result<ExitCode, Failure> {
             publishers.push(publisher);
             continue;
         }
-        // record-all's other lines: what the bus said of a source, and a
-        // message whose payload was left out. Neither is published again.
-        if line.notice.is_some() {
+        // record-all's other lines: what it was made on, what the bus said
+        // of a source, and a message whose payload was left out. None is
+        // published again.
+        if line.notice.is_some() || line.recording.is_some() {
             continue;
         }
         if line.payload_skipped.is_some() {

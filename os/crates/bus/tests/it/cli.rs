@@ -1416,6 +1416,12 @@ fn record_all_keeps_every_topic_in_one_file_in_the_order_they_came() {
     });
     recorder.kill();
     let recorded = lines(&file);
+    // First, what it was made on.
+    let made = &recorded[0]["recording"];
+    assert_eq!(made["format"], 1);
+    assert!(made["recv_us"].as_u64().unwrap() > 0);
+    assert!(made["recv_unix_ms"].as_u64().unwrap() > 1_700_000_000_000);
+    assert_eq!(made["boot"].as_str(), pai_bus::kernel_boot_id());
     let numbered: Vec<&Value> = recorded
         .iter()
         .filter(|line| line.get("n").is_some())
