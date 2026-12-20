@@ -2670,6 +2670,8 @@ struct Bus<'a, P, R> {
     /// Moved by a hand while let go at rest and then asked up: the run that
     /// starts again folds it first, and stands it once it has.
     asked_up: bool,
+    // Results survive the restart after a hand moved the resting lamp.
+    deferred: Fates,
     /// The farthest from the last written goal an arm goal is eased toward
     /// (`ARM_EASE_REACH`, more with a move's app reach).
     ease_reach: u16,
@@ -2751,6 +2753,7 @@ impl<'a, P: PortIo, R: Runtime> Bus<'a, P, R> {
             arm_windows: arm_windows(standing),
             after_arm_wait: false,
             asked_up: false,
+            deferred: Fates::default(),
             ease_reach: ARM_EASE_REACH,
             windows: [(0, 4_095); 5],
             ranges: [(0, 4_095); 5],
@@ -4722,6 +4725,16 @@ fn let_go<P: PortIo, R: Runtime>(
         let failed = torque_off(bus, report, &mut holding);
         report.steps += 1;
         let read = bus.samples();
+        // Poll unplug on every tick, but retain the outcome across missed reads.
+        if let Some(clip) = asked_now.gesture {
+            bus.deferred.push_told(
+                (clip.name, "dropped: it has let go and lies limp"),
+                Told {
+                    source: asked_source,
+                    by: None,
+                },
+            );
+        }
         if let Ok(now) = &read {
             report.last = Some(*now);
             for (index, joint) in COMMANDED.iter().enumerate() {
@@ -4743,15 +4756,7 @@ fn let_go<P: PortIo, R: Runtime>(
                 }
             }
             let mut glimpse = glimpse_of(template, report.steps, now, template.goals);
-            if let Some(clip) = asked_now.gesture {
-                glimpse.gesture_fates.push_told(
-                    (clip.name, "dropped: it has let go and lies limp"),
-                    Told {
-                        source: asked_source,
-                        by: None,
-                    },
-                );
-            }
+            glimpse.gesture_fates = std::mem::take(&mut bus.deferred);
             watch(&glimpse);
         }
         match (failed, read) {
@@ -5384,7 +5389,7 @@ fn wait_in_range<P: PortIo, R: Runtime>(
                 // Only dequeue when this read can carry the result. A missed
                 // sample must not strand a ticket until shutdown.
                 let (request, _, source) = asked();
-                let mut gesture_fates = Fates::default();
+                let mut gesture_fates = std::mem::take(&mut bus.deferred);
                 if let Some(clip) = request.gesture {
                     gesture_fates.push_told(
                         (clip.name, "dropped: waiting for a hand"),
@@ -7515,11 +7520,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // without the gesture takes off what was written, not what is now.
     // The gesture waiting stood a folded lamp up; and what to say of a
     // gesture asked from outside, on the next glimpse.
+    // Keep the end until a successful sample reaches the observer.
+    let mut gesture_finished = false;
     let mut pending_woke = false;
     // The awake window from before the gesture waiting was taken, and the
     // one it opened: a pause gives that one back, so the lamp folds.
     let mut pending_window: Option<(Option<Duration>, Option<Duration>)> = None;
-    let mut gesture_fates = Fates::default();
+    let mut gesture_fates = std::mem::take(&mut bus.deferred);
     let mut handed_over = None;
     let mut gesture_now = [0.0f32; 5];
     // When a gesture began over offsets something before it left (a shift at rest asked over), and those offsets: they ease
@@ -8608,6 +8615,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     left_as_is = true;
                     report.moved_at_rest = true;
                     bus.asked_up = awake_now;
+                    bus.deferred = gesture_fates;
+                    if let Some(clip) = asked_now.gesture {
+                        bus.deferred.push_told(
+                            (clip.name, "dropped: moved by hand at rest"),
+                            Told {
+                                source: asked_source,
+                                by: None,
+                            },
+                        );
+                    }
                     break Stop::Refused { why };
                 }
                 Err(stop) => break stop,
@@ -9609,7 +9626,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
-        let mut gesture_finished = false;
         let mut gesture_wanted = [0.0f32; 5];
         if playing.is_none() {
             taken_over = None;
@@ -11095,7 +11111,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             },
             face,
             gesture: playing.map(|(clip, _)| clip.name),
-            gesture_finished,
+            gesture_finished: std::mem::take(&mut gesture_finished),
             answered_name,
             gesture_source: playing
                 .filter(|(clip, _)| from_outside(clip))
@@ -11822,6 +11838,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // A hand takes precedence over any other stop on this step.
         if let Some((mut joint, mut load)) = hand_tripped.or(slump_again.take()) {
+            // The wake discards pending playback. Carry the ticket to the
+            // first good limp sample, without delaying torque release.
+            if let Some((clip, _)) = pending
+                && pending_by.1.is_some_and(|s| s.claim.is_some())
+            {
+                bus.deferred.push_told(
+                    (clip.name, "dropped: slump"),
+                    Told {
+                        source: pending_by.1,
+                        by: None,
+                    },
+                );
+            }
             let mut by_hand = true;
             let mut during_rest = || {
                 let next = asked();
