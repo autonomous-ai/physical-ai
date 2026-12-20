@@ -31,6 +31,9 @@
 //!   eyes say it (`Face::speaking`), and the room's sound scores speech with
 //!   each look, as the ears say it (`ears/classes`, what `pai-world` takes
 //!   for someone talking, its `someone_talking`).
+//! - `look away`, `look back`: their face turns from the lamp, or back to it
+//!   (`Face::facing` and its `yaw`, as the eyes say it). A face looks at the
+//!   lamp until it is told to look away.
 //! - `lamp stands`, `lamp folds`: the lamp's own body, as `pai-body` says it
 //!   (`body/joint_states`, `body/limits`), at the virtual body's measured
 //!   counts (`servo::FC4B`), for a scene played without the real body: from
@@ -157,6 +160,8 @@ pub enum Act {
     Talk(Duration),
     Stand,
     Leave,
+    /// Their face turned away from the lamp (true), or back to it.
+    LookAway(bool),
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
     End,
@@ -190,6 +195,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 Some(until) if until > at => Act::Talk(until),
                 _ => return Err(bad("talk takes the time the talk ends, after its own")),
             },
+            ("look", "away") => Act::LookAway(true),
+            ("look", "back") => Act::LookAway(false),
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
             ("stand", "") => Act::Stand,
@@ -197,7 +204,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, sit, say TEXT, talk UNTIL, stand, leave, lamp stands, lamp folds and end",
+                    "the words are arrive, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds and end",
                 ));
             }
         };
@@ -246,6 +253,8 @@ struct Person {
     last_us: Option<u64>,
     /// Talking until then, by the scene's monotonic clock (us).
     talking_until_us: Option<u64>,
+    /// Turned away from the lamp (`look away`), until `look back`.
+    looking_away: bool,
 }
 
 /// A publisher whose headers say the scene's clock (`clock`: the scene's boot
@@ -519,6 +528,7 @@ pub fn play_after(
                 Act::Talk(until) => {
                     person.talking_until_us = Some(start_us + until.as_micros() as u64);
                 }
+                Act::LookAway(away) => person.looking_away = *away,
                 Act::LampStands(up) => {
                     if out.body.is_none() {
                         out.body = Some(body_publishers(bus)?);
@@ -544,8 +554,9 @@ pub fn play_after(
                 xmax: 0.7,
                 ymax: 0.8,
                 confidence: 0.99,
-                yaw: Some(0.0),
-                facing: Some(true),
+                // Turned away: about 45 degrees, past what the eyes call facing.
+                yaw: Some(if person.looking_away { 0.8 } else { 0.0 }),
+                facing: Some(!person.looking_away),
                 // As the eyes say a face they judged by its lips (Face Mesh's
                 // inner lips: `yes` from 0.015).
                 speaking: Some(
@@ -776,6 +787,41 @@ mod tests {
         assert!(parse("0:10 talk 0:05").unwrap_err().contains("line 1"));
         assert!(parse("0:10 talk").is_err());
         assert!(parse("0:10 lamp dances").is_err());
+    }
+
+    /// A face looks at the lamp until `look away`, and again from `look back`,
+    /// as the eyes say it (`facing`, with the yaw past facing while away).
+    #[test]
+    fn a_face_looks_away_and_back_as_the_eyes_say_it() {
+        let dir = folder("look");
+        let events = parse("0 arrive\n0:05 look away\n0:10 look back\n0:15 end\n").unwrap();
+        assert_eq!(events[1].act, Act::LookAway(true));
+        assert_eq!(events[2].act, Act::LookAway(false));
+        assert!(parse("0:05 look around").is_err());
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let facing = |bus: &Bus| -> Option<(bool, f32)> {
+            let faces = bus.latest(Faces::TOPIC).ok()??.parse::<Faces>().ok()?;
+            let face = faces.faces.first()?;
+            Some((face.facing?, face.yaw?))
+        };
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [3, 7, 12].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                seen.push((at.as_secs(), facing(&bus)));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            seen,
+            [
+                (3, Some((true, 0.0))),
+                (7, Some((false, 0.8))),
+                (12, Some((true, 0.0)))
+            ]
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// A span of talk is the face's `speaking`, yes for the span and no after;
