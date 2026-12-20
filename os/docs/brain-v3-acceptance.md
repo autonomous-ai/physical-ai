@@ -6,10 +6,13 @@ Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Five
 
 ## How a scene is run
 
-1. Start the whole loop on the virtual lamp (Brain Loop's one command), with the scripted model (`pai-sim model DIR --script FILE`).
-2. Start the recorder: `pai-bus record-all REC.jsonl`.
-3. Play the scene: `pai-sim scene FILE DIR`.
+0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays.
+1. Start the whole loop on the virtual lamp (`pai-sim run DIR --brain`, Brain Loop's one command), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
+2. Start the recorder on that clock: `pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The clock flags are global, so they go before `record-all`. Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
+3. Play the scene on the clock already there: `pai-sim scene FILE DIR [--speed N]`.
 4. Check it: `python3 -I os/tools/brain-v3-acceptance/check.py SCENE REC.jsonl [--asked DIR/model.asked.jsonl]`.
+
+Steps 0, 2 and 3 were run on Mac 3 by Hear 2 (#11806, `98edf69403`): `hello.scene` recorded 3,555 messages with none missed, every header on `pai-sim-scene`.
 
 Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it rests on. Any FAIL exits 1. The checker's own tests are `python3 -I os/tools/brain-v3-acceptance/check-test.py`: each scene passes on a recording that has what it must, and fails on recordings that break it in the ways below.
 
@@ -98,7 +101,7 @@ Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. Thes
 5. **The outcome carries its cause (Brain World, Brain Choice).** The checker finds "said once" by `robot/outcome.cause`. The plain words go by `voice/say` with the impulse's id as `cause`. The moment goes by `mind/moment` and the mind's decision with `cause_id`. The outcome Brain World makes from `voice/said` must keep that cause. Without it, no reminder can be shown said, or said once. #11805 gives a line the mind's decision as its cause, so the moment's path is matched. The plain words by `voice/say` still have no cause: the voice's `voice/line` carries no request for an exact line (my read of #11805). Until the voice says it, whoever says the plain words writes their `robot/outcome`, with the impulse as `cause`, once the `voice/say` action answers `spoken`.
 6. **The plain words inside 3 s (Brain Choice).** The PM's line is "said in plain words inside 3 s". Brain Choice's claim says the plain words come when the mind "has not begun within 3 s". Then speech begins after 3 s, and `plain-in-time` fails. The mind's deadline has to leave room for the voice to start, about 2 s by decision 7.
 7. **The body's pose (Hear 2, Brain Posture).** Scene 2 needs the virtual body standing, and folded for its second run: a player word, or pai-sim's own pose at start.
-8. **One clock (Brain Loop).** Every program of the loop attaches to the scene's clock, so their stamps are the scene's. On Linux, a program that isn't attached judges the scene's messages as another boot's, expired (`sim/src/scene.rs`). The recorder must keep the scene's order too (Builder 4's HOLD on #11799).
+8. **One clock (Brain Loop, Hear 2).** Every program of the loop attaches to the scene's clock, so their stamps are the scene's. On Linux, a program that isn't attached judges the scene's messages as another boot's, expired (`sim/src/scene.rs`). The clock is made first (`pai-sim scene-clock DIR`, #11806), and the recorder records on it (`--clock-file`, `--boot-id`, #11799): see [How a scene is run](#how-a-scene-is-run). What's left is the loop's programs attaching to it under `pai-sim run --brain`.
 
 ## The scene files
 
