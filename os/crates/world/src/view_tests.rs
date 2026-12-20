@@ -1120,7 +1120,10 @@ fn the_focus_shows_while_fresh_and_nobody_is_no_focus() {
     let view = run.world.view(T0 + 5 * S, false);
     assert!(view.focus.is_none());
     let said = serde_json::to_value(&view).unwrap();
-    assert!(said.get("focus").is_none(), "left out while not known: {said}");
+    assert!(
+        said.get("focus").is_none(),
+        "left out while not known: {said}"
+    );
 }
 
 #[test]
