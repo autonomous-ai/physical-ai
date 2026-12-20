@@ -1,7 +1,7 @@
 //! Play every case against each arm, score it, and tell the numbers.
 
 use crate::case::Case;
-use crate::http::Endpoint;
+use crate::http::{Endpoint, MomentIn};
 use crate::score::{Said, Verdict, score};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -41,10 +41,14 @@ pub struct HttpArm {
 }
 
 impl HttpArm {
-    /// An arm that returns its acts as `tool_calls` (a plain model, the
-    /// scripted one), or whose acts are read from the bus (`bus_root`).
+    /// An arm whose acts are read from the bus (`bus_root`), or one that
+    /// returns them as `tool_calls`: a plain model, told the moment in words
+    /// (`--moment system`). `pai-mind`'s door (`--moment field`) streams
+    /// words only, so without the bus it shows no acts, whatever its quiet
+    /// answer is (hear-m2's HOLD on #11939: since #11903 its quiet is a 200,
+    /// and `--quiet-status` no longer marks it).
     pub fn acts_visible(&self) -> bool {
-        self.endpoint.bus_root.is_some() || self.endpoint.quiet_status.is_none()
+        self.endpoint.bus_root.is_some() || self.endpoint.moment_in == MomentIn::System
     }
 }
 

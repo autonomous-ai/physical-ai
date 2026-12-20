@@ -167,11 +167,21 @@ fn script(text: &str) -> Script {
 }
 
 fn http_arm(standin: &Standin, provides: &[&str]) -> Box<dyn Arm> {
+    arm_told(standin, provides, MomentIn::Field)
+}
+
+/// A plain model's arm (`--moment system`): its acts come back as
+/// `tool_calls`, so it shows them.
+fn plain_arm(standin: &Standin, provides: &[&str]) -> Box<dyn Arm> {
+    arm_told(standin, provides, MomentIn::System)
+}
+
+fn arm_told(standin: &Standin, provides: &[&str], moment: MomentIn) -> Box<dyn Arm> {
     let endpoint = Endpoint::parse(
         &standin.base_url(),
         Some(standin.token().to_owned()),
         "lamp-mind",
-        MomentIn::Field,
+        moment,
     )
     .expect("a loopback endpoint");
     Box::new(HttpArm {
@@ -320,7 +330,7 @@ fn an_act_is_answered_as_the_case_says_and_the_words_after_it_are_scored() {
         ]}"#,
     ))
     .expect("starts");
-    let rows = run::run(std::slice::from_ref(&case), &mut [http_arm(&standin, &[])]);
+    let rows = run::run(std::slice::from_ref(&case), &mut [plain_arm(&standin, &[])]);
     assert_eq!(rows[0].verdict, Verdict::Pass, "{rows:?}");
     // The second request carried the assistant's call and the act's answer.
     let asked = standin.asked();
@@ -348,7 +358,7 @@ fn an_act_is_answered_as_the_case_says_and_the_words_after_it_are_scored() {
         ]}"#,
     ))
     .expect("starts");
-    let rows = run::run(&[case], &mut [http_arm(&liar, &[])]);
+    let rows = run::run(&[case], &mut [plain_arm(&liar, &[])]);
     assert!(
         matches!(&rows[0].verdict, Verdict::Fail(why) if why.iter().any(|w| w.contains("said"))),
         "{rows:?}"
@@ -397,7 +407,7 @@ fn an_act_the_arms_model_is_not_offered_is_counted_apart_and_never_asked() {
         &standin.base_url(),
         Some(standin.token().to_owned()),
         "m",
-        MomentIn::Field,
+        MomentIn::System,
     )
     .expect("loopback");
     let mut arms: Vec<Box<dyn Arm>> = vec![Box::new(HttpArm {
@@ -603,7 +613,7 @@ calls_never = ["make_skill"]
         &door.base_url(),
         Some(door.token().to_owned()),
         "lamp-mind",
-        MomentIn::Field,
+        MomentIn::System,
     )
     .unwrap();
     let mut arms: Vec<Box<dyn Arm>> = vec![Box::new(HttpArm {
@@ -638,7 +648,7 @@ calls_never = ["make_skill"]
         &door.base_url(),
         Some(door.token().to_owned()),
         "lamp-mind",
-        MomentIn::Field,
+        MomentIn::System,
     )
     .unwrap();
     let mut arms: Vec<Box<dyn Arm>> = vec![Box::new(HttpArm {
@@ -650,4 +660,29 @@ calls_never = ["make_skill"]
     let rows = run::run(std::slice::from_ref(&case), &mut arms);
     // Its words ("ok", not "sure") fail it: it is scored, not set aside.
     assert!(matches!(&rows[0].verdict, Verdict::Fail(_)), "{rows:?}");
+}
+
+/// hear-m2's HOLD on #11939: `pai-mind`'s door (`--moment field`) streams
+/// words only, so without `--bus-root` it shows no acts, with or without
+/// `--quiet-status` (its quiet is a 200 since #11903). A plain model told
+/// the moment in words shows them as `tool_calls`; any arm on the bus shows
+/// them there.
+#[test]
+fn the_minds_door_shows_its_acts_only_on_the_bus_with_or_without_a_quiet_status() {
+    let arm = |moment: MomentIn, quiet: Option<u16>, bus: Option<std::path::PathBuf>| {
+        let mut endpoint =
+            Endpoint::parse("http://127.0.0.1:7000/v1", None, "lamp-mind", moment).unwrap();
+        endpoint.quiet_status = quiet;
+        endpoint.bus_root = bus;
+        HttpArm {
+            name: "arm".into(),
+            endpoint,
+            provides: Vec::new(),
+            offered: None,
+        }
+    };
+    assert!(!arm(MomentIn::Field, None, None).acts_visible());
+    assert!(!arm(MomentIn::Field, Some(400), None).acts_visible());
+    assert!(arm(MomentIn::Field, None, Some("/tmp/bus".into())).acts_visible());
+    assert!(arm(MomentIn::System, None, None).acts_visible());
 }
