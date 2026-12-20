@@ -873,7 +873,10 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
         [(
             "actions/call",
             format!("{}-a1", decision.id),
-            json!({"op": "call", "name": "volume_down", "args": {"step": "small"}})
+            json!({"op": "call", "name": "volume_down", "args": {"step": "small"},
+                "id": format!("{}-a1", decision.id), "cause": "l-20",
+                "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
+                    "until_us": 1_000_000 + acts::CLAIM_US}})
         )]
     );
     assert_eq!(
@@ -2136,7 +2139,10 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
     assert_eq!(asked[0].0, "actions/call");
     assert_eq!(
         asked[0].2,
-        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60}})
+        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60},
+            "id": format!("{}-a1", decision.id), "cause": "l-70",
+            "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
+                "until_us": 1_000_000 + acts::CLAIM_US}})
     );
     assert_eq!(decision.acts[0].actor, "actions");
     assert_eq!(decision.acts[0].verb, "set_timer");
@@ -2151,4 +2157,72 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
             .unwrap()
             .contains("Not for timers")
     );
+}
+
+/// A key file that isn't there is named, by its path and the setting that
+/// names it, never by anything in it: on a guest with no account it took a
+/// source read to find (Bench M2 b on #11876).
+#[test]
+fn a_missing_key_file_is_named() {
+    use crate::model::Settings;
+    let dir = tempfile::Builder::new()
+        .prefix("mkf")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let file = dir.path().join("second.json");
+    let key = dir.path().join("missing.key");
+    std::fs::write(
+        &file,
+        json!({"llm_base_url": "http://127.0.0.1:7735/v1", "llm_model": "m",
+            "llm_credential_file": key})
+        .to_string(),
+    )
+    .unwrap();
+    let error = Settings::read(&file)
+        .unwrap()
+        .key()
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("llm_credential_file"), "{error}");
+    assert!(error.contains(&key.display().to_string()), "{error}");
+    // The settings themselves, missing, are named too.
+    let gone = Settings::read(&dir.path().join("gone.json"))
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(gone.contains("gone.json"), "{gone}");
+}
+
+/// Asked once at start, the model's answer is its HTTP status, and a model
+/// nobody listens for is no connection: what the journal and the B arm's
+/// check say.
+#[tokio::test]
+async fn whether_the_model_answers_is_its_status_or_why_not() {
+    use crate::model::{ChatModel, Route};
+    let route = |port: u16| Route {
+        url: format!("http://127.0.0.1:{port}/v1/chat/completions"),
+        model: "m".into(),
+        extra: serde_json::Map::new(),
+        deepseek: false,
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut asked = vec![0u8; 1024];
+        let _ = stream.read(&mut asked).await;
+        let _ = stream
+            .write_all(
+                b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            )
+            .await;
+    });
+    let chat = ChatModel::new(route(port), "k").unwrap();
+    assert_eq!(chat.reach().await, Ok(401));
+    // A port nobody listens on: bound, then let go.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = closed.local_addr().unwrap().port();
+    drop(closed);
+    let chat = ChatModel::new(route(port), "k").unwrap();
+    assert_eq!(chat.reach().await, Err("no connection"));
 }

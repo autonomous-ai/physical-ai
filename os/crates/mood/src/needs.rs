@@ -14,6 +14,7 @@
 //! Deterministic: time and what the world view says are supplied by the
 //! caller. No I/O, no words, no names: numbers, states and ids only.
 use crate::engine::{MINUTE_US, SECOND_US};
+use pai_msgs::{ActFor, GateHold, Output};
 pub use pai_msgs::{Fact, Impulse, ImpulseKind, Impulses, Needs};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -90,8 +91,13 @@ pub struct Seen {
     /// The newest touch, this many ms ago.
     pub touch_ms_ago: Option<u64>,
     pub quiet_hours: bool,
-    /// A hold, the mute, or a slide not read open.
+    /// The mute, or a slide not read open: nothing of the lamp's own at all.
     pub held: bool,
+    /// What `gate/hold` holds, as the world view passes it on (`hold[]`'s
+    /// scopes). Asked per step through [`pai_msgs::GateHold::holds`], never
+    /// weighed here: a lean and a look are the lamp's own moves, a line its
+    /// own speech (#11791's whole read, point 1).
+    pub hold_scopes: Vec<String>,
     /// The ids of acts the kept view says were done: each `ask` and `cause`.
     pub done: Vec<String>,
 }
@@ -128,11 +134,14 @@ impl Seen {
         // fault), holds: only a slide read open lets the lamp start its own
         // act (contract 0.2, the gate starts shut). A view without the field
         // holds too.
-        let held = world["hold"]
+        let held = world["muted"] == true || world["privacy"] != "open";
+        let hold_scopes = world["hold"]
             .as_array()
-            .is_some_and(|holds| !holds.is_empty())
-            || world["muted"] == true
-            || world["privacy"] != "open";
+            .into_iter()
+            .flatten()
+            .filter_map(|hold| hold["scope"].as_str())
+            .map(str::to_owned)
+            .collect();
         let done = world["self"]["last"]
             .as_array()
             .into_iter()
@@ -148,6 +157,7 @@ impl Seen {
             touch_ms_ago: world["touch"]["ms_ago"].as_u64(),
             quiet_hours: world["quiet_hours"] == true,
             held,
+            hold_scopes,
             done,
         }
     }
@@ -344,7 +354,21 @@ impl NeedsState {
     /// Move the want for company on. Call after `advance` and the inputs.
     pub fn decide(&mut self) {
         let now = self.now_us;
-        let calm = !self.asleep && !self.seen.held && !self.seen.quiet_hours;
+        // The gate holds a step only by its output, as `GateHold::holds`
+        // says: the lean and the look are moves, the line is speech. The step
+        // weighed is the one out or the one to come.
+        let output = match self.step {
+            Step::LookBack { .. } | Step::Line { .. } => Output::Speak,
+            _ => Output::Move,
+        };
+        let gate = GateHold {
+            scopes: self.seen.hold_scopes.clone(),
+            why: None,
+        };
+        let calm = !self.asleep
+            && !self.seen.held
+            && !gate.holds(ActFor::Own, output)
+            && !self.seen.quiet_hours;
         let settled = calm && self.seen.settled();
         let line_met = matches!(self.step, Step::Line { done: true, .. })
             || (matches!(self.step, Step::Line { .. }) && self.seen.open == Some(Open::ToMe));
