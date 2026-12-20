@@ -82,11 +82,11 @@ def reminder_scene(say_at=6.0, took_ms=1000, twice=False, go_while_speaking=Fals
     return r
 
 
-def hello_scene(go_open="arrived", speaking_at_go=False):
+def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back"):
     r = Recording()
     r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
     r.world(400.5, speaking=speaking_at_go, open_=go_open)
-    hello = {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment", "words": True, "plain": None}]}
+    hello = {"impulses": [{"id": "h1", "skill": skill, "kind": "moment", "words": True, "plain": None}]}
     r.add(401, "skills/impulses", hello).add(402, "skills/impulses", hello)
     r.add(402.5, "policy/decisions", {"impulse": "h1", "verdict": "go", "why": "opening", "to": "mind"})
     r.add(402.6, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": True, "quiet": None})
@@ -158,6 +158,9 @@ def main():
     expect("line: no asked file is no model call, not a crash",
            line_scene().run("line", "--asked", "{dir}/asked.jsonl"), 1, "FAIL one-model-call")
     r = line_scene()
+    r.add(1.3, "world/doing", {"track": "Hey Lamp, what time is it?", "kind": "working", "sure": 0.9, "since_s": 3})
+    expect("line: words on world/doing fail", r.run("line"), 1, "FAIL no-words")
+    r = line_scene()
     r.add(1.1, "robot/outcome", {"ask": "a1", "who": "body", "outcome": "did", "at_us": int(1.1 * S), "took_ms": 0})
     expect("an ask ended twice fails", r.run("line"), 1, "FAIL one-outcome-per-ask")
     r = line_scene()
@@ -170,6 +173,17 @@ def main():
     p = line_scene(text="Hey Lamp, are you standing?")
     p.add(0.4, "body/posture", {"stand": "folded", "share": 0})
     expect("posture: a folded body fails", p.run("posture"), 1, "FAIL body-posture")
+    world = json.dumps({"self": {"posture": {"stand": "standing", "share": 100}}})
+    for name, content, status, needle in [
+        ("posture: the world view's stand in the call passes", "The moment:\n" + world, 0, "PASS posture-in-the-call"),
+        ("posture: 'not standing' in words is no stand in the call", "You are not standing, maybe.", 1, "FAIL posture-in-the-call"),
+    ]:
+        p = line_scene(text="Hey Lamp, are you standing?")
+        p.add(0.4, "body/posture", {"stand": "standing", "share": 100})
+        p.files = {"asked.jsonl": json.dumps({"body": {"messages": [
+            {"role": "system", "content": content},
+            {"role": "user", "content": "Hey Lamp, are you standing?"}]}}) + "\n"}
+        expect(name, p.run("posture", "--asked", "{dir}/asked.jsonl"), status, needle)
 
     expect("reminder: passes", reminder_scene().run("reminder"), 0)
     r = reminder_scene()
@@ -205,6 +219,8 @@ def main():
     expect("hello: passes", hello_scene().run("hello"), 0)
     expect("hello: at the wrong opening fails", hello_scene(go_open="busy").run("hello"), 1, "FAIL hello-opening")
     expect("hello: while they speak fails", hello_scene(speaking_at_go=True).run("hello"), 1, "FAIL go-at-an-opening")
+    expect("hello: another skill whose name has 'hello' is not the hello",
+           hello_scene(skill="say-hello-to-the-cat").run("hello"), 1, "FAIL impulse")
 
     expect("company-unanswered: passes", company_scene().run("company-unanswered"), 0)
     expect("company-unanswered: the look's did from self.last passes",

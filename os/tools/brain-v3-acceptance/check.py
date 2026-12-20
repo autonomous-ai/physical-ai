@@ -17,6 +17,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered")
@@ -24,7 +25,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "world/state",
-    "world/events", "learn/notes", "gate/senses", "gate/hold",
+    "world/events", "learn/notes", "gate/senses", "gate/hold", "world/doing", "memory/ahead",
 )
 ANSWER_MS = 3000  # decision 7: never past three seconds
 RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outcome
@@ -33,6 +34,8 @@ RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outc
 # recording must go on after it ends for "one lean" to show a rest.
 OWN_TOPICS = ("mood/impulses", "skills/impulses")
 LOOK_BACK_US = 8_000_000
+# The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
+HELLO_SKILL = "welcome-back"
 RESTS_SHOWN_US = 30 * 60 * 1_000_000
 
 
@@ -141,6 +144,24 @@ def request_text(request):
     return json.dumps(request.get("body", request), ensure_ascii=False).lower()
 
 
+def strings(value):
+    """Every string in a request, as the model reads it (the world view goes as JSON inside one)."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from strings(v)
+
+
+def carries_stand(request, stand):
+    """The world view's `stand` field in the call says `stand`: "not standing" in words is no match."""
+    field = re.compile(r'"stand"\s*:\s*"' + re.escape(stand) + '"')
+    return any(field.search(s) for s in strings(request.get("body", request)))
+
+
 # The checks every scene shares.
 def common(messages, report):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic == "voice/heard"]
@@ -212,8 +233,8 @@ def scene_posture(messages, report, args, requests):
     report.check(stand == args.stand, "world-posture", f"`world/state.self.posture.stand` the mind could read: {stand} (want {args.stand})")
     if requests is not None:
         sent = [r for r in requests if line.payload["text"].lower() in request_text(r)]
-        report.check(any(args.stand in request_text(r) for r in sent), "posture-in-the-call",
-                     f"the model call for the line carries \"{args.stand}\"")
+        report.check(any(carries_stand(r, args.stand) for r in sent), "posture-in-the-call",
+                     f"the model call for the line carries the world view's `stand: {args.stand}`")
 
 
 def says(m):
@@ -294,7 +315,7 @@ def scene_hello(messages, report, args, requests):
     if not report.check(bool(back), "came-back", f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}"):
         return
     got = said_once_at_an_opening(messages, report, "moment",
-                                  lambda i: any(w in (i.get("skill") or "") for w in ("welcome", "hello")), need_wait=False)
+                                  lambda i: i.get("skill") == HELLO_SKILL, need_wait=False)
     if not got:
         return
     _, goes, _ = got

@@ -21,7 +21,7 @@ Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it 
 
 | Check | What must hold |
 |---|---|
-| `no-words` | No contract topic carries a person's words: none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions` or the others. |
+| `no-words` | No contract topic carries a person's words: none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions`, `world/doing`, `memory/ahead` or the others. |
 | `one-clock` | Every timed topic is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
 | `one-outcome-per-ask` | Each ask ends with exactly one `robot/outcome` (the contract's "an ask, a claim, an outcome"). |
 | `recording-gaps` | A warning, not a failure: the recorder missed messages on a contract topic, so the run is repeated before its result counts. |
@@ -52,7 +52,7 @@ The lamp stands. The person asks "Hey Lamp, are you standing?". Run it again fol
 | Scene 1's checks | For this line. |
 | `body-posture` | The last `body/posture` before the decision says `stand: "standing"`. |
 | `world-posture` | The last `world/state` before the decision says `self.posture.stand: "standing"`. |
-| `posture-in-the-call` | With `--asked`: the model call for the line carries the word, so the answer came from the world view and not from a guess. |
+| `posture-in-the-call` | With `--asked`: the model call for the line carries the world view's own field, `"stand": "standing"`, so the answer came from the world view and not from a guess. The word elsewhere ("not standing") is no match. |
 
 ### 3. A reminder falls due while the person speaks: `reminder`
 
@@ -86,7 +86,7 @@ The person leaves, stays away 6 minutes, and comes back and sits. Within seconds
 | Check | What must hold |
 |---|---|
 | `came-back` | `world/events` has `left`, then `arrived`. |
-| `impulse` | A `moment` impulse from the welcome-back skill. |
+| `impulse` | A `moment` impulse whose `skill` is `welcome-back`, by its name exactly. |
 | `one-go` and `go-at-an-opening` | Exactly one go, while nobody spoke. |
 | `hello-opening` | `world/state.open` at the go is `arrived` or `settled`. |
 | `said-once` and `not-over-the-person` | One hello, not begun while they spoke. |
