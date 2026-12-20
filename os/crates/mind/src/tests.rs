@@ -479,7 +479,8 @@ async fn a_newer_line_stops_the_answer_still_running() {
     let (newer, out) = hear(&mind, line("l-9", "no, the time")).await;
     assert_eq!(out, ["Sure, here it is now."]);
     assert!(newer.quiet.is_none() && newer.said);
-    let older = tokio::time::timeout(Duration::from_secs(2), older)
+    // Its words were heard, so it reads its hung round up to `PROMISED_WITHIN` for calls first.
+    let older = tokio::time::timeout(PROMISED_WITHIN + Duration::from_secs(2), older)
         .await
         .expect("the older answer stops")
         .unwrap();
@@ -1746,6 +1747,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         started: std::time::Instant::now(),
         fresh: None,
         read_back: false,
+        heard: false,
+        stopped: None,
     };
     let ended = mind
         .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
@@ -3835,4 +3838,127 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     );
     let id = voice.accept(goal).unwrap();
     assert_eq!(asked.join().unwrap(), Ok(id));
+}
+
+/// The PM's 06:44 item on #11876: a newer line came while the model was still in the round whose
+/// words were already heard ("Sure, a nod."). The act those words promised is still asked, and
+/// nothing more is said: no second round.
+#[tokio::test]
+async fn a_superseded_answer_still_does_what_its_heard_words_promised() {
+    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&["Sure, a nod. ", " "])
+                .every(Duration::from_millis(300))
+                .calling("move", json!({"move": "nod"})),
+            Turn::says(&["Two minutes, then."]),
+        ],
+        stage,
+    );
+    let (tx, mut rx) = mpsc::channel(16);
+    let older = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-180", "give me a nod"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    let (newer, _) = hear(&mind, line("l-181", "remind me in two minutes")).await;
+    assert!(newer.said);
+    let older = tokio::time::timeout(Duration::from_secs(5), older)
+        .await
+        .expect("the older answer ends")
+        .unwrap();
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    assert_eq!(
+        older.decision.acts,
+        [Act::new("body", "move", Some("nod".into()))]
+    );
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].1, format!("{}-a1", older.decision.id));
+    assert_eq!(model.asked().len(), 2, "no second round for the older line");
+}
+
+/// The voice let the answer go after its words were heard, which a person's stop or touch does
+/// too: a stop ends the acts too, so nothing more is asked.
+#[tokio::test]
+async fn a_cut_answer_asks_no_act_after_it() {
+    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, _, _, stage) = acting(
+        vec![
+            Turn::says(&["Sure, a nod. ", "Here it comes. "])
+                .every(Duration::from_millis(100))
+                .calling("move", json!({"move": "nod"})),
+        ],
+        stage,
+    );
+    let (tx, mut rx) = mpsc::channel(1);
+    let hearing = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-182", "give me a nod"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    drop(rx);
+    let heard = tokio::time::timeout(Duration::from_secs(5), hearing)
+        .await
+        .expect("the answer ends")
+        .unwrap();
+    assert_eq!(heard.ended, quiet::CUT);
+    assert!(heard.decision.acts.is_empty());
+    assert!(stage.asked().is_empty());
+}
+
+/// A newer line that says no or stop supersedes the answer: what its words promised is not asked.
+#[tokio::test]
+async fn an_answer_superseded_by_a_stop_asks_nothing_it_promised() {
+    let (mind, _, _, stage) = acting(
+        vec![
+            Turn::says(&["Sure, a nod. ", " "])
+                .every(Duration::from_millis(300))
+                .calling("move", json!({"move": "nod"})),
+            Turn::says(&["Okay."]),
+        ],
+        Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))),
+    );
+    let (tx, mut rx) = mpsc::channel(16);
+    let older = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-185", "give me a nod"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    hear(&mind, line("l-186", "no, stop")).await;
+    let older = tokio::time::timeout(Duration::from_secs(5), older)
+        .await
+        .expect("the older answer ends")
+        .unwrap();
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    assert!(older.decision.acts.is_empty());
+    assert!(stage.asked().is_empty());
+}
+
+/// Superseded before any words were heard: nothing was promised, and nothing is asked.
+#[tokio::test]
+async fn an_answer_superseded_before_its_words_asks_nothing() {
+    let (mind, _, _, stage) = acting(
+        vec![
+            Turn::says(&[" "])
+                .every(Duration::from_millis(300))
+                .calling("move", json!({"move": "nod"})),
+            Turn::says(&["The time is ten."]),
+        ],
+        Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))),
+    );
+    let (tx, _rx) = mpsc::channel(16);
+    let older = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-183", "give me a nod"), tx).await }
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    hear(&mind, line("l-184", "what time is it")).await;
+    let older = tokio::time::timeout(Duration::from_secs(5), older)
+        .await
+        .expect("the older answer ends")
+        .unwrap();
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    assert!(older.decision.acts.is_empty());
+    assert!(stage.asked().is_empty());
 }
