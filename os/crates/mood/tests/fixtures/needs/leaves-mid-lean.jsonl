@@ -1,0 +1,8 @@
+{"scene":"The person leaves while the lean waits: the impulse is withdrawn and the want rests twenty minutes.","start":{"company":0.80,"rest":0.2,"curiosity":0.1}}
+{"at_s":0,"world":{"open":"settled","people":[{"facing":false,"near":true}]}}
+{"at_s":30,"expect":{"raised":"company_lean"}}
+{"at_s":40,"world":{"open":"away","people":[]}}
+{"at_s":40,"expect":{"raised":null,"ended":"passed"}}
+{"at_s":41,"world":{"open":"settled","people":[{"facing":false,"near":true}]}}
+{"at_s":1230,"expect":{"raised":null,"counts":{"company_lean":1}}}
+{"at_s":1250,"expect":{"raised":"company_lean","counts":{"company_lean":2}}}
