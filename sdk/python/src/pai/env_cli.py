@@ -147,7 +147,6 @@ def _open(args):
                 if filename == "main.py" or source.is_file():
                     shutil.copyfile(source, dest / filename)
         _viewer(folder, name)
-        notes = data.read(viewer / "preview.json").get("changes", [])
         digest = env_output.write_guide(folder, marker, info["title"], items)
         marker.write_text(json.dumps(dict(name=name, version=info["version"], robot=robot,
                                           guide_sha256=digest)) + "\n", encoding="utf-8")
@@ -158,10 +157,8 @@ def _open(args):
     url = f"http://{robot}/?environment={name}"
     if args.json:
         print(json.dumps(dict(folder=str(dest), viewer=url, robot=robot, problem=problem,
-                              practice_only=not scored, room_changes=notes, scenarios=env_output.scenarios(items))))
+                              practice_only=not scored, scenarios=env_output.scenarios(items))))
     else:
-        for note in notes:
-            print(f"room.json: {note}")
         label = "" if scored else " · Practice only"
         print(f"{info['title']}{label}\n{problem}\nViewer: {url}")
         if len(items) > 1:

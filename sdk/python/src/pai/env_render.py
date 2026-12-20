@@ -130,14 +130,10 @@ def _wait(socket, name, expected):
         if state.get("error"):
             raise ValueError(state["error"][:400])
         drawn = state.get("place") == name == state.get("drawn") and not state.get("loading")
-        # A cold shader compile can take several seconds after Mirror selects
-        # the place. Only count empty frames once the loading screen is gone.
-        if not state.get("loading") and not state.get("drawn") and state.get("place") == name:
+        if not state.get("drawn") and state.get("place") == name:
             empty_since = empty_since or time.monotonic()
             if time.monotonic() - empty_since > 2:
                 raise ValueError("build(ctx) returned no visible room mesh. Check root, geometry and materials.")
-        else:
-            empty_since = None
         missing = expected.difference(state.get("people", []))
         if drawn and not missing:
             if ready:
