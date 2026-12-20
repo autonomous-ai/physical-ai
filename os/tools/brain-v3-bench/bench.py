@@ -26,7 +26,7 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LAMP_SIDE = os.path.join(HERE, "lamp_side.py")
+ON_THE_LAMP = os.path.join(HERE, "lamp_side.py")
 NAP = (1225, 1330)  # the lamp's nap hour, by the Mac's clock: no played lines
 SETTLE_S = 90  # after a switch, before the first line
 QUIET_FOR_S = 1.5  # the lamp is done when it has spoken and then been quiet this long
@@ -46,7 +46,7 @@ class Lamp:
         return p.returncode, p.stdout, p.stderr
 
     def side(self, *args, timeout=300):
-        with open(LAMP_SIDE) as f:
+        with open(ON_THE_LAMP) as f:
             code = f.read()
         cmd = "sudo -n python3 -I - " + " ".join(shlex.quote(a) for a in args)
         rc, out, err = self.sh(cmd, timeout=timeout, input_text=code)
