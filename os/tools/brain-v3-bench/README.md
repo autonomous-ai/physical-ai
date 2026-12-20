@@ -45,9 +45,23 @@ The bench runs on the Mac beside the lamp, and the lines are played from that Ma
 | light | `light/state` changed after the line |
 | look | A: the voice called `take_a_look`. B: a `robot/outcome` with `did` and a `what` that names a look. `act_by` says which |
 | reminder | set: `pai-actions`' "set_timer/set_reminder: done", or a `robot/outcome` with `did` for one. Due: `schedule/due` within `due_within_s`. Said once: things said holding the reminder's words within 30 s of it coming due |
+| posture | `said_ok` is checked against `body/posture`'s `stand` when the line ended, if it was said in the 3 s it lasts: standing or rising wants "stand"/"upright", folded or folding wants "fold"/"tucked"/"lying"/"down". B's `pai-posture` writes it and A has none, so under A `posture` is null and either word passes. The cell shows `body/posture: standing` or `none` |
 | `outcomes` | each `robot/outcome` in the line's window, counted by actor, act and how it went (the contract's topic: B's actors write it) |
 
 The voice is the same program in A and B, so its lines read the same way in both. B's acts are read from the contract's `robot/outcome` (`docs/brain-v3-contract.md`).
+
+## The due reminder said once, across the switch
+
+`lines.json`'s `carry` is a reminder set as the last line of each A round that a B round follows. It falls due five minutes later, during the B round. The B round's recorder is running by then, because the switch and its wait take about two and a half minutes. The B round waits for the reminder first: until 45 s after it is due, before its own lines. Its row, `carry-due`, gives:
+
+- `result`: said once, not said, said N times, or not due. Counted from the finished things said on `voice/said` that hold the reminder's words.
+- `impulses`: the `reminders` skill's impulses on `skills/impulses`.
+- `outcomes`: the `robot/outcome`s whose `cause` is one of those impulses, by actor, act and how it went.
+- `consumer_said`: the times the voice's own due-reminder route said it ("reminder id N delivery N: said"). With both routes on, a reminder said twice shows which said it.
+
+If the reminder would fall due less than 20 s after the B round's recorder started, the row is void.
+
+The summary line counts the carried reminders that were said once. A carried reminder that B never says stays on the lamp's list and may be said after the run, under A.
 
 ## What the first rounds taught (#11876)
 
@@ -70,6 +84,9 @@ The voice is the same program in A and B, so its lines read the same way in both
 
 It also checks:
 
+- the posture answer against `body/posture`, including a posture too old to count and A with none;
+- the carried reminder: said once with its outcome, said twice by two routes, not due, void, the carry line in its own round, and a run that carries from each A into the B after it;
+- that the recordings are removed after a failed switch back or round;
 - B's acts by `robot/outcome`;
 - the table, A against B, with a void round;
 - that no words leave the lamp.

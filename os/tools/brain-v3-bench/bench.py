@@ -29,6 +29,8 @@ SETTLE_S = 90  # after a switch, before the first line
 QUIET_FOR_S = 1.5  # the lamp is done when it has spoken and then been quiet this long
 LINE_MAX_S = 30
 GAP_S = 2.0
+CARRY_WAIT_S = 45  # after a carried reminder falls due, how long its saying is waited for
+CARRY_EARLY_MS = 20000  # a carried reminder due sooner than this after the round's recorder starts is void
 
 
 class Lamp:
@@ -102,39 +104,62 @@ def wait_done(lamp):
     return False
 
 
-def round_(lamp, args, arm, number, spec, run_dir):
+def round_(lamp, args, arm, number, spec, run_dir, carry=None, carried=None):
+    """One round. carry: a line to set last, falling due in the next round. carried: one set in the
+    round before, {"due_ms", "words"} on the lamp's clock: this round waits for it before its own lines."""
     if in_nap():
         return {"arm": arm, "round": number, "void": "the nap hour"}
     hear = json.loads(lamp.side("can-hear"))
     if hear.get("muted") is not False or hear.get("permitted") is not True:
         return {"arm": arm, "round": number, "void": "the lamp can't hear: %s" % hear}
     rec = "%s/r%d-%s.jsonl" % (run_dir, number, arm)
-    seconds = len(spec) * (LINE_MAX_S + 10) + 240
+    seconds = len(spec) * (LINE_MAX_S + 10) + 240 + (carried and CARRY_WAIT_S or 0) + (carry and LINE_MAX_S + 10 or 0)
+    if carried:
+        seconds += max(0, int((carried["due_ms"] - lamp.now_ms()[0]) / 1000))
     pid = lamp.side("record", args.pai_bus, rec, str(seconds))
     time.sleep(3)
     tz_min = tz_minutes(lamp.sh("date +%z")[1].strip())
-    played = []
+    played, carry_due_ms = [], None
+
+    def play(line):
+        text = line["say"] if isinstance(line["say"], str) else line["say"][(number - 1) % len(line["say"])]
+        text = with_call(text, args.call)
+        _, off = lamp.now_ms()
+        start = time.time() * 1000 + off
+        say(text, args.voice, args.rate)
+        end = time.time() * 1000 + off
+        played.append({"id": line["id"], "start_ms": start, "end_ms": end, "said": text, "tz_min": tz_min})
+        wait_done(lamp)
+        time.sleep(GAP_S)
+        return end, off
+
     try:
+        if carried:
+            now, _ = lamp.now_ms()
+            entry = {"id": "carry-due", "kind": "due", "start_ms": now - 3000, "end_ms": carried["due_ms"] + CARRY_WAIT_S * 1000,
+                     "words": carried["words"]}
+            if now > carried["due_ms"] - CARRY_EARLY_MS:
+                entry["void"] = "due before this round was recording"
+            else:
+                time.sleep((entry["end_ms"] - now) / 1000)
+            played.append(entry)
         for line in spec:
-            text = line["say"] if isinstance(line["say"], str) else line["say"][(number - 1) % len(line["say"])]
-            text = with_call(text, args.call)
-            _, off = lamp.now_ms()
-            start = time.time() * 1000 + off
-            say(text, args.voice, args.rate)
-            end = time.time() * 1000 + off
-            played.append({"id": line["id"], "start_ms": start, "end_ms": end, "said": text, "tz_min": tz_min})
-            wait_done(lamp)
-            time.sleep(GAP_S)
+            end, off = play(line)
             due = line.get("expect", {}).get("due_within_s")
             if due:
                 time.sleep(max(0, due - (time.time() * 1000 + off - end) / 1000))
+        if carry:
+            end, _ = play(carry)
+            carry_due_ms = end + 1000 * carry["expect"]["due_after_s"]
     finally:
         time.sleep(3)
         lamp.side("stop", pid)
-    spec_b64 = base64.b64encode(json.dumps(spec).encode()).decode()
+    spec_b64 = base64.b64encode(json.dumps(spec + ([carry] if carry else [])).encode()).decode()
     played_b64 = base64.b64encode(json.dumps(played).encode()).decode()
     out = json.loads(lamp.side("analyze", rec, spec_b64, played_b64))
     out.update({"arm": arm, "round": number})
+    if carry and any(x["id"] == carry["id"] and x.get("reminder_set") for x in out["lines"]):
+        out["carry_due_ms"], out["carry_words"] = carry_due_ms, carry["expect"]["reminder_words"]
     return out
 
 
@@ -170,18 +195,22 @@ def cmd_run(args):
         print("%s's lock isn't held: run the bench under os/tools/lamp-lock.sh %s run ..." % (args.lamp, args.lamp), file=sys.stderr)
         return 1
     with open(args.lines) as f:
-        spec = json.load(f)["lines"]
+        doc = json.load(f)
+    spec, carry_line = doc["lines"], doc.get("carry")
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = "/var/lib/pai-bench/%s" % stamp
     os.makedirs(args.out, exist_ok=True)
     order = [a.strip() for a in args.order.split(",") if a.strip()]
-    on = "A"
+    on, carried = "A", None
     try:
         for i, arm in enumerate(order, 1):
             if arm != on:
                 switch(lamp, args, arm)
                 on = arm
-            result = round_(lamp, args, arm, i, spec, run_dir)
+            # The due reminder said once: set at the end of an A round, it falls due in the B round after it.
+            carry = carry_line if carry_line and arm == "A" and i < len(order) and order[i] == "B" else None
+            result = round_(lamp, args, arm, i, spec, run_dir, carry=carry, carried=carried)
+            carried = {"due_ms": result["carry_due_ms"], "words": result["carry_words"]} if result.get("carry_due_ms") else None
             with open(os.path.join(args.out, "r%d-%s.json" % (i, arm)), "w") as f:
                 json.dump(result, f, indent=1)
             print("round %d (%s): %s" % (i, arm, result.get("void") or "%d lines" % len(result["lines"])), flush=True)
@@ -217,9 +246,17 @@ def cmd_round(args):
 
 
 def cell(r):
-    if r["outcome"] == "not taken":
-        return "not taken"
-    parts = []
+    if r.get("kind") == "due":
+        if r.get("void"):
+            return "VOID: " + r["void"]
+        parts = [r["result"] if r["result"] == "said once" else "**%s**" % r["result"]]
+        parts.append("%d impulse%s" % (r["impulses"], "" if r["impulses"] == 1 else "s"))
+        parts += ["%s %d" % (k, n) for k, n in sorted(r["outcomes"].items())]
+        if r["consumer_said"]:
+            parts.append("the voice's own route said it %d" % r["consumer_said"])
+        return ", ".join(parts)
+    # A line no turn of the voice took can still have words or acts (B's mind): they follow.
+    parts = ["not taken"] if r["outcome"] == "not taken" else []
     if r["first_sound_ms"] is not None:
         parts.append("%.2f s" % (r["first_sound_ms"] / 1000))
     if r["outcome"] == "cut":
@@ -230,7 +267,11 @@ def cell(r):
         parts.append("said ✓" if r["said_ok"] else "**said ✗**")
     elif r["said_n"] == 0 and r["outcome"] == "played":
         parts.append("nothing on voice/said")
-    if r.get("act"):
+    if "posture" in r:
+        parts.append("body/posture: %s" % (r["posture"] or "none"))
+    if r.get("carried"):
+        parts.append("reminder %s" % ("set, falls due next round" if r.get("reminder_set") else "**not set**"))
+    elif r.get("act"):
         if r["act"] == "reminder":
             set_, due, once = r.get("reminder_set"), r.get("due"), r.get("said_after_due")
             parts.append("reminder %s" % ("**not set**" if not set_ else "set, " + (
@@ -265,7 +306,9 @@ def table(out_dir):
         rows.append("| %s | %s |" % (i, " | ".join(cells)))
     rows.append("")
     for arm in sorted({r["arm"] for r in rounds}):
-        lines = [x for r in rounds if r["arm"] == arm and not r.get("void") for x in r["lines"]]
+        every = [x for r in rounds if r["arm"] == arm and not r.get("void") for x in r["lines"]]
+        lines = [x for x in every if x.get("kind") != "due"]
+        dues = [x for x in every if x.get("kind") == "due" and not x.get("void")]
         sounds = [x["first_sound_ms"] for x in lines if x["first_sound_ms"] is not None]
         said = [x["said_ok"] for x in lines if x["said_ok"] is not None]
         acts = [x["act_done"] for x in lines if x.get("act") and x["act_done"] is not None]
@@ -274,6 +317,8 @@ def table(out_dir):
             sum(said), len(said), sum(acts), len(acts),
             sum(x["outcome"] == "not taken" for x in lines), sum(x["outcome"] == "held" for x in lines),
             sum(x["outcome"] == "cut" for x in lines)))
+        if dues:
+            rows[-1] += " Carried reminders said once: %d of %d." % (sum(x["result"] == "said once" for x in dues), len(dues))
     rows.append("")
     rows.append("Times run from the end of the played line to the lamp's first sound. \"said\" is checked on the lamp against each line's expected content; no words leave it.")
     return "\n".join(rows) + "\n"

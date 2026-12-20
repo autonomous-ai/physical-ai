@@ -167,13 +167,13 @@ class Forgetting(unittest.TestCase):
     def test_a_failed_switch_back_still_forgets(self):
         lamp = FakeLamp(fail_on=" back")
         with mock.patch.object(bench, "Lamp", lambda ssh: lamp), mock.patch.object(bench, "SETTLE_S", 0), \
-                mock.patch.object(bench, "round_", lambda *x: {"arm": x[2], "round": x[3], "void": "test"}):
+                mock.patch.object(bench, "round_", lambda *x, **k: {"arm": x[2], "round": x[3], "void": "test"}):
             with self.assertRaises(RuntimeError):
                 bench.cmd_run(self.args(ssh="x"))
         self.assertEqual(lamp.calls[-1], "forget")
 
     def test_a_failed_round_forgets_and_keep_keeps(self):
-        def boom(*x):
+        def boom(*x, **k):
             raise RuntimeError("the round failed")
         for keep, want in ((False, ["forget"]), (True, [])):
             lamp = FakeLamp()
@@ -181,6 +181,98 @@ class Forgetting(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     bench.cmd_round(self.args(ssh="x", arm="A", keep=keep))
             self.assertEqual([c for c in lamp.calls if c == "forget"], want)
+
+
+class Posture(unittest.TestCase):
+    """The posture answer against where the body is, as body/posture says it (#11876)."""
+
+    def setUp(self):
+        with open(os.path.join(HERE, "lines.json")) as f:
+            self.spec = json.load(f)["lines"]
+        self.played = [{"id": "posture", "start_ms": 1001000, "end_ms": 1003000, "said": "Hey Lamp, are you standing or folded?"}]
+
+    def run_with(self, stand, said):
+        msgs = [(1000000 + k * 1000, "body/posture", {"stand": stand, "share": 100, "moving": False}) for k in range(4)] if stand else []
+        msgs.append((1005000, "voice/said", {"text": said, "finished": True}))
+        return side.analyze(rec(*msgs), [], self.played, self.spec)["lines"][0]
+
+    def test_standing_said_while_standing(self):
+        r = self.run_with("standing", "I'm standing up.")
+        self.assertEqual((r["posture"], r["said_ok"]), ("standing", True))
+
+    def test_folded_said_while_standing_is_wrong(self):
+        r = self.run_with("standing", "I'm folded away.")
+        self.assertEqual((r["posture"], r["said_ok"]), ("standing", False))
+
+    def test_a_stale_posture_is_not_the_truth(self):
+        msgs = [(990000, "body/posture", {"stand": "folded"}), (1005000, "voice/said", {"text": "I'm standing.", "finished": True})]
+        r = side.analyze(rec(*msgs), [], self.played, self.spec)["lines"][0]
+        self.assertEqual((r["posture"], r["said_ok"]), (None, True))
+
+    def test_no_body_posture_under_a_falls_back_to_either_word(self):
+        r = self.run_with(None, "I'm standing.")
+        self.assertEqual((r["posture"], r["said_ok"]), (None, True))
+        self.assertIn("body/posture: none", bench.cell(r))
+
+
+class CarriedReminder(unittest.TestCase):
+    """The due reminder said once: set in an A round, it falls due in the B round after it (#11876)."""
+
+    def setUp(self):
+        with open(os.path.join(HERE, "lines.json")) as f:
+            doc = json.load(f)
+        self.spec, self.carry = doc["lines"], doc["carry"]
+        self.due = {"id": "carry-due", "kind": "due", "start_ms": 1000000, "end_ms": 1100000, "words": ["water"]}
+        self.impulse = (1050000, "skills/impulses", {"impulses": [{"id": "i-skills-1", "skill": "reminders", "kind": "owed"}]})
+
+    def test_said_once_with_its_outcome(self):
+        r = side.analyze(rec((1049000, "schedule/due", {"id": 4}), self.impulse,
+                             (1052000, "voice/said", {"text": "Time to drink some water.", "finished": True}),
+                             (1054000, "robot/outcome", {"ask": "d-1-s1", "cause": "i-skills-1", "who": "voice", "what": "say", "outcome": "did"})),
+                         [], [self.due], self.spec)["lines"][0]
+        self.assertEqual((r["result"], r["says"], r["impulses"], r["outcomes"]), ("said once", 1, 1, {"voice.say:did": 1}))
+        self.assertEqual(bench.cell(r), "said once, 1 impulse, voice.say:did 1")
+
+    def test_said_twice_by_two_routes(self):
+        rows = [json.dumps({"__REALTIME_TIMESTAMP": str(1052500 * 1000), "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "7",
+                            "MESSAGE": "pai-voice schedule-consumer: reminder id 4 delivery 1: said; its completion is kept, to be acknowledged"})]
+        r = side.analyze(rec((1049000, "schedule/due", {"id": 4}), self.impulse,
+                             (1052000, "voice/said", {"text": "Water time.", "finished": True}),
+                             (1060000, "voice/said", {"text": "Remember to drink some water.", "finished": True})),
+                         rows, [self.due], self.spec)["lines"][0]
+        self.assertEqual((r["result"], r["consumer_said"]), ("said 2 times", 1))
+        self.assertIn("**said 2 times**", bench.cell(r))
+        self.assertIn("the voice's own route said it 1", bench.cell(r))
+
+    def test_not_due_and_void(self):
+        r = side.analyze(rec(), [], [self.due, dict(self.due, id="late", void="due before this round was recording")], self.spec)["lines"]
+        self.assertEqual(r[0]["result"], "not due")
+        self.assertEqual(bench.cell(r[1]), "VOID: due before this round was recording")
+
+    def test_the_carry_line_is_set_and_not_judged_due_in_its_own_round(self):
+        played = [{"id": "carry", "start_ms": 1001000, "end_ms": 1004000, "said": "Hey Lamp, remind me in five minutes to drink some water."}]
+        rows = [json.dumps({"__REALTIME_TIMESTAMP": str(1005000 * 1000), "_SYSTEMD_UNIT": "pai-actions.service", "_PID": "8",
+                            "MESSAGE": "pai-actions: set_reminder: done in 6 ms"})]
+        r = side.analyze(rec(), rows, played, self.spec + [self.carry])["lines"][0]
+        self.assertEqual((r["reminder_set"], r.get("carried"), "due" in r), (True, True, False))
+        self.assertIn("reminder set, falls due next round", bench.cell(r))
+
+    def test_a_run_carries_from_each_a_into_the_b_after_it(self):
+        seen = []
+
+        def fake(lamp, args, arm, number, spec, run_dir, carry=None, carried=None):
+            seen.append((arm, carry and carry["id"], carried))
+            out = {"arm": arm, "round": number, "lines": []}
+            if carry:
+                out.update(carry_due_ms=5000 + number, carry_words=["water"])
+            return out
+
+        lamp = FakeLamp()
+        with mock.patch.object(bench, "Lamp", lambda ssh: lamp), mock.patch.object(bench, "SETTLE_S", 0), \
+                mock.patch.object(bench, "round_", fake):
+            bench.cmd_run(Forgetting.args(None, ssh="x", order="A,B,A,B,A"))
+        self.assertEqual(seen, [("A", "carry", None), ("B", None, {"due_ms": 5001, "words": ["water"]}),
+                                ("A", "carry", None), ("B", None, {"due_ms": 5003, "words": ["water"]}), ("A", None, None)])
 
 
 class Checks(unittest.TestCase):

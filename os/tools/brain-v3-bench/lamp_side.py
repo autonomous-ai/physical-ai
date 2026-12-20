@@ -45,6 +45,12 @@ DUE_SAID = re.compile(r"reminder id (\d+) delivery \d+: said")
 # pai-actions' own line when an act is done, the same whichever part asked for it.
 ACT_DONE = re.compile(r"^pai-actions: ([a-z_]+): done in (\d+) ms")
 LOOK_CALLS = {"take_a_look"}
+# body/posture's stand, and the words that say it (pai_msgs/BodyPosture: good for three periods of 1 s).
+POSTURE_LASTS_MS = 3000
+POSTURE_WORDS = {"standing": ["stand", "upright"], "rising": ["stand", "upright", "rising", "getting up"],
+                 "folded": ["fold", "tucked", "lying", "down"], "folding": ["fold", "tucked", "lying", "down"]}
+# A carried reminder: how long after it falls due its saying is looked for.
+CARRY_SAY_MS = 45000
 REMINDER_ACTS = {"set_reminder", "set_timer"}
 
 
@@ -154,6 +160,45 @@ def said_matches(expect, texts, unix_ms, tz_min):
     return None
 
 
+def posture_at(messages, end_ms):
+    """body/posture's stand when the line ended, if it was said within its lasting time; else None."""
+    stand = None
+    for ms, topic, payload in messages:
+        if topic == "body/posture" and end_ms - POSTURE_LASTS_MS <= ms <= end_ms:
+            stand = payload.get("stand")
+    return stand
+
+
+def says_posture(texts, stand):
+    """Whether what was said names the stand body/posture gave: the right words, in any of the things said."""
+    want = POSTURE_WORDS.get(stand, [])
+    return any(re.search(r"\b" + re.escape(w), (t or "").lower()) for t in texts for w in want)
+
+
+def carried_due(messages, voice, p):
+    """A reminder set in the round before, falling due in this one: how often it was said, and its outcome."""
+    start, end = p["start_ms"], p["end_ms"]
+    want = [w.lower() for w in p.get("words", [])]
+    dues = [ms for ms, t, _ in messages if t == "schedule/due" and start <= ms <= end]
+    impulses = set()
+    for ms, t, pl in messages:
+        if t == "skills/impulses" and start <= ms <= end:
+            for i in pl.get("impulses") or []:
+                if isinstance(i, dict) and i.get("skill") == "reminders" and i.get("id"):
+                    impulses.add(i["id"])
+    outcomes = {}
+    for ms, t, pl in messages:
+        if t == "robot/outcome" and start <= ms <= end and pl.get("cause") in impulses:
+            k = "%s.%s:%s" % (pl.get("who"), pl.get("what"), pl.get("outcome"))
+            outcomes[k] = outcomes.get(k, 0) + 1
+    says = sum(1 for ms, t, pl in messages if t == "voice/said" and pl.get("finished") and start <= ms <= end
+               and any(w in (pl.get("text") or "").lower() for w in want))
+    r = {"id": p["id"], "kind": "due", "due_n": len(dues), "says": says, "impulses": len(impulses),
+         "outcomes": outcomes, "consumer_said": sum(1 for ms, _, _, msg in voice if DUE_SAID.search(msg) and start <= ms <= end)}
+    r["result"] = "not due" if not dues else ("said once" if says == 1 else ("not said" if says == 0 else "said %d times" % says))
+    return r
+
+
 def outcomes_in(messages, start_ms, end_ms):
     """The contract's robot/outcome in the window: (who, what, outcome) for each act that ended."""
     return [(pl.get("who"), pl.get("what") or "", pl.get("outcome")) for ms, t, pl in messages
@@ -196,6 +241,9 @@ def analyze(recording_lines, journal_rows, played, spec):
     by_id = {s["id"]: s for s in spec}
     taken, results = set(), []
     for i, p in enumerate(played):
+        if p.get("kind") == "due":
+            results.append(carried_due(messages, voice, p) if not p.get("void") else {"id": p["id"], "kind": "due", "void": p["void"]})
+            continue
         s = by_id.get(p["id"], {})
         expect = s.get("expect", {})
         nxt = played[i + 1]["start_ms"] if i + 1 < len(played) else p["end_ms"] + 60000
@@ -247,6 +295,11 @@ def analyze(recording_lines, journal_rows, played, spec):
                 and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"])]
         r["said_n"] = len(said)
         r["said_ok"] = said_matches(expect, said, p["end_ms"], p.get("tz_min", 0))
+        if expect.get("posture"):
+            # Against where the body is, as body/posture says (B's pai-posture writes it; A has none).
+            r["posture"] = posture_at(messages, p["end_ms"])
+            if r["posture"] is not None and said:
+                r["said_ok"] = says_posture(said, r["posture"])
         done = [(ms, m.group(1)) for ms, _, _, msg in actions if (m := ACT_DONE.search(msg)) and p["end_ms"] <= ms < nxt]
         outcomes = outcomes_in(messages, p["end_ms"], nxt)
         # Act names and how they went, counted: what B's actors did, by the contract's topic.
@@ -267,6 +320,10 @@ def analyze(recording_lines, journal_rows, played, spec):
                        and pl.get("outcome") == "did" and pl.get("what") in REMINDER_ACTS]
             set_at.sort()
             r["act_done"] = r["reminder_set"] = bool(set_at)
+            if expect.get("carry"):
+                r["carried"] = True  # it falls due in the next round, and is read there
+                results.append(r)
+                continue
             due_by = p["end_ms"] + 1000 * expect.get("due_within_s", 110)
             dues = [ms for ms, t, _ in messages if t == "schedule/due" and set_at and set_at[0] < ms <= due_by]
             r["due"] = bool(dues)
