@@ -181,7 +181,7 @@ flowchart TB
         senses["SENSES<br/>pai-name · pai-ears · pai-eyes<br/>pai-controls · pai-seen · pai-air<br/>pai-npu · pai-voice's capture half"]
         bus{{"THE BUS<br/>/run/pai-bus"}}
         deciding["WORLD AND DECIDING<br/>pai-choice · pai-mood<br/>pai-world"]
-        acting["ACTING<br/>pai-voice · pai-phonon · pai-actions · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-addons · pai-tasks · pai-services"]
+        acting["ACTING<br/>pai-voice · pai-phonon · pai-actions · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-tasks · pai-services"]
         memory["MEMORY AND IDENTITY<br/>pai-memory<br/>known faces, in pai-eyes<br/>voice prints, in pai-voice"]
         life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest · pai-records<br/>pai-control · pai-bridge · pai-peek<br/>systemd keeps them all: pai.target"]
     end
@@ -518,7 +518,7 @@ flowchart LR
 ```
 
 - **World state reaches the voice, not the Policy.** The product publishes `world/state` after setup, and pai-voice reads it as each turn's message is made, never waiting on it. No switch turns that off.
-- **The Policy reads the senses directly, not the world:** `humans/faces/tracked`, `name/heard`, `room/state`, `voice/heard`, `voice/said`, `voice/state` and `attention/addressed`. With the product's options (`--hello --gate --rules`) it also reads `voice/arrival`, `skills/ask` and `memory/rules`; `tasks/status`, `voice/turn`, `addon/ask` and `goals/set` only with options the product doesn't pass.
+- **The Policy reads the senses directly, not the world:** `humans/faces/tracked`, `name/heard`, `room/state`, `voice/heard`, `voice/said`, `voice/state` and `attention/addressed`. With the product's options (`--hello --gate --rules`) it also reads `voice/arrival`, `skills/ask` and `memory/rules`; `tasks/status`, `voice/turn` and `goals/set` only with options the product doesn't pass.
 - **Its decisions reach few actors.** In the product only pai-skills acts on `policy/decisions`, for the Welcome back hello. pai-voice reads them only behind a switch that is off in the product. Jev's answers are shadow: nothing acts on them.
 - **The voice decides for itself** whether to answer, by its own call rules (`PAI_SIMPLE_CALL`). A comparison with Jev's verdict (#9146) kept it that way, and its observer was removed on 13 Dec.
 - **The actors listen to the senses themselves:**
