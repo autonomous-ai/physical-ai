@@ -30,7 +30,7 @@ use crate::ring_wire::RingPhase;
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
     LineBy, LineSource, LinkFault, Room, RoomState, SaidLine, Speech, TurnVerdict, Voice,
-    VoiceDecision, VoiceLink, VoiceRemarked, VoiceState, VoiceTurn,
+    VoiceDecision, VoiceLink, VoiceState, VoiceTurn,
 };
 use std::{
     io,
@@ -276,35 +276,6 @@ fn keeping_hand_over(handed: &mut Option<VoiceDecision>, decision: VoiceDecision
             }
         }
         _ => decision,
-    }
-}
-
-/// A line held as a remark about the lamp (`voice/remarked`, #4175), for
-/// Expression's small glance: its request's number alone.
-pub struct RemarkOut {
-    remarked: Publisher,
-}
-
-impl RemarkOut {
-    pub fn on(root: &Path) -> io::Result<Self> {
-        let bus = Bus::new(root)?;
-        Ok(Self {
-            remarked: bus.publisher_declared(
-                VoiceRemarked::TOPIC,
-                &VoiceRemarked::declaration(),
-                SOURCE,
-            )?,
-        })
-    }
-
-    /// Says that `request` was held as a remark. A send that fails changes
-    /// nothing for the voice.
-    pub fn tell(&mut self, request: u64, now_us: u64) {
-        crate::bus_out::loud(
-            self.remarked
-                .publish_json(now_us, &VoiceRemarked { request }),
-            self.remarked.topic(),
-        );
     }
 }
 
