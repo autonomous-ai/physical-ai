@@ -1476,7 +1476,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // says on `learn/notes` what the person did next (kit_parts.rs `learn`).
     match pai_sim::kit_parts::learn(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn()?;
+            let child = watched_group(part.program).args(part.args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
