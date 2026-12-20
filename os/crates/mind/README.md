@@ -46,7 +46,7 @@ failure by its short code: never the words.
 
 ## Moments
 
-`mind/moment` (public, `pai-choice.service` as `pai`; `pai_msgs::MindMomentRequest`): the choice lets
+`mind/moment` (private, `pai-choice.service` as `pai`, and off Linux the developer's own processes; `pai_msgs::MindMomentRequest`): the choice lets
 the impulses with words through at an opening (`{impulses, opening, deadline_ms}`) and asks the mind
 to say them. The mind reads the standing impulses (`skills/impulses` and `mood/impulses`, kept),
 takes the asked ones with words that are a `moment` or the lamp's `own` (the hello, its line for
