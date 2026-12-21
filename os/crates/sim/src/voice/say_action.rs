@@ -241,16 +241,23 @@ impl Door {
     }
 }
 
-/// Serves `voice/say` on `bus`, forever: each line said in its turn with the
-/// say socket's, told on `voice/line` and `voice/state` as theirs are.
+/// Serves `voice/say` on `asks`, forever: each line said in its turn with the
+/// say socket's, told on `voice/line` and `voice/state` as theirs are, and
+/// ended on `robot/outcome`, on `bus`. The goals are taken on `asks`, the
+/// host's clock, as the mind sends them and every actor judges an ask
+/// (contract 0.12); only what is said follows a scene's clock on `bus`. Served
+/// on the scene's clock, an ask stamped on the host's was judged by the two
+/// wall clocks, which a scene sets apart (`--at`, or played fast), and dropped
+/// as stale unseen: the mind's moment then read `quiet: late`.
 pub(super) fn serve(
+    asks: &Bus,
     bus: &Bus,
     lines: Arc<Mutex<Publisher>>,
     state: Arc<Mutex<State>>,
     phonon: Option<Arc<Phonon>>,
 ) -> io::Result<()> {
     let callers = [Writer::same_user()];
-    let server = Server::bind_private(bus, NAME, TYPE, "voice", &callers)?;
+    let server = Server::bind_private(asks, NAME, TYPE, "voice", &callers)?;
     let mut outcomes =
         bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")?;
     if bus.this_boot() == Some(crate::scene::BOOT_ID) {

@@ -363,7 +363,8 @@ class TheRepo(unittest.TestCase):
     def test_every_program_that_takes_the_minds_asks_runs_from_b(self):
         """A program whose code names pai-mind.service (a caller it admits) is swapped or
         added: today's build of it has no such caller and refuses every ask the mind makes,
-        as pai-tasks did the mind's agent tasks (#11875)."""
+        as pai-tasks did the mind's agent tasks (#11875). Only a lamp's programs count, those
+        with a unit as the arm finds it: pai-sim's stand-ins take the mind's asks off the lamp."""
         crates = os.path.join(arm.ROOT, "os", "crates")
         takers = set()
         for crate in sorted(os.listdir(crates)):
@@ -376,7 +377,15 @@ class TheRepo(unittest.TestCase):
                             if '"pai-mind.service"' in f.read():
                                 takers.add("pai-" + crate)
         self.assertIn("pai-actions", takers, "the search finds today's takers")
-        self.assertEqual(sorted(takers - set(arm.SWAP + arm.NEW)), [])
+
+        def on_the_lamp(name):
+            try:
+                return bool(arm.unit_file(arm.ROOT, name))
+            except arm.Refused:
+                return False
+
+        lamp = {name for name in takers if on_the_lamp(name)}
+        self.assertEqual(sorted(lamp - set(arm.SWAP + arm.NEW)), [])
 
     def test_the_choice_runs_once_in_b(self):
         """pai-choice is added and today's pai-policy kept down, never swapped: two
