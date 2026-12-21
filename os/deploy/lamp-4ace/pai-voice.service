@@ -103,7 +103,6 @@ Environment=PAI_TASKS_TARGET=office-claude
 Environment=PAI_CUT_KEEPS_NAME=on
 # News of a task while it runs (#752/#793), from the policy's progress decisions (pai-policy --act progress), under the voice's
 # own gates (lampOS/docs/tasks.md, "The voice's side of progress news"). On since 2026-10-15 20:07 on lamp-4ace.
-Environment=PAI_PROGRESS_NEWS=on
 # The second route (#778, #1712, lampOS/docs/second-voice.md): from 2026-10-15 21:00 the backup voice standing by, and
 # since 19 Oct the lamp's only voice, as lamp-4ace runs it from its deploy copy (the first builder, #1712 20:01).
 # Speech to text, DeepSeek's text model and search, and the configured voice (second.json's ElevenLabs,

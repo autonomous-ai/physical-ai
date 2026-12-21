@@ -11655,8 +11655,8 @@ gateway's error (the Lead's ruling on #10724: no words on brain topics):
 ## The voice's side of progress news (#752)
 
 Built by the second builder on 2026-10-15, in `crates/voice/src/task_news.rs`
-(the voice is the first builder's; the change stays in that file). **Off
-unless the voice starts with `PAI_PROGRESS_NEWS=on`** and the tasks directory is set.
+(the voice is the first builder's; the change stays in that file). **Gone
+with the old Policy:** `PAI_PROGRESS_NEWS` and the progress decisions it read are removed.
 Elapsed time alone never schedules an update.
 
 - **What is listened to.** `policy/decisions` and `tasks/status`, on the
@@ -11896,7 +11896,7 @@ For the first builder; nothing here was run on a lamp.
    `journalctl -u pai-policy -n 5` says `progress=true` and no `act`.
 2. Turn it on: add `--act progress` to `pai-policy`'s `ExecStart` (beside
    `--progress --utc-offset-minutes 420`) and `Environment=PAI_PROGRESS_NEWS=on`
-   to `pai-voice.service`; `sudo systemctl daemon-reload`, restart both.
+   to `pai-voice.service` (both gone since, with the old Policy); `sudo systemctl daemon-reload`, restart both.
    `journalctl -u pai-policy -n 5` ends `progress=true act=progress`;
    `pai-bus info policy/decisions` lists a `voice.` subscriber, and
    `pai-bus info tasks/status` two: progress's, and the one that listens

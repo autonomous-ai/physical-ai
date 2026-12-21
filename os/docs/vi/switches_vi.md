@@ -623,7 +623,7 @@ danh sách lời nhắc) không tính, kể cả khi đã xong: “What's the we
 
 Đèn dùng quy trình hỏi lại khi có xung đột hoặc yêu cầu xóa chưa rõ.
 Cấu hình cũ không bỏ qua bước này. Đèn không tự báo tiến độ theo thời gian.
-Chỉ giá trị `on` của `PAI_PROGRESS_NEWS` cho phép thông báo từ chính sách.
+`PAI_PROGRESS_NEWS` đã bị bỏ cùng Policy cũ.
 
 ## Độ giống giọng của câu tiếp lời chỉ dùng để đo (#10529)
 
