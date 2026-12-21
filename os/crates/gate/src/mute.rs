@@ -60,6 +60,10 @@ pub struct Record {
     /// mute stays apart from a person's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub muted_by: Option<String>,
+    /// A paired computer's mute (`voice/mute`'s `control`, `listen.set
+    /// false` through pai-control): a person's mute too.
+    #[serde(default)]
+    pub control: bool,
     /// Who asked: `button`, `head`, `computer` or `voice`.
     pub by: String,
     /// When, in milliseconds since 1970.
@@ -67,7 +71,47 @@ pub struct Record {
 }
 
 impl Record {
-    fn mute(&self) -> Mute {
+    /// What `voice/mute` says, as a record (contract 0.22, the transition
+    /// until the controls move out of the voice): a paired computer's hold
+    /// counts as a person's mute, and a sleep is a sleep.
+    pub fn of_voice(said: &pai_msgs::VoiceMute, at_ms: u64) -> Record {
+        let muted_by = said
+            .muted_by
+            .and_then(|by| serde_json::to_value(by).ok())
+            .and_then(|by| by.as_str().map(str::to_owned));
+        Record {
+            version: 1,
+            muted: said.muted,
+            sleep: said.asleep(),
+            muted_by,
+            control: said.control,
+            by: "voice".into(),
+            at_ms,
+        }
+    }
+
+    /// No mute, as a lamp nobody muted starts.
+    pub fn open() -> Record {
+        Record {
+            version: 1,
+            muted: false,
+            sleep: false,
+            muted_by: None,
+            control: false,
+            by: "none".into(),
+            at_ms: 0,
+        }
+    }
+
+    /// The same mute: what shuts the senses and why, never who said it or
+    /// when. `voice/mute`'s once-a-second republish is never a change.
+    pub fn same_mute(&self, other: &Record) -> bool {
+        (self.muted, self.sleep, &self.muted_by, self.control)
+            == (other.muted, other.sleep, &other.muted_by, other.control)
+    }
+
+    /// What it shuts the senses for.
+    pub fn mute(&self) -> Mute {
         match (self.muted, self.sleep) {
             (false, _) => Mute::Open,
             (true, true) => Mute::PutToSleep,
@@ -127,6 +171,67 @@ fn voice(path: &Path) -> Mute {
     }
 }
 
+/// The gate's own record in `dir`, if there is one it can read.
+pub fn read(dir: &Path) -> Option<Record> {
+    serde_json::from_slice(&bytes_of(&dir.join(FILE)).ok()??).ok()
+}
+
+/// The voice's record carried over into the gate's folder `dir`, once
+/// (contract 0.19): run as root at the gate's start, before it reads
+/// anything. Nothing once [`CARRIED`] is there. A muted voice record
+/// becomes the gate's, a sleep a sleep; one that can't be read becomes a
+/// mute (`muted_by: unreadable`); none leaves the gate with none. The files
+/// are given to the folder's owner, the gate's user. `Ok(true)` when it
+/// carried over now.
+pub fn carry_over(dir: &Path, voice_record: &Path) -> io::Result<bool> {
+    if dir.join(CARRIED).exists() {
+        return Ok(false);
+    }
+    let record = match bytes_of(voice_record) {
+        Ok(None) => None,
+        Ok(Some(bytes)) => Some(
+            serde_json::from_slice::<serde_json::Value>(&bytes)
+                .ok()
+                .and_then(|said| {
+                    let muted = said.get("muted")?.as_bool()?;
+                    let sleep =
+                        muted && said.get("reason").and_then(|r| r.as_str()) == Some("sleep");
+                    Some(Record {
+                        muted,
+                        sleep,
+                        muted_by: sleep.then(|| "sleep".to_owned()),
+                        by: "carried_over".into(),
+                        ..Record::open()
+                    })
+                })
+                .unwrap_or_else(unreadable),
+        ),
+        Err(_) => Some(unreadable()),
+    };
+    let owner = fs::metadata(dir)?;
+    use std::os::unix::fs::MetadataExt;
+    let give = |path: &Path| std::os::unix::fs::chown(path, Some(owner.uid()), Some(owner.gid()));
+    if let Some(record) = record {
+        keep(dir, &record)?;
+        give(&dir.join(FILE))?;
+    }
+    let mark = dir.join(CARRIED);
+    fs::write(&mark, b"")?;
+    give(&mark)?;
+    fs::File::open(dir)?.sync_all()?;
+    Ok(true)
+}
+
+/// A record that couldn't be read: a mute, said so.
+fn unreadable() -> Record {
+    Record {
+        muted: true,
+        muted_by: Some("unreadable".into()),
+        by: "carried_over".into(),
+        ..Record::open()
+    }
+}
+
 /// A person's mute as the gate starts: its own record in `dir`, and the
 /// voice's at `voice_record` too until the carry-over is marked done there.
 pub fn load(dir: &Path, voice_record: &Path) -> Mute {
@@ -160,4 +265,63 @@ pub fn keep(dir: &Path, record: &Record) -> io::Result<()> {
     drop(file);
     fs::rename(&beside, &path)?;
     fs::File::open(dir)?.sync_all()
+}
+
+/// `voice/mute`'s one writer (contract 0.22): any other is passed over.
+pub const VOICE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
+
+/// Following `voice/mute` (contract 0.22, until the controls move out of the
+/// voice): the mute as kept, and a change said but not yet kept.
+#[derive(Debug)]
+pub struct Follow {
+    kept: Record,
+    to_keep: Option<Record>,
+}
+
+impl Follow {
+    /// From the record kept at start (none: no mute).
+    pub fn from(kept: Option<Record>) -> Follow {
+        Follow {
+            kept: kept.unwrap_or_else(Record::open),
+            to_keep: None,
+        }
+    }
+
+    /// One `voice/mute` at `at_ms`: the mute to shut (or open) the senses for
+    /// now if it changed what shuts them or why, else `None`. The second's
+    /// republish, and a restarted voice saying again what it said, are no
+    /// change.
+    pub fn said(&mut self, said: &pai_msgs::VoiceMute, at_ms: u64) -> Option<Mute> {
+        let record = Record::of_voice(said, at_ms);
+        let newest = self.to_keep.as_ref().unwrap_or(&self.kept);
+        if newest.same_mute(&record) {
+            return None;
+        }
+        let mute = record.mute();
+        self.to_keep = Some(record);
+        Some(mute)
+    }
+
+    /// The change said, kept in `dir`: synced first. A failed write stays
+    /// waiting, to be tried again.
+    pub fn keep_in(&mut self, dir: &Path) -> io::Result<()> {
+        let Some(record) = self.to_keep.take() else {
+            return Ok(());
+        };
+        match keep(dir, &record) {
+            Ok(()) => {
+                self.kept = record;
+                Ok(())
+            }
+            Err(error) => {
+                self.to_keep = Some(record);
+                Err(error)
+            }
+        }
+    }
+
+    /// The mute as kept on disk.
+    pub fn kept(&self) -> &Record {
+        &self.kept
+    }
 }
