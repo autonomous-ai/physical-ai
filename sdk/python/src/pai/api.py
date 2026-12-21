@@ -18,12 +18,6 @@ class topics:
     """Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail."""
     actions_done = Topic("actions/done")
     """A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count."""
-    addon_ask = Topic("addon/ask")
-    """An add-on's say past the judge's rules, put to the policy (#2530 part 2, addons.md): the proposal's number, the add-on, its `why` and how `sure` it said it was."""
-    addon_decision = Topic("addon/decision")
-    """The add-ons' judge on one proposal (addons.md, #2530): the proposal's number, the add-on, its act, `kept` or `dropped`, `by` `rule` (or `jev` for a say, later), and why in at most 200 bytes."""
-    addon_proposal = Topic("addon/proposal")
-    """A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`pai-skills`' monotonic clock in µs), the add-on's name and version as `pai-skills` loaded them, the act (`say`…"""
     air_state = Topic("air/state")
     """The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)…"""
     apps_call = Topic("apps/call")
@@ -48,8 +42,6 @@ class topics:
     """The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by the voice; local, no audio (#7415 piece 6, apps.md)"""
     attachments_arrived = Topic("attachments/arrived")
     """Where an attachment from the app is, never its bytes: `path` (`/run/pai-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpeg`;…"""
-    attention_addressed = Topic("attention/addressed")
-    """One request: its session and number, when its sound began and ended (the lamp's monotonic clock), the room microphone's highest rise over the quiet and whether that is near, how many looks of the e…"""
     board_heat = Topic("board/heat")
     """How hot the board is for the work that can wait (#7879, health.md): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where tha…"""
     board_state = Topic("board/state")
@@ -156,10 +148,6 @@ class topics:
     """What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol…"""
     gate_senses = Topic("gate/senses")
     """Whether the senses may take anything in: `open`, `why` (always when shut)"""
-    goals_set = Topic("goals/set")
-    """A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l…"""
-    goals_state = Topic("goals/state")
-    """The person's goals, kept and published by the policy with `--gate-by-rule` (the core loop, #9152, policy.md): the quiet hours and focus windows (minutes after local midnight; one ending before it b…"""
     hearing_line = Topic("hearing/line")
     """A heard line without its words: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`."""
     hearing_turn = Topic("hearing/turn")
@@ -230,8 +218,6 @@ class topics:
     """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`"""
     mood_impulses = Topic("mood/impulses")
     """What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min…"""
-    mood_nudge = Topic("mood/nudge")
-    """A kept add-on's mood for `pai-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp."""
     mood_state = Topic("mood/state")
     """The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client:…"""
     name_heard = Topic("name/heard")
@@ -337,8 +323,6 @@ class topics:
     """What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no…"""
     voice_activity = Topic("voice/activity")
     """Actual admitted human speech or pause, with session and turn"""
-    voice_arrival = Topic("voice/arrival")
-    """A hello is due and held for the policy: published by the voice until #2825 removed its own hello, published by nobody now; the policy puts a skill's hello ask as one (speaking-first.md): the arriva…"""
     voice_camera_permit = Topic("voice/camera_permit")
     """Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no once, at once, when it is not, with `close_receipt` (the close's token) when a no ask…"""
     voice_decision = Topic("voice/decision")

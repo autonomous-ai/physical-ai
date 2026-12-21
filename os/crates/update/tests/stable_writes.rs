@@ -624,6 +624,10 @@ const EDITED: &[(&str, &str, &str)] = &[
          # eyes (19 Oct, before #11256) refuse to start with --recogniser and without it, but this lamp runs the product's\n\
          # units from the feed (the PM's #11258 c7879222928): this file is the October prototype's record.\n",
     ),
+    // The old decision model removed (the owner's split, 20 Dec 2026): health
+    // no longer expects the `policy` part, which no build has now (Builder 4
+    // on #11999).
+    ("product/pai-health.service", " --expect policy", ""),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.
@@ -1094,8 +1098,8 @@ fn compare(name: &str, actual: &[u8]) {
 fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Both original updater slices survive alongside the renamed product ones.
     // Brain v3's five new parts on `first/brain-v3` (`added_digest`), and
-    // `pai-addons.service` gone (#11935).
-    assert_eq!(install::PRODUCT.len(), 70);
+    // `pai-addons.service` and `pai-policy.service` gone (#11935, #11999).
+    assert_eq!(install::PRODUCT.len(), 69);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1129,8 +1133,9 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
         );
     }
     // With Brain v3's five new parts on `first/brain-v3` (`added_digest`),
-    // and `pai-addons.service` gone (#11935).
-    assert_eq!(build.units.len(), 86);
+    // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
+    // the product's and lamp-4ace's record's.
+    assert_eq!(build.units.len(), 84);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

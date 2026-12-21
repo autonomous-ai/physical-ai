@@ -601,8 +601,9 @@ every yes. A no reaches them within a second (the change said at once, a
 reader's loop asking within 100 ms), a yes within two, and a stopped voice
 is no to every yes within 3 s of its last message. pai-cloud still reads
 the folder to answer the app's `consent.get` with its revisions (the
-compare-and-set), and its skills list, which is why it stays `root:pai`
-0750; no reader of a yes does, and the four readers' units hide it
+compare-and-set) and `desk_noticing.get`, which is why it stays `root:pai`
+0750; its skills list takes the desk-noticing yes on the topic
+(`cloud_consent`, #10709); no reader of a yes does, and the four readers' units hide it
 (`InaccessiblePaths=-/var/lib/pai/consent`). A voice restart (4 s) outlasts a
 message (3 s), so every gate closes for that moment and opens again with
 the new voice's first message ([onboarding.md](onboarding.md), "The yeses on

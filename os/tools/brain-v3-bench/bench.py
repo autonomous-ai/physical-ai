@@ -189,6 +189,8 @@ def round_(lamp, args, arm, number, spec, run_dir, carry=None, carried=None, des
     if design and out.get("design"):
         out["design"].update({k: design[k] for k in ("contract", "commit")})
     out.update({"arm": arm, "round": number, "call": args.call or "Hey Lamp"})
+    # When each line played, on the lamp's clock, ids and times only: wake_day.py counts calls heard from them.
+    out["played"] = [{k: p[k] for k in ("id", "kind", "start_ms", "end_ms") if k in p} for p in played]
     if carry and any(x["id"] == carry["id"] and x.get("reminder_set") for x in out["lines"]):
         out["carry_due_ms"], out["carry_words"] = carry_due_ms, carry["expect"]["reminder_words"]
     return out

@@ -28,7 +28,7 @@ const SCHEDULE_PROGRAM: &str = "pai-schedule";
 /// pai-memory's switches, as its product unit sets them and the container's entrypoint runs it.
 const MEMORY: &[(&str, &str)] = &[("PAI_MEMORY_TIERS", "shadow")];
 
-/// Whether `--full` was given: memory and the policy run beside the lamp (native-sim.sh fetches them).
+/// Whether `--full` was given: memory runs beside the lamp (native-sim.sh fetches it).
 pub fn full(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--full")
 }
@@ -39,70 +39,41 @@ pub fn memory_of(bin: &Path, dir: &Path, args: &[String]) -> Option<(PathBuf, Pa
         .then(|| (dir.join(crate::MEMORY_SOCKET), dir.join("memory")))
 }
 
-/// `--full`'s parts, as the container's entrypoint starts them: pai-memory, and pai-policy answering Welcome back's hello by its rules.
-/// No judge model is asked: its key file is a placeholder and its address a closed port on this computer, so nothing leaves it.
+/// `--full`'s parts, as the container's entrypoint starts them: pai-memory. The choice, `pai-choice`, isn't one of them: every
+/// virtual lamp starts it (`choice`, #11992), and `pai-policy`, the old decision model, is gone (#11999).
 pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Part>, Vec<String>)> {
-    let bus = bus_root.display().to_string();
+    let name = "pai-memory";
+    let program = bin.join(name);
+    if !program.is_file() {
+        return Ok((
+            Vec::new(),
+            vec![format!("no {name} beside pai-sim: memory is off")],
+        ));
+    }
+    private(&dir.join("memory"))?;
     let at = |name: &str| dir.join(name).display().to_string();
-    let (mut parts, mut missing) = (Vec::new(), Vec::new());
-    for (name, without) in [
-        ("pai-memory", "memory is"),
-        ("pai-policy", "Welcome back's hello is"),
-    ] {
-        let program = bin.join(name);
-        if !program.is_file() {
-            missing.push(format!("no {name} beside pai-sim: {without} off"));
-            continue;
-        }
-        let (args, env) = if name == "pai-memory" {
-            private(&dir.join("memory"))?;
-            let args = words(&[
-                "--dir",
-                &at("memory"),
-                "--socket",
-                &at(crate::MEMORY_SOCKET),
-                "--keep-days",
-                "30",
-                "--zone",
-                "system",
-                "--memory-days",
-                "--bus-root",
-                &bus,
-            ]);
-            (args, MEMORY)
-        } else {
-            private(&dir.join("policy/log"))?;
-            let key = dir.join("policy/judge-key.placeholder");
-            std::fs::write(&key, "placeholder-no-judge-here\n")?;
-            std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-            let args = words(&[
-                "--zone",
-                "system",
-                "--hello",
-                "--act",
-                "hello",
-                "--gate",
-                "--hello-by-rule",
-                "--rules",
-                "--key-file",
-                &at("policy/judge-key.placeholder"),
-                "--endpoint",
-                "http://127.0.0.1:9/decisions",
-                "--log-dir",
-                &at("policy/log"),
-                "--bus-root",
-                &bus,
-            ]);
-            (args, &[] as &[(&str, &str)])
-        };
-        parts.push(Part {
+    let args = words(&[
+        "--dir",
+        &at("memory"),
+        "--socket",
+        &at(crate::MEMORY_SOCKET),
+        "--keep-days",
+        "30",
+        "--zone",
+        "system",
+        "--memory-days",
+        "--bus-root",
+        &bus_root.display().to_string(),
+    ]);
+    Ok((
+        vec![Part {
             name,
             program,
             args,
-            env,
-        });
-    }
-    Ok((parts, missing))
+            env: MEMORY,
+        }],
+        Vec::new(),
+    ))
 }
 
 /// The real pai-world's program name: the world view every lamp runs (`docs/world.md`).

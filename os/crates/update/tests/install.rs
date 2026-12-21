@@ -1666,8 +1666,9 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             }
         }
     }
-    // 39 since pai-addons, one of them, was retired (Brain v3, 20 Dec 2026).
-    assert_eq!(gated.len(), 39, "{gated:?}");
+    // 38 since pai-addons and pai-policy, two of them, were retired (Brain v3,
+    // 20 Dec 2026), with pai-choice added.
+    assert_eq!(gated.len(), 38, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -4574,28 +4575,13 @@ fn the_voice_gets_its_service_and_the_lamps_device_key_from_v1s_config() {
             .iter()
             .any(|line| line.contains("V1's key was taken"))
     );
-    // The Policy's judge key is the same device key, as private (#811, 2).
+    // The judge key the old Policy read is the same device key, as private (#811, 2); still written
+    // since `pai-policy` was removed (20 Dec 2026), until setup and install drop it.
     assert_eq!(
         fs::read_to_string(lamp.on(install::JEV_KEY_PATH)).unwrap(),
         KEY
     );
     assert_eq!(private(&lamp, install::JEV_KEY_PATH), 0o600);
-    let policy = section(
-        install::PRODUCT
-            .iter()
-            .find(|(name, _)| *name == "pai-policy.service")
-            .unwrap()
-            .1,
-        "Service",
-    );
-    let exec = policy
-        .iter()
-        .find(|line| line.starts_with("ExecStart="))
-        .unwrap();
-    assert!(
-        exec.contains("--endpoint https://campaign-api.autonomous.ai/api/v1/ai/v1/jev/decisions")
-    );
-    assert!(policy.contains(&"LoadCredential=jev.key:/etc/pai/policy/jev.key"));
     assert!(
         lamp.said.iter().all(|line| !line.contains(KEY)),
         "{:?}",
@@ -10962,5 +10948,46 @@ fn a_retired_unit_whose_disable_fails_is_said_and_still_removed() {
             == "pai-addons.service: not stopped and disabled (refused); its files go anyway"),
         "{:?}",
         lamp.said
+    );
+}
+
+/// The unit's file is the mark that a retirement is owed, so it goes last
+/// (Core Loop on #11999): an install cut short by a folder in the way fails
+/// and leaves the unit, the next one finishes (the drop-ins, the program and
+/// its decision logs all gone), and a third retires nothing.
+#[test]
+fn a_retirement_cut_short_is_finished_by_the_next_install() {
+    let mut lamp = Lamp::new(188, &[]);
+    let unit = "/etc/systemd/system/pai-policy.service";
+    let program = "/opt/pai/policy/current/pai-policy";
+    let logs = "/var/lib/pai-policy/decisions.jsonl";
+    let drop_ins = "/etc/systemd/system/pai-policy.service.d";
+    for path in [unit, program, logs] {
+        fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(path), "old").unwrap();
+    }
+    // A plain file where the drop-ins' folder is expected: it can't be
+    // removed as a folder, so the run stops there.
+    fs::write(lamp.on(drop_ins), "in the way").unwrap();
+    assert!(lamp.install().is_err());
+    assert!(
+        lamp.on(unit).exists(),
+        "the mark stays for the next install"
+    );
+    fs::remove_file(lamp.on(drop_ins)).unwrap();
+    lamp.install().unwrap();
+    for gone in [unit, drop_ins, "/opt/pai/policy", "/var/lib/pai-policy"] {
+        assert!(!lamp.on(gone).exists(), "{gone}");
+    }
+    lamp.host.calls.clear();
+    lamp.install().unwrap();
+    assert!(
+        !lamp
+            .host
+            .calls
+            .iter()
+            .any(|call| call.starts_with("retire ")),
+        "{:?}",
+        lamp.host.calls
     );
 }

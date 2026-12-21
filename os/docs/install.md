@@ -95,7 +95,6 @@ differs. Folders are what the unit makes or names.
 | expression | `pai-expression serve` | orangepi | none | a catalogue; the product's is `/etc/pai/expression/expression.json` (install's, then each build's settings) | the bus |
 | actions | `pai-actions` | orangepi, `audio` (product: pai, `audio`) | `/run/pai-actions/` (0755, kept across restarts); product: `/var/lib/pai-output-caps/` (0700) | none | its folder; the bus |
 | memory | `pai-memory` | orangepi (`@MEMORY_USER@`: its own) | `/var/lib/pai-memory/` (0700); `/run/pai-memory/` | none | `memory.sock` |
-| policy | `pai-policy` | orangepi (template: `DynamicUser=yes`) | `/var/lib/pai-policy/` (0700) | the judge's key, `/etc/pai/policy/jev.key`, as a systemd credential | the bus |
 | health | `pai-health serve` | orangepi | none | none: what it expects is options | the bus |
 | controls | `pai-controls serve` | orangepi | none | `controls.json` and `controls-pins.json`, in `/etc/pai/controls/` in the product (install's, then each build's settings) | the bus |
 | ears | `pai-ears` | orangepi, `audio` | none | none | the bus |

@@ -107,7 +107,7 @@ fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
     let state = super::super::standing(&bus, false, None).unwrap();
     {
         let bus = bus.clone();
-        thread::spawn(move || serve(&bus, lines, state, None));
+        thread::spawn(move || serve(&bus, &bus, lines, state, None));
     }
     let client = (0..100)
         .find_map(|_| {
@@ -200,5 +200,60 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
     );
     assert!(mind.result(Duration::from_secs(10)).unwrap().is_some());
     assert!(outcomes.recv(Duration::from_millis(500)).unwrap().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The mind asks on the host's clock while the stand-in voice speaks on a scene's (contract 0.12).
+/// A scene's wall clock set an hour ahead (`pai-sim scene-clock --at`) left the mind's say judged
+/// stale and dropped unseen, so the moment read `quiet: late` (Bench M2 (b), scenes 5 and 7 at
+/// `1acbb2edeb`). The goal is taken on the host's clock, and the line is said on the scene's.
+#[test]
+fn the_minds_say_on_the_hosts_clock_is_taken_while_the_voice_speaks_on_a_scenes() {
+    let dir = crate::test_root().join(format!("lsa-clock-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let host = Bus::new(dir.join("b")).unwrap();
+    let hour_us = 3_600_000_000;
+    let now = host.now();
+    let clock = crate::scene::Clock::create(
+        &dir.join("scene-clock"),
+        now.monotonic_us + hour_us,
+        now.unix_ms + hour_us / 1_000,
+    )
+    .unwrap();
+    let scene = clock.bus(&dir.join("b")).unwrap();
+    let lines = Arc::new(Mutex::new(
+        scene
+            .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+            .unwrap(),
+    ));
+    let state = super::super::standing(&scene, false, None).unwrap();
+    {
+        let (asks, scene) = (Bus::new(dir.join("b")).unwrap(), scene.clone());
+        thread::spawn(move || serve(&asks, &scene, lines, state, None));
+    }
+    let mut heard = scene
+        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+        .unwrap();
+    let mut mind = (0..100)
+        .find_map(|_| {
+            pai_bus::action::Client::new_private(&host, NAME, TYPE, "mind")
+                .ok()
+                .or_else(|| {
+                    thread::sleep(Duration::from_millis(20));
+                    None
+                })
+        })
+        .unwrap();
+    let asked = minds_words("d-9", minds_claim("skill", 10_000_000), 3_000_000);
+    let goal = mind.goal("d-9-s1", &asked, Duration::from_secs(3)).unwrap();
+    assert!(goal.is_ok(), "{goal:?}");
+    let line: SaidLine = heard
+        .recv(Duration::from_secs(3))
+        .unwrap()
+        .expect("said on the scene's clock")
+        .parse()
+        .unwrap();
+    assert_eq!(line.ask.as_deref(), Some("d-9-s1"));
     let _ = std::fs::remove_dir_all(&dir);
 }
