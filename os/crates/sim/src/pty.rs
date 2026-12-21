@@ -233,18 +233,21 @@ mod tests {
         let mut held = Held::default();
         let t0 = Instant::now();
         held.round_starts(t0);
-        // The bus's step takes 300 ms (a held process); the wait after it is nothing.
+        // The bus's step takes at least 300 ms (a held process; a sleep may wake later, never sooner, so only that bound is
+        // asserted). The wait is then measured from the step's end, by instants the test gives, so it is exactly 2 ms.
         held.work(|| std::thread::sleep(Duration::from_millis(300)));
-        held.waited_until(Instant::now());
-        let line = held
-            .round_starts(t0 + Duration::from_millis(305))
-            .expect("a 305 ms round is said");
-        let took = held.worked.as_millis();
+        let stepped = held.worked_at.expect("the step's end is marked");
+        held.waited_until(stepped + Duration::from_millis(2));
         assert!(
-            (300..305).contains(&took),
-            "the step is work: {took} ms, {line}"
+            held.worked >= Duration::from_millis(300),
+            "the step is work: {:?}",
+            held.worked
         );
-        assert!(held.waited.as_millis() < 5, "not the wait: {line}");
+        assert_eq!(held.waited, Duration::from_millis(2), "not the wait");
+        let line = held
+            .round_starts(stepped + Duration::from_millis(3))
+            .expect("a round of 300 ms and more is said");
+        assert!(line.contains("body 2 ms"), "{line}");
     }
 
     #[test]
