@@ -2183,7 +2183,7 @@ sau:
     replace them all, keep them all (they may take turns), or cancel?".
     "Giữ"
     không hứa cái nào thắng (P2 của Heron trên #6614): vòng đèn hiện yêu
-    cầu mới nhất trong cùng mức ưu tiên (`ring_requests`), và pai-skills
+    cầu mới nhất trong cùng mức ưu tiên ([light.md](../light.md)), và pai-skills
     chạy các lượt của một sự kiện theo thứ tự tên thư mục, mỗi lượt một
     luồng riêng, nên không có gì bảo đảm yêu cầu của cái mới đến sau cùng.
     An interrupted voice make stays silent. A queued make can use

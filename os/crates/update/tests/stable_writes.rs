@@ -271,6 +271,9 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-attention.service" => {
             Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")
         }
+        "product/pai-light.service" => {
+            Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
+        }
         "product/pai-learn.service" => {
             Some("be1d5c3ac12860f4e817fc6fc65dc9b6ded5f6f0456510ff86c82c6a70ad3f36")
         }
@@ -1206,10 +1209,10 @@ fn compare(name: &str, actual: &[u8]) {
 #[test]
 fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Both original updater slices survive alongside the renamed product ones.
-    // Brain v3's five new parts on `first/brain-v3` (`added_digest`), and
+    // Brain v3's six new parts on `first/brain-v3` (`added_digest`), and
     // `pai-addons.service` and `pai-policy.service` gone (#11935, #11999).
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
-    assert_eq!(install::PRODUCT.len(), 70);
+    assert_eq!(install::PRODUCT.len(), 71);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1242,11 +1245,11 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
             &fs::read(out.path().join(unit.file_name())).unwrap(),
         );
     }
-    // With Brain v3's five new parts on `first/brain-v3` (`added_digest`),
+    // With Brain v3's six new parts on `first/brain-v3` (`added_digest`),
     // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
     // the product's and lamp-4ace's record's; and the owner's language one-shot
     // (`pai-setup-language.service`, #10709's A41).
-    assert_eq!(build.units.len(), 85);
+    assert_eq!(build.units.len(), 86);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

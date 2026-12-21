@@ -3098,6 +3098,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-keeper",
+ "pai-light",
  "pai-local-time",
  "pai-msgs",
  "pai-schedule",
@@ -3330,6 +3331,18 @@ dependencies = [
  "pai-msgs",
  "serde",
  "serde_json",
+ "signal-hook",
+ "tempfile",
+]
+
+[[package]]
+name = "pai-light"
+version = "0.1.0"
+dependencies = [
+ "nix 0.29.0",
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
  "signal-hook",
  "tempfile",
 ]
@@ -3996,6 +4009,7 @@ dependencies = [
  "pai-gemini",
  "pai-health",
  "pai-ipc",
+ "pai-light",
  "pai-local-time",
  "pai-memory",
  "pai-mind",

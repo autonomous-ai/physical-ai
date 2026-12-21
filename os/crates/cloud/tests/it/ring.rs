@@ -1,4 +1,4 @@
-//! The app's preview against the voice's own ring and its arbitration (the
+//! The app's preview against `pai-light` and the voice's own ring (the
 //! reviewer on #1464): a light the person asks for at the lamp ends a
 //! preview at once, and a drag that goes on after it stays given way, so
 //! "make your light blue" is never answered with a light the ring does not
@@ -6,16 +6,18 @@
 use pai_bus::Bus;
 use pai_cloud::answer::Lamp;
 use pai_cloud::lamp::{Places, Real, Ring, Texts, Wifi};
-use pai_msgs::{Light, LightOutranked};
+use pai_light::Asks;
+use pai_msgs::{Light, LightOutranked, LightShow};
 use pai_voice::ring_light::RingLight;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-/// Run the ring's loop on the host's clock, as its worker does, until
-/// `done`: not a fixed 300 ms (#1806).
-fn settle(ring: &mut RingLight, mut done: impl FnMut(&RingLight) -> bool) {
+/// Run `pai-light` and the ring's loop on the host's clock, as they run on a
+/// lamp, until `done`: not a fixed 300 ms (#1806).
+fn settle((asks, ring): &mut (Asks, RingLight), mut done: impl FnMut(&RingLight) -> bool) {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
+        asks.look(pai_ipc::monotonic_us());
         ring.tick(pai_ipc::monotonic_us());
         if done(ring) {
             return;
@@ -34,7 +36,11 @@ fn a_light_asked_at_the_lamp_ends_the_apps_preview_and_a_drag_after_it_stays_giv
     std::fs::create_dir_all(&bus_root).unwrap();
     std::fs::create_dir_all(&random).unwrap();
     std::fs::write(random.join("boot_id"), "boot-test\n").unwrap();
-    let (mut ring, _) = RingLight::on(&bus_root).unwrap();
+    let bus = Bus::new(&bus_root).unwrap();
+    let show = bus
+        .subscribe_typed(LightShow::TOPIC, "ring", LightShow::TYPE)
+        .unwrap();
+    let (mut ring, _) = RingLight::reading(&bus_root, None, Some(show)).unwrap();
     // What the ring says of the app's light it shows nothing of: listened
     // to before its publisher is made, so none is missed.
     let mut outranked = Bus::new(&bus_root)
@@ -52,6 +58,7 @@ fn a_light_asked_at_the_lamp_ends_the_apps_preview_and_a_drag_after_it_stays_giv
         given_way
     };
     ring.take_requests(&bus_root, "boot-test").unwrap();
+    let mut ring = (Asks::on(&bus, "boot-test").unwrap(), ring);
     let mut lamp = Real {
         places: Places {
             actions: pai_cloud::lamp::actions_client,
@@ -102,19 +109,19 @@ fn a_light_asked_at_the_lamp_ends_the_apps_preview_and_a_drag_after_it_stays_giv
     settle(&mut ring, |_| true);
     lamp.preview_light(&pink).unwrap();
     settle(&mut ring, |ring| ring.face() == &pink);
-    assert_eq!(ring.face(), &pink);
+    assert_eq!(ring.1.face(), &pink);
     // "Lamp, make your light blue": shown at once, the preview given way.
     voice.publish_json(pai_ipc::monotonic_us(), &blue).unwrap();
     settle(&mut ring, |ring| {
         (ring.now(), ring.face()) == (&blue, &blue)
     });
-    assert_eq!((ring.now(), ring.face()), (&blue, &blue));
+    assert_eq!((ring.1.now(), ring.1.face()), (&blue, &blue));
     // The drag goes on: still given way, the person's light shown. The
     // ring tells a request it shows nothing of once, and again for each
     // new one from its source while it stays given way, so the second
     // telling is the purple taken.
     lamp.preview_light(&purple).unwrap();
     settle(&mut ring, |_| told_given_way() >= 2);
-    assert_eq!(ring.face(), &blue);
+    assert_eq!(ring.1.face(), &blue);
     let _ = std::fs::remove_dir_all(root);
 }
