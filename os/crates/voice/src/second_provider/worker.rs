@@ -2889,10 +2889,12 @@ pub struct WorkerBoots {
 /// #10529): `set`, the instant its turn set on its one clock from the words
 /// (`CUE_AFTER`, [`crate::tools::recall_wait_set`]), even one already
 /// passed when the search's work began (a busy blocking pool: let go at
-/// once, told as memory slow, Reviewer 4 on #11323); with none set (a
-/// chat's early words, a look's turn), `first_round` from `started`.
-fn turn_searches_until(set: Option<Instant>, started: Instant, first_round: Duration) -> Instant {
-    set.unwrap_or(started + first_round)
+/// once, told as memory slow, Reviewer 4 on #11323; a chat's early words
+/// set their own, `second_provider::EARLY_HITS_WITHIN`); with none set (a
+/// look's turn), `within` (`CUE_AFTER`) from `started`, as a turn's
+/// searches have (RL's P2-1 on #12152).
+fn turn_searches_until(set: Option<Instant>, started: Instant, within: Duration) -> Instant {
+    set.unwrap_or(started + within)
 }
 
 pub fn serve(
@@ -4036,9 +4038,11 @@ pub fn serve(
     // whichever comes first (#10529, the Lead's ruling (b) as corrected,
     // `tools::recall_wait`): `CUE_AFTER` for the searches, round 1's own end
     // for a don't-know in it. One let go there is told as memory slow, so the
-    // model calls `recall`. A search with no such instant (a chat's early
-    // words, a look's turn, a don't-know after a tool's round, whose round
-    // has no begin bound) ends by the first-round bound from its start.
+    // model calls `recall`. A don't-know with no such instant (after a
+    // tool's round, whose round has no begin bound) ends by the first-round
+    // bound from its start; a turn's hits with none (a look's turn) by
+    // `CUE_AFTER` from theirs, and a chat's early words set their own
+    // (`second_provider::EARLY_HITS_WITHIN`), `turn_searches_until`.
     let first_round = crate::second_provider::begin_limits(in_china).0;
     let until = move |request: u64, started: Instant| {
         crate::tools::recall_wait(request).unwrap_or(started + first_round)
@@ -4093,7 +4097,7 @@ pub fn serve(
                     turn_searches_until(
                         crate::tools::recall_wait_set(request),
                         started,
-                        first_round,
+                        crate::second_provider::CUE_AFTER,
                     ),
                 );
                 // What was told, counted, never said (#2510 take 1 c).
@@ -14418,23 +14422,23 @@ mod tests {
     /// Reviewer 4 on #11323: a turn's memory search whose work begins only
     /// after the turn's instant has passed (the blocking pool busy) ends at
     /// that instant, so it is let go at once, never given a fresh first
-    /// round from its late start; with no instant set (a chat's early
-    /// words), the first round from its start.
+    /// round from its late start; with no instant set (a look's turn),
+    /// `CUE_AFTER` from its start.
     #[test]
     fn a_turns_search_begun_late_keeps_the_turns_end() {
         use std::time::{Duration, Instant};
-        let first_round = Duration::from_secs(3);
+        let within = crate::second_provider::CUE_AFTER;
         let passed = Instant::now()
             .checked_sub(Duration::from_millis(50))
             .unwrap();
         let started = Instant::now();
         assert_eq!(
-            super::turn_searches_until(Some(passed), started, first_round),
+            super::turn_searches_until(Some(passed), started, within),
             passed
         );
         assert_eq!(
-            super::turn_searches_until(None, started, first_round),
-            started + first_round
+            super::turn_searches_until(None, started, within),
+            started + within
         );
     }
 

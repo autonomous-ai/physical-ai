@@ -4529,6 +4529,54 @@ async fn memory_told_on_the_early_words_keeps_the_prepared_round() {
     );
 }
 
+/// RL's P2-1 on #12152: the early words' memory hook runs inline on the
+/// worker's runtime, so it is given its own short wait,
+/// `EARLY_HITS_WITHIN` from its ask, never the final words' `CUE_AFTER`
+/// nor a first round: a memory that never answers (here the hook holds
+/// to the instant it is given, as `remember::turn_hits_told` lets a search
+/// go there) gives the line back within it.
+#[tokio::test(start_paused = true)]
+async fn the_early_words_memory_wait_is_short() {
+    // A request id of its own: the turn's memory wait is kept process-wide.
+    const REQUEST: u64 = 12_152;
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("What's my name?".to_owned())].into()),
+        early: Mutex::new([vec![net::Early::Words("what's my name".to_owned())]].into()),
+        chats: Mutex::new([vec![text("You're Ossa."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let held = Arc::new(Mutex::new(Vec::new()));
+    let saw = held.clone();
+    let mut engine = engine
+        .preparing(true)
+        .remembering(Arc::new(move |request, _, _| {
+            let asked = Instant::now();
+            let left = crate::tools::recall_wait_set(request)
+                .map(|until| until.saturating_duration_since(asked))
+                .unwrap_or(Duration::MAX);
+            if left <= EARLY_HITS_WITHIN {
+                std::thread::sleep(left);
+            }
+            saw.lock().unwrap().push((left, asked.elapsed()));
+            Some(crate::remember::HITS_SLOW_NOTE.to_owned())
+        }));
+    engine.submit(start(REQUEST));
+    engine.submit(audio(REQUEST, 1));
+    engine.submit(end(REQUEST));
+    turn(&mut engine).await;
+    let held = held.lock().unwrap();
+    let (left, took) = held[0];
+    assert!(
+        left <= EARLY_HITS_WITHIN && left + Duration::from_millis(100) > EARLY_HITS_WITHIN,
+        "{held:?}"
+    );
+    assert!(
+        took < EARLY_HITS_WITHIN + Duration::from_millis(100),
+        "{held:?}"
+    );
+}
+
 #[test]
 fn first_piece_length_depends_on_the_voice() {
     assert_eq!(first_words_for(false), 4);

@@ -35128,9 +35128,9 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// #10529: a journal read answering after 300 ms (past the 60 ms the
-    /// turn's search was cut at before, and the product's 400 ms with the
-    /// kept list's time) is waited for, and its line is told beside the kept
+    /// #10529: a journal read answering after 300 ms (past the 60 ms code
+    /// and 400 ms product bounds a turn's search was cut at before #10529,
+    /// with the kept list's time) is waited for, and its line is told beside the kept
     /// things, never cut by a wall-clock wait nor told as slow.
     #[test]
     fn a_late_journal_read_is_waited_for_and_its_line_told() {

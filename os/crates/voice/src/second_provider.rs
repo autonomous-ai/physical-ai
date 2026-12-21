@@ -196,6 +196,13 @@ pub const GAP_CUE_AFTER: Duration = Duration::from_secs(1);
 /// A spoken turn with a wait clip allows 7 s after the scheduled cue
 /// (#10046), or 8.5 s from the words with [`CUE_AFTER`], in every region.
 pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(7);
+/// How long a prepared chat's early words wait for memory's hits (#10529,
+/// RL's P2-1 on #12152): that call runs inline on the worker's runtime, so
+/// it keeps the turn's bound from before #10529 (400 ms in the product
+/// unit) rather than the final words' `CUE_AFTER`, and a memory not
+/// answering holds the line's audio no longer than this. Set as the
+/// request's memory wait just before the call (`prepared_on`).
+pub const EARLY_HITS_WITHIN: Duration = Duration::from_millis(400);
 /// Mainland China allows a slower first event when no cue is available (#6414).
 pub const CN_BEGIN_WITHIN: Duration = Duration::from_secs(5);
 /// Where the voice reads the region the backend places the lamp in (#6414):
@@ -16685,11 +16692,19 @@ fn prepared_on(
             );
             // Memory is asked here, on the early words, off the final
             // words' path; the final words reuse it when they are these.
+            // Inline on the worker's runtime, so within its own short wait
+            // ([`EARLY_HITS_WITHIN`]); the final words set the turn's own.
             let remembered = shared
                 .remembered
                 .as_ref()
                 .filter(|_| !held_by_gap(scope))
-                .and_then(|note| note(request, &words, scope));
+                .and_then(|note| {
+                    crate::tools::recall_waits_until(
+                        request,
+                        Some(Instant::now() + EARLY_HITS_WITHIN),
+                    );
+                    note(request, &words, scope)
+                });
             // Whether the early words name the lamp, as known before the
             // line's notes, for `PAI_MAKE_SKILL_ASKED`'s force (#8022 case
             // 2); a line named by a note alone isn't begun early's to stand.

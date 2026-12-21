@@ -466,10 +466,11 @@ người đó, chỉ những điều đã nhớ, và mô hình được báo r�
 điều không được kể chưa chắc là không có, hãy gọi recall
 (`remember::HITS_SLOW_NOTE`, #11006); danh sách đã nhớ bị bỏ một mình cũng
 báo vậy. Vòng 1 giữ phần còn lại của cùng đồng hồ (đến 8,5 s khi có tiếng chờ,
-tiếng chờ phát một lần ở 1,5 s trong lúc tìm; đến 3 s khi không có). Trường
+tiếng chờ phát một lần ở 1,5 s trong lúc tìm; đến 3 s khi không có, 5 s ở
+Trung Quốc đại lục, `CN_BEGIN_WITHIN`). Trường
 hợp xấu nhất, ký ức không trả lời, tốn 1,5 s, và mô hình được bảo gọi recall
 trong thời gian còn lại. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
-dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms; p90 trên đèn từ dòng
+dòng) đo +66 ms p90 mỗi lần tìm, nằm gọn trong mốc 1,5 s (trước #10529 nó vượt giới hạn 60 ms); p90 trên đèn từ dòng
 nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
 hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`
 (`tools::ASK_DEADLINE`, 1.500 ms). Tắt thì mọi câu trả lời như trước.

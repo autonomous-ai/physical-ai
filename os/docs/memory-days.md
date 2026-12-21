@@ -209,11 +209,12 @@ model is told memory was slow to search, so a thing not told is not known
 to be missing, and to call recall (`remember::HITS_SLOW_NOTE`, #11006);
 the kept list let go alone says so too. Round 1 keeps the rest of the same
 clock (to 8.5 s with the wait sound, which plays once at 1.5 s while the
-searches run; to 3 s without). Worst case, the memory not answering costs
-1.5 s, and the model is told to call recall in the time left. The cost
-bench (`days::tests::correction_pull_cost`, debug build, 5,000 lines) gave
-+66 ms p90 per search, more than that whole bound; the lamp p90 of the
-journal line decides. Neither switch is in a product unit today: a turn's
+searches run; to 3 s without, 5 s in mainland China, `CN_BEGIN_WITHIN`).
+Worst case, the memory not answering costs 1.5 s, and the model is told to
+call recall in the time left. The cost bench
+(`days::tests::correction_pull_cost`, debug build, 5,000 lines) gave +66 ms
+p90 per search, well inside the 1.5 s deadline (it was more than the 60 ms
+bound of before #10529); the lamp p90 of the journal line decides. Neither switch is in a product unit today: a turn's
 hits ask only the kept list, and the pull runs on the `recall` tool's asks
 (`tools::ASK_DEADLINE`, 1,500 ms). Off, every
 answer is as before
