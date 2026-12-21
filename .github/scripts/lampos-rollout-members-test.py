@@ -37,6 +37,18 @@ class Members(unittest.TestCase):
         self.assertEqual(out.getvalue().split(), ["lamp-002e", "lamp-004d"])
         self.assertEqual(err.getvalue().strip(), "2 of 80")
 
+    def test_a_line_no_lamp_can_have_is_counted_not_a_stop(self):
+        out, err = io.StringIO(), io.StringIO()
+        stdin = sys.stdin
+        sys.stdin = io.StringIO("lamp-002e\nKai\nlamp-0001\n")
+        try:
+            with redirect_stdout(out), redirect_stderr(err):
+                R["main"](["--envelope-sha256", ENVELOPE])
+        finally:
+            sys.stdin = stdin
+        self.assertEqual(out.getvalue().split(), ["lamp-002e"])
+        self.assertEqual(err.getvalue().strip(), "1 of 3 (1 refused: not lamp-xxxx)")
+
     def test_bad_input_is_refused(self):
         for host, envelope, share in [
             ("lamp-ABCD", ENVELOPE, 1000),

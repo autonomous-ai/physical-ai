@@ -46,13 +46,20 @@ def main(argv=None):
                         help="the grant's github_envelope_sha256 for the release")
     parser.add_argument("--share-bps", type=int, default=FIRST_WAVE)
     args = parser.parse_args(argv)
+    member("lamp-0000", args.envelope_sha256, args.share_bps)  # the arguments, once
     hosts = [line.strip() for line in sys.stdin if line.strip()]
     if len(set(hosts)) != len(hosts):
         raise SystemExit("a hostname is listed twice")
-    members = [h for h in hosts if member(h, args.envelope_sha256, args.share_bps)]
+    # The updater takes a grant only on a lamp named `lamp-` and four lowercase
+    # hex digits (`rollout.rs` `authorize_for`): any other line can take no
+    # wave, so it is counted, not a stop.
+    lamps = [h for h in hosts if re.fullmatch(r"lamp-[0-9a-f]{4}", h)]
+    members = [h for h in lamps if member(h, args.envelope_sha256, args.share_bps)]
     for host in members:
         print(host)
-    print(f"{len(members)} of {len(hosts)}", file=sys.stderr)
+    refused = len(hosts) - len(lamps)
+    print(f"{len(members)} of {len(hosts)}" + (f" ({refused} refused: not lamp-xxxx)" if refused else ""),
+          file=sys.stderr)
 
 
 if __name__ == "__main__":

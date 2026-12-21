@@ -526,7 +526,8 @@ trước khi công bố quyền:
         --envelope-sha256 <github_envelope_sha256> [--share-bps 1000] < hosts.txt
 
 Nó đọc tên máy (`lamp-xxxx`) từ đầu vào chuẩn, in ra các đèn được nhận và số
-lượng; không tải hay gửi gì, nên danh sách khách hàng ở yên trên máy chạy nó.
+lượng (dòng không phải tên đèn nào có thể có, vì trình cập nhật chỉ nhận quyền
+trên tên máy `lamp-xxxx`, được đếm là bị từ chối); không tải hay gửi gì, nên danh sách khách hàng ở yên trên máy chạy nó.
 Bài kiểm tra của nó và `the_members_script_names_the_lamps_a_share_takes`
 trong `rollout.rs` ghim cùng một danh sách, nên hai bên không lệch nhau. Cách
 này không chọn được đèn: muốn ghi tên, hãy trỏ từng đèn tới thư mục bản phát

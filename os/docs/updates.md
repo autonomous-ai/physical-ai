@@ -5123,7 +5123,8 @@ grant is published:
         --envelope-sha256 <github_envelope_sha256> [--share-bps 1000] < hosts.txt
 
 It reads hostnames (`lamp-xxxx`) on standard input and prints the members and
-their count; nothing is fetched or sent, so the customer list stays on the
+their count (a line no lamp can have, as the updater takes a grant only on a
+`lamp-xxxx` hostname, is counted as refused); nothing is fetched or sent, so the customer list stays on the
 machine that runs it. Its test and `rollout.rs`'s
 `the_members_script_names_the_lamps_a_share_takes` pin the same list, so the
 two cannot drift. The lamps cannot be chosen this way: to name them, point each
