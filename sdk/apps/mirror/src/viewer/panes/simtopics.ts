@@ -18,7 +18,7 @@ export function useTopic(link: Link | undefined, topic: string, read: (message: 
 export type Line = { id: number; text: string; finished: boolean; request?: number };
 const MOST_LINES = 40;
 
-/** The lines on a speech topic (voice/heard, voice/said: lamp_msgs/Speech), newest last. */
+/** The lines on a speech topic (voice/heard, voice/said: pai_msgs/Speech), newest last. */
 export function useSpeech(link: Link | undefined, topic: string, on = true): Line[] {
   const [lines, setLines] = useState<Line[]>([]);
   const next = useRef(0);

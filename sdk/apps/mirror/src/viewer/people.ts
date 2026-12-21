@@ -23,7 +23,7 @@ const ACTIONS: Record<string, Action> = {
   write: 'type', laugh: 'talk', toast: 'wave', clap: 'wave',
 };
 const RAD = Math.PI / 180;
-const LAMP = new T.Vector3(-0.42, 0.3, -0.1);   // (the lamp's head, on the desk: lamp-school/stage.ts LAMP_AT)
+const LAMP = new T.Vector3(-0.42, 0.3, -0.1);   // (the lamp's head, on the desk at DESK_POSITION)
 
 interface Figure {
   model: T.Group; body: ReturnType<typeof place>; seen: StagePerson; heading: number; head: T.Object3D;
