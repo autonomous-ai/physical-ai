@@ -61,7 +61,7 @@ class topics:
     body_move_reply = Topic("body/move/reply")
     """`accepted`, or not with a `why`."""
     body_move_request = Topic("body/move/request")
-    """The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`"""
+    """The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`…"""
     body_posture = Topic("body/posture")
     """Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`…"""
     body_stand_asked = Topic("body/stand_asked")
@@ -190,6 +190,8 @@ class topics:
     """A light asked for on `light/request` that the ring has shown on resting frames for 350 ms, said then and again after each renewal while it is shown: its `source` (the request's `claim.source`) and…"""
     light_request = Topic("light/request")
     """A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; t…"""
+    light_show = Topic("light/show")
+    """What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp s…"""
     light_state = Topic("light/state")
     """The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`."""
     light_test = Topic("light/test")
@@ -281,6 +283,8 @@ class topics:
     """The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md)"""
     selftest_speaker_request = Topic("selftest/speaker/request")
     """pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md)"""
+    setup_language = Topic("setup/language")
+    """The owner's language as setup keeps it (`{language: 'en' | 'vi' | 'ja' | 'zh' | 'ko' | 'fr' | 'da' | 'es' | null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`…"""
     skills_ask = Topic("skills/ask")
     """A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`…"""
     skills_events = Topic("skills/events")

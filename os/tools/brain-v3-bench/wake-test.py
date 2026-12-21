@@ -559,6 +559,264 @@ class WindowsRun(unittest.TestCase):
             self.assertEqual(win.take(d, rows, found, T0, T0 + 6 * s), [])
 
 
+inputs = load("wake_inputs", "wake_inputs.py")
+WHEAD = "start_ms\tend_ms\tlabel\tbegan_ms\tkind\tscore\trequest\thearings\tlost_ms\tfile\n"
+
+
+def windows_tsv(*rows):
+    """windows.tsv as wake_windows.py writes it: (began_ms, label, kind, request)."""
+    return WHEAD + "".join("%d\t%d\t%s\t%d\t%s\t0.700\t%s\tx\t0\tw-%d.wav\n" % (b - 1500, b + 3000, label, b, kind,
+                                                                                    "" if req is None else req, b)
+                           for b, label, kind, req in rows)
+
+
+def live_out(out, passes):
+    """The live test's live.tsv and live-N.json: (n, start, [request, ...], [(played start, end), ...] or None)."""
+    with open(os.path.join(out, "live.tsv"), "w") as f:
+        f.write("start\tpass\tarm\n")
+        for n, start, requests, played in passes:
+            f.write("%s\t%d\tB\n" % (datetime.datetime.fromtimestamp(start / 1000).strftime("%Y-%m-%d %H:%M:%S"), n))
+            d = {"lines": [{"id": "l%d" % r, "request": r} for r in requests]}
+            if played is not None:
+                d["played"] = [{"id": "x", "start_ms": a, "end_ms": z} for a, z in played]
+            with open(os.path.join(out, "live-%d.json" % n), "w") as j:
+                json.dump(d, j)
+
+
+class Inputs(unittest.TestCase):
+    def test_bench_calls_are_told_apart_by_request_and_people_s_sorted_by_the_voice(self):
+        m = 60_000
+        with tempfile.TemporaryDirectory() as out:
+            # Pass 1 at 0 min with lines 10, 12 and 15, no play times; pass 2 at 40 min with play times.
+            live_out(out, [(1, T0, [10, 12, 15], None), (2, T0 + 40 * m, [3, 4], [(T0 + 41 * m, T0 + 41 * m + 2_000)])])
+            live = inputs.passes([out])
+        rows = [(T0 + 1 * m, "not_called", "near", 10),       # a bench line the voice didn't call: still a positive
+                (T0 + 2 * m, "called", "heard", 11),          # between the pass's own lines: unsure
+                (T0 + 3 * m, "no_line", "near", None),        # no line, in a pass with no play times: unsure
+                (T0 + 20 * m, "called", "heard", 12),         # request 12 again after a restart, past the pass: a person
+                (T0 + 25 * m, "not_called", "near", 30),      # a person's miss, then their second try 20 s later
+                (T0 + 25 * m + 20_000, "called", "heard", 31),
+                (T0 + 30 * m, "no_words", "near", 40),        # the room
+                (T0 + 41 * m + 500, "not_called", "near", 7),  # within a played line: the bench's, by its time
+                (T0 + 45 * m, "no_line", "near", None)]       # in a timed pass, outside its plays: a person's
+        got = inputs.sort(inputs.read_windows(windows_tsv(*rows)), live)
+        self.assertEqual([(w["source"], w["list"]) for w in got],
+                         [("bench", "positives"), ("in_pass", "unsure"), ("in_pass", "unsure"), ("person", "positives"),
+                          ("person", "unsure"), ("person", "positives"), ("person", "negatives"), ("bench", "positives"),
+                          ("person", "negatives")])
+        c = inputs.counts(got)
+        self.assertEqual((c["windows"], c["lists"], c["positives_only_near_the_bar"]),
+                         (9, {"positives": 4, "negatives": 2, "unsure": 3}, 2))
+
+    def test_the_lists_are_written_only_to_a_private_folder_and_a_dry_run_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, live, dest = (os.path.join(d, x) for x in ("src", "live", "dest"))
+            os.mkdir(src)
+            os.mkdir(live)
+            with open(os.path.join(src, "windows.tsv"), "w") as f:
+                f.write(windows_tsv((T0, "called", "heard", 5), (T0 + 60_000, "no_line", "near", None)))
+            for b in (T0, T0 + 60_000):
+                open(os.path.join(src, "w-%d.wav" % b), "wb").close()
+            open(os.path.join(src, "notes.txt"), "w").close()
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                inputs.main(["--windows", src, "--live", live, "--dry-run"])
+            self.assertFalse(os.path.exists(dest))
+            self.assertEqual(json.loads(printed.getvalue())["lists"], {"positives": 1, "negatives": 1, "unsure": 0})
+            with contextlib.redirect_stdout(io.StringIO()):
+                inputs.main(["--windows", src, "--live", live, "--dest", dest])
+            self.assertEqual(sorted(os.listdir(dest)), sorted(["negatives.tsv", "positives.tsv", "unsure.tsv", "windows.tsv",
+                                                               "w-%d.wav" % T0, "w-%d.wav" % (T0 + 60_000)]))
+            self.assertEqual(os.stat(dest).st_mode & 0o777, 0o700)
+            self.assertTrue(all(os.stat(os.path.join(dest, f)).st_mode & 0o777 == 0o600 for f in os.listdir(dest)))
+            with open(os.path.join(dest, "positives.tsv")) as f:
+                self.assertEqual(f.read().splitlines()[1].split("\t")[:6],
+                                 ["w-%d.wav" % T0, str(T0), "heard", "0.700", "called", "person"])
+            os.chmod(dest, 0o770)
+            with self.assertRaises(SystemExit):
+                inputs.main(["--windows", src, "--live", live, "--dest", dest])
+
+    def test_a_copy_from_the_lamp_is_streamed_and_its_folder_quoted(self):
+        # A stand-in ssh that runs the command here, and a sudo that drops -n: the folder has a space in its name.
+        with tempfile.TemporaryDirectory() as d:
+            remote, dest, live, bin_ = (os.path.join(d, x) for x in ("pai wake", "dest", "live", "bin"))
+            for x in (remote, live, bin_):
+                os.mkdir(x)
+            with open(os.path.join(remote, "windows.tsv"), "w") as f:
+                f.write(windows_tsv((T0, "called", "heard", 5)))
+            with open(os.path.join(remote, "w-%d.wav" % T0), "wb") as f:
+                f.write(b"RIFF")
+            open(os.path.join(remote, "segment.jsonl"), "w").close()
+            for name, body in (("ssh", '#!/bin/sh\nPATH="%s:$PATH" exec sh -c "$1"\n' % bin_),
+                               ("sudo", '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n')):
+                with open(os.path.join(bin_, name), "w") as f:
+                    f.write(body)
+                os.chmod(os.path.join(bin_, name), 0o755)
+            ssh = os.path.join(bin_, "ssh")
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                inputs.main(["--lamp-ssh", ssh, "--remote-dir", remote, "--live", live, "--dry-run"])
+            self.assertEqual(json.loads(printed.getvalue())["lists"]["positives"], 1)
+            with contextlib.redirect_stdout(io.StringIO()):
+                inputs.main(["--lamp-ssh", ssh, "--remote-dir", remote, "--live", live, "--dest", dest])
+            self.assertEqual(sorted(os.listdir(dest)), sorted(["negatives.tsv", "positives.tsv", "unsure.tsv", "windows.tsv",
+                                                               "w-%d.wav" % T0]))
+            with open(os.path.join(dest, "w-%d.wav" % T0), "rb") as f:
+                self.assertEqual(f.read(), b"RIFF")
+            with self.assertRaises(SystemExit):
+                inputs.main(["--lamp-ssh", ssh, "--remote-dir", os.path.join(d, "missing"), "--live", live, "--dest", dest])
+
+    def test_a_tar_is_read_from_a_pipe(self):
+        import tarfile
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            info = tarfile.TarInfo("w-1.wav")
+            info.size = 3
+            tar.addfile(info, io.BytesIO(b"abc"))
+
+        class Pipe(io.RawIOBase):  # reads only, no seeking, as a process's stdout
+            def __init__(self, data):
+                self.data = io.BytesIO(data)
+
+            def readable(self):
+                return True
+
+            def readinto(self, b):
+                chunk = self.data.read(len(b))
+                b[:len(chunk)] = chunk
+                return len(chunk)
+        with tempfile.TemporaryDirectory() as d:
+            inputs.unpack(Pipe(buf.getvalue()), d)
+            with open(os.path.join(d, "w-1.wav"), "rb") as f:
+                self.assertEqual(f.read(), b"abc")
+
+    def test_a_tar_from_the_lamp_gives_only_the_window_files(self):
+        import tarfile
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            for name, data in (("windows.tsv", b"x"), ("w-1.wav", b"y"), ("../w-2.wav", b"z"), ("other.txt", b"q"),
+                               ("sub/w-3.wav", b"r")):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            link = tarfile.TarInfo("w-4.wav")
+            link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+            tar.addfile(link)
+        with tempfile.TemporaryDirectory() as d:
+            inputs.unpack(buf.getvalue(), d)
+            self.assertEqual(sorted(os.listdir(d)), ["w-1.wav", "windows.tsv"])
+
+
+gate = load("wake_gate", "wake_gate.py")
+STAND_IN_PAI_NAME = """#!/bin/sh
+# pai-name check MODELS --name-model MODEL --step-ms N FILE...: says what FILE.MODEL.said holds.
+shift 2
+while [ $# -gt 0 ]; do
+  case $1 in
+    --name-model) m=$(basename "$2" .onnx); shift 2;;
+    --step-ms) shift 2;;
+    *) [ -f "$1.$m.said" ] && while IFS= read -r l; do printf '%s\\t%s\\n' "$1" "$l"; done < "$1.$m.said"; shift;;
+  esac
+done
+"""
+
+
+class Gate(unittest.TestCase):
+    def make(self, d, heldout, people, office_hours, office_said, excluded=()):
+        """Three sets in d; heldout, people: {file: {model: said}}; office: one file of office_hours."""
+        def said(path, by_model):
+            for m, lines in by_model.items():
+                with open("%s.%s.said" % (path, m), "w") as f:
+                    f.write("".join("\t".join(map(str, l)) + "\n" for l in lines))
+        h, p, o = (os.path.join(d, x) for x in ("heldout", "people", "office"))
+        for x in (h, p, o):
+            os.mkdir(x)
+        for f, by in heldout.items():
+            open(os.path.join(h, f), "wb").close()
+            said(os.path.join(h, f), by)
+        rows = {"positives.tsv": [], "negatives.tsv": []}
+        for f, (lst, source, by) in people.items():
+            rows[lst].append("%s\t0\theard\t0.95\tcalled\t%s\tx\n" % (f, source))
+            said(os.path.join(p, f), by)
+        for lst, rs in rows.items():
+            with open(os.path.join(p, lst), "w") as f:
+                f.write("file\tbegan_ms\tkind\tscore\tlabel\tsource\twhy\n" + "".join(rs))
+        with open(os.path.join(o, "starts.tsv"), "w") as f:
+            f.write("room.wav\t%d\t%d\n" % (T0, T0 + office_hours * 3_600_000))
+        said(os.path.join(o, "room.wav"), office_said)
+        with open(os.path.join(d, "ex.json"), "w") as f:
+            json.dump({"left_out": [[a, b, {}] for a, b in excluded]}, f)
+        pai = os.path.join(d, "pai-name")
+        with open(pai, "w") as f:
+            f.write(STAND_IN_PAI_NAME)
+        os.chmod(pai, 0o755)
+        return ["--pai-name", pai, "--models", d, "--heldout", h, "--people", p, "--office", o,
+                "--exclusions", os.path.join(d, "ex.json"), "--busy", "room.wav", "--json"]
+
+    def run_gate(self, argv):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            gate.main(argv)
+        return json.loads(out.getvalue())
+
+    def test_one_run_scores_each_model_on_the_three_sets(self):
+        yes, no = [("heard", 1.2, 0.97)], [("highest", 1.0, 0.41)]
+        with tempfile.TemporaryDirectory() as d:
+            heldout = {"c%02d.wav" % i: {"good": yes, "bad": yes if i < 18 else no} for i in range(20)}
+            heldout["w-1.wav"] = {"good": [("highest", 2.0, 0.93)], "bad": no}  # at the bar with no hearing: heard
+            people = {"w-%d.wav" % i: ("positives.tsv", "person", {"good": yes, "bad": yes}) for i in range(1, 21)}
+            people["w-1.wav"] = ("positives.tsv", "person", {"good": yes, "bad": yes})  # the held-out's name too
+            people["w-50.wav"] = ("positives.tsv", "bench", {"good": no, "bad": yes})
+            people["w-60.wav"] = ("negatives.tsv", "person", {"good": no, "bad": yes})
+            wakes = [("heard", 600.0, 0.95), ("heard", 7200.0, 0.99), ("heard", 9000.0, 0.92)]
+            argv = self.make(d, heldout, people, 80, {"good": [], "bad": wakes}, excluded=[(T0 + 7_000_000, T0 + 7_300_000)])
+            got = self.run_gate(argv + ["--candidate", "good=/m/good.onnx", "--candidate", "bad=/m/bad.onnx"])
+        good, bad = got["good"], got["bad"]
+        self.assertEqual((good["heldout"]["heard"], good["heldout"]["of"]), (21, 21))
+        self.assertEqual((bad["heldout"]["heard"], bad["heldout"]["of"]), (18, 21))
+        self.assertEqual((good["people"]["heard"], good["people"]["of"]), (20, 20))
+        self.assertEqual((good["bench"]["heard"], bad["bench"]["heard"], bad["near"]["heard"]), (0, 1, 1))
+        self.assertEqual(bad["office"]["busy"]["false_wakes"], 2)  # the one at 7200 s was left out
+        self.assertEqual(good["office"]["busy"]["kept_hours"], round(80 - 300 / 3600, 2))
+        self.assertEqual(good["verdict"], "go")
+        self.assertEqual(bad["verdict"], "no-go: held-out voices heard 18 of 21, under 95%")
+
+    def test_a_go_needs_people_s_calls_and_enough_office_time(self):
+        yes = [("heard", 1.2, 0.97)]
+        with tempfile.TemporaryDirectory() as d:
+            argv = self.make(d, {"c.wav": {"m": yes}}, {}, 24, {"m": []})
+            got = self.run_gate(argv + ["--candidate", "m=/x/m.onnx"])["m"]
+        self.assertEqual(got["verdict"], "not shown: no people's calls; "
+                                         "24.0 h of office time kept can't show 1 a day (95% high 3.0 a day)")
+
+    def test_a_bar_not_measured_is_not_met(self):
+        # People's calls and enough office time, but no held-out voices: not a go (Reviewer 1 on #12255).
+        yes = [("heard", 1.2, 0.97)]
+        with tempfile.TemporaryDirectory() as d:
+            people = {"w-%d.wav" % i: ("positives.tsv", "person", {"m": yes}) for i in range(20)}
+            argv = self.make(d, {}, people, 80, {"m": []})
+            got = self.run_gate(argv + ["--candidate", "m=/x/m.onnx"])["m"]
+        self.assertEqual(got["verdict"], "not shown: no held-out voices")
+        self.assertEqual(round(gate.wilson_low(19, 20), 2), 0.80)  # one-sided, as the Poisson bounds
+
+    def test_a_scored_model_reproduces_a_posted_table(self):
+        # Candidate 2's way (#11876 c7905422140): its office output and its held-out calls given as numbers.
+        with tempfile.TemporaryDirectory() as d:
+            o = os.path.join(d, "office")
+            os.mkdir(o)
+            with open(os.path.join(o, "starts.tsv"), "w") as f:
+                f.write("p3.wav\t%d\t%d\n" % (T0, T0 + 1_200_000))
+            with open(os.path.join(d, "c.txt"), "w") as f:
+                f.write("".join("p3.wav\theard\t%d.00\t0.95\n" % s for s in range(10, 610, 10)))
+            got = self.run_gate(["--office", o, "--scored", "c2:office=" + os.path.join(d, "c.txt"),
+                                 "--given", "c2:heldout=67/99", "--json"])["c2"]
+        self.assertEqual(got["office"]["quiet"]["false_wakes"], 60)
+        self.assertEqual(got["office"]["a_day"], 4320.0)
+        self.assertTrue(got["verdict"].startswith("no-go: held-out voices heard 67 of 99, under 95%; 60 false wakes"))
+
+    def test_poisson_bounds(self):
+        self.assertAlmostEqual(gate.poisson_high(0), 2.996, places=2)
+        self.assertAlmostEqual(gate.poisson_low(1), 0.0513, places=3)
+        self.assertEqual(gate.poisson_low(0), 0.0)
+
+
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=1).result
     sys.exit(0 if result.wasSuccessful() else 1)

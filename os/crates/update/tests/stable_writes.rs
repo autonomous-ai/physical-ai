@@ -266,10 +266,13 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("2dbde2617113b06dc349bec7fec7d8cd6455d5ac30b49591a2c3357acd06df81")
         }
         "product/pai-gate.service" => {
-            Some("3920801e59fe6ef57b0692e16dfcdba1bd0e0c807d727051f540b1d14913958f")
+            Some("37bb8a880e8e3f3ae9b91d0af09640a12996932b74ed7ad9ac7e6317de447534")
         }
         "product/pai-attention.service" => {
             Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")
+        }
+        "product/pai-light.service" => {
+            Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
         }
         "product/pai-learn.service" => {
             Some("be1d5c3ac12860f4e817fc6fc65dc9b6ded5f6f0456510ff86c82c6a70ad3f36")
@@ -316,11 +319,13 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
-        // trust the eyes' who.sock once gave, as that socket is gone. Pin the
-        // mapped 21233 unit and its replacement.
+        // trust the eyes' who.sock once gave, as that socket is gone. #10709's
+        // A42 gives it the owner's name credential, pai-skills' until then, and
+        // `--owner-file %d/owner` for `memory/person`. Pin the mapped 21233
+        // unit and its replacement.
         "product/pai-memory.service" => Some((
             "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
-            "f2b2caa3376108ac0199ad15c2eaa39bb7e7691743f7dee1ff2b49dca4300ec7",
+            "a5b3ad5c2067dfdd4196a2039afe8fb5717708115634e4c00d3cff14ec066a48",
         )),
         // #10152's last units step sets lamp-4ace's PAI_EYES_WHO_SOCKET to
         // `eyes/who`, as the product's, with its comment: that lamp runs the
@@ -455,6 +460,15 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
+    // mute, closed to the bridge as every part's is.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n",
+        "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n\
+         # A person's mute, kept by the gate (brain-v3-contract.md 0.19).\n\
+         InaccessiblePaths=-/var/lib/pai-gate\n",
+    ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
     (
@@ -525,10 +539,22 @@ const EDITED: &[(&str, &str, &str)] = &[
          # line, as an older pai-skills ignores it.\n\
          Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
     ),
+    // #10709's A42: the owner's name is memory's private `memory/person`, so
+    // pai-skills' credential, its switch and their comment go; the credential
+    // is pai-memory's now (pinned below).
     (
         "product/pai-skills.service",
-        "# leaves the old name, which fails closed: the eyes' known file no longer shows that name, so the read stops at\n",
-        "# leaves the old name, which fails closed: the eyes no longer name that person, so the read stops at\n",
+        "# The owner's typed setup name, for a made skill's read (#5288). A blank fallback when there is none, so the read\n\
+         # is skipped (\"no owner's face enrolled\"), never the unit refused (SetCredential= is LoadCredential='s default,\n\
+         # systemd 252). One newline, never empty: an empty SetCredential= in a unit file fails the start at CREDENTIALS\n\
+         # (\"Protocol error\", status 243) with the name file or its folder missing (lamp-75c9 and lamp-9adf, 5 Nov); the\n\
+         # name is read trimmed, so a newline is no name. Read at the unit's start, so a later rename or a forget-everything\n\
+         # leaves the old name, which fails closed: the eyes' known file no longer shows that name, so the read stops at\n\
+         # \"not the owner\".\n\
+         SetCredential=owner:\\n\n\
+         LoadCredential=owner:/etc/pai/person/name\n\
+         Environment=PAI_SKILLS_OWNER_FILE=%d/owner\n",
+        "",
     ),
     (
         "product/pai-eyes.service",
@@ -1183,10 +1209,10 @@ fn compare(name: &str, actual: &[u8]) {
 #[test]
 fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Both original updater slices survive alongside the renamed product ones.
-    // Brain v3's five new parts on `first/brain-v3` (`added_digest`), and
+    // Brain v3's six new parts on `first/brain-v3` (`added_digest`), and
     // `pai-addons.service` and `pai-policy.service` gone (#11935, #11999).
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
-    assert_eq!(install::PRODUCT.len(), 70);
+    assert_eq!(install::PRODUCT.len(), 71);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1219,11 +1245,11 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
             &fs::read(out.path().join(unit.file_name())).unwrap(),
         );
     }
-    // With Brain v3's five new parts on `first/brain-v3` (`added_digest`),
+    // With Brain v3's six new parts on `first/brain-v3` (`added_digest`),
     // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
     // the product's and lamp-4ace's record's; and the owner's language one-shot
     // (`pai-setup-language.service`, #10709's A41).
-    assert_eq!(build.units.len(), 85);
+    assert_eq!(build.units.len(), 86);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

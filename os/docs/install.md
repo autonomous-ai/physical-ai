@@ -106,6 +106,7 @@ differs. Folders are what the unit makes or names.
 | world | `pai-world --zone system --bus-root /run/pai-bus` (`world.md`) | pai | none | the lamp's zone, `/etc/localtime` | the bus (`world/state`) |
 | posture | `pai-posture --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`body/posture`) |
 | gate | `pai-gate --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`gate/senses`, `gate/hold`) |
+| light | `pai-light --bus-root /run/pai-bus` (`light.md`) | pai | none | none | the bus (`light/show`, `light/outranked`) |
 | attention | `pai-attention --bus-root /run/pai-bus` (`attention-focus.md`) | pai | none | none | the bus (`attention/focus`) |
 | learn | `pai-learn --bus-root /run/pai-bus` (`learn.md`) | pai | none | none | the bus (`learn/notes`) |
 | choice | `pai-choice --zone system --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`policy/decisions`) |
@@ -169,7 +170,7 @@ eleven parts; the four it does not name are placed by what they serve
 |---|---|---|
 | 1 | memory, actions, health; **schedule, tasks** | The voice calls each of their sockets from its first turn (`PAI_SCHEDULE_SOCKET`, `PAI_TASKS_DIR`), as it does memory's |
 | 2 | voice | |
-| 3 | body, name, controls, policy; **ears, air, mood, world, posture, gate, attention, learn, choice** | Ears, air, mood, world, posture, gate, attention, learn and choice only publish on the bus, as name does |
+| 3 | body, name, controls, policy; **ears, air, mood, world, posture, gate, light, attention, learn, choice** | Ears, air, mood, world, posture, gate, light, attention, learn and choice only publish on the bus, as name does |
 | 4 | eyes, expression | |
 
 Outside `pai.target`, each started by `multi-user.target` on its own:

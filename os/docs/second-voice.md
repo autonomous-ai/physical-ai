@@ -3290,14 +3290,9 @@ Tests: `an_exchange_has_words_only_when_they_were_kept`,
 `an_exchange_is_on_the_bus_without_words_and_its_words_go_only_to_peek`
 (`bus_out.rs`).
 
-The battery's tool counter reads the journal. Without
-`PAI_POLICY_HOLDS_ACTIONS`, a call the Live route would hold for the
-Policy is said on this route as that route says one it lets run:
-`request N asked for X; run after 0 ms: this route holds no call for the
-Policy` (`worker::run_after`). With the switch, the bus and the route's
-rule (`PAI_ATTENTION`), this route holds those calls as Live does, by the
-Policy's decision about the turn. Its gate then says Live's own lines with
-the real wait ([attention.md](attention.md#on-the-second-route-1712)).
+The old Policy's hold on the lamp's actions (`PAI_POLICY_HOLDS_ACTIONS`),
+and with it this route's "run after 0 ms" journal line for the battery's
+counter, went with the old Policy ([attention.md](attention.md#the-policy-held-the-lamps-actions-800-gone)).
 
 ## The first sound's start horizon (#2135; always on since 11 Dec)
 
@@ -4004,28 +3999,27 @@ after a take-over, but now for every turn:
   line left unanswered the room never became busy. In such a line the
   schedule's `set_timer` and `set_reminder` are not run
   (`Engine::holding_calls`, `worker::Heeding::holds_call`): the model is
-  told `policy_holds::HELD`, as the Live route tells it of a call the
+  told `schedule_holds::HELD`, as the Live route tells it of a call the
   Policy holds, and the journal says `request N asked for set_timer: held,
   nothing shows it was said to the lamp`. At 13:03 on 19 Oct "Yes, give me
   five minutes", said to someone else, set a five-minute timer. A cancel
   or a move said back to the lamp runs (#8840), and a request's change
   runs whole or not at all, across all its chat rounds
-  (`policy_holds::Change`; Fifth's gate on lamp-52e6 at 16714, 29 Nov
+  (`schedule_holds::Change`; Fifth's gate on lamp-52e6 at 16714, 29 Nov
   07:01: "Actually, make it ten." cancelled the five-minute timer, its set
   was held, and none was left): a set held there runs once a cancel or a
   move of the same request took its one away (`… asked for set_timer: not
   held by the hearing rule, as a cancel or a move of the same request took
-  its one away: the change runs whole`), still put to the Policy's gate
-  with `PAI_POLICY_HOLDS_ACTIONS` (Reviewer-three's HOLD on #9003), and a
+  its one away: the change runs whole`), and a
   cancel or a move after a held set of the same request is held (`… held,
   as a set of the same request was held: nothing changes`). A schedule
-  call held there ends its request once the round's calls are answered,
-  as one the Policy holds does: the model is asked nothing more, and with
+  call held there ends its request once the round's calls are answered:
+  the model is asked nothing more, and with
   nothing changed the lamp says nothing (`… words were let out before a
   schedule call the hearing rule held; the turn ends here, and nothing
   more is said`); a set held by either after a cancel of its request took
   its one away, with no set run after that cancel to replace it
-  (`policy_holds::Change::cancelled_unreplaced`: each cancel judged against
+  (`schedule_holds::Change::cancelled_unreplaced`: each cancel judged against
   the sets after it, so a change completed before it hides nothing), ends
   it with `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old
   one, but didn't set the new one.", the first builder's rulings on

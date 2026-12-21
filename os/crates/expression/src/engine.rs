@@ -394,6 +394,8 @@ pub struct Engine {
     life: Option<Life>,
     /// What the lamp feels, in the head (Brain v3, `feeling.rs`).
     feeling: crate::feeling::Feeling,
+    /// Whether the ring may show it beside the head ([`Engine::may_glow`]).
+    may_glow: crate::glow::May,
     routine: Option<rest::Rest>,
     routine_paused: bool,
     privacy_muted: bool,
@@ -510,6 +512,7 @@ impl Engine {
             turn_said: false,
             life,
             feeling: crate::feeling::Feeling::default(),
+            may_glow: crate::glow::May::default(),
             routine: None,
             routine_paused: false,
             privacy_muted: false,
@@ -966,6 +969,18 @@ impl Engine {
     /// a turn are a person's, and are answered as before.
     pub fn set_own_held(&mut self, held: bool) {
         self.set_own_held_by(held, held);
+    }
+
+    /// Whether the ring may show the feeling, as the last tick that asked the
+    /// body planned the head (`glow.rs`): of a tick that asked it nothing it
+    /// says nothing.
+    pub fn may_glow(&self) -> crate::glow::May {
+        self.may_glow
+    }
+
+    /// The person's own light, `None` while it isn't known.
+    pub fn person_light(&self) -> Option<&Light> {
+        self.light.as_ref()
     }
 
     /// What the gate holds of the lamp's own acts, by output
@@ -1966,6 +1981,13 @@ impl Engine {
             .feeling
             .step(now_us, may_feel, behaviour, speaking_still);
         offsets = add(offsets, feeling, 1.0);
+        // The ring shows it only with the head (`glow.rs`): it begins at
+        // rest as the head does, and goes on while the head may.
+        let go_on = self.enabled && (may_feel || speaking_still) && !self.own_light_held;
+        self.may_glow = crate::glow::May {
+            begin: go_on && mode == Voice::Resting && !behaviour && self.feeling.shows(now_us),
+            go_on,
+        };
         if let Some(felt) = felt {
             state.behaviours.push(felt.to_owned());
         }

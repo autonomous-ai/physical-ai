@@ -8,6 +8,8 @@
 # for each topic it sends or reads and each ask it calls or serves, the other end, the rate and the last time
 # seen. Names, states, rates and times only: nothing here reads a message.
 
+import re
+
 LIT_MS = 2000            # a program lights when it has published within this
 FLOW_MS = 60_000         # an ask counts as flowing when called within this
 
@@ -53,6 +55,12 @@ def layout(design):
         rows[col[n]] = row[n] + 1
     return {"col": col, "row": row, "cols": (max(col.values()) + 1) if col else 0,
             "back": sorted([w, r] for w, r in back)}
+
+
+def _plain(text):
+    """A table cell's words without its markdown links: "the choice ([choice.md](choice.md))" is "the choice"."""
+    text = re.sub(r"\s*\(\[[^\]]*\]\([^)]*\)\)", "", text or "")
+    return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text).strip()
 
 
 def _private(name, private):
@@ -119,7 +127,7 @@ def live(design, lay, brain, private=()):
         age = min(ages) if ages else None
         row = rows.get(n) or {}
         sends = sorted(outs[n].values(), key=lambda o: (not o["design"], -(o["rate"] or 0), o["n"]))
-        out.append({"p": n, "role": design["programs"][n].get("role") or "", "status": design["programs"][n].get("status") or "",
+        out.append({"p": n, "role": _plain(design["programs"][n].get("role")), "status": _plain(design["programs"][n].get("status")),
                     "col": lay["col"][n], "row": lay["row"][n], "run": _run(row), "cpu": row.get("cpu"),
                     "age": age, "lit": age is not None and age <= LIT_MS,
                     "rate": round(sum(o["rate"] or 0 for o in sends), 2),

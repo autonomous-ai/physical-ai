@@ -1609,9 +1609,8 @@ camera, so I can't take photos…" with `calls=none`.
   `use_skill` with `skill` its function when `PAI_USE_SKILL` is on, else
   its function, with no arguments, given the id
   `skill_named::CALL_ID`. It goes through the round's own call path, as a
-  model's round-1 call does: the rule's hold; the **Policy's**
-  (`PAI_POLICY_HOLDS_ACTIONS`) for the spoken turn, which, when it holds,
-  ends the turn held with nothing run and no chat asked; the pause's grace
+  model's round-1 call does: the rule's hold (the old **Policy's**,
+  `PAI_POLICY_HOLDS_ACTIONS`, went with the old Policy); the pause's grace
   (`PAI_ENDPOINT_PAUSE_JOIN`); the turn's runner, with the recording a
   skill offers checked as any; and what the skill's **answer asks for**: a
   look (`"look": true` with `PAI_SECOND_SKILL_LOOK`) is asked of the
@@ -5784,7 +5783,7 @@ gone ([switches.md](switches.md)). What happens:
     "NEW would start at the same moment as A, B and C, which are on the
     lamp, and they all use the light. Shall I replace them all, keep them
     all (they may take turns), or cancel?". Keep promises no winner (Heron's P2 on #6614): the ring shows the newest claim of equal
-    priority (`ring_requests`), and pai-skills starts the runs of one
+    priority ([light.md](light.md)), and pai-skills starts the runs of one
     event in its folders' name order, each on a thread of its own, so
     nothing makes the newer one's claim come last. A queued make can report this with
     `made_clash::cut_line`. An interrupted voice make stays silent.
@@ -9971,7 +9970,7 @@ made skill is refused at install.
    `use_skill` (`tools::starts_said`, by its card's `SAID_TO_YOU`; never a
    question about a skill), is then held as a call the rule holds
    (`Engine::holding_said_starts`): not run, and the model is told it was
-   not done (`policy_holds::HELD`); it may still answer in words. A line
+   not done (`schedule_holds::HELD`); it may still answer in words. A line
    let out for its own sign (its name, a face turned to the lamp, a reply
    to its news) is not held, so "Lamp,
    I'm busy." from across the room still starts it. Structural only: no
@@ -10941,7 +10940,7 @@ kit's bridge, and `low chance dropped` would tell a laptop the lamp felt low (#1
 A run one of its triggers held says only `made: what it did stays on the lamp`
 (`pai_skills::HIDDEN_DONE`) on `skills/events` when it is done, its whole line going to
 the journal; its moves are sent to the body under `unnamed`
-(`pai_skills::UNNAMED`), which `body/gesture` then says, and its light is asked as
+(`pai_skills::UNNAMED`), which `body/gesture` then says, and a light it asks for is asked as
 `skill:unnamed`. The same skill's run no trigger held (its owner's by voice, a tool's)
 is said as ever. Its name on `skills/events`, a breath's period on `light/request` and
 the timing of a run are still told (`privacy-switch.md`). Tests:
@@ -11030,7 +11029,7 @@ in [Bedtime and Morning](bedtime-morning.md).
 | Posture (#6543, core) | `pai-seen`'s posture window full (a minute, two checks) and both checks bad, while the voice rests, others in view and at any hour | Turns to them and says one short, kind line naming the region most often bad and one fix (lift the phone or the head, a bent neck being hard on it; sit back against the chair; relax the shoulders; adjust the keyboard; or sit up tall), never a number or a condition; at most one every 15 minutes for each region | New |
 | Stand up (#1685, installable) | Stretch break's sitting held 70 minutes, at any hour, while the voice rests | Turns to them with a small `curious` tilt and one short line; once a sitting, `cooldown` 75 minutes, no daily most (the owner, 27 Nov); never a word about posture | New |
 | Wind down (#1685, installable) | Someone at the desk 20 minutes in the hour before bedtime (its `[active]`, 22:00 to 23:00 as it comes), while the voice rests | One `sleepy` droop and a shade of dim until they leave (`until = "ends"`); once a sitting, no once a day (the owner, 27 Nov), never from bedtime on (its `[active]` ends there), so the night is Bedtime and Morning's (#1732) if that is on the lamp | New |
-| Feelings (#3691) | `mood/state`'s `felt.kind`, three named triggers, `glad`, `lively` and `low`, each once a feeling (`rearm = "ends"`, `wait` 1 minute); only while the voice has rested 5 s and not spoken for 30 s, the person is not head down (`unknown = "holds"`), Mood is not `asleep` (a state run out holds nothing), no hand is on the head, and a face has been in view 10 s | Glad: `glad-lift` (110 counts of pitch up, 3.4 s, held 0.4 s, under the body's 1.5 s stall rule; sized for the head-pitch servo losing about 30 to 50 counts lifting the head, #3691) and `relative = { warmer = 1, dimmer = 1, warm_at_dimmest = true }` with a 6 s breath for 12 s, at the person's level and never above it; at level 1 with the colour still white, the warmth alone, steady (#3691), and nothing when already warm. Lively, the same light: `perk`, 90 counts up in 120 ms steps (about 2.5 s), a 4 s breath for 8 s. Low: `low-droop` (40 counts of pitch down, less than Stuffy air's `sleepy`, eased back to 25 counts above rest for one frame and then to rest, 7.2 s; the overshoot leads the lagging servo until the body leads a gesture's lift) and a steady light warmer and a level dimmer for 20 s. Glad once in 20 minutes, Lively and Low once in 30, two an hour between them (`[budget] group = "feelings"`), six a day, rests after 3 nobody noticed; never from 21:00 to 08:00. No skill can read whether the lamp stands (the body says it only in `diagnostics`' list), so the face 10 s in view stands in for it: the body rises for a face of about 1.5 s in its 6 s, and a feeling never stands a folded lamp up. Its light goes to the ring with `PAI_LIGHT_REQUESTS=on`, under the night's caps (`ring_caps`' `a_glad_breath_at_the_persons_brightest_draws_nothing_over_a_cap`) | New: the replay's relative light now names its `for` and `breathe_ms`. Installed disabled; its cases are written by a script. It has not run on a lamp |
+| Feelings (#3691) | `mood/state`'s `felt.kind`, three named triggers, `glad`, `lively` and `low`, each once a feeling (`rearm = "ends"`, `wait` 1 minute); only while the voice has rested 5 s and not spoken for 30 s, the person is not head down (`unknown = "holds"`), Mood is not `asleep` (a state run out holds nothing), no hand is on the head, and a face has been in view 10 s | Glad: `glad-lift` (110 counts of pitch up, 3.4 s, held 0.4 s, under the body's 1.5 s stall rule; sized for the head-pitch servo losing about 30 to 50 counts lifting the head, #3691). Lively: `perk`, 90 counts up in 120 ms steps (about 2.5 s). Low: `low-droop` (40 counts of pitch down, less than Stuffy air's `sleepy`, eased back to 25 counts above rest for one frame and then to rest, 7.2 s; the overshoot leads the lagging servo until the body leads a gesture's lift). It asks for no light: `pai-expression` shows the feeling in the ring with the head, as it begins ([alive.md](alive.md#the-feeling-in-the-head-and-the-ring)). Glad once in 20 minutes, Lively and Low once in 30, two an hour between them (`[budget] group = "feelings"`), six a day, rests after 3 nobody noticed; never from 21:00 to 08:00. No skill can read whether the lamp stands (the body says it only in `diagnostics`' list), so the face 10 s in view stands in for it: the body rises for a face of about 1.5 s in its 6 s, and a feeling never stands a folded lamp up | Installed disabled; its cases are written by a script. It has not run on a lamp |
 
 The first three prove that built-in behaviour moves onto the framework; the
 last two that a new skill needs no new code.

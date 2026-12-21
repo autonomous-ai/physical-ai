@@ -37,7 +37,6 @@ mod made_not_on;
 mod made_turn_said;
 mod make_begun_line;
 mod music_current;
-mod music_policy;
 mod music_scope;
 mod music_warm_name;
 mod name_carries;
@@ -1867,7 +1866,7 @@ fn a_hand_over_asked_by_voice_reaches_the_tasks_part_through_this_route() {
     let mut engine = Engine::with_clock(
         script.clone(),
         Arc::new(|| "SYSTEM".to_owned().into()),
-        worker::tool_runner(settings, None, None, false),
+        worker::tool_runner(settings, None, None),
         Arc::new(Instant::now),
     )
     .announcing(false)
@@ -2002,7 +2001,7 @@ fn a_new_request_right_after_the_news_is_told_the_note_and_handed_over() {
     let mut engine = Engine::with_clock(
         script.clone(),
         Arc::new(|| "SYSTEM".to_owned().into()),
-        worker::tool_runner(settings, None, None, false),
+        worker::tool_runner(settings, None, None),
         Arc::new(Instant::now),
     )
     .announcing(false)
@@ -2253,7 +2252,7 @@ fn the_owners_place_is_told_beside_a_place_question_alone() {
         let mut engine = Engine::with_clock(
             script.clone(),
             Arc::new(|| "SYSTEM".to_owned().into()),
-            worker::tool_runner(crate::tools::Settings::default(), None, None, false),
+            worker::tool_runner(crate::tools::Settings::default(), None, None),
             Arc::new(Instant::now),
         )
         .announcing(false);
@@ -2317,7 +2316,7 @@ fn what_the_owner_linked_is_told_beside_their_line() {
         let mut engine = Engine::with_clock(
             script.clone(),
             Arc::new(|| "SYSTEM".to_owned().into()),
-            worker::tool_runner(crate::tools::Settings::default(), None, None, false),
+            worker::tool_runner(crate::tools::Settings::default(), None, None),
             Arc::new(Instant::now),
         )
         .announcing(false);
@@ -2536,7 +2535,7 @@ fn news_asked_by_voice_through_this_route_is_put_on_the_turn() {
     let mut engine = Engine::with_clock(
         script.clone(),
         Arc::new(|| "SYSTEM".to_owned().into()),
-        worker::tool_runner(settings, None, None, false),
+        worker::tool_runner(settings, None, None),
         Arc::new(Instant::now),
     )
     .announcing(false);
@@ -9089,7 +9088,7 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
     let mut engine = Engine::with_clock(
         script.clone(),
         Arc::new(|| "SYSTEM".to_owned().into()),
-        worker::tool_runner(settings, None, None, false),
+        worker::tool_runner(settings, None, None),
         Arc::new(Instant::now),
     )
     .announcing(false)
@@ -9541,7 +9540,7 @@ async fn a_held_said_start_is_not_run_and_the_model_is_told_so() {
     assert!(calls.lock().unwrap().is_empty(), "the light was not set");
     assert_eq!(
         script.asked.lock().unwrap()[1].last().unwrap(),
-        &Message::tool("c1".to_owned(), crate::policy_holds::held().to_string())
+        &Message::tool("c1".to_owned(), crate::schedule_holds::held().to_string())
     );
     engine.submit(start(2));
     engine.submit(audio(2, 1));
@@ -15895,7 +15894,7 @@ async fn with_simple_call_a_line_let_out_is_asked_with_the_words_it_cut_short() 
 async fn words_whose_turn_already_sent_a_call_are_never_joined() {
     let timer = ("Set a timer for five minutes.", "Okay.");
     for still_running in [false, true] {
-        let (asked, timers) = after_a_called_cut(timer, &["set_timer"], still_running, false).await;
+        let (asked, timers) = after_a_called_cut(timer, &["set_timer"], still_running).await;
         assert_eq!(
             asked,
             Some(Message::user("Okay.")),
@@ -15907,25 +15906,13 @@ async fn words_whose_turn_already_sent_a_call_are_never_joined() {
         );
     }
     let weather = ("What's the weather like", "in Saigon this weekend?");
-    let (asked, timers) = after_a_called_cut(weather, &["web_search"], false, false).await;
+    let (asked, timers) = after_a_called_cut(weather, &["web_search"], false).await;
     assert_eq!(
         asked,
         Some(Message::user(
             "What's the weather like in Saigon this weekend?"
         )),
         "a finished lookup: joined"
-    );
-    assert_eq!(timers, 0);
-    // A timer the Policy held never ran, so it marks nothing: the search
-    // beside it still under way, the words join.
-    let (asked, timers) =
-        after_a_called_cut(weather, &["set_timer", "web_search"], true, true).await;
-    assert_eq!(
-        asked,
-        Some(Message::user(
-            "What's the weather like in Saigon this weekend?"
-        )),
-        "a held call never run: joined"
     );
     assert_eq!(timers, 0);
 }
@@ -15960,7 +15947,7 @@ async fn words_whose_turn_called_an_apps_tool_are_never_joined() {
     let function = "gym_coach_set_plan";
     assert!(crate::app_tools::is_app_function(function));
     let lines = ("Plan three days a week.", "Okay.");
-    let (asked, _) = after_a_called_cut(lines, &[function, "web_search"], true, false).await;
+    let (asked, _) = after_a_called_cut(lines, &[function, "web_search"], true).await;
     crate::app_tools::running_here(None);
     assert_eq!(asked, Some(Message::user("Okay.")), "not joined");
 }
@@ -15972,14 +15959,12 @@ async fn words_whose_turn_called_an_apps_tool_are_never_joined() {
 /// 1.5 s after its end, let out with SIMPLE_CALL in the private room. Every
 /// later chat calls `set_timer`, as a model asked again for the timer
 /// would; the runner, standing in for that model, sets one only for a chat
-/// whose words ask for a timer. With `policy_holds`, the Policy holds
-/// every `set_timer`. What the second line's chat was asked, and the
-/// timers set.
+/// whose words ask for a timer. What the second line's chat was asked, and
+/// the timers set.
 async fn after_a_called_cut(
     (first, second): (&'static str, &'static str),
     first_calls: &[&'static str],
     still_running: bool,
-    policy_holds: bool,
 ) -> (Option<Message>, usize) {
     // Its turns write the one thread: never beside a test that reads it.
     let _one = crate::provider_worker::tests::one_thread();
@@ -16062,17 +16047,6 @@ async fn after_a_called_cut(
         .any(|name| crate::app_tools::is_app_function(name))
     {
         engine.privacy((true, 1, true, 1));
-    }
-    if policy_holds {
-        engine = engine.holding_for_the_policy(Arc::new(|_, name| {
-            Box::pin(async move {
-                if name == "set_timer" {
-                    Policed::Held
-                } else {
-                    Policed::Run
-                }
-            })
-        }));
     }
     engine.submit(start(1));
     engine.submit(audio(1, 1));
@@ -19881,9 +19855,6 @@ fn seeing_who_speaks_needs_the_scoped_context() {
     assert!(engine.shared.speaking.is_some());
 }
 
-/// The Policy holding the lamp's actions on this route (#800, #1712).
-mod policy;
-
 /// #1712 (`PAI_SECOND_STT_WARM`, the first builder at 00:25): with the
 /// switch, each line's listener opens the next line's, so a line's sound
 /// goes to a socket already open; one found closed since is not used, and
@@ -21216,20 +21187,17 @@ async fn requested_music_through_the_installed_runner_keeps_its_offer_private() 
         let mut engine = Engine::new(
             script.clone(),
             Told::default,
-            worker::tool_runner(settings.clone(), None, None, false),
+            worker::tool_runner(settings.clone(), None, None),
         )
         .with_memory_scope(
             boot,
             cache.clone(),
-            worker::scoped_tool_runner(settings.clone(), None, None, false),
+            worker::scoped_tool_runner(settings.clone(), None, None),
             Some(Arc::new(|lease: &crate::memory_scope::ScopeLease| {
                 Told::from(format!("context {:?}", lease.scope().unwrap().person()))
             })),
         )
-        .requesting_audio(
-            boot,
-            worker::requested_audio_runner(settings, None, None, false),
-        )
+        .requesting_audio(boot, worker::requested_audio_runner(settings, None, None))
         .announcing(false);
         engine.memory_camera(true, 1);
         observe("admitted-face");
@@ -21386,20 +21354,17 @@ async fn requested_audio_runner_preserves_news_until_engine_takes_out_its_key() 
         let mut engine = Engine::new(
             script.clone(),
             Told::default,
-            worker::tool_runner(settings.clone(), None, None, false),
+            worker::tool_runner(settings.clone(), None, None),
         )
         .with_memory_scope(
             boot,
             Arc::default(),
-            worker::scoped_tool_runner(settings.clone(), None, None, false),
+            worker::scoped_tool_runner(settings.clone(), None, None),
             Some(Arc::new(|lease: &crate::memory_scope::ScopeLease| {
                 Told::from(format!("context {:?}", lease.scope().unwrap().person()))
             })),
         )
-        .requesting_audio(
-            boot,
-            worker::requested_audio_runner(settings, None, None, false),
-        )
+        .requesting_audio(boot, worker::requested_audio_runner(settings, None, None))
         .announcing(false);
         engine.submit(start(7));
         engine.submit(audio(7, 1));
@@ -21995,22 +21960,20 @@ async fn more_then_decline_remains_unanswered_with_requested_audio_off_or_on() {
         let mut engine = Engine::new(
             script.clone(),
             Told::default,
-            worker::tool_runner(settings.clone(), None, None, false),
+            worker::tool_runner(settings.clone(), None, None),
         )
         .with_memory_scope(
             boot,
             Arc::default(),
-            worker::scoped_tool_runner(settings.clone(), None, None, false),
+            worker::scoped_tool_runner(settings.clone(), None, None),
             Some(Arc::new(|lease: &crate::memory_scope::ScopeLease| {
                 Told::from(format!("context {:?}", lease.scope().unwrap().person()))
             })),
         )
         .announcing(false);
         if requested_audio {
-            engine = engine.requesting_audio(
-                boot,
-                worker::requested_audio_runner(settings, None, None, false),
-            );
+            engine =
+                engine.requesting_audio(boot, worker::requested_audio_runner(settings, None, None));
         }
         engine.submit(start(7));
         engine.submit(audio(7, 1));
