@@ -707,7 +707,7 @@ fn without_sim_paths(args: &[String], built_with: bool) -> Option<String> {
     }
     Some(
         "--brain and --tasks need a build with the virtual lamp's caller names, or the mind's asks go unanswered: \
-         rebuild every program with `--features pai-bus/sim-paths,pai-sim/sim-paths` (docs/brain-v3-acceptance.md, \"How a scene is run\")"
+         rebuild every program with `--features pai-bus/sim-paths` (docs/brain-v3-acceptance.md, \"How a scene is run\")"
             .to_owned(),
     )
 }
@@ -727,7 +727,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         ));
     }
     // Before anything starts: without `sim-paths` no private door names its caller, so the mind's asks go unanswered.
-    if let Some(line) = without_sim_paths(args, cfg!(feature = "sim-paths")) {
+    if let Some(line) = without_sim_paths(args, pai_bus::sim_units::SIM_PATHS) {
         return Err(std::io::Error::other(line));
     }
     // Say it here, not as five silent body restarts: the real pai-body refuses
@@ -2356,6 +2356,17 @@ mod tests {
         assert_eq!(
             super::without_sim_paths(&args(&["run", "d", "--kit"]), false),
             None
+        );
+    }
+
+    /// The refusal reads pai-bus's own flag, which is what the bundle turns on (`--features pai-bus/sim-paths`, never `pai-sim/sim-paths`):
+    /// a build with that flag is not refused, one without it is. Run it both ways (`cargo test -p pai-sim`, and with `--features pai-bus/sim-paths`).
+    #[test]
+    fn the_refusal_follows_the_buss_flag_as_the_bundle_builds_it() {
+        let args = ["run", "d", "--brain"].map(String::from);
+        assert_eq!(
+            super::without_sim_paths(&args, pai_bus::sim_units::SIM_PATHS).is_none(),
+            pai_bus::sim_units::SIM_PATHS
         );
     }
 
