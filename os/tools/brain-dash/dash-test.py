@@ -233,15 +233,15 @@ class Reaching(unittest.TestCase):
     def test_the_lock_decides(self):
         with tempfile.TemporaryDirectory() as d:
             lock = os.path.join(d, "lamp-lock.sh")
-            old = serve.LAMP_LOCK
-            serve.LAMP_LOCK = lock
+            old = serve.LOCK_SCRIPT
+            serve.LOCK_SCRIPT = lock
             try:
                 for rc, state in ((0, "free"), (1, "held"), (3, "unknown")):
                     with open(lock, "w") as f:
                         f.write("exit %d\n" % rc)
                     self.assertEqual(serve.lock_state("lamp-XXXX"), state)
             finally:
-                serve.LAMP_LOCK = old
+                serve.LOCK_SCRIPT = old
 
 
 class Serving(unittest.TestCase):

@@ -45,7 +45,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 HOST_ADDR = "127.0.0.1"
 LOOP_PY = os.path.join(HERE, "lamp_loop.py")
-LAMP_LOCK = os.path.join(os.path.dirname(HERE), "lamp-lock.sh")
+LOCK_SCRIPT = os.path.join(os.path.dirname(HERE), "lamp-lock.sh")
 LOCK_WAIT_S = 60        # while another holds the lamp, ask again this often
 FILTER_PY = os.path.join(HERE, "journal_filter.py")
 RELOADED = ("collect.py", "turns.py")
@@ -108,7 +108,7 @@ def lock_state(lamp):
     """lamp-lock.sh's answer for the lamp: "free", "held" or "unknown" (it could not ask). Who holds it is not
     kept: it is the lock's business, not the page's."""
     try:
-        rc = subprocess.run(["bash", LAMP_LOCK, lamp, "status"], capture_output=True, timeout=60).returncode
+        rc = subprocess.run(["bash", LOCK_SCRIPT, lamp, "status"], capture_output=True, timeout=60).returncode
     except (OSError, subprocess.SubprocessError):
         return "unknown"
     return {0: "free", 1: "held"}.get(rc, "unknown")
