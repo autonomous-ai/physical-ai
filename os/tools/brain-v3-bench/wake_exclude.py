@@ -56,7 +56,7 @@ def called_lines(ev):
     return sorted(out)
 
 
-def stretches(reads, folders, from_ms, to_ms, voids=None):
+def stretches(reads, folders, from_ms, to_ms, voids=None, near_pad_s=PAD_S):
     """[(start_ms, end_ms, {why: count})] merged, and the events counted by kind."""
     ev = side.merge(reads)
     pad, raw, counts = PAD_S * 1000, [], {}
@@ -70,9 +70,10 @@ def stretches(reads, folders, from_ms, to_ms, voids=None):
     for began, _ in ev["wakes"]:
         if from_ms - pad <= began < to_ms + pad:
             add(began - pad, began + pad, "heard")
-    for began, _ in ev["nears"]:
-        if from_ms - pad <= began < to_ms + pad:
-            add(began - pad, began + pad, "near")
+    near_pad = None if near_pad_s is None else near_pad_s * 1000
+    for began, _ in ev["nears"] if near_pad is not None else []:
+        if from_ms - near_pad <= began < to_ms + near_pad:
+            add(began - near_pad, began + near_pad, "near")
     for a, b in called_lines(ev):
         if b > from_ms and a < to_ms:
             add(a, b, "called")
@@ -112,6 +113,9 @@ def main(argv=None):
     p.add_argument("--live", action="append", default=[])
     p.add_argument("--from", dest="from_", required=True)
     p.add_argument("--to", required=True)
+    p.add_argument("--near-pad-s", type=float, default=PAD_S,
+                   help="seconds each side of a near hearing (default %(default)s; 0 keeps only the hearing's instant)")
+    p.add_argument("--bar-only", action="store_true", help="leave near hearings in: only hearings at the bar")
     p.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
     try:
@@ -119,7 +123,8 @@ def main(argv=None):
     except ValueError as e:
         p.error(str(e))
     reads = [r for path in args.tally for r in wake_day.read_tally(path)]
-    merged, counts = stretches(reads, args.live, from_ms, to_ms)
+    merged, counts = stretches(reads, args.live, from_ms, to_ms,
+                               near_pad_s=None if args.bar_only else args.near_pad_s)
     s = summary(merged, counts, from_ms, to_ms)
     if args.json:
         print(json.dumps(dict(s, left_out=[[a, b, w] for a, b, w in merged])))

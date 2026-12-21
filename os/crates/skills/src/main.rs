@@ -1513,6 +1513,24 @@ fn serve(
             }
         }
     });
+    // What the state folder keeps, read for pai-cloud on `skills/state`
+    // (#10709), never from the folder (`pai_skills::kept`).
+    if let Some(state) = &options.state {
+        let served = pai_bus::service::Server::bind_private(
+            &asks,
+            pai_skills::kept::SKILLS_STATE,
+            pai_skills::kept::SKILLS_STATE_TYPE,
+            "skills",
+            &pai_skills::kept::callers(),
+        )
+        .and_then(|server| pai_skills::kept::serve(server, state.clone()));
+        if let Err(error) = served {
+            eprintln!(
+                "pai-skills: {} not served: {error}",
+                pai_skills::kept::SKILLS_STATE
+            );
+        }
+    }
     if let Some(path) = &options.daily_state {
         match pai_skills::daily::Journal::open(path) {
             Ok(journal) => engine = engine.with_daily_journal(journal),
@@ -2348,11 +2366,27 @@ impl ImpulseSide {
     fn told_dropped(&mut self, id: &str, what: &str, why: &str, by: Option<&str>) {
         let at_us = pai_ipc::monotonic_us().max(1);
         let told = pai_skills::impulses::dropped_outcome(id, what, why, by, at_us);
+        self.tell_outcome(at_us, &told);
+    }
+
+    /// A `skills/run` ask refused (`answer` not `accepted`), told at once:
+    /// the contract's "an ask that cannot be taken reports `dropped`", as
+    /// `pai-actions` does for a call it refuses. Under the ask's own id and
+    /// cause ([`Asked::of`], as its run would be), `what` the `run` a run's
+    /// outcome names, `why` the refusal's code, `by` the gate when it held.
+    fn told_refused(&mut self, body: &serde_json::Value, answer: &serde_json::Value) {
+        let at_us = pai_ipc::monotonic_us().max(1);
+        let told = refused_outcome(body, answer, at_us);
+        self.tell_outcome(at_us, &told);
+    }
+
+    /// `told` on `robot/outcome`, checked as the contract's `RobotOutcome`.
+    fn tell_outcome(&mut self, at_us: u64, told: &pai_msgs::RobotOutcome) {
         if let Err(error) = told.check() {
             eprintln!("pai-skills: robot/outcome not in the contract's shape: {error}");
             return;
         }
-        if let Err(error) = self.outcomes.publish_json(at_us, &told) {
+        if let Err(error) = self.outcomes.publish_json(at_us, told) {
             eprintln!("pai-skills: robot/outcome not written: {error}");
         }
     }
@@ -2582,6 +2616,25 @@ fn asked_for(body: &serde_json::Value, lamps: ActFor) -> ActFor {
     }
 }
 
+/// A refused `skills/run` ask's `robot/outcome` ([`ImpulseSide::told_refused`]):
+/// `dropped`, under the ask's id and cause as [`Asked::of`] takes them. A why
+/// that is no contract code is told as `refused`.
+fn refused_outcome(
+    body: &serde_json::Value,
+    answer: &serde_json::Value,
+    at_us: u64,
+) -> pai_msgs::RobotOutcome {
+    let asked = Asked::of(body, body["impulse"].as_str());
+    let why = answer["why"]
+        .as_str()
+        .filter(|why| pai_msgs::is_code(why))
+        .unwrap_or("refused");
+    let by = (why == pai_skills::gate::HELD).then_some(pai_skills::gate::BY);
+    let mut told = pai_skills::impulses::dropped_outcome(&asked.ask, "run", why, by, at_us);
+    told.cause = asked.cause;
+    told
+}
+
 /// One `skills/run` ask, as its outcome names it: the ask's own id and its
 /// cause (the contract's "an ask, a claim, an outcome"), or for an ask that
 /// gave none, ids made from its impulse; and the impulse it is for.
@@ -2717,13 +2770,7 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
 /// off Linux or in the virtual lamp's container, pai-skills' own user too,
 /// as `skills/run` takes it.
 fn skills_brief_callers() -> Vec<pai_bus::Writer> {
-    let mut callers = vec![pai_bus::Writer::new("pai-mind.service", "root")];
-    if cfg!(not(target_os = "linux"))
-        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
-    {
-        callers.push(pai_bus::Writer::same_user());
-    }
-    callers
+    pai_skills::with_own_user(vec![pai_bus::Writer::new("pai-mind.service", "root")])
 }
 
 /// What `tool_call` refuses before a call is a run, for a run `skills/run` makes: a skill that
@@ -2794,18 +2841,12 @@ fn made_for(
 /// no unit: there this program's own user is taken too, as pai-mind takes
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
-    let mut callers = vec![
+    pai_skills::with_own_user(vec![
         // The choice, its own program (pai-choice, split out of pai-policy).
         pai_bus::Writer::new("pai-choice.service", "pai"),
         // The mind runs as root, as the voice does (its unit, #11810).
         pai_bus::Writer::new("pai-mind.service", "root"),
-    ];
-    if cfg!(not(target_os = "linux"))
-        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
-    {
-        callers.push(pai_bus::Writer::same_user());
-    }
-    callers
+    ])
 }
 
 /// A tag of this process's start for the ids it makes: its wall-clock
@@ -2921,6 +2962,7 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
                         .unwrap_or("?"),
                     answer["why"].as_str().unwrap_or("?")
                 );
+                side.told_refused(&ask.body, &answer);
             }
             let _ = ask.answer.send(answer);
         }
@@ -12382,6 +12424,83 @@ mod tests {
             assert_ne!(told["why"], "under_way", "{told}");
         }
         IMPULSES.with(|slot| *slot.borrow_mut() = None);
+    }
+
+    /// A `skills/run` ask refused is told once on `robot/outcome`, `dropped`
+    /// under the ask's own id and cause (the contract: "an ask that cannot be
+    /// taken reports `dropped`"), `by` the gate only when the gate held it,
+    /// and a why that is no code as `refused`.
+    #[test]
+    fn a_refused_skills_run_ask_ends_dropped_under_its_own_id() {
+        let dir = tempfile::Builder::new()
+            .prefix("rr")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let (_woken, waker) = wake_pipe().unwrap();
+        let waker = Arc::new(waker);
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut side = ImpulseSide::open(&bus, &bus, &waker).unwrap();
+        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let asks = [
+            (
+                json!({"id": "mind-7", "cause": "line-3", "skill": "dance"}),
+                json!({"accepted": false, "why": "under_way"}),
+            ),
+            (
+                json!({"id": "choice-2", "skill": "wave", "impulse": "imp-1"}),
+                json!({"accepted": false, "why": pai_skills::gate::HELD}),
+            ),
+            (
+                json!({"id": "mind-8", "skill": "nod"}),
+                json!({"accepted": false, "why": "Not A Code"}),
+            ),
+        ];
+        for (body, answer) in &asks {
+            side.told_refused(body, answer);
+        }
+        let mut told = Vec::new();
+        while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
+            told.push(serde_json::from_slice::<serde_json::Value>(&message.payload).unwrap());
+        }
+        assert_eq!(told.len(), 3, "{told:?}");
+        for told in &told {
+            assert_eq!(told["who"], "skills", "{told}");
+            assert_eq!(told["what"], "run", "{told}");
+            assert_eq!(told["outcome"], "dropped", "{told}");
+        }
+        assert_eq!(
+            (
+                &told[0]["ask"],
+                &told[0]["cause"],
+                &told[0]["why"],
+                &told[0]["by"]
+            ),
+            (
+                &json!("mind-7"),
+                &json!("line-3"),
+                &json!("under_way"),
+                &json!(null)
+            )
+        );
+        // No cause given: the impulse it is for, as its run's outcome has it.
+        assert_eq!(
+            (
+                &told[1]["ask"],
+                &told[1]["cause"],
+                &told[1]["why"],
+                &told[1]["by"]
+            ),
+            (
+                &json!("choice-2"),
+                &json!("imp-1"),
+                &json!(pai_skills::gate::HELD),
+                &json!(pai_skills::gate::BY)
+            )
+        );
+        assert_eq!(
+            (&told[2]["ask"], &told[2]["why"]),
+            (&json!("mind-8"), &json!("refused"))
+        );
     }
 
     /// A direct act the gate holds at its start (#11902's one rule, in

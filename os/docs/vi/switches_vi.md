@@ -749,20 +749,23 @@ thêm gì và lần tìm không bao giờ lỗi.
 
 `PAI_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`; unit pai-voice
 của sản phẩm có đặt cùng the told lines by meaning (#9388), chỉ có tác dụng
-khi unit đó cũng đặt `PAI_MEMORY_HITS_TOLD` và
-`PAI_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
-người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
-`"meaning_within_ms":N` (`PAI_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
-ra 250). Lần tìm của căn phòng không bao giờ gửi chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
-thì chỉ trả kết quả theo từ và ghi `pai-memory: hits meaning cut at N ms,
-keywords told`. Đặt `PAI_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
+khi unit đó cũng đặt `PAI_MEMORY_HITS_TOLD`; của voice, chỉ truyền cho worker second): lần tìm của chính
+người đã biết trong gợi ý một lượt cũng gửi `"fused":true`. Lần tìm của căn
+phòng không bao giờ gửi nó. Từ #10529 giọng nói không gửi
+`"meaning_within_ms"` (trước đó `PAI_MEMORY_HITS_MEANING_MS`, 250 ms, cắt
+phần tìm theo nghĩa và chỉ trả kết quả theo từ): trí nhớ chờ nhúng câu hỏi trọn
+vẹn, và các lần tìm của lượt kết thúc tại `CUE_AFTER` (1,5 s) trên đồng hồ của
+lượt tính từ lời nói; lần tìm chưa trả lời đến lúc đó bị bỏ và mô hình được báo
+`remember::HITS_SLOW_NOTE` (giới hạn 400 ms của cả lần tìm,
+`PAI_MEMORY_HITS_WITHIN_MS`, cũng đã bỏ; memory.md, "The deadline"). Các số
+dưới đây đo với các giới hạn cũ đó. Lý do:
 memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
 từ nào với câu hỏi, và mô hình gọi recall 0 trên 22 câu không tìm thấy như vậy;
 khi gộp gợi ý một lượt (art 1208g/h), 62 trên 726 lần tra trong 17 lượt chạy
 bị cắt ở `PAI_MEMORY_HITS_WITHIN_MS=400` của kit, so với p50 ~240 và p90
 ~390 ms (cùng file, :158). Tắt thì lần
 tìm như trước, từng byte. Cái giá là thời gian trước tiếng đầu tiên của mô
-hình: ở 1208j (`PAI_MEMORY_HITS_WITHIN_MS=400`) lần tìm của chính người đó
+hình: ở 1208j (với giới hạn 400 ms của lượt và mốc cắt 250 ms phần nghĩa khi đó) lần tìm của chính người đó
 mất p50 279-288 / p90 332-387 ms khi bật, so với 30-33 / 41-43 ms ở nhánh
 không tìm theo nghĩa (+289 đến +346 ms ở p90), và 3 trên 107 câu hỏi corpus
 ON (2,8%) bị cắt ở giới hạn nên không kể gì (memory-builder
@@ -775,8 +778,7 @@ trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở
 `"meaning_query"`, và pai-memory hỏi tìm theo nghĩa bằng câu đó thay cho
 `query` (là cả câu nghe được như nó là; với `recall_v2` trí nhớ bỏ các từ
 thông dụng của nó; từ #10529 nhóm 4 không còn chọn từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
-`query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn
-`PAI_MEMORY_HITS_MEANING_MS`; bị cắt thì chỉ có các kết quả theo từ, như trước. Trí nhớ từ chối
+`query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng lần tìm. Trí nhớ từ chối
 trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
 căn phòng không bao giờ được gộp, nên không
 bao giờ mang trường này. Lý do (#9633, khi `query` chỉ gồm các từ trọng

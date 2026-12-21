@@ -44,6 +44,7 @@ pub mod glow;
 pub mod holds;
 pub mod impulses;
 pub mod journal;
+pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
@@ -777,6 +778,20 @@ pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeSet::new()),
         Err(error) => Err(error),
     }
+}
+
+/// `callers`, and this program's own user too (`Writer::same_user`) off
+/// Linux, where no kernel names a caller, or in the virtual lamp's container
+/// (`LAMPOS_CONTAINER=1`, which no product unit sets), where its parts run
+/// under no unit: the one rule for who else may ask pai-skills' private
+/// services (`skills/run`, `skills/brief`, `skills/state`).
+pub fn with_own_user(mut callers: Vec<pai_bus::Writer>) -> Vec<pai_bus::Writer> {
+    if cfg!(not(target_os = "linux"))
+        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
+    {
+        callers.push(pai_bus::Writer::same_user());
+    }
+    callers
 }
 
 /// `names` written whole to `file`, one a line: a file beside it, synced,
