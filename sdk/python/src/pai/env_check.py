@@ -76,7 +76,7 @@ def _allowed(path, folder):
 def _validate(folder, kind=None):
     name = folder.name
     if not sim_files.valid_id(name):
-        raise ValueError("Use lowercase words separated by hyphens for the folder name")
+        raise ValueError("Name the folder with lowercase words separated by hyphens.")
     for path in folder.rglob("*"):
         if path.is_symlink():
             raise ValueError(f"Unexpected symlink: {path}")
@@ -116,12 +116,12 @@ def _validate(folder, kind=None):
     if job.get("room") != name or job.get("starter") != "starter/" or not isinstance(job.get("facts"), dict):
         raise ValueError(f"challenge.json needs room {name}, starter/ and a facts object")
     if not isinstance(job.get("practice"), list) or not job["practice"]:
-        raise ValueError("challenge.json needs at least one practice moment")
+        raise ValueError("Add at least one practice scenario to challenge.json.")
     seen = set()
     cases = []
     for base in job["practice"]:
         if not isinstance(base, dict) or not sim_files.valid_id(base.get("name")) or base["name"] in seen:
-            raise ValueError("Each practice moment needs a unique lowercase name")
+            raise ValueError("Give each practice scenario a unique lowercase name.")
         seen.add(base["name"])
         variants = base.get("variants", [])
         if not isinstance(variants, list) or not all(isinstance(v, dict) for v in variants):
@@ -318,7 +318,7 @@ def _check_robot(args, folder, kind):
     results = []
     failures = []
     try:
-        print("Only check environments you trust. This runs room code in a browser and Python examples "
+        print("Only check environments you trust. This runs the environment’s code in a browser and Python examples "
               "with your permissions. The browser and optional scoring command inherit your environment.",
               file=sys.stderr, flush=True)
         from . import env_render, env_room
@@ -345,7 +345,7 @@ def _check_robot(args, folder, kind):
             print(render["message"], flush=True)
             if "geometry" in render:
                 _print_geometry(render["geometry"])
-            print(f"{folder.name}: verified {folder / 'picture.jpg'} ({size[0]}×{size[1]} JPEG). {len(cases)} practice variation(s).")
+            print(f"{folder.name}: verified {folder / 'picture.jpg'} ({size[0]}×{size[1]} JPEG). {len(cases)} practice variation{'s' if len(cases) != 1 else ''}.")
         for index, (scene, moment, facts, item) in enumerate(cases):
             scores = {}
             for program in ("good", "weak"):

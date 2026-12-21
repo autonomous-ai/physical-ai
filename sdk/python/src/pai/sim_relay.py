@@ -190,7 +190,7 @@ class Relay:
         if status == 200:
             return None
         if status in (401, 403):
-            return f"pai: the relay refused your key ({status}). Check PAI_RELAY_KEY, then pai sim stop and start it again"
+            return f"pai: the relay refused your key ({status}). Check PAI_RELAY_KEY, then restart the virtual robot"
         why = "did not answer" if status is None else f"answered {status}"
         return f"pai: the relay {why}, so thinking and the relay's voice may not work now"
 

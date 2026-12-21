@@ -56,7 +56,7 @@ def _resolve(name, item, start=False):
         viewer = sim_background.folder().resolve() / "environment-viewer"
         index = viewer / "index.html"
         if viewer.is_symlink() or index.is_symlink():
-            raise ValueError("Expected an unlinked viewer directory and index.")
+            raise ValueError("Use a viewer directory and index.html without symbolic links.")
         viewer.mkdir(mode=0o700, parents=True, exist_ok=True)
         if not index.exists():
             index.touch()
@@ -123,13 +123,20 @@ def register(parser, common):
         sub = commands.add_parser(action, parents=[common], help=help_text, description=help_text)
         sub.set_defaults(run=_run)
         if action == "new":
-            sub.add_argument("model", choices=robots.MODELS)
+            sub.add_argument("model", choices=robots.MODELS, help="model of the new virtual robot")
         if action != "ls":
-            sub.add_argument("name", nargs=None if action == "add" else "?")
+            hint = {
+                "new": "name for the virtual robot (defaults to the model with a number if needed)",
+                "add": "local name for this real robot",
+                "rename": "current robot name",
+                "use": "robot to select (or pass --robot NAME)",
+                "rm": "robot to remove (or pass --robot NAME)",
+            }.get(action, "robot name (defaults to the selected robot)")
+            sub.add_argument("name", nargs=None if action == "add" else "?", help=hint)
         if action == "add":
-            sub.add_argument("host")
+            sub.add_argument("host", help="hostname or IP address of the real robot")
         if action == "rename":
-            sub.add_argument("new_name")
+            sub.add_argument("new_name", help="new local name for this robot")
         if action == "doctor":
             sub.add_argument("--features", action="store_true", help="also check bridge features")
         if action == "forward":
@@ -152,8 +159,10 @@ def _run(args):
     action = args.robot_action
     name = getattr(args, "name", None)
     if args.target is not None:
-        if action in ("ls", "add", "new") or (name and args.target != name):
-            raise ValueError("Choose one robot. Omit --robot here.")
+        if action in ("ls", "add", "new"):
+            raise ValueError(f"Run pai robot {action} without --robot.")
+        if name and args.target != name:
+            raise ValueError("Choose one robot name. Omit --robot or use the same name.")
         name = args.target
     if action in ("use", "rm", "rename") and not name:
         raise ValueError(f"Name the robot. Run pai robot {action} NAME.")

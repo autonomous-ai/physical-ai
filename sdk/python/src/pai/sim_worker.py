@@ -20,16 +20,15 @@ def main(argv=None):
     sim.add_argument("--port", type=_port, default=None,
                      help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
     sim.add_argument("--background", action="store_true",
-                     help="start it and return: it outlives this terminal, until pai sim stop (macOS, Linux, Windows)")
+                     help="keep the virtual robot running after this terminal closes")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a robot's time)")
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")
-    sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for pai mirror (default: the PhysicalAI SDK's own)")
+    sim.add_argument("--mirror", metavar="DIR", help="serve the viewer from this folder (default: the SDK viewer)")
     sim.add_argument("--programs-by", metavar="SOCKET",
-                     help="run programs through the host at SOCKET (pai sim programs), as its user, not this one: "
-                          "the simulator's files, environment and memory out of their reach")
+                     help="run programs as the user who owns the host process at SOCKET")
     sim.add_argument("--from-user", metavar="USER",
-                     help="pai sim programs: the one user whose simulator may start programs here (default: this one)")
+                     help="allow only this user’s simulator to start programs (default: current user)")
     args = sim.parse_args(argv)
     args.command = "sim"
     args.run = cli._sim

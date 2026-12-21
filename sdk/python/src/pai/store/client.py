@@ -80,7 +80,7 @@ MOST_DESCRIPTION = 1000
 ERRORS: dict[str, str] = {
     "authentication_error": "not signed in, or the sign-in ran out: run `pai login` again",
     "device_key_refused": "that is a robot's key, not a developer's sign-in: run `pai login` with your Autonomous account",
-    "developer_app_only": "this is a skill (format 1): a skill goes on through the robot (`pai skill push`), not the Store's app upload",
+    "developer_app_only": "Use `pai skill deploy` for a robot skill. Store packages require app.json.",
     "lampos_package_invalid": "the Store's check refused the package",
     "skill_name_exists": "that app name belongs to another account: change `name` in app.json",
     "skill_version_exists": "that version is in the Store with other bytes: raise `version` in app.json",

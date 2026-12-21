@@ -106,7 +106,7 @@ def require_simulator(info, kind=None):
     if kind is None:
         kind = next((k for k in kinds if k in SIMULATED), kinds[0])
     if kind not in kinds:
-        raise ValueError(f"{info['name']} does not support {kind}. Choose --kind from {', '.join(kinds)}.")
+        raise ValueError(f"{info['name']} does not support {kind}. Choose a robot with --robot NAME. Supported models: {', '.join(kinds)}.")
     if kind not in SIMULATED:
         raise ValueError(f"{info['name']} needs {kind}. This SDK cannot simulate {kind} yet.")
     return kind
@@ -139,7 +139,7 @@ def require_physics(info):
         version = f"{sys.version_info[0]}.{sys.version_info[1]}"
         raise ValueError(f"{title} needs physics (MuJoCo), which has no build for Python {version} yet. "
                          "Use Python 3.10 to 3.13.")
-    raise ValueError(f"{title} needs physics (MuJoCo). Install mujoco==3.3.7 and restart pai sim.")
+    raise ValueError(f"{title} needs physics (MuJoCo). Install mujoco==3.3.7 and restart the virtual robot.")
 
 
 def _fetch(url: str, path: Path, digest: str):

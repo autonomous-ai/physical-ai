@@ -98,7 +98,7 @@ def start(options: Sequence[str]) -> tuple[dict, bool]:
     # A Windows child takes its own lock. Serialize starters until it reports ready.
     starter = _lock("start.lock")
     if starter is None:
-        raise SimFailed("a background pai sim is starting: try again in a moment")
+        raise SimFailed("The virtual robot is starting. Try again in a moment.")
     try:
         return _start(options)
     finally:
@@ -110,7 +110,7 @@ def _start(options: Sequence[str]) -> tuple[dict, bool]:
     if held is None:
         said = _said()
         if said is None:
-            raise SimFailed("a background pai sim is starting: try again in a moment")
+            raise SimFailed("The virtual robot is starting. Try again in a moment.")
         return said, False
     from . import sim_voice  # websockets' server: only here
 
@@ -173,7 +173,7 @@ def session(lamp: str) -> Iterator[Path | None]:
     if background and os.name == "nt":
         held = _lock()
         if held is None:
-            raise SimFailed("a background pai sim is already running")
+            raise SimFailed("The virtual robot is already running.")
     try:
         with contextlib.nullcontext() if background else foreground(lamp):
             yield stop
@@ -241,7 +241,7 @@ def running(port: int | None = None) -> list[dict]:
     else:
         said = _said()
         if said is None:
-            raise SimFailed("a background pai sim is starting: try again in a moment")
+            raise SimFailed("The virtual robot is starting. Try again in a moment.")
         found.append({"robot": str(said.get("robot")), "where": "background"})
     found += [{"robot": said["robot"], "where": "terminal"} for _, said in _in_terminals()]
     return [each for each in found if port is None or each["robot"].endswith(f":{port}")]
@@ -256,7 +256,7 @@ def stop(port: int | None = None) -> str | None:
     else:
         said = _said()
         if said is None or not isinstance(said.get("pid"), int):
-            raise SimFailed(f"a background pai sim runs, but {folder() / 'sim.json'} does not say which process")
+            raise SimFailed(f"The virtual robot is running, but {folder() / 'sim.json'} does not say which process")
         if port is None or said.get("robot", "").endswith(f":{port}"):
             if os.name == "nt":
                 return _stop_windows(said, folder() / "sim.lock")
@@ -267,7 +267,7 @@ def stop(port: int | None = None) -> str | None:
         return None
     if len(running) > 1:
         where = ", ".join(said["robot"] for _, said in running)
-        raise SimFailed(f"{len(running)} simulated robots run in terminals ({where}): pai sim stop --port N ends one")
+        raise SimFailed(f"{len(running)} simulated robots run in terminals ({where}): stop each one in its terminal")
     note, said = running[0]
     if os.name == "nt":
         return _stop_windows(said, note)

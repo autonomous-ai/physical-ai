@@ -116,13 +116,13 @@ class Player:
                 for moment in file["moments"]:
                     moment.pop("example", None)
             else:
-                raise ValueError("Unknown scene. Choose from pai sim scene.")
+                raise ValueError("Unknown scene. Run pai env ls to see available environments.")
             physics = None
             if "physics" in file:
                 try:
                     from .dj_physics import Club
                 except ImportError as error:
-                    raise ValueError("This environment needs MuJoCo. Install mujoco==3.3.7 and restart pai sim.") from error
+                    raise ValueError("This environment needs MuJoCo. Install mujoco==3.3.7 and restart the virtual robot.") from error
                 physics = Club(self.bridge, file["physics"])
             if self.physics:
                 self.physics.complete(all_done=True)
@@ -165,7 +165,7 @@ class Player:
                 return self.stage()
             m = next((x for x in self.file["moments"] if x["name"] == req.get("moment", req.get("name"))), None)
             if m is None:
-                raise ValueError("Unknown moment here. Choose from pai sim play.")
+                raise ValueError("Unknown practice variation. Check PROBLEM.md for the available variations.")
             speed = req.get("speed", 1)
             if not sim_files.number(speed, 0.1) or not speed <= 100:
                 raise ValueError("Choose a speed from 0.1 to 100.")

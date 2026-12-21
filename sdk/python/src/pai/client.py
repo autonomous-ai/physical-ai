@@ -348,8 +348,7 @@ class Lamp:
         except (OSError, WebSocketException, ValueError) as e:
             raise NotConnected(
                 f"could not connect to the robot's bridge at {url}: {e}; "
-                "check ROBOT, then run pai doctor with the same address; "
-                "for pai sim, keep it running and copy its export ROBOT line"
+                "run pai robot ls, then pai robot doctor NAME for the selected robot"
             ) from e
         if self._ws.subprotocol != wire.SUBPROTOCOL:
             self._ws.close()
@@ -2650,11 +2649,10 @@ def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[d
     if entry not in found:
         if "app.json" in found and any(each.startswith("src/") for each in found):
             raise ValueError(
-                f"{str(path)!r} is an app's folder (app.json and src/), and deploy takes programs. "
-                f"The simulator (pai sim) runs no apps. An app goes on your robot with the SDK's command: lamp app push {path}; "
-                "to try it with no robot, run it against lampos.testing.FakeLamp (the apps guide)"
+                f"{str(path)!r} contains a Store package. Run pai skill check on that folder. "
+                "Use pai program deploy with a Python file or a folder containing main.py."
             )
-        raise ValueError(f"{entry!r} isn't among the program's files: say which to run (entry=, or pai deploy --entry)")
+        raise ValueError(f"{entry!r} isn't among the program's files: say which to run (entry=, or pai program deploy --entry)")
     files: dict[str, str] = {}
     size = 0
     for each, file in found.items():
@@ -2664,7 +2662,7 @@ def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[d
         size += len(data)
         files[each] = base64.b64encode(data).decode("ascii")
     if entry not in files:
-        raise ValueError(f"{entry!r} is no longer a plain file: say which to run (entry=, or pai deploy --entry)")
+        raise ValueError(f"{entry!r} is no longer a plain file: say which to run (entry=, or pai program deploy --entry)")
     return files, entry, size
 
 
@@ -2751,7 +2749,7 @@ def _read_plain(file: Path, room: int, *, follow: bool) -> bytes | None:
 
 def _named(name: Any) -> Any:
     """A program's name as a person types it: ``build_light`` and ``Build-Light`` are the
-    ``build-light`` that pai deploy made of build_light.py (the same rule as app_name)."""
+    ``build-light`` that pai program deploy made of build_light.py (the same rule as app_name)."""
     if not isinstance(name, str):
         return name
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or name
@@ -2763,7 +2761,7 @@ def app_name(path: str | os.PathLike[str]) -> str:
     base = place.stem if place.is_file() else place.resolve().name
     name = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")[:32].strip("-")
     if not name:
-        raise ValueError("give the program a name (name=, or pai deploy --name)")
+        raise ValueError("give the program a name (name=, or pai program deploy --name)")
     return name
 
 
@@ -3291,7 +3289,7 @@ FEATURES = {
         "this robot's bridge restarts every exit: a program that ends is started again, and --always changes nothing",
     ),
     "topics.lamp_kind": (
-        "publish(latest=True) and pai pub --latest make a topic that keeps its newest message",
+        "publish(latest=True) and pai topic pub --latest make a topic that keeps its newest message",
         "this robot's bridge makes every topic you publish an event: publish(latest=True) keeps nothing",
     ),
 }

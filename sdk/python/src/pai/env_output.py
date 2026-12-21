@@ -159,7 +159,7 @@ def guide(title, items, notes="", *, kind="lamp"):
                   "[DeepSeek API key](https://platform.deepseek.com/api_keys) before opening the environment.",
                   "This sends prompts to DeepSeek Flash and uses your paid API balance. Keep keys out of program files.",
                   "Without a personal key the simulator uses an existing relay if configured.",
-                  "After changing keys, run `pai robot stop` and reopen the environment."])
+                  "After changing keys, find the virtual robot’s name with `pai robot ls`. Run `pai robot stop NAME` and reopen the environment."])
     if scored:
         lines.extend(["", "Local practice has no call limit.", "Official runs use the site's configured model and credentials. Fast and slow share a budget",
                       "of **3 calls per test** by default. A test can set a different limit. Extra calls are refused.",

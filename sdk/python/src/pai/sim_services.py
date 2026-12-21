@@ -152,7 +152,7 @@ class SimServices:
 
     def _skill_call(self, request: Any) -> dict[str, Any]:
         if request.get("name") != DANCE["name"]:
-            return {"ok": False, "error": "pai sim cannot run pushed skills. Use the full virtual lamp or a robot."}
+            return {"ok": False, "error": "This virtual robot cannot run deployed skills. Choose a real robot."}
         return {"ok": True, "result": {"next": "Say one short line."}}
 
     def _schedule(self, request: Any) -> dict[str, Any]:
@@ -224,7 +224,7 @@ class SimServices:
         return {
             "ok": True,
             "skill": {**skill, "on": True, "held": None, "asks": [], "shown": []},
-            "said": "pai sim stores this skill but cannot run it. Use the full virtual lamp or a robot.",
+            "said": "The virtual robot saved the skill. To run it, deploy it to a real robot.",
         }
 
     def _list(self, request: Any) -> dict[str, Any]:

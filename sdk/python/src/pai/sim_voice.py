@@ -168,7 +168,7 @@ def speak(bridge: FakeBridge, relay: Relay | None, out: TextIO, page: Any = None
         return
     # A background sim's starter has decided already (child_environ).
     if unattended(os.environ, at_a_terminal() or in_background(os.environ)):
-        note("speaker silent (CI, or nobody at a terminal): what it says is only shown on Mirror. Run pai sim in a terminal to hear it")
+        note("Audio is off in this session. Read the robot’s speech in the viewer.")
         return
     waiting: queue.Queue[tuple[str, Any, Callable[[], bool]]] = queue.Queue(LINES)
 

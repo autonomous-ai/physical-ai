@@ -148,7 +148,7 @@ def register_copy(folder):
     folder = folder.resolve()
     name = folder.name
     if not valid_id(name) or name in {"dj-club", "this-computer"} or bundled(name):
-        raise ValueError("Choose a local environment with its own name. Bundled rooms cannot be replaced.")
+        raise ValueError("Choose a new environment ID. Bundled environments cannot be replaced.")
     entry = environments.catalog()["entries"].get(name)
     existing = environments.created(name)
     if ((existing is not None and existing != folder) or
@@ -166,7 +166,7 @@ def register_copy(folder):
 def run(args):
     from . import robot_cli
     if not valid_id(args.name) or args.name == "live" or not args.author.strip():
-        raise ValueError("Use a local name like desk-bell and a nonempty author.")
+        raise ValueError("Use an environment ID such as desk-bell and provide an author name.")
     models = environments.robot_kinds(environments.resolve(args.source)[0]) if args.source else None
     selected = robot_cli.resolve(args.target, models=models)
     args.kind = selected.model

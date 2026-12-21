@@ -1,18 +1,4 @@
-"""pai app and pai login: an app for the Store, from a folder (the library's lamp.store).
-
-    pai app check my-app              check an app's folder or packed tar as the Store's reader does
-    pai app pack my-app               pack it as the Store's unsigned tar, NAME-VERSION.tar
-    pai login                         sign in to the Store with your Autonomous account's emailed code
-    pai app submit my-app             check, then upload it for review (it stays unlisted)
-    pai logout                        forget the Store sign-in kept here
-
-The rules and the words are the SDK's `lamp app check|pack|submit` and `lamp login|logout`, and the
-sign-in is kept where the SDK keeps it, so one sign-in serves both. Nothing here talks to a robot:
-check and pack stay on this computer; submit and login talk to the Store. The Store commands take
---staging, or --store URL and --account URL. Plain lines by default; --json gives one document a line.
-
-pai's own helpers are imported in each function, never at the top: pai imports this module.
-"""
+"""Sign in, validate Store packages and publish skills for review."""
 
 from __future__ import annotations
 
@@ -29,20 +15,20 @@ def add(command, verb) -> None:
     command("login", _login, "Sign in to robot.autonomous.ai")
     _store_options(command("logout", _logout, "Sign out on this device"))
     check = verb("check", _check, "check app folders or packed tars as the Store's reader does")
-    check.add_argument("paths", nargs="+", help="each an app's folder (with app.json) or a packed .tar")
+    check.add_argument("paths", nargs="+", help="Store folders containing app.json or packed .tar files")
     submit = _store_options(verb("publish", _submit, "check, then upload an app for review (it stays unlisted)"))
-    submit.add_argument("path", help="an app's folder (packed for you) or a packed .tar")
-    submit.add_argument("--icon", help="a PNG, exactly 1024x1024, 2 MB at most")
-    submit.add_argument("--cover", help="a PNG, exactly 1600x900, 2 MB at most")
-    submit.add_argument("--title", help="the Store's title, 100 characters at most")
-    submit.add_argument("--description", help="plain text, 1000 characters at most")
-    submit.add_argument("--category", help="a Store category slug")
+    submit.add_argument("path", help="Store folder containing app.json or a packed .tar file")
+    submit.add_argument("--icon", help="1024 × 1024 PNG (up to 2 MB)")
+    submit.add_argument("--cover", help="1600 × 900 PNG (up to 2 MB)")
+    submit.add_argument("--title", help="listing title (up to 100 characters)")
+    submit.add_argument("--description", help="plain-text description (up to 1000 characters)")
+    submit.add_argument("--category", help="Store category slug")
 
 
 def _store_options(sub: argparse.ArgumentParser) -> argparse.ArgumentParser:
-    sub.add_argument("--staging", action="store_true", help="the staging Store and account, not production's")
-    sub.add_argument("--store", help="the Store developer API's base URL (PAI_STORE_URL)")
-    sub.add_argument("--account", help="the account sign-in's base URL (PAI_ACCOUNT_URL)")
+    sub.add_argument("--staging", action="store_true", help="use the staging account and Store services")
+    sub.add_argument("--store", help="Store API base URL (PAI_STORE_URL)")
+    sub.add_argument("--account", help="sign-in service URL (PAI_ACCOUNT_URL)")
     return sub
 
 
@@ -72,7 +58,7 @@ def _check(args: argparse.Namespace) -> int:
         else:
             _report_lines(report)
             if report.ok:
-                print(f"{report.folder.name}: ok, an app (format 2)")
+                print(f"{report.folder.name}: ok, Store skill (format 2)")
         failed += not report.ok
     return cli.FAILED if failed else cli.OK
 
@@ -112,7 +98,7 @@ def _submit(args: argparse.Namespace) -> int:
     if not token:
         if not sys.stdin or not sys.stdin.isatty():
             raise cli._Usage("Run pai skill publish in a terminal to sign in or set PAI_STORE_TOKEN.")
-        print(f"Sign in to {where.account} to submit to {where.store}", file=sys.stderr)
+        print(f"Sign in to {where.account} to publish to {where.store}", file=sys.stderr)
         email = _typed("Account email: ", "Enter your Store email.")
         account = Store(where=where)
         account.send_code(email)
@@ -125,7 +111,7 @@ def _submit(args: argparse.Namespace) -> int:
         cli._print_json(app)
     else:
         print(describe(app))
-        print("Skill submitted for review.")
+        print("Skill sent to the Store for review.")
     return cli.OK
 
 
