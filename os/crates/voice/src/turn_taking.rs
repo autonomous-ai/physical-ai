@@ -1967,20 +1967,6 @@ mod tests {
         assert_eq!(cut_in(false, Some(-12.0)).0, [Step::Yield, Step::Commit]);
     }
 
-    /// Scripted words for a stop listener: whatever is set is heard next.
-    struct Said(std::sync::Arc<std::sync::Mutex<Option<String>>>);
-
-    impl crate::stop_words::Ears for Said {
-        fn ready(&mut self) {}
-        fn hear(&mut self, _: u64, _: &[i16]) {}
-        fn finalize(&mut self) {}
-        fn words(&mut self) -> Option<String> {
-            self.0.lock().unwrap().take()
-        }
-        fn forget(&mut self) {}
-        fn rest(&mut self) {}
-    }
-
     #[test]
     fn stale_alignment_yields_on_every_board_but_missing_evidence_never_does() {
         let mut mask = PlaybackMask::duplex();
