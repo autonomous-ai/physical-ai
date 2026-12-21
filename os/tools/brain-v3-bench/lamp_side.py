@@ -587,7 +587,8 @@ def program_named(name, programs):
 def judge_links(design, senders, infos, on_bus, unit_of, active):
     """The state of each link of the design on this lamp.
 
-    design: {"programs": [...], "links": [[topic, writer, reader, flag, kept]...]}, brain_design.py's;
+    design: {"programs": [...], "links": [[topic, writer, reader, flag, kept, named]...]}, brain_design.py's
+    (`named`: the reader's own code names the topic; an older design without it is taken as not named);
     senders: the recording's {topic: {bus name: count}}; infos: {topic: bus_info's}; on_bus: the topics the bus
     has; unit_of: pid -> program or None; active: the programs running.
     The states are the PM's dashboard's, where "sends" here is "sent in this pass":
@@ -596,7 +597,8 @@ def judge_links(design, senders, infos, on_bus, unit_of, active):
       the topic isn't on the bus. Another of the design's own writers sending (robot/outcome has many) is no sign
       against this one, which may have had nothing to say in the pass;
     - no_reader: the reader has no listening socket on it. `maybe` marks a kept topic, whose value may be read
-      when it's needed, which the bus doesn't show;
+      when it's needed, which the bus doesn't show. A kept topic the reader's code names is read when needed:
+      judged as if read (flowing or silent), with `when_needed` set and counted under `read_when_needed`;
     - flowing: sent in this pass, with the reader listening; silent: neither sent nor anything above wrong."""
     names = {}
     for pubs, subs in infos.values():
@@ -611,7 +613,8 @@ def judge_links(design, senders, infos, on_bus, unit_of, active):
     links, unknown, writers = [], set(), {}
     for topic, w, *_ in design["links"]:
         writers.setdefault(topic, set()).add(w)
-    for topic, w, r, flag, kept in design["links"]:
+    for topic, w, r, flag, kept, *rest in design["links"]:
+        named = bool(rest and rest[0])
         sent = {}
         for name in senders.get(topic, {}):
             p = program(name)
@@ -620,7 +623,9 @@ def judge_links(design, senders, infos, on_bus, unit_of, active):
             sent[p or name] = True
         readers = {unit_of(pid) for _, pid in infos.get(topic, ({}, []))[1]}
         sends, reads = w in sent, r in readers
-        maybe = False
+        maybe = when_needed = False
+        if not reads and kept and named and r in active:
+            reads = when_needed = True
         if flag == "awaited" and not (sends and reads):
             state = "not_yet"
         elif w not in active or (not sends and (set(sent) - writers[topic] or topic not in on_bus)):
@@ -629,9 +634,10 @@ def judge_links(design, senders, infos, on_bus, unit_of, active):
             state, maybe = "no_reader", bool(kept)
         else:
             state = "flowing" if sends else "silent"
-        links.append({"topic": topic, "w": w, "r": r, "state": state, "maybe": maybe})
+        links.append({"topic": topic, "w": w, "r": r, "state": state, "maybe": maybe, "when_needed": when_needed})
     counts = {k: sum(x["state"] == k for x in links) for k in DESIGN_STATES}
     counts["no_reader_maybe"] = sum(x["maybe"] for x in links)
+    counts["read_when_needed"] = sum(x["when_needed"] for x in links)
     return {"counts": counts, "links": links, "unknown_senders": sorted(unknown)}
 
 

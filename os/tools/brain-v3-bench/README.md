@@ -78,7 +78,7 @@ Only `did` is done. `live-N.json` keeps the steps as `task_asks` and `task_ended
 | `flowing` | the writer sent in this pass, and the reader listens |
 | `silent` | both are there, and the writer sent nothing in this pass |
 | `no_publisher` | the writer isn't running, a program the design doesn't name as a writer sends in its place, or the topic isn't on the bus |
-| `no_reader` | the reader has no listening socket on it. On a kept topic it may read the value when it needs it, which the bus doesn't show: `no_reader_maybe` in `live-N.json` says how many of these there are |
+| `no_reader` | the reader has no listening socket on it. On a kept topic it may read the value when it needs it, which the bus doesn't show: `no_reader_maybe` in `live-N.json` says how many of these there are. A kept topic that the running reader's code names (the design's `named`) is read when needed: it counts as `flowing` or `silent`, marked `when_needed`, and `read_when_needed` in `live-N.json` says how many |
 | `not_yet` | the design itself says "not yet" or "later", and it isn't there |
 
 `live-N.json` has every link's state, the contract's version and the commit the design was read at, so a change in the counts can be traced to its links. If the docs' tables can't be read, the live test says so when it starts and its passes run without the counts. Links that only say how today's code does it aren't counted, nor are the asks. A count can move because the design did: compare `contract` and `commit` first.
