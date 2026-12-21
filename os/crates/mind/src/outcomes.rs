@@ -7,7 +7,11 @@
 //! - After a round's acts, the words that follow wait for those acts' outcomes together, up to
 //!   [`OUTCOME_WAIT`] in all. An act still going then (a nod not yet over, a long skill) is told
 //!   as started, never as done ([`told`]).
-//! - An ask its actor refused has no outcome and is not waited for.
+//! - An ask its actor refused has no outcome and is not waited for, nor is a read, which
+//!   `pai-actions` ends with none (`list_reminders`, `pai_actions::server::has_outcome`): told at
+//!   once, with no `state`, as `remember` is.
+//! - The voice's end of the mind's own words is kept too: a cut by the person is what the next
+//!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
 use pai_msgs::{RobotOutcome, Went};
 use serde_json::Value;
@@ -60,14 +64,39 @@ impl Kept {
             outcomes = self.arrived.wait_timeout(outcomes, left).ok()?.0;
         }
     }
+
+    /// Which of `decisions` had its words cut by the person, the newest kept: the voice's
+    /// outcome of the words caused by it ended `cut`, by `person` (a say the person cut in on),
+    /// or a reply the voice said for it and stopped (pai-world's `reply`, which names no one).
+    /// A cut by a higher claim or by the mind's own cancel is no person's.
+    pub fn cut_of(&self, decisions: &[String]) -> Option<String> {
+        let outcomes = self.outcomes.lock().ok()?;
+        outcomes
+            .iter()
+            .rev()
+            .filter(|outcome| crate::repair::cut_by_the_person(outcome))
+            .find_map(|outcome| {
+                outcome
+                    .cause
+                    .as_ref()
+                    .filter(|cause| decisions.contains(cause))
+                    .cloned()
+            })
+    }
 }
 
-/// The actors whose outcomes are taken, as their units run (`deploy/product`): those the mind asks.
-#[cfg(target_os = "linux")]
+/// The actors whose outcomes are taken, as their units run (`deploy/product`): those the mind asks,
+/// pai-tasks among them (the run of an agent task), and the two that end its words. A writer left
+/// out has its outcomes refused by the bus here, unseen.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-body.service", "pai"),
     pai_bus::Writer::new("pai-actions.service", "pai"),
     pai_bus::Writer::new("pai-skills.service", "pai"),
+    pai_bus::Writer::new("pai-tasks.service", "pai"),
+    // The voice ends the mind's words it says, and pai-world a reply the voice said for a line.
+    pai_bus::Writer::new("pai-voice.service", "root"),
+    pai_bus::Writer::new("pai-world.service", "pai"),
 ];
 
 /// `robot/outcome`'s reader: on Linux it takes an outcome only from one of the actors.
@@ -139,6 +168,53 @@ pub fn told(mut taken: Value, outcome: Option<&RobotOutcome>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every actor the mind asks writes its own `robot/outcome`, and the mind takes each, as its
+    /// product unit runs it: pai-tasks' was refused until it was listed (the agent task's run).
+    #[test]
+    fn every_actor_the_mind_asks_is_taken_as_its_unit_runs() {
+        let units = [
+            (
+                "pai-body",
+                include_str!("../../../deploy/product/pai-body.service"),
+            ),
+            (
+                "pai-actions",
+                include_str!("../../../deploy/product/pai-actions.service"),
+            ),
+            (
+                "pai-skills",
+                include_str!("../../../deploy/product/pai-skills.service"),
+            ),
+            (
+                "pai-tasks",
+                include_str!("../../../deploy/product/pai-tasks.service"),
+            ),
+            (
+                "pai-voice",
+                include_str!("../../../deploy/product/pai-voice.service"),
+            ),
+            (
+                "pai-world",
+                include_str!("../../../deploy/product/pai-world.service"),
+            ),
+        ];
+        for (name, unit) in units {
+            let user = unit
+                .lines()
+                .find_map(|line| line.strip_prefix("User="))
+                .unwrap_or("root")
+                .trim();
+            let unit_name = format!("{name}.service");
+            assert!(
+                ACTORS
+                    .iter()
+                    .any(|writer| writer.unit == unit_name && writer.user == user),
+                "{unit_name} as {user}"
+            );
+        }
+        assert_eq!(ACTORS.len(), units.len());
+    }
     use pai_msgs::Actor;
     use serde_json::json;
 

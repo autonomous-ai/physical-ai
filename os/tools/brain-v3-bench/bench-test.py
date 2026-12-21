@@ -556,6 +556,43 @@ class LivePass(unittest.TestCase):
         row = bench.live_row("t", 4, {}, {"void": "the lamp's lock is held"})
         self.assertEqual((row[3], row[WHY], len(row)), ("VOID", "the lamp's lock is held", len(bench.LIVE_HEAD)))
 
+    def test_a_missed_wake_is_counted_apart_from_the_build_s_result(self):
+        ok = {"outcome": "played", "said_ok": None, "act": None}
+        missed = {"outcome": "held", "said_ok": None, "said_expected": True, "act": None, "not_called": True}
+        lines = [dict(ok, id="light"), dict(missed, id="time"), dict(missed, id="look")]
+        row = bench.live_row("t", 5, {"arm": "B"}, {"lines": lines})
+        miss = bench.LIVE_HEAD.index("missed_wake")
+        self.assertEqual((row[3], row[WHY], row[miss]), ("PASS", "missed wake, not the build's: time, look", "2"))
+        self.assertEqual(row[bench.LIVE_HEAD.index("time")], "NOT CALLED")
+        # a called line that fails still fails the build
+        lines[0]["outcome"] = "no answer"
+        self.assertEqual(bench.live_row("t", 5, {"arm": "B"}, {"lines": lines})[3], "CHECK")
+        # nothing called: nothing of the build's to judge
+        row = bench.live_row("t", 6, {"arm": "B"}, {"lines": [dict(missed, id="time")]})
+        self.assertEqual((row[3], row[miss]), ("NO CALL", "1"))
+        # none missed
+        self.assertEqual(bench.live_row("t", 7, {"arm": "B"}, {"lines": [dict(ok, id="light")]})[miss], "0")
+        self.assertEqual(bench.live_row("t", 8, {}, {"void": "the lamp's lock is held"})[miss], "")
+
+    def test_a_task_s_missed_yes_is_counted_apart_and_its_act_left_unjudged(self):
+        # Reviewer 1's P2 on #12099: the yes held as not called is the hearing's, not the build's.
+        light = {"id": "light", "outcome": "played", "said_ok": None, "act": None}
+        task = {"id": "task", "outcome": "played", "said_ok": None, "act": "task", "act_done": False, "yes_not_called": True}
+        row = bench.live_row("t", 9, {"arm": "B"}, {"lines": [light, task]})
+        miss = bench.LIVE_HEAD.index("missed_wake")
+        self.assertEqual((row[3], row[WHY], row[miss]), ("PASS", "missed wake, not the build's: task (its yes)", "1"))
+        self.assertIn("yes NOT CALLED", row[bench.LIVE_HEAD.index("task")])
+        # what came before the yes still counts: an answer left silent fails
+        row = bench.live_row("t", 9, {"arm": "B"}, {"lines": [light, dict(task, outcome="no answer")]})
+        self.assertEqual((row[3], row[miss]), ("CHECK", "1"))
+        # the yes heard, the act not done: the build's
+        self.assertEqual(bench.live_row("t", 9, {"arm": "B"}, {"lines": [light, dict(task, yes_not_called=False)]})[3], "CHECK")
+
+    def test_a_pass_with_no_lines_judges_nothing(self):
+        # Reviewer 1's P3 on #12099: all([]) read PASS.
+        row = bench.live_row("t", 10, {"arm": "B"}, {"lines": []})
+        self.assertEqual((row[3], row[WHY]), ("NO CALL", "no line judged"))
+
     def test_a_heard_line_left_silent_fails(self):
         # hear-m2's P1 on #11953: B silent on "what time is it?" is what the live test is for.
         silent = {"id": "time", "outcome": "no answer", "said_n": 0, "said_ok": None, "said_expected": True, "act": None}
@@ -598,7 +635,7 @@ class LivePass(unittest.TestCase):
                 raise KeyError("arm")
             return {"lines": []}
         rows = self.run_live(Free, fake_round, [{"arm": "B", "restarts": 3}, {"arm": "B", "restarts": 3}])
-        self.assertEqual([r[3] for r in rows], ["VOID", "PASS"])
+        self.assertEqual([r[3] for r in rows], ["VOID", "NO CALL"])  # its lines are none: nothing judged
         self.assertIn("KeyError", rows[0][WHY])
 
     def test_a_design_that_cannot_be_read_costs_the_counts_not_the_pass(self):
@@ -618,7 +655,7 @@ class LivePass(unittest.TestCase):
             raise ValueError("no table starting '| Program | Status |'")
         with mock.patch.object(bench, "the_design", unreadable), mock.patch.object(sys, "stderr"):
             rows = self.run_live(Free, fake_round, [{"arm": "B", "restarts": 0}], passes=1)
-        self.assertEqual((given, rows[0][3], rows[0][-5:]), ([None], "PASS", [""] * 5))
+        self.assertEqual((given, rows[0][3], rows[0][-5:]), ([None], "NO CALL", [""] * 5))  # no lines: nothing judged
 
     def test_a_lock_lost_mid_pass_voids_it(self):
         class Lost:
@@ -689,7 +726,7 @@ class LivePass(unittest.TestCase):
             with open(os.path.join(d, "live.tsv")) as f:
                 rows = [line.rstrip("\n").split("\t") for line in f][1:]
         self.assertEqual(events, ["take", "state", "round B", "forget", "release"] * 2)
-        self.assertEqual([(r[2], r[3]) for r in rows], [("B", "PASS"), ("B", "VOID")])
+        self.assertEqual([(r[2], r[3]) for r in rows], [("B", "NO CALL"), ("B", "VOID")])  # no lines: nothing judged
         self.assertIn("the recorder stopped", rows[1][WHY])
 
     def test_a_live_test_stopped_mid_pass_still_forgets_and_releases(self):
@@ -755,7 +792,8 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
         to_mind, to_policy = ["world/state", "pai-world", "pai-mind", "design", True], ["world/state", "pai-world", "pai-policy", "design", True]
         out = self.judge([to_mind, to_policy], {"world/state": {"lamp_world": 60}}, infos)
         self.assertEqual([x["state"] for x in out["links"]], ["flowing", "no_reader"])
-        self.assertEqual(out["counts"], {"flowing": 1, "silent": 0, "no_publisher": 0, "no_reader": 1, "not_yet": 0, "no_reader_maybe": 1})
+        self.assertEqual(out["counts"], {"flowing": 1, "silent": 0, "no_publisher": 0, "no_reader": 1, "not_yet": 0, "no_reader_maybe": 1,
+                                         "read_when_needed": 0})
         self.assertEqual(self.state([to_mind], {}, infos), "silent")
 
     def test_no_publisher_is_a_writer_not_running_another_in_its_place_or_no_topic(self):
@@ -772,6 +810,20 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
         states = lambda sent: [x["state"] for x in self.judge(links, {"robot/outcome": sent}, infos)["links"]]
         self.assertEqual(states({"body": 2}), ["silent", "flowing"])
         self.assertEqual(states({"body": 2, "world_outcomes": 1}), ["no_publisher", "flowing"])
+
+    def test_a_kept_topic_its_reader_s_code_names_is_read_when_needed(self):
+        infos = {"world/state": ({"lamp_world": 2}, [])}
+        named, not_named = ["world/state", "pai-world", "pai-mind", "design", True, True], ["world/state", "pai-world", "pai-mind", "design", True, False]
+        out = self.judge([named], {"world/state": {"lamp_world": 60}}, infos)
+        self.assertEqual(out["links"][0], {"topic": "world/state", "w": "pai-world", "r": "pai-mind", "state": "flowing", "maybe": False, "when_needed": True})
+        self.assertEqual((out["counts"]["no_reader"], out["counts"]["no_reader_maybe"], out["counts"]["read_when_needed"]), (0, 0, 1))
+        self.assertEqual(self.state([named], {}, infos), "silent")
+        # not named, an event, or the reader not running: still no reader
+        self.assertEqual(self.state([not_named], {"world/state": {"lamp_world": 60}}, infos), "no_reader")
+        self.assertEqual(self.state([named[:4] + [False, True]], {"world/state": {"lamp_world": 60}}, infos), "no_reader")
+        self.assertEqual(self.state([named], {"world/state": {"lamp_world": 60}}, infos, active={"pai-world"}), "no_reader")
+        # an older design's links, without the mark
+        self.assertEqual(self.state([named[:5]], {"world/state": {"lamp_world": 60}}, infos), "no_reader")
 
     def test_a_link_the_design_calls_not_yet_counts_once_it_is_there(self):
         link = ["mood/state", "pai-mind", "pai-policy", "awaited", True]
@@ -791,15 +843,16 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
 
     def test_this_checkout_s_design_goes_to_the_lamp_whole(self):
         d = bench.the_design()
-        self.assertIn(["robot/outcome", "pai-body", "pai-world", "design", False], d["links"])
-        self.assertTrue(all(w in d["programs"] and r in d["programs"] for _, w, r, _, _ in d["links"]))
+        self.assertIn(["robot/outcome", "pai-body", "pai-world", "design", False, False], d["links"])
+        self.assertTrue(all(w in d["programs"] and r in d["programs"] for _, w, r, *_ in d["links"]))
         self.assertNotIn("today", {x[3] for x in d["links"]})
 
     def test_the_row_carries_the_counts_and_a_void_pass_none(self):
         counts = {"flowing": 31, "silent": 4, "no_publisher": 14, "no_reader": 13, "not_yet": 27}
         row = bench.live_row("t", 1, {"arm": "B"}, {"lines": [], "design": {"counts": counts}})
-        self.assertEqual(row[-5:], ["31", "4", "14", "13", "27"])
-        self.assertEqual(bench.live_row("t", 1, {}, {"void": "x"})[-5:], [""] * 5)
+        at = slice(bench.LIVE_HEAD.index("flowing"), bench.LIVE_HEAD.index("not_yet") + 1)
+        self.assertEqual(row[at], ["31", "4", "14", "13", "27"])
+        self.assertEqual(bench.live_row("t", 1, {}, {"void": "x"})[at], [""] * 5)
 
 
 class StartedAgain(unittest.TestCase):

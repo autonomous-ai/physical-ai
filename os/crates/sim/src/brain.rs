@@ -4,8 +4,7 @@
 //! - `pai-mind` takes a heard line and answers it. It serves the voice's existing hand-over: `POST /v1/chat/completions`,
 //!   streamed, on loopback (the voice's `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL`).
 //! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
-//!   `pai-posture` (#11807), and the choice, which is always on inside `pai-policy` (started by `--full`, or by the
-//!   container's entrypoint).
+//!   `pai-posture` (#11807), and, with `--brain`, the choice (`pai-choice`).
 //!
 //! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
 //! key, the stand-in voice does the same over the same wire ([`hand_over`]), so `pai-sim hear TEXT DIR` reaches the mind and
@@ -30,14 +29,23 @@ pub const AGENT_URL_ENVIRONMENT: &str = "PAI_SECOND_AGENT_URL";
 pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
-/// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag.
-pub const SCENE_CLOCK_PARTS: [&str; 5] = [
+/// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag. `pai-body` takes it for its
+/// `robot/outcome` alone: its door, claims, pose and joints stay on the host's clock. `pai-memory` (with `--full`) takes it for
+/// its watcher and `memory/ahead`: its store, its services and `memory/forgot` stay on the host's clock.
+pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",
     "pai-attention",
     "pai-mood",
     "pai-gate",
+    "pai-mind",
+    "pai-choice",
+    "pai-body",
+    "pai-memory",
 ];
+/// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
+/// stays the host's (`docs/skills.md`, "On a scene's clock").
+pub const SKILLS_PROGRAM: &str = "pai-skills";
 /// Feelings and needs (`mood/state`, its needs, and the lamp's own impulses on `mood/impulses`).
 pub const MOOD_PROGRAM: &str = "pai-mood";
 /// The voice's setting that names its second route's settings file, which the mind reads for its model (`--second-config`).
@@ -99,6 +107,21 @@ pub fn claim(given: Option<SocketAddr>) -> io::Result<SocketAddr> {
 pub fn scene_clock(dir: &Path) -> Option<PathBuf> {
     let path = crate::scene::clock_path(dir);
     path.is_file().then_some(path)
+}
+
+/// `pai-skills`' arguments on the scene's clock: `--clock-file CLOCK --clock-boot-id pai-sim-scene`, its claim's `--boot-id`
+/// left as it is; with no clock, nothing added.
+pub fn skills_on_scene_clock(args: &mut Vec<String>, clock: Option<&Path>) {
+    if let Some(clock) = clock
+        && !args.iter().any(|arg| arg == "--clock-file")
+    {
+        args.extend(words(&[
+            "--clock-file",
+            &clock.display().to_string(),
+            "--clock-boot-id",
+            crate::scene::BOOT_ID,
+        ]));
+    }
 }
 
 /// A part's arguments on the scene's clock: `--clock-file CLOCK --boot-id pai-sim-scene` added for a part that takes them
@@ -169,6 +192,9 @@ pub fn parts(
         &mind.to_string(),
         "--second-config",
         &second_config.display().to_string(),
+        // The hand-over here is a caller in no service, which the mind refuses on a computer systemd runs. A Mac and the
+        // container take it without this.
+        "--login-callers",
     ]);
     (
         vec![Part {
@@ -627,7 +653,21 @@ mod tests {
                 "pai-sim-scene"
             ]
         );
-        for refusing in ["pai-mind", "pai-expression", "pai-learn", "pai-body"] {
+        // `--full`'s pai-memory: its watcher and `memory/ahead` follow the scene (`one-clock`).
+        let mut memory = words(&["--bus-root", "/b"]);
+        on_scene_clock("pai-memory", &mut memory, Some(clock));
+        assert_eq!(
+            memory,
+            [
+                "--bus-root",
+                "/b",
+                "--clock-file",
+                "/l/scene-clock",
+                "--boot-id",
+                "pai-sim-scene"
+            ]
+        );
+        for refusing in ["pai-expression", "pai-learn"] {
             let mut args = words(&["--bus-root", "/b"]);
             on_scene_clock(refusing, &mut args, Some(clock));
             assert_eq!(args, ["--bus-root", "/b"], "{refusing} takes no clock yet");
@@ -635,6 +675,36 @@ mod tests {
         let mut real_time = words(&["--bus-root", "/b"]);
         on_scene_clock("pai-world", &mut real_time, None);
         assert_eq!(real_time, ["--bus-root", "/b"]);
+    }
+
+    /// `pai-skills` takes its own pair on a scene's clock, its claim's `--boot-id` untouched, and its source takes them.
+    #[test]
+    fn pai_skills_takes_the_scene_clock_by_its_own_flags() {
+        let clock = Path::new("/l/scene-clock");
+        let mut args = words(&["--boot-id", "host-boot"]);
+        skills_on_scene_clock(&mut args, Some(clock));
+        assert_eq!(
+            args,
+            [
+                "--boot-id",
+                "host-boot",
+                "--clock-file",
+                "/l/scene-clock",
+                "--clock-boot-id",
+                "pai-sim-scene"
+            ]
+        );
+        skills_on_scene_clock(&mut args, Some(clock));
+        assert_eq!(args.len(), 6, "given once");
+        let mut real_time = words(&["--boot-id", "host-boot"]);
+        skills_on_scene_clock(&mut real_time, None);
+        assert_eq!(real_time, ["--boot-id", "host-boot"]);
+        let source = include_str!("../../skills/src/main.rs");
+        assert!(source.contains("\"--clock-file\"") && source.contains("\"--clock-boot-id\""));
+        assert!(
+            !SCENE_CLOCK_PARTS.contains(&SKILLS_PROGRAM),
+            "its --boot-id is the claim's"
+        );
     }
 
     /// Every part listed as taking the scene's clock takes both flags in its own source: a part is listed in the change that
@@ -647,10 +717,19 @@ mod tests {
             ("pai-attention", include_str!("../../attention/src/main.rs")),
             ("pai-mood", include_str!("../../mood/src/main.rs")),
             ("pai-gate", include_str!("../../gate/src/main.rs")),
+            ("pai-mind", include_str!("../../mind/src/main.rs")),
+            ("pai-choice", include_str!("../../choice/src/main.rs")),
+            ("pai-body", include_str!("../../body/src/bin/pai-body.rs")),
+            ("pai-memory", include_str!("../../memory/src/main.rs")),
         ];
+        // In any order: each part's change adds its own line to both.
+        let mut checked = sources.map(|(name, _)| name);
+        checked.sort_unstable();
+        let mut listed = SCENE_CLOCK_PARTS.to_vec();
+        listed.sort_unstable();
         assert_eq!(
-            sources.map(|(name, _)| name),
-            SCENE_CLOCK_PARTS,
+            checked.as_slice(),
+            listed,
             "a part was listed without its source checked here"
         );
         for (name, source) in sources {
@@ -781,7 +860,8 @@ mod tests {
                 "--listen",
                 "127.0.0.1:18454",
                 "--second-config",
-                config.as_str()
+                config.as_str(),
+                "--login-callers"
             ]
         );
         std::fs::remove_dir_all(&dir).unwrap();

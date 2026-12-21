@@ -16,7 +16,7 @@ One handler, `Mind::hear`, serves two doors:
   a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
   cgroup), because the mind acts at the person's priority. A caller in no service (a login
   session) is refused too where systemd runs the host, as on a lamp; it is taken only where no
-  systemd runs (the simulator's container, off Linux) or with `--login-callers` (a test's).
+  systemd runs (the simulator's container, off Linux) or with `--login-callers` (the simulator's and a test's).
 - **The bus ask `mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. In
   this version the reply comes once, when the answer has ended: `{accepted, clauses: [..],
   decision, said, ended}` (read as `MindHearReply`). Streaming back over the bus waits for the voice
@@ -45,7 +45,7 @@ failure by its short code: never the words.
 
 ## Moments
 
-`mind/moment` (public, `pai-choice.service` as `pai`; `pai_msgs::MindMomentRequest`): the choice lets
+`mind/moment` (private, `pai-choice.service` as `pai`, and off Linux the developer's own processes; `pai_msgs::MindMomentRequest`): the choice lets
 the impulses with words through at an opening (`{impulses, opening, deadline_ms}`) and asks the mind
 to say them. The mind reads the standing impulses (`skills/impulses` and `mood/impulses`, kept),
 takes the asked ones with words that are a `moment` or the lamp's `own` (the hello, its line for
@@ -76,6 +76,7 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 |---|---|---|---|
 | `move` (the contract's `BodyMoveRequest::NAMED`: `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`) | `body/move` | `pai-body` | `body` · `move` · the move |
 | `run_skill` (a name; arguments numbers, yes or no and short names only) | `skills/run` | `pai-skills` | `skills` · `run` · the skill |
+| `set_pose` (`normal`, `lower` or `sit`: the Pose skill's function and heights, held to `skills/pose/skill.toml` by a test; the gate holds it as a move) | `skills/run`, `{skill: "pose", args: {pose}}` (contract 0.15) | `pai-skills` | `skills` · `run` · `pose` |
 | each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
 | `remember` (the person's words) | `memory/remember` | `pai-memory` | not listed: words, and memory is no actor |
 | `start_agent_task` (the work, in the person's words) | `tasks/status`, `tasks/prepare` | `pai-tasks` | `tasks` · `prepare` · `accepted` or its code |
@@ -99,6 +100,10 @@ An act its actor took is told as done only when its `robot/outcome` says `did` (
 checklist test 35). A round's acts wait for their outcomes together, at most `OUTCOME_WAIT`
 (1.5 s); each result then carries `state`: `done`, `failed`/`dropped`/`cut` (with `ok: false` and
 the actor's `why`), or `started` when none has come yet.
+
+The line after a cut-in is told of it (`src/repair.rs`, checklist test 161): the voice's
+`robot/outcome` ending the mind's own words `cut` by the person (a say, `by: person`, or pai-world's
+`reply`) marks that decision, and the next line within `CUT_HEARD` (20 s) gets `CUT_NOTE`, once.
 
 ## The twelve rules
 

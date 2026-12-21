@@ -134,8 +134,6 @@ export const topics = Object.freeze({
   ears_sudden: new Topic("ears/sudden"),
   /** Relative radian offsets, hold or a normalized calibrated-owner gaze request */
   expression_body: new Topic("expression/body"),
-  /** No longer published (Brain v3: no program read it); `pai-expression` still plans it. */
-  expression_light: new Topic("expression/light"),
   /** Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode */
   expression_rest_request: new Topic("expression/rest_request"),
   /** Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) */

@@ -176,7 +176,7 @@ def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=
 
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
                   opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
-                  said_times=1, moments=1):
+                  said_times=1, moments=1, pieces=1):
     """Scene 6: settled, turned away; a lean at 0:10, a look at 0:13, nobody looks back."""
     r = Recording()
     def world(at_s, facing=False, last=None):
@@ -219,8 +219,14 @@ def company_scene(looked_back=False, line=False, second_lean=False, renewed_afte
             r.add(17.3 + k * 0.1, "mind/decision", {"id": f"m-line-{k}", "cause": "moment",
                                                     "cause_id": "company-ab12-3-line", "acts": [],
                                                     "said": True, "quiet": None})
+        # The mind's moment, said in `pieces` asks of the voice, each caused by its decision; a saying past the
+        # first is the plain way's, caused by the line itself.
         for k in range(said_times):
-            r.outcome(19.0 + k * 3, f"voice-{k}", "m-line-0")
+            if k == 0:
+                for j in range(pieces):
+                    r.outcome(19.0 + j * 1.5, f"m-line-0-s{j + 1}", "m-line-0")
+            else:
+                r.outcome(19.0 + pieces * 1.5 + k * 3, f"voice-{k}", "company-ab12-3-line")
         own(18, "company-ab12-3-line", "company-line", words=True)
         r.add(20.0, "mood/impulses", {"impulses": []})
     if renewed_after:
@@ -249,7 +255,108 @@ def said_plain(**how):
         cause="i1", ask="plain-i1", who="skills", what="say.reminders", **how)
 
 
+def by_time_test():
+    """`latest_before` by bisection gives what reading every message gives: in order, with times the same, and out of
+    order (then read whole); and the kept topics follow the recording asked about, never an earlier one."""
+    def message(n, at_us, topic):
+        return check.Message(n, at_us, topic, {}, 0, "c")
+
+    def plain(messages, topic, at_us):
+        found = [m for m in messages if m.topic == topic and m.at_us <= at_us]
+        return found[-1].n if found else None
+
+    ordered = [message(n, at, t) for n, (at, t) in enumerate(
+        [(1, "a"), (2, "b"), (2, "a"), (2, "a"), (5, "b"), (7, "a"), (7, "b"), (9, "a")])]
+    unordered = [message(n, at, t) for n, (at, t) in enumerate([(5, "a"), (1, "a"), (9, "b"), (3, "a"), (4, "b")])]
+    for name, messages in (("in order", ordered), ("out of order", unordered)):
+        wrong = [(topic, at) for topic in ("a", "b", "c") for at in range(0, 11)
+                 if (lambda m: m.n if m else None)(check.latest_before(messages, topic, at)) != plain(messages, topic, at)]
+        expect(f"latest_before, {name}, as read whole", (1 if wrong else 0, str(wrong)), 0)
+    other = [message(0, 1, "a")]
+    expect("on: the topics of the recording asked about",
+           (0 if [m.n for m in check.on(other, "a")] == [0] and len(check.on(ordered, "a")) == 5 else 1, ""), 0)
+
+
+def speed_test():
+    """The aim's 200 ms is real time: on a scene played at ten times it is 2 s of the scene's clock (`--speed`), whose
+    steps are a look's 200 ms. An aim two steps after its look passes at ten and fails at one; looks with no aim for
+    longer than the bound fail at any speed; the focus's 100 ms scales the same; a speed of nothing is refused."""
+    late = aimed_scene()
+    for row in late.rows:
+        if row.get("header", {}).get("topic") == "body/gaze_command":
+            row["recv_us"] = row["header"]["at_us"] = row["header"]["at_us"] + int(0.38 * S)
+    expect("speed: an aim two steps late at one times fails", late.run("line"), 1, "FAIL aim-each-look")
+    expect("speed: the same at ten times passes", late.run("line", "--speed", "10"), 0,
+           "PASS aim-each-look: each of 8 looks had pai-attention's aim within 200 ms (2000 ms on the scene's clock")
+
+    def long_scene(quiet_from, quiet_to):
+        r = line_scene()
+        face = {"id": "f1", "xmin": 0.6, "ymin": 0.3, "xmax": 0.8, "ymax": 0.5, "confidence": 0.9}
+        r.add(0.6, "attention/focus", {"track": "f1", "why": "speaking", "since_us": int(0.6 * S),
+                                       "aim": {"x": 0.7, "y": 0.4}, "at_us": int(0.6 * S)}, source="attention")
+        for k in range(60):
+            t = 0.6 + k * 0.2
+            r.add(t, "humans/faces/tracked", {"faces": [face]}, source="eyes")
+            if not quiet_from <= t < quiet_to:
+                r.add(t + 0.01, "body/gaze_command", {"face": {"x": 0.4, "y": -0.2, "size": 0.2, "turned": 0.0}},
+                      source="attention")
+        return r
+    expect("speed: no aim for 3 s at ten times fails", long_scene(3.0, 6.0).run("line", "--speed", "10"), 1,
+           "FAIL aim-each-look: 6 of 60 looks had no aim within 200 ms (2000 ms on the scene's clock at 10 times)")
+    expect("speed: one look's aim missed at ten times passes", long_scene(3.0, 3.1).run("line", "--speed", "10"), 0,
+           "PASS aim-each-look")
+    # The focus moved to f2 and was said 500 ms of the scene's clock after the first aim at f2: 50 ms of real time at
+    # ten times, within the focus's 100 ms, and too late at one.
+    moved = aimed_scene(aim_at="f2").add(1.11, "attention/focus", {
+        "track": "f2", "why": "speaking", "since_us": int(1.11 * S), "aim": {"x": 0.25, "y": 0.45},
+        "at_us": int(1.11 * S)}, source="attention")
+    expect("speed: a focus said 500 ms after its aim fails at one", moved.run("line"), 1, "FAIL aims-the-focus")
+    expect("speed: the same at ten times passes", moved.run("line", "--speed", "10"), 0, "PASS aims-the-focus")
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            got = late.run("line", "--speed", "0")
+    except SystemExit as refused:
+        got = (refused.code, "")
+    expect("speed: a speed of nothing is refused", got, 2)
+
+
+def unrecorded_test():
+    """An aim said and not in the recording: the recorder passes over what expired before it read it, and
+    pai-attention numbers its aims. A look with no aim recorded, where the aims either side skip a number, is a WARN
+    and not judged; with no number skipped, or the numbers from a part started again, it fails."""
+    def numbered(after_boot="b1", renumber=False, gone=(3,), skips=None):
+        """Aims numbered 1 to 8, those at `gone` not in the recording; `skips` of their numbers skipped (all of
+        them unless said), the rest never said."""
+        r = aimed_scene()
+        aims = [row for row in r.rows if row.get("header", {}).get("topic") == "body/gaze_command"]
+        for k, row in enumerate(aims):
+            row["header"].update(seq=k + 1, boot="b1" if k < 3 else after_boot)
+        for k in gone:
+            r.rows.remove(aims[k])
+        kept = [row for k, row in enumerate(aims) if k not in gone]
+        if renumber:
+            skips = 0
+        if skips is not None:
+            for row in kept[gone[0]:]:
+                row["header"]["seq"] -= len(gone) - skips
+        return r
+    expect("unrecorded: an aim said and passed over by the recorder is a warning", numbered().run("line"), 0,
+           "WARN aim-each-look: 1 looks with no aim in the recording within 200 ms")
+    expect("unrecorded: counted on the pass", numbered().run("line"), 0,
+           "PASS aim-each-look: each of 7 looks had pai-attention's aim within 200 ms; 1 aims said aren't in the recording")
+    expect("unrecorded: no number skipped fails", numbered(renumber=True).run("line"), 1, "FAIL aim-each-look: 1 of 8")
+    expect("unrecorded: numbers of a part started again fail", numbered(after_boot="b2").run("line"), 1,
+           "FAIL aim-each-look: 1 of 8")
+    expect("unrecorded: three aims lost, three numbers skipped, is a warning", numbered(gone=(3, 4, 5)).run("line"), 0,
+           "WARN aim-each-look: 3 looks")
+    expect("unrecorded: one number skipped excuses one look of three, not all", numbered(gone=(3, 4, 5), skips=1)
+           .run("line"), 1, "FAIL aim-each-look: 2 of 8")
+
+
 def main():
+    by_time_test()
+    speed_test()
+    unrecorded_test()
     expect("line: passes", line_scene().run("line"), 0)
     expect("line: words nobody saw begin are no answer", line_scene().without("voice/state").run("line"), 1, "FAIL spoken")
     r = line_scene().without("robot/outcome").without("voice/state")
@@ -446,6 +553,8 @@ def main():
     expect("company-answered: the line to the skill fails", answered(line_to="skill").run("company-answered"), 1,
            "FAIL line-to-the-mind")
     expect("company-answered: said twice fails", answered(said_times=2).run("company-answered"), 1, "FAIL said-once")
+    expect("company-answered: a moment said in two pieces is said once", answered(pieces=2).run("company-answered"), 0,
+           "PASS said-once")
     expect("company-answered: never said fails", answered(said_times=0).run("company-answered"), 1, "FAIL said-once")
     expect("company-answered: two moments fail", answered(moments=2).run("company-answered"), 1, "FAIL one-moment")
     expect("company-answered: a lean again after the line fails",

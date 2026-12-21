@@ -24,7 +24,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 ## Index
 
-- **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/posture`](#topic-body-posture), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/light`](#topic-expression-light), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state), [`mood/impulses`](#topic-mood-impulses), [`mood/nudge`](#topic-mood-nudge), [`mood/state`](#topic-mood-state)
+- **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/posture`](#topic-body-posture), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state), [`mood/impulses`](#topic-mood-impulses), [`mood/nudge`](#topic-mood-nudge), [`mood/state`](#topic-mood-state)
 - **[Senses](#senses)**: [`air/state`](#topic-air-state), [`attention/addressed`](#topic-attention-addressed), [`camera/decoded`](#topic-camera-decoded), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`camera/ring/reply`](#topic-camera-ring-reply), [`camera/ring/request`](#topic-camera-ring-request), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
 - **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/arrival`](#topic-voice-arrival), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/permission`](#topic-voice-permission), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
@@ -55,7 +55,6 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`body/unplug_state`](#topic-body-unplug_state) | `pai_body/UnplugState` | latest | — | none in 4 s | — |
 | [`character/energy`](#topic-character-energy) | `pai_msgs/Energy` | latest | at least every 5 s | 2 in 4 s | How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `pai-cloud` from `/etc/pai/setup/`… |
 | [`expression/body`](#topic-expression-body) | `pai_msgs/ExpressionBody` | latest | at least every 20 ms; each good for 200 ms | 50 a second | Relative radian offsets, hold or a normalized calibrated-owner gaze request |
-| [`expression/light`](#topic-expression-light) | `pai_msgs/ExpressionLight` | latest | at least every 20 ms; each good for 200 ms | 50 a second | No longer published (Brain v3: no program read it); `pai-expression` still plans it. |
 | [`expression/rest_request`](#topic-expression-rest_request) | `pai_msgs/ExpressionRestRequest` | event | at least every 1 s; each good for 500 ms | none in 4 s | Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode |
 | [`expression/rest_state`](#topic-expression-rest_state) | `pai_msgs/ExpressionRestState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) |
 | [`expression/sleep_claim`](#topic-expression-sleep_claim) | `pai_msgs/ExpressionSleepClaim` | latest | at least every 60 s; each good for 180 s | 1 in 4 s | pai-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one re… |
@@ -488,48 +487,6 @@ Example values (made up from the type, not from a lamp):
     "observed_us": 1,
     "valid_until_us": 1
   }
-}
-```
-
-<a id="topic-expression-light"></a>
-
-### `expression/light`
-
-**Type** `pai_msgs/ExpressionLight` v1 · **Kind** latest · **Rate** at least every 20 ms; each good for 200 ms · **Seen** 50 a second
-
-No longer published (Brain v3: no program read it); `pai-expression` still plans it. Face and brightness multiplier preserving the lasting `Light` setting
-
-Fields of `ExpressionLight` (`crates/msgs/src/expression.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `lease` | object, see [`ExpressionLease`](#type-expressionlease) | — | — |
-| `setting` | object, see [`Light`](#type-light) | — | User's lasting setting, using the existing light/command type. |
-| `face` | one of `resting`, `listening`, `thinking`, `speaking`, `unavailable` | — | — |
-| `brightness` | number | — | Multiplier of that setting, 0..1, not a replacement brightness level. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "lease": {
-    "clock_id": "example",
-    "session_id": "example",
-    "voice_session_id": "example",
-    "sequence": 1,
-    "turn": 1,
-    "request": 1,
-    "issued_us": 1,
-    "apply_us": 1,
-    "valid_until_us": 1
-  },
-  "setting": {
-    "on": true,
-    "colour": "example",
-    "level": 1
-  },
-  "face": "resting",
-  "brightness": 0.5
 }
 ```
 
@@ -5880,7 +5837,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/RobotOutcome` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, `move.<move>`, an action's own such as `set_reminder`; `RobotOutcome::act` makes one, `verb()` and `acted_on()` split it, and neither part is empty), `outcome` (`did`, `dropped`, `failed`, `cut`), `why` (always for `failed`), `by` (the claim's source that cut or outranked it, never for `did`), `at_us`, `took_ms`. It tells each run of `pai-skills` too, in place of `robot/did`, which is no longer said (contract 0.14)
+How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, `move.<move>`, an action's own such as `set_reminder`; `RobotOutcome::act` makes one, `verb()` and `acted_on()` split it, and neither part is empty), `outcome` (`did`, `dropped`, `failed`, `cut`), `why` (always for `failed`), `by` (the claim's source that cut or outranked it, never for `did`), `at_us`, `took_ms`. Beside `robot/did`, which stays as it is
 
 Fields of `RobotOutcome` (`crates/msgs/src/brain_v3.rs`):
 

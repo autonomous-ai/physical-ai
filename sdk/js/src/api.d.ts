@@ -129,8 +129,6 @@ export declare const topics: {
   readonly ears_sudden: Topic<"ears/sudden", SuddenSound>;
   /** Relative radian offsets, hold or a normalized calibrated-owner gaze request */
   readonly expression_body: Topic<"expression/body", ExpressionBody>;
-  /** No longer published (Brain v3: no program read it); `pai-expression` still plans it. */
-  readonly expression_light: Topic<"expression/light", ExpressionLight>;
   /** Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode */
   readonly expression_rest_request: Topic<"expression/rest_request", ExpressionRestRequest>;
   /** Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) */
@@ -729,15 +727,11 @@ export type ExchangeWords = { text: string; cut?: boolean };
 
 export type ExpressionBody = { lease: ExpressionLease; offsets: BodyOffsets; hold: boolean; gaze?: ExpressionGaze | null };
 
-export type ExpressionFace = "resting" | "listening" | "thinking" | "speaking" | "unavailable";
-
 /** A normalized target, not a fabricated camera-to-joint calibration. */
 export type ExpressionGaze = { face_id: string; x: number; y: number; observed_us: number; valid_until_us: number };
 
 /** Receivers compare all times to their own CLOCK_MONOTONIC for this boot, reject older sequence/session/turns and expired leases at the hardware boundary, and stop expression when renewal ceases. */
 export type ExpressionLease = { clock_id: string; session_id: string; voice_session_id: string; sequence: number; turn: number; request: number; issued_us: number; apply_us: number; valid_until_us: number };
-
-export type ExpressionLight = { lease: ExpressionLease; setting: Light; face: ExpressionFace; brightness: number };
 
 export type ExpressionRestOp = "rest" | "wake" | "cancel";
 

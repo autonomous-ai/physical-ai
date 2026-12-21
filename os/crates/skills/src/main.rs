@@ -374,7 +374,6 @@ fn main() -> ExitCode {
         ask,
         light_requests: pai_env::var(REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         body_requests: pai_env::var(BODY_REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
-        addons: pai_env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         boot_id,
         clock_control,
         scene_clock,
@@ -1011,9 +1010,6 @@ struct Options {
     /// `PAI_BODY_REQUESTS=on`: a skill's gestures and moves say who asks,
     /// for a body with `--arbitration on` (#940).
     body_requests: bool,
-    /// `PAI_ADDONS=on`: add-ons are loaded and their proposals written
-    /// (`docs/addons.md`); without it, they are not loaded.
-    addons: bool,
     /// `--boot-id`: the boot a light request's claim is on, in place of the
     /// host's own, which only Linux has.
     boot_id: Option<String>,
@@ -1616,26 +1612,7 @@ fn serve(
             signs: None,
             retaken: HashMap::new(),
         }),
-        // Declared only when on: without the switch nothing new is on the bus.
-        proposals: if options.addons {
-            Some(Arc::new(Mutex::new(Proposals {
-                out: bus.publisher_declared(
-                    pai_msgs::AddonProposal::TOPIC,
-                    &pai_msgs::AddonProposal::declaration(),
-                    "skills",
-                )?,
-                limits: pai_skills::addon::Limits::default(),
-                saying: VecDeque::new(),
-            })))
-        } else {
-            None
-        },
     };
-    // An add-on's say, kept by the policy, is asked of the voice quoted
-    // (#2530 part 2): only with the switch, its words never off this part.
-    if let Some(proposals) = &runner.proposals {
-        addon_says(&runner.bus, proposals.clone(), sockets.say.clone())?;
-    }
     let (ask, asks) = waking::<ToolAsk>(&waker);
     if let Some(tools) = tools {
         listen(tools, ask.clone(), audio.clone(), runner.bus.clone())?;
@@ -1837,13 +1814,15 @@ fn serve(
                 });
                 let (mut skills, errors) = load_all_with(dir, pushed);
                 skills.retain(|skill| !skill.prepares_unplug() || pai_body::unplug::enabled());
+                // A partner's add-on stays installed but never runs: their
+                // judge, pai-addons, is gone (Brain v3, 20 Dec), and no lamp
+                // ever turned add-ons on.
                 skills.retain(|skill| {
-                    let kept = options.addons || skill.kind != pai_skills::SkillKind::Addon;
+                    let kept = skill.kind != pai_skills::SkillKind::Addon;
                     if !kept {
                         eprintln!(
-                            "pai-skills: not loaded: {}: kind = \"addon\" runs only with {}=on",
-                            skill.name,
-                            pai_skills::ADDONS_ENVIRONMENT
+                            "pai-skills: not loaded: {}: kind = \"addon\" doesn't run on this lamp",
+                            skill.name
                         );
                     }
                     kept
@@ -2470,8 +2449,8 @@ impl ImpulseSide {
             return refuse("gone");
         }
         let now_us = clock::now_us();
-        let mut run = match engine.run_now(skill, now_us) {
-            Ok(run) => run,
+        let (mut run, by_function) = match made_for(engine, skill, id, &body["args"], now_us) {
+            Ok(made) => made,
             Err(why) => {
                 eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
                 return refuse("not_runnable");
@@ -2492,6 +2471,18 @@ impl ImpulseSide {
         }) {
             return refuse("needs_owner");
         }
+        // What a function's call is refused before it is a run (`tool_call`) is refused here
+        // too, whichever way the skill is run.
+        if let Some(why) = refused_before_a_run(
+            engine,
+            &runner.sockets_for(skill).may,
+            skill,
+            &run.calls,
+            pai_body::unplug::enabled(),
+        ) {
+            eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
+            return refuse(why);
+        }
         // Whose it is, by the whole run: what is owed stays owed with its say
         // left out for the mind.
         let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
@@ -2500,7 +2491,13 @@ impl ImpulseSide {
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
         }
-        engine.ran_now(skill, now_us);
+        // Past every refusal: a function's run marked as one (its `[again]` counts from here),
+        // any other as asked by voice.
+        if by_function {
+            engine.tool_ran(skill, now_us);
+        } else {
+            engine.ran_now(skill, now_us);
+        }
         self.running.insert(skill.to_owned(), Asked::of(body, id));
         start_or_queue(run, calls, true, runs, out, runner);
         json!({"accepted": true})
@@ -2707,6 +2704,68 @@ fn skills_brief_callers() -> Vec<pai_bus::Writer> {
         callers.push(pai_bus::Writer::same_user());
     }
     callers
+}
+
+/// What `tool_call` refuses before a call is a run, for a run `skills/run` makes: a skill that
+/// hands the model the camera's picture while its owner hasn't said yes to it
+/// (`camera_not_allowed`), and preparing to unplug that the skill may not ask
+/// (`not_permitted`) or that the lamp hasn't enabled (`unplug_not_enabled`). Codes, as
+/// `skills/run` answers.
+fn refused_before_a_run(
+    engine: &Engine,
+    may: &May,
+    skill: &str,
+    calls: &[Call],
+    unplug_enabled: bool,
+) -> Option<&'static str> {
+    let looks = engine
+        .skills()
+        .iter()
+        .any(|loaded| loaded.name == skill && loaded.looks());
+    if looks && engine.picture_refused(skill).is_some() {
+        return Some("camera_not_allowed");
+    }
+    if calls.contains(&Call::PrepareUnplug) {
+        if may.refuses(&Call::PrepareUnplug).is_some() {
+            return Some("not_permitted");
+        }
+        if !unplug_enabled {
+            return Some("unplug_not_enabled");
+        }
+    }
+    None
+}
+
+/// The run `skills/run` makes of `skill` (contract 0.15). A person's ask through the mind
+/// (`impulse: null`) of a skill that has a function runs as that function would, with `args` as
+/// its arguments, checked as it checks them: a person's stand is Pose's `{pose}`. Any other is
+/// the skill's steps, as asked by voice ([`Engine::run_now`]). Whether it ran by its function.
+/// Nothing is marked here: the caller marks the run once it starts, past its own refusals.
+fn made_for(
+    engine: &mut Engine,
+    skill: &str,
+    impulse: Option<&str>,
+    args: &serde_json::Value,
+    now_us: u64,
+) -> Result<(pai_skills::Run, bool), String> {
+    let function = impulse
+        .is_none()
+        .then(|| {
+            engine
+                .skills()
+                .iter()
+                .find(|loaded| loaded.name == skill)
+                .and_then(|loaded| loaded.tool.clone())
+        })
+        .flatten();
+    match function {
+        // Not yet marked as the function's run: only once the run starts, past every refusal
+        // here (`tool_call` marks it so too; #8640: a dance refused is not "just danced").
+        Some(function) => engine
+            .tool_with_requested_audio(&function, args, now_us, false)
+            .map(|run| (run, true)),
+        None => engine.run_now(skill, now_us).map(|run| (run, false)),
+    }
 }
 
 /// Who may ask `skills/run`: the choice and the mind, by their units. Off
@@ -3248,9 +3307,6 @@ struct Runner {
     looks: RefCell<HashMap<String, u32>>,
     /// The watches (guard mode), their marks and their texts.
     watching: RefCell<Watching>,
-    /// With `PAI_ADDONS=on`: where the add-ons' proposals are written, and
-    /// their limits (`docs/addons.md`).
-    proposals: Option<Arc<Mutex<Proposals>>>,
 }
 
 /// The skills with a `do.task` (#6305): by skill, its folder and its
@@ -3266,145 +3322,11 @@ struct Tasks {
     say: PathBuf,
 }
 
-/// `addon/proposal`, written for the add-ons, and what they proposed lately.
-struct Proposals {
-    out: Publisher,
-    limits: pai_skills::addon::Limits,
-    /// The says proposed and not yet decided, at most [`SAYS_WAITING`]: the
-    /// proposal's number, its add-on, its note and when it was proposed.
-    /// The note stays here; only the judge's `kept` by `jev` sends it.
-    saying: VecDeque<(u64, String, String, u64)>,
-}
-
-/// Says waiting for the judge, at most (`docs/addons.md`, "Rate and lease").
-const SAYS_WAITING: usize = 2;
-/// How long a say waits for its decision before it is let go.
-const SAY_DECIDED_WITHIN_US: u64 = 10_000_000;
-
-/// Reads the judge's decisions and asks the voice to say a kept say, quoted
-/// (`{skill, quoted}`, `PAI_ADDON_SAY` in the voice): only one decided
-/// `kept` `by` `jev` for a say this part proposed and still holds, within
-/// [`SAY_DECIDED_WITHIN_US`]. Any other decision about it lets it go. The
-/// journal names the add-on and the proposal, never the words.
-fn addon_says(bus: &Bus, proposals: Arc<Mutex<Proposals>>, say_socket: PathBuf) -> io::Result<()> {
-    let mut decisions = bus.subscribe(pai_msgs::AddonDecision::TOPIC, "skills")?;
-    std::thread::Builder::new()
-        .name("addon-says".into())
-        .spawn(move || {
-            loop {
-                let message = match decisions.recv(Duration::from_secs(1)) {
-                    Ok(message) => message,
-                    Err(error) => {
-                        eprintln!("pai-skills: add-ons' decisions not read: {error}");
-                        return;
-                    }
-                };
-                let now_us = pai_ipc::monotonic_us();
-                let mut held = proposals
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                held.saying
-                    .retain(|(_, _, _, at)| now_us.saturating_sub(*at) < SAY_DECIDED_WITHIN_US);
-                // Only the add-ons' judge writes decisions.
-                let Some(decision) = message
-                    .filter(|message| message.header.source == "addons")
-                    .and_then(|message| message.parse::<pai_msgs::AddonDecision>().ok())
-                else {
-                    continue;
-                };
-                // A say the judge dropped costs the add-ons nothing of their
-                // hour's says; its add-on waits five minutes.
-                if decision.act == "say" && decision.choice == "dropped" {
-                    held.limits.dropped(decision.proposal, now_us);
-                }
-                let Some(at) = held
-                    .saying
-                    .iter()
-                    .position(|(number, ..)| *number == decision.proposal)
-                else {
-                    continue;
-                };
-                let (number, addon, note, _) = held.saying.remove(at).expect("found above");
-                drop(held);
-                if decision.act != "say" || decision.choice != "kept" || decision.by != "jev" {
-                    continue;
-                }
-                let what = format!("{addon} say #{number}, quoted");
-                let said = say(
-                    &say_socket,
-                    &what,
-                    &addon,
-                    json!({ "quoted": note }),
-                    &[],
-                    || {},
-                );
-                // The model may leave a quoted line unsaid: "or not at all"
-                // (the first builder on #2530, 22:07).
-                let said = said.replace("dropped (no_audio_answer)", "said nothing");
-                eprintln!("pai-skills: {said}");
-            }
-        })?;
-    Ok(())
-}
-
-/// An add-on's run: each proposal numbered, held to the limits and written
-/// for the judge. What became of each is said; nothing else is made.
-fn propose(calls: &[Call], proposals: Option<&Arc<Mutex<Proposals>>>, may: &May) -> String {
-    let Some(proposals) = proposals else {
-        return format!("not proposed: {} is not on", pai_skills::ADDONS_ENVIRONMENT);
-    };
-    let mut said = Vec::new();
-    for call in calls {
-        let Call::Propose(proposal) = call else {
-            continue;
-        };
-        if let Some(why) = may.refuses(call) {
-            said.push(why);
-            continue;
-        }
-        let mut proposals = proposals
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let numbered = match proposals.limits.admit(proposal, pai_ipc::monotonic_us()) {
-            Ok(numbered) => numbered,
-            Err(why) => {
-                said.push(why);
-                continue;
-            }
-        };
-        let sent = proposals
-            .out
-            .publish_json(pai_ipc::monotonic_us(), &numbered);
-        // A say's note is kept here for its decision (#2530 part 2).
-        if sent.is_ok()
-            && numbered.act == "say"
-            && let Some(note) = &numbered.note
-        {
-            if proposals.saying.len() == SAYS_WAITING {
-                proposals.saying.pop_front();
-            }
-            let entry = (
-                numbered.proposal,
-                numbered.addon.clone(),
-                note.clone(),
-                pai_ipc::monotonic_us(),
-            );
-            proposals.saying.push_back(entry);
-        }
-        said.push(match sent {
-            Ok(_) => format!(
-                "proposed {} as {} on {}",
-                numbered.act,
-                numbered.proposal,
-                pai_msgs::AddonProposal::TOPIC
-            ),
-            Err(error) => format!(
-                "not proposed: {} was not written ({error})",
-                pai_msgs::AddonProposal::TOPIC
-            ),
-        });
-    }
-    said.join("; ")
+/// An add-on's run proposes, and nothing takes its proposals: their judge,
+/// pai-addons, is gone (Brain v3, 20 Dec 2026). Add-ons aren't loaded, so
+/// this is said only of a run that came some other way.
+fn propose() -> String {
+    "not proposed: add-ons don't run on this lamp".to_owned()
 }
 
 /// A path given by its flag, or else by the environment's `name`, unless
@@ -4052,11 +3974,7 @@ fn start(
     // An add-on's run proposes, and nothing else: written for the judge at
     // once, on this thread, as it holds no output to wait on.
     if !calls.is_empty() && calls.iter().all(|call| matches!(call, Call::Propose(_))) {
-        let why = propose(
-            &calls,
-            runner.proposals.as_ref(),
-            &runner.sockets_for(&skill).may,
-        );
+        let why = propose();
         let _ = made.send(());
         let _ = runner.finished.send(SkillEvent {
             skill,
@@ -9166,7 +9084,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
@@ -9449,7 +9366,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
             lively: RefCell::default(),
             hidden: RefCell::default(),
             hiding: RefCell::default(),
@@ -11089,7 +11005,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let admitted = runner.sockets_for("prepare-unplug");
         runner.permissions.borrow_mut().clear();
@@ -11940,7 +11855,6 @@ mod tests {
                         signs: None,
                         retaken: HashMap::new(),
                     }),
-                    proposals: None,
                 };
                 let told = start(
                     "test".into(),
@@ -12116,7 +12030,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let told = start(
             "study".into(),
@@ -12207,7 +12120,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let nudge = || vec![Call::Say("Time for some water.".into())];
         // A trigger's nudge: held, never begun, and said so.
@@ -12336,7 +12248,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let dance = runner.sockets_for("dance");
         assert_eq!(dance.may.skill, "dance");
@@ -12387,7 +12298,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
@@ -12475,7 +12385,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
@@ -12624,7 +12533,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
@@ -13764,7 +13672,6 @@ mod tests {
                     signs: None,
                     retaken: HashMap::new(),
                 }),
-                proposals: None,
             };
             Self {
                 runner,
@@ -13976,5 +13883,111 @@ mod tests {
         );
         assert_eq!(told.said, told.whole);
         assert_eq!(told.moves, ["pat-wiggle"]);
+    }
+
+    /// Contract 0.15: a person's stand, asked through the mind (`skills/run`, `impulse: null`),
+    /// runs Pose as its function would, at the stand asked. With no height no stand moves, and a
+    /// height it doesn't have is refused. A skill's own impulse is never taken as a person's
+    /// function call.
+    #[test]
+    fn a_persons_stand_through_the_mind_runs_pose_at_the_height_asked() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let pose = pai_skills::load_with(&root.join("pose"), true).unwrap();
+        let mut engine = Engine::new(vec![pose], true);
+        let stands = |run: &pai_skills::Run| -> Vec<u8> {
+            run.calls
+                .iter()
+                .filter_map(|call| match call {
+                    Call::Stand(share) => Some(*share),
+                    _ => None,
+                })
+                .collect()
+        };
+        for (pose, share) in [("normal", 100), ("lower", 60), ("sit", 30)] {
+            let (run, by_function) =
+                made_for(&mut engine, "pose", None, &json!({"pose": pose}), 1).unwrap();
+            assert!(by_function, "{pose}");
+            assert_eq!(stands(&run), [share], "{pose}");
+        }
+        // No height given: only its line, which the mind words itself, so no stand moves.
+        let (run, _) = made_for(&mut engine, "pose", None, &json!(null), 1).unwrap();
+        assert!(stands(&run).is_empty());
+        // A height it doesn't have is refused as the function refuses it.
+        assert!(made_for(&mut engine, "pose", None, &json!({"pose": "taller"}), 1).is_err());
+        // Another part's impulse goes by the skill's steps (`run_now`), never as a person's call:
+        // Pose's only step is its line, so its args choose no height.
+        let made = made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1);
+        eprintln!(
+            "impulse: {:?}",
+            made.as_ref().map(|(run, by)| (&run.calls, by))
+        );
+        let (run, by_function) = made.expect("Pose's steps, its line");
+        assert!(!by_function);
+        assert!(stands(&run).is_empty());
+    }
+
+    /// A function's run made for `skills/run` isn't marked as run until it starts: one refused
+    /// after it is made (the gate holds it, it needs its owner) is no run, so a dance refused is
+    /// not "just danced" (#8640). Asked again at once, it is made again, not told its `[again]`.
+    #[test]
+    fn a_functions_run_for_skills_run_is_marked_only_once_it_starts() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let dance = pai_skills::load_with(&root.join("dance"), true).unwrap();
+        let mut engine = Engine::new(vec![dance], true);
+        let (_, by_function) = made_for(&mut engine, "dance", None, &json!(null), 1_000).unwrap();
+        assert!(by_function);
+        assert_eq!(engine.tool_ran_at("dance"), None, "made, not run");
+        // Refused after it was made: asked again at once, it is made again.
+        let (_, again) = made_for(&mut engine, "dance", None, &json!(null), 2_000).unwrap();
+        assert!(again);
+        // Once it starts (`run_named` marks it past every refusal), `[again]` holds.
+        engine.tool_ran("dance", 2_000);
+        assert!(made_for(&mut engine, "dance", None, &json!(null), 3_000).is_err());
+    }
+
+    /// A run `skills/run` makes is refused what a function's call is
+    /// refused before it is a run. A skill that looks, with no yes to its camera; preparing to
+    /// unplug that the skill may not ask, or that the lamp hasn't enabled.
+    #[test]
+    fn a_run_for_skills_run_is_refused_what_a_function_call_is() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let (looks, unplug, pose) = (
+            load("look-for-things"),
+            load("prepare-unplug"),
+            load("pose"),
+        );
+        let granted = May {
+            skill: unplug.name.clone(),
+            permissions: unplug.permissions.clone(),
+            ..May::default()
+        };
+        let engine = Engine::new(vec![looks.clone(), unplug.clone(), pose.clone()], true);
+        let nothing = May::default();
+        // An installable skill that looks: the owner hasn't said yes to its camera.
+        assert!(looks.looks());
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &looks.name, &[Call::Look], true),
+            Some("camera_not_allowed")
+        );
+        // Preparing to unplug: not granted, then granted and not enabled, then both.
+        let prepare = [Call::PrepareUnplug];
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &unplug.name, &prepare, true),
+            Some("not_permitted")
+        );
+        assert_eq!(
+            refused_before_a_run(&engine, &granted, &unplug.name, &prepare, false),
+            Some("unplug_not_enabled")
+        );
+        assert_eq!(
+            refused_before_a_run(&engine, &granted, &unplug.name, &prepare, true),
+            None
+        );
+        // A core skill that neither looks nor unplugs runs.
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &pose.name, &[Call::Stand(30)], false),
+            None
+        );
     }
 }

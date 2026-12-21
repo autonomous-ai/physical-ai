@@ -5,6 +5,8 @@
 //! - `move`: a named move, `body/move` to `pai-body`.
 //! - `run_skill`: a skill by name, `skills/run` to `pai-skills`.
 //! - `remember`: something the person asked the lamp to keep, `memory/remember` to `pai-memory`.
+//! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
+//!   function, by `skills/run` to `pai-skills` (contract 0.15): its `args` are the function's.
 //! - the settings: each function `pai-actions` offers now (its `tools.json`: volume, light,
 //!   timers), `actions/call` to `pai-actions`.
 //!
@@ -40,6 +42,12 @@ pub const CLAIM_US: u64 = 10_000_000;
 pub const MOST_ACTS: usize = 4;
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
+
+/// The Pose skill (`skills/pose`): a person's stand is asked of it (contract 0.15). Its function's
+/// name and the heights its choice takes, as its `skill.toml` says them.
+pub const POSE_SKILL: &str = "pose";
+pub const SET_POSE: &str = "set_pose";
+pub const POSES: &[&str] = &["normal", "lower", "sit"];
 
 /// The moves the model may name: the contract's, which every body plays by name (`pai-body`).
 pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
@@ -81,9 +89,16 @@ pub trait Actors: Send + Sync + 'static {
     /// The settings' functions `pai-actions` offers now, in its `tools.json` shape
     /// (`{name, description, parameters}`); none when it offers none or is away.
     fn settings(&self) -> Vec<Value>;
-    /// Words said through the voice (`voice/say`): the goal's id once the voice has taken them,
-    /// within `within` (the ask's own deadline: past it the voice never starts them).
-    fn say(&self, _call_id: &str, _text: &str, _within: Duration) -> Result<String, String> {
+    /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
+    /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
+    /// the voice never starts them).
+    fn say(
+        &self,
+        _call_id: &str,
+        _cause: &str,
+        _text: &str,
+        _within: Duration,
+    ) -> Result<String, String> {
         Err("not_there".to_owned())
     }
     /// Words the voice took too late to count: stopped before they are said.
@@ -91,6 +106,11 @@ pub trait Actors: Send + Sync + 'static {
     /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
     /// `until`: none by default, or when it hasn't.
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
+        None
+    }
+    /// Which of `decisions` had its words cut by the person, as the voice ended them
+    /// (`crate::repair`): none by default.
+    fn cut(&self, _decisions: &[String]) -> Option<String> {
         None
     }
     /// Now on the host's monotonic clock, and the kernel's boot id, for a claim. Always the host's,
@@ -123,11 +143,17 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
         function(
             "run_skill",
             "Start one of your skills by its name, when the person asks for it. Not for timers, \
-             reminders, the volume or the light: those have their own functions.",
+             reminders, the volume, the light or your height: those have their own functions.",
             json!({"type": "object", "properties": {
                 "skill": {"type": "string"},
                 "args": {"type": "object", "description": "numbers, states and yes or no only"}},
                 "required": ["skill"]}),
+        ),
+        function(
+            SET_POSE,
+            "Change your height when someone asks: \"lower\" to get lower, \"sit\" to sit down              low, \"normal\" to stand up tall or go back to your usual height. \"Back to normal\"              is your height while you stand lower than usual (the world view's self.posture share              under 100); while you stand at your usual height it means what was changed last,              such as the light. You can't stand taller than your usual height: asked to, don't              call this; say so in words, \"This is as tall as I stand.\" Only when asked.",
+            json!({"type": "object", "properties": {"pose": {"type": "string", "enum": POSES}},
+                   "required": ["pose"]}),
         ),
         function(
             "remember",
@@ -151,7 +177,7 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
 }
 
 fn fixed(name: &str) -> bool {
-    matches!(name, "move" | "run_skill" | "remember")
+    matches!(name, "move" | "run_skill" | "remember" | SET_POSE)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -255,6 +281,15 @@ pub fn act(
                 body["args"] = Value::Object(args);
             }
             let act = Act::new("skills", "run", Some(skill.to_owned()));
+            (Some(act), told(actors.ask(SKILLS_RUN, ask, &body)))
+        }
+        SET_POSE => {
+            let Some(pose) = call.args["pose"].as_str().filter(|p| POSES.contains(p)) else {
+                return refused("unknown_pose");
+            };
+            let body = json!({"id": ask, "cause": cause, "claim": claim, "skill": POSE_SKILL,
+                              "args": {"pose": pose}});
+            let act = Act::new("skills", "run", Some(POSE_SKILL.to_owned()));
             (Some(act), told(actors.ask(SKILLS_RUN, ask, &body)))
         }
         "remember" => {
@@ -394,7 +429,13 @@ impl Actors for BusActors {
     /// Every setting `pai-actions` can offer, from its own catalog as a library: no other
     /// program's file is read. One it doesn't offer now (no mixer, the light not its own yet) is
     /// refused by `pai-actions`, and the model words that.
-    fn say(&self, call_id: &str, text: &str, within: Duration) -> Result<String, String> {
+    fn say(
+        &self,
+        call_id: &str,
+        cause: &str,
+        text: &str,
+        within: Duration,
+    ) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
         if voice.is_none() {
             let client = pai_bus::action::Client::new_private(
@@ -411,8 +452,19 @@ impl Actors for BusActors {
         // On the voice's own host clock, which the voice judges it by, whatever clock the mind
         // runs on.
         let start_before_us = pai_bus::monotonic_us().saturating_add(SAY_START_WITHIN_US);
+        // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
+        // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,
+        // the lamp's own line at an opening, on the host's clock as every claim.
+        let (now, clock_id) = self.clock();
+        let claim = Claim {
+            source: "pai-mind".to_owned(),
+            priority: Priority::Skill,
+            clock_id,
+            until_us: now.saturating_add(CLAIM_US),
+        };
         let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true,
-            "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us});
+            "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
+            "cause": cause, "claim": claim});
         match client.goal(call_id, &asked, within) {
             Ok(Ok(goal)) => Ok(goal),
             Ok(Err(why)) => Err(if named(&why) {
@@ -441,6 +493,10 @@ impl Actors for BusActors {
 
     fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+
+    fn cut(&self, decisions: &[String]) -> Option<String> {
+        self.outcomes.cut_of(decisions)
     }
 
     fn settings(&self) -> Vec<Value> {

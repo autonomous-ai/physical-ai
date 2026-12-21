@@ -78,14 +78,14 @@ Only `did` is done. `live-N.json` keeps the steps as `task_asks` and `task_ended
 | `flowing` | the writer sent in this pass, and the reader listens |
 | `silent` | both are there, and the writer sent nothing in this pass |
 | `no_publisher` | the writer isn't running, a program the design doesn't name as a writer sends in its place, or the topic isn't on the bus |
-| `no_reader` | the reader has no listening socket on it. On a kept topic it may read the value when it needs it, which the bus doesn't show: `no_reader_maybe` in `live-N.json` says how many of these there are |
+| `no_reader` | the reader has no listening socket on it. On a kept topic it may read the value when it needs it, which the bus doesn't show: `no_reader_maybe` in `live-N.json` says how many of these there are. A kept topic that the running reader's code names (the design's `named`) is read when needed: it counts as `flowing` or `silent`, marked `when_needed`, and `read_when_needed` in `live-N.json` says how many |
 | `not_yet` | the design itself says "not yet" or "later", and it isn't there |
 
 `live-N.json` has every link's state, the contract's version and the commit the design was read at, so a change in the counts can be traced to its links. If the docs' tables can't be read, the live test says so when it starts and its passes run without the counts. Links that only say how today's code does it aren't counted, nor are the asks. A count can move because the design did: compare `contract` and `commit` first.
 
 **The recording must outlast the pass.** `record-all` stops for good at its size limit, 64 MiB unless told otherwise. lamp-dbda writes about 0.3 MB a second, so a pass reached that limit after 212 s, before its look and its task, and the task read `none` with nothing recorded. The limit now follows the round's length (1 MB a second, at most 2 GB, and leaving 2 GB of the lamp's disk). A line whose window the recording didn't reach reads `not recorded`, its act isn't judged, and the pass is VOID with the lines named.
 
-**`NOT CALLED` is a missed call, not a quiet answer.** The voice heard the line's words and held its answer because it found no call word in them and no conversation going on (`PAI_SIMPLE_CALL`). The line never reached the mind, so its act says nothing about Brain v3, and it doesn't pass. `yes NOT CALLED` is the same for the task's yes. `held` alone is any other reason, such as the lamp's own echo.
+**`NOT CALLED` is a missed call, not a quiet answer.** The voice heard the line's words and held its answer because it found no call word in them and no conversation going on (`PAI_SIMPLE_CALL`). The line never reached the mind, so its act says nothing about Brain v3: it is counted apart, in `live.tsv`'s last column `missed_wake` and named in `why`, and the pass's result is the called lines' alone. So is a task's yes held the same way (`yes NOT CALLED`, named as `task (its yes)`): the line is judged up to the yes, and its act isn't. A pass whose every line was missed, or that has no lines, is `NO CALL`, since there's nothing of the build's to judge. `yes NOT CALLED` is the same for the task's yes. `held` alone is any other reason, such as the lamp's own echo.
 
 **Restarts** are the change in the parts' `NRestarts` since the pass before (`total N` on the first pass), so a restart shows in the pass it happened in.
 

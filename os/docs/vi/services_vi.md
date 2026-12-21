@@ -165,7 +165,7 @@ Một lần ghi, và một lần đọc được nói đầy đủ, còn cần k
 khi một trong hai tắt, mọi lần ghi bị từ chối và mọi lần đọc đều ngắn gọn.
 
 `pai-services.service` nằm trong danh sách của `lamp-update install` và được
-bật trên mọi đèn, như `pai-addons.service`, nhưng `pai-services` không mở
+bật trên mọi đèn, nhưng `pai-services` không mở
 socket nào trừ khi `PAI_SERVICES=on` có trong môi trường của nó (hoặc nó được
 khởi động với `--enable`, mà unit của nó không truyền vào): khi tắt, nó ghi
 một dòng và thoát 0 ngay, nên unit ở trạng thái inactive và không bị khởi động

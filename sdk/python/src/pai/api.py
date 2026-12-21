@@ -136,8 +136,6 @@ class topics:
     """A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began"""
     expression_body = Topic("expression/body")
     """Relative radian offsets, hold or a normalized calibrated-owner gaze request"""
-    expression_light = Topic("expression/light")
-    """No longer published (Brain v3: no program read it); `pai-expression` still plans it."""
     expression_rest_request = Topic("expression/rest_request")
     """Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode"""
     expression_rest_state = Topic("expression/rest_state")
