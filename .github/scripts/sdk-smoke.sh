@@ -3,7 +3,7 @@
 # sdk-smoke.sh WHAT VERSION [rooms]: installs WHAT (a wheel's path, or physical-ai-sdk==VERSION from PyPI)
 # into a new virtual environment from binary wheels only, with an empty home and no environments folder
 # named, as an outside developer has; then pip check, pai --help, pai env --help, and pai's version is
-# VERSION. With rooms: pai env ls shows 15, dj-club opens, and a fork of it renders and passes its check.
+# VERSION. With rooms: pai env ls includes dj-club by default and 15 with --all, dj-club opens, and a fork of it renders and passes its check.
 set -euo pipefail
 what=$1 version=$2 rooms=${3:-}
 work=$(mktemp -d)
@@ -22,9 +22,19 @@ got=$(python -c 'import pai; print(pai.__version__)')
 echo "installed $got on $(python -V)"
 [ "$rooms" = rooms ] || exit 0
 
-n=$(pai env ls --json | python -c 'import json, sys; print(len(json.load(sys.stdin)))')
 pai env ls
-[ "$n" = 15 ] || { echo "::error::pai env ls shows $n environments, not 15"; exit 1; }
+pai env ls --json > visible.json
+pai env ls --all --json > catalog.json
+python - <<'PYTHON'
+import json
+from pathlib import Path
+from pai.env_cli import HIDDEN_ENVIRONMENTS
+
+visible = {row["name"] for row in json.loads(Path("visible.json").read_bytes())}
+catalog = {row["name"] for row in json.loads(Path("catalog.json").read_bytes())}
+if len(catalog) != 15 or "dj-club" not in visible or visible != catalog - HIDDEN_ENVIRONMENTS:
+    raise SystemExit(f"Unexpected environment listing: {visible=}, {catalog=}")
+PYTHON
 
 timeout 300 pai env open dj-club --no-open
 [ -f dj-club/.pai-env.json ] && [ -f dj-club/main.py ] || { echo "::error::dj-club did not open a working folder"; exit 1; }
