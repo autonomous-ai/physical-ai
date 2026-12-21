@@ -28,6 +28,11 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 
 ## 0.1.113rc10.dev0 · not released
 
+- `pai env submit` and `pai skill publish` exclude hidden files from folders and
+  block uploads containing recognizable credentials. Review your files before
+  uploading because the scanner cannot identify every secret.
+- Local comedy practice can use your own ElevenLabs key for optional paid speech.
+
 - Select a named robot with `pai robot use NAME` or `--robot NAME`. A virtual lamp is ready by default.
   Use `pai robot new reachy-mini desk` to start Reachy Mini. The first start fetches and verifies the upstream model, then caches it locally.
 - Practice FILAMENT and submit runs with either model. Use `pai env fork dj-club my-club`
