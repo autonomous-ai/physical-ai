@@ -112,6 +112,8 @@ choice's:** `deadline_ms` counts from the ask as the bus stamped it when the cho
 from when the mind reads it, so a moment read or begun late never has more time than the choice
 gave it. The first words are ready inside it less 150 ms, and the voice takes them inside it. One moment at a time: a newer one, or a person's line, stops the rest.
 
+**One impulse, at most one said decision.** The mind remembers the impulses whose words the voice took (the newest 256). A moment asked again for one it said is answered `{taken: [it], said: false}`, so the choice never has its skill say it plain, and nothing is said: its decision is `said: false`, `quiet: already_said`. A moment with some said and some new words only the new ones and answers both taken. The mind speaks a line of its own only on `mind/moment`: it reads `skills/impulses` and `mood/impulses` only to word the ids a moment hands it, never to speak by itself (the main test lamp's double hello, 21 Dec 14:20).
+
 It never takes an **owed** impulse: a reminder's words stay with its skill and never travel on the
 bus, so the choice runs the skill plain. **Past the deadline nothing is said**: the voice ask
 expires with the choice's deadline, so the voice never starts words asked too late. The choice runs
