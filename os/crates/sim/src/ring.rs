@@ -498,6 +498,8 @@ mod tests {
             pattern,
             fade_ms: None,
             pixels: None,
+            id: None,
+            cause: None,
         }
     }
 

@@ -86,6 +86,7 @@ fn quiet(minutes: u64) -> Vec<u8> {
                 timing,
                 audio_generation: 1,
                 held: false,
+                ring: pai_msgs::RingTurn::default(),
             }),
         });
         records.push(replay::Record {
