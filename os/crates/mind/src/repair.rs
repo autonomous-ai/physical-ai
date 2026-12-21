@@ -29,6 +29,28 @@ pub const REPLY: &str = "reply";
 /// The note the model is given beside the line that follows a cut-in.
 pub const CUT_NOTE: &str = "(For you to know, not to answer: the person cut in on your last answer before it ended, so they may not have heard the rest of it. Answer what they say now. Repeat what was cut only if they ask for it, and then briefly.)";
 
+/// Words that, anywhere in a line, take back what came before it: any no word of
+/// [`crate::tasks::NO_WORDS`], and these. Looser than [`crate::tasks::plain_no`] by design: "No,
+/// not that.", "Wait, no." and "Not now." are a correction, never a consent to anything.
+pub const TAKING_BACK: [&str; 6] = ["not", "wait", "actually", "instead", "hold", "chờ"];
+
+/// Whether `words` take back the answer before them: a no word, or one of [`TAKING_BACK`],
+/// anywhere in them. An answer such a line supersedes asks none of the acts its words promised.
+pub fn takes_back(words: &str) -> bool {
+    words
+        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’'))
+        .map(|word| {
+            word.trim_matches(['\'', '’'])
+                .replace('’', "'")
+                .to_lowercase()
+        })
+        .any(|word| {
+            crate::tasks::NO_WORDS.contains(&word.as_str())
+                || TAKING_BACK.contains(&word.as_str())
+                || word.ends_with("n't")
+        })
+}
+
 /// Whether `outcome` ends the voice's words cut by the person: a say the person cut in on, or a
 /// reply that stopped before its end. A cut by a higher claim or the asker's own cancel names
 /// that source instead, and is no person's.
@@ -122,6 +144,29 @@ mod tests {
             ended(Actor::Body, "move.nod", Went::Cut, Some("person")),
         ] {
             assert!(!cut_by_the_person(&outcome), "{outcome:?}");
+        }
+    }
+
+    #[test]
+    fn a_correction_takes_back_the_answer_and_a_new_ask_does_not() {
+        for words in [
+            "No, not that.",
+            "Wait, no.",
+            "Not now.",
+            "Actually, make it cooler instead.",
+            "Hold on.",
+            "stop",
+            "Don't.",
+            "I didn't mean that.",
+        ] {
+            assert!(takes_back(words), "{words}");
+        }
+        for words in [
+            "Remind me in two minutes to stretch.",
+            "What time is it?",
+            "Yes, go ahead.",
+        ] {
+            assert!(!takes_back(words), "{words}");
         }
     }
 

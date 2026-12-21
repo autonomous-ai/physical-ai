@@ -189,7 +189,7 @@ pub const NOTHING_RAN: [&str; 16] = [
 /// The words a plain no is made of, at least one of them, and the words it may have beside them:
 /// copies of the voice's `NO_WORDS` and `NO_BESIDE` (`crates/voice/src/services.rs`), its
 /// Vietnamese words with them.
-const NO_WORDS: [&str; 13] = [
+pub(crate) const NO_WORDS: [&str; 13] = [
     "no", "nope", "nah", "don't", "dont", "cancel", "stop", "không", "đừng", "thôi", "hủy", "huỷ",
     "never",
 ];

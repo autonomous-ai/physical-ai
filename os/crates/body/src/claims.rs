@@ -380,6 +380,28 @@ pub fn simulated_port(unit: &str, device: &std::path::Path) -> bool {
         })
 }
 
+/// A scene's clock is the virtual lamp's: `pai-sim`'s unit, with a device that
+/// is a PTY (`/dev/pts/N` on Linux, `/dev/ttysNNN` on a Mac), in a container
+/// or not. No product unit is `pai-sim`, and a real servo line is no PTY
+/// (`/dev/ttyUSB0`, `/dev/ttyACM0`, `/dev/ttyS0`, a by-id link to one). Only
+/// `--clock-file` asks this: who may call the door stays `simulated_port`'s.
+pub fn scene_port(unit: &str, device: &std::path::Path) -> bool {
+    unit == "pai-sim" && device.canonicalize().is_ok_and(|p| is_pty(&p))
+}
+
+/// A PTY's own name: `/dev/pts/N` (Linux) or `/dev/ttysNNN` (a Mac).
+fn is_pty(path: &std::path::Path) -> bool {
+    let digits = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    let name = path.file_name().and_then(|n| n.to_str());
+    match path.parent().and_then(|p| p.to_str()) {
+        Some("/dev/pts") => name.is_some_and(digits),
+        Some("/dev") => name
+            .and_then(|n| n.strip_prefix("ttys"))
+            .is_some_and(digits),
+        _ => false,
+    }
+}
+
 // The container has no service manager. The bus checks credentials, and
 // on the worker we compare the kernel's executable to the installed peer.
 // Neither the claimed source nor the process name grants authority.
@@ -855,6 +877,47 @@ mod simulated_tests {
         std::fs::write(&file, "soon").unwrap();
         assert!(SceneClock::new(&file, "pai-sim-scene").is_err());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A scene's clock goes with pai-sim's PTY, on Linux (`/dev/pts/N`) and on
+    /// a Mac (`/dev/ttysNNN`), in a container or not; never with a serial line.
+    #[test]
+    fn a_scene_port_is_pai_sim_s_pty_on_linux_and_on_a_mac() {
+        assert!(is_pty(std::path::Path::new("/dev/pts/3")));
+        assert!(is_pty(std::path::Path::new("/dev/ttys003")));
+        for real in [
+            "/dev/ttyS0",
+            "/dev/ttyUSB0",
+            "/dev/ttyACM0",
+            "/dev/pts/ptmx",
+            "/dev/ttys",
+            "/dev/tty.usbserial-10",
+            "/dev/cu.usbmodem1101",
+            "/tmp/pts/3",
+        ] {
+            assert!(!is_pty(std::path::Path::new(real)), "{real}");
+        }
+    }
+
+    #[test]
+    fn pai_sim_s_own_pty_takes_a_scene_s_clock_and_a_product_unit_does_not() {
+        use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+        grantpt(&master).unwrap();
+        unlockpt(&master).unwrap();
+        let name = ptsname(&master, Vec::new()).unwrap();
+        let device = std::path::PathBuf::from(name.to_str().unwrap());
+        // the link pai-sim gives the body, as a lamp's by-id link would be
+        let root = std::env::temp_dir().join(format!("body-pty-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir(&root).unwrap();
+        let link = root.join("servo");
+        std::os::unix::fs::symlink(&device, &link).unwrap();
+        assert!(scene_port("pai-sim", &device), "{}", device.display());
+        assert!(scene_port("pai-sim", &link));
+        assert!(!scene_port("pai-body", &device));
+        assert!(!scene_port("pai-sim", &root));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
