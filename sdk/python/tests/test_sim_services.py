@@ -91,7 +91,7 @@ def test_a_pushed_skill_is_listed_and_removed(sim) -> None:
         reply = conn.call("skills/push", SKILL)
         assert "The virtual robot saved the skill. To run it, deploy it to a real robot." in reply["said"]
         refusal = conn.call("skills/call", {"name": "pep_talk"})
-        assert refusal["ok"] is False and "full virtual lamp" in refusal["error"]
+        assert refusal["ok"] is False and "cannot run deployed skills" in refusal["error"]
         assert [s["name"] for s in conn.call("skills/list", {})["skills"]] == ["pep-talk"]
         removed = conn.call("skills/remove", {"name": "pep-talk"})
         assert removed["ok"] and "a running pai-skills" in removed["said"]
