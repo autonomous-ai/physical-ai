@@ -353,9 +353,37 @@ def unrecorded_test():
            .run("line"), 1, "FAIL aim-each-look: 2 of 8")
 
 
+def step_test():
+    """The scene's clock moves a look's 200 ms at a time. A focus held by pai-attention's least gap is said a step
+    after the aim that names its face, and at ten times an aim from a look read a step late bears the next step's
+    stamp: both pass, and an aim no look in its bound has fails."""
+    def focus_at(at_s):
+        r = aimed_scene()
+        for row in r.rows:
+            if row.get("header", {}).get("topic") == "attention/focus":
+                row["recv_us"] = row["header"]["at_us"] = int(at_s * S)
+        return r
+    expect("step: the focus said a step after the first aim passes", focus_at(0.8).run("line"), 0,
+           "PASS aims-the-focus")
+    expect("step: the focus said a step and a half after it fails", focus_at(0.95).run("line"), 1,
+           "FAIL aims-the-focus: 1 aims")
+
+    def left_at_look(k):
+        """The look at `k` has nobody in it, and the aim after it is still at f1, from the look before."""
+        r = aimed_scene()
+        looks = [row for row in r.rows if row.get("header", {}).get("topic") == "humans/faces/tracked"]
+        looks[k]["payload_b64"] = base64.b64encode(json.dumps({"faces": []}).encode()).decode()
+        return r
+    expect("step: an aim from the look before, read late, passes at ten times", left_at_look(4).run(
+        "line", "--speed", "10"), 0, "PASS aims-the-focus")
+    expect("step: the same at one fails, the look before being 250 ms back", left_at_look(4).run("line"), 1,
+           "FAIL aims-the-focus: 1 aims")
+
+
 def main():
     by_time_test()
     speed_test()
+    step_test()
     unrecorded_test()
     expect("line: passes", line_scene().run("line"), 0)
     expect("line: words nobody saw begin are no answer", line_scene().without("voice/state").run("line"), 1, "FAIL spoken")
