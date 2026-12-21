@@ -5153,7 +5153,8 @@ The last of those checks comes after the fence, once the old OS is stopped
 and the stores have moved, where a reversal is never tried again. There, a
 grant that can't be read (Wi-Fi back after a drop, the feed's 5xx, the
 signer swapping the grant) or one not yet this release's is asked again
-every 20 s for up to 10 minutes (`switch::approved_after_fence`, #12192).
+every 20 s, 30 times: about 10 to 20 minutes, as each unanswered fetch
+spends its own retries too (`switch::approved_after_fence`, #12192).
 A pause or another refusal stands at once.
 
 ### Which lamps a stable share takes

@@ -22,7 +22,8 @@ pub(in crate::migration) const HELD: &str = "migration-held.json";
 pub(super) const KEPT: &str = "migration-kept.json";
 pub(super) const MAX: u64 = 32 * 1024 * 1024;
 /// After the fence, a grant that can't be read is asked again this often,
-/// up to [`FENCE_ASKS`] times: 10 minutes (Reviewer 4 on #12192).
+/// up to [`FENCE_ASKS`] times: 10 minutes of waiting, nearer 20 with each
+/// unanswered fetch's own retries (Reviewers 4 and 1 on #12192, #12275).
 const FENCE_PAUSE: Duration = Duration::from_secs(20);
 const FENCE_ASKS: u32 = 30;
 
@@ -270,7 +271,7 @@ fn approved(
 /// moved: a reversal from here is never tried again (`retry_allowed`), so a
 /// grant that can't be read (Wi-Fi back after a drop, the feed's 5xx, the
 /// signer swapping the grant) or a feed caught between two signings is
-/// asked again for up to ten minutes before the move is undone (Reviewer 4
+/// asked again for 10 to 20 minutes before the move is undone (Reviewer 4
 /// on #12192). Any other refusal, a pause or the policy, stands at once.
 fn approved_after_fence(
     mut ask: impl FnMut() -> Result<(), String>,
@@ -1261,7 +1262,10 @@ mod tests {
             &mut |d| waited += d,
         );
         assert_eq!(asked, Err(rollout::NO_GRANT.to_owned()));
-        assert_eq!((asks, waited), (super::FENCE_ASKS, Duration::from_secs(580)));
+        assert_eq!(
+            (asks, waited),
+            (super::FENCE_ASKS, Duration::from_secs(580))
+        );
     }
 
     #[test]
