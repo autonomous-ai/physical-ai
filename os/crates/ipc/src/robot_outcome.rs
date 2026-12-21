@@ -80,22 +80,65 @@ fn begin_telling(bus: &Bus, who: Actor, source: &str, on_bus_clock: bool) -> io:
     // queue (Core Loop's P3 on #11829). If it is installed by another start
     // meanwhile, this one's sender goes and its worker ends.
     crate::spawn_without_signals("robot-outcome", move || {
+        let mut first = true;
         while let Ok(outcome) = receive.recv() {
-            if let Err(error) = publisher.publish_json(outcome.at_us, &outcome) {
-                eprintln!("robot/outcome: not said: {error}");
+            match publisher.publish_json(outcome.at_us, &outcome) {
+                Ok(_) if first => {
+                    first = false;
+                    eprintln!("{}", first_said_line(&outcome));
+                }
+                Ok(_) => {}
+                Err(error) => eprintln!("robot/outcome: not said: {error}"),
             }
         }
     })?;
+    let stem = stem(who, std::process::id(), wall_ms());
+    // Said once as it starts, so the journal tells a teller with nothing to
+    // tell yet from one that never started: `robot/outcome` is an event, so
+    // `pai-bus info` lists its publisher only for 3 s after one is said
+    // (the PM's 12:00 data flow on build 10, item 4).
+    let started = start_line(who, source, &stem, on_bus_clock);
     let teller = Teller {
         who,
-        stem: stem(who, std::process::id(), wall_ms()),
+        stem,
         send,
         next: AtomicU64::new(0),
         dropped: AtomicU64::new(0),
         refused: AtomicU64::new(0),
         clock,
     };
-    TELLER.set(teller).map_err(|_| already())
+    TELLER.set(teller).map_err(|_| already())?;
+    eprintln!("{started}");
+    Ok(())
+}
+
+/// The journal's line as a teller starts: the actor, the source its
+/// outcomes are declared as, the stem of the ids it makes, and the clock.
+pub fn start_line(who: Actor, source: &str, stem: &str, on_bus_clock: bool) -> String {
+    format!(
+        "robot/outcome: {} tells its own outcomes as {source}, ids {stem}.N, on {} clock",
+        name_of(who),
+        if on_bus_clock {
+            "the bus's"
+        } else {
+            "the host's"
+        }
+    )
+}
+
+/// The journal's line for the first outcome a teller has said: by then
+/// `robot/outcome` is proven on this process's bus, once.
+pub fn first_said_line(outcome: &RobotOutcome) -> String {
+    let went = serde_json::to_value(outcome.outcome)
+        .ok()
+        .and_then(|went| went.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    format!(
+        "robot/outcome: the first said: {} {} {went}, {} ms",
+        name_of(outcome.who),
+        outcome.what,
+        outcome.took_ms
+    )
 }
 
 fn already() -> io::Error {
@@ -268,6 +311,33 @@ impl Act {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_teller_says_it_started_and_its_first_outcome_once_in_the_journal() {
+        assert_eq!(
+            start_line(Actor::Tasks, "tasks", "tasks.42.m1x", false),
+            "robot/outcome: tasks tells its own outcomes as tasks, ids tasks.42.m1x.N, on the host's clock"
+        );
+        assert_eq!(
+            start_line(Actor::Skills, "skills", "skills.7.a", true),
+            "robot/outcome: skills tells its own outcomes as skills, ids skills.7.a.N, on the bus's clock"
+        );
+        let outcome = RobotOutcome {
+            ask: "actions.9.b.1".into(),
+            cause: None,
+            who: Actor::Actions,
+            what: "set_timer".into(),
+            outcome: Went::Did,
+            why: None,
+            by: None,
+            at_us: 5,
+            took_ms: 46,
+        };
+        assert_eq!(
+            first_said_line(&outcome),
+            "robot/outcome: the first said: actions set_timer did, 46 ms"
+        );
+    }
 
     #[test]
     fn an_act_before_the_teller_starts_says_nothing_and_keeps_its_ids() {

@@ -40,7 +40,7 @@ use std::{
     fs,
     io::{self, Read, Write},
     os::unix::fs::OpenOptionsExt,
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 /// The voice's share: half the day. The lead's plan
@@ -138,7 +138,7 @@ const DAY_MS: u64 = 86_400_000;
 #[cfg(any(test, feature = "share-fixture"))]
 thread_local! {
     /// The folder [`FILE`] is read from in a test of this thread.
-    static DIRECTORY_HERE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    static DIRECTORY_HERE: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 /// The reading's folder for this test's thread alone: in
@@ -150,10 +150,10 @@ pub fn set_here(directory: Option<&Path>) {
 }
 
 #[cfg(any(test, feature = "share-fixture"))]
-fn directory() -> PathBuf {
+fn directory() -> std::path::PathBuf {
     DIRECTORY_HERE
         .with(|here| here.borrow().clone())
-        .unwrap_or_else(|| PathBuf::from(DIRECTORY))
+        .unwrap_or_else(|| std::path::PathBuf::from(DIRECTORY))
 }
 
 /// The header's value as a share of the day used: a number from 0 to 1.

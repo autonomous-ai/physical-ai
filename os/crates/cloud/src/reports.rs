@@ -2333,6 +2333,7 @@ pub struct Lamp {
 impl Lamp {
     pub fn new(bus: Option<pai_bus::Bus>) -> Self {
         Self {
+            skills: Some(skills::Places::product(bus.as_ref())),
             bus,
             systemctl: "/usr/bin/systemctl".into(),
             systemctl_within: SYSTEMCTL_WITHIN,
@@ -2341,7 +2342,6 @@ impl Lamp {
             requests_refused: false,
             state: None,
             units_read: None,
-            skills: Some(skills::Places::product()),
             turn_times: None,
             running: None,
         }
@@ -3715,7 +3715,13 @@ pub(crate) mod tests {
             .kept
             .skills
             .add(NOW - 86_400, &skills::read(&skill_places, NOW).unwrap());
-        fs::write(&skill_places.runs, runs_file(9, 7).to_string()).unwrap();
+        fs::write(
+            skill_places
+                .folder
+                .with_file_name(pai_skills::usage::RUNS_FILE),
+            runs_file(9, 7).to_string(),
+        )
+        .unwrap();
         reports
             .kept
             .skills
@@ -3793,10 +3799,10 @@ pub(crate) mod tests {
             "",
             "[permissions]\nbody = true",
         );
-        fs::write(&page.off, "alice-s3cret\n").unwrap();
-        let runs_file = page.off.with_file_name(pai_skills::usage::RUNS_FILE);
+        fs::write(crate::skills::tests::off_file(&page), "alice-s3cret\n").unwrap();
+        let runs_file = page.folder.with_file_name(pai_skills::usage::RUNS_FILE);
         fs::write(&runs_file, runs.to_string()).unwrap();
-        let voice = page.off.with_file_name("v.sock");
+        let voice = page.folder.with_file_name("v.sock");
         let _ = fs::remove_file(&voice);
         let listener = std::os::unix::net::UnixListener::bind(&voice).unwrap();
         std::thread::spawn(move || {
@@ -3821,8 +3827,7 @@ pub(crate) mod tests {
             localtime: runs_file.with_file_name("no-localtime"),
             timezone: runs_file.with_file_name("no-timezone"),
             folder: page.folder,
-            off: page.off,
-            runs: runs_file,
+            state: page.state,
             voice,
             manage: page.manage,
             addons: false,
@@ -3866,7 +3871,13 @@ pub(crate) mod tests {
         let skill_places = planted_skills("canary", &runs_file(5, 3));
         let first = skills::read(&skill_places, NOW).unwrap();
         reports.kept.skills.add(NOW - 86_400, &first);
-        fs::write(&skill_places.runs, runs_file(9, 7).to_string()).unwrap();
+        fs::write(
+            skill_places
+                .folder
+                .with_file_name(pai_skills::usage::RUNS_FILE),
+            runs_file(9, 7).to_string(),
+        )
+        .unwrap();
         let second = skills::read(&skill_places, NOW).unwrap();
         reports.kept.skills.add(NOW - 86_340, &second);
         let mut seen = planted();
