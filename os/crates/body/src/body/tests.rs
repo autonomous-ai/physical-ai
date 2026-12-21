@@ -11905,10 +11905,11 @@ fn a_gesture_asked_while_the_lamp_rises_for_a_turn_plays() {
     assert!(steps.iter().any(|s| s.2 == Some("nod")));
 }
 
-/// A lamp that never stands at its full height (`--stand` at half) drops
-/// a gesture it woke for once it has waited, and says it went stale.
+/// A lamp standing at half its height (`--stand` at half) plays a gesture it woke for once it
+/// stands still there, laid on the pose it has: a lamp never at its full height used to drop every
+/// gesture as stale.
 #[test]
-fn a_gesture_the_lamp_never_stands_up_for_goes_stale_and_is_said() {
+fn a_gesture_asked_of_a_lamp_standing_at_half_plays_once_it_is_still() {
     let (report, fates, steps) = skill_run(
         14,
         standing(50, 5),
@@ -11919,14 +11920,60 @@ fn a_gesture_the_lamp_never_stands_up_for_goes_stale_and_is_said() {
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert!(report.stood);
-    assert_eq!(report.gestures, 0, "{report:?}");
-    assert_eq!(
-        fates,
-        [(
-            "nod",
-            "dropped: stale, it was not standing 3 s after it could have been"
-        )]
+    assert_eq!(report.gestures, 1, "{report:?}");
+    assert_eq!(fates.len(), 1, "{fates:?}");
+    assert!(
+        fates[0].0 == "nod" && fates[0].1.starts_with("taken"),
+        "{fates:?}"
     );
+    assert!(steps.iter().any(|s| s.2 == Some("nod")));
+}
+
+/// The stand a person asked for, lower than the lamp's own (Pose's `sit`, `body/stand_asked`):
+/// "look at me" or a nod asked there plays from that stand once the lamp is still (the main test
+/// lamp, 21 Dec: every gesture the mind asked at Pose's sit was dropped as stale).
+#[test]
+fn a_gesture_asked_at_the_stand_a_person_asked_for_plays() {
+    let mut nod = once(Duration::from_secs(1), false);
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 5),
+        gesture_limits(),
+        |_| {},
+        || Some((Mood::Resting, 0)),
+        move |now| Asked {
+            stand_share: Some(0.3),
+            ..nod(now)
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.stood);
+    assert_eq!(report.gestures, 1, "{report:?}");
+    assert!(
+        fates[0].0 == "nod" && fates[0].1.starts_with("taken"),
+        "{fates:?}"
+    );
+    assert!(steps.iter().any(|s| s.2 == Some("nod")));
+}
+
+/// A lamp kept asleep, never standing, plays no gesture asked of it: the lower stands a gesture
+/// may play from don't include none.
+#[test]
+fn a_gesture_asked_of_a_lamp_kept_asleep_does_not_play() {
+    let mut nod = once(Duration::from_secs(1), false);
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 5),
+        gesture_limits(),
+        |_| {},
+        || Some((Mood::Resting, 0)),
+        move |now| Asked {
+            asleep: true,
+            ..nod(now)
+        },
+    );
+    assert_eq!(report.gestures, 0, "{report:?}");
+    assert_eq!(fates, [("nod", "dropped: asleep")]);
     assert!(steps.iter().all(|s| s.2.is_none()));
 }
 

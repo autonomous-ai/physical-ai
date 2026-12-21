@@ -8823,7 +8823,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if resting_steps == 0 {
             relaxed = false;
         }
-        // A gesture is for a lamp standing still at its full height.
+        // Standing still at its full height: what idle shifts, the lean as it speaks and a held
+        // pose are for.
         let stood_still = leaving.is_none()
             && standing.is_some_and(|up| {
                 asked_now
@@ -8833,13 +8834,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     && stand >= 1.0
                     && stand_velocity == 0.0
             });
+        // A gesture is for a lamp standing still at the stand it is asked to stand at: its own full
+        // height, or the lower one a person asked for (Pose's `lower` and `sit`, `body/stand_asked`)
+        // or the unit's `--stand` share. Its clip is laid on the pose it has there. Only a lamp that
+        // hasn't stood up, or is still rising or folding, waits: a lamp sitting lower dropped every
+        // gesture the mind asked as stale (the main test lamp, 21 Dec: "look at me" at Pose's sit).
+        let settled = leaving.is_none()
+            && standing.is_some_and(|up| {
+                let share = asked_now
+                    .stand_share
+                    .map_or(up.share, |asked| asked.min(up.share));
+                share > 0.0 && stand > 0.0 && stand >= share && stand_velocity == 0.0
+            });
+        // A gesture may begin.
+        let ready = settled && !blind;
         let upright = stood_still && !blind;
         // One playing goes on through a read or write that failed for a
         // moment: the joints hold the frame they have (nothing new is
         // asked while blind), its clock goes on. A miss that lasts
         // `GESTURE_BLIND_STEPS` ends it, said (#8266).
         let blind_steps = misses.max(unsent);
-        let plays_on = stood_still && blind_steps < GESTURE_BLIND_STEPS;
+        let plays_on = settled && blind_steps < GESTURE_BLIND_STEPS;
         // Anything alive that stands with nothing to do shifts a little
         // now and then, not on a clock: after a wait drawn at random, and each
         // time a different small move (`crate::idle`). It stops the moment there is something to do:
@@ -9233,7 +9248,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         let wanted = ended_old
                             && (asked_by == Priority::Skill || repeat_now)
                             && from_outside(clip)
-                            && stood_still
+                            && settled
                             && !was_yielding
                             && rising <= 0.0
                             && paused.is_none()
@@ -9435,7 +9450,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 if blind {
                     // A missed reading: the look waits, the old one holds.
                     planning = Some(plan);
-                } else if !(upright && !yielding && paused.is_none()) {
+                } else if !(ready && !yielding && paused.is_none()) {
                     // A hand, a pause or a fold came while it was looked at:
                     // the old gesture is left to the rule that came (a pause
                     // holds it, a hand ends it), and the new ask, which the
@@ -9582,7 +9597,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let blended = planned;
             if blended.is_none() && yielding {
                 // The old way: it waits until the ease out is over.
-            } else if upright && !yielding {
+            } else if ready && !yielding {
                 playing = Some((clip, now));
                 // A blend carries the old gesture's pose itself (the carry
                 // fades it), so only an unblended take eases leftovers out.
@@ -9601,7 +9616,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 began_woke = Some(pending_woke);
             }
             if pending.is_some()
-                && (!upright || yielding)
+                && (!ready || yielding)
                 && now.saturating_sub(since) >= GESTURE_WAIT
             {
                 pending = None;
@@ -9803,9 +9818,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
                 // Not one that came to its end as the miss lasted: that one is over.
-                (Some(_), _) | (None, Some(_))
-                    if stood_still && blind_steps >= GESTURE_BLIND_STEPS =>
-                {
+                (Some(_), _) | (None, Some(_)) if settled && blind_steps >= GESTURE_BLIND_STEPS => {
                     playing = None;
                     report.gestures_dropped += 1;
                     // One from outside is journaled from its fate; the
