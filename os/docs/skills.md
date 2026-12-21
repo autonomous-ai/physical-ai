@@ -10405,8 +10405,11 @@ voice make's skill is held to the person's own line for it
 in `made_skill::keep_asked`, before anything is kept, a said start too:
 
 - A make that reaches the keep, once every check of the lamp's and
-  pai-skills' has passed, is judged in one short call to the make's own DeepSeek
-  chat, bound to 6 seconds and about 300 tokens
+  pai-skills' has passed, is judged in one short call to the make's own
+  chat (the lamp's `llm_model`, gpt-4.1-mini on the product unit, at its
+  default temperature; a person's own model, #8362, changes the voice's
+  chat, not this one: `make_skill_local::own_chat` reads `llm_*` alone),
+  bound to 6 seconds and about 300 tokens
   (`make_skill_local::JUDGE_WITHIN`, a measuring bound for #10680's ROW,
   to be set to the judge's p90 plus room from the journal line below; the
   1.5 s it was copied the voice's Live-era tool deadline and cut the very
@@ -10426,14 +10429,32 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   when it names them;
   `tell = "once_while_holding"` tells the person once each time what the
   task checks comes to hold; so "tell me if" or "tell me when" something
-  happens asks for a watch. The judge does not route a make: a draft with a
+  happens asks for a watch. Since #10680 it is also told how to read the
+  rest of a made skill, each misread into a no on 23756 (the run in
+  `~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-4ace-live-1221-170416`): `asks` lists phrases that start it, so a skill with `asks`
+  and no trigger does "when I say ..." and its phrase must be the person's
+  own words ("study time" for "study hour" is not what was asked); a light
+  step's colour must be the one named, or a code for it, and no other
+  colour stands for a white, and a `# written "..."` note beside a colour
+  is the name the maker wrote; a `room/presence` or
+  `humans/faces/tracked` trigger runs when someone is at the desk ("when I
+  sit down"); a light step's `level` is 1 to 5, `dim` lowers it, `out =
+  true` turns it off and `for` is how long it holds, never when it runs;
+  `cue = "hum"` hums. The lamp's own two-word phrase for the person's one
+  word ("party time" for "party", `one_word_asks_kept`) is shown to the
+  judge as their word, on the `asks` line alone, and a colour the lamp
+  renamed (`colour_named`: "warm white" kept as `white`, the lamp's own
+  warm white) is shown as kept with its written name beside it, so neither
+  rename is held against the make. The judge does not route a make: a draft with a
   trigger, no `net` and no script (#8079's "no watch on the web") whose
   task step has no code, or whose say has a number, is refused by the
   lamp's checks and repaired, and a repair that is a web watch becomes the
   middle form's clock watch granted `net`; a constant say ("Time to check
   the Bitcoin price.") passes every check and is kept as made on a yes
   (`make_skill_local::tests::a_no_net_watch_draft_judged_yes_goes_where_the_lamps_checks_send_it`).
-  A clear no refuses it; a yes or any other answer
+  A clear no is asked once more, the same question, and the second answer
+  decides (#10680: on 23756 s08 and f09 were judged no, then yes, on the
+  same make), so two noes refuse it; a yes or any other answer
   keeps it; a timeout or an error keeps it too, whatever the skill does
   (Leo's ruling (b), 17 Dec, #10680, replacing the 18 Nov rule that asked
   again of a skill that runs on its own or moves the body): its say-back
@@ -10442,7 +10463,8 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   arm"), so the person can remove it with one plain ask. Journaled in one
   line per judged answer with the call's time in ms, answered or lost
   (`pai-voice: a made skill judged in <ms> ms: judge=yes|no|unclear|timeout|error: kept`,
-  or, for a no, `: asked again, nothing kept or put on`), counts only,
+  a first no `: judged once more`, a second `: asked again, nothing kept or
+  put on`), counts only,
   never words; the ROW reports the judge's p50/p90 and its lost rate
   (timeout, error) from it. So a paraphrase ("remind me to drink water"
   made as `hydration-nudge`) is kept. The person's own line and the whole
@@ -10454,7 +10476,7 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   the card that would be kept is judged, and only when its say-back was
   said plainly (a `[[while]]` that can't be goes to its repair first): one
   journal line and at most about 6 seconds (the bound, plus 0.1 s of
-  slack) each; a card whose try fails is judged again after its repair. A
+  slack) per answer, two answers on a first no; a card whose try fails is judged again after its repair. A
   make kept by another path (the model's cannot made a task only asked
   for, `keep_agent_asked`) is not judged. Until #11340 every answer that
   reached `keep_asked` was judged first, before those checks, and the
@@ -10469,7 +10491,11 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   `a_kept_watch_judged_no_is_refused_and_nothing_kept`,
   `a_repair_judged_no_is_asked_again_and_never_handed_to_the_agent`,
   `the_judges_prompt_says_what_a_watch_means`;
-  `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`).
+  `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`,
+  `a_first_no_is_asked_once_more_and_the_second_answer_decides`,
+  `the_judge_sees_the_persons_one_word_never_the_lamps_added_one`,
+  `the_judge_sees_a_renamed_colour_beside_the_name_written`,
+  `keep_asked_shows_the_judge_the_colour_written_on_both_paths`).
 - The word-overlap fast pass that once kept a skill sharing a content word
   with the line uncalled, judged only one sharing none (and only its name
   and step words), and skipped lines of fewer than three content words, was

@@ -6183,8 +6183,11 @@ không bao giờ lấy lời mới nhất nghe được), trong
 bằng lời nói:
 
 - Lần tạo tới được bước giữ, sau khi mọi bước kiểm tra của đèn và của
-  pai-skills đã qua, được xét bằng một lần gọi ngắn tới chính chat
-  DeepSeek của lần tạo, giới hạn 6 giây và khoảng 300 token
+  pai-skills đã qua, được xét bằng một lần gọi ngắn tới chính chat của
+  lần tạo (`llm_model` của đèn, gpt-4.1-mini trên unit sản phẩm, ở nhiệt
+  độ mặc định; model riêng của người dùng, #8362, đổi chat của giọng nói,
+  không đổi chat này: `make_skill_local::own_chat` chỉ đọc `llm_*`), giới
+  hạn 6 giây và khoảng 300 token
   (`make_skill_local::JUDGE_WITHIN`, giới hạn để đo cho ROW của #10680, sẽ
   đặt bằng p90 của judge cộng khoảng dư, lấy từ dòng nhật ký bên dưới; mức
   1,5 s cũ chép từ hạn chót tool thời Live và cắt mất chính các thời gian
@@ -6203,14 +6206,32 @@ bằng lời nói:
   vào các ngày `days` nếu nó ghi các ngày;
   `tell = "once_while_holding"` báo người dùng một lần mỗi khi điều task
   kiểm tra trở nên đúng; nên "tell me if" hay "tell me when" là yêu cầu một
-  việc theo dõi. Judge không định tuyến lần tạo: bản nháp có trigger, không
+  việc theo dõi. Từ #10680 nó còn được dạy cách đọc phần còn lại của kỹ năng
+  được tạo, mỗi phần từng bị đọc sai thành "no" trên 23756 (lượt chạy ở
+  `~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-4ace-live-1221-170416`): `asks` liệt kê các cụm từ khởi động nó, nên kỹ năng có
+  `asks` mà không có trigger làm đúng "when I say ..." và cụm từ phải đúng
+  lời người dùng ("study time" cho "study hour" là không đúng yêu cầu); màu
+  của bước đèn phải đúng màu người dùng nêu, hoặc mã của nó, và không màu
+  nào khác thay cho một màu trắng, và ghi chú `# written "..."` cạnh một
+  màu là tên mà bên tạo đã viết; trigger `room/presence`
+  hay `humans/faces/tracked` chạy khi có người ở bàn ("when I sit down");
+  `level` của bước đèn là 1 đến 5, `dim` giảm nó, `out = true` tắt đèn và
+  `for` là thời gian giữ, không bao giờ là lúc chạy; `cue = "hum"` là ngân
+  nga. Cụm hai từ mà chính đèn viết cho một từ của người dùng ("party time"
+  cho "party", `one_word_asks_kept`) được cho judge thấy là đúng từ của họ,
+  chỉ trên dòng `asks`, và màu mà đèn đổi tên (`colour_named`: "warm white"
+  giữ thành `white`, màu trắng ấm của chính đèn) được cho thấy như đã giữ,
+  kèm tên lúc viết bên cạnh, nên không phép đổi tên nào bị tính là sai.
+  Judge không định tuyến lần tạo: bản nháp có trigger, không
   `net`, không script ("no watch on the web" của #8079) mà bước task không
   có code, hoặc câu nói có con số, bị các bước kiểm tra của đèn từ chối và
   đi sửa, và bản sửa là việc theo dõi trên web thành việc theo dõi trên đồng
   hồ có `net` của dạng giữa; câu nói cố định ("Time to check the Bitcoin
   price.") qua mọi bước kiểm tra và được giữ như đã tạo khi judge nói yes
   (`make_skill_local::tests::a_no_net_watch_draft_judged_yes_goes_where_the_lamps_checks_send_it`).
-  Một câu "no" rõ ràng thì từ chối; yes
+  Một câu "no" rõ ràng được hỏi lại một lần, đúng câu hỏi đó, và câu trả
+  lời thứ hai quyết định (#10680: trên 23756 s08 và f09 bị xét no rồi yes
+  với cùng một lần tạo), nên hai lần "no" mới từ chối; yes
   hay câu khác thì giữ; hết giờ hay lỗi cũng giữ, dù kỹ năng làm gì (phán
   quyết (b) của Leo, 17/12, #10680, thay luật 18/11 hỏi lại khi kỹ năng tự
   chạy hoặc cử động thân): câu nói lại (`made_skill::on_line`, như mọi kỹ
@@ -6218,7 +6239,8 @@ bằng lời nói:
   on its own …", "its head and arm"), để người dùng gỡ nó bằng một câu nói
   thường. Ghi nhật ký một dòng cho mỗi câu trả lời được xét, kèm thời gian của lời gọi
   tính bằng ms, có trả lời hay mất (`pai-voice: a made skill judged in <ms> ms: judge=yes|no|unclear|timeout|error: kept`,
-  hoặc, với câu "no", `: asked again, nothing kept or put on`), chỉ số đếm,
+  câu "no" đầu là `: judged once more`, câu "no" thứ hai là `: asked again,
+  nothing kept or put on`), chỉ số đếm,
   không ghi lời; ROW báo p50/p90 của judge và tỉ lệ mất (timeout, error) từ
   dòng này. Vì vậy kỹ năng diễn đạt lại ("remind me to drink water" thành
   `hydration-nudge`) vẫn được giữ. Lần gọi này gửi chính câu của người dùng
@@ -6229,7 +6251,8 @@ bằng lời nói:
   chối sẽ đi sửa, đi đường cannot của model hay một task internet trước, và
   chỉ thẻ sẽ được giữ mới được xét, và chỉ khi câu nói lại của nó nói được
   bằng lời thường (một `[[while]]` không nói được sẽ đi sửa trước): mỗi lần
-  một dòng nhật ký và tối đa khoảng 6 giây (giới hạn, cộng 0,1 giây dư);
+  một dòng nhật ký và tối đa khoảng 6 giây (giới hạn, cộng 0,1 giây dư) cho
+  mỗi câu trả lời, hai câu khi câu đầu là "no";
   thẻ chạy thử hỏng sẽ được xét lại sau khi sửa. Lần tạo được giữ theo
   đường khác (cannot của model thành một task chỉ khi được hỏi,
   `keep_agent_asked`) không được xét. Trước #11340 mọi câu trả lời tới
@@ -6245,7 +6268,11 @@ bằng lời nói:
   `a_kept_watch_judged_no_is_refused_and_nothing_kept`,
   `a_repair_judged_no_is_asked_again_and_never_handed_to_the_agent`,
   `the_judges_prompt_says_what_a_watch_means`;
-  `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`).
+  `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`,
+  `a_first_no_is_asked_once_more_and_the_second_answer_decides`,
+  `the_judge_sees_the_persons_one_word_never_the_lamps_added_one`,
+  `the_judge_sees_a_renamed_colour_beside_the_name_written`,
+  `keep_asked_shows_the_judge_the_colour_written_on_both_paths`).
 - Bước nhanh đối chiếu từ (giữ ngay kỹ năng chung một từ nội dung với câu,
   chỉ xét kỹ năng không chung từ nào và chỉ với tên và lời các bước, bỏ qua
   câu ít hơn ba từ nội dung) đã bị gỡ (#10680, luật của nhóm không thêm luật
