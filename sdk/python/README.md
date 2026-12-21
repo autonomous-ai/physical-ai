@@ -2,6 +2,28 @@
 
 `import pai`: [Set up](https://github.com/autonomous-ai/physical-ai/blob/main/sdk/README.md#1-set-up), with a lamp or a simulated one.
 
+## Local practice with Reachy Mini
+
+Use Python 3.11 to 3.13. The lamp works on Python 3.10 to 3.13 and on 3.14
+without physics. Both robots use MuJoCo in FILAMENT.
+
+```sh
+python -m pip install "physical-ai-sdk[reachy]"
+pai env ls --kind reachy-mini
+pai env open dj-club --kind reachy-mini
+(cd dj-club && pai env test)
+```
+
+The extra installs only the pinned model package and kinematics extension.
+The loader also recognizes the official Pollen Robotics 1.16.0 distribution.
+No hardware connection is required. See the [upstream attribution and hardware
+design note](src/pai/third_party/reachy-mini/NOTICE).
+
+Reopen from the parent folder with `pai env open dj-club --kind lamp` to
+keep your program and change robots. Reachy Mini has no ring light. Use
+`pai.latest("body/capabilities")` to choose a gesture instead.
+Replay uses the body from the recorded run. Reachy runs stay local.
+
 ## A first program
 
 Save as `hello.py`; run `python hello.py`:
