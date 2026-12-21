@@ -36,10 +36,16 @@ const MAY_NAME_IT: &[(&str, &str)] = &[
 ];
 
 /// Files outside the crates that may name it, and why.
-const FILES_MAY_NAME_IT: &[(&str, &str)] = &[(
-    "sdk/reference/gen.py",
-    "keeps it off the bridge's pages (STAYS_HOME) and describes it as staying on the lamp",
-)];
+const FILES_MAY_NAME_IT: &[(&str, &str)] = &[
+    (
+        "sdk/reference/gen.py",
+        "keeps it off the bridge's pages (STAYS_HOME) and describes it as staying on the lamp",
+    ),
+    (
+        "os/tools/brain-dash/lamp_loop.py",
+        "keeps it out of the dashboard's listener (STAYS: never listened to, never read)",
+    ),
+];
 
 const NAMES: &[&str] = &["humans/doing_now", "HumanDoingNow", "DoingNow"];
 
