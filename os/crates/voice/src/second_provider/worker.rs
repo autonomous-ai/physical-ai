@@ -269,11 +269,6 @@ impl Gate {
                 request,
                 privacy_generation,
             }
-            | ProviderInput::PauseJoin {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::StopWords {
                 request,
                 privacy_generation,

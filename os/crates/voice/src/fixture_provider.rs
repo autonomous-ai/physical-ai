@@ -512,11 +512,6 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
             }
-            | ProviderInput::PauseJoin {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::StopWords {
                 request,
                 privacy_generation,
@@ -663,7 +658,6 @@ impl FixtureProvider {
             ProviderInput::Called { .. }
             | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
-            | ProviderInput::PauseJoin { .. }
             | ProviderInput::StopWords { .. }
             | ProviderInput::CountOnly { .. }
             | ProviderInput::StepCall { .. }

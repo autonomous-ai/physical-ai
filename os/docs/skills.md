@@ -1568,8 +1568,7 @@ camera, so I can't take photos…" with `calls=none`.
   `skill_named::CALL_ID`. It goes through the round's own call path, as a
   model's round-1 call does: the rule's hold; the **Policy's**
   (`PAI_POLICY_HOLDS_ACTIONS`) for the spoken turn, which, when it holds,
-  ends the turn held with nothing run and no chat asked; the pause's grace
-  (`PAI_ENDPOINT_PAUSE_JOIN`); the turn's runner, with the recording a
+  ends the turn held with nothing run and no chat asked; the turn's runner, with the recording a
   skill offers checked as any; and what the skill's **answer asks for**: a
   look (`"look": true` with `PAI_SECOND_SKILL_LOOK`) is asked of the
   coordinator and the lamp says "Let me look.", a search walks on as after

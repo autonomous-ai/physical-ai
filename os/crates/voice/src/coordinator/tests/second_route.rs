@@ -564,7 +564,6 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::Called { request, .. }
         | ProviderInput::Voiced { request, .. }
         | ProviderInput::Paused { request, .. }
-        | ProviderInput::PauseJoin { request, .. }
         | ProviderInput::StopWords { request, .. }
         | ProviderInput::CountOnly { request, .. }
         | ProviderInput::StepCall { request, .. }
