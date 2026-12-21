@@ -153,9 +153,11 @@ Each stage is the time after the person stopped speaking:
   after the words were heard (at most 8 s after, or 1 s before) and before the answer sounded.
 - **The numbers:** the median and the 90th percentile per hour, per route and per stage, and the day's totals. A
   stage missing from the journal is left out of its own count.
-- **The day's history:** at each session's start the filter sends the last 26 hours of these lines, marked `day`.
-  It asks the lamp's journal to pick them out (`--grep`), or reads them all where that isn't built in. They feed this
-  view only, never the live views.
+- **The day's history:** once each `serve.py` run, the filter sends the last 26 hours of these lines, marked `day`,
+  then a `day_done` mark (`--day`; asked again only if a session ended before it finished). It asks the lamp's journal
+  to pick them out (`--grep`), or reads them all where that isn't built in. It reads at the lowest CPU and disk priority
+  (`nice`, `ionice`), in its own thread, so the live lines don't wait. These lines feed this view only, never the live
+  views.
 - **The newest turns:** each one is drawn as ticks on one clock, with the 3 s bar dashed and the first sound red
   past it.
 

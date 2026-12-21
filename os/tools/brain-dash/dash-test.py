@@ -576,6 +576,25 @@ class ReplyTimes(unittest.TestCase):
         self.assertEqual(snap["turns"][0]["route"], "habit", "newest first")
         self.assertEqual(reply_times.pct([], 50), None)
 
+    def test_the_day_is_asked_once_a_run_and_read_at_low_priority(self):
+        saved = serve.STAYS[:]
+        serve.STAYS[:] = ["x/y"]
+        try:
+            self.assertIn(" --day 1>&2 & ", serve.remote_command(True))
+            self.assertNotIn(" --day 1>&2 & ", serve.remote_command(False))
+            self.assertIn("' 1>&2 & ", serve.remote_command(False))
+        finally:
+            serve.STAYS[:] = saved
+        r = reply_times.Replies()
+        self.assertFalse(r.day_done)
+        r.journal({"k": "day_done"})
+        self.assertTrue(r.day_done)
+        self.assertEqual(len(r.events), 0)
+        src = open(os.path.join(HERE, "journal_filter.py")).read()
+        self.assertIn('["nice", "-n", "19"]', src)
+        self.assertIn('["ionice", "-c", "3"]', src)
+        self.assertIn('if "--day" in args:', src)
+
     def test_the_filters_day_lines_match_the_programs_own_formats(self):
         lines = [
             "1766300000.123 lamp pai-voice[1]: pai-voice second: request 12 heard 5 words, the last 410 ms after the line ended",

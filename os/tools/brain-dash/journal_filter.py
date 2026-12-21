@@ -7,12 +7,14 @@
 # Output: one "J {json}" line each (sent to standard error, beside the loop's standard output), and "J {}"
 # every 5 s, so a closed session ends this within 5 s. Given a time (seconds since 1970) as its argument, it
 # first sends the first-answer-audio lines logged since then (marked "hist"), for the latency record of turns
-# no one watched. At each start it also sends the last 26 hours' reply-stage lines (marked "day", beside the live
-# ones), for the Reply time view: pai-voice's heard words, verdicts and first answer audio, and pai-mind's lines.
+# no one watched. Given --day, it also sends the last 26 hours' reply-stage lines (marked "day", beside the live
+# ones), then {"k": "day_done"}, for the Reply time view: pai-voice's heard words, verdicts and first answer audio,
+# and pai-mind's lines. serve.py asks for it once a run; it reads at the lowest CPU and disk priority.
 import json
 import os
 import re
 import select
+import shutil
 import subprocess
 import sys
 import threading
@@ -166,7 +168,8 @@ def recent():
 def day():
     """The last 26 hours' reply-stage lines, marked "day". The lamp's journal picks them out (--grep) where it
     can; a journalctl without pattern matching gives every line, and reduce() keeps only these."""
-    base = ["journalctl", "-o", "short-unix", "--no-pager", "--since", "-26h", "-u", "pai-voice", "-u", "pai-mind"]
+    low = (["nice", "-n", "19"] if shutil.which("nice") else []) + (["ionice", "-c", "3"] if shutil.which("ionice") else [])
+    base = low + ["journalctl", "-o", "short-unix", "--no-pager", "--since", "-26h", "-u", "pai-voice", "-u", "pai-mind"]
     for cmd in (base + ["--grep", DAY_GREP], base):
         try:
             run = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
@@ -182,16 +185,19 @@ def day():
         if event and event.get("k") in DAY_KINDS:
             event["day"] = True
             emit(event)
+    emit({"k": "day_done"})
 
 
 def main():
-    if len(sys.argv) > 1:
+    args = sys.argv[1:]
+    for a in args:
         try:
-            history(float(sys.argv[1]))
+            history(float(a))
         except ValueError:
             pass
     recent()
-    threading.Thread(target=day, daemon=True).start()
+    if "--day" in args:
+        threading.Thread(target=day, daemon=True).start()
     p = subprocess.Popen(["journalctl", "-f", "-n", "0", "-o", "short-unix", "--no-pager",
                           "-u", "pai-voice", "-u", "pai-name", "-u", "pai-policy", "-u", "pai-mind"],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)

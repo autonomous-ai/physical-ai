@@ -47,9 +47,13 @@ class Replies:
     def __init__(self):
         self.events = collections.deque(maxlen=KEEP_EVENTS)
         self.keys = set()
+        self.day_done = False         # the filter sent the day's history once: serve.py asks for it no more
 
     def journal(self, ev):
         """Any journal event: the stage lines are kept once each, live, read again or from the day's history."""
+        if ev.get("k") == "day_done":
+            self.day_done = True
+            return
         if ev.get("k") not in KINDS or not isinstance(ev.get("at"), int):
             return
         key = _key(ev)
@@ -70,10 +74,15 @@ class Replies:
         for e in evs:
             if e["k"] in ("verdict", "first"):
                 later[e.get("request")].append(e)
-        lines = [e for e in evs if e["k"] == "mline" and isinstance(e.get("end_ms"), int)]
+        # the lines at the mind in the order they came, walked with a moving start: heard words are in time order
+        lines = sorted(((e["at"] - e["end_ms"], e) for e in evs if e["k"] == "mline" and isinstance(e.get("end_ms"), int)),
+                       key=lambda x: x[0])
         out = []
         taken = set()
+        start = 0
         for h in heard:
+            while start < len(lines) and lines[start][0] < h["at"] - MIND_AFTER_MS:
+                start += 1
             end = h["at"] - h["last_ms"]
             mine = [e for e in later.get(h.get("request"), []) if h["at"] <= e["at"] <= h["at"] + PAIR_MS]
             first = next((e for e in mine if e["k"] == "first"), None)
@@ -84,9 +93,11 @@ class Replies:
                  "verdict": verdict["at"] - end if verdict else None, "mind": None, "token": None,
                  "sound": first["at"] - end, "fixed": bool(first.get("fixed")), "route": "voice"}
             # the line at the mind: the first one that came after these words, before the answer sounded
-            for i, m in enumerate(lines):
-                came = m["at"] - m["end_ms"]
-                if i in taken or not (h["at"] - MIND_AFTER_MS <= came <= h["at"] + MIND_BEFORE_MS) or came > first["at"]:
+            for i in range(start, len(lines)):
+                came, m = lines[i]
+                if came > h["at"] + MIND_BEFORE_MS or came > first["at"]:
+                    break
+                if i in taken:
                     continue
                 taken.add(i)
                 t["mind"] = came - end

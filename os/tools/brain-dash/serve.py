@@ -157,16 +157,17 @@ def stays_on_the_lamp(repo=REPO):
 STAYS = []              # stays_on_the_lamp(), read in main()
 
 
-def remote_command():
+def remote_command(day=False):
     """The journal filter for the login user, as its own source text, beside the loop for pai (with the topic
-    families its listener leaves alone, and the topics that stay on the lamp)."""
+    families its listener leaves alone, and the topics that stay on the lamp). `day`: the filter also sends the
+    last 26 hours' reply-stage lines once, for the Reply time view (asked until one session has sent them)."""
     with open(FILTER_PY) as f:
         filt = f.read()
     if not STAYS:
         raise ValueError("no stays-on-the-lamp list: the loop is not sent without it")
     loop = ("exec sudo -n -u pai /usr/bin/python3 -u -" + "".join(" --exclude " + shlex.quote(x) for x in EXCLUDE)
             + "".join(" --stay " + shlex.quote(x) for x in STAYS))
-    return "python3 -u -c %s 1>&2 & %s" % (shlex.quote(filt), loop)
+    return "python3 -u -c %s%s 1>&2 & %s" % (shlex.quote(filt), " --day" if day else "", loop)
 
 
 def make_design(state, repo=REPO):
@@ -344,7 +345,8 @@ class Hub:
                     setattr(self.model, keep, getattr(old, keep))
             if hasattr(old, "replies") and hasattr(self.model, "replies"):
                 # the day's stage lines carry over into the new code (they are plain data)
-                self.model.replies.events, self.model.replies.keys = old.replies.events, old.replies.keys
+                r = self.model.replies
+                r.events, r.keys, r.day_done = old.replies.events, old.replies.keys, getattr(old.replies, "day_done", False)
             if hasattr(old, "brain") and hasattr(self.model, "brain"):
                 # Brain v3's history (who sent what, the lines, the asks) carries over into the new code
                 keep = {k: v for k, v in vars(old.brain).items() if k not in ("design", "design_mtime")}
@@ -445,7 +447,8 @@ class Hub:
                 code = mtimes(("lamp_loop.py", "journal_filter.py"))
                 with open(LOOP_PY, "rb") as f:
                     script = f.read()
-                self.proc = subprocess.Popen(SSH + [remote_command()], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                day = not getattr(getattr(self.model, "replies", None), "day_done", True)
+                self.proc = subprocess.Popen(SSH + [remote_command(day)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                              stderr=subprocess.PIPE, bufsize=0)
                 proc = self.proc
 
