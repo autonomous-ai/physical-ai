@@ -108,16 +108,26 @@ class Cases(unittest.TestCase):
             self.p.play("busy", "Hey Lamp, what time is it?")
         self.assertEqual(sum(1 for k, _ in self.fake.log if k == "stop"), 4)
 
-    def test_real_plays_the_person_s_call_then_the_rest_in_the_voice(self):
-        self.p.play("real", "Hey Lamp, what time is it?", clip="/clips/a01.wav")
+    def test_heldout_plays_the_voice_s_call_then_the_rest_in_the_bench_s_voice(self):
+        self.p.play("heldout", "Hey Lamp, what time is it?", clip="/clips/a01.wav")
         self.assertEqual(self.fake.log, [("run", ["afplay", "/clips/a01.wav"]),
                                          ("run", ["say", "-v", "Karen", "-r", "150", "what time is it?"])])
 
-    def test_a_real_call_needs_a_clip_and_a_line_that_opens_with_the_call(self):
+    def test_heldout_takes_its_clips_in_turn_and_needs_one_and_a_line_that_opens_with_the_call(self):
+        clips = os.path.join(self.dir.name, "clips")
+        os.mkdir(clips)
+        self.p.heldout_dir = clips
+        with self.assertRaises(ValueError):  # no clips yet
+            self.p.play("heldout", "Hey Lamp, what time is it?")
+        for name in ("b.wav", "a.aiff", "notes.txt"):
+            open(os.path.join(clips, name), "w").close()
+        for _ in range(3):
+            self.p.play("heldout", "Hey Lamp", clip=None)
+        self.assertEqual([c[1] for k, c in self.fake.log if k == "run"],
+                         [os.path.join(clips, n) for n in ("a.aiff", "b.wav", "a.aiff")])
+        self.fake.log.clear()
         with self.assertRaises(ValueError):
-            self.p.play("real", "Hey Lamp, what time is it?")
-        with self.assertRaises(ValueError):
-            self.p.play("real", "What time is it?", clip="/clips/a01.wav")
+            self.p.play("heldout", "What time is it?", clip="/clips/a01.wav")
         with self.assertRaises(ValueError):
             self.p.play("loud", "Hey Lamp, what time is it?")
         self.assertEqual(self.fake.log, [])

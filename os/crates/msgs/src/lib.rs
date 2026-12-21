@@ -240,6 +240,8 @@ mod heat;
 pub use heat::*;
 mod account;
 pub use account::*;
+mod setup_language;
+pub use setup_language::*;
 mod peek_monitor;
 pub use peek_monitor::*;
 mod eyes_near;

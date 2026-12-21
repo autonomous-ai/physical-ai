@@ -8,9 +8,9 @@ use crate::contract::{
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HumanDoingNow,
-    HumanFamiliar, MicrophonePrivacy, MoodState, NameHeard, PersonActivity, RoomPresence,
-    RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceMute,
-    VoicePlayout, VoiceState, VoiceTurn,
+    HumanFamiliar, MicrophonePrivacy, MoodState, NameHeard, RoomPresence, RoomState, SaidLine,
+    ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -65,8 +65,6 @@ pub enum Input {
     GateHold,
     /// Brain v3: `attention/focus`, who the lamp attends to.
     Focus,
-    /// Brain v3: `voice/activity`, for the hearing bridge (`hearing.rs`).
-    Activity,
     /// Brain v3: `humans/doing_now`, for `open` and `world/doing` only
     /// (contract 0.5, #10529).
     DoingNow,
@@ -79,7 +77,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 33] = [
+    pub const ALL: [Input; 32] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -109,7 +107,6 @@ impl Input {
         Input::Impulses,
         Input::GateHold,
         Input::Focus,
-        Input::Activity,
         Input::DoingNow,
         Input::Consent,
         Input::Hand,
@@ -135,7 +132,6 @@ impl Input {
             Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
             Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
-            Input::Activity => (PersonActivity::TOPIC, PersonActivity::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
@@ -280,17 +276,10 @@ pub fn feed(
             return;
         }
         Input::Hand => message.parse::<Hand>().map(|v| world.hand(&v, at)),
-        Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
-            // One said under any name but the bridge's is the voice's own:
-            // the bridge goes quiet, and the view reads the voice's.
-            if message.header.source != crate::HEARING {
-                world.voice_says_hearing();
-            }
-            world.hearing_turn(&v, at)
-        }),
-        Input::Activity => message
-            .parse::<PersonActivity>()
-            .map(|v| world.activity(&v, at)),
+        // Said by the voice (`pai-voice`'s `hearing.rs`).
+        Input::HearingTurn => message
+            .parse::<HearingTurn>()
+            .map(|v| world.hearing_turn(&v, at)),
         Input::Mood => message.parse::<MoodSeen>().map(|v| world.mood(&v, at)),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),

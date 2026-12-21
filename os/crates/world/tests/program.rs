@@ -316,31 +316,20 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
     );
 }
 
-/// Brain v3 (`hearing.rs`), through the program on a bus: a voice that
-/// speaks, pauses and goes quiet, as `voice/activity` says it today, is said
-/// as the contract's `hearing/turn` (speaking, pausing, ended, one line id)
-/// and `hearing/line` (as it opens, and final with the voice's verdict); and
-/// the world view reads that turn, so it says `paused` while the person
-/// pauses.
+/// Brain v3: `hearing/turn` is the voice's (`pai-voice`'s `hearing.rs`), and
+/// pai-world only reads it. A turn said under the voice's name that pauses
+/// makes the world view say `paused`, and pai-world says no turn or line of
+/// its own.
 #[test]
-fn the_voices_activity_is_said_as_the_contracts_turn_and_line() {
-    use pai_msgs::{
-        ClockStamp, HearingLine, HearingTurn, PersonActivity, TurnState, TurnVerdict, VoiceTurn,
-    };
+fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
+    use pai_msgs::{HearingLine, HearingTurn, TurnState};
     let root = root("wbh");
     let bus = Bus::new(root.path()).unwrap();
     let mut heard_turns = bus.subscribe(HearingTurn::TOPIC, "test_turn").unwrap();
     let mut heard_lines = bus.subscribe(HearingLine::TOPIC, "test_line").unwrap();
     let mut states = bus.subscribe(WorldState::TOPIC, "test_state").unwrap();
-    let mut activity = bus
-        .publisher_declared(
-            PersonActivity::TOPIC,
-            &PersonActivity::declaration(),
-            "voice",
-        )
-        .unwrap();
-    let mut verdicts = bus
-        .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
+    let mut voice = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
         .unwrap();
     let mut world = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-world"))
@@ -362,40 +351,19 @@ fn the_voices_activity_is_said_as_the_contracts_turn_and_line() {
             world.stderr()
         );
     }
-    let say = |activity: &mut pai_bus::Publisher, speaking: bool| {
-        let now = pai_bus::monotonic_us();
-        let value = PersonActivity {
-            stamp: ClockStamp {
-                clock_id: "boot".into(),
-                at_us: now,
-                sequence: now,
-            },
-            session_id: "voice-1".into(),
-            turn: 1,
-            request: 4,
-            speaking,
-        };
-        activity.publish_json(now, &value).unwrap();
-    };
-    let (mut turns, mut lines, mut opens) = (Vec::new(), Vec::new(), Vec::new());
-    let mut listen = |for_ms: u64,
-                      speaking: Option<bool>,
-                      turns: &mut Vec<HearingTurn>,
-                      lines: &mut Vec<HearingLine>,
-                      opens: &mut Vec<String>| {
+    let mut opens = Vec::new();
+    let since = pai_bus::monotonic_us();
+    for (state, for_ms) in [(TurnState::Speaking, 400), (TurnState::Pausing, 800)] {
         let until = Instant::now() + Duration::from_millis(for_ms);
         while Instant::now() < until {
-            if let Some(speaking) = speaking {
-                say(&mut activity, speaking);
-            }
+            let turn = HearingTurn {
+                line: "voice-line-1".into(),
+                state,
+                since_us: since,
+                request: Some(4),
+            };
+            voice.publish_json(pai_bus::monotonic_us(), &turn).unwrap();
             thread::sleep(Duration::from_millis(100));
-            while let Some(message) = heard_turns.recv(Duration::ZERO).unwrap() {
-                assert_eq!(message.header.source, pai_world::HEARING);
-                turns.push(message.parse::<HearingTurn>().unwrap());
-            }
-            while let Some(message) = heard_lines.recv(Duration::ZERO).unwrap() {
-                lines.push(message.parse::<HearingLine>().unwrap());
-            }
             while let Some(message) = states.recv(Duration::ZERO).unwrap() {
                 let state: serde_json::Value = message.json().unwrap();
                 if let Some(open) = state["open"].as_str() {
@@ -403,41 +371,13 @@ fn the_voices_activity_is_said_as_the_contracts_turn_and_line() {
                 }
             }
         }
-    };
-    // Speaking for 0.5 s, paused for 0.7 s, then the voice says nothing more.
-    listen(500, Some(true), &mut turns, &mut lines, &mut opens);
-    listen(700, Some(false), &mut turns, &mut lines, &mut opens);
-    listen(1_500, None, &mut turns, &mut lines, &mut opens);
-    verdicts
-        .publish_json(
-            pai_bus::monotonic_us(),
-            &VoiceTurn {
-                request: 4,
-                verdict: TurnVerdict::Answered,
-            },
-        )
-        .unwrap();
-    listen(500, None, &mut turns, &mut lines, &mut opens);
-    let mut said: Vec<TurnState> = turns.iter().map(|turn| turn.state).collect();
-    said.dedup();
-    assert_eq!(
-        said,
-        [TurnState::Speaking, TurnState::Pausing, TurnState::Ended],
-        "{turns:?}"
-    );
-    assert!(
-        turns
-            .iter()
-            .all(|turn| turn.line == turns[0].line && turn.check().is_ok())
-    );
-    assert_eq!(
-        lines.iter().map(|line| line.r#final).collect::<Vec<_>>(),
-        [false, true],
-        "{lines:?}"
-    );
-    assert!(lines.iter().all(|line| line.line == turns[0].line));
-    assert!(lines[1].called.open, "answered: said to the lamp");
+    }
     assert!(opens.iter().any(|open| open == "paused"), "{opens:?}");
+    // Every turn heard is the voice's, and no line was said at all.
+    while let Some(message) = heard_turns.recv(Duration::ZERO).unwrap() {
+        assert_eq!(message.header.source, "voice");
+    }
+    assert!(heard_lines.recv(Duration::ZERO).unwrap().is_none());
     assert!(world.0.try_wait().unwrap().is_none(), "{}", world.stderr());
 }
 

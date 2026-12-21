@@ -58,7 +58,7 @@ export const topics = Object.freeze({
   body_mood_command: new Topic("body/mood_command"),
   /** `accepted`, or not with a `why`. */
   body_move_reply: new Topic("body/move/reply"),
-  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move` */
+  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`… */
   body_move_request: new Topic("body/move/request"),
   /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… */
   body_posture: new Topic("body/posture"),
