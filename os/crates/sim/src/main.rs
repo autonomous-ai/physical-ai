@@ -690,6 +690,20 @@ impl VoicePlan {
     }
 }
 
+/// Why a run that starts the mind (`--brain`) or the tasks stand-in (`--tasks`) cannot work when the build is not the virtual
+/// lamp's (no `sim-paths`): the parts' table names no caller, so each private door refuses the mind's asks with no line of its
+/// own (`timed_out`, `unavailable`, `not allowed`; Bench M2, sim-2 and scene 11, 21 Dec). `None` when the run can work.
+fn without_sim_paths(args: &[String], built_with: bool) -> Option<String> {
+    if built_with || !(pai_sim::brain::wanted(args) || pai_sim::tasks::wanted(args)) {
+        return None;
+    }
+    Some(
+        "--brain and --tasks need a build with the virtual lamp's caller names, or the mind's asks go unanswered: \
+         rebuild every program with `--features pai-bus/sim-paths,pai-sim/sim-paths` (docs/brain-v3-acceptance.md, \"How a scene is run\")"
+            .to_owned(),
+    )
+}
+
 fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     private_dir(dir)?;
     if let Some(log) = option(args, "--log") {
@@ -703,6 +717,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             std::io::ErrorKind::InvalidInput,
             problem,
         ));
+    }
+    // Before anything starts: without `sim-paths` no private door names its caller, so the mind's asks go unanswered.
+    if let Some(line) = without_sim_paths(args, cfg!(feature = "sim-paths")) {
+        return Err(std::io::Error::other(line));
     }
     // Say it here, not as five silent body restarts: the real pai-body refuses
     // a lock folder under a folder others can write to.
@@ -2278,6 +2296,24 @@ fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// `--brain` or `--tasks` on a build without `sim-paths` is refused with one line; with it, or with neither flag, it is not.
+    #[test]
+    fn brain_or_tasks_without_sim_paths_is_refused_in_one_line() {
+        let args = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        for flag in ["--brain", "--tasks"] {
+            let line = super::without_sim_paths(&args(&["run", "d", flag]), false).unwrap();
+            assert!(line.contains("sim-paths") && !line.contains('\n'), "{line}");
+            assert_eq!(
+                super::without_sim_paths(&args(&["run", "d", flag]), true),
+                None
+            );
+        }
+        assert_eq!(
+            super::without_sim_paths(&args(&["run", "d", "--kit"]), false),
+            None
+        );
+    }
+
     /// A part that takes a moment to close down is gone when `end_parts` returns, not a moment after.
     #[test]
     fn the_end_of_a_run_waits_for_a_part_still_closing_down() {
