@@ -1420,6 +1420,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         eprintln!("pai-sim: Brain v3: the gate keeps the senses shut: {line}");
         brain_controls = false;
     }
+    // The real voice opens its microphones only on the real pai-gate's open: refused in words without it.
+    if real_voice.is_some() {
+        pai_sim::kit_parts::gate_for_real_voice(&bin).map_err(std::io::Error::other)?;
+    }
     let mut controls: Option<Child> =
         if pai_sim::controls::wanted(args) || real_voice.is_some() || brain_controls {
             let launch = pai_sim::controls::launch(&bin, &bus_root, &boot_id)

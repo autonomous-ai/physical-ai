@@ -130,8 +130,8 @@ pub const GATE_PROGRAM: &str = "pai-gate";
 
 /// The real pai-gate on the lamp's bus, as the product unit starts it (`--bus-root`), when its binary is in `bin`;
 /// otherwise the line that says the lamp runs without it. It reads `controls/state` and `mood/state` and says
-/// `gate/senses` and `gate/hold`. Like the posture it takes no private service and names no caller, so it needs no row
-/// in the parts' table.
+/// `gate/senses` and `gate/hold`. Like the posture it takes no private service and names no caller. A real voice takes
+/// `gate/senses` only from it, by the parts' table's row pai-sim writes as it starts it (`units.rs`).
 pub fn gate(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     let program = bin.join(GATE_PROGRAM);
     if !program.is_file() {
@@ -145,6 +145,20 @@ pub fn gate(bin: &Path, bus_root: &Path) -> Result<Part, String> {
         args: words(&["--bus-root", &bus_root.display().to_string()]),
         env: &[],
     })
+}
+
+/// A real voice opens its microphones only on the real pai-gate's open (`gate/senses`, pai-voice's `gate_senses`):
+/// without the gate beside it the voice would never hear, so `--real-voice` is refused in these words, as a missing
+/// pai-controls is.
+pub fn gate_for_real_voice(bin: &Path) -> Result<(), String> {
+    if bin.join(GATE_PROGRAM).is_file() {
+        Ok(())
+    } else {
+        Err(format!(
+            "--real-voice needs {GATE_PROGRAM} in {}: the real voice opens its microphones only on its gate/senses (build it: cargo build --release -p pai-gate)",
+            bin.display()
+        ))
+    }
 }
 
 /// The real pai-attention's program name: who the lamp attends to (`docs/attention-focus.md`).
@@ -496,6 +510,17 @@ mod tests {
             "pai-posture's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A real voice is refused without the gate beside it, in words that say how to build it.
+    #[test]
+    fn a_real_voice_needs_the_gate() {
+        let dir = folder("gate-voice");
+        let refused = gate_for_real_voice(&dir).unwrap_err();
+        assert!(refused.contains("--real-voice needs pai-gate"), "{refused}");
+        assert!(refused.contains("cargo build --release -p pai-gate"), "{refused}");
+        std::fs::write(dir.join("pai-gate"), "").unwrap();
+        assert!(gate_for_real_voice(&dir).is_ok());
     }
 
     /// The gate starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
