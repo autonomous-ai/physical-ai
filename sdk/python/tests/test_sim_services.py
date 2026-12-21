@@ -89,7 +89,7 @@ def test_a_refusal_by_design(sim, name: str) -> None:
 def test_a_pushed_skill_is_listed_and_removed(sim) -> None:
     with pai.connect(f"127.0.0.1:{sim.port}") as conn:
         reply = conn.call("skills/push", SKILL)
-        assert "stores this skill but cannot run it" in reply["said"]
+        assert "The virtual robot saved the skill. To run it, deploy it to a real robot." in reply["said"]
         refusal = conn.call("skills/call", {"name": "pep_talk"})
         assert refusal["ok"] is False and "full virtual lamp" in refusal["error"]
         assert [s["name"] for s in conn.call("skills/list", {})["skills"]] == ["pep-talk"]

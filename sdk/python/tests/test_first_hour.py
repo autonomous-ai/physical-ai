@@ -115,8 +115,9 @@ def interrupt(*args, **kwargs):
 
 @pytest.mark.parametrize("args", ["env ls", "env open sample", "env test", "env submit", "login", "logout"])
 def test_interrupts(project, monkeypatch, capsys, args):
-    monkeypatch.setattr(cli, "_explicit_target", interrupt)
-    assert cli.main(args.split()) == 130
+    parsed = cli._parser().parse_args(args.split())
+    parsed.run = interrupt
+    assert cli._dispatch(parsed) == 130
     assert len(capsys.readouterr().err.splitlines()) == 1
 
 
