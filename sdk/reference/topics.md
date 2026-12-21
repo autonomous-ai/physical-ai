@@ -714,10 +714,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MoodNudge` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A kept add-on's mood for `pai-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. Only `pai-addons` writes it
+A kept add-on's mood for `pai-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. Written only by `pai-addons` and read only by `pai-mood`; both ends removed on Brain v3 (20 Dec 2026), so no program uses it now
 
-- **Published by:** `pai-addons`, with `PAI_ADDONS=on`
-- **Listened to by:** `pai-mood`: a kept add-on's mood, held inside Mood's own bounds until its end (#2530)
+- **Published by:** nobody
+- **Listened to by:** nobody
 
 Fields of `MoodNudge` (`crates/msgs/src/addon.rs`):
 
@@ -3950,10 +3950,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/AddonAsk` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-An add-on's say past the judge's rules, put to the policy (#2530 part 2, addons.md): the proposal's number, the add-on, its `why` and how `sure` it said it was. No words: the note stays with the judge. Answered by a `Decision` with `about` `addon` naming the proposal. Only `pai-addons` writes it
+An add-on's say past the judge's rules, put to the policy (#2530 part 2, addons.md): the proposal's number, the add-on, its `why` and how `sure` it said it was. No words: the note stays with the judge. Answered by a `Decision` with `about` `addon` naming the proposal. Only `pai-addons` writes it. No program writes or reads it since `pai-addons` was removed (Brain v3, 20 Dec 2026); the type stays
 
-- **Published by:** `pai-addons`, with `PAI_ADDONS=on`
-- **Listened to by:** `pai-policy` with `--gate --addons`: an add-on's say to judge, with no words
+- **Published by:** nobody
+- **Listened to by:** nobody
 
 Fields of `AddonAsk` (`crates/msgs/src/addon.rs`):
 
@@ -3981,10 +3981,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/AddonDecision` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The add-ons' judge on one proposal (addons.md, #2530): the proposal's number, the add-on, its act, `kept` or `dropped`, `by` `rule` (or `jev` for a say, later), and why in at most 200 bytes. No words of the proposal's note
+The add-ons' judge on one proposal (addons.md, #2530): the proposal's number, the add-on, its act, `kept` or `dropped`, `by` `rule` (or `jev` for a say, later), and why in at most 200 bytes. No words of the proposal's note. No program writes or reads it since `pai-addons` was removed (Brain v3, 20 Dec 2026); the type stays
 
-- **Published by:** `pai-addons`, with `PAI_ADDONS=on`
-- **Listened to by:** People, the journal and the app: each proposal kept or dropped, and why
+- **Published by:** nobody
+- **Listened to by:** nobody
 
 Fields of `AddonDecision` (`crates/msgs/src/addon.rs`):
 
@@ -4016,10 +4016,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/AddonProposal` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`pai-skills`' monotonic clock in µs), the add-on's name and version as `pai-skills` loaded them, the act (`say`, `light`, `move`, `mood`, `note`), why (a fixed list), how sure (0 to 1), how long it holds (1 to 30 s), and the one part its act names: a light, a gesture, a mood nudge (±0.1 at most, 10 min at most), or a note of at most 300 bytes from the add-on's folder. Written by `pai-skills` alone, with `PAI_ADDONS=on`. Never an order
+A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`pai-skills`' monotonic clock in µs), the add-on's name and version as `pai-skills` loaded them, the act (`say`, `light`, `move`, `mood`, `note`), why (a fixed list), how sure (0 to 1), how long it holds (1 to 30 s), and the one part its act names: a light, a gesture, a mood nudge (±0.1 at most, 10 min at most), or a note of at most 300 bytes from the add-on's folder. Written by `pai-skills` alone, with `PAI_ADDONS=on`. Never an order. No program writes or reads it since `pai-addons` was removed (Brain v3, 20 Dec 2026); the type stays
 
-- **Published by:** `pai-skills`, with `PAI_ADDONS=on`
-- **Listened to by:** `pai-addons`, the add-ons' judge (addons.md)
+- **Published by:** nobody
+- **Listened to by:** nobody
 
 Fields of `AddonProposal` (`crates/msgs/src/addon.rs`):
 
@@ -5837,7 +5837,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/RobotOutcome` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, `move.<move>`, an action's own such as `set_reminder`; `RobotOutcome::act` makes one, `verb()` and `acted_on()` split it, and neither part is empty), `outcome` (`did`, `dropped`, `failed`, `cut`), `why` (always for `failed`), `by` (the claim's source that cut or outranked it, never for `did`), `at_us`, `took_ms`. Beside `robot/did`, which stays as it is
+How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, `move.<move>`, an action's own such as `set_reminder`; `RobotOutcome::act` makes one, `verb()` and `acted_on()` split it, and neither part is empty), `outcome` (`did`, `dropped`, `failed`, `cut`), `why` (always for `failed`), `by` (the claim's source that cut or outranked it, never for `did`), `at_us`, `took_ms`. It tells each run of `pai-skills` too, in place of `robot/did`, which is no longer said (contract 0.14)
 
 Fields of `RobotOutcome` (`crates/msgs/src/brain_v3.rs`):
 
