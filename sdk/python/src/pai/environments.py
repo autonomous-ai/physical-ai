@@ -115,7 +115,7 @@ def require_simulator(info, kind=None):
 def preflight(kind):
     if kind == "reachy-mini":
         from .reachy_body import model_path
-        model_path()
+        model_path(fetch=True)
 
 
 def listing(entry):

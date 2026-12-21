@@ -14,8 +14,12 @@ pai env open dj-club --kind reachy-mini
 (cd dj-club && pai env test)
 ```
 
-The extra installs only the pinned model package and kinematics extension.
-The loader also recognizes the official Pollen Robotics 1.16.0 distribution.
+The extra installs the kinematics extension. First use downloads Pollen
+Robotics’ verified Reachy Mini 1.16.0 wheel from PyPI (about 22 MB). The SDK
+caches the model files and upstream licence under
+`$XDG_CACHE_HOME/physical-ai/reachy-mini/1.16.0` or
+`~/.cache/physical-ai/reachy-mini/1.16.0` for offline use. If the official
+package is already installed at that version, the SDK uses its verified files.
 No hardware connection is required. See the [upstream attribution and hardware
 design note](src/pai/third_party/reachy-mini/NOTICE).
 

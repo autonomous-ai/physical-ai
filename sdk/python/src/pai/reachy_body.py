@@ -1,17 +1,11 @@
-"""Local Reachy Mini adapter. No network, model files or changes to the lamp player."""
-from hashlib import sha256
-from importlib import metadata
-from pathlib import Path
+"""Switchable local Reachy Mini simulator adapter."""
+from importlib.util import find_spec
 import sys
-from xml.etree import ElementTree as ET
 
 KIND = "reachy-mini"
-VERSION = "1.16.0"
-XML = "efd7e49d4288e5ef53945771a1f116584aa2c8b89721b725d5d77da9f0fcbf46"
-ASSETS = "f4c4acf1e66ba63fedeae930437c900a7e30084565f504744906a18a62f1e178"
 PYTHON_SUPPORT = ("Reachy Mini needs Python 3.11 to 3.13. The lamp works on Python 3.10 to 3.13. "
                   "Python 3.14 supports the lamp without physics.")
-INSTALL = PYTHON_SUPPORT + " Install the official model with python -m pip install 'physical-ai-sdk[reachy]'"
+INSTALL = PYTHON_SUPPORT + " Install Reachy support with python -m pip install 'physical-ai-sdk[reachy]'"
 CAPABILITIES = dict(kind=KIND, robot_kind=KIND, say=True, listen=True, look=True, move_head=True,
                     camera=True, microphone=True, speaker=True, antennas=True, body_yaw=True,
                     light=False, ring_light=False)
@@ -19,34 +13,14 @@ LAMP = dict(CAPABILITIES, kind="lamp", robot_kind="lamp", antennas=False, light=
 CAPS = "body/capabilities"
 
 
-def model_path():
-    """Resolve the installed distribution without importing its daemon or any hardware drivers."""
+def model_path(*, fetch=False):
+    """Only CLI preparation can request a first-use download."""
     if not (3, 11) <= sys.version_info[:2] <= (3, 13):
         raise ValueError(PYTHON_SUPPORT)
-    invalid = False
-    for package in ("physical-ai-reachy-mini", "reachy-mini"):
-        try:
-            dist = metadata.distribution(package)
-        except metadata.PackageNotFoundError:
-            continue
-        if dist.version != VERSION:
-            invalid = True
-            continue
-        root = Path(dist.locate_file(package.replace("-", "_")))
-        xml = root / "descriptions/reachy_mini/mjcf/reachy_mini.xml"
-        try:
-            blob = xml.read_bytes()
-            if sha256(blob).hexdigest() == XML:
-                names = sorted({node.attrib["file"] for node in ET.fromstring(blob).iter("mesh")})
-                files = [root / "assets/kinematics_data.json", *(xml.parent / "assets" / n for n in names)]
-                if sha256(b"".join(sha256(f.read_bytes()).digest() for f in files)).hexdigest() == ASSETS:
-                    return xml
-        except OSError:
-            pass
-        invalid = True
-    if not invalid:
+    if find_spec("reachy_mini_rust_kinematics") is None:
         raise ValueError(INSTALL)
-    raise ValueError(PYTHON_SUPPORT + " Reachy Mini model verification failed. Run python -m pip install --force-reinstall 'physical-ai-sdk[reachy]'")
+    from . import reachy_model
+    return reachy_model.model_path(fetch=fetch)
 
 
 def room(bridge, *, background=True):

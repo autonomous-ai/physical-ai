@@ -107,11 +107,8 @@ def test_submit_guidance(tmp_path, monkeypatch):
 def test_missing_reachy_python_range(monkeypatch, minor):
     from pai import reachy_body
 
-    def missing(name):
-        raise reachy_body.metadata.PackageNotFoundError(name)
-
     monkeypatch.setattr(reachy_body, "sys", SimpleNamespace(version_info=(3, minor, 0)))
-    monkeypatch.setattr(reachy_body.metadata, "distribution", missing)
+    monkeypatch.setattr(reachy_body, "find_spec", lambda name: None)
     data.preflight("lamp")
     with pytest.raises(ValueError) as exc:
         data.preflight("reachy-mini")
@@ -119,3 +116,13 @@ def test_missing_reachy_python_range(monkeypatch, minor):
     assert len(message.splitlines()) == 1
     assert "Reachy Mini needs Python 3.11 to 3.13" in message
     assert ("physical-ai-sdk" in message) == (11 <= minor <= 13)
+
+def test_only_explicit_reachy_preflight_fetches(monkeypatch):
+    from pai import reachy_body
+
+    calls = []
+    monkeypatch.setattr(reachy_body, "model_path", lambda **kw: calls.append(kw))
+    data.preflight("lamp")
+    assert calls == []
+    data.preflight("reachy-mini")
+    assert calls == [{"fetch": True}]

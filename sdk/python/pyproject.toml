@@ -18,7 +18,6 @@ dependencies = ["mujoco==3.3.7; python_version < '3.14'", "Pillow>=10.1", "webso
 
 [project.optional-dependencies]
 reachy = [
-    "physical-ai-reachy-mini==1.16.0; python_version >= '3.11' and python_version < '3.14'",
     "reachy-mini-rust-kinematics==1.0.3; python_version >= '3.11' and python_version < '3.14'",
 ]
 # pai app check holds a skill.toml to the skill format's schema with it, as the SDK's lampos[check];

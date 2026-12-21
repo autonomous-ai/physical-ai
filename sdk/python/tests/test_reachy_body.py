@@ -10,9 +10,11 @@ import pytest
 np = pytest.importorskip("numpy")
 pytest.importorskip("mujoco")
 pytest.importorskip("reachy_mini_rust_kinematics")
-from importlib.util import find_spec
-if find_spec("reachy_mini") is None and find_spec("physical_ai_reachy_mini") is None:
-    pytest.skip("requires the optional Reachy model", allow_module_level=True)
+model = pytest.importorskip("pai.reachy_model")
+try:
+    model.model_path()  # Offline only. Never fetch model assets for a test.
+except ValueError:
+    pytest.skip("requires an installed or cached Reachy Mini model", allow_module_level=True)
 
 import pai
 from pai import environments, reachy_body as plugin, sim_scenes, sim_services, testing
@@ -36,25 +38,11 @@ def manual():
         yield b, p
 
 
-def test_offline_missing_or_wrong_model(monkeypatch, tmp_path):
-    def missing(name):
-        raise plugin.metadata.PackageNotFoundError(name)
-
-    # Exercise the package checks independently of the runner’s Python version.
-    monkeypatch.setattr(plugin, "sys", SimpleNamespace(version_info=(3, 12, 0)))
-    monkeypatch.setattr(plugin.metadata, "distribution", missing)
-    with pytest.raises(ValueError, match="physical-ai-sdk"):
-        plugin.model_path()
+def test_lamp_does_not_load_model(monkeypatch):
+    monkeypatch.setattr(plugin, "model_path", lambda: pytest.fail("unexpected model lookup"))
     with manual() as (b, p):
         p.scene(scene()[0])
         assert b.kept[plugin.CAPS]["light"]
-    dist = SimpleNamespace(version=plugin.VERSION, locate_file=lambda name: tmp_path)
-    xml = tmp_path / "descriptions/reachy_mini/mjcf/reachy_mini.xml"
-    xml.parent.mkdir(parents=True)
-    xml.write_text("<mujoco/>")
-    monkeypatch.setattr(plugin.metadata, "distribution", lambda name: dist)
-    with pytest.raises(ValueError, match="verification failed"):
-        plugin.model_path()
 
 
 def test_installed_linkage_and_limits():
