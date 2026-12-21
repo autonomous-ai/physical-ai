@@ -6399,12 +6399,6 @@ fn conversation_with_gate_inner(
     let mut mic_out = crate::bus_out::MicOut::from_environment(rig.microphone.as_str());
     // The self-test's speaker check, behind its switch (`speaker_tone`).
     let mut speaker_echo = speaker_tone::SpeakerEcho::from_environment();
-    // The lamp's name as its own part hears it in the room's sound, for a
-    // second look at something said to it by name that got nothing. Only
-    // if that is switched on.
-    let mut name_in = crate::second_look::on()
-        .then(crate::bus_out::NameIn::from_environment)
-        .flatten();
     // The first sign of the lamp's name as it is said, for a call's wait
     // (`--call-wait-ms`, #782): only with that option.
     let mut rising_in = rig
@@ -6454,8 +6448,6 @@ fn conversation_with_gate_inner(
         );
     }
     leases.keep(rig, owner, &mut stalls)?;
-    let mut second_look =
-        crate::second_look::SecondLook::default().with_the_note(crate::called::on());
     #[cfg(test)]
     let holding_on = crate::holding_answer::on() || TEST_HOLDING_ANSWER.with(std::cell::Cell::get);
     #[cfg(not(test))]
@@ -7550,8 +7542,6 @@ fn conversation_with_gate_inner(
                 look_held_told = None;
                 look_answer = None;
                 answer_opening = None;
-                second_look =
-                    crate::second_look::SecondLook::default().with_the_note(crate::called::on());
                 holding_answer.clear();
                 care_still.clear();
                 look_note.clear();
@@ -8851,7 +8841,6 @@ fn conversation_with_gate_inner(
                                     json!({"kind":"function_named","turn":turn,"at_us":monotonic_us()}),
                                 )?;
                             }
-                            let heard_on = reply.as_ref().map(|current| current.cloud.session);
                             cancel_reply(owner, reply, trace, "nothing_said")?;
                             drop_unsaid_look(
                                 &mut look_wanted,
@@ -8860,18 +8849,6 @@ fn conversation_with_gate_inner(
                                 "its answer said nothing",
                                 trace,
                             )?;
-                            // An answer with no word in it is nothing said:
-                            // someone who called the lamp by name is owed
-                            // the second look all the same.
-                            if let Some(score) = second_look.finished(turn, true, monotonic_us()) {
-                                if let Some(session) = heard_on {
-                                    second_look.heard_on(session);
-                                }
-                                record(
-                                    trace,
-                                    json!({"kind":"second_look_due","turn":turn,"at_us":monotonic_us(),"name_score":score,"after":"nothing_said"}),
-                                )?;
-                            }
                             speaker_pending = None;
                             provider_queue.clear();
                             snapshot = owner.snapshot(now())?;
@@ -10186,9 +10163,6 @@ fn conversation_with_gate_inner(
                     if took_over {
                         took_over_turn = reply.as_ref().map(|current| current.owner.turn());
                     }
-                    if let Some(current) = reply.as_ref() {
-                        second_look.request_began(current.owner.turn(), monotonic_us());
-                    }
                     // Words heard from now are this line's: counted only
                     // when it is the sentence.
                     if count_only {
@@ -10275,7 +10249,6 @@ fn conversation_with_gate_inner(
                             // the second look and the room. The lamp's own
                             // authority still says it is listening.
                             speech_ended = Some((turn, sent_at));
-                            second_look.speech_ended(turn, sent_at);
                             if speech_levels.len() >= crate::not_speech::SCRAP_BLOCKS {
                                 said_turn = Some(turn);
                                 // Someone was there, for the news: the
@@ -10370,9 +10343,6 @@ fn conversation_with_gate_inner(
                                 if took_over {
                                     took_over_turn =
                                         reply.as_ref().map(|current| current.owner.turn());
-                                }
-                                if let Some(current) = reply.as_ref() {
-                                    second_look.request_began(current.owner.turn(), monotonic_us());
                                 }
                                 if sentence_heard.is_some() {
                                     sentence_turn =
@@ -10545,7 +10515,6 @@ fn conversation_with_gate_inner(
                     }
                     if sent.is_none() {
                         speech_ended = Some((current.owner.turn(), monotonic_us()));
-                        second_look.speech_ended(current.owner.turn(), monotonic_us());
                         if speech_levels.len() >= crate::not_speech::SCRAP_BLOCKS {
                             said_turn = Some(current.owner.turn());
                             said_at_us = Some(monotonic_us());
@@ -10752,7 +10721,6 @@ fn conversation_with_gate_inner(
                                     json!({"kind":"function_named","turn":turn,"at_us":monotonic_us()}),
                                 )?;
                             }
-                            let heard_on = reply.as_ref().map(|current| current.cloud.session);
                             cancel_reply(owner, reply, trace, "nothing_said")?;
                             drop_unsaid_look(
                                 &mut look_wanted,
@@ -10761,15 +10729,6 @@ fn conversation_with_gate_inner(
                                 "its answer said nothing",
                                 trace,
                             )?;
-                            if let Some(score) = second_look.finished(turn, true, monotonic_us()) {
-                                if let Some(session) = heard_on {
-                                    second_look.heard_on(session);
-                                }
-                                record(
-                                    trace,
-                                    json!({"kind":"second_look_due","turn":turn,"at_us":monotonic_us(),"name_score":score,"after":"nothing_said"}),
-                                )?;
-                            }
                             speaker_pending = None;
                             provider_queue.clear();
                             snapshot = owner.snapshot(now())?;
@@ -11113,10 +11072,6 @@ fn conversation_with_gate_inner(
                 "start_need_censored":!matches!(current.cloud.outcome,Some(RequestOutcome::Complete))}),
             )?;
             finish_duplex_yield(trace, monotonic_us(), "reply_completed", None, None)?;
-            // Said to the lamp by name, and nothing came of it: the model
-            // is told what the lamp's own ears heard, once.
-            let said_nothing = current.delivery_outcome() == "no_audio_answer"
-                && matches!(current.cloud.outcome, Some(RequestOutcome::Complete));
             let sound_finished = current.notice.origin().unshown();
             let played_whole = matches!(current.cloud.outcome, Some(RequestOutcome::Complete))
                 && current.delivery_outcome() == "audio_written_unscored"
@@ -11126,15 +11081,6 @@ fn conversation_with_gate_inner(
             }
             holding_answer.settled(turn, played_whole, monotonic_us());
             care_still.settled(turn, played_whole, monotonic_us());
-            if !sound_finished
-                && let Some(score) = second_look.finished(turn, said_nothing, monotonic_us())
-            {
-                second_look.heard_on(current.cloud.session);
-                record(
-                    trace,
-                    json!({"kind":"second_look_due","turn":turn,"at_us":monotonic_us(),"name_score":score}),
-                )?;
-            }
             // Whatever is still queued for the settled turn can never be
             // sent (its input is closed) and would outlive it, as the cancel
             // paths' `provider_queue.clear()` keeps from happening (#7219):
@@ -11840,12 +11786,6 @@ fn conversation_with_gate_inner(
         if reply_sounding(&playback_mask, reply, clock) {
             crate::name_bright::sounding(clock);
         }
-        if let Some(names) = name_in.as_mut()
-            && let Some((began, score)) = names.newest_scored(clock)
-        {
-            second_look.name_heard(began, score);
-            name_began_us = name_began_us.max(Some(began));
-        }
         if let (Some(rule), Some(names)) = (asker_first.as_mut(), asker_named.as_mut())
             && let Some((began, _)) = names.newest_scored(clock)
         {
@@ -11959,48 +11899,6 @@ fn conversation_with_gate_inner(
         )? {
             snapshot = started;
             last_publish = monotonic_us();
-        }
-        // A second look at something said to the lamp by name that got
-        // nothing, as soon as the lamp is at rest. Someone who has spoken
-        // since is being listened to, and it was dropped for them.
-        if let Some(turn) = second_look.due(clock)
-            && reply.is_none()
-            && provider_queue.is_empty()
-            && !admission.owns_stream()
-            && !submission_draining
-            && snapshot.listening_ready(now())
-            && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
-        {
-            let heard_it = second_look.is_for(provider_session);
-            second_look.taken();
-            if heard_it {
-                eprintln!(
-                    "pai-voice: request {turn} was said to the lamp by name and got nothing: the model is told its name was heard"
-                );
-                snapshot = commit_written_turn(
-                    owner,
-                    reply,
-                    &mut provider_queue,
-                    crate::second_look::note(),
-                    false,
-                    "lamp_looks_again",
-                    provider_session,
-                    rig.playout_start_now(),
-                    trace,
-                    |state| rig.publish(state),
-                )?;
-                last_publish = monotonic_us();
-            } else {
-                // The note speaks of what was just said, and this session
-                // was not there for it.
-                eprintln!(
-                    "pai-voice: request {turn} was said to the lamp by name and got nothing, and the session that heard it has gone: nothing is asked"
-                );
-                record(
-                    trace,
-                    json!({"kind":"second_look_dropped","turn":turn,"at_us":monotonic_us(),"why":"session_gone"}),
-                )?;
-            }
         }
         // "I'm back online." (#830): once the link is back after an outage in
         // which the lamp said it could not reach the internet, when nothing
@@ -12159,7 +12057,6 @@ fn conversation_with_gate_inner(
                 reminders,
                 reply,
                 look_wanted.or(look_parked.map(|parked| (parked.turn, parked.since_us))),
-                &mut second_look,
                 reminder_now_us,
             )
             && overdue_may_begin
@@ -12224,7 +12121,6 @@ fn conversation_with_gate_inner(
                 reminders,
                 reply,
                 look_wanted.or(look_parked.map(|parked| (parked.turn, parked.since_us))),
-                &mut second_look,
                 reminder_now_us,
             )
             && overdue_may_begin
@@ -15262,10 +15158,9 @@ fn idle_reminder_offer(
     reminders: &crate::reminders::Reminders,
     reply: &Option<Reply>,
     look_wanted: Option<(u64, u64)>,
-    second_look: &mut crate::second_look::SecondLook,
     now_us: u64,
 ) -> Option<crate::reminders::Offer> {
-    if reply.is_some() || look_wanted.is_some() || second_look.due(now_us).is_some() {
+    if reply.is_some() || look_wanted.is_some() {
         return None;
     }
     reminders.offer(now_us)

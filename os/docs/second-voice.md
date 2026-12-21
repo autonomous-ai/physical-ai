@@ -6039,7 +6039,7 @@ after a take-over, but now for every turn:
       skill's said-start face check (`holds_said_start`), and the model's
       `not_for_me`: it isn't offered (`tools.decline` off), and every line is
       told `SIMPLE_NOTE`, "this was said to you: answer it". Read as off
-      through `second_provider::unless_simple`: the second look, the name
+      through `second_provider::unless_simple`: the second look (since removed), the name
       note, the room's facts, the cut-in notes and wordless asks, the other
       language, and talk over the lamp's own line; in code, the decline in
       words, the cut ask, the first seconds' quiet, and the busy room's
