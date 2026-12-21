@@ -457,7 +457,7 @@ export type Activity = "away" | "at_desk" | "leaning_in" | "head_down";
 /** An actor: the one program that owns an output and takes asks for it. */
 export type Actor = "voice" | "body" | "light" | "actions" | "skills" | "tasks";
 
-/** An add-on's say, past the judge's rules, put to the policy (#2530 part 2, `addon/ask`): written only by the add-ons' judge (`pai-addons`), and answered by a `crate::Decision` with `about` `addon` n… */
+/** An add-on's say, past the judge's rules, put to the policy (#2530 part 2, `addon/ask`): written only by the add-ons' judge (`pai-addons`, removed on Brain v3, 20 Dec 2026, so nothing writes it now)… */
 export type AddonAsk = { proposal: number; addon: string; why: string; sure: number };
 
 /** What the add-ons' judge said of one proposal (`addon/decision`, #2530): kept or dropped, by which rule, and why in words for the journal and a person reading the bus. */
@@ -969,7 +969,7 @@ export type ModelCall = { route: string; status: number; bytes_in: number; ms: n
 /** The lamp's one breath as Mood keeps it (#1670): where it is at the state's stamp, from 0 (out) through 0.5 (in) to 1, and its pace there. */
 export type MoodBreath = { phase: number; pace: number };
 
-/** A kept add-on's nudge of Mood (`mood/nudge`, #2530): written only by the add-ons' judge (`pai-addons`), read only by Mood. */
+/** A kept add-on's nudge of Mood (`mood/nudge`, #2530): written only by the add-ons' judge (`pai-addons`, removed on Brain v3, 20 Dec 2026, so nothing writes it now), read only by Mood. */
 export type MoodNudge = { stamp: ClockStamp; addon: string; energy: number; warmth: number; until_us: number };
 
 export type MoodState = { stamp: ClockStamp; session_id: string; awake: number; energy: number; warmth: number; asleep: boolean; attention?: AttentionTarget | null; familiarity: Familiarity; familiar?: FamiliarLevel | null; breath?: MoodBreath | null; felt?: Felt | null };
