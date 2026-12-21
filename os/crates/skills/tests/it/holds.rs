@@ -54,7 +54,7 @@ fn stuffy(engine: &mut Engine, from_s: u64, to_s: u64) -> Vec<u64> {
 
 fn keeping(dir: &Path, skill: pai_skills::Skill) -> (Engine, PathBuf) {
     let file = dir.join(HOLDS);
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     engine
         .keep_holds_on(
             &pai_bus::Bus::new(file.to_path_buf()).unwrap(),
@@ -67,7 +67,7 @@ fn keeping(dir: &Path, skill: pai_skills::Skill) -> (Engine, PathBuf) {
 
 /// A new program on `boot` at `at_s`, reading what the last one kept.
 fn restarted(skill: pai_skills::Skill, file: &Path, boot: &str, at_s: u64) -> (Engine, usize) {
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     let read = engine
         .keep_holds_on(
             &pai_bus::Bus::new(file.to_path_buf()).unwrap(),
@@ -241,7 +241,7 @@ fn stuffy_runs(engine: &mut Engine, from_s: u64, to_s: u64) -> Vec<(u64, String)
 
 fn keeping_all(dir: &Path, skills: Vec<pai_skills::Skill>) -> (Engine, PathBuf) {
     let file = dir.join(HOLDS);
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     engine
         .keep_holds_on(
             &pai_bus::Bus::new(file.to_path_buf()).unwrap(),
@@ -258,7 +258,7 @@ fn restarted_all(
     boot: &str,
     at_s: u64,
 ) -> (Engine, usize) {
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     let read = engine
         .keep_holds_on(
             &pai_bus::Bus::new(file.to_path_buf()).unwrap(),
@@ -362,7 +362,7 @@ fn another_days_count_is_dropped() {
     const LATE_MS: u64 = 1_762_383_600_000;
     let sip = |dir: &Path| vec![member(dir, "sip", "most_a_day = 1", 50, 50)];
     let clocked = |dir: &Path, boot_at_s: u64, file: &Path| {
-        let mut engine = Engine::new(sip(dir), true);
+        let mut engine = Engine::new(sip(dir));
         engine.clock(0, 0, LATE_MS);
         let read = engine
             .keep_holds_on(
@@ -457,7 +457,7 @@ fn a_reads_hold_is_not_kept_once_its_read_came_due_today() {
     const MORNING_MS: u64 = 1_762_336_800_000;
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join(HOLDS);
-    let mut engine = Engine::new(vec![reader(dir.path())], true);
+    let mut engine = Engine::new(vec![reader(dir.path())]);
     engine.clock(0, 0, MORNING_MS);
     engine
         .keep_holds_on(
@@ -676,7 +676,7 @@ fn day_member(dir: &Path, per_day: u32) -> pai_skills::Skill {
 #[test]
 fn the_seventh_wellbeing_line_of_a_day_is_not_said_and_a_new_day_begins_again() {
     let dir = tempfile::tempdir().unwrap();
-    let mut engine = Engine::new(vec![day_member(dir.path(), 6)], true);
+    let mut engine = Engine::new(vec![day_member(dir.path(), 6)]);
     // 23:00 local at 0 s.
     engine.clock(0, 0, 23 * 3_600_000);
     let said: Vec<u64> = stuffy_runs(&mut engine, 0, 3_700)
@@ -729,10 +729,7 @@ fn budget_member(dir: &Path) -> pai_skills::Skill {
 #[test]
 fn an_apart_group_and_a_budget_group_of_one_name_count_their_days_apart() {
     let dir = tempfile::tempdir().unwrap();
-    let mut engine = Engine::new(
-        vec![day_member(dir.path(), 1), budget_member(dir.path())],
-        true,
-    );
+    let mut engine = Engine::new(vec![day_member(dir.path(), 1), budget_member(dir.path())]);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 10 * 3_600_000);
     let ran = stuffy_runs(&mut engine, 0, 1_800);
