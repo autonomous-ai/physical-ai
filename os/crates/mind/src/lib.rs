@@ -289,6 +289,8 @@ pub struct Mind {
     /// The decisions whose words went out lately: the next line is told of one the person cut
     /// in on (`repair`).
     spoken: repair::Spoken,
+    /// The impulses a moment said, newest last ([`moment::SAID_KEPT`]): one impulse is said once.
+    said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
 }
 
 /// How the lamp is asked to speak. Short and plain: the voice says every word of it.
@@ -387,6 +389,7 @@ impl Mind {
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
+            said_impulses: std::sync::Mutex::default(),
         })
     }
 

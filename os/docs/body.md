@@ -4815,7 +4815,13 @@ away. Skills may ask up to `skill`. Mind may ask up to `conversation`, or
 place. When a socket gesture competes with a claim, Body caps the
 socket's unverified priority at `skill`. Two socket gestures still use their
 existing rules. A stop, fold or protective sit that interrupts playback
-reports `cut`. Only a clip that runs out of frames can report `did`.
+reports `cut`. Only a clip that runs out of frames can report `did`, and only
+if the lamp made it: when every joint it asks 20 counts or more of went less
+than half as far as asked, the move ends `failed`, `why` `servo`, and the
+journal names the joint (`travel.rs`). So a `look_up` on a head already at the
+highest it lifts is `failed`, and a `nod` there, which still goes down, is `did`.
+What Body itself cuts from a turn, at the base's own reach, is not counted as
+asked.
 Expiry drops a waiting move or eases a playing one out. Hand, pause,
 reach and anti-tip checks still apply.
 A move received while waiting for a hand to set the pose or paused for

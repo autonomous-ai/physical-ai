@@ -1149,3 +1149,146 @@ fn the_gate_holds_only_the_lamps_own_moves() {
     assert!(f.ask("go", "nod", Priority::Skill, clock, until));
     assert!(f.door.borrow().take().is_some());
 }
+
+/// `name` played three times on a standing lamp, whose head's pitch cannot
+/// lift (go under) `stop`: each end, and how far that head went in it.
+fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u16)> {
+    let mut f = Fixture::new("pai-mind.service");
+    let mut waiting = Vec::new();
+    for id in ["third", "second", "first"] {
+        assert!(f.ask(
+            id,
+            name,
+            Priority::Conversation,
+            pai_bus::kernel_boot_id().unwrap(),
+            pai_bus::monotonic_us() + 25_000_000
+        ));
+        waiting.push(f.door.borrow().take().unwrap());
+    }
+    let (mut lamp, mut clock) = folded(Duration::from_secs(45));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.floor = stop.map(|at| (PITCH, at, 60));
+    let time = clock.time.clone();
+    let mut next = Duration::from_secs(12);
+    let mut spans: Vec<(u16, u16)> = Vec::new();
+    let mut was = false;
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            limp: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 600)),
+        None,
+        || Some((Mood::Resting, 0)),
+        || {
+            let one = (time.get() >= next).then(|| waiting.pop()).flatten();
+            if one.is_some() {
+                next += Duration::from_secs(10);
+            }
+            (
+                Asked {
+                    gesture: one.map(|one| one.0),
+                    ..Asked::default()
+                },
+                Priority::Conversation,
+                one.map(|one| one.2),
+            )
+        },
+        |g| {
+            let on = g.gesture == Some(name);
+            let at = g.positions[0];
+            if on && !was {
+                spans.push((at, at));
+            } else if on {
+                let span = spans.last_mut().unwrap();
+                *span = (span.0.min(at), span.1.max(at));
+            }
+            was = on;
+            f.door.borrow_mut().step(g, &[]);
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(spans.len(), 3);
+    spans
+        .into_iter()
+        .map(|(low, high)| {
+            let end = f.next();
+            (end.outcome, end.why, high - low)
+        })
+        .collect()
+}
+
+/// The main test lamp's head lifts no farther than about 1,904 (21 Dec,
+/// #11876), and its body told each `look_up` as done, the head never having
+/// moved. A nod there still goes down, and a look to the side is the base's.
+#[test]
+fn a_move_the_head_could_not_make_is_not_told_as_done() {
+    let servo = Some("servo".to_owned());
+    for (outcome, why, went) in played_against(Some(1_904.0), "look_up") {
+        assert_eq!((outcome, &why, went), (Went::Failed, &servo, 0));
+    }
+    for name in ["nod", "look_down", "look_left"] {
+        for (outcome, why, _) in played_against(Some(1_904.0), name) {
+            assert_eq!((outcome, why), (Went::Did, None), "{name}");
+        }
+    }
+    for (outcome, why, went) in played_against(None, "look_up") {
+        assert_eq!((outcome, why), (Went::Did, None));
+        assert!(went >= 35, "{went}");
+    }
+}
+
+/// A look to the side from a base already turned to the end of the lamp's own
+/// reach: the body cuts it there, and that is no servo's fault (the two reads
+/// of #12214). From home the same look goes all its way.
+#[test]
+fn a_turn_the_body_cut_at_its_own_reach_is_not_a_servo_that_failed() {
+    for (turned, least, most) in [(None, 55, 65), (Some(250.0), 0, 10)] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut look = clips::LOOKS.iter().find(|clip| clip.name == "look_right");
+        let (mut yaws, mut ends) = (Vec::new(), Vec::new());
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            || {
+                (
+                    Asked {
+                        gesture: (time.get() >= Duration::from_secs(14))
+                            .then(|| look.take())
+                            .flatten(),
+                        held: turned.is_some() && time.get() >= Duration::from_secs(6),
+                        aim: turned.map(|yaw| [yaw, 0.0]),
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                    None,
+                )
+            },
+            |g| {
+                if g.gesture == Some("look_right") {
+                    yaws.push(g.positions[2]);
+                }
+                if g.gesture_finished {
+                    ends.push(g.gesture_short);
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        let went = yaws.iter().max().unwrap() - yaws.iter().min().unwrap();
+        assert!((least..=most).contains(&went), "{turned:?}: {went}");
+        assert_eq!(ends, [false], "{turned:?}");
+    }
+}
