@@ -53,17 +53,6 @@ _WHOLE_TEXT = 4000
 _LINE = 100
 
 
-_FIRST_ACTIONS = {
-    "hello": "Saying hello",
-    "sim": "Starting your virtual lamp",
-    "mirror": "Opening Mirror",
-    "robots": "Looking for robots",
-    "use": "Selecting your robot",
-    "doctor": "Checking your robot",
-    "ls": "Listing topics and services",
-}
-
-
 class _Usage(Exception):
     """A command line that can't be run as given: exit 2."""
 
@@ -84,25 +73,11 @@ def _dispatch(args: argparse.Namespace) -> int:
     verb = getattr(args, "verb", None)
 
     def failure(code: int, message: str) -> int:
-        action = _FIRST_ACTIONS.get(args.command)
-        if as_json or not action or (args.command == "sim" and args.what not in (None, "status", "stop")):
-            return _fail(code, message, as_json)
-        if message.startswith("which robot?"):
-            return terminal.problem(code, action, "No robot selected.", "pai robot new lamp")
-        if args.command == "sim":
-            command = "pai robot --help"
-        elif code == USAGE or args.command in ("use", "robots", "doctor"):
-            command = "pai robot ls"
-        else:
-            command = "pai robot doctor"
-            if args.target and re.fullmatch(r"[a-zA-Z0-9.:-]+", args.target):
-                command += " " + args.target
-        if code == UNREACHABLE and message.startswith(("could not connect", "no answer from")):
-            message = "Could not reach your robot.\nCheck that it is on and connected to the same network."
-        return terminal.problem(code, action, message.partition("; ")[0], command)
+        if args.command == "sim" and not as_json and args.what in (None, "status", "stop"):
+            return terminal.problem(code, "Starting your virtual lamp", message, "pai robot --help")
+        return _fail(code, message, as_json)
 
     try:
-        _explicit_target(args)
         return args.run(args)
     except sim_background.SimFailed as error:
         return failure(FAILED, str(error))
@@ -138,27 +113,6 @@ def _dispatch(args: argparse.Namespace) -> int:
     except BrokenPipeError:  # `pai topic sub ... | head`: the reader has gone
         sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - nothing more is written to it
         return OK
-
-
-def _explicit_target(args: argparse.Namespace) -> None:
-    """The robot a command names plainly (pai robot doctor lamp-340d), as --robot: one robot, said once."""
-    plain = getattr(args, "plain_robot", None) or getattr(args, "to", None)
-    if args.command == "find" and args.names and args.target and args.names != [args.target]:
-        raise _Usage("give one robot option or a list of names, not both")
-    if args.command in ("robots", "use") and args.target:
-        raise _Usage("list robots or select a name without a target option")
-    if plain is None:
-        return
-    if args.target is not None and args.target != plain:
-        raise _Usage(f"two robots: {plain} and --robot {args.target}; name one")
-    args.target = plain
-
-
-def _robot_argument(sub: argparse.ArgumentParser) -> None:
-    """The robot as a command's plain argument, for a command that takes no other (doctor, mirror, ls,
-    apps, skill ls), as find and forward take it: pai robot doctor lamp-340d is pai robot doctor --robot lamp-340d."""
-    sub.add_argument("plain_robot", nargs="?", default=None, metavar="robot",
-                     help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
 
 
 def _streams(args: argparse.Namespace) -> bool:
@@ -475,192 +429,11 @@ def _lamps_here(port: int = client.DEFAULT_PORT) -> list[tuple[str, str]]:
     return [(_lamp_name(address), address) for address in answered]
 
 
-def _robots(args: argparse.Namespace) -> int:
-    found = []
-    seen = set()
-    for name, address in _lamps_here():
-        if address in seen:
-            continue
-        seen.add(address)
-        try:
-            kind = robots.identify(address)
-        except (LampError, OSError):
-            continue  # A bridge that went away is not a selectable target.
-        found.append({"name": name, "kind": kind, "address": address})
-    if args.json:
-        _print_json(found)
-    elif not found:
-        return terminal.problem(OK, "Looking for robots", "No robots found on this network.\nCheck setup and Wi-Fi.",
-                                "pai robot new lamp")
-    else:
-        print("Looking for robots... done\n")
-        names = [row["name"].removesuffix(".local") for row in found]
-        if len(names) == 1:
-            print(f"Found {terminal.bold(names[0], sys.stdout)} on your network.")
-        else:
-            print(f"Found {len(names)} robots on your network:\n")
-            for name in names:
-                terminal.detail(terminal.bold(name, sys.stdout), sys.stdout)
-        example = names[0] if len(names) == 1 else "lamp-xxxx"
-        terminal.step("Connect to yours (its name is on the label)", f"pai robot use {example}", sys.stdout)
-    return OK
-
-
-def _use(args: argparse.Namespace) -> int:
-    if args.clear:
-        robots.save(None)
-        target = kind = None
-    else:
-        target, kind = robots.choose(args.robot)
-    override = robots.environment()
-    if args.json:
-        _print_json({"robot": target, "kind": kind, "overridden": bool(override)})
-    else:
-        if target:
-            name = _display_name(target)
-            print(f"Selecting {name}... done")
-        else:
-            print("Clearing your saved robot... done")
-        if override:
-            print("\nThis terminal still uses the robot set by ROBOT.")
-        elif target:
-            terminal.step("Watch it in your browser", "pai env open live --robot NAME", sys.stdout)
-    return OK
-
-
-def _display_name(target: str) -> str:
-    """Use a label where possible. A connection address is not a robot name."""
-    host = urlsplit(client._url(target, client.DEFAULT_PORT)).hostname or ""
-    if host in ("127.0.0.1", "localhost", "::1"):
-        return "your virtual lamp"
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        return terminal.bold(host.removesuffix(".local"), sys.stdout)
-    return "your robot"
-
-
 def _destination(args: argparse.Namespace) -> str:
     if args.target:
         return robots.local(args.target)
     value, _ = robots.default()
     return robots.local(value)
-
-
-def _hello(args: argparse.Namespace) -> int:
-    """Nod on an explicitly named robot or the only simulator when nothing is selected.
-    Without an explicit name, never move a saved or discovered physical robot."""
-    target = args.target or robots.environment()
-    if not target and not robots.selected():
-        target = robots.simulator()
-    if target:
-        name = address = robots.local(target)
-    else:
-        found = _lamps_here()
-        if not args.json:
-            if not found:
-                return terminal.problem(UNREACHABLE, "Saying hello", "No robot found on this network.\nCheck your robot's Wi-Fi.",
-                                        "pai robot new lamp")
-            names = [each.removesuffix(".local") for each, _ in found]
-            listed = "\n".join(terminal.bold(each, sys.stderr) for each in names)
-            example = names[0] if len(names) == 1 else "lamp-xxxx"
-            return terminal.problem(USAGE, "Saying hello", f"No robot moved.\nMatch the name on your label:\n{listed}",
-                                    f"pai robot use {example}")
-        if not found:
-            mac = "; on a Mac, allow your terminal in System Settings > Privacy & Security > Local Network" if sys.platform == "darwin" else ""
-            return _fail(UNREACHABLE, "no robot found. Check that setup is complete and this computer is on the "
-                         f"robot's Wi-Fi (a VPN can hide it){mac}. Or name it: pai robot use lamp-xxxx (from its label). "
-                         f"For a virtual lamp, run pai robot new lamp", args.json)
-        if len(found) > 1:
-            listed = ", ".join(each if each == at else f"{each} ({at})" for each, at in found)
-            return _fail(USAGE, f"{len(found)} robots here, so none was moved: {listed}. No robot of your own "
-                         f"(these may be someone else's)? Run pai robot new lamp. Yours is one of them? Say which, by the "
-                         f"name on its label: pai robot use lamp-xxxx", args.json)
-        name, address = found[0]
-        shown = name if name == address else f"{name} ({address})"
-        return _fail(USAGE, f"one robot here, {shown}, and it was not moved. No robot of your own (this may be "
-                     f"someone else's)? Run pai robot new lamp. Yours (see the name on its label)? pai robot use {name}", args.json)
-    with client.connect(address, timeout=5) as lamp:
-        bodiless = "body/mood" not in lamp.services()
-        if not bodiless:
-            asleep = lamp._asleep()
-            try:
-                lamp.gesture("nod", timeout=15)
-            except ServiceError as error:
-                # The product's bridge offers body/mood on every robot; on one with no body part
-                # (an Intern) the socket isn't there (#11086). A lamp has a body, and so may a robot
-                # that doesn't say its kind: there the same answer means its body program has
-                # stopped, failed or is restarting, which is an error, never "cannot nod".
-                if "no such socket" not in str(error):
-                    raise
-                if robots.kind(lamp.server_info) in ("lamp", "unknown"):
-                    raise ServiceError(f"its body program isn't answering ({error}); see pai service ls") from error
-                bodiless = True
-        if bodiless:
-            if args.json:
-                _print_json({"robot": name, "address": address, "moved": False})
-            else:
-                return terminal.problem(OK, "Saying hello", "Connected, but this robot cannot nod.", "pai service ls")
-            return OK
-    if args.json:
-        _print_json({"robot": name, "address": address, "moved": True})
-        return OK
-    print(f"Saying hello to {_display_name(name)}... done")
-    if asleep:
-        terminal.detail(f"It says it is asleep: {asleep}.", sys.stdout)
-    watch = "pai env open live --robot NAME"
-    if args.target and re.fullmatch(r"[a-zA-Z0-9.:-]+", target):
-        if not target.startswith("127.0.0.1:") or target != robots.simulator():
-            watch += " " + target.removesuffix(".local")
-    terminal.step("Watch it in your browser", watch, sys.stdout)
-    if not sys.stdout.isatty():
-        print(_robot_line(name))
-    return OK
-
-
-def _find(args: argparse.Namespace) -> int:
-    """Your robot by its name: where it is, and whether its bridge's port answers. The names given
-    (lamp-1a2b, or lamp-1a2b.local), else --robot or $ROBOT, else the robot names the
-    system's mDNS cache holds, where it has one to read (avahi's). A robot announces no service to
-    browse for yet: it answers to its name."""
-    named = args.names or [each for each in [_destination(args)] if each]
-    names = list(dict.fromkeys(robots.local(each) for each in named)) or _cached_lamps()
-    if not names:
-        return _fail(FAILED, _NO_NAME, args.json)
-    found: list[dict[str, Any]] = []
-    failed: list[tuple[str, str]] = []
-    for name in names:
-        parts = urlsplit(client._url(name, client.DEFAULT_PORT))  # ValueError: not an address (exit 2)
-        host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
-        try:
-            reached = _reach(host, port, args.seconds)
-        except client._LookupTookAll as slow:
-            failed.append(_looked_too_long(slow, port, args.seconds))
-            continue
-        except OSError as error:
-            failed.append((f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host)))
-            continue
-        if reached.error is not None:  # the OS's own words, and what fixes them
-            said, fix = _port_trouble(reached.error, args.seconds, reached.address, port)
-            where = _hostport(reached.address, port)
-            # An address given is said once (the Mac 3 tester: "192.0.2.10 is 192.0.2.10").
-            named_as = "" if reached.tried == [host] else f"{host} is {' or '.join(reached.tried)}, but "
-            failed.append((f"{named_as}{where} {said}", fix))
-            continue
-        found.append({"name": host, "address": reached.address, "port": port})
-    if args.json:  # JSON Lines: the robots found, then each failure as its own document
-        if found:
-            _print_json(found)
-        for said, fix in failed:
-            _print_json({"error": said, "fix": fix, "exit": UNREACHABLE})
-    else:
-        width = max((len(each["name"]) for each in found if each["name"] != each["address"]), default=0)
-        for each in found:
-            at = each["address"] if each["port"] == client.DEFAULT_PORT else _hostport(each["address"], each["port"])
-            print(at if each["name"] == each["address"] else f"{each['name']:<{width}}  {at}")
-    for said, fix in failed:
-        print(f"pai: {said}\n      fix: {fix}", file=sys.stderr)
-    return OK if found else UNREACHABLE
 
 
 # A name lookup this slow is said, with the address to use instead.
@@ -1129,7 +902,7 @@ def _sim_trust() -> str | None:
 
 
 def _sim_programs(args: argparse.Namespace) -> int:
-    """pai sim programs SOCKET: the host a simulator started with --programs-by runs its programs through,
+    """python -m pai.sim_worker programs SOCKET: the host a simulator started with --programs-by runs its programs through,
     as this user (sim_programs), until Ctrl-C."""
     from . import sim_programs
 
@@ -1394,7 +1167,7 @@ def _sim_background(args: argparse.Namespace) -> int:
                 print(f"Your virtual lamp is running {where}.")
                 if len(running) > 1:
                     port = each["robot"].rsplit(":", 1)[1]
-                    terminal.step("Stop it", f"pai robot stop NAME", sys.stdout)
+                    terminal.step("Stop it", f"python -m pai.sim_worker stop --port {port}", sys.stdout)
             return OK
         if args.what == "stop":
             ended = sim_background.stop(args.port)
@@ -1458,11 +1231,6 @@ def _sim_ready(address: str, *, background: bool, started: bool = True, drop: bo
 
 
 def _sim_mirror(address: str) -> str:
-    # A saved or explicit robot takes precedence over the local simulator.
-    try:
-        selected, _ = robots.default()
-    except ValueError:  # An unreadable saved choice must not break simulator startup.
-        selected = ""
     return "pai env open ENVIRONMENT --robot NAME"
 
 
@@ -1482,56 +1250,6 @@ def _mcp(args: argparse.Namespace) -> int:
                                    private=args.allow_private, as_json=bool(args.json))
     mcp_server.run(target, actions=args.allow_actions, private=args.allow_private)
     return 0
-
-
-def _mirror(args: argparse.Namespace) -> int:
-    target = _target(args)
-    parts = urlsplit(client._url(target, client.DEFAULT_PORT))
-    host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
-    # Only a name that doesn't resolve fails it (exit 3): a robot Python here can't reach, the
-    # browser may (the Mac 3 tester: macOS's Local Network allows each app on its own), so its page
-    # is given by address all the same, with why Python couldn't, and the fix.
-    note: tuple[str, str] | None = None
-    try:
-        reached = _reach(host, port, _TRY_SECONDS)
-        address = reached.address
-        if reached.error is not None:
-            said, fix = _port_trouble(reached.error, _TRY_SECONDS, reached.address, port)
-            if args.json:
-                note = (f"Python here couldn't reach {_hostport(address, port)}: it {said}; your browser may still open the page", fix)
-            else:
-                note = (f"Could not reach {_hostport(address, port)} from this terminal.\nYour browser may still connect.", fix)
-    except client._LookupTookAll as slow:
-        address, note = slow.found[0], _looked_too_long(slow, port, _TRY_SECONDS)
-    except OSError as error:
-        raise NotConnected(f"can't find the robot {host}: it doesn't resolve ({error}); {_UNRESOLVED_FIX}") from None
-    # By the address that took the connection: a browser may find no .local name (Chrome says
-    # NXDOMAIN) where pai does.
-    page = _page(address, port) if host.lower().endswith(".local") else f"http://{parts.netloc}/"
-    opened = not (args.no_open or args.json) and webbrowser.open(page)
-    tunnel = None if args.json else _tunnel(host, port)
-    if tunnel:  # first: over SSH the address below opens only once this line runs
-        print(tunnel, file=sys.stderr, flush=True)
-    if args.json:
-        _print_json({"mirror": page, **({"note": note[0], "fix": note[1]} if note else {})})
-    elif sys.stdout.isatty():
-        if opened:
-            print(f"Opening Mirror for {_display_name(target)}... done")
-            print("\nIf your browser didn't open, go to:")
-        else:
-            print("Open Mirror in your browser:")
-        terminal.detail(page, sys.stdout)
-    else:
-        print(page, flush=True)
-    if note is not None:
-        if args.json:
-            print(f"pai: {note[0]}\n      fix: {note[1]}", file=sys.stderr)
-        else:
-            detail = note[0]
-            if note[1] != _CLOSED_PORT_FIX:
-                detail += "\n" + note[1]
-            terminal.problem(UNREACHABLE, "Connecting to your robot", detail, "pai robot ls")
-    return OK
 
 
 def _tunnel(host: str, port: int) -> str | None:

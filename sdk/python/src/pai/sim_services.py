@@ -1,4 +1,4 @@
-"""The rest of the bridge's services on the simulated robot (pai sim), beside those pai.testing's
+"""The rest of the bridge's services on the simulated robot (the simulator), beside those pai.testing's
 other parts serve: with them, every service in sdk/reference/services.md answers.
 
 Each answers in the shape of its reference example, and refuses what the bridge itself refuses, in

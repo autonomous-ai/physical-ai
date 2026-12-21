@@ -34,7 +34,7 @@ REFUSED = sorted(set(SERVICES) - set(ANSWERED))
 @pytest.fixture
 def sim():
     bridge = lamp_bridge()
-    for part in (FakeBody, FakeRing, FakeAgent, SimApps, seed_catalog, SimServices):  # as pai sim
+    for part in (FakeBody, FakeRing, FakeAgent, SimApps, seed_catalog, SimServices):  # as python -m pai.sim_worker
         part(bridge)
     yield bridge
     bridge.close()
@@ -43,7 +43,7 @@ def sim():
 def run_cli(bridge, name: str, request: dict) -> subprocess.CompletedProcess:
     env = {**os.environ, "ROBOT": f"127.0.0.1:{bridge.port}"}
     return subprocess.run(
-        [sys.executable, "-m", "pai", "call", name, json.dumps(request)],
+        [sys.executable, "-m", "pai", "service", "call", name, json.dumps(request)],
         capture_output=True, text=True, env=env, timeout=30,
     )
 

@@ -27,22 +27,18 @@ def test_invalid_list(value):
 
 def test_filter(monkeypatch, capsys):
     monkeypatch.setattr(data, "catalog", lambda: {"entries": {"a": {"info": BOTH}, "b": {"info": dict(name="old")}}})
-    env_cli.run(SimpleNamespace(action="ls", target=None, kind="reachy-mini", json=True))
+    from pai import robots
+    with robots.registry() as db:
+        robots.add(db, "reachy-mini", "desk")
+    env_cli.run(SimpleNamespace(action="ls", target="desk", all=False, json=True))
     row, = json.loads(capsys.readouterr().out)
     assert row["name"] == "night" and row["robots"] == BOTH["robots"]
 
 
-def test_picker(monkeypatch):
-    choose = env_cli._choose_kind
-    assert choose(BOTH, None, None, False) == "lamp"
-    assert choose(BOTH, None, "reachy-mini", False) == "reachy-mini"
-    monkeypatch.setattr(sys, "stdin", io.StringIO("2\n\nlamp\n0\n"))
-    assert choose(BOTH, "lamp", None, True) == "lamp"
-    assert choose(BOTH, None, None, True) == "reachy-mini"
-    assert choose(BOTH, None, "reachy-mini", True) == "reachy-mini"
-    assert choose(BOTH, None, "reachy-mini", True) == "lamp"
-    with pytest.raises(ValueError):
-        choose(BOTH, None, None, True)
+def test_unknown_robot_is_never_substituted():
+    from pai import robot_cli
+    with pytest.raises(ValueError, match="missing"):
+        robot_cli.resolve("missing", models=BOTH["robots"], create=True)
 
 
 def test_new(tmp_path):
@@ -62,9 +58,9 @@ def test_check(monkeypatch, tmp_path, capsys):
     env_check.run(args)
     assert [r["kind"] for r in json.loads(capsys.readouterr().out)["checks"]] == BOTH["robots"]
     args.write_picture = True
-    with pytest.raises(ValueError, match="--kind"):
+    with pytest.raises(ValueError, match="--robot"):
         env_check.run(args)
-    args.kind = "lamp"
+    args.target = "lamp"
     env_check.run(args)
     assert json.loads(capsys.readouterr().out)["kind"] == "lamp"
 

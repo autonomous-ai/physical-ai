@@ -90,7 +90,7 @@ def test_guide_uses_only_public_criteria():
                                goals=[dict(say="fallback")])])
     assert "Get everyone in frame." in text and "Wait for smiles" in text
     assert "internal" not in text and "fallback" not in text
-    assert all(command in text for command in ("pai env test", "pai login --site", "pai env submit"))
+    assert all(command in text for command in ("pai env test", "pai login", "pai env submit"))
 
 
 def test_practice_output_and_repeat(tmp_path, monkeypatch, capfd):
@@ -203,7 +203,7 @@ def test_default_list_keeps_local_projects_and_all_restores_hidden_rooms(monkeyp
     assert cli.main(["env", "ls"]) == 0
     assert [row.split()[0] for row in capsys.readouterr().out.splitlines()] == ["dj-club", "my-club"]
     for flags, expected in [([], ["dj-club", "my-club"]), (["--all"], names)]:
-        assert cli.main(["env", "ls", "--json", "--kind", "lamp", *flags]) == 0
+        assert cli.main(["env", "ls", "--json", "--robot", "lamp", *flags]) == 0
         assert [row["name"] for row in json.loads(capsys.readouterr().out)] == expected
     assert "photo-booth" in environments.catalog()["entries"]
 
@@ -284,11 +284,11 @@ def test_robot_filter_and_unsupported_simulator(tmp_path, monkeypatch, capsys):
         room.mkdir()
         (room / "environment.json").write_text(json.dumps(
             dict(name=name, title=name, teaser="Try", robot=robot, scored_by=rule)))
-    assert cli.main(["env", "ls", "--kind", "lamp"]) == 0
+    assert cli.main(["env", "ls", "--robot", "lamp"]) == 0
     output = capsys.readouterr().out
     assert "lamp" in output and "race" not in output
-    assert cli.main(["env", "ls", "--kind", "unitree-go2w", "--json"]) == 0
-    row, = json.loads(capsys.readouterr().out)
+    assert cli.main(["env", "ls", "--json"]) == 0
+    row, = (x for x in json.loads(capsys.readouterr().out) if x["name"] == "race")
     assert row["robot"] == "unitree-go2w" and row["scored_by"] == "time"
     assert cli.main(["env", "open", "race", "--no-open"]) != 0
     assert "cannot simulate unitree-go2w yet" in capsys.readouterr().err

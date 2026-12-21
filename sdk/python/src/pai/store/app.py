@@ -454,7 +454,10 @@ def _from_folder(folder: Path, report: Report) -> tuple[dict[str, Any] | None, d
     try:
         source = json.loads((folder / SOURCE).read_text("utf-8"))
     except FileNotFoundError:
-        report.errors.append(f"{SOURCE}: missing: an app's folder holds its manifest there (https://github.com/autonomous-ai/physical-ai/blob/main/os/docs/apps.md)")
+        report.errors.append(
+            f"{SOURCE}: missing. Choose the Store package folder containing {SOURCE} and src/. "
+            "For a robot skill with skill.toml, run pai skill deploy FOLDER."
+        )
         return None, {}
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         report.errors.append(f"{SOURCE}: {error}")

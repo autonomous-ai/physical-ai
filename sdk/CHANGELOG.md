@@ -26,7 +26,18 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.113rc9 · not released
+## 0.1.113rc10.dev0 · not released
+
+- Select a named robot with `pai robot use NAME` or `--robot NAME`. A virtual lamp is ready by default.
+  Use `pai robot new reachy-mini desk` to start Reachy Mini.
+- Practice FILAMENT and submit runs with either model. Use `pai env fork dj-club my-club`
+  to edit a copy or `pai env open live --robot NAME` for a real robot.
+- Commands now live under `env`, `robot`, `program`, `skill`, `topic` and `service`.
+  The old spellings were removed. Use `pai think` or `pai think --slow` for model calls.
+- `pai login` signs in to the site. The Store still requires its own emailed code on first
+  `pai skill publish`. `pai logout` clears both local sign-ins.
+
+## 0.1.113rc9 · release candidate 9
 
 Develop robot programs in 15 environments. Open FILAMENT with `pai env open dj-club`, edit the starter, then run `pai env test` and `pai env replay` from the working folder. Music, crowd reactions and MuJoCo contacts share the practice clock. Create a desk with `pai env new my-place` or fork FILAMENT with `pai env new my-club --from dj-club`. Explore `pai env parts` and compare programs with `pai env check`. Practice needs no account. Review `pai env submit --dry-run` before signing in and submitting a scored program.
 

@@ -114,6 +114,10 @@ def open_live(args):
     if args.json:
         print(json.dumps(dict(viewer=url, robot=robot.name, kind=robot.model)))
     else:
+        from .cli import _tunnel
+        from urllib.parse import urlsplit
+        if hint := _tunnel("127.0.0.1", urlsplit(url).port):
+            print(hint, file=sys.stderr)
         print(f"Live · {robot.name} · {robot.model}\nViewer: {url}\nOpen within five minutes.")
         if not args.no_open:
             try:

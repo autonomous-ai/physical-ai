@@ -308,7 +308,7 @@ The separate full virtual lamp bundle does not host programs.
 On the robot, your program can use Python’s standard library and `pai`.
 Packages installed on your laptop are not copied.
 To call a web API, use `urllib.request`.
-An app's folder (`app.json` and `src/`) is not a program: it goes with [`lamp app push`](ship.md).
+For a [Store package](ship.md) with `app.json` and `src/`, run `pai skill check FOLDER` before `pai skill publish FOLDER`.
 `--name` and `--entry` change its name and the file to run. Save this as `heartbeat.py`:
 
 ```python

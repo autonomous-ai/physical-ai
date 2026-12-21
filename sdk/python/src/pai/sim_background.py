@@ -1,6 +1,6 @@
-"""``pai sim --background``, ``status`` and ``stop``: the simulated robot in a session of its own, so
+"""``python -m pai.sim_worker --background``, ``status`` and ``stop``: the simulated robot in a session of its own, so
 it outlives the terminal (or SSH session) that started it; and a note of each one running in a
-terminal, so ``pai sim status`` names those and ``pai sim stop`` ends them too.
+terminal, so ``python -m pai.sim_worker status`` names those and ``python -m pai.sim_worker stop`` ends them too.
 
 One in the background per user. A running one holds a lock on a file it was given, so "running" means
 that process and no other: a pid left over from before a restart is never signalled."""
@@ -91,7 +91,7 @@ def _said() -> dict | None:
 
 
 def start(options: Sequence[str]) -> tuple[dict, bool]:
-    """``pai sim`` with ``options``, detached: where it is (``lamp``, ``pid``, ``log``), and
+    """``the simulator`` with ``options``, detached: where it is (``lamp``, ``pid``, ``log``), and
     whether this call started it (False: one was running already, left as it was)."""
     if os.name != "nt":
         return _start(options)

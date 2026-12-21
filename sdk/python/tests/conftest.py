@@ -233,3 +233,13 @@ def club_folder(tmp_path):
     write("challenge.json", dict(room="dj-club", practice=[
         dict(name="set", title="Practice", lasts=202, steps=steps, facts=dict(crate=crate))]))
     return folder
+
+
+def registered(address):
+    """Give each test bridge a stable CLI name without probing it before the test."""
+    from pai import robots
+    with robots.registry() as db:
+        for name, item in db["robots"].items():
+            if item.get("host") == address:
+                return name
+        return robots.add(db, "lamp", host=address)

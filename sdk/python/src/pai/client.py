@@ -240,7 +240,7 @@ _NAME_IS_KEPT = (
 _MOVE_WAY = (-1, 1, 1, 1, 1)
 # Degrees a count: a servo counts 4,096 to a turn.
 _DEGREES_A_COUNT = 360 / 4096
-# What the simulated robot's bridge (pai sim, pai.testing) calls itself in its serverInfo.
+# What the simulated robot's bridge (the simulator, pai.testing) calls itself in its serverInfo.
 SIMULATED_BRIDGE = "simulated lamp-bridge"
 
 # A message as it waits for its reader: (topic, encoding, payload).
@@ -263,7 +263,7 @@ def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0, trust:
     ``timeout`` bounds the start: reaching the robot, the WebSocket handshake and the bridge's
     serverInfo. Raises NotConnected when the robot can't be reached or doesn't answer as a bridge,
     and ValueError for a ``host`` that is no name or address. ``trust``: a simulator's token, for its
-    own runner (``pai sim`` with PAI_SIM_TRUST), else PAI_SIM_TRUST's.
+    own runner (``the simulator`` with PAI_SIM_TRUST), else PAI_SIM_TRUST's.
     """
     if timeout is None:
         raise ValueError("timeout is a number of seconds above 0, not None")
@@ -2671,7 +2671,7 @@ def lamps_library(metadata: Mapping[str, Any], at: str) -> str | None:
     metadata says it (``library_version``, with ``library`` its distribution, as the bridge's
     version.rs gives them; an earlier draft's ``lamp_library`` after), or as the wheel it serves at
     http://<at>/pip/ is named (a bridge from before it said its version); None when it says none
-    of these (pai sim, a fake)."""
+    of these (the simulator, a fake)."""
     named, said = metadata.get("library"), metadata.get("library_version")
     if isinstance(said, str) and said and named in (None, DISTRIBUTION):
         return said
@@ -3282,7 +3282,7 @@ def _unknown(kind: str, name: Any, known: Iterable[str], lister: str) -> str:
 
 
 # What a page of the kit leans on, by the bridge's own feature names, and what a robot without one
-# does instead, in plain words (pai doctor --features).
+# does instead, in plain words (pai robot doctor --features).
 FEATURES = {
     "deploy.restart_policy": (
         "a program that exits 0 is finished, started again only after a failure (or any exit, with --always)",
