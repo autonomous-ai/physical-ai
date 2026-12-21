@@ -2789,8 +2789,13 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
 
 Quyền riêng tư (`private_kind`): không giữ sức khoẻ, thuốc men, tiền bạc hay
 chuyện riêng của người khác, trừ khi mọi nguồn mục đó dẫn đều là điều người
-đó đã nhờ đèn ghi nhớ (hoặc mục dựa trên điều đó); một điều đã giữ lẫn giữa các
-trao đổi là chưa đủ. Kiểm tra bằng danh sách từ tiếng Anh và tiếng Việt
+đó tự yêu cầu (`nightly::asked_for`) (hoặc mục dựa trên điều đó); một nguồn như
+vậy lẫn giữa các trao đổi là chưa đủ. Điều người đó tự yêu cầu là một điều đã
+giữ, hoặc (#10672, quyết định của chủ ngày 20/12) một việc họ giao cho agent của
+họ: tin báo của việc đó (`agent_task`, kèm `agent_asks`) hoặc lượt trao đổi họ
+giao việc, trong phạm vi riêng của một người đã biết, nên việc như vậy có nhắc
+thuế hay khoản phải trả vẫn được giữ. Chuyện trong phòng, lời nghe lỏm và lời của
+người khác thì không bao giờ. Kiểm tra bằng danh sách từ tiếng Anh và tiếng Việt
 (`nightly::private`), là lớp chặn dự phòng sau lời nhắc; một cách diễn đạt
 khác có thể lọt. Dòng `relationship` chỉ gồm tên và quan hệ, tối đa 8 từ;
 không có loại `worry`.
@@ -3103,7 +3108,8 @@ mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice)
   bị), `grounded` (dưới một
   phần ba từ nội dung có trong các mục được dẫn: mô hình tóm tắt, không thêm
   gì), `private_kind` (kiểm tra từ sức khoẻ và tiền bạc của lượt ban đêm,
-  trừ khi mọi mục được dẫn dựa trên một điều được giữ), `full`, `done`.
+  trừ khi mọi mục được dẫn dựa trên điều người đó tự yêu cầu: một điều được
+  giữ hoặc việc họ giao cho agent của họ), `full`, `done`.
 - **Lưu** như một quan sát `entries` (`category='chapter'`, ngày là Chủ nhật
   của tuần) với dòng `nightly_items` (`kind='chapter'`, hết hạn 90 ngày sau
   Chủ nhật) và các cạnh `sources` tới mọi mục việc đã đưa, được dẫn hay

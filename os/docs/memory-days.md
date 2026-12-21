@@ -2615,9 +2615,14 @@ marks (their exchanges are gone); a mark goes once its day is past the
 **Privacy (`private_kind`).** The product rule (the voice's `OBSERVE_PROMPT`,
 memory.md): never keep health, medicine, money or another person's private
 matters unless the person asked the lamp to remember them. An item that
-names them is dropped unless every source it cites is a kept thing (the
-person asked) or an item resting on one; one kept thing among exchanges is
-not enough. The check is a word list of health and money terms in
+names them is dropped unless every source it cites is one the person asked
+for (`nightly::asked_for`) or an item resting on one; one such source among
+exchanges is not enough. A row the person asked for is a kept thing, or
+(#10672, the owner's ruling of 20 Dec) a task they handed to their agent:
+its news (`agent_task`, with its `agent_asks`) or the exchange they handed
+it over in, in a known person's own scope, so such a task naming tax or a
+payment is kept. Room talk, overheard speech and other people's
+lines never are. The check is a word list of health and money terms in
 English and Vietnamese (`nightly::private`, with currency signs); the prompt
 carries the rule, the list is the backstop and misses a paraphrase. A
 `relationship` profile line is a name and a relation, at most 8 words; a
@@ -2739,8 +2744,8 @@ week. A chapter never reads an exchange; it cites the items it rests on
   prepare), `grounded`
   (fewer than a third of its content words in the cited items' words: the
   model sums up, it adds nothing), `private_kind` (the nightly pass's
-  health and money word check, unless every cited item rests on a kept
-  thing), `full` (the person's 512 live items or 2,048 observations),
+  health and money word check, unless every cited item rests on a row
+  the person asked for: a kept thing or their own agent task), `full` (the person's 512 live items or 2,048 observations),
   `done` (the week has its chapter). Answer
   `{"ok":true,"accepted":0|1,"reasons":{…},"id"}`; a repeated apply gives
   the same answer.

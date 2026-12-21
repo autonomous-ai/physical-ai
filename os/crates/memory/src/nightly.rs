@@ -106,6 +106,18 @@ const FADES: &str = "n.kind IN ('episode','feeling','pattern') AND e.active=1 AN
 /// ("thanks": `heard` set) meets the same hand-off and forget test: words
 /// heard never let a forgotten ask back in.
 const NIGHT_READS: &str = "((trim(heard)!='' AND category IS NOT 'agent_task') OR (category='agent_task' AND person LIKE 'p-%' AND rid IN (SELECT rid FROM agent_asks) AND rid NOT IN (SELECT a.rid FROM agent_asks a WHERE NOT EXISTS (SELECT 1 FROM entries h WHERE h.rid=a.handoff AND h.active=1 AND NOT EXISTS (SELECT 1 FROM nightly_forgets f WHERE f.person=h.person AND f.day=h.day AND h.at_unix_ms<=f.at_unix_ms+60000)))))";
+/// Whether the `entries` row aliased `row` is one the person asked for
+/// themselves, as a condition for a query: a kept thing, or (#10672, the
+/// owner's ruling of 20 Dec) a task they handed to their agent, its news
+/// (`pai_msgs::known::AGENT_TASK`, with its `agent_asks`) or the exchange
+/// they handed it over in (`agent_asks.handoff`), in a known person's own
+/// scope. Health or money words are kept from such rows only ([`private`]);
+/// room talk, overheard speech and other people's lines are never one.
+pub(crate) fn asked_for(row: &str) -> String {
+    format!(
+        "({row}.kind='kept' OR ({row}.person LIKE 'p-%' AND EXISTS (SELECT 1 FROM agent_asks a WHERE a.rid={row}.rid OR a.handoff={row}.rid)))"
+    )
+}
 pub const PROFILE_KINDS: [&str; 7] = [
     "identity",
     "relationship",
@@ -165,8 +177,9 @@ fn day_after(at: u64, days: u64, local: &crate::store::LocalTime) -> Option<Stri
 /// Vietnamese: the code backstop of the privacy rule (the product's
 /// `OBSERVE_PROMPT` and memory.md: never keep health, money or another
 /// person's private matters unless the person asked the lamp to remember
-/// them). The model is told the rule; this catches what it lets through.
-/// It is a word check, not an understanding: a paraphrase passes it.
+/// them or handed the task to their agent, [`asked_for`]). The model is
+/// told the rule; this catches what it lets through. It is a word
+/// check, not an understanding: a paraphrase passes it.
 const PRIVATE_PREFIXES: &[&str] = &[
     "health",
     "medic",
@@ -309,8 +322,8 @@ struct Source {
     heard: String,
     said: String,
     text: String,
-    /// A kept thing, or an item resting on one: the person asked the lamp
-    /// to remember it.
+    /// A row the person asked for ([`asked_for`]: a kept thing or their own
+    /// agent task), or an item resting on one.
     explicit: bool,
     /// Said or kept as the person: no `speakers` row names anyone else (a
     /// guest's line filed in their record is not theirs).
@@ -420,8 +433,9 @@ impl Apply<'_> {
             .unwrap_or(0)
     }
 
-    /// Every cited source is a kept thing the person asked for (or rests
-    /// on one); one such source among exchanges is not enough.
+    /// Every cited source is one the person asked for ([`asked_for`]: a
+    /// kept thing or their own agent task) or rests on one; one such
+    /// source among exchanges is not enough.
     fn explicit(&self, ids: &[u64]) -> bool {
         !ids.is_empty()
             && ids
@@ -762,9 +776,9 @@ impl Apply<'_> {
     /// is one of the job's records (that day's, still there, not forget
     /// marked) said or kept as the person ([`Self::own`], else
     /// `lamp_words`); and the pattern's own text, re-checked now, names no
-    /// health, medicine or money ([`private`], unless every record is a
-    /// kept thing) and no other person ([`sensitive_text`]), else
-    /// `private_kind`. Then each record becomes its source, always (no cap:
+    /// health, medicine or money ([`private`], unless every record is one
+    /// the person asked for, [`asked_for`]) and no other person
+    /// ([`sensitive_text`]), else `private_kind`. Then each record becomes its source, always (no cap:
     /// live sources are bounded by the cited records of the person's own
     /// days, which expire at 30 days), it is used `now`, and the records'
     /// day joins its `detail.days`; that day already there, the answer is
@@ -972,7 +986,8 @@ impl Apply<'_> {
     }
 
     /// Settle's one check on changing an old row (#9682): a health or
-    /// money row only from words the person asked to keep (`private_kind`);
+    /// money row only from words the person asked for ([`asked_for`],
+    /// `private_kind`);
     /// a kept thing (the person asked to keep it) never retired, and
     /// updated only from the person's own records of this job ([`Self::own`]).
     /// False: the item is added and the old row stays.
@@ -1341,35 +1356,36 @@ impl Days {
             .map_err(|_| bad("stored nightly job is invalid"))?;
         // What the job gave, as it is now: a forget since leaves it out.
         let mut sources = BTreeMap::new();
+        let query = format!(
+            "SELECT e.rid,e.kind,e.at_unix_ms,e.day,e.heard,e.said,e.text,n.kind,n.detail,({} OR EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND {})),NOT EXISTS (SELECT 1 FROM speakers p WHERE p.rid=e.rid AND p.speaker!=?1) FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1",
+            asked_for("e"),
+            asked_for("p")
+        );
         for id in batch_ids.iter().chain(&existing_ids) {
             let found = tx
-                .query_row(
-                    "SELECT e.rid,e.kind,e.at_unix_ms,e.day,e.heard,e.said,e.text,n.kind,n.detail,(e.kind='kept' OR EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND p.kind='kept')),NOT EXISTS (SELECT 1 FROM speakers p WHERE p.rid=e.rid AND p.speaker!=?1) FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1",
-                    params![person.as_str(), id],
-                    |r| {
-                        let kind: Option<String> = r.get(7)?;
-                        let detail: Option<String> = r.get(8)?;
-                        Ok(Source {
-                            rid: r.get(0)?,
-                            kind: r.get(1)?,
-                            at: r.get(2)?,
-                            day: r.get(3)?,
-                            heard: r.get(4)?,
-                            said: r.get(5)?,
-                            text: r.get(6)?,
-                            explicit: r.get(9)?,
-                            own: r.get(10)?,
-                            item: kind.map(|kind| {
-                                (
-                                    kind,
-                                    detail
-                                        .and_then(|d| serde_json::from_str(&d).ok())
-                                        .unwrap_or(Value::Null),
-                                )
-                            }),
-                        })
-                    },
-                )
+                .query_row(&query, params![person.as_str(), id], |r| {
+                    let kind: Option<String> = r.get(7)?;
+                    let detail: Option<String> = r.get(8)?;
+                    Ok(Source {
+                        rid: r.get(0)?,
+                        kind: r.get(1)?,
+                        at: r.get(2)?,
+                        day: r.get(3)?,
+                        heard: r.get(4)?,
+                        said: r.get(5)?,
+                        text: r.get(6)?,
+                        explicit: r.get(9)?,
+                        own: r.get(10)?,
+                        item: kind.map(|kind| {
+                            (
+                                kind,
+                                detail
+                                    .and_then(|d| serde_json::from_str(&d).ok())
+                                    .unwrap_or(Value::Null),
+                            )
+                        }),
+                    })
+                })
                 .optional()?;
             // A record given as a record must still be one of the person's
             // own eligible kinds; an existing item, still a nightly item. An
@@ -4638,6 +4654,59 @@ mod tests {
             )
             .unwrap();
         assert_eq!(kept, gist);
+    }
+
+    /// #10672, the owner's ruling of 20 Dec: a task the person handed to
+    /// their agent is theirs to keep even when it names money ("tax",
+    /// "pay"): its hand-off and news are asked-for rows ([`asked_for`]), as
+    /// a kept thing is. The same word in a plain exchange of theirs is
+    /// still dropped (`private_kind`).
+    #[test]
+    fn an_agent_task_with_a_money_word_survives_the_night_and_a_plain_line_does_not() {
+        let mut s = Scratch::new("agent-task-private-word");
+        let task = |s: &mut Scratch, at: u64, aloud: &str, asked: &str| {
+            let handoff = s.say(at, aloud, "Handing it to Claude Code.");
+            let news = s.ask(
+                json!({"op":"append_linked","person":MAI,"at_unix_ms":at + 1,
+                    "said":"Claude Code finished.","source_ids":[],
+                    "category":pai_msgs::known::AGENT_TASK,
+                    "asks":[{"asked":asked,"handoff_id":handoff,"state":"idle"}]}),
+                at + 1,
+            )["id"]
+                .as_u64()
+                .unwrap();
+            (handoff, news)
+        };
+        let day = NOW - DAY_MS;
+        let (tax_from, tax_news) = task(
+            &mut s,
+            day,
+            "Ask Claude Code to sort my tax receipts.",
+            "Claude Code: sort my tax receipts",
+        );
+        let (_, fine_news) = task(
+            &mut s,
+            day + 10,
+            "Ask Claude Code to pay my library fine.",
+            "Claude Code: pay my library fine",
+        );
+        let plain = s.say(day + 20, "I still have to pay my tax.", "Okay.");
+        let input = s.prepare(day, NOW);
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({"episodes":[
+                {"first":tax_from,"last":tax_news,"topic":"tax receipts",
+                    "gist":"Asked Claude Code to sort the tax receipts; it finished.","importance":0.5},
+                {"first":fine_news,"last":fine_news,"topic":"library fine",
+                    "gist":"Claude Code paid the library fine.","importance":0.5},
+                {"first":plain,"last":plain,"topic":"tax",
+                    "gist":"Mai still has to pay her tax.","importance":0.5}
+            ]}),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(applied["accepted"]["episode"], 2, "{applied}");
+        assert_eq!(applied["reasons"], json!({"private_kind":1}), "{applied}");
     }
 
     /// #10672, the PM's ruling of 16 Dec: a marked news whose line carries
