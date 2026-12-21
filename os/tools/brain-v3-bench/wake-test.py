@@ -786,6 +786,16 @@ class Gate(unittest.TestCase):
         self.assertEqual(got["verdict"], "not shown: no people's calls; "
                                          "24.0 h of office time kept can't show 1 a day (95% high 3.0 a day)")
 
+    def test_a_bar_not_measured_is_not_met(self):
+        # People's calls and enough office time, but no held-out voices: not a go (Reviewer 1 on #12255).
+        yes = [("heard", 1.2, 0.97)]
+        with tempfile.TemporaryDirectory() as d:
+            people = {"w-%d.wav" % i: ("positives.tsv", "person", {"m": yes}) for i in range(20)}
+            argv = self.make(d, {}, people, 80, {"m": []})
+            got = self.run_gate(argv + ["--candidate", "m=/x/m.onnx"])["m"]
+        self.assertEqual(got["verdict"], "not shown: no held-out voices")
+        self.assertEqual(round(gate.wilson_low(19, 20), 2), 0.80)  # one-sided, as the Poisson bounds
+
     def test_a_scored_model_reproduces_a_posted_table(self):
         # Candidate 2's way (#11876 c7905422140): its office output and its held-out calls given as numbers.
         with tempfile.TemporaryDirectory() as d:
