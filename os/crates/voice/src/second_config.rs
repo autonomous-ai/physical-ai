@@ -228,44 +228,28 @@ pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The agent adapter is local to this lamp, independent of the cloud relay.
 pub const AGENT_URL_ENV: &str = "PAI_SECOND_AGENT_URL";
 
-/// The address that hands the line to `pai-mind` on the bus, by `mind/hear`,
-/// in place of a loopback door.
+/// The address that hands the line to `pai-mind` on the bus, by `mind/hear`:
+/// the one way the voice reaches the mind. The loopback chat door it used
+/// before `mind/hear` is gone, so no other address is taken.
 pub const MIND_ON_THE_BUS: &str = "bus:mind/hear";
 
-/// Where the agent is. Check the literal address before parsing so aliases,
-/// credentials and URL normalization cannot change the destination of spoken
-/// words.
+/// Where the agent is: the mind on the bus, the only address taken. Checked
+/// as a literal, so no alias or normalisation can change where spoken words go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum AgentUrl {
-    /// A loopback adapter's `/v1/chat/completions`.
-    Door(reqwest::Url),
     /// [`MIND_ON_THE_BUS`].
     Mind,
 }
 
 impl AgentUrl {
     fn parse(value: &str) -> io::Result<Self> {
-        let invalid = || {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "expected bus:mind/hear, http://127.0.0.1:<port>/v1 or http://[::1]:<port>/v1",
-            )
-        };
         if value == MIND_ON_THE_BUS {
             return Ok(Self::Mind);
         }
-        let base = value.strip_suffix('/').unwrap_or(value);
-        let port = base
-            .strip_prefix("http://127.0.0.1:")
-            .or_else(|| base.strip_prefix("http://[::1]:"))
-            .and_then(|path| path.strip_suffix("/v1"))
-            .ok_or_else(invalid)?;
-        if !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().unwrap_or(0) == 0 {
-            return Err(invalid());
-        }
-        reqwest::Url::parse(&format!("{base}/chat/completions"))
-            .map(Self::Door)
-            .map_err(|_| invalid())
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected bus:mind/hear (the loopback chat door is gone)",
+        ))
     }
 }
 
@@ -1449,7 +1433,7 @@ mod tests {
     }
 
     #[test]
-    fn agent_url_accepts_only_an_explicit_loopback_adapter() {
+    fn agent_url_accepts_only_the_mind_on_the_bus() {
         let (_, file) = written("agent-urls", "");
         let config = load_from_path(&file).unwrap();
         let read = |url: &str| {
@@ -1460,28 +1444,23 @@ mod tests {
         assert!(read("").unwrap().agent_url.is_none());
         let mind = read(MIND_ON_THE_BUS).unwrap().agent_url;
         assert_eq!(mind, Some(AgentUrl::Mind));
-        for url in ["http://127.0.0.1:8765/v1", "http://[::1]:8765/v1/"] {
-            let Some(AgentUrl::Door(endpoint)) = read(url).unwrap().agent_url else {
-                panic!("{url} is a door");
-            };
-            assert_eq!(endpoint.path(), "/v1/chat/completions");
-            assert_eq!(endpoint.port(), Some(8765));
-        }
+        // The loopback chat door is gone: its addresses are refused like any other.
         for url in [
+            "http://127.0.0.1:8765/v1",
+            "http://[::1]:8765/v1/",
             "http://127.0.0.1:0/v1",
-            "http://127.0.0.1:65536/v1",
-            "http://127.1:8765/v1",
             "http://localhost:8765/v1",
             "http://10.0.0.1:8765/v1",
             "http://secret@127.0.0.1:8765/v1",
             "http://127.0.0.1:8765/v1?secret",
-            "http://127.0.0.1:8765/v1#secret",
-            "http://127.0.0.1:8765/../v1",
             "bus:mind/hear/",
             "bus:mind/moment",
         ] {
             let err = read(url).unwrap_err().to_string();
-            assert!(err.contains(AGENT_URL_ENV) && !err.contains("secret"));
+            assert!(
+                err.contains(AGENT_URL_ENV) && !err.contains("secret"),
+                "{err}"
+            );
         }
     }
 
