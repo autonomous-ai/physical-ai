@@ -5,7 +5,7 @@ export { CATALOG as catalog } from "./catalog.js";
 export * as api from "./api.js";
 
 import type { Robot as Connection } from "./client.js";
-export type { MotionOptions, ThinkOptions, Programs, Skills } from "./client.js";
+export type { MotionOptions, Programs, Skills } from "./client.js";
 export interface NamedRobot {
   name: string; model: string; address: string; virtual: boolean; current: boolean;
 }
@@ -21,4 +21,3 @@ export declare const say: Connection["say"];
 export declare const gesture: Connection["gesture"];
 export declare const move: Connection["move"];
 export declare const light: Connection["light"];
-export declare const think: Connection["think"];

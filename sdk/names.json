@@ -98,15 +98,15 @@
     },
     {
       "cli": "think",
-      "python": "pai.think(text)",
-      "javascript": "await pai.think(text)",
-      "note": ""
+      "python": "pai.think_fast(prompt)",
+      "javascript": null,
+      "note": "In JavaScript call the `think/fast` service."
     },
     {
       "cli": "think --slow",
-      "python": "pai.think(text, slow=True)",
-      "javascript": "await pai.think(text, {slow: true})",
-      "note": "Wait for the agent’s answer."
+      "python": "pai.think_slow(task)",
+      "javascript": null,
+      "note": "In JavaScript use the `think/slow` service and `think/slow/events` topic."
     },
     {
       "cli": null,
@@ -368,8 +368,6 @@
     }
   ],
   "deprecated_python": {
-    "think_fast": "think",
-    "think_slow": "think",
     "apps": "program.ls",
     "deploy": "program.deploy",
     "logs": "program.logs",

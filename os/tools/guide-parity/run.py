@@ -77,26 +77,16 @@ def matches_recording(program: Program, recorded: str, current: str) -> bool:
     Always record the actual source hash. Keep the original device observations
     unchanged, including their hashes. A changed command or argument stays stale.
     """
-    return recorded == current or recorded == _legacy_digest(program, source(program))
-
-
-def _legacy_digest(program: Program, text: str) -> str:
-    """Reconstruct historical spellings for hashing only. Never return executable source."""
+    if recorded == current:
+        return True
+    text = source(program)
+    # Reconstruct the recorded spelling only. Any changed argument still invalidates the recording.
     for new, old in (("topic pub", "pub"), ("topic sub", "echo"), ("topic hz", "hz"),
                      ("topic ls", "ls"), ("service call", "call"), ("program deploy", "deploy"),
                      ("program ls", "apps"), ("program logs", "logs"), ("robot doctor", "doctor"),
                      ("think --slow", "slow"), ("think", "fast"), ("robot start", "sim")):
         text = re.sub(r"\bpai " + re.escape(new) + r"(?=\W|$)", "pai " + old, text)
     text = text.replace("# a lamp, or the SDK simulator, without the room's level", "# a lamp, or pai sim, without the room's level")
-    if program.id == "py08":
-        text = text.replace("answer = pai.think(", "answer = pai.think_fast(")
-    elif program.id == "py09" and "        slow=True,\n        on_step=progress," in text:
-        text = text.replace("answer = pai.think(", "answer = pai.think_slow(")
-        text = text.replace("        slow=True,\n        on_step=progress,", "        on_step=progress,")
-    elif program.id == "p4-see-you":
-        text = text.replace("line = pai.think(", "line = pai.think_fast(")
-    elif program.id == "p4-plan-evening":
-        text = text.replace("return pai.think(TASK, slow=True, ", "return pai.think_slow(TASK, ")
     if program.cli:
         text = text.replace("pai ls\npai service ls\n", "pai ls\n")
         text = text.replace("pai env open live --robot kitchen-lamp\n", "pai mirror --no-open\n")
@@ -110,7 +100,7 @@ def _legacy_digest(program: Program, text: str) -> str:
             recorded_workspace = "lampOS"
             earlier = earlier.replace("lm deploy sdk/examples/", f"lm deploy {recorded_workspace}/dev/showcase/")
             earlier = earlier.replace("the connection to the robot was lost", "the connection to the lamp was lost")
-    return hashlib.sha256(earlier.encode()).hexdigest()[:16]
+    return hashlib.sha256(earlier.encode()).hexdigest()[:16] == recorded
 
 
 class Simulated:
@@ -360,11 +350,10 @@ def record(program: Program, address: str, real: bool = False) -> dict[str, Any]
                 if program.id == "cli01" and len(code) == 3:
                     code = [code[0], code[1] or code[2]]
             else:
-                # Launch examples in place and lessons verbatim from their Markdown blocks.
-                run = DEV / program.path
-                if program.path.endswith(".md"):
-                    run = Path(folder) / "program.py"
-                    run.write_text(source(program))
+                script = Path(folder) / "program.py"
+                script.write_text(source(program))
+                # A file of its own runs beside its helpers; a lesson's block runs from the copy.
+                run = script if program.path.endswith(".md") else DEV / program.path
                 codes = [launch([sys.executable, str(run), *args], folder, env, program.timeout, sink)
                          for args in program.steps or (program.args,)]
                 code = codes if program.steps else codes[0]

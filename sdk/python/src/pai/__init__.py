@@ -17,9 +17,9 @@
     pai.thumbnail(frame)                        # a camera frame as 30 rows of 40 greys, pure Python
     pai.deployed()                              # this app's name, when it runs on the robot; else None
     pai.__version__                             # this library's version, as pai --version says it
-    pai.think("A warm one-line hello")     # answers as the robot, about 1 s (persona=False: a plain model call)
-    pai.think("Check tomorrow's weather", slow=True, on_step=print)  # the robot's agent
-    task = pai.think("Plan my evening", slow=True, wait=False)  # at once: task.status(), task.answer()
+    pai.think_fast("A warm one-line hello")     # answers as the robot, about 1 s (persona=False: a plain model call)
+    pai.think_slow("Check tomorrow's weather", on_step=print)  # the robot's agent
+    task = pai.think_slow("Plan my evening", wait=False)  # at once: task.status(), task.answer()
     pai.features()                              # what the robot's bridge says it does; None from an older one
     pai.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]])
                                                  # degrees from standing: a look right, then left; played
@@ -62,7 +62,7 @@ from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout,
 from .jpeg import thumbnail
 
 __all__ = [
-    "robot", "program", "skill", "env", "think",
+    "robot", "program", "skill", "env",
     "now",
     "sleep",
     "COLOURS",
@@ -219,17 +219,10 @@ def say(text: str, *, retries: int = 1, timeout: float | None = client._SAY_WITH
 program = client.Program(_the_lamp)
 
 
-def think(text: str, *, slow: bool = False, **options: Any) -> Any:
-    """Ask the quick model or pass slow=True for an agent task."""
-    return _the_lamp().think(text, slow=slow, **options)
-
-
 def think_fast(
     prompt: str, system: str | None = None, *, persona: bool = True, say: bool = False, timeout: float | None = 30.0
 ) -> str:
-    return think(prompt, system=system, persona=persona, say=say, timeout=timeout)
-
-think_fast = client._deprecated(think_fast, "pai.think")
+    return _the_lamp().think_fast(prompt, system, persona=persona, say=say, timeout=timeout)
 
 
 def think_slow(
@@ -241,9 +234,7 @@ def think_slow(
     wait: bool = True,
     say: bool = False,
 ) -> Any:
-    return think(task, slow=True, on_step=on_step, timeout=timeout, on_state=on_state, wait=wait, say=say)
-
-think_slow = client._deprecated(think_slow, "pai.think(text, slow=True)")
+    return _the_lamp().think_slow(task, on_step, timeout, on_state, wait=wait, say=say)
 
 
 def features() -> frozenset[str] | None:

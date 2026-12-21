@@ -391,7 +391,6 @@ export class Robot {
   }
   gesture(name, options) { return ops.motion(this, { gesture: name }, options); }
   move(frames, options) { return ops.move(this, frames, options); }
-  think(text, options) { return ops.think(this, text, options); }
 
   /**
    * Light the robot's ring: `colour` (one of COLOURS) at `level` 1 (the dimmest) to 5, for `seconds`

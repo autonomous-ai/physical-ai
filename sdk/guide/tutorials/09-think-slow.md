@@ -2,7 +2,7 @@
 
 ## Background
 
-`pai.think(..., slow=True)` gives the robot's agent (OpenClaw or Hermes, with tools) a task.
+`pai.think_slow(...)` gives the robot's agent (OpenClaw or Hermes, with tools) a task.
 Seconds to minutes; `on_step` gets its steps.
 
 ## Before you start
@@ -22,9 +22,8 @@ def progress(step):
 
 
 with pai.connect(timeout=5):
-    answer = pai.think(
+    answer = pai.think_slow(
         "Reply with one sentence about a short desk break. Do not use tools, change files or contact anyone.",
-        slow=True,
         on_step=progress,
         timeout=90,
     )

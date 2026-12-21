@@ -92,7 +92,7 @@ echo "smoke: with no key a program was deployed and ran"
 out=$(pai think 'Give me one short desk-break tip.' 2>&1) && [ "$out" = "Time for a short walk." ] || fail "pai think on a keyless lamp: $out"
 out=$(ROBOT="127.0.0.1:$KIT" PYTHONPATH="$HERE/../sdk/python/src:$HERE/../sdk/python/vendor" python3 -c 'import pai
 with pai.connect(timeout=5):
-    print(pai.think("Reply with the single word Hello.", system="Answer in plain text.", timeout=10))' 2>&1) && [ "$out" = "Time for a short walk." ] || fail "pai.think on a keyless lamp: $out"
+    print(pai.think_fast("Reply with the single word Hello.", system="Answer in plain text.", timeout=10))' 2>&1) && [ "$out" = "Time for a short walk." ] || fail "think_fast on a keyless lamp: $out"
 docker logs "$NAME" 2>&1 | grep -q 'think fast is a stand-in here' || fail "the start did not say think fast is a stand-in"
 echo "smoke: with no key think fast answers the stand-in's line, and the start says so"
 plan="Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C. This evening, first take a short walk while it is still light. Then cook something simple and eat it away from your desk. Last, read for twenty minutes with the lamp dimmed warm, and go to bed early." # think-standin.mjs's ANSWER
@@ -100,7 +100,7 @@ plan="Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C
 out=$(pai think --slow --timeout 30 "Check tomorrow's weather." 2>&1) && [ "$(printf '%s\n' "$out" | tr '\n' ' ')" = "queued starting working $plan " ] || fail "pai think --slow on a keyless lamp: $out"
 out=$(ROBOT="127.0.0.1:$KIT" PYTHONPATH="$HERE/../sdk/python/src:$HERE/../sdk/python/vendor" python3 -c 'import pai
 with pai.connect(timeout=5):
-    print(pai.think("Reply with one sentence about a short desk break.", slow=True, timeout=30))' 2>/dev/null) && [ "$out" = "$plan" ] || fail "pai.think(slow=True) on a keyless lamp: $out"
+    print(pai.think_slow("Reply with one sentence about a short desk break.", timeout=30))' 2>/dev/null) && [ "$out" = "$plan" ] || fail "think_slow on a keyless lamp: $out"
 out=$(pai service call tasks/call '{"op":"targets"}' --json 2>&1) && case "$out" in *stand-in*) ;; *) false;; esac || fail "tasks/call targets on a keyless lamp: $out"
 docker logs "$NAME" 2>&1 | grep -q 'think slow is a stand-in here' || fail "the start did not say think slow is a stand-in"
 echo "smoke: with no key think slow answers the stand-in's plan, its states first, and the start says so"

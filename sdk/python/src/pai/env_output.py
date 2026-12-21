@@ -159,7 +159,7 @@ def guide(title, items, notes="", *, kind="lamp", club=False):
                               "`sim/facts` table describes lamp joints.", ""])
             lines.extend(f"- {row['say']}" for row in criteria if row.get("say"))
     lines.extend(["", "## Optional model setup", "",
-                  "With no personal key or relay, `pai.think` and `pai.think(text, slow=True)` return sample answers.",
+                  "With no personal key or relay, `pai.think_fast` and `pai.think_slow` return sample answers.",
                   "For real answers, set `PAI_DEEPSEEK_API_KEY` in your shell to your",
                   "[DeepSeek API key](https://platform.deepseek.com/api_keys) before opening the environment.",
                   "This sends prompts to DeepSeek Flash and uses your paid API balance. Keep keys out of program files.",

@@ -13,4 +13,3 @@ export const say = (...args) => theRobot().say(...args);
 export const gesture = (...args) => theRobot().gesture(...args);
 export const move = (...args) => theRobot().move(...args);
 export const light = (...args) => theRobot().light(...args);
-export const think = (...args) => theRobot().think(...args);

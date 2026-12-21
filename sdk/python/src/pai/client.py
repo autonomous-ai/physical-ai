@@ -923,12 +923,6 @@ class Lamp:
     def program(self) -> Program:
         return Program(lambda: self)
 
-    def think(self, text: str, *, slow: bool = False, **options: Any) -> Any:
-        """Ask the quick model, or hand a task to the agent with slow=True."""
-        if not isinstance(slow, bool):
-            raise TypeError("slow must be True or False")
-        return self._slow(text, **options) if slow else self._fast(text, **options)
-
     def think_fast(
         self,
         prompt: str,
@@ -967,9 +961,6 @@ class Lamp:
             if not isinstance(said, dict) or said.get("outcome") != "spoken":
                 log.warning("pai: think fast's answer wasn't said: %s", said)
         return text
-
-    _fast = think_fast
-    think_fast = _deprecated(think_fast, "pai.think")
 
     def think_slow(
         self,
@@ -1072,9 +1063,6 @@ class Lamp:
         finally:
             if not following:
                 self._detach(inbox)
-
-    _slow = think_slow
-    think_slow = _deprecated(think_slow, "pai.think(text, slow=True)")
 
     def _follow_slow(
         self,

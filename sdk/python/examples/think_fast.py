@@ -11,7 +11,7 @@ import pai
 
 def main(address: str | None = None) -> None:
     with pai.connect(address):
-        line = pai.think(
+        line = pai.think_fast(
             "Say something kind to someone who has worked all afternoon.",
             system="Answer in one short sentence.",  # your own instructions, after the lamp's character
         )

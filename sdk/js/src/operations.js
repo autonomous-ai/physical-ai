@@ -99,27 +99,6 @@ export function skills(connection) {
   };
 }
 
-export async function think(link, text, { slow = false, say = false, persona = true, system, timeout = slow ? 600 : 30 } = {}) {
-  if (typeof text !== "string" || !text.trim()) throw new TypeError("Provide text to think about.");
-  if (!slow) {
-    const answer = await link.call("think/fast", { prompt: text, system, ...(!persona && { persona }) }, { timeout });
-    if (typeof answer.text !== "string") throw new ServiceError(answer.error || "No answer from think/fast");
-    if (say && answer.text.trim()) await link.say(answer.text);
-    return answer.text;
-  }
-  const stream = link.listen("think/slow/events", { seconds: timeout, queueSize: 1000 });
-  try {
-    const task = await link.call("think/slow", { task: text, say }, { timeout: Math.min(timeout, 30) });
-    if (task.task_id == null) throw new ServiceError(task.error || "No task ID");
-    for await (const event of stream) {
-      if (String(event.task_id) !== String(task.task_id) || event.store !== task.store) continue;
-      if (event.state === "finished") return event.answer?.trim() || null;
-      if (["failed", "stopped", "needs_input", "lost"].includes(event.state)) throw new ServiceError(event.error || event.state);
-    }
-    throw new Timeout(`Task ${task.task_id} has not finished. It may still be running.`);
-  } finally { stream.close(); }
-}
-
 export async function motion(link, request, { source, priority, wait = true, timeout = 30 } = {}) {
   const name = request.gesture ?? request.move.name;
   const stream = wait ? link.listen("body/gesture", { seconds: timeout }) : null;

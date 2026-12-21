@@ -118,8 +118,8 @@ Every helper is a topic or a service underneath: any language can do the same th
   pai.gesture("nod")         ──▶  body/mood {"gesture": "nod"}, then body/gesture
   pai.move(frames)           ──▶  body/mood {"move": …}, then body/gesture
   pai.light("warm", 3)       ──▶  light/request, asked again while held
-  pai.think("…")        ──▶  think/fast
-  pai.think("…", slow=True)        ──▶  subscribe to think/slow/events, then call think/slow
+  pai.think_fast("…")        ──▶  think/fast
+  pai.think_slow("…")        ──▶  subscribe to think/slow/events, then call think/slow
   pai.program.deploy("heartbeat.py") ──▶  apps/deploy (apps/start only if deploy did not start it)
   pai.thumbnail(frame)            on your side: a camera/jpeg frame as 30 rows of 40 greys
 ```

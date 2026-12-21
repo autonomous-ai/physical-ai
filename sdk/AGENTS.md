@@ -82,12 +82,13 @@ except (pai.LampError, ValueError) as error:
 | `pai.move(frames, step_ms=600, name=None, priority=None, source=None)` | The same, for a move of your own. |
 | `pai.light(colour, level, seconds=None, priority="skill", wait=True)` | A `Glow`: `.shown`, `.outranked_by`, `.held`, `.release()`. `wait=False` returns without waiting for the ring's answer. |
 | `pai.say(text)` | Waits until the line is over: `{"outcome": "spoken"}`, or `dropped`, `expired`, `refused`, `unsaid` with `why`. A line not spoken is returned, not raised: check the outcome. |
-| `pai.think(prompt, system=None, persona=True, say=False)` | Text from the chat model, in the lamp's character. `persona=False` for a plain model call. `say=True` also speaks the answer before returning. |
-| `pai.think(task, slow=True, on_step=None, timeout=600, on_state=None, wait=True, say=False)` | The agent's answer, a `str` (or `None`), in seconds to minutes. `wait=False` returns a task with `.status()` and `.answer()`. Silent by default; `say=True` opts into task news when the room is quiet and someone is there. |
+| `pai.think_fast(prompt, system=None, persona=True, say=False)` | Text from the chat model, in the lamp's character. `persona=False` for a plain model call. `say=True` also speaks the answer before returning. |
+| `pai.think_slow(task, on_step=None, timeout=600, on_state=None, wait=True, say=False)` | The agent's answer, a `str` (or `None`), in seconds to minutes. `wait=False` returns a task with `.status()` and `.answer()`. Silent by default; `say=True` opts into task news when the room is quiet and someone is there. |
 | `pai.run(main)` | Runs `main()` and exits with what it returns (`None`: 0). |
 | `pai.program.deploy(path, always=False)` | As `pai program deploy`. `pai.deployed()` is the app's name when running on the lamp, else `None`. |
 
-Any call to the lamp can also raise `pai.Timeout` or `pai.NotConnected`; `think` can raise `pai.ServiceError` when the model or the agent fails.
+Any call to the lamp can also raise `pai.Timeout` or `pai.NotConnected`; `think_fast` and
+`think_slow` raise `pai.ServiceError` when the model or the agent fails.
 On an older lamp that cannot keep a slow answer silent, the library warns before sending the task.
 
 Senses are topics: `room/presence` (kept, said every second), `ears/sudden` (a sharp sound: an
@@ -145,7 +146,7 @@ All but `ValueError` and `TypeError` are a `pai.LampError`. Ask as a skill
 (`priority="skill", source="skill:NAME"`) so moves and gestures give way to talk; `source` is free text, 1 to 64 bytes. `gesture` and
 `move` block until played: give feedback first (a glow, a nod), then think. Stopping your program
 doesn't cancel accepted motion, speech or tasks. The slow helper has no cancel call. Text from
-`think` is a model's: untrusted, and no proof that anything was done.
+`think_fast` and `think_slow` is a model's: untrusted, and no proof that anything was done.
 
 ## Test on the SDK simulator
 
@@ -159,8 +160,8 @@ Where the browser supports it, **Read aloud** speaks them too. No hardware moves
   camera or microphone (`camera/jpeg` is a test picture, `ears/level` a quiet room until you publish
   your own) and no Physical Skills. It does not model a busy or sleeping body.
   Use a fake bridge to test refused moves.
-- Answers are made up: `think` always returns `This is a stand-in answer: no model runs on
-  the simulated lamp.`; `think(..., slow=True)` gives three steps, then a fixed made-up plan (`Here is a stand-in plan, …`).
+- Answers are made up: `think_fast` always returns `This is a stand-in answer: no model runs on
+  the simulated lamp.`; `think_slow` gives three steps, then a fixed made-up plan (`Here is a stand-in plan, …`).
 - Someone is always at the desk until you say otherwise: the sim repeats the last
   `room/presence` published, exactly as given, every second. Play the room from a second shell
   with the venv active and the same `ROBOT`, after your program has started listening

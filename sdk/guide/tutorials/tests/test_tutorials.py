@@ -287,7 +287,7 @@ def test_readonly_runner(bridge):
 
 
 @pytest.mark.parametrize("receiver", ["pai", "connection"])
-@pytest.mark.parametrize("operation", ["call", "publish", "move", "think", "think_fast", "think_slow"])
+@pytest.mark.parametrize("operation", ["call", "publish", "move", "think_fast", "think_slow"])
 def test_readonly_guard_refuses_accidental_mutating_page(bridge, monkeypatch, tmp_path, receiver, operation):
     module = readonly_module()
     monkeypatch.setattr(module, "ROOT", tmp_path)

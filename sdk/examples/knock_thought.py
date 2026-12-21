@@ -1,5 +1,5 @@
 # Knock for a thought: ask for purple first, then say one line from think fast.
-# Uses ears/sudden, pai.light, pai.think and pai.say. On pai robot start: pai topic pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
+# Uses ears/sudden, pai.light, pai.think_fast and pai.say. On pai robot start: pai topic pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 # Run: ROBOT=lamp-xxxx.local python knock_thought.py
 import queue
 import time
@@ -22,7 +22,7 @@ def sudden(m):
 def thought():
     """One line from think fast; a plain one when the lamp has none, is slow, or writes nothing."""
     try:
-        line = pai.think(
+        line = pai.think_fast(
             f"It is {time.strftime('%H:%M')}. Someone knocked on the desk beside you. Give one small thought "
             "for this hour, under twelve words.",
             system="One plain sentence. No emoji, no quotes, no questions.", timeout=5)

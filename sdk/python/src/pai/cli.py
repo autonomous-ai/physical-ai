@@ -716,12 +716,12 @@ def _think_fast(lamp: client.Lamp) -> tuple[str, str]:
         lamp.call("think/fast", {}, timeout=3)
     except ServiceError as error:
         if "no such socket" in str(error):
-            return ("think fast is off: the robot's think socket isn't there, so pai think and pai.think fail",
-                    "think slow still answers: pai think --slow, pai.think(text, slow=True)")
+            return ("think fast is off: the robot's think socket isn't there, so pai think and pai.think_fast fail",
+                    "think slow still answers: pai think --slow, pai.think_slow")
         return f"think fast: not known ({error})", ""
     except LampError as error:
         return f"think fast: not known ({error})", ""
-    return "think fast is on: pai think, pai.think", ""
+    return "think fast is on: pai think, pai.think_fast", ""
 
 
 def _lamps_library(lamp: client.Lamp, address: str, port: int) -> str | None:
@@ -1556,7 +1556,7 @@ def _think(args: argparse.Namespace) -> int:
 def _fast(args: argparse.Namespace) -> int:
     client._check_sentence(args.prompt, "a prompt", "A warm one-line hello")  # before connecting
     with _connect(args) as lamp:
-        text = lamp.think(args.prompt, system=args.system, persona=not args.no_persona, timeout=args.timeout)
+        text = lamp.think_fast(args.prompt, args.system, persona=not args.no_persona, timeout=args.timeout)
         if not args.say:
             _print_json({"text": text}) if args.json else print(text)
             return OK
@@ -1606,7 +1606,7 @@ def _slow(args: argparse.Namespace) -> int:
         warnings.simplefilter("always", LampWarning)
         warnings.showwarning = note
         with _connect(args) as lamp:
-            answer = lamp.think(args.task, slow=True, on_step=step, timeout=args.timeout, on_state=state, say=args.say)
+            answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout, on_state=state, say=args.say)
     if args.json:
         _print_json({"answer": answer})
     else:

@@ -62,7 +62,7 @@ def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, bridge, at):
         "  the address is 127.0.0.1",
         f"  {at} takes connections",
         "  the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 5 topics, 3 services",
-        "  think fast is on: pai think, pai.think",
+        "  think fast is on: pai think, pai.think_fast",
         "", "Explore topics and services:", "  pai topic ls", "  pai service ls",
     ]
     code, out, _ = run_cli(capsys, "robot", "doctor", "--json", "--robot", registered(at))
@@ -960,8 +960,8 @@ def test_doctor_says_a_hand_holds_the_lamp_and_whether_think_fast_runs(capsys, b
     code, out, _ = run_cli(capsys, "robot", "doctor", "--robot", registered(at))
     assert code == 0
     assert (
-        "  think fast is off: the robot's think socket isn't there, so pai think and pai.think fail\n"
-        "  think slow still answers: pai think --slow, pai.think(text, slow=True)\n"
+        "  think fast is off: the robot's think socket isn't there, so pai think and pai.think_fast fail\n"
+        "  think slow still answers: pai think --slow, pai.think_slow\n"
     ) in out
     assert out.splitlines()[-7:] == [
         "  the body thinks a hand holds it: moves will be dropped until it lets go",

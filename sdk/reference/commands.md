@@ -22,8 +22,8 @@ Use a running robot. A name selects one connection without changing the default.
 | `pai skill check` | `pai.skill.check(path)` | `await pai.skill.check(path)` | The CLI checks a Store package locally. The SDK sends a robot skill folder to the connected robot for validation. |
 | `pai say` | `pai.say(text)` | `await pai.say(text)` |  |
 | `pai move` | `pai.move(frames)` | `await pai.move(frames)` |  |
-| `pai think` | `pai.think(text)` | `await pai.think(text)` |  |
-| `pai think --slow` | `pai.think(text, slow=True)` | `await pai.think(text, {slow: true})` | Wait for the agent’s answer. |
+| `pai think` | `pai.think_fast(prompt)` | — | In JavaScript call the `think/fast` service. |
+| `pai think --slow` | `pai.think_slow(task)` | — | In JavaScript use the `think/slow` service and `think/slow/events` topic. |
 | — | `pai.gesture(name)` | `await pai.gesture(name)` | Direct SDK control. The CLI exposes the underlying topic or service. |
 | — | `pai.light(colour, level)` | `await pai.light(colour, level)` | Direct SDK control. The CLI exposes the underlying topic or service. |
 | — | `pai.connect("my-lamp")` | `await pai.connect("my-lamp")` | Use --robot NAME in the CLI. Browsers connect by address. |
@@ -74,8 +74,6 @@ These Python calls warn for one release. Existing wire topic and service names s
 
 | Previous | Current |
 |---|---|
-| `pai.think_fast` | `pai.think` |
-| `pai.think_slow` | `pai.think(text, slow=True)` |
 | `pai.apps` | `pai.program.ls` |
 | `pai.deploy` | `pai.program.deploy` |
 | `pai.logs` | `pai.program.logs` |

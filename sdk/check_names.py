@@ -72,7 +72,8 @@ def check(data):
             if py != js:
                 raise SystemExit(f"SDK names disagree: {py}, {js}")
         if row["cli"] and row["python"] and row["cli"].split()[0] not in ("service", "topic"):
-            if row["cli"].split(" --")[0].replace(" ", ".") != row["python"].split("(")[0].removeprefix("pai."):
+            expected = {"think": "think_fast", "think --slow": "think_slow"}.get(row["cli"], row["cli"].replace(" ", "."))
+            if expected != row["python"].split("(")[0].removeprefix("pai."):
                 raise SystemExit(f"CLI and Python names disagree: {row}")
     compare("CLI", set(commands(cli._parser())), {r["cli"] for r in rows if r["cli"]})
     py = {r["python"].split("(")[0].removeprefix("pai.") for r in rows if r["python"]}
@@ -80,12 +81,12 @@ def check(data):
     compare("Python", python_names(), py | legacy)
     compare("Deprecated replacements", set(data["deprecated_python"].values()) - py, set())
     js = {r["javascript"].split("(")[0].removeprefix("await ") for r in rows if r["javascript"]}
-    shared = {n for n in py if n in ("say", "think", "gesture", "move", "light")}
+    shared = {n for n in py if n in ("say", "gesture", "move", "light")}
     js.update("robot." + name for name in shared)
     compare("JavaScript", node_names(), js)
     compare("Python connections", public(pai.Lamp),
             {n.removeprefix("robot.") for n in js if n.startswith("robot.")} |
-            {"features", "flush"} | {n for n in legacy if "." not in n})
+            {"features", "flush", "think_fast", "think_slow"} | {n for n in legacy if "." not in n})
 
 
 def render(data):
@@ -99,8 +100,7 @@ def render(data):
     lines += ["", "## Migration", "", "These Python calls warn for one release. Existing wire topic and service names stay unchanged.", "",
               "| Previous | Current |", "|---|---|"]
     for old, new in data["deprecated_python"].items():
-        args = "(text, slow=True)" if old == "think_slow" else ""
-        lines.append(f"| `pai.{old}` | `pai.{new}{args}` |")
+        lines.append(f"| `pai.{old}` | `pai.{new}` |")
     return "\n".join(lines) + "\n"
 
 

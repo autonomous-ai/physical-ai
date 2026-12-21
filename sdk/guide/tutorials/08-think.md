@@ -2,7 +2,7 @@
 
 ## Background
 
-`pai.think` asks the robot's chat model for one quick answer, in the robot's character.
+`pai.think_fast` asks the robot's chat model for one quick answer, in the robot's character.
 It returns text. With `say=True`, the robot says it too.
 
 ## Before you start
@@ -17,7 +17,7 @@ Save as `08-think.py`; run `python 08-think.py`.
 import pai
 
 with pai.connect(timeout=5):
-    answer = pai.think(
+    answer = pai.think_fast(
         "Reply with the single word Hello.",
         system="Answer in plain text. Do not request tools or actions.",
         timeout=10,

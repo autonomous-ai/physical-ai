@@ -38,7 +38,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   `pai robot ls`. Use Python 3.11 or newer to avoid this issue.
 
 - Python and Node resolve `pai.connect("my-lamp")` from the same list as `pai robot ls`.
-  Both expose `pai.robot`, `pai.program`, `pai.skill` and `pai.think`. Node adds speech,
+  Both expose `pai.robot`, `pai.program` and `pai.skill`. Node adds speech,
   gestures and movement. Python adds `pai.env.test` and `pai.env.submit`.
   [Previous Python names](reference/commands.md#migration) warn for one release.
 

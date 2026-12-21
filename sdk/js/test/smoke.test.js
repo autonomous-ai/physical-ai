@@ -170,8 +170,6 @@ test("the selected connection and the module expose the same operations", async 
     await link.gesture("nod");
     const rest = [0, 0, 0, 0, 0];
     assert.equal((await pai.move([rest, [3, 0, 5, 0, 0], rest, rest])).state, "over");
-    assert.equal(typeof await pai.think("Hello"), "string");
-    assert.equal(typeof await link.think("Plan a break", { slow: true }), "string");
     assert.deepEqual(await pai.program.ls(), await link.program.ls());
     assert.deepEqual(await pai.skill.ls(), await link.skill.ls());
   } finally { link.close(); }

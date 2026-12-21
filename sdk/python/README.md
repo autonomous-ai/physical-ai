@@ -79,14 +79,14 @@ import pai
 
 print(pai.robot.ls())
 with pai.connect("my-lamp"):
-    print(pai.think("Suggest a short greeting."))
+    print(pai.think_fast("Suggest a short greeting."))
     print(pai.program.ls())
     print(pai.skill.ls())
 ```
 
 Create a simulator with `pai.robot.new("lamp", "my-lamp")` once. Select it for future
 connections with `pai.robot.use("my-lamp")`. Check the selection with `pai.robot.info()`.
-Use `pai.think(text, slow=True)` to ask the robot's agent to work on a longer task.
+Use `pai.think_slow(text)` to ask the robot's agent to work on a longer task.
 
 After `pai env open dj-club`, `pai.env.test("dj-club")` runs the working folder's
 program and returns its events. Only run code you trust. Preview the files with
@@ -101,8 +101,8 @@ program and returns its events. Only run code you trust. Preview the files with
 | `pai.move(frames, step_ms=600)` | A move of your own, in degrees from standing, waited for until played (`wait=False` only sends) |
 | `pai.light(colour, level, seconds=None)` | The ring's light, levels 1 to 5, given back after; `glow.shown`. Colours: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm` |
 | `pai.say(text)` | Words aloud, as written; returns the outcome |
-| `pai.think(prompt, system=None)` | A line from the lamp's chat model, returned as text: nothing is said unless `say=True`, which has the lamp say it too; `persona=False` for a plain model call |
-| `pai.think(task, slow=True, on_step=print)` | A task for the lamp's agent: its steps as it goes where the lamp sends them (a lamp as shipped doesn't), then its answer; `say=True` has the lamp say the answer, at a quiet moment; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
+| `pai.think_fast(prompt, system=None)` | A line from the lamp's chat model, returned as text: nothing is said unless `say=True`, which has the lamp say it too; `persona=False` for a plain model call |
+| `pai.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes where the lamp sends them (a lamp as shipped doesn't), then its answer; `say=True` has the lamp say the answer, at a quiet moment; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
 | `pai.listen(topic, seconds=None, timeout=None)` | Each message on a topic as it comes; one not there yet is waited for. `pai.subscribe(topic, fn)` calls `fn` with each |
 | `pai.latest(topic)` | A topic's kept value; `None` for an event topic, which keeps none |
 | `pai.publish(topic, message, latest=False)` | Your own message on the lamp's bus; `latest=True` keeps the newest for who listens later |

@@ -54,7 +54,7 @@ with pai.connect():
 Use `pai robot use my-lamp` to select the default for Python and Node.
 An explicit name such as `pai.connect("my-lamp")` or a host overrides `ROBOT`,
 which overrides the saved choice. Keep deployed code on `pai.connect()`.
-Use `pai.think(text)` for a short reply or `pai.think(text, slow=True)` for a task.
+Use `pai.think_fast(text)` for a short reply or `pai.think_slow(text)` for a task.
 Use `pai.program.ls()` for programs and `pai.skill.ls()` for skills.
 Check [the operations table](../../reference/commands.md) before writing a command.
  Use the robot's own trusted network after setup. Check

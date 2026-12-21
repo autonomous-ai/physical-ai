@@ -52,7 +52,6 @@ import * as pai from "@autonomous-ai/physical-ai";
 console.log(await pai.robot.ls());
 const robot = await pai.connect("my-lamp");
 try {
-  console.log(await pai.think("Suggest a short greeting."));
   console.log(await pai.program.ls());
   console.log(await pai.skill.ls());
 } finally {
@@ -60,7 +59,7 @@ try {
 }
 ```
 
-Use `await pai.think(text, { slow: true })` for a longer task. You can also call
+You can also call
 `await pai.say("Hello")`, `await pai.gesture("nod")` and `await pai.move(frames)`.
 See the [CLI and SDK reference](../reference/commands.md) for the full list.
 

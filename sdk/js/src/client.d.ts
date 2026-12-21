@@ -34,9 +34,6 @@ export declare function topicProblem(name: unknown): string | null;
 export interface MotionOptions {
   source?: string; priority?: string; wait?: boolean; timeout?: number;
 }
-export interface ThinkOptions {
-  slow?: boolean; say?: boolean; system?: string; persona?: boolean; timeout?: number;
-}
 export interface Programs {
   deploy(path: string, options?: {name?: string; entry?: string; always?: boolean; timeout?: number}): Promise<Record<string, unknown>>;
   ls(): Promise<Record<string, unknown>[]>;
@@ -57,7 +54,6 @@ export declare class Robot {
   say(text: string, options?: {timeout?: number}): Promise<{outcome: string}>;
   gesture(name: string, options?: MotionOptions): Promise<Record<string, unknown>>;
   move(frames: number[][], options?: MotionOptions & {name?: string; stepMs?: number}): Promise<Record<string, unknown>>;
-  think(text: string, options?: ThinkOptions): Promise<string | null>;
   readonly url: string;
   readonly serverInfo: Record<string, unknown> | null;
   readonly closed: boolean;

@@ -12,12 +12,9 @@ def test_names_use_the_same_bridge(bridge, conn):
     bridge.add_service("skills/list", lambda _: {"ok": True, "skills": []})
     with warnings.catch_warnings():
         warnings.simplefilter("error", DeprecationWarning)
-        assert pai.think("Hi") == conn.think("Hi")
+        assert pai.think_fast("Hi") == conn.think_fast("Hi")
         assert pai.program.ls() == conn.program.ls() == [{"name": "hello"}]
         assert pai.skill.ls() == []
-    with pytest.warns(DeprecationWarning, match="pai.think") as seen:
-        assert conn.think_fast("Hi") == pai.think("Hi")
-    assert seen[0].filename == __file__
     with pytest.warns(DeprecationWarning, match="pai.program.ls"):
         pai.apps()
     with pytest.warns(DeprecationWarning, match="pai.skill.ls"):
@@ -34,8 +31,6 @@ def test_registry_and_working_folder_are_isolated(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("name, internal, replacement, args", [
-    ("think_fast", "_fast", "pai.think", ("hi",)),
-    ("think_slow", "_slow", "pai.think(text, slow=True)", ("plan",)),
     ("deploy", "_program_deploy", "pai.program.deploy", ("hello.py",)),
     ("apps", "_program_ls", "pai.program.ls", ()),
     ("logs", "_program_logs", "pai.program.logs", ("hello",)),
