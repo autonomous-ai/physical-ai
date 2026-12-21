@@ -319,9 +319,7 @@ def run(args):
             print(f"  {reason}")
         print(f"Rank {answer['rank'] if answer.get('rank') is not None else 'pending'}")
     elif kept:
-        print(f"Your run is kept. Open {link} to ask the judge again.", file=sys.stderr)
+        print(f"Your run is kept, with no score yet: the judge did not answer. Its page: {link}", file=sys.stderr)
     else:
-        # True whether the program failed or only played unscored, so it guesses nothing.
-        raise LampError(f"{answer.get('error') or 'The run ended without a score.'}\n"
-                        f"Open {link} to see what happened. If it played but has no score, press Score it again there.")
+        raise LampError(f"{answer.get('error') or 'The run ended without a score.'}\nOpen {link} to see what happened.")
     return 0 if ok else KEPT if kept else 1

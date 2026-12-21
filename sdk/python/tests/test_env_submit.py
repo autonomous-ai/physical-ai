@@ -299,7 +299,7 @@ def test_kept_run_without_a_score_is_not_a_failed_run(folder, monkeypatch, capsy
     out, err = capsys.readouterr()
     assert not out
     assert "The run plays on the site and takes a few minutes." in err
-    assert "Your run is kept. Open http://127.0.0.1:8800/photo-booth/run9 to ask the judge again." in err
+    assert "Your run is kept, with no score yet: the judge did not answer. Its page: http://127.0.0.1:8800/photo-booth/run9" in err
     assert "pai: " not in err
 
 
@@ -323,7 +323,7 @@ def test_failed_run_without_the_kept_field_exits_1_and_points_to_the_page(folder
         assert cli.main(["env", "submit"]) == 1
         err = capsys.readouterr().err
         assert "The judge could not be reached" in err
-        assert "Open http://127.0.0.1:8800/photo-booth/run9 to see what happened. If it played but has no score, press Score it again there." in err
+        assert "Open http://127.0.0.1:8800/photo-booth/run9 to see what happened." in err and "Score it again" not in err
         assert "Your run is kept" not in err
 
 
