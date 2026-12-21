@@ -108,8 +108,8 @@ loaded as core and not pushed, hear the topic as if their names were in
 of the main loop (`Engine::set_desk_noticing`). So a voice that says
 nothing for over 3 s (a restart) ends their hearing until its next message,
 which takes it back within a second of the voice's start. The consent folder is never
-read here; pai-cloud's skills list reads the file for the app
-(`pai_skills::DESK_NOTICING_YES`) by the same rule. pai-seen says
+read here; pai-cloud's skills list takes the same yes on the topic for the
+app (subscriber `cloud_consent`, #10709, [cloud.md](cloud.md)). pai-seen says
 the topic only once the on line that names tiredness, desk work and
 celebrating has begun for that yes ([seen.md](seen.md)), so nothing
 reaches them before the person heard it. The yes taken back, or a forget

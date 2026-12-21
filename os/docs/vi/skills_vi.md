@@ -8183,8 +8183,8 @@ subscriber `skills_consent`; không có tin, tin đã hết hạn hay một lờ
 (`Engine::set_desk_noticing`). Vì vậy khi giọng nói im hơn 3 giây (lúc khởi
 động lại), các kỹ năng này thôi nghe cho đến tin kế tiếp của giọng nói, tin
 này bật lại trong vòng một giây sau khi giọng nói chạy. Ở đây không bao giờ đọc thư mục đồng ý;
-danh sách kỹ năng của pai-cloud đọc tệp cho ứng dụng
-(`pai_skills::DESK_NOTICING_YES`) theo cùng quy tắc. pai-seen chỉ phát chủ đề này khi câu bật có
+danh sách kỹ năng của pai-cloud cũng nhận lời đồng ý này trên chủ đề cho ứng
+dụng (subscriber `cloud_consent`, #10709, [cloud.md](../cloud.md)). pai-seen chỉ phát chủ đề này khi câu bật có
 nêu mệt, việc ở bàn và ăn mừng đã bắt đầu được nói cho lời đồng ý đó
 ([seen.md](../seen.md)), nên không gì tới chúng trước khi người dùng nghe
 câu ấy. Rút lời đồng ý, hay một lần quên (xóa tệp), lấy lại ngay, như rút
