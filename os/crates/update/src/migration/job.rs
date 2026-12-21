@@ -285,9 +285,35 @@ mod tests {
         let kit = fs::read_to_string("tests/fixtures/lamp-hatv2-reset.service").unwrap();
         let person = kit.replace("lamp-hatv2-reset.py", "my-reset.py");
         let drop_in = "lamp-controls.service.d/zz-hatv2-dev.conf";
+        // A kit lamp's own pins as `hatv2-setup.sh` writes them, lampOS's own
+        // way: the kit's `controls-pins-hatv2.json`, its head pad included,
+        // with v2's slide section (`jq '.privacy = $V2_PRIVACY'`).
+        let mut kit_pins: serde_json::Value = serde_json::from_str(
+            r#"{
+  "chip": "/dev/gpiochip0",
+  "buttons": [],
+  "head_pads": [
+    {"name": "head-4", "line": 98, "active_low": true, "pull": "up"}
+  ],
+  "every_ms": 5,
+  "privacy": {"chip": "/dev/gpiochip1", "line": 9, "active_low": true, "pull": "up"}
+}"#,
+        )
+        .unwrap();
+        kit_pins["privacy"] = serde_json::json!(
+            {"chip": "/dev/gpiochip1", "line": 9, "active_low": false, "pull": "up"}
+        );
+        let kit_pins = serde_json::to_string_pretty(&kit_pins).unwrap() + "\n";
         // (pins, unit at the stand-in's path, the dev drop-in, whether it qualifies)
         for (case, pins, unit, dev, qualifies) in [
             ("kit, v2 pins", Some(v2_pins), &kit, false, true),
+            (
+                "kit, a kit lamp's own pins",
+                Some(kit_pins.as_str()),
+                &kit,
+                false,
+                true,
+            ),
             ("kit, v1 pins", Some(v1_pins), &kit, false, false),
             ("kit, no pins", None, &kit, false, false),
             ("a person's unit", Some(v2_pins), &person, false, false),
