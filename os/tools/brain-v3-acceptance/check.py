@@ -63,6 +63,11 @@ AIM_CLOSE = 0.01
 # The focus is said at most every 100 ms (pai-attention's least gap), so an aim may name a face a focus says
 # up to that much later: real time, as the aim's bound (`--speed` times this on a played scene's clock).
 FOCUS_LAG_US = 100_000
+# The scene's clock moves a look's step at a time (`pai-sim`'s `LOOK_EVERY`), so a part's least gap measured on it ends
+# only with the next step: a bound on the scene's clock shorter than a step is a step. That clock is the header's
+# `clock` `pai-sim-scene` (`sim/src/scene.rs` `BOOT_ID`); a recording on a real clock has no steps.
+STEP_US = 200_000
+SCENE_CLOCK = "pai-sim-scene"
 
 
 class Message:
@@ -382,7 +387,9 @@ def aims_the_focus(messages, report, speed=1.0):
                    f"{len(unknown)} looks with no aim in the recording within {bound}, where pai-attention's aims skip"
                    f" a number: aimed by one the recorder passed over as expired, so not judged ({ns(unknown)})")
     focuses = topic_times(messages, "attention/focus")
-    lag_us = int(FOCUS_LAG_US * speed)
+    stepped = any(m.clock == SCENE_CLOCK for m in looks)
+    lag_us = max(int(FOCUS_LAG_US * speed), STEP_US if stepped else 0)
+    looks_by_time = topic_times(messages, "humans/faces/tracked")
 
     def tracks_at(at_us):
         """The focus as it stood at `at_us`, then each one said within the least gap after it."""
@@ -393,23 +400,34 @@ def aims_the_focus(messages, report, speed=1.0):
         return [f.payload.get("track") for f in focuses.found
                 if f.at_us <= at_us][-1:] + [f.payload.get("track") for f in focuses.found
                                              if at_us < f.at_us <= at_us + lag_us]
-    wrong = []
-    for aim in aims:
-        look = latest_before(messages, "humans/faces/tracked", aim.at_us)
-        if look is None:
-            continue
+    def read_from(aim):
+        """The looks an aim may be from: pai-attention aims from the newest look it has read, and reads a look within
+        the aim's bound (`aim-each-look`), so at ten times a look read a step late is aimed at the next step's stamp.
+        The newest at or before the aim, and each one within the bound before it."""
+        if looks_by_time.times is not None:
+            i, j = looks_by_time.at_or_before(aim.at_us - within_us - 1), looks_by_time.at_or_before(aim.at_us)
+            return looks_by_time.found[min(i, max(j - 1, 0)):j]
+        found = [m for m in looks_by_time.found if aim.at_us - within_us <= m.at_us <= aim.at_us]
+        return found or [m for m in looks_by_time.found if m.at_us <= aim.at_us][-1:]
+
+    def fits(aim, look, tracks):
         faces = {f.get("id"): f for f in look.payload.get("faces") or []}
-        # The focus as it stood at the aim, or one said within the least gap after it.
-        tracks = tracks_at(aim.at_us)
         wanted = [sight_of(faces[t]) for t in tracks if t in faces and near(faces[t])]
         face = (aim.payload or {}).get("face")
         if face is None:
-            ok = not wanted or len(tracks) > 1
-        else:
-            got = (face.get("x"), face.get("y"), face.get("size"))
-            ok = any(all(isinstance(g, (int, float)) and abs(g - w) <= AIM_CLOSE for g, w in zip(got, want))
-                     for want in wanted)
-        if not ok:
+            return not wanted or len(tracks) > 1
+        got = (face.get("x"), face.get("y"), face.get("size"))
+        return any(all(isinstance(g, (int, float)) and abs(g - w) <= AIM_CLOSE for g, w in zip(got, want))
+                   for want in wanted)
+
+    wrong = []
+    for aim in aims:
+        looks_read = read_from(aim)
+        if not looks_read:
+            continue
+        # The focus as it stood at the aim, or one said within the least gap after it (a step at least on a scene).
+        tracks = tracks_at(aim.at_us)
+        if not any(fits(aim, look, tracks) for look in looks_read):
             wrong.append(aim)
     report.check(not wrong, "aims-the-focus",
                  f"each of {len(aims)} aims is the focused face's place, or none when it isn't near in the look"
