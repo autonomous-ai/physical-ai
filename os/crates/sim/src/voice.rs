@@ -113,6 +113,13 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
         &MicrophonePrivacy::declaration(),
         "voice",
     )?;
+    // On a scene's clock everything it says is stamped and timed by that clock, as `State::new` does for `voice/state`:
+    // a lease on the host's clock reads as stale to `pai-world` as soon as the scene runs ahead of it (a desk played
+    // fast), so the slide reads `unknown`, and `pai-mood` holds every act of the lamp's own: no want for company.
+    let on_scene = bus.this_boot() == Some(crate::scene::BOOT_ID);
+    if on_scene {
+        leases.stamp_monotonic_clock();
+    }
     // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
     // second): a voice at rest, ready to listen, in a quiet room. With them it grants a skill's rest, as on a lamp.
     let mut expression = if for_expression {
@@ -123,12 +130,24 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
     } else {
         None
     };
-    let (session_id, clock_id) = (leases.boot().to_owned(), crate::boot_id());
+    if on_scene && let Some((progress, room)) = expression.as_mut() {
+        progress.stamp_monotonic_clock();
+        room.stamp_monotonic_clock();
+    }
+    // The lease says whose clock its times are: the reader takes it only if that is its own boot (`fresh_at`), which on a
+    // scene's clock is the scene's.
+    let clock_id = if on_scene {
+        crate::scene::BOOT_ID.to_owned()
+    } else {
+        crate::boot_id()
+    };
+    let session_id = leases.boot().to_owned();
+    let clock = bus.clone();
     let controller_boot = format!("{:032x}", u128::from(std::process::id()) + 1);
     let told = Arc::clone(&state);
     thread::spawn(move || {
         for sequence in 1_u64.. {
-            let at_us = pai_ipc::monotonic_us();
+            let at_us = clock.now().monotonic_us;
             let lease = MicrophonePrivacy {
                 stamp: ClockStamp {
                     clock_id: clock_id.clone(),
@@ -1207,6 +1226,57 @@ mod tests {
                 .all(|l| l.permitted && l.no_slide && l.physical_muted.is_none()),
             "{accepted:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A desk played fast runs ahead of the host's clock: the lease that says the lamp is not private must be the scene's time,
+    /// or `pai-world` reads the slide as `unknown` after a second of it and `pai-mood` never raises the want for company
+    /// (scenes 6 and 7: company 0.75, no lean).
+    #[test]
+    fn on_a_scene_clock_the_lease_is_stamped_and_fresh_by_the_scenes_time() {
+        let dir = crate::test_root().join(format!("lsc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let wall_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        // Ten minutes ahead of the host, as a scene a few minutes into its play at ten times is.
+        let clock = crate::scene::Clock::create(
+            &dir.join("scene-clock"),
+            pai_ipc::monotonic_us() + 600_000_000,
+            wall_ms + 600_000,
+        )
+        .unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let socket = dir.join("say.sock");
+        let mut leases = bus
+            .subscribe_typed(MicrophonePrivacy::TOPIC, "test", MicrophonePrivacy::TYPE)
+            .unwrap();
+        {
+            let (socket, bus) = (socket.clone(), bus.clone());
+            thread::spawn(move || serve_say(&socket, &bus, true));
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let accepted = loop {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "no lease fresh by the scene's time"
+            );
+            let Some(message) = leases.recv(Duration::from_secs(1)).unwrap() else {
+                continue;
+            };
+            let now = clock.read().unwrap();
+            if let Ok(lease) = MicrophonePrivacy::from_message(
+                &message,
+                crate::scene::BOOT_ID,
+                now.monotonic_us,
+                now.wall_ms,
+            ) {
+                break lease;
+            }
+        };
+        assert!(accepted.permitted && accepted.no_slide && accepted.physical_muted.is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
