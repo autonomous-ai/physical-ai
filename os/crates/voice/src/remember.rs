@@ -28993,9 +28993,15 @@ mod tests {
         assert!(told.contains("offer that one habit"), "{told}");
         assert!(told.contains("never do one unasked"), "{told}");
         assert!(told.contains("once in a talk"), "{told}");
-        assert!(told.contains("never in the same reply as something else of theirs from before"), "{told}");
+        assert!(
+            told.contains("never in the same reply as something else of theirs from before"),
+            "{told}"
+        );
         assert!(told.contains("drop it if they say no"), "{told}");
-        assert!(told.contains("do it first; you may add one short hint"), "{told}");
+        assert!(
+            told.contains("do it first; you may add one short hint"),
+            "{told}"
+        );
         assert!(told.contains("Never say you noticed them"), "{told}");
         assert!(told.contains("never read them out or list them"), "{told}");
         assert!(told.contains("- Habit number 3.\n"), "{told}");
