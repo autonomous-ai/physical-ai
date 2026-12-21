@@ -1155,8 +1155,18 @@ pub fn proposal_of(text: &str) -> Option<Value> {
 /// From the voice's environment: with the switch, the memory's socket and
 /// the second route's relay, the night's thread is started; otherwise
 /// nothing, and why is said once when the switch is set.
+/// Whether [`start_from_environment`] has started it in this process.
+static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn start_from_environment() {
     if !switched_on(pai_env::var(ENVIRONMENT).ok().as_deref()) {
+        return;
+    }
+    // Once per process: the coordinator asks at each conversation's start,
+    // and a head sleep and wake begins a new one. Each start left a thread
+    // and its relay client behind, sockets and all (the PM's 19:28 on
+    // #11876: 68 wakes, the voice out of open files).
+    if !crate::once::first(&STARTED) {
         return;
     }
     let said = |why: &str| eprintln!("pai-voice: nightly off: {why}");

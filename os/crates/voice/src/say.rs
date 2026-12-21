@@ -1779,6 +1779,14 @@ struct Asked {
 #[derive(Clone)]
 pub struct OwnAsks(mpsc::Sender<Asked>);
 
+#[cfg(test)]
+impl OwnAsks {
+    /// Asks that go nowhere: for a test of a part that only holds them.
+    pub(crate) fn detached() -> Self {
+        Self(mpsc::channel().0)
+    }
+}
+
 impl OwnAsks {
     /// Ask for `text` said as written, as `skill`, at `priority`, not
     /// begun after `expires_in_ms`: where its answer comes. Checked as a
