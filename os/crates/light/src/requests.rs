@@ -942,6 +942,9 @@ mod tests {
         let dropped = |id, why| told(id, Went::Dropped, Some(why), None);
         requests.take(ask("skill:a", "late", 5 * S, "blue"), 5 * S, false);
         assert_eq!(look(&mut requests, 5 * S), dropped("late", "expired"));
+        // Told once: the same id sent late again has ended already.
+        requests.take(ask("skill:a", "late", 5 * S, "blue"), 6 * S, false);
+        assert_eq!(look(&mut requests, 6 * S), []);
         requests.take(ask("skill:a", "far", 60 * S, "blue"), 5 * S, false);
         assert_eq!(look(&mut requests, 5 * S), dropped("far", "refused"));
         let mut bad = ask("skill:a", "bad", 10 * S, "blue");
