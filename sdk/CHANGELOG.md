@@ -41,7 +41,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   without a Store address require a fresh sign-in. `pai skill check` now validates the Store
   package with app.json. Deploy robot skills with skill.toml using `pai skill deploy`.
 
-## 0.1.113rc9 · not released
+## 0.1.113rc9 · release candidate 9
 
 Develop robot programs in 15 environments. Open FILAMENT with `pai env open dj-club`, edit the starter, then run `pai env test` and `pai env replay` from the working folder. Music, crowd reactions and MuJoCo contacts share the practice clock. Create a desk with `pai env new my-place` or fork FILAMENT with `pai env new my-club --from dj-club`. Explore `pai env parts` and compare programs with `pai env check`. Practice needs no account. Review `pai env submit --dry-run` before signing in and submitting a scored program.
 
