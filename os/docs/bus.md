@@ -1295,13 +1295,11 @@ the service installed the topic is never made.
 
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
-| `addon/proposal` | event, no period, no lifespan | `pai-skills`, with `PAI_ADDONS=on` | `pai-addons`, the add-ons' judge ([addons.md](addons.md)) |
-| `addon/ask` | event, no period, no lifespan | `pai-addons`, with `PAI_ADDONS=on` | `pai-policy` with `--gate --addons`: an add-on's say to judge, with no words |
-| `addon/decision` | event, no period, no lifespan | `pai-addons`, with `PAI_ADDONS=on` | People, the journal and the app: each proposal kept or dropped, and why |
-| `mood/nudge` | event, no period, no lifespan | `pai-addons`, with `PAI_ADDONS=on` | `pai-mood`: a kept add-on's mood, held inside Mood's own bounds until its end (#2530) |
+| `addon/proposal`, `addon/ask`, `addon/decision`, `mood/nudge` | none since 20 Dec 2026 | nobody | nobody |
 
-[`AddonProposal`](msgs.md): what a partner's add-on suggests, never an
-order. Without `PAI_ADDONS=on` the topic is never made.
+These four went with `pai-addons`, the add-ons' judge, removed on `first/brain-v3`
+(Brain v3, [addons.md](addons.md)): no program writes or reads them. Their types stay in
+`pai_msgs` (an add-on's `propose` step is still read when it installs).
 
 ## Optional arrival topic (second builder, 2026-10-15)
 

@@ -19,6 +19,7 @@ CONTRACT = """**Version 0.9, 20 December 2026**
 |---|---|---|---|---|
 | `world/state` | kept; every second | `pai-world` | `pai-mind`, `pai-skills` (later) | `WorldState` |
 | `robot/outcome` | event | every actor: `pai-voice`, `pai-body`; and `pai-world` (until each tells its own, as `world_outcomes`, from `voice/state`) | `pai-world`, `pai-mind` | `RobotOutcome` |
+| `skills/impulses` | kept | `pai-skills` | the choice | `SkillImpulses` |
 
 | Name | Provided by | Called by | Shape |
 |---|---|---|---|
@@ -32,6 +33,7 @@ DESIGN = """| Program | Status | In | Out | Serves |
 | `pai-world`<br>the world view | built | today also `name/heard` from `pai-voice` |  |  |
 | `pai-mind`<br>the mind | new | `world/state` from `pai-world` |  |  |
 | `pai-skills`<br>the skills | built |  | something new |  |
+| `pai-choice`<br>the choice | new |  |  |  |
 """
 
 
@@ -61,6 +63,9 @@ class SmallDesign(unittest.TestCase):
         d = bd.Design()
         d.read_contract(CONTRACT)
         self.assertEqual(d.groups["every actor"], ["pai-voice", "pai-body"])
+
+    def test_the_choice_in_the_contract_is_the_program_whose_role_it_is(self):
+        self.assertEqual(self.flags("skills/impulses"), {("pai-skills", "pai-choice"): "design"})
 
     def test_topics_on_one_line_share_its_other_end(self):
         for topic in ("gate/senses", "gate/hold"):
@@ -97,6 +102,10 @@ class ThisCheckout(unittest.TestCase):
         self.assertGreater(len(bd.links_to_judge(out)), 50)
         self.assertTrue(out["source"]["contract_version"])
         self.assertIn("links", bd.listed(out)[-1])
+
+    def test_no_link_to_judge_names_the_old_pai_policy(self):
+        # Brain v3 has no pai-policy: the choice is pai-choice (#11980), so a lamp on B never runs it.
+        self.assertEqual([x for x in bd.links_to_judge(bd.design()) if "pai-policy" in x[1:3]], [])
 
 
 if __name__ == "__main__":

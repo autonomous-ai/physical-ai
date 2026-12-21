@@ -299,7 +299,14 @@ class Design:
             head = re.sub(r"\(.*$", "", part).strip()
             progs = names_in(head)
             for p in progs:
-                out.append(("pai-policy" if p == "the choice" else p, later))
+                if p != "the choice":
+                    out.append((p, later))
+                    continue
+                # "The choice" is the program whose role in the table of programs is the choice
+                # (`pai-choice` since #11980), read before the contract.
+                if not self.groups.get("the choice"):
+                    warn("contract " + where, "no program in the table is the choice")
+                out.extend((q, later) for q in self.groups.get("the choice", []))
             j = re.search(r"needs join later, from `(pai-[a-z]+)`", part)
             if j:
                 out.append((j.group(1), True))

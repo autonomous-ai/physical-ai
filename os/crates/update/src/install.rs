@@ -48,6 +48,13 @@ macro_rules! embedded {
     };
 }
 
+/// Units the product no longer carries, each with its program's folder: an
+/// install takes them off a lamp that has them, stopped and disabled, then
+/// the unit, its drop-ins and the folder removed. `pai-addons`, the add-ons'
+/// judge, decided nothing and is gone (Brain v3, 20 Dec 2026); no lamp ever
+/// turned add-ons on.
+pub const RETIRED: &[(&str, &str)] = &[("pai-addons.service", "/opt/pai/addons")];
+
 /// Every unit of the product, by name, as `deploy/product/` has it at the
 /// commit this program was built from.
 pub const PRODUCT: &[(&str, &str)] = &[
@@ -77,8 +84,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // start; the same binary as the air's.
     embedded!("pai-air-clock.service"),
     embedded!("pai-tasks.service"),
-    // The add-ons' judge (#2530); off unless set.
-    embedded!("pai-addons.service"),
     // The person's linked services (Queue #4710): root's, off unless set.
     embedded!("pai-services.service"),
     // The lamp's inner state (#1670); off unless set.
@@ -187,7 +192,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
 /// helpers installed by setup. No prefix drop-in reaches unlisted units.
 pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-actions.service",
-    "pai-addons.service",
     "pai-air-clock.service",
     "pai-air.service",
     "pai-apps-folders.service",
@@ -1478,6 +1482,9 @@ pub trait Host {
     fn harness_version(&mut self, user: &str, home: &str) -> Result<String, String>;
     /// `systemctl restart` of one unit.
     fn restart(&mut self, unit: &str) -> Result<(), String>;
+    /// `systemctl disable --now` of a unit the product no longer carries
+    /// ([`RETIRED`]), before its file goes.
+    fn retire(&mut self, unit: &str) -> Result<(), String>;
     /// `argv` run to its end: what install asks after changing a system
     /// file that is not the product's (`resolvconf -u`, #6256).
     fn refresh(&mut self, argv: &[&str]) -> Result<(), String>;
@@ -1561,6 +1568,10 @@ impl Host for System {
 
     fn restart(&mut self, unit: &str) -> Result<(), String> {
         run(Command::new("systemctl").args(["restart", unit]))
+    }
+
+    fn retire(&mut self, unit: &str) -> Result<(), String> {
+        run(Command::new("systemctl").args(["disable", "--now", unit]))
     }
 
     fn refresh(&mut self, argv: &[&str]) -> Result<(), String> {
@@ -2145,6 +2156,43 @@ pub fn install_with_robot(
     profile
         .place(config, &mut changed)
         .map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
+
+    // The units the product no longer carries ([`RETIRED`]): on a lamp that
+    // has one, systemd is owed a reload first, as for a unit written; it is
+    // stopped and disabled, and its file, its drop-ins and its program's
+    // folder go. A disable that fails is said and the rest goes on: a
+    // stopped-or-not old part never holds up an install. A file that can't be
+    // removed fails the install as a unit that can't be written does (the
+    // same folder); the next install finds the unit still there and retires
+    // it again.
+    for (unit, folder) in RETIRED {
+        let file = config.on(&format!("{UNITS}{unit}"));
+        if !file.exists() {
+            continue;
+        }
+        if !state.systemd_owed {
+            state.systemd_owed = true;
+            save(&records, &state).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
+        }
+        if let Err(why) = host.retire(unit) {
+            say(&format!(
+                "{unit}: not stopped and disabled ({why}); its files go anyway"
+            ));
+        }
+        fs::remove_file(&file).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {unit}: {why}"))?;
+        for gone in [format!("{UNITS}{unit}.d"), (*folder).to_owned()] {
+            match fs::remove_dir_all(config.on(&gone)) {
+                Err(why) if why.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(format!("{UNITS_NOT_WRITTEN}: {gone}: {why}"));
+                }
+                _ => {}
+            }
+        }
+        changed.push(format!("{UNITS}{unit}"));
+        say(&format!(
+            "{unit} retired: stopped, disabled, and removed with {folder}"
+        ));
+    }
 
     // The units, their exit-note drop-ins and the tmpfiles. systemd must be
     // told of any of them written, so that is recorded before the first is:
