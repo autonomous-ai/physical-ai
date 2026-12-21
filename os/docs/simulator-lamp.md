@@ -360,7 +360,7 @@ caller's move against both columns: a part that moves must still answer under `p
 | Part | `pai-sim run` (desktop) | The container's entrypoint |
 |---|---|---|
 | `pai-body`, `pai-control` (the door) | always (`main.rs`) | through `pai-sim run` |
-| `pai-world`, `pai-posture`, `pai-gate`, `pai-attention` (Brain v3) | always, when the binary is beside pai-sim; without one the lamp goes on and says so (`kit_parts.rs` `world_view`, `posture`, `gate`, `attention`) | through `pai-sim run` |
+| `pai-world`, `pai-posture`, `pai-gate`, `pai-attention`, `pai-choice` (Brain v3) | always, when the binary is beside pai-sim; without one the lamp goes on and says so (`kit_parts.rs` `world_view`, `posture`, `gate`, `attention`, `choice`) | through `pai-sim run` |
 | `pai-controls` | with `--controls` or `--real-voice` (`controls.rs`); also as a `--kit` part | through `pai-sim run` |
 | `pai-voice`, the real voice | with `--real-voice` (`real_voice.rs`) | through `pai-sim run` |
 | `pai-ears`, `pai-name` | with the microphone on and the weights there (`sounds.rs`) | through `pai-sim run` |
@@ -368,7 +368,7 @@ caller's move against both columns: a part that moves must still answer under `p
 | `pai-expression` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:181`), when the body's `PAI_EXPRESSION_BODY` is on |
 | `pai-actions` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:191`) |
 | `pai-skills` | with `--kit`, unless `--services-outside` (`kit_skills.rs`) | itself (`:212`; a second one for run steps at `:319` when the first is missing) |
-| `pai-memory`, `pai-policy` | with `--kit --full`, unless `--services-outside` (`kit_parts.rs`) | itself: `pai-memory` when a memory folder is mounted (`:334`), `pai-policy` beside `pai-skills` when the binary is there (`:223`) |
+| `pai-memory` | with `--kit --full`, unless `--services-outside` (`kit_parts.rs`) | itself, when a memory folder is mounted (`:334`). `pai-policy` is gone (#11999) |
 | `pai-tasks`, the real one | with `--agent` and the developer's relay key (`agent.rs`) | itself, with `--tasks-outside` (the full image and a relay key, `:299`) or with no key for a skill's run steps (`:314`) |
 | `pai-tasks`, the stand-in | with `--tasks`: a thread of pai-sim itself, no process (`tasks.rs`) | never |
 | `pai-bridge`, the kit's door | with `--kit` (`kit.rs`) | itself, with the kit on (`:375`) |

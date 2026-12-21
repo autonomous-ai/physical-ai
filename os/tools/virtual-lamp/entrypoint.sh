@@ -215,16 +215,7 @@ if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
     exec /usr/local/bin/pai-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/pai-skills.log" 2>&1 ) &
   SKILLSPID=$!; part_started "$SKILLSPID" pai-skills
-  # pai-choice beside pai-skills, as the product's unit runs it (pai-choice.service): Brain v3's choice. Welcome back raises an
-  # impulse and the choice lets it through by the hard rules in code (never over talk, 20 minutes between hellos, the people's
-  # quiet-hours rules); pai-skills runs with PAI_SKILLS_ASK=skip as on a lamp, so every other skill acts at once. No key, no network.
-  if [ -x /usr/local/bin/pai-choice ]; then
-    /usr/local/bin/pai-choice --zone system --bus-root "$dir/bus" >> "$PRIV/pai-choice.log" 2>&1 &
-    KITPIDS+=($!); part_started "$!" pai-choice
-    echo "lamp-container: pai-choice lets Welcome back's hello through by its rules (log: $PRIV/pai-choice.log)" >&2
-  else
-    echo "lamp-container: this image has no pai-choice: Welcome back's hello is not said" >&2
-  fi
+  # The choice, pai-choice, is pai-sim's to start, as on every virtual lamp (#11992); pai-policy is gone (#11999).
 fi
 
 # A program of yours is NOT paired here, behind your back: it pairs the way it pairs with a real lamp, with a code. `pair.mjs` (run by the launcher with

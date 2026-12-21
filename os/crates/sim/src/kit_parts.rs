@@ -28,7 +28,7 @@ const SCHEDULE_PROGRAM: &str = "pai-schedule";
 /// pai-memory's switches, as its product unit sets them and the container's entrypoint runs it.
 const MEMORY: &[(&str, &str)] = &[("PAI_MEMORY_TIERS", "shadow")];
 
-/// Whether `--full` was given: memory and the choice run beside the lamp (native-sim.sh fetches them).
+/// Whether `--full` was given: memory runs beside the lamp (native-sim.sh fetches it).
 pub fn full(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--full")
 }
@@ -39,51 +39,41 @@ pub fn memory_of(bin: &Path, dir: &Path, args: &[String]) -> Option<(PathBuf, Pa
         .then(|| (dir.join(crate::MEMORY_SOCKET), dir.join("memory")))
 }
 
-/// `--full`'s parts, as the container's entrypoint starts them: pai-memory, and pai-choice letting Welcome back's hello through by
-/// its rules (Brain v3: the skill raises an impulse, the choice lets it through; `pai-policy`, the old decision model, is gone).
+/// `--full`'s parts, as the container's entrypoint starts them: pai-memory. The choice, `pai-choice`, isn't one of them: every
+/// virtual lamp starts it (`choice`, #11992), and `pai-policy`, the old decision model, is gone (#11999).
 pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Part>, Vec<String>)> {
-    let bus = bus_root.display().to_string();
+    let name = "pai-memory";
+    let program = bin.join(name);
+    if !program.is_file() {
+        return Ok((
+            Vec::new(),
+            vec![format!("no {name} beside pai-sim: memory is off")],
+        ));
+    }
+    private(&dir.join("memory"))?;
     let at = |name: &str| dir.join(name).display().to_string();
-    let (mut parts, mut missing) = (Vec::new(), Vec::new());
-    for (name, without) in [
-        ("pai-memory", "memory is"),
-        ("pai-choice", "Welcome back's hello is"),
-    ] {
-        let program = bin.join(name);
-        if !program.is_file() {
-            missing.push(format!("no {name} beside pai-sim: {without} off"));
-            continue;
-        }
-        let (args, env) = if name == "pai-memory" {
-            private(&dir.join("memory"))?;
-            let args = words(&[
-                "--dir",
-                &at("memory"),
-                "--socket",
-                &at(crate::MEMORY_SOCKET),
-                "--keep-days",
-                "30",
-                "--zone",
-                "system",
-                "--memory-days",
-                "--bus-root",
-                &bus,
-            ]);
-            (args, MEMORY)
-        } else {
-            // As its product unit runs it, from the one place that knows how ([`choice`]): no key,
-            // no network, no state (sim-2's P2 on #11999).
-            let part = choice(bin, bus_root).map_err(io::Error::other)?;
-            (part.args, part.env)
-        };
-        parts.push(Part {
+    let args = words(&[
+        "--dir",
+        &at("memory"),
+        "--socket",
+        &at(crate::MEMORY_SOCKET),
+        "--keep-days",
+        "30",
+        "--zone",
+        "system",
+        "--memory-days",
+        "--bus-root",
+        &bus_root.display().to_string(),
+    ]);
+    Ok((
+        vec![Part {
             name,
             program,
             args,
-            env,
-        });
-    }
-    Ok((parts, missing))
+            env: MEMORY,
+        }],
+        Vec::new(),
+    ))
 }
 
 /// The real pai-world's program name: the world view every lamp runs (`docs/world.md`).

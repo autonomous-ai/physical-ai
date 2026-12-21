@@ -4,8 +4,7 @@
 //! - `pai-mind` takes a heard line and answers it. It serves the voice's existing hand-over: `POST /v1/chat/completions`,
 //!   streamed, on loopback (the voice's `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL`).
 //! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
-//!   `pai-posture` (#11807), and the choice, `pai-choice` (started by `--full`, or by the container's entrypoint; it was
-//!   inside the old `pai-policy` until the owner's split).
+//!   `pai-posture` (#11807), and, with `--brain`, the choice (`pai-choice`).
 //!
 //! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
 //! key, the stand-in voice does the same over the same wire ([`hand_over`]), so `pai-sim hear TEXT DIR` reaches the mind and
@@ -32,7 +31,7 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag. `pai-body` takes it for its
 /// `robot/outcome` alone: its door, claims, pose and joints stay on the host's clock.
-pub const SCENE_CLOCK_PARTS: [&str; 8] = [
+pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",
     "pai-attention",
@@ -191,6 +190,9 @@ pub fn parts(
         &mind.to_string(),
         "--second-config",
         &second_config.display().to_string(),
+        // The hand-over here is a caller in no service, which the mind refuses on a computer systemd runs. A Mac and the
+        // container take it without this.
+        "--login-callers",
     ]);
     (
         vec![Part {
@@ -703,9 +705,14 @@ mod tests {
             ("pai-choice", include_str!("../../choice/src/main.rs")),
             ("pai-body", include_str!("../../body/src/bin/pai-body.rs")),
         ];
+        // In any order: each part's change adds its own line to both.
+        let mut checked = sources.map(|(name, _)| name);
+        checked.sort_unstable();
+        let mut listed = SCENE_CLOCK_PARTS.to_vec();
+        listed.sort_unstable();
         assert_eq!(
-            sources.map(|(name, _)| name),
-            SCENE_CLOCK_PARTS,
+            checked.as_slice(),
+            listed,
             "a part was listed without its source checked here"
         );
         for (name, source) in sources {
@@ -836,7 +843,8 @@ mod tests {
                 "--listen",
                 "127.0.0.1:18454",
                 "--second-config",
-                config.as_str()
+                config.as_str(),
+                "--login-callers"
             ]
         );
         std::fs::remove_dir_all(&dir).unwrap();
