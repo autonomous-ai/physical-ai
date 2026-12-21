@@ -357,16 +357,20 @@ def step_test():
     """The scene's clock moves a look's 200 ms at a time. A focus held by pai-attention's least gap is said a step
     after the aim that names its face, and at ten times an aim from a look read a step late bears the next step's
     stamp: both pass, and an aim no look in its bound has fails."""
-    def focus_at(at_s):
+    def focus_at(at_s, clock=None):
         r = aimed_scene()
         for row in r.rows:
             if row.get("header", {}).get("topic") == "attention/focus":
                 row["recv_us"] = row["header"]["at_us"] = int(at_s * S)
+            if clock and row.get("header", {}).get("clock") == "pai-sim-scene":
+                row["header"]["clock"] = clock
         return r
     expect("step: the focus said a step after the first aim passes", focus_at(0.8).run("line"), 0,
            "PASS aims-the-focus")
     expect("step: the focus said a step and a half after it fails", focus_at(0.95).run("line"), 1,
            "FAIL aims-the-focus: 1 aims")
+    expect("step: on a real clock, with no steps, the focus a step after fails", focus_at(0.8, "9f0c-kernel-boot")
+           .run("line"), 1, "FAIL aims-the-focus: 1 aims")
 
     def left_at_look(k):
         """The look at `k` has nobody in it, and the aim after it is still at f1, from the look before."""

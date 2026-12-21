@@ -64,8 +64,10 @@ AIM_CLOSE = 0.01
 # up to that much later: real time, as the aim's bound (`--speed` times this on a played scene's clock).
 FOCUS_LAG_US = 100_000
 # The scene's clock moves a look's step at a time (`pai-sim`'s `LOOK_EVERY`), so a part's least gap measured on it ends
-# only with the next step: a bound on the scene's clock shorter than a step is a step.
+# only with the next step: a bound on the scene's clock shorter than a step is a step. That clock is the header's
+# `clock` `pai-sim-scene` (`sim/src/scene.rs` `BOOT_ID`); a recording on a real clock has no steps.
 STEP_US = 200_000
+SCENE_CLOCK = "pai-sim-scene"
 
 
 class Message:
@@ -385,7 +387,8 @@ def aims_the_focus(messages, report, speed=1.0):
                    f"{len(unknown)} looks with no aim in the recording within {bound}, where pai-attention's aims skip"
                    f" a number: aimed by one the recorder passed over as expired, so not judged ({ns(unknown)})")
     focuses = topic_times(messages, "attention/focus")
-    lag_us = max(int(FOCUS_LAG_US * speed), STEP_US)
+    stepped = any(m.clock == SCENE_CLOCK for m in looks)
+    lag_us = max(int(FOCUS_LAG_US * speed), STEP_US if stepped else 0)
     looks_by_time = topic_times(messages, "humans/faces/tracked")
 
     def tracks_at(at_us):
@@ -422,7 +425,7 @@ def aims_the_focus(messages, report, speed=1.0):
         looks_read = read_from(aim)
         if not looks_read:
             continue
-        # The focus as it stood at the aim, or one said within the least gap after it (a step at least).
+        # The focus as it stood at the aim, or one said within the least gap after it (a step at least on a scene).
         tracks = tracks_at(aim.at_us)
         if not any(fits(aim, look, tracks) for look in looks_read):
             wrong.append(aim)
