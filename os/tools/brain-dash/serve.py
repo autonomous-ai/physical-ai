@@ -19,7 +19,7 @@ see README.md for what leaves the lamp and what never does.
 The session runs only while a page is open and watching (its event stream), and ends 60 s after the last one
 closes: with nobody watching, nothing runs on the lamp. If it drops, it connects again with backoff (2 s
 doubling to 60 s). When lamp_loop.py or journal_filter.py changes, the session is renewed with the new code;
-when collect.py, turns.py or boxes.py changes, they are reloaded. Neither needs a restart of this server.
+when collect.py, turns.py, boxes.py or programs.py changes, they are reloaded. Neither needs a restart of this server.
 
 At its start it makes the design as data (brain-v3-design.json, by os/tools/brain-v3-design/brain_design.py)
 from this checkout's os/docs/brain-v3-contract.md and os/docs/brain-v3.md, so the page draws the design of the
@@ -48,7 +48,7 @@ LOOP_PY = os.path.join(HERE, "lamp_loop.py")
 LOCK_SCRIPT = os.path.join(os.path.dirname(HERE), "lamp-lock.sh")
 LOCK_WAIT_S = 60        # while another holds the lamp, ask again this often
 FILTER_PY = os.path.join(HERE, "journal_filter.py")
-RELOADED = ("collect.py", "turns.py", "boxes.py")
+RELOADED = ("collect.py", "turns.py", "boxes.py", "programs.py")
 GRACE_S = 60            # the session outlives the last watching page by this long
 STALL_S = 20            # no line for this long: the session is taken for dead
 # The listener leaves the voice's topics alone: with it on them, the first answer audio was 181 ms slower over
@@ -188,6 +188,13 @@ def make_design(state, repo=REPO):
         except Exception as e:
             d["diagram"], d["diagram_error"] = None, "%s: %s" % (type(e).__name__, e)
             log("the Brain view has no drawing: %s" % d["diagram_error"])
+        # The Programs view's columns: from the contract's own links, so it follows any drawing (programs.py)
+        try:
+            import programs
+            d["layout"] = programs.layout(d)
+        except Exception as e:
+            d["layout"], d["layout_error"] = None, "%s: %s" % (type(e).__name__, e)
+            log("the Programs view has no layout: %s" % d["layout_error"])
         tmp = os.path.join(state, "brain-v3-design.json.tmp")
         with open(tmp, "w") as f:
             json.dump(d, f, separators=(",", ":"))
@@ -326,6 +333,7 @@ class Hub:
         try:
             importlib.reload(collect.turns)
             importlib.reload(collect.boxes)
+            importlib.reload(collect.programs)
             importlib.reload(collect)
             hand_over()
             old = self.model
