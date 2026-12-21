@@ -87,7 +87,6 @@ pub mod conversation_summary;
 pub mod cut_in_prompt_log;
 pub mod cut_in_told;
 pub mod cut_in_wordless;
-pub mod day_shed;
 pub mod day_tally;
 pub mod desk_time;
 pub mod diagnostic_control;
@@ -206,7 +205,6 @@ pub mod reference;
 pub mod remark_about_it;
 pub mod remarks;
 pub mod remember;
-pub mod reminder_waits;
 pub mod reminders;
 #[cfg(test)]
 mod replay;

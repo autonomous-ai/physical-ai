@@ -15,7 +15,7 @@ chỗ liên quan.
 | Câu của người | giọng nói: cửa chat loopback, hoặc `mind/hear` | mỗi câu | có: tin nhắn của người dùng |
 | Góc nhìn thế giới (`world/state`, giữ lại) | `pai-world` | mỗi câu và mỗi khoảnh khắc; bản cũ coi như không có | có, dạng JSON, tối đa 3.000 byte (chỉ số đếm và trạng thái: không lời, không tên) |
 | Giờ và ngày tại chỗ của đèn | múi giờ của hệ thống (`pai_local_time`) và đồng hồ thực mà mind chạy theo: của máy, hoặc của cảnh trên đồng hồ cảnh của đèn ảo (`--clock-file`); kernel cho biết đồng hồ của máy đã được đặt chưa | mỗi câu và mỗi khoảnh khắc, lúc được hỏi | có: giờ chính xác, ngày và cách nói giờ đó, như giọng nói hôm nay báo cho tuyến thứ hai (`time.rs`); đồng hồ chưa đặt thì được báo như vậy, không bao giờ đưa một giờ. Nên "mấy giờ rồi?" được trả lời mà không cần một vòng gọi công cụ. Lời gọi của một câu có `list_reminders` còn được dặn gọi nó trước cho hẹn giờ và lời nhắc của chính người đó; lời gọi của một khoảnh khắc không có công cụ nào nên không được dặn |
-| Điều bộ nhớ gợi lại theo lời của câu | `memory/recall` (riêng tư) | mỗi câu, tối đa 400 ms, quá thì trả lời không có nó | có, tối đa 6 mục, 1.500 byte |
+| Điều bộ nhớ gợi lại theo lời của câu, hoặc cho một khoảnh khắc | `memory/recall` (riêng tư) | mỗi câu, theo lời của nó, và mỗi khoảnh khắc, theo tên kỹ năng và dữ kiện trạng thái của các xung động được nhận (`recall_words`); tối đa 400 ms, quá thì trả lời không có nó | có, tối đa 6 mục, 1.500 byte |
 | Điều bộ nhớ gợi lại trước lượt (`memory/ahead`) | `pai-memory` (#11841) | được hỏi theo chính id của câu, `memory/recall {ahead: LINE}`, không bao giờ theo câu mới nhất | **chưa**: để ngoài lời gọi (`AHEAD_IN_THE_CALL`) cho đến khi bộ nhớ xác nhận lúc trao rằng câu đó là của chính người ấy; phần gợi lại theo lời vẫn vào như trước |
 | Các xung động đang chờ (`skills/impulses`, `mood/impulses`, giữ lại) | `pai-skills`, `pai-mood` | mỗi khoảnh khắc; chỉ các tập qua được kiểm tra của hợp đồng, chỉ xung động còn hạn | kỹ năng, loại và dữ kiện của các xung động được nhận (chỉ số và trạng thái) |
 | Lệnh giữ của cổng (`hold[]` trong góc nhìn thế giới) | `pai-gate` qua `pai-world` | trước mỗi hành động | không: kiểm tra trong mã |
@@ -31,6 +31,7 @@ chỗ liên quan.
 | `skills/run` (riêng tư) | `pai-skills` | một kỹ năng theo tên; đối số chỉ là số, có hay không, và tên ngắn. Tư thế đứng mà một người yêu cầu (`set_pose`: đứng thẳng lên, trở lại bình thường, thấp xuống, ngồi) là kỹ năng Pose, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15) | `{id, cause, claim, skill, args}` |
 | `memory/remember` (riêng tư) | `pai-memory` | điều người nhờ nó nhớ | `{op: remember, at_unix_ms, text}` |
 | `memory/recall` (riêng tư) | `pai-memory` | như trên | |
+| `search/ask` (riêng tư, chỉ nhận trả lời của `pai-search.service`) | `pai-search` (của voice-removals-b, #11876 21/12 12:21) | `web_search`, mô hình có thể gọi trong một câu cho điều nó không tự biết (thời tiết, tin tức, tỉ số): là đọc, không phải hành động, nên không có hành động nào vào quyết định và không chờ kết quả. Tối đa 1,8 s; mô hình được báo tối đa 3 kết quả, mỗi kết quả 500 ký tự, hoặc một mã ngắn (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) và nói ra điều đó. Không bao giờ thành việc của agent. Câu hỏi không bao giờ được ghi log | `{query}` (tối đa 256 ký tự); trả về `{results: [{title, url, text}]}`. Phía bộ óc của các dòng hợp đồng cho đến khi dòng của hợp đồng có (`search.rs`) |
 | `voice/say` (action riêng tư) | `pai-voice` | lời của một khoảnh khắc | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: bây giờ + 3 s}` |
 | mô hình nhanh | relay | một vòng để trả lời và hành động, thêm một vòng để nói hành động ra sao | xem "Mô hình" |
 
@@ -73,7 +74,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   nào (`whole`, `cut`, `failed`). Một `stop`, hoặc 3 giây không ai hỏi, tính từ lúc nhận câu, kết
   thúc câu trả lời như khi ngắt kết nối ở cửa chat. Giọng nói hỏi hai lời gọi này với
   `PAI_SECOND_AGENT_URL=bus:mind/hear`.
-- **`mind/moment`** (công khai, `pai-choice.service` với user `pai`): `{impulses, opening,
+- **`mind/moment`** (riêng tư, `pai-choice.service` với user `pai`; ngoài Linux và trong container của đèn ảo thì nhận cả user của chính bộ óc): `{impulses, opening,
   deadline_ms}` trả về `{taken, said}`. Xem "Khoảnh khắc".
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
   `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
@@ -103,7 +104,8 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 
 Bộ chọn (`pai-choice`) cho các xung động có lời đi qua ở một khoảng trống và hỏi `mind/moment`. Bộ
 óc nhận những cái được hỏi thuộc loại `moment` hoặc `own` của nó (lời chào, câu của nó khi muốn có
-bạn), diễn đạt chúng trong một lần gọi mô hình (không công cụ; mô hình được dặn không bao giờ đọc
+bạn), hỏi bộ nhớ điều nó gợi lại cho chúng (tên kỹ năng và dữ kiện trạng thái làm lời, tối đa 400 ms,
+cùng lúc với góc nhìn thế giới, giờ và lời dặn của kỹ năng), diễn đạt chúng cùng điều đã gợi lại trong một lần gọi mô hình (không công cụ; mô hình được dặn không bao giờ đọc
 to các con số trong dữ kiện), và nói mệnh đề đầu qua `voice/say`. Nó trả lời `{taken, said: true}`
 ngay khi giọng nói đã nhận những lời đó, rồi nói phần còn lại khi đã viết xong. **Hạn là của bộ
 chọn:** `deadline_ms` tính từ dấu thời gian bus đóng lên yêu cầu khi bộ chọn gửi đi, không phải từ

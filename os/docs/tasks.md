@@ -59,6 +59,12 @@ Voice, on Voice's route; not `tasks/cancel`. A refused goal is `dropped` with it
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.
+On the request socket, `work`, `confirm`, `cancel` and `stop` are acts too
+(`TASK_ACTS`), each ending with one `robot/outcome` of its own: `did` when
+answered `ok`, `dropped` when refused, `failed` otherwise. A person's stop
+whose answer no thread could be started to wait for still ends, `failed`
+with `uncertain`, since the stop is with its engine already
+(`stop_unanswered`).
 
 With skill handovers enabled, pai-skills sends its usual `skill_task`,
 `skill_run` or enabled `skill_write` line as a goal. The same runner,
@@ -4625,7 +4631,7 @@ the lamp unable to answer, so half the day is kept for the voice.
   keeps it in `/var/lib/pai-cloud/day-used.json` (`pai`'s, 0600, pai-cloud's
   alone). pai-skills asks it of pai-cloud on the bus's private
   `cloud/day_used` before a run and for its run line (#10709 A43; no answer
-  within 500 ms is not known, so the run goes), and never opens the file. The
+  within 500 ms is not known, so the run goes), and never opens the file: its unit can't see `/var/lib/pai-cloud` (`InaccessiblePaths=`). The
   reading holds the UTC day, the day used, when it was read, and the day's
   count of agent chat answers and tokens from the relay's `usage`. Numbers
   only. A new UTC day starts from nothing.
