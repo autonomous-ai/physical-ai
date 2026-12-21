@@ -2319,7 +2319,7 @@ words or files, nor a made skill's SHA-256.
 | Field | What | Read from |
 |---|---|---|
 | `day.on`, `day.kept_off` | skills on at the day's last reading, and kept on the lamp but not on (turned off, shipped off, an add-on with add-ons off, or one that does not load), by source | the skills folder with `pai-skills`' own loader and its off file, as the skills page reads them; a made skill's maker from its own card |
-| `day.runs` | runs that day (the lamp's local day), by source | `pai-skills`' running totals, `runs.json` in its `--state-dir` (`skills.md`, "Runs, counted"), made skills' by the maker on each card |
+| `day.runs` | runs that day (the lamp's local day), by source | `pai-skills`' running totals, asked of it on the bus (`skills/runs`, private, answered only by `pai-skills.service`, within 1 s; none when it doesn't answer) from `runs.json` in its `--state-dir` (`skills.md`, "Runs, counted"), made skills' by the maker on each card |
 | `day.store`, `day.store_rest` | the Store's runs that day by package SHA-256 (`installed_from`), the 50 most run, the rest summed | the same file |
 | `day.made_by_voice`, `day.made_by_app` | asks to make a skill that day, by voice and from the owner's app: `kept` (a made skill kept), `on` (put on, at once since #5977), `refused` (made nothing), `left_off` (kept and couldn't be put on, or asked about before #5977 and not put on) | the voice's running totals per maker (`counts.json` beside the made skills), asked on its app-make socket with `{"counts": {}}`, within 1 s; a voice from before it counted the app's says only `made_by_voice` |
 

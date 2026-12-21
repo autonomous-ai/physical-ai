@@ -9,8 +9,10 @@
 //! memory: no lock and no file on a run's way. A thread of its own adds what
 //! was counted to [`RUNS_FILE`] in the part's `--state-dir` at most every
 //! [`FLUSH_EVERY`], so a restart loses at most that much. The file is
-//! running totals; `pai-cloud`, the same user, reads it when it builds a
-//! report, and makes a day's counts from two readings. When the person
+//! running totals, this part's own; `pai-cloud` asks for them on the bus
+//! when it builds a report (`skills/runs`, #10709's B7: `main.rs`'s
+//! `serve_runs` reads the file and answers), and makes a day's counts from
+//! two readings. When the person
 //! says no to reports, the manage helper deletes it ([`forget`], asked by
 //! `pai-cloud`): the count begins again from nothing.
 //!
