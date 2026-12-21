@@ -246,6 +246,14 @@ trình cập nhật không chạy vòng thường nào, nên việc chuyển đ�
 lần thử của mình; nếu không, một quy trình thiết lập bỏ dở sẽ giữ việc
 chuyển đổi mãi mãi (#12192).
 
+Bước kiểm tra các mục `/run` đã duyệt đọc bảng mount của máy chủ (của
+PID 1), không phải của chính trình cập nhật. Trên sản phẩm cũ, sandbox của
+`lamp-update.service` bind `/run/lampos-bus` lên chính nó (`ReadWritePaths`),
+nên trong bảng của trình cập nhật, bus luôn là một điểm mount trên mọi đèn.
+Điều đó khiến mọi lần thử tự động bị từ chối với `unverified product runtime
+path`. Tác vụ chuyển đổi và lệnh `migrate --check` chạy trong namespace của
+máy chủ, nơi hai bảng giống nhau (#12192).
+
 Lần chuyển đã giữ (`migration-kept.json`), trình cập nhật đang chờ
 (`self.json`) hoặc lần hoàn tác sau rào chắn (`migration-reversed.json` ở
 Stopping, Graph, Settings hay Switch) dừng hẳn việc chuyển đổi tự động.

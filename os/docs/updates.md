@@ -4878,6 +4878,14 @@ owner's Update now is counted the same way. The updater-only loop runs
 no ordinary round, so the migration counts its own tries; without that, a
 walk left unfinished would hold it for good (#12192).
 
+The check of the reviewed `/run` entries reads the host's mount table,
+PID 1's, not the updater's own. On the old product, `lamp-update.service`'s
+sandbox binds `/run/lampos-bus` onto itself (`ReadWritePaths`), so in the
+updater's own table the bus is a mount point on every lamp. That refused
+every automatic try with `unverified product runtime path`. The job and a
+person's `migrate --check` run in the host's namespace, where both tables
+agree (#12192).
+
 A kept switch (`migration-kept.json`), a pending updater (`self.json`) or
 a reversal after the fence (`migration-reversed.json` from Stopping, Graph,
 Settings or Switch) stops automatic migration for good. A reversal before
