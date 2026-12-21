@@ -81,20 +81,19 @@ def request(method, path, token, body=None):
         if response.status >= 500:
             raise http.client.HTTPException()
         data = response.read(1_000_000)
-        if 400 <= response.status < 500:        # a refusal, even one whose page is not JSON (a proxy's own 404): never asked again
+        if not 200 <= response.status < 300:
+            # A refusal, even one whose page is not JSON (a proxy's own 404): said once, never asked again.
             try:
                 result = json.loads(data)
             except ValueError:
                 result = None
-            raise LampError((result.get("error") if isinstance(result, dict) else None) or f"Site returned HTTP {response.status}")
+            if response.status == 401:
+                raise LampError("Run pai login and paste a new code.")
+            message = (result.get("error") or result.get("detail")) if isinstance(result, dict) else None
+            raise LampError(str(message or f"Site returned HTTP {response.status}").replace("pai login --site", "pai login"))
         result = json.loads(data)
         if not isinstance(result, dict):
             raise ValueError
-        if not 200 <= response.status < 300:
-            if response.status == 401:
-                raise LampError("Run pai login and paste a new code.")
-            message = result.get("error") or result.get("detail") or f"Site returned HTTP {response.status}"
-            raise LampError(str(message).replace("pai login --site", "pai login"))
         return result
     except (OSError, http.client.HTTPException, ValueError) as error:
         why = "The site took too long to reply." if isinstance(error, TimeoutError) else f"Could not reach {site()}."

@@ -450,3 +450,38 @@ def test_the_request_marks_a_5xx_and_a_dropped_connection_as_trouble_and_a_401_a
     with pytest.raises(site.LampError) as caught:        # the POST that submits: never Trouble, never asked again
         site.request("POST", "/api/submit?environment=photo-booth", "t" * 43, b"zip")
     assert not isinstance(caught.value, site.Trouble)
+
+
+@pytest.mark.parametrize("code, body, said", [
+    (400, b'{"detail": "This code expired. Run pai login --site again."}', "This code expired. Run pai login again."),
+    (400, b'{"error": "Bad code.", "detail": "ignored"}', "Bad code."),
+    (401, b'{"detail": "no"}', "Run pai login and paste a new code."),
+    (404, b"<html>Not Found</html>", "Site returned HTTP 404"),
+    (422, b"[1]", "Site returned HTTP 422"),
+])
+def test_a_refusal_says_the_sites_word_once_and_is_not_trouble(monkeypatch, code, body, said):
+    class Response:
+        status = code
+
+        def read(self, _):
+            return body
+
+    class Connection:
+        def __init__(self, *a, **k):
+            pass
+
+        def request(self, *a, **k):
+            pass
+
+        def getresponse(self):
+            return Response()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(site.http.client, "HTTPConnection", Connection)
+    monkeypatch.setenv("PAI_SITE_URL", "http://127.0.0.1:8800")
+    for method, path in (("POST", "/api/cli/token"), ("GET", "/api/rooms/x")):
+        with pytest.raises(site.LampError) as caught:
+            site.request(method, path, "t" * 43)
+        assert str(caught.value) == said and not isinstance(caught.value, site.Trouble)
