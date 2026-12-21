@@ -592,7 +592,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_NOTE_NIGHTLY_SUMMARY", "on"),
     ("PAI_MEMORY_NIGHTLY_SUMMARY", "on"),
     ("PAI_NIGHTLY_ANY_QUIET", "on"),
-    ("PAI_MEMORY_HITS_WITHIN_MS", "400"),
     ("PAI_MEMORY_HITS_MEANING", "on"),
 ];
 
@@ -654,7 +653,7 @@ pub fn schedule_environment(dir: &Path) -> Vec<(String, String)> {
         .collect();
     set.push((
         "PAI_SCHEDULE_SOCKET".to_owned(),
-        dir.join("schedule").join("call.sock").display().to_string(),
+        dir.join(crate::SCHEDULE_SOCKET).display().to_string(),
     ));
     set.push((
         "PAI_SCHEDULE_DELIVERY_DIR".to_owned(),

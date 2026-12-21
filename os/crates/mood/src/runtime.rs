@@ -81,6 +81,13 @@ pub trait Clock: Send + Sync + 'static {
     fn bus(&self, root: &Path) -> io::Result<Bus> {
         Bus::new(root)
     }
+    /// Whether Mood's messages say in their headers that they are on this
+    /// clock (`clock`, the boot id), so a reader on it judges them by it and
+    /// the scene's checks see one clock (`one-clock`). The host's clock does
+    /// not, as before.
+    fn stamps_its_clock(&self) -> bool {
+        false
+    }
 }
 
 /// The virtual lamp's scene clock (`sim/src/scene.rs`): a file the scene
@@ -171,6 +178,10 @@ impl Clock for SceneClock {
         Ok(Bus::new(root)?
             .clocks(move || wall.now().1, move || monotonic.now().0)
             .boot_id(Some(&self.boot)))
+    }
+
+    fn stamps_its_clock(&self) -> bool {
+        true
     }
 }
 
@@ -306,10 +317,11 @@ pub struct Output {
     pub state: MoodState,
     pub needs: Needs,
     pub impulses: Impulses,
-    /// Whether `mood/impulses` is said with this state: each second while
-    /// an impulse stands, and once, empty, when the last ends (the
-    /// contract's renewal). With none standing nothing more is written, so
-    /// the worker keeps its stop bound.
+    /// Whether `mood/impulses` is said with this state: with every one, so
+    /// each second at least (the state's heartbeat), empty while no need
+    /// stands. The choice and anyone reading the bus see the wire live, not
+    /// only in the hours a need stands (the PM's 12:11, all arrows green). One
+    /// write a second, beside the state's, keeps the worker's stop bound.
     pub say_impulses: bool,
 }
 
@@ -368,13 +380,20 @@ impl<C: Clock> BusTransport<C> {
     fn new(root: &Path, clock: Arc<C>) -> io::Result<Self> {
         let owner = owner_lock(root)?;
         let bus = clock.bus(root)?;
-        let output = bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")?;
-        // Written only while an impulse stands, and once when the last ends.
-        // A set a stopped mood left kept lapses by its own lifespan (3 s).
-        let impulses = bus.publisher_declared(IMPULSES_TOPIC, &Impulses::declaration(), "mood")?;
+        let mut output =
+            bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")?;
+        // Written with each state, empty while no impulse stands. A set a
+        // stopped mood left kept lapses by its own lifespan (3 s).
+        let mut impulses =
+            bus.publisher_declared(IMPULSES_TOPIC, &Impulses::declaration(), "mood")?;
         let world = bus.subscribe_typed(WORLD_TOPIC, "mood", WORLD_TYPE)?;
-        let diagnostic =
+        let mut diagnostic =
             bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "mood")?;
+        if clock.stamps_its_clock() {
+            output.stamp_monotonic_clock();
+            impulses.stamp_monotonic_clock();
+            diagnostic.stamp_monotonic_clock();
+        }
         let inputs = INPUTS
             .iter()
             .map(|spec| bus.subscribe_typed(spec.topic, "mood", spec.type_name))
@@ -685,7 +704,7 @@ pub fn run<C: Clock, T: Transport>(
                 *slot = Some(Output {
                     state: state.clone(),
                     needs: needs.needs(),
-                    say_impulses: !impulses.impulses.is_empty() || impulses != last_impulses,
+                    say_impulses: true,
                     impulses: impulses.clone(),
                 });
                 last = Some(state);
@@ -793,6 +812,42 @@ mod tests {
         let held = clock.sample().unwrap();
         assert_eq!((held.now_us, held.unix_ms), (9_000_000, 1_766_232_002_000));
         assert_eq!(clock.clock_id(), "pai-sim-scene");
+    }
+
+    /// On the scene clock Mood's messages say so in their headers, at the
+    /// scene's time, so the scene's checks see one clock (`one-clock`); on
+    /// the host's clock they say nothing of it, as before.
+    #[test]
+    fn on_the_scene_clock_the_state_is_stamped_as_its_own() {
+        let root = tempfile::Builder::new()
+            .prefix("mot")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let file = root.path().join("scene-clock");
+        fs::write(&file, "7000000 1766232000000\n").unwrap();
+        let scene = Arc::new(SceneClock::new(&file, "pai-sim-scene", "UTC", None).unwrap());
+        let bus_root = root.path().join("bus");
+        fs::create_dir(&bus_root).unwrap();
+        let mut transport = BusTransport::new(&bus_root, scene.clone()).unwrap();
+        let now = scene.sample().unwrap();
+        let engine = Engine::new(scene.clock_id().into(), now.now_us, now.local_minute).unwrap();
+        let state = engine
+            .snapshot(now.now_us, 1, transport.session_id())
+            .unwrap();
+        transport.publish(&state, &Counters::default()).unwrap();
+        let said = scene
+            .bus(&bus_root)
+            .unwrap()
+            .latest(MoodState::TOPIC)
+            .unwrap()
+            .unwrap();
+        assert_eq!(said.header.clock.as_deref(), Some("pai-sim-scene"));
+        assert_eq!(said.header.at_us, 7_000_000);
+        assert!(
+            !SystemClock::new("UTC", Some("host-test"))
+                .unwrap()
+                .stamps_its_clock()
+        );
     }
 
     #[test]

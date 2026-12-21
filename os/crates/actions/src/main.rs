@@ -24,7 +24,7 @@ const HELP: &str = "The lamp's executive: carries out what the voice's model ask
   --caps-dir        private persistent storage for output caps; required with PAI_OUTPUT_CAPS=on and --bus-root, never the runtime directory. Ignored when off; relative or dot-component paths are always refused\n\
   PAI_OUTPUT_CAPS_DIR is the same folder, as the product unit passes it; --caps-dir wins when both are given.\n\
   PAI_OUTPUT_CAPS=on enables private caps_put/caps_remove/caps_get operations. Every other value leaves storage, hardware and bus behavior unchanged. No cap operations are model tools.\n\
-  PAI_SCHEDULE_TOOLS=on enables six reminder tools; PAI_SCHEDULE_SOCKET is an absolute socket path (default /run/pai-schedule/call.sock). Other switch values leave the old tool list unchanged.\n\
+  PAI_SCHEDULE_TOOLS=on enables six reminder tools, asked of Schedule on the bus's schedule/call with --bus-root, else on PAI_SCHEDULE_SOCKET, an absolute socket path (default /run/pai-schedule/call.sock). Other switch values leave the old tool list unchanged.\n\
   The person's volume is kept in PAI_OUTPUT_CAPS_DIR/kept-volume after each change (never a mute), and sets it back at the start.\n\
   PAI_REQUESTED_AUDIO=on publishes speaker mute generations and volume observations; requires --bus-root and the Linux host boot clock. Other values add no mixer polling or speaker topic.";
 
@@ -132,6 +132,21 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // With a bus, the reminder tools ask Schedule on its bus service, never
+    // its socket (#10152); a bus root that can't be used leaves them on the
+    // socket, said once.
+    let schedule = match (schedule, arguments.bus.as_deref()) {
+        (Some(adapter), Some(root)) => match pai_bus::Bus::new(root) {
+            Ok(bus) => Some(adapter.on_bus(&bus)),
+            Err(error) => {
+                eprintln!(
+                    "pai-actions: Schedule stays on its socket: the bus root cannot be used: {error}"
+                );
+                Some(adapter)
+            }
+        },
+        (schedule, _) => schedule,
+    };
     let caps = match pai_actions::caps_service::Config::configured(
         pai_env::var_os(pai_actions::caps_service::ENVIRONMENT).as_deref(),
         arguments.caps_dir.as_deref(),
@@ -207,6 +222,16 @@ fn main() -> ExitCode {
             .ok()
     });
     let bus = arguments.bus.map(pai_bus::Bus::new);
+    // Brain v3: each act ends with this actor's own robot/outcome.
+    if let Some(Ok(bus)) = &bus
+        && let Err(error) = pai_ipc::robot_outcome::start(bus, pai_msgs::Actor::Actions, "actions")
+    {
+        eprintln!("pai-actions: robot/outcome is not said: {error}");
+    }
+    // Brain v3: an act `gate/hold` holds is not started.
+    if let Some(Ok(bus)) = &bus {
+        pai_actions::gate::start(bus);
+    }
     let calls = match &bus {
         Some(Ok(bus)) => match pai_actions::server::bind_calls(bus) {
             Ok(server) => Some(server),

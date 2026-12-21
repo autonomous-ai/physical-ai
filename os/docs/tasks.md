@@ -49,6 +49,23 @@ when the service path already names it.
    `tasks/cancel` withdraws a proposal and `tasks/stop` also works for a
    task begun through a socket.
 
+Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
+#11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
+`cause` the confirm's, when it carries one. `prepare` and `confirm` take an
+optional `cause` and `claim` (contract 0.6); neither changes the work, and a
+malformed `claim` is refused `bad_request`.
+pai-mind may ask `tasks/status`, `tasks/prepare` and `tasks/run` beside
+Voice, on Voice's route; not `tasks/cancel`. A refused goal is `dropped` with its code. A taken one is `did`,
+`cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
+the confirm is `failed` with `uncertain`, since the work may run, and so
+is a goal that could not be taken after the confirm was committed.
+On the request socket, `work`, `confirm`, `cancel` and `stop` are acts too
+(`TASK_ACTS`), each ending with one `robot/outcome` of its own: `did` when
+answered `ok`, `dropped` when refused, `failed` otherwise. A person's stop
+whose answer no thread could be started to wait for still ends, `failed`
+with `uncertain`, since the stop is with its engine already
+(`stop_unanswered`).
+
 With skill handovers enabled, pai-skills sends its usual `skill_task`,
 `skill_run` or enabled `skill_write` line as a goal. The same runner,
 capacity limits and token cleanup apply. Retrieve a skill result with
@@ -481,8 +498,10 @@ Tests: `a_kept_agent_id_finds_its_own_session_and_reopens_it`,
     product's reset plan, `crates/setup/fixtures/reset-plan-product.json`),
     the folder the file is in. The owner's "forget everything" (marked by
     the second route's guard, their memory emptied, as the kept journal
-    goes) asks pai-tasks on the voice's socket `{"op":"forget_sessions"}`
-    and receives `{"forgotten":true|false}` after the index removal request.
+    goes) asks pai-tasks `{"op":"forget_sessions"}` on the bus's private
+    `tasks/forget_sessions` (#10152; the voice's route, as on `voice.sock`,
+    answers taken only from `pai-tasks.service`) and receives
+    `{"forgotten":true|false}` after the index removal request.
     Voice uses the owner IDs read before clearing the setup name for this
     request only. This covers an owner with no linked face. The answer to
     the person stays the same. A hand-over or look still running when the forget
@@ -4609,8 +4628,11 @@ the lamp unable to answer, so half the day is kept for the voice.
   HTTP answer of a metered route. It is counted the way the relay counts,
   and absent when the lamp has no day limit (Backend on #7347). In pai-cloud
   the forwarder reads it from each answer and
-  keeps it in `/var/lib/pai-cloud/day-used.json` (`pai`'s, 0600). The
-  file holds the UTC day, the day used, when it was read, and the day's
+  keeps it in `/var/lib/pai-cloud/day-used.json` (`pai`'s, 0600, pai-cloud's
+  alone). pai-skills asks it of pai-cloud on the bus's private
+  `cloud/day_used` before a run and for its run line (#10709 A43; no answer
+  within 500 ms is not known, so the run goes), and never opens the file: its unit can't see `/var/lib/pai-cloud` (`InaccessiblePaths=`). The
+  reading holds the UTC day, the day used, when it was read, and the day's
   count of agent chat answers and tokens from the relay's `usage`. Numbers
   only. A new UTC day starts from nothing.
 - **The bound:** in pai-skills, a skill's run is refused
@@ -5192,7 +5214,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
 
 - **`net`** (in pai-tasks,
   pai-skills and its manage helper, pai-control, pai-voice and
-  pai-cloud, whose skills page loads with pai-skills' loader): a task
+  pai-cloud, whose Share packs a skill with pai-skills' loader): a task
   grant beside pai-control's own (`NET_GRANT`). A hand-over whose grants
   name it runs through `skill_make::NetRunner`: with the one run path off,
   the make's net runner (`skill_make::net_runner`: held,
@@ -10376,8 +10398,8 @@ poem about the sea" got a poem of its own. The session note, read at 22:35:20
 before the session opened at 22:35:22, named both of the staff. The model
 had what it needed and did the work itself all the same.
 
-Always on (the provider worker's `--staff-note`, after
-`--policy-holds-actions`, always given; only with the tasks part),
+Always on (the provider worker's `--staff-note`, always given; only with
+the tasks part),
 `crate::staff_note`:
 
 - **What is matched:** the service's transcript of the request whose input
@@ -10453,9 +10475,9 @@ Always on (the provider worker's `--staff-note`, after
 - **The Live route only.** The second voice (`crate::second_provider`)
   parses the same flags and so has the clause in its `start_agent_task`, but
   it never sends the note. The clause says "may", so that is harmless.
-- **The switch:** `--staff-note` is taken after `--policy-holds-actions` and
+- **The switch:** `--staff-note` is taken after the tasks part's flag and
   also sets the tasks part's `Place::staff_note`, which the description reads
-  (`the_staff_note_is_read_after_the_policy_holds_and_reaches_the_tasks_part`).
+  (`the_staff_note_is_read_after_the_tasks_flag_and_reaches_the_tasks_part`).
 
 Without the switch nothing is matched or sent, a name in the words or not
 (`no_note_without_a_name_or_without_the_switch`); the matching is
@@ -11633,8 +11655,8 @@ gateway's error (the Lead's ruling on #10724: no words on brain topics):
 ## The voice's side of progress news (#752)
 
 Built by the second builder on 2026-10-15, in `crates/voice/src/task_news.rs`
-(the voice is the first builder's; the change stays in that file). **Off
-unless the voice starts with `PAI_PROGRESS_NEWS=on`** and the tasks directory is set.
+(the voice is the first builder's; the change stays in that file). **Gone
+with the old Policy:** `PAI_PROGRESS_NEWS` and the progress decisions it read are removed.
 Elapsed time alone never schedules an update.
 
 - **What is listened to.** `policy/decisions` and `tasks/status`, on the
@@ -11874,7 +11896,7 @@ For the first builder; nothing here was run on a lamp.
    `journalctl -u pai-policy -n 5` says `progress=true` and no `act`.
 2. Turn it on: add `--act progress` to `pai-policy`'s `ExecStart` (beside
    `--progress --utc-offset-minutes 420`) and `Environment=PAI_PROGRESS_NEWS=on`
-   to `pai-voice.service`; `sudo systemctl daemon-reload`, restart both.
+   to `pai-voice.service` (both gone since, with the old Policy); `sudo systemctl daemon-reload`, restart both.
    `journalctl -u pai-policy -n 5` ends `progress=true act=progress`;
    `pai-bus info policy/decisions` lists a `voice.` subscriber, and
    `pai-bus info tasks/status` two: progress's, and the one that listens

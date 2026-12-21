@@ -981,14 +981,6 @@ fn publish(told: mpsc::Receiver<Told>) {
         bus.publisher_declared(TurnRecord::TOPIC, &TurnRecord::declaration(), "voice")
             .ok()
     });
-    let mut accounts = bus.as_ref().and_then(|bus| {
-        bus.publisher_declared(
-            TurnAccounting::TOPIC,
-            &TurnAccounting::declaration(),
-            "voice",
-        )
-        .ok()
-    });
     let mut snapshots = Snapshots {
         seq: 0,
         epoch: 0,
@@ -1022,15 +1014,13 @@ fn publish(told: mpsc::Receiver<Told>) {
             }) else {
                 return;
             };
-            // Best effort: a snapshot the bus did not take is seen as a gap
-            // in the next one's `prev_seq`.
-            if let Some(out) = accounts.as_mut()
-                && snapshot.check().is_ok()
+            // Journalled, no longer on the bus (`voice/turn_accounting` had
+            // no reader, Brain v3): its counts alone, one line. A line the
+            // journal lost is seen as a gap in the next one's `prev_seq`.
+            if snapshot.check().is_ok()
+                && let Ok(line) = serde_json::to_string(&snapshot)
             {
-                crate::bus_out::loud(
-                    out.publish_json(pai_ipc::monotonic_us(), &snapshot),
-                    out.topic(),
-                );
+                eprintln!("pai-voice: turn accounting: {line}");
             }
         },
     );
@@ -1837,7 +1827,8 @@ mod tests {
                 checked += 1;
             }
         }
-        assert!(checked >= 15, "{checked}");
+        // 14 since the second look's `lamp_looks_again` turn went (Brain v3).
+        assert!(checked >= 14, "{checked}");
         for name in [
             "crate::run_write_yes::BASIS",
             "crate::long_make::BASIS",

@@ -73,6 +73,9 @@ pub(super) async fn answer(
     times: Arc<Mutex<Times>>,
 ) {
     let heard_at = Instant::now();
+    // Its sound is told to the kept answer, which a newer line with no words
+    // says only when none was heard ([`kept_round::take_answer`]).
+    let spoke = Arc::new(AtomicBool::new(false));
     let playback = Playback {
         agent: true,
         shared,
@@ -81,7 +84,7 @@ pub(super) async fn answer(
         heard_at,
         began: heard_at,
         times: &times,
-        spoke: &AtomicBool::new(false),
+        spoke: spoke.as_ref(),
         answered: &AtomicBool::new(false),
         words_out: &AtomicUsize::new(0),
         first_reply_ms: &Mutex::new(None),
@@ -96,11 +99,112 @@ pub(super) async fn answer(
     });
     let (tx, rx) = mpsc::channel(SENTENCES_AHEAD);
     let (_, waiting) = tokio::sync::watch::channel(false);
-    let writing = stream_reply(&playback, scope.as_ref(), said, tx);
+    // Every piece of the mind's answer written, for a spoken line: a line
+    // with no words that cuts it from here on has its rest said in that
+    // line's place (#11514, [`Shared::words_whole`]), as the voice's own
+    // route has it (the main test lamp, 22 Dec 00:09: request 538's answer
+    // stopped at word 9 of 22 for a line of no words, and the rest was
+    // never said).
+    let writing = async {
+        let written = stream_reply(&playback, scope.as_ref(), said, tx, spoke.clone()).await;
+        if written.is_ok() && asked == Asker::Spoken {
+            shared.words_whole.store(request, Ordering::Relaxed);
+        }
+        written
+    };
     let ended = tokio::try_join!(writing, playback.say(rx, waiting));
     let ran = AtomicBool::new(false);
     report_reply(&playback, &ended, &ran, &tools).await;
     finish_reply(&playback, ended, &ran, &ran, false).await;
+}
+
+/// The agent's answer to `of`, kept past this line's start
+/// ([`kept_round::take_answer`]), said for `request`, a line not answered
+/// (no words, or held back) that cut it before any of it was heard: its
+/// pieces as they come, from the voice, no agent asked again (it already did
+/// what its answer says). Kept in the thread as the lamp's words, as a fixed
+/// line is. An answer that sends nothing for [`kept_round::KEPT_FOR`] ends
+/// there. False when none of it could be said (it failed, came empty, or
+/// sent nothing in time): the line goes on as one not answered.
+pub(super) async fn say_kept(
+    shared: &Shared,
+    (request, of): (u64, u64),
+    mut answer: futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
+) -> bool {
+    let most = crate::say::tts_cache::MOST_FRAMES as usize;
+    let heard_at = Instant::now();
+    let mut splitter = Pieces {
+        first: shared.first_words,
+        ..Pieces::default()
+    };
+    let mut said = 0usize;
+    loop {
+        let Ok(next) = tokio::time::timeout(kept_round::KEPT_FOR, answer.next()).await else {
+            eprintln!(
+                "pai-voice second: request {request}: request {of}'s kept answer sent nothing for {} s: the rest of it is not said",
+                kept_round::KEPT_FOR.as_secs()
+            );
+            break;
+        };
+        let text = match next {
+            Some(Ok(ChatEvent::Text(text))) => Some(text),
+            Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
+            Some(Ok(ChatEvent::Done)) | None => None,
+            // Failed, or a tool event: nothing more of it is said.
+            Some(_) => break,
+        };
+        let pieces: Vec<String> = text
+            .as_deref()
+            .unwrap_or_default()
+            .chars()
+            .map(Some)
+            .chain(text.is_none().then_some(None))
+            .filter_map(|next| splitter.push(next).ok().flatten())
+            .collect();
+        for piece in pieces {
+            if said == 0 {
+                eprintln!(
+                    "pai-voice second: request {request}: a line not answered began before request {of}'s answer from the agent was heard: that answer, read on past it, is said in its place"
+                );
+            }
+            if play_words(
+                shared,
+                (request, heard_at),
+                (&piece, None, most),
+                "the kept answer",
+                true,
+            )
+            .await
+            .is_none()
+            {
+                return said > 0;
+            }
+            said += 1;
+        }
+        if text.is_none() {
+            break;
+        }
+    }
+    if said > 0 {
+        complete_fixed(shared, request).await;
+    }
+    said > 0
+}
+
+/// What called a line that is being answered: its name, in its words or as
+/// `pai-name` heard it; else the window its answer before it left open. A
+/// touch that opened the window is told as the window.
+fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
+    use pai_msgs::CalledWhy;
+    let led = || {
+        let led = playback.shared.name_led.as_ref();
+        led.is_some_and(|led| led(playback.request))
+    };
+    match playback.asked {
+        Asker::Written { .. } => CalledWhy::Computer,
+        _ if crate::attention::called_by_name_on(said, true) || led() => CalledWhy::Name,
+        _ => CalledWhy::Window,
+    }
 }
 
 async fn stream_reply(
@@ -108,6 +212,7 @@ async fn stream_reply(
     scope: Option<&crate::memory_scope::ScopeLease>,
     said: String,
     tx: mpsc::Sender<(String, Packets, bool)>,
+    spoke: Arc<AtomicBool>,
 ) -> Result<(), Stop> {
     let Playback {
         shared,
@@ -121,7 +226,17 @@ async fn stream_reply(
         return Err(Stop::Held);
     }
     shared.services.open_speech_ahead(request);
-    let mut stream = shared.services.agent_chat(said);
+    let why = called_why(playback, &said);
+    let chat = shared.services.agent_chat(AgentLine {
+        request,
+        words: said,
+        why,
+    });
+    // Read in a task of its own and kept, so a newer line's start doesn't
+    // hang up on the agent before it is known to have words. The playback's
+    // own flag says when any of it was heard: then it is never said again
+    // in another line's place.
+    let mut stream = kept_round::start_answer(shared, request, chat, spoke);
     let mut speech = JoinSet::new();
     let mut splitter = Pieces {
         first: shared.first_words,
@@ -240,8 +355,8 @@ mod tests {
             true
         }
 
-        fn agent_chat(&self, words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
-            self.inputs.lock().unwrap().push(words);
+        fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
+            self.inputs.lock().unwrap().push(line.words);
             self.replies.lock().unwrap().take().expect("no retry")
         }
 

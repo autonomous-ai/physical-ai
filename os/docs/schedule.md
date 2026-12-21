@@ -13,8 +13,12 @@ no kernel names a caller there: `pai-sim scene`'s `remind` sets its reminder
 that way. On a lamp it takes the three units only.
 On a bus retry keep the same `call_id` and the original guarded request.
 A queued change must start before both the call and store deadlines.
-Only the receipt on `schedule/call/done` is public. Existing callers still
-use the socket.
+Only the receipt on `schedule/call/done` is public. Actions' reminder tools
+call `schedule/call` whenever pai-actions has `--bus-root`, the app's timers
+page in pai-cloud whenever pai-cloud has a bus, and Voice's reminder consumer
+always (it needs the bus for `schedule/due` anyway), each taking answers only
+from `pai-schedule.service` (#10152). With those, no part dials the socket;
+it goes one build after them.
 
 ## Evaluation request observation
 
@@ -1006,24 +1010,19 @@ its journal had rotated out (52e6's journald keeps about 20 MB, about
 lamp ("Actually, cancel that.") was held by the second route's hearing rule
 (`Heeding::holds_call`, #1712), which now holds only the sets. Nor a set
 once a cancel or a move of its own request took its one away
-(`policy_holds::Change`, across the request's chat rounds): on lamp-52e6
+(`schedule_holds::Change`, across the request's chat rounds): on lamp-52e6
 at 16714 (Fifth's gate, 29 Nov 07:01) "Actually, make it ten." listed the
 timers, cancelled the five-minute one, and had its `set_timer` held, so
 no timer was left. A cancel or a move after a held set of the same
-request is held too, so a change runs whole or not at all. A freed set
-still goes to the Policy's gate (`PAI_POLICY_HOLDS_ACTIONS`), and a held
+request is held too, so a change runs whole or not at all. A held
 schedule call ends its request with no reply of the model's: in silence
 when nothing changed, or with "I cancelled the old one, but didn't set
 the new one." when a set was held after its cancel ran and nothing
 replaced it (#9003). A move that moved is its own replacement, so a set
 held after one ends the request in silence. `move_reminder` does both halves in pai-actions, in
 that order, so a move never depends on the model chaining a cancel and a
-set. With `PAI_POLICY_HOLDS_ACTIONS=on` (off in the product), the Policy
-holds it as a set: it runs on a reply to the lamp ("4:30" to the lamp's
-"What time?"). So does `cancel_reminder` now ("cancel it", said back to
-the lamp): the first builder's ruling on #8840, from the product owner's
-base that every line in the 20 s after the lamp's words is answered,
-replaces Fourth's on #1054. With `PAI_TIMER_ASKS_HOW_LONG`, a move whose words give no time is
+set. (The old Policy's hold on the lamp's actions, `PAI_POLICY_HOLDS_ACTIONS`,
+which held a move as a set, went with the old Policy.) With `PAI_TIMER_ASKS_HOW_LONG`, a move whose words give no time is
 asked "What time?", as a set is. The creator's linked record
 (`PAI_SERVICE_RECORDS_REMINDERS`) follows it: the old one dismissed, the
 new one set. Tests: `move_by_text_keeps_the_repeat_and_changes_only_the_time`,
@@ -1034,7 +1033,7 @@ new one set. Tests: `move_by_text_keeps_the_repeat_and_changes_only_the_time`,
 `a_move_follows_the_reminder_and_one_with_the_old_kept_keeps_both`,
 `a_move_reads_as_a_cancel_and_sets_as_a_set`,
 `second_provider::tests::schedule_change::*` and
-`policy_holds::tests::a_requests_change_of_the_schedule_runs_whole_or_not_at_all`
+`schedule_holds::tests::a_requests_change_of_the_schedule_runs_whole_or_not_at_all`
 (voice).
 
 **`pending_only` means due, not set (#1595).** An item is pending only once
@@ -1359,8 +1358,11 @@ delivery. The owner resolves the date and returns the
 actual local deadline. If Schedule cannot commit, the lamp must say it cannot
 set the reminder just now; it must not give a success confirmation anyway.
 
-Actions uses `PAI_SCHEDULE_SOCKET` (default
-`/run/pai-schedule/call.sock` when enabled). One tool call has one absolute
+Actions calls `schedule/call` on the bus when it has `--bus-root`, else
+`PAI_SCHEDULE_SOCKET` (default `/run/pai-schedule/call.sock` when enabled).
+On the bus a call that cannot have reached Schedule (no service, a caller it
+refuses) is unavailable; one that may have gone out and gets no answer is
+uncertain, as on the socket. One tool call has one absolute
 1,250 ms deadline across every Status/Get/mutation hop. Voice gives its new
 Schedule-only call 1,500 ms; ordinary tool transport keeps its old behavior.
 The healthy local target is 250 ms, measured separately from model/audio delay.

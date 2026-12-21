@@ -17,6 +17,15 @@ lỗi `reply too large` (`Server::reply` cũng trả `InvalidInput` cho máy ch�
 và lần thử lại cùng `call_id` nhận đúng lời từ chối đó (#10152): bên gọi
 không bao giờ phải chờ đến hết thời hạn.
 
+Đèn ảo (`pai-sim`) tự đặt tên cho các phần của nó (#11774): pai-sim ghi một
+bảng `sim-units.tsv` trong thư mục gốc của bus (chỉ người dùng của nó đọc được; mọi phần tìm thấy nó qua thư mục gốc bus đã có, không cần thiết lập nào; script khởi động của container ghi thêm các phần nó tự khởi động bằng `pai-sim units started BUS PID PROGRAM`; một pai-sim trao câu nói cho pai-mind như giọng nói, tức phần trao của giọng nói thay thế và `--mind` của một cảnh, tự ghi mình là pai-voice theo cùng cách; mỗi lần đổi đều đọc, sửa và ghi lại bảng khi giữ khóa `sim-units.lock`, và bên gọi đọc bảng ở mỗi lần gọi) gồm pid, thời điểm bắt
+đầu của tiến trình, và đơn vị cùng người dùng của đèn mà phần đó đại diện.
+Chỉ trong bản dựng `pai-bus` có tính năng `sim-paths` (bản dựng của đèn ảo,
+không bao giờ là của đèn thật), bên gọi mà bảng nêu tên được coi là phần đó;
+tiến trình pai-sim không khởi động thì không có trong bảng và bị từ chối như
+trên đèn. CI làm thất bại bản dựng đèn nào bật tính năng này
+(`.github/scripts/no-sim-bus.py`). Xem `docs/bus.md`, "On a developer's machine".
+
 Tên dịch vụ phải có ít nhất hai thành phần, ví dụ `part/verb` hoặc
 `voice/say/goal`. Kiểu gốc phải nằm trực tiếp trong gói `pai_msgs`.
 

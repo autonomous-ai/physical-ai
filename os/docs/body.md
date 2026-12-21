@@ -1609,6 +1609,16 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   5.8 starts a minute by its code (an emotion clip per answer and `idle.csv` after each). At rest
   nothing is added at any level: the shifts at rest as in the first table, no clip of its own, and
   no V1-style return clip after a gesture (a lamp that fidgets alone reads as a machine).
+- **Held while it answers (the PM's finding on #11876, 20 Dec).** While the voice thinks or speaks,
+  the body holds the lamp's own fills: an acknowledge, a curious, a lively nod and the turn to a call
+  that the voice asks on the mood socket as its own (`conversation`, naming no asker; a skill's, a
+  person's claim or a paired computer's is never held here) are dropped as asked, said `held: it answers` (a `robot/outcome` `dropped`, `held`). On the main
+  test lamp a `curious` met resistance in the same second the voice cut its own answer, taking the
+  motor's sound for someone speaking. A plain nod (the small nod on its own voice), a headshake for
+  a no and a skill's or a person's gesture play as before (`body::held_while_answering`, test
+  `the_lamp_holds_its_own_fills_while_it_answers`, `only_the_voices_own_fill_is_held_while_it_answers`).
+  A fill already playing when the answer begins
+  plays out.
 - **Clip size and pace (#8153).** A built-in clip (`clips::ALL`) asked of the body under the switch
   is played at the level's `clip_size` and `clip_pace` (`energy::livelier`, from the level taken when
   it is asked): each joint that many times as far, held to the gesture's reach (`GESTURE_REACH`,
@@ -1822,10 +1832,12 @@ self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{
   so a holder's look, pose and limp wait.
 - **The face is still followed** whenever the lamp listens or speaks, as before.
 
-Only the voice sends it. Any process the mood socket lets write (the `pai` group: pai-skills,
-pai-control, pai-addons) could send it too, but none does, and none passes a skill's or an app's
-words through as a datagram: no skill or app can reach the socket. Expression's small offsets (the
-head's breath) go on; only its rest glances stop.
+Only the voice sends it. The socket lets in root and the four units named in
+[Who may ask: `senders`](#who-may-ask-senders-goal-9), and none of them passes a skill's or an app's
+words through as a datagram. The bridge, in whose cgroup every app program runs, is let in for a
+mood and a named gesture, so an app can reach the socket through it; it has no path that sends this
+one. Expression's small
+offsets (the head's breath) go on; only its rest glances stop.
 A body built before it drops the datagram (`not a mood or a gesture this body has`) and keeps the mood.
 A mood datagram with `quiet` in it is refused whole, as any unknown field is.
 
@@ -1854,8 +1866,9 @@ calls nothing:
 - A share is 1 to 100. Never 0: a lamp that folds is resting, and a lamp
   asked low is still awake and still looks at people. Anything else kept on
   the topic, or nothing, is the stand as made.
-- A lamp below its full stand makes no gesture. Gestures are made for a lamp
-  upright at its full height, as before; the gesture is dropped and said.
+- A lamp below its full stand still makes a gesture asked of it, once it is
+  still at the stand asked: the clip is laid on the pose it has there. Idle
+  shifts and the lean as it speaks stay for full height.
 - Rest, sleep, a pause and leaving fold it as before. When it stands again,
   it goes back to the share still kept.
 
@@ -1874,13 +1887,13 @@ The declarations are
 
 | Topic and type | Example | Effect |
 |---|---|---|
-| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. Subscribed only with the gaze socket configured; pai-skills sends a skill's `look_at` here when it runs as `pai-skills.service` as `pai` (the one sender pai-body can name; on the gaze socket elsewhere), and reads pai-body's own live subscriber (socket named `body`, `pai_body::ask::SOURCE`) as a measured gaze; a tap, a recording or the bridge does not count (#10709). |
+| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. Subscribed only with the gaze socket configured; pai-attention sends the head's aim here after each look of the eyes, as `pai-attention.service` as `pai` ([attention-focus.md](attention-focus.md)); pai-skills sends a skill's `look_at` here when it runs as `pai-skills.service` as `pai` (the one sender pai-body can name; on the gaze socket elsewhere), and reads pai-body's own live subscriber (socket named `body`, `pai_body::ask::SOURCE`) as a measured gaze; a tap, a recording or the bridge does not count (#10709). |
 | `body/mood_command` · `pai_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` or `reading`, level 0–255. Only reading uses an optional horizontal target in −1 to 1. |
 
 The body checks each datagram's kernel credentials against both the systemd
 unit and its user. Gaze accepts pai-eyes and pai-skills as `pai`.
-Mood accepts pai-voice as `root` and pai-skills as `pai`. Control and
-Addons send moves or gestures on the socket, outside these target streams.
+Mood accepts pai-voice as `root` and pai-skills as `pai`. Control sends
+moves or gestures on the socket, outside these target streams.
 While Connect SDK is on (the default after setup), the bridge (pai-bridge.service as `pai`)
 can publish both, using the same type and lifetime even on the first send.
 A claimed source alone grants nothing. An unknown sender or unavailable
@@ -1892,7 +1905,14 @@ takes the newest valid target from each bounded drain (up to 32 messages per
 topic: what is already queued is read whatever the clock says, so a preempted
 step does not act on an older target, and a 500 µs deadline bounds only the
 look for what arrived meanwhile), then reads the sockets. The socket wins
-a same-step tie and reading retains its usual priority. A topic failure
+a same-step tie and reading retains its usual priority, except for the gaze:
+while `body/gaze_command` has said anything (a face, or no face) in the last
+second, its word is the only one, and the gaze socket's datagrams are read
+and dropped (`targets::Aims`). The gaze turns to the middle of its last three
+sights, so two sources taking turns (the eyes' datagram and pai-attention's
+aim) would swing the head between two people, or let one stray look fill two
+of the three places. A lamp whose pai-attention is missing or stopped takes
+the eyes' datagram again a second after its last word. A topic failure
 leaves the other inputs available. Gestures, whole moves and quiet holds
 remain socket commands. The body lease remains a separate lock. All
 motion still goes through the body's readiness and movement checks.
@@ -1907,7 +1927,7 @@ With `--gaze-socket PATH` and `--gaze YAW,PITCH` the body takes where a face
 is from `pai-eyes` ([eyes.md](eyes.md)) on that socket: one datagram a look,
 `{"face":{"x":..,"y":..,"size":..,"turned":..}}` or `{"face":null}`. Anything
 else is ignored, and only the newest waiting counts. With that socket it also
-takes `body/gaze_command` (pai-eyes, pai-skills or pai-bridge, named by the
+takes `body/gaze_command` (pai-attention, pai-skills or pai-bridge, named by the
 kernel), where a skill's look comes on a lamp (#10709).
 
 The eyes normally send the largest near face. During an answer they send
@@ -2475,6 +2495,48 @@ Whether a folded lamp-52e6 should have its own window: #710's answer is a
 lamp's own `--pitch-window` (#719, task 38), in lamp-52e6's unit since
 2026-10-14 20:43.
 
+## Who may ask: `senders` (goal 9)
+
+The body reads requests (a mood, a gesture, a move sent whole) from the mood
+socket and from the bus topic `body/request`. Neither is trusted by what its
+payload says: the socket passes each sender's credentials (`SO_PASSCRED`) and the
+topic's subscriber is told the sender the kernel named for each datagram
+(`Bus::subscribe_passing_callers`, docs/bus.md). Both give the body the bus's one
+`Caller` (process, user and unit, `pai_bus::caller`): the body reads no
+cgroup of its own. The unit is read when the datagram is received, so a sender
+that has already gone names none and is refused (a lamp's 5.15 kernel has no
+`SO_PASSPIDFD`).
+
+| Sender | A mood or a named gesture | A move sent whole | Priority it may claim | `replace` |
+|---|---|---|---|---|
+| root (`pai-voice` runs as root today, and so does every root tool: they get the voice's rights, no more) | yes | no | conversation | no |
+| `pai-voice` as `pai`, should it ever | yes | no | conversation | no |
+| `pai-control`, `pai-skills` as `pai` | yes | yes | conversation (what a request with no priority gets today) | yes |
+| `pai-bridge` as `pai` (the PhysicalAI SDK's bridge: `body/mood`, tutorial 6's `lamp.move`) | yes | yes | conversation | yes |
+| anyone else, or no sender named | no | no | | |
+
+"As `pai`" means as the user the lamp's parts run as: `pai` on the product, and the body's own user on a lamp whose parts all run as one login user (two older lamp models run every part, the body too, as that user and have no `pai`). The row is chosen by the unit either way: on such a lamp `pai-skills` is let in, a login shell or any other service of that user names no unit and is turned away. A test reads every lamp's deploy folder and fails if one of the five units runs as a user other than root or its body's.
+
+A request from a sender that cannot be named (no credentials, a unit that cannot
+be read, a kept value on the topic) is dropped and counted, never let through.
+A claim above the sender's ceiling (the payload's `priority` or `replace`) is
+lowered to it. The journal says what was turned away as one line a minute, as
+numbers and never a payload: `requests turned away in the last minute: 2 no
+sender named, 1 sender's user not served, 3 claims lowered to the sender's
+ceiling`. `source` in a payload is a label for the journal, never a right.
+
+One step reads at most 48 requests in all (32 from the socket, then 16 from the
+topic). A flood on either side leaves the other its share; when the socket has
+fewer than 32 waiting, the rest of the 48 goes to the topic. So a stop, a hand
+on the lamp and a let-go in the same step wait for at most 48 judged requests: under a flood of 2,000
+topic requests and 500 datagrams one step's intake took under 1.1 ms
+(25 steps in five runs, one x86 build server; the five printed lines are in
+#11519, taken from #10939), not on a lamp (the step is 20 ms); the lamp's own figure, the first ask after a body restart (p95 at most 26.6 ms, 98 or more of 100), is still owed and is not measured yet.
+
+`--accept-own-user on` (the virtual lamp) lets in the user the body runs as with
+no unit; on a laptop, which names no sender, an unnamed datagram is then that
+user's. The body exits with it as root or as the lamp's user.
+
 ## Gestures
 
 Not yet run on a lamp. This is what the code does against simulated servos.
@@ -2607,7 +2669,13 @@ a shake before, is now a surprise.
 
 What the body does with the request:
 
-- A gesture plays only on a lamp standing still at its full height. Asked
+- A gesture plays only on a lamp standing still at the stand it is asked to
+  stand at: its full height, or the lower stand a person asked for
+  (`body/stand_asked`: Pose's `lower` and `sit`) or `--stand`'s share. Its clip
+  is laid on the pose it has there. (Until 21 Dec only full height counted, so
+  a lamp sitting lower dropped every gesture the mind asked as stale: "look at
+  me" at Pose's sit on the main test lamp.) Idle shifts, the lean as it speaks
+  and a held pose stay for full height. Asked
   of a folded lamp that may stand (`--stand`), it stands up for it first,
   through the same way up as for any mood other than rest (with its
   anti-tip and arm-load rules), and stays up `--awake-seconds` after; the
@@ -2636,12 +2704,11 @@ What the body does with the request:
   (`ended: paused`), and the lamp folds (the first builder, 29 Nov; it played
   to its end before).
 - The body has no idea of night, or of Expression's sleep: a gesture from
-  outside stands a folded lamp up at any hour. What keeps a sleeping lamp
-  down at night is only the Policy's unprompted question ("not late at
-  night or early in the morning", `crates/policy/src/moment.rs`), which a
-  skill such as Stretch break is asked under `PAI_SKILLS_ASK=policy` with
-  the hour known (`pai-policy --utc-offset-minutes` or `--zone`). With
-  `PAI_SKILLS_ASK=skip`, nothing does.
+  outside stands a folded lamp up at any hour. On Brain v3 a skill such as
+  Stretch break that starts by itself is raised as an impulse, and
+  `pai-choice` decides the moment ([skills.md](skills.md), "The ask"); the
+  old Policy's question ("not late at night or early in the morning") and
+  the ask switch went with `pai-policy` (#11999).
 - Each gesture asked, taken or dropped, is one journal line with why; one
   refused by the anti-tip rule is `dropped: it would tip`, besides its own
   line ("Not tipping over" below), and the gesture it was making when the
@@ -2983,6 +3050,16 @@ hold 4096 KB`), and the kept ones still play.
 
 ### Who may ask over whom (#940)
 
+The body's entrances are pinned on the virtual lamp by
+`crates/sim/tests/body_entrances.rs` (the real `pai-body` on the simulated
+servo bus; `cargo build -p pai-sim -p pai-body -p pai-control` first): a gesture
+asked while another plays is dropped whatever `priority` it is stamped with
+(the product unit runs without `--arbitration`); an ask with an unknown
+`priority` or field is dropped and said; the lease door lets one holder hold
+and gives the body back; a mood on `body/mood_command` from an unnamed sender
+is not read, the same mood on the mood socket is. Changing who may ask or what
+wins means changing those tests in the same pull request.
+
 A gesture or a move on the mood socket may say who asks: `{"gesture":"nod","source":"voice","priority":"conversation"}`,
 or `"source"` and `"priority"` beside `"move"`. `source` is free text for
 the journal (`skill:<name>`, `voice`); `priority` is one of `person`,
@@ -2998,6 +3075,9 @@ read and not weighed, so a stamped gesture plays as an unstamped one (except a
 dance's second: "A gesture laid over the one before it"); off,
 `priority` is kept only for an unprompted gesture to give way (below).
 So the callers' stamping and every lamp's switch need not flip together.
+The sender's own ceiling applies either way: a stamped `priority` or `replace`
+above it is lowered even with `--arbitration off` (see
+[Who may ask: `senders`](#who-may-ask-senders-goal-9)).
 `pai-skills` stamps `skill:<name>` at `skill` with `PAI_BODY_REQUESTS=on`
 ([skills.md](skills.md), #1252); the voice sends its gestures unstamped,
 so they are the conversation's.
@@ -3414,6 +3494,7 @@ four rows, "Without it" is what `off` leaves.
 | `--lease-holder-uid N` | with `--lease-socket`: a caller running as user id N (above 0) may hold the body too, whatever its unit; for the virtual lamp only | only `pai-control.service` as `pai`, or root | a user id above 0, given once, and only with `--lease-socket` |
 | `--hold-from ABSOLUTE_FILE` | a test input, for tests on a lamp only: while the file's first word is `held`, the head's pitch is taken as held by a hand (see "Test input: --hold-from" under "Giving way to a hand") | off: only a joint that gave way is a hand. No product unit passes it | an absolute file; `held`, or anything else for no hand |
 | `--reach-map-owner-self on` | with the reach map: the map file may be owned by this body's own user instead of root (still never writable by anyone else); for the virtual lamp only (`pai-sim` writes its own map), no product unit passes it, pinned by `nothing_deployed_passes_a_test_flag` | root's file only | on or off |
+| `--accept-own-user on` | the mood socket and `body/request` also let in requests from the user the body runs as, with no unit named ("Who may ask" above); for the virtual lamp only (`pai-sim` passes it). The body exits with it as root or as the lamp's user, so no product unit can carry it | off: root, and `pai` as one of the five parts | `on` or `off` |
 | `--sleep-from ABSOLUTE_FILE` | a test input, for a lamp's ROW of a fold for safety with no person there: while the file's first word is `asleep`, the lamp is taken as put to sleep by a hand on its head (it folds; the lease is lost `asleep`), as `PAI_HEAD_TOUCH`'s sleep does; another word or no file is not | not put to sleep by a test | an absolute file |
 | `--miss-from ABSOLUTE_FILE` | a test input, for tests on a lamp only: each write of the file whose first words are `miss N` (N from 1 to 25) makes the next N reads of the servos fail where a read with no reply fails (see "Test input: --miss-from" under "Giving way to a hand") | off: only the wire misses a read. No product unit passes it | an absolute file; `miss N`, or anything else for no miss |
 | `--head-stall-load LOAD` | the head pitch's stall bound, this lamp's own (see "Giving way to a hand": a head that holds more than 100 to stand) | 100 | 100 to 230 |
@@ -3625,7 +3706,8 @@ the safe failure, not one that moves on bounds it knows to be incomplete
 **`pai-body-mood`** (#1682) tells a body one mood on its `--mood-socket`,
 as the voice does: one `{"mood":WORD,"level":LEVEL}` datagram (level 128
 unless given). The factory's steps use it to stand a body run by hand on a
-private socket. It never opens the servo port.
+private socket. It never opens the servo port. The body now judges the sender, so
+only root passes it: a login user running it names no unit and is refused.
 
 ### Reading a run without stopping it
 
@@ -4696,15 +4778,49 @@ validation is claimed yet.
 
 ## Brain v3 moves
 
-When the bus is on, `body/move` accepts a named clip alongside the existing
-socket. The [contract](brain-v3-contract.md) defines the request and reply.
+When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
+alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
+The seven contract names are `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down` and `look_at_face`. A claimed look takes precedence over a
+recording of the same name. A directional look turns the base up to 60 counts or pitches
+the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
+at nominal pace. The claimed `look_up` is separate from the idle shift.
+The socket's list of gestures is unchanged.
+
+A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
+if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
+send one. It is held to what the mood socket holds one to: this lamp's reach,
+the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
+name the body plays itself, the seven above included, is refused. A drawn move
+the body can't play is answered `unplayable`, and the journal says why. Every
+other refusal is answered `refused`. A renewal sends the same frames again. An
+ask refused because eight are open, or as a wrong renewal, leaves no move kept.
+`body/move` keeps the moves sent to it beside the mood socket's, each with its
+own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
+
+For `look_at_face`, Body uses the face already selected by the gaze feed,
+with the same camera calibration and six-second sight limit as the lease.
+An explicit empty sight clears it immediately. Without a usable sight or
+calibration the claim ends once as `dropped` with reason `no_face`. Body
+never searches. It samples the direction once, rounds to 20-count steps
+within 240 counts of yaw and 200 of pitch, and checks the resulting clip
+like any other move. It turns for 0.6 s, holds for 0.4 s and returns for
+0.6 s at nominal pace. Completion means the move played through, without
+a guarantee of eye contact.
+
 Body checks the caller's unit, the boot clock and a deadline at most 30 seconds
 away. Skills may ask up to `skill`. Mind may ask up to `conversation`, or
 `person` with a cause. A stronger claim wins and a tie leaves the holder in
 place. When a socket gesture competes with a claim, Body caps the
 socket's unverified priority at `skill`. Two socket gestures still use their
 existing rules. A stop, fold or protective sit that interrupts playback
-reports `cut`. Only a clip that runs out of frames can report `did`.
+reports `cut`. Only a clip that runs out of frames can report `did`, and only
+if the lamp made it: when every joint it asks 20 counts or more of went less
+than half as far as asked, the move ends `failed`, `why` `servo`, and the
+journal names the joint (`travel.rs`). So a `look_up` on a head already at the
+highest it lifts is `failed`, and a `nod` there, which still goes down, is `did`.
+What Body itself cuts from a turn, at the base's own reach, is not counted as
+asked.
 Expiry drops a waiting move or eases a playing one out. Hand, pause,
 reach and anti-tip checks still apply.
 A move received while waiting for a hand to set the pose or paused for

@@ -1,4 +1,12 @@
 use super::*;
+
+/// A gate whose mute was read and is none, as `main` starts it on a lamp no
+/// person muted.
+fn read_unmuted() -> Gate {
+    let mut gate = Gate::new();
+    gate.muted(Mute::Open);
+    gate
+}
 use pai_msgs::{ClockStamp, ControlFault, Familiarity, HoldTier, PrivacySwitch};
 
 fn stamp(sequence: u64, at_us: u64) -> ClockStamp {
@@ -74,12 +82,12 @@ fn shut_why(gate: &Gate, now_us: u64) -> Option<String> {
 
 #[test]
 fn the_senses_are_shut_until_the_controls_are_heard() {
-    assert_eq!(shut_why(&Gate::new(), 0).as_deref(), Some("unknown"));
+    assert_eq!(shut_why(&read_unmuted(), 0).as_deref(), Some("unknown"));
 }
 
 #[test]
 fn a_closed_slide_shuts_the_senses_and_opening_it_opens_them() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(Some(switch(Some(true))), false), S);
     assert_eq!(shut_why(&gate, S).as_deref(), Some("slide"));
     gate.controls(&controls(Some(switch(Some(false))), false), 2 * S);
@@ -88,7 +96,7 @@ fn a_closed_slide_shuts_the_senses_and_opening_it_opens_them() {
 
 #[test]
 fn a_seen_slide_that_goes_silent_shuts_the_senses() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(Some(switch(Some(false))), false), S);
     assert_eq!(shut_why(&gate, S + CONTROLS_GONE_US - 1), None);
     assert_eq!(
@@ -99,7 +107,7 @@ fn a_seen_slide_that_goes_silent_shuts_the_senses() {
 
 #[test]
 fn a_seen_slide_that_fails_or_goes_unsaid_shuts_the_senses() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(Some(switch(Some(false))), false), S);
     gate.controls(&controls(Some(switch(None)), false), 2 * S);
     assert_eq!(shut_why(&gate, 2 * S).as_deref(), Some("slide_fault"));
@@ -109,14 +117,14 @@ fn a_seen_slide_that_fails_or_goes_unsaid_shuts_the_senses() {
 
 #[test]
 fn a_fault_before_any_level_keeps_the_senses_shut() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(Some(switch(None)), false), S);
     assert_eq!(shut_why(&gate, S).as_deref(), Some("slide_fault"));
 }
 
 #[test]
 fn a_lamp_built_without_a_slide_says_open_with_no_slide() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(None, true), S);
     for now in [S, 10 * S] {
         let senses = gate.senses(now);
@@ -128,14 +136,14 @@ fn a_lamp_built_without_a_slide_says_open_with_no_slide() {
 #[test]
 fn a_slide_the_voice_reads_keeps_the_senses_shut() {
     // The controls don't read the slide: the voice does, and may be muted.
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(None, false), S);
     assert_eq!(shut_why(&gate, S).as_deref(), Some("slide_elsewhere"));
 }
 
 #[test]
 fn asleep_holds_only_the_lamps_own_acts() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     let hold = gate.hold(0);
     assert!(hold.scopes.is_empty() && hold.check().is_ok());
     gate.mood(&mood(true), S);
@@ -149,8 +157,286 @@ fn asleep_holds_only_the_lamps_own_acts() {
 
 #[test]
 fn a_silent_mood_holds_nothing() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.mood(&mood(true), S);
     assert_eq!(gate.hold(S + MOOD_GONE_US - 1).scopes.len(), 1);
     assert!(gate.hold(S + MOOD_GONE_US).scopes.is_empty());
+}
+
+/// Contract 0.19: until the mute is read, the senses stay shut (`unknown`),
+/// even with the slide open; a person's mute and a person putting the lamp
+/// to sleep shut them whatever the slide says, each with its own why; a lift
+/// opens them again.
+#[test]
+fn a_persons_mute_shuts_the_senses_whatever_the_slide_says() {
+    let open_slide = controls(Some(switch(Some(false))), false);
+    let mut gate = Gate::new();
+    gate.controls(&open_slide, 100);
+    assert_eq!(gate.senses(100).why.as_deref(), Some("unknown"));
+    gate.muted(Mute::Muted);
+    let shut = gate.senses(100);
+    assert_eq!((shut.open, shut.why.as_deref()), (false, Some("muted")));
+    gate.muted(Mute::PutToSleep);
+    assert_eq!(gate.senses(100).why.as_deref(), Some("put_to_sleep"));
+    gate.muted(Mute::Open);
+    assert!(gate.senses(100).open);
+    // A lamp built without a slide: the mute is the only thing that closes it.
+    let mut gate = Gate::new();
+    gate.controls(&controls(None, true), 100);
+    gate.muted(Mute::Muted);
+    assert_eq!(gate.senses(100).why.as_deref(), Some("muted"));
+    // The slide closed and the lamp muted: the slide's why comes first.
+    let mut gate = Gate::new();
+    gate.controls(&controls(Some(switch(Some(true))), false), 100);
+    gate.muted(Mute::Muted);
+    assert_eq!(gate.senses(100).why.as_deref(), Some("slide"));
+}
+
+/// Contract 0.19: no record is no mute; a record that can't be read is a
+/// mute; until the carry-over is marked done, the voice's old record is read
+/// too, and a mute there is a mute; once it is, only the gate's own counts.
+#[test]
+fn the_mute_is_read_from_the_gates_record_and_the_voices_until_carried_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let voice = dir.path().join("voice-record.json");
+    let gate = dir.path().join("gate");
+    std::fs::create_dir(&gate).unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Open);
+    // The voice's record of today's builds, muted or put to sleep.
+    std::fs::write(
+        &voice,
+        r#"{"version":1,"clock_id":"b","muted":true,"through_us":5}"#,
+    )
+    .unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Muted);
+    std::fs::write(
+        &voice,
+        r#"{"version":1,"clock_id":"b","muted":true,"through_us":5,"reason":"sleep"}"#,
+    )
+    .unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::PutToSleep);
+    std::fs::write(&voice, "not a record").unwrap();
+    assert_eq!(
+        mute::load(&gate, &voice),
+        Mute::Muted,
+        "unreadable is a mute"
+    );
+    // Carried over: the voice's record no longer counts.
+    std::fs::write(gate.join(mute::CARRIED), "").unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Open);
+    // The gate's own record, kept and read back.
+    let record = |muted: bool, sleep: bool| mute::Record {
+        version: 1,
+        muted,
+        sleep,
+        muted_by: sleep.then(|| "sleep".to_owned()),
+        control: false,
+        by: "button".into(),
+        at_ms: 1,
+    };
+    mute::keep(&gate, &record(true, false)).unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Muted);
+    mute::keep(&gate, &record(true, true)).unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::PutToSleep);
+    // The restart guard's mute is kept apart, and still a mute.
+    let guard = mute::Record {
+        muted_by: Some("restart_guard".into()),
+        ..record(true, false)
+    };
+    mute::keep(&gate, &guard).unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Muted);
+    mute::keep(&gate, &record(false, false)).unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Open);
+    std::fs::write(gate.join(mute::FILE), "{").unwrap();
+    assert_eq!(
+        mute::load(&gate, &voice),
+        Mute::Muted,
+        "unreadable is a mute"
+    );
+}
+
+fn voice_mute(muted: bool, sleep: bool, control: bool) -> pai_msgs::VoiceMute {
+    use pai_msgs::{MuteReason, MutedBy};
+    pai_msgs::VoiceMute {
+        muted,
+        reason: (muted && sleep).then_some(MuteReason::Sleep),
+        muted_by: (muted && sleep).then_some(MutedBy::Sleep),
+        control: muted && control,
+        hears_name: false,
+    }
+}
+
+/// Contract 0.27 (Scholes's conditions on #11876): the gate keeps a change
+/// of `voice/mute`, never the second's republish; a restarted voice saying
+/// its mute again is no change, so no lift is ever kept; a paired computer's
+/// hold is a person's mute; a sleep is a sleep; a lift opens.
+#[test]
+fn following_voice_mute_takes_its_edges_only() {
+    let mut follow = mute::Follow::from(None);
+    assert_eq!(
+        follow.said(&voice_mute(false, false, false), 1),
+        None,
+        "no mute, as kept"
+    );
+    assert_eq!(
+        follow.said(&voice_mute(true, false, false), 2),
+        Some(Mute::Muted)
+    );
+    assert_eq!(
+        follow.said(&voice_mute(true, false, false), 3),
+        None,
+        "the republish"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    follow.keep_in(dir.path()).unwrap();
+    assert!(follow.kept().muted);
+    // pai-voice restarted while muted: it says nothing until it has read its
+    // record, then the same mute: nothing changes, nothing is kept.
+    let mut after = mute::Follow::from(mute::read(dir.path()));
+    assert_eq!(after.said(&voice_mute(true, false, false), 9), None);
+    after.keep_in(dir.path()).unwrap();
+    assert!(mute::read(dir.path()).unwrap().muted, "never a lift");
+    // A paired computer's hold, and a sleep.
+    assert_eq!(
+        after.said(&voice_mute(true, false, true), 10),
+        Some(Mute::Muted)
+    );
+    assert_eq!(
+        after.said(&voice_mute(true, true, false), 11),
+        Some(Mute::PutToSleep)
+    );
+    // A person's lift.
+    assert_eq!(
+        after.said(&voice_mute(false, false, false), 12),
+        Some(Mute::Open)
+    );
+    after.keep_in(dir.path()).unwrap();
+    assert_eq!(mute::load(dir.path(), &dir.path().join("none")), Mute::Open);
+}
+
+/// Contract 0.19: the root step carries the voice's record over once: a
+/// mute stays a mute, a sleep a sleep, one that can't be read is a mute,
+/// none leaves no mute, and a second run changes nothing.
+#[test]
+fn the_voices_record_is_carried_over_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let voice = dir.path().join("record.json");
+    let gate = |name: &str| {
+        let gate = dir.path().join(name);
+        std::fs::create_dir(&gate).unwrap();
+        gate
+    };
+    let muted = gate("muted");
+    std::fs::write(
+        &voice,
+        r#"{"version":1,"clock_id":"b","muted":true,"through_us":5}"#,
+    )
+    .unwrap();
+    assert!(mute::carry_over(&muted, &voice).unwrap());
+    assert!(muted.join(mute::CARRIED).exists());
+    assert_eq!(mute::load(&muted, &voice), Mute::Muted);
+    // Done once: the voice's record no longer counts, and nothing is redone.
+    std::fs::write(
+        &voice,
+        r#"{"version":1,"clock_id":"b","muted":false,"through_us":6}"#,
+    )
+    .unwrap();
+    assert!(!mute::carry_over(&muted, &voice).unwrap());
+    assert_eq!(mute::load(&muted, &voice), Mute::Muted);
+    let asleep = gate("asleep");
+    std::fs::write(
+        &voice,
+        r#"{"version":1,"clock_id":"b","muted":true,"through_us":5,"reason":"sleep"}"#,
+    )
+    .unwrap();
+    mute::carry_over(&asleep, &voice).unwrap();
+    assert_eq!(mute::load(&asleep, &voice), Mute::PutToSleep);
+    let unreadable = gate("unreadable");
+    std::fs::write(&voice, "{").unwrap();
+    mute::carry_over(&unreadable, &voice).unwrap();
+    let record = mute::read(&unreadable).unwrap();
+    assert_eq!(
+        (record.muted, record.muted_by.as_deref()),
+        (true, Some("unreadable"))
+    );
+    // An empty credential, and the unit's blank one (one newline, as
+    // `SetCredential=voice-mute:\n` gives when the voice has no record): no
+    // mute, before the carry-over and after it.
+    for (name, blank) in [("empty", ""), ("blank", "\n")] {
+        let folder = gate(name);
+        std::fs::write(&voice, blank).unwrap();
+        assert_eq!(mute::load(&folder, &voice), Mute::Open, "{name}");
+        mute::carry_over(&folder, &voice).unwrap();
+        assert!(mute::read(&folder).is_none(), "{name}");
+        assert_eq!(mute::load(&folder, &voice), Mute::Open, "{name}");
+    }
+    // A mark that is a dangling link counts as done, and nothing is made
+    // through it: the carry-over never writes where a link points.
+    let linked = gate("linked");
+    let target = dir.path().join("target-of-link");
+    std::os::unix::fs::symlink(&target, linked.join(mute::CARRIED)).unwrap();
+    assert!(!mute::carry_over(&linked, &voice).unwrap());
+    assert!(!target.exists());
+    let none = gate("none");
+    mute::carry_over(&none, &dir.path().join("absent.json")).unwrap();
+    assert!(none.join(mute::CARRIED).exists());
+    assert!(mute::read(&none).is_none());
+    assert_eq!(mute::load(&none, &voice), Mute::Open);
+}
+
+/// Contract 0.27 on the bus: a gate that starts after the mute was said
+/// (killed, muted on the button, started) is muted by the voice's next
+/// once-a-second republish, live and writer-checked: a writer-checked
+/// subscriber never reads the kept file, which any group member may write.
+/// One from a writer other than `pai-voice.service` is passed over.
+#[test]
+fn the_gate_follows_only_the_voices_kept_mute() {
+    use pai_bus::{Bus, service::Caller};
+    use pai_msgs::VoiceMute;
+    use std::time::Duration;
+    let root = tempfile::Builder::new()
+        .prefix("gvm")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut voice = bus
+        .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+        .unwrap();
+    let muted = voice_mute(true, false, false);
+    // Muted on the button while no gate runs.
+    voice.publish_json(pai_bus::monotonic_us(), &muted).unwrap();
+    let named = |unit: &'static str| -> pai_bus::Namer {
+        Box::new(move |_| {
+            Some(Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(unit.into()),
+            })
+        })
+    };
+    let mut heard_from = |unit: &'static str| -> Option<VoiceMute> {
+        let mut gate = bus
+            .subscribe_from_naming(
+                VoiceMute::TOPIC,
+                "gate",
+                VoiceMute::TYPE,
+                mute::VOICE,
+                named(unit),
+            )
+            .unwrap();
+        // The voice's republishes, as each second on a lamp, until heard.
+        for _ in 0..20 {
+            voice.publish_json(pai_bus::monotonic_us(), &muted).unwrap();
+            if let Some(message) = gate.recv(Duration::from_millis(100)).unwrap() {
+                return message.parse::<VoiceMute>().ok();
+            }
+        }
+        None
+    };
+    // The gate starts: the voice's republish is its first message.
+    let said = heard_from("pai-voice.service").expect("the voice's mute");
+    let mut follow = mute::Follow::from(None);
+    assert_eq!(follow.said(&said, 2), Some(Mute::Muted));
+    // Another writer's is never taken.
+    assert_eq!(heard_from("pai-cloud.service"), None);
 }

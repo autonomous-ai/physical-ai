@@ -3379,12 +3379,12 @@ pub mod tests {
     fn places_of(store: bool) -> crate::skills::Places {
         crate::skills::Places {
             folder: std::path::PathBuf::from("/nowhere/skills"),
-            off: std::path::PathBuf::from("/nowhere/off"),
+            state: None,
             manage: std::path::PathBuf::from("/nowhere/manage.sock"),
             store,
             addons: false,
             seen_more: false,
-            desk_noticing: std::path::PathBuf::from("/nowhere/seen-activity.json"),
+            consent: Default::default(),
             link: None,
             parts: Default::default(),
         }
@@ -3603,7 +3603,7 @@ pub mod tests {
         std::fs::write(dance.join("sounds/hello.wav"), [0xff, 0xfe, 0x00, 0x01]).unwrap();
         std::fs::write(dance.join(".package.json"), "{}").unwrap();
         std::fs::write(dance.join("lamp-skill.sig"), "sig").unwrap();
-        let outside = places.off.parent().unwrap().to_path_buf();
+        let outside = places.folder.parent().unwrap().to_path_buf();
         std::fs::write(outside.join("secret.txt"), "the lamp's own").unwrap();
         std::os::unix::fs::symlink(outside.join("secret.txt"), dance.join("link.txt")).unwrap();
         std::os::unix::fs::symlink(&outside, dance.join("elsewhere")).unwrap();

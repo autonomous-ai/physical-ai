@@ -13,20 +13,34 @@ use std::{io, path::Path, time::Duration};
 const VOICE: Writer = Writer::new("pai-voice.service", "root");
 const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 const CONTROL: Writer = Writer::new("pai-control.service", "pai");
+/// Brain v3's mind (`pai-mind`, root's as the voice is): it recalls, and
+/// takes what was recalled ahead of the turn (`crate::ahead`); it never
+/// writes.
+const MIND: Writer = Writer::new("pai-mind.service", "root");
+/// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
+/// for a skill's read gate.
+const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
     Remember,
     Recall,
     Forget,
+    /// A person's name, to its named caller alone (#10709's A42).
+    Person,
 }
 
 impl Operation {
     pub(super) fn descriptor(self) -> (&'static str, &'static str, &'static [Writer]) {
         match self {
             Self::Remember => ("memory/remember", "pai_msgs/Remember", &[VOICE]),
-            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE]),
+            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE, MIND]),
             Self::Forget => ("memory/forget", "pai_msgs/Forget", &[VOICE, CLOUD, CONTROL]),
+            Self::Person => (
+                pai_msgs::memory_person::SERVICE,
+                pai_msgs::memory_person::TYPE,
+                &[SKILLS],
+            ),
         }
     }
 
@@ -37,7 +51,10 @@ impl Operation {
         let object = body.as_object_mut().ok_or_else(denied)?;
         let op = object.get("op").and_then(Value::as_str);
         match self {
-            Self::Remember | Self::Recall if unit == Some(VOICE.unit) => {
+            Self::Remember | Self::Recall
+                if unit == Some(VOICE.unit)
+                    || (self == Self::Recall && unit == Some(MIND.unit)) =>
+            {
                 let expected = if self == Self::Remember {
                     "remember"
                 } else {
@@ -106,12 +123,37 @@ impl Server {
         mut bind: impl FnMut(Operation) -> io::Result<service::Server>,
     ) -> io::Result<()> {
         let mut services = Vec::new();
-        for op in [Operation::Remember, Operation::Recall, Operation::Forget] {
+        for op in [
+            Operation::Remember,
+            Operation::Recall,
+            Operation::Forget,
+            Operation::Person,
+        ] {
             services.push((op, bind(op)?));
         }
         self.listener.set_nonblocking(true)?;
         self.services = services;
         Ok(())
+    }
+
+    /// The owner's name from memory's credential: none without one, or with
+    /// a file that holds no fit name. Never logged.
+    fn owner_person(&self) -> pai_msgs::memory_person::Person {
+        use std::io::Read as _;
+        let mut bytes = Vec::new();
+        let read = self.owner_file.as_ref().is_some_and(|file| {
+            std::fs::File::open(file)
+                .and_then(|file| {
+                    file.take(pai_msgs::memory_person::MOST_BYTES as u64 + 1)
+                        .read_to_end(&mut bytes)
+                })
+                .is_ok()
+        });
+        if read {
+            pai_msgs::memory_person::Person::of_file(&bytes)
+        } else {
+            pai_msgs::memory_person::Person::default()
+        }
     }
 
     pub(super) fn clear_recalls(&mut self) {
@@ -140,6 +182,51 @@ impl Server {
                 return;
             }
         };
+        // A person's name (#10709's A42): only the owner's, only to
+        // `pai-skills`, from memory's own credential, never the store. The
+        // library already took the call only from the unit it names; this
+        // checks again, as every other answer here does.
+        if op == Operation::Person {
+            let result = if request.caller.unit.as_deref() == Some(SKILLS.unit)
+                && pai_msgs::memory_person::asks_owner(&request.body)
+            {
+                let person = self.owner_person();
+                serde_json::to_value(person).map_err(|_| "failed".to_owned())
+            } else {
+                Err("not allowed".to_owned())
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
+        // A recall asked `ahead`: what was kept for the line, never the store,
+        // on the watcher's own clock (`crate::ahead::watch`).
+        if op == Operation::Recall
+            && let Some(ahead) = request.body.get("ahead").cloned()
+        {
+            // The person whose turn it is: what was kept goes only to them.
+            let person = request.body["person"].as_str().map(str::to_owned);
+            let unit = request.caller.unit.as_deref();
+            let result = if unit == Some(VOICE.unit) || unit == Some(MIND.unit) {
+                self.ahead
+                    .as_ref()
+                    .ok_or_else(|| "none".to_owned())
+                    .and_then(|(kept, clock)| {
+                        kept.lock().map_err(|_| "none".to_owned())?.answer(
+                            &ahead,
+                            person.as_deref(),
+                            clock.now_us(),
+                        )
+                    })
+            } else {
+                Err("not allowed".to_owned())
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
         let mut forgot = None;
         let result = op
             .line(request.caller.unit.as_deref(), request.body.take())

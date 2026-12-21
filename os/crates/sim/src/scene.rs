@@ -38,6 +38,12 @@
 //!   (`body/joint_states`, `body/limits`), at the virtual body's measured
 //!   counts (`servo::FC4B`), for a scene played without the real body: from
 //!   then on, its pose with each look. No pose is said before the first.
+//! - `slide open`, `slide closed`: the lamp's privacy slide, moved. The
+//!   player only leaves the word beside the clock ([`Clock::slide`]); the
+//!   virtual lamp's stand-in voice (`voice/privacy`) and `controls/state`
+//!   say it, so each topic keeps one writer. Before the first, a lamp with no
+//!   slide, which reads open. Only the slide moves: the scene's eyes and ears
+//!   go on, so what the lamp does with them shut is the lamp's to show.
 //! - `remind AT TEXT`: a reminder of `TEXT`, set in the real `pai-schedule`
 //!   at this event's time (`schedule/call`, `{"op":"set"}`, due in `AT` less
 //!   now), so it falls due at the scene time `AT`. The schedule keeps the
@@ -62,9 +68,9 @@
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
     Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, JointLimits, JointState,
-    MindHearReply, MindHearRequest, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence,
-    SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech,
-    StoodUp,
+    MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, NameHeard, OwnVoiceEvidence,
+    RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking,
+    SpeakingFrom, SpeakingState, Speech, StoodUp,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -81,6 +87,15 @@ const FACE_SIZE: f32 = 0.6;
 /// The scene's boot id: never a kernel's, so only an attached reader takes
 /// its stamps.
 pub const BOOT_ID: &str = "pai-sim-scene";
+
+/// The virtual lamp's privacy slide, as a scene's `slide` word left it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slide {
+    /// No `slide` word yet: a lamp with no slide, which reads open.
+    NotWired,
+    Open,
+    Closed,
+}
 
 /// The scene's clock, kept in `path` so that other processes can read it.
 #[derive(Clone, Debug)]
@@ -101,6 +116,8 @@ impl Clock {
         let clock = Self {
             path: path.to_owned(),
         };
+        // No slide of an earlier run's.
+        clock.leave_slide(Slide::NotWired)?;
         clock.write(Reading {
             monotonic_us: start_us,
             wall_ms,
@@ -154,6 +171,39 @@ impl Clock {
         fs::rename(&temporary, &self.path)
     }
 
+    /// The slide, as the scene last left it beside the clock. The virtual
+    /// lamp's two writers of it read this at each step: the stand-in voice
+    /// (`voice/privacy`) and `controls/state` (`controls.rs`).
+    pub fn slide(&self) -> Slide {
+        match fs::read_to_string(self.slide_path()).as_deref() {
+            Ok("open") => Slide::Open,
+            Ok("closed") => Slide::Closed,
+            _ => Slide::NotWired,
+        }
+    }
+
+    /// Leaves the slide's word beside the clock, for [`Self::slide`].
+    pub(crate) fn leave_slide(&self, slide: Slide) -> io::Result<()> {
+        let path = self.slide_path();
+        let word = match slide {
+            Slide::NotWired => {
+                return match fs::remove_file(&path) {
+                    Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+                    _ => Ok(()),
+                };
+            }
+            Slide::Open => "open",
+            Slide::Closed => "closed",
+        };
+        let temporary = path.with_extension("new");
+        fs::write(&temporary, word)?;
+        fs::rename(&temporary, &path)
+    }
+
+    fn slide_path(&self) -> PathBuf {
+        self.path.with_file_name("scene-slide")
+    }
+
     /// The bus at `root`, on this clock: its stamps and its judging of
     /// others' stamps are the scene's time, with the scene's boot id.
     pub fn bus(&self, root: &Path) -> io::Result<Bus> {
@@ -181,6 +231,8 @@ pub enum Act {
     LookAway(bool),
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
+    /// The lamp's privacy slide, moved.
+    Slide(Slide),
     /// A reminder due at that scene time, of that text.
     Remind(Duration, String),
     End,
@@ -229,6 +281,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             }
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
+            ("slide", "open") => Act::Slide(Slide::Open),
+            ("slide", "closed") => Act::Slide(Slide::Closed),
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
             ("stand", "") => Act::Stand,
@@ -236,7 +290,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, remind AT TEXT and end",
+                    "the words are arrive, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, remind AT TEXT and end",
                 ));
             }
         };
@@ -264,7 +318,7 @@ fn time_of(word: &str) -> Option<Duration> {
 
 /// Whether a line calls the lamp by its name at its start, as `pai-name`
 /// would hear it.
-fn calls_the_lamp(text: &str) -> bool {
+pub(crate) fn calls_the_lamp(text: &str) -> bool {
     let words: Vec<String> = text
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
@@ -505,8 +559,9 @@ pub fn play_after(
 pub struct Options {
     /// Real time between declaring every topic and the first look.
     pub warmup: Duration,
-    /// Each `say` also asked of `pai-mind` (`mind/hear`).
-    pub mind: bool,
+    /// Each `say` also asked of `pai-mind` (`mind/hear`), on this bus: the
+    /// host's clock, where every ask stays. None, and the mind isn't asked.
+    pub mind: Option<Bus>,
     /// The bus root `pai-schedule` serves on, asked on real time for a
     /// `remind`; none, and a `remind` fails the scene.
     pub schedule_root: Option<PathBuf>,
@@ -526,6 +581,37 @@ fn ask_mind(client: &mut pai_bus::service::Client, request: &MindHearRequest) ->
     let reply = client.call(&request.line, &body, MIND_ANSWERS_WITHIN)?;
     let reply: MindHearReply = serde_json::from_value(reply).map_err(io::Error::other)?;
     Ok(reply.accepted)
+}
+
+/// Asks for the answer's words until it ends, as the voice does, and leaves
+/// them: an answer nobody asks about is one the mind stops.
+fn hear_out(bus: Bus, line: String) {
+    std::thread::spawn(move || -> io::Result<()> {
+        let mut client = pai_bus::service::Client::new_private(
+            &bus,
+            MindWordsRequest::SERVICE,
+            MindWordsRequest::STEM,
+            "voice",
+        )?;
+        let mut from = 0;
+        loop {
+            let ask = serde_json::to_value(MindWordsRequest {
+                line: line.clone(),
+                from,
+                stop: false,
+            })?;
+            let reply = client.call(
+                &format!("{line}-{from}-{}", pai_bus::monotonic_us()),
+                &ask,
+                MIND_ANSWERS_WITHIN,
+            )?;
+            let reply: MindWordsReply = serde_json::from_value(reply)?;
+            from += u32::try_from(reply.words.len()).unwrap_or(u32::MAX);
+            if reply.ended.is_some() {
+                return Ok(());
+            }
+        }
+    });
 }
 
 /// How long the schedule has to answer, in real time.
@@ -574,9 +660,11 @@ pub fn play_with(
     mut after_tick: impl FnMut(Duration) -> bool,
 ) -> io::Result<Played> {
     let warmup = options.warmup;
-    let mut mind = if options.mind {
+    // Each scene starts with no slide, whatever the one before left.
+    clock.leave_slide(Slide::NotWired)?;
+    let mut mind = if let Some(asks) = &options.mind {
         Some(pai_bus::service::Client::new_private(
-            bus,
+            asks,
             MindHearRequest::SERVICE,
             MindHearRequest::STEM,
             "voice",
@@ -638,7 +726,7 @@ pub fn play_with(
                     out.heard.publish_json(now_us, &line)?;
                     played.lines += 1;
                     person.last_us = Some(now_us);
-                    if let Some(client) = mind.as_mut() {
+                    if let (Some(client), Some(asks)) = (mind.as_mut(), &options.mind) {
                         let called = calls_the_lamp(text);
                         let request = MindHearRequest {
                             line: format!("scene-{}-{}", std::process::id(), played.lines),
@@ -651,7 +739,10 @@ pub fn play_with(
                             start_us: now_us,
                         };
                         match ask_mind(client, &request) {
-                            Ok(true) => played.mind_taken += 1,
+                            Ok(true) => {
+                                played.mind_taken += 1;
+                                hear_out(asks.clone(), request.line.clone());
+                            }
                             Ok(false) => played.mind_busy += 1,
                             Err(error) => {
                                 eprintln!("pai-sim: scene: the mind did not take a line: {error}");
@@ -696,6 +787,7 @@ pub fn play_with(
                     played.reminders += 1;
                 }
                 Act::LookAway(away) => person.looking_away = *away,
+                Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::LampStands(up) => {
                     if out.body.is_none() {
                         out.body = Some(body_publishers(bus)?);
@@ -841,11 +933,55 @@ pub fn clock_path(dir: &Path) -> PathBuf {
 /// recorder (`pai-bus record-all --clock-file DIR/scene-clock --boot-id
 /// pai-sim-scene`) attach to it before a scene plays on it.
 pub fn make_clock(dir: &Path) -> io::Result<Clock> {
+    make_clock_at(dir, None)
+}
+
+/// `pai-sim scene-clock DIR --at HH:MM`: the scene clock as [`make_clock`]
+/// makes it, but its wall time at `at` of today in `zone`, a minute of the
+/// day ([`minute_of_day`]): the hour the scene plays at, for every part
+/// attached to it that reads the time of day (a lamp asleep at night builds
+/// no need). Only the wall time moves: the monotonic time is the real time
+/// now, as a stamp's age is judged by it.
+pub fn make_clock_at(
+    dir: &Path,
+    at: Option<(u16, &pai_local_time::LocalTime)>,
+) -> io::Result<Clock> {
     fs::create_dir_all(dir)?;
-    let wall_ms = std::time::SystemTime::now()
+    let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |now| now.as_millis() as u64);
+    let wall_ms = match at {
+        Some((minute, zone)) => wall_at(now_ms, minute, zone),
+        None => now_ms,
+    };
     Clock::create(&clock_path(dir), pai_ipc::monotonic_us(), wall_ms)
+}
+
+/// `HH:MM` as a minute of the day (0 to 1439), or `None`.
+pub fn minute_of_day(text: &str) -> Option<u16> {
+    let (hours, minutes) = text.split_once(':')?;
+    let two = |part: &str| {
+        (part.len() == 2 && part.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| part.parse::<u16>().ok())
+            .flatten()
+    };
+    let (hours, minutes) = (two(hours)?, two(minutes)?);
+    (hours < 24 && minutes < 60).then_some(hours * 60 + minutes)
+}
+
+/// The moment of today, the local day of `now_ms` in `zone`, at `minute` of
+/// the day, on the minute. Where a change of offset falls between the two,
+/// the offset at that moment is taken.
+pub fn wall_at(now_ms: u64, minute: u16, zone: &pai_local_time::LocalTime) -> u64 {
+    const MINUTE_MS: i64 = 60_000;
+    let local = |ms: i64| ms + i64::from(zone.offset_minutes_at(ms.max(0) as u64)) * MINUTE_MS;
+    let now = now_ms as i64;
+    let midnight = local(now).div_euclid(1_440 * MINUTE_MS) * 1_440 * MINUTE_MS;
+    let goal = midnight + i64::from(minute) * MINUTE_MS;
+    // From local to UTC with the offset there: twice, so a goal past a change of offset takes the offset it falls in.
+    let mut at = goal - (local(now) - now);
+    at = goal - (local(at) - at);
+    at.max(0) as u64
 }
 
 /// `pai-sim scene FILE DIR`: plays the scene in `file` on the bus of the lamp
@@ -863,6 +999,11 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
         Err(_) => make_clock(dir)?,
     };
     let bus = clock.bus(&root)?;
+    // The mind takes a line only from pai-voice: with `--mind` this process
+    // goes in the parts' table as that part (units.rs).
+    if mind {
+        crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
+    }
     let began = std::time::Instant::now() + WARMUP;
     // The schedule keeps the host's time: a scene that sets a reminder plays
     // at real time, never faster.
@@ -880,7 +1021,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
     };
     let options = Options {
         warmup: WARMUP,
-        mind,
+        mind: mind.then(|| Bus::new(&root)).transpose()?,
         schedule_root: Some(root.clone()),
     };
     play_with(&events, &clock, &bus, &options, |at| {
@@ -903,7 +1044,7 @@ mod tests {
     use std::time::Instant;
 
     fn folder(tag: &str) -> PathBuf {
-        let dir = PathBuf::from(format!("/tmp/scene-{tag}-{}", std::process::id()));
+        let dir = crate::test_root().join(format!("scene-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("bus")).unwrap();
         dir
@@ -945,6 +1086,39 @@ mod tests {
         assert!(read >= 5, "{read} scene files");
     }
 
+    /// Acceptance scenes 3 and 4: the reminder is set at 0:00 and falls due at
+    /// 0:30, inside the person's talk (0:25 to 0:40), and scene 4 plays
+    /// scene 3's events (it differs by its model script alone).
+    #[test]
+    fn the_reminder_scenes_fall_due_while_the_person_talks() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("scenes");
+        let read = |name: &str| parse(&fs::read_to_string(folder.join(name)).unwrap()).unwrap();
+        let steady = read("reminder.scene");
+        let stalled = read("reminder-stalled.scene");
+        assert_eq!(steady, stalled);
+        let due = steady.iter().find_map(|e| match &e.act {
+            Act::Remind(due, text) => Some((e.at, *due, text.clone())),
+            _ => None,
+        });
+        assert_eq!(
+            due,
+            Some((
+                Duration::ZERO,
+                Duration::from_secs(30),
+                "Time for the call.".to_owned()
+            ))
+        );
+        let talk = steady
+            .iter()
+            .find_map(|e| match e.act {
+                Act::Talk(until) => Some((e.at, until)),
+                _ => None,
+            })
+            .unwrap();
+        assert!(talk.0 < Duration::from_secs(30) && Duration::from_secs(30) < talk.1);
+        assert!(steady.last().is_some_and(|e| e.act == Act::End));
+    }
+
     /// A scene goes on from a clock made beforehand, so the recorder and the
     /// loop attach before it plays; without one it makes its own.
     #[test]
@@ -975,8 +1149,10 @@ mod tests {
                 .unwrap();
         let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
+        // The mind's asks are on the host's clock, on a scene too.
+        let real = Bus::new(dir.join("bus")).unwrap();
         let mut mind = Server::bind_private_for_test(
-            &bus,
+            &real,
             MindHearRequest::SERVICE,
             MindHearRequest::STEM,
             "mind",
@@ -1018,7 +1194,7 @@ mod tests {
                 asked
             });
             let options = Options {
-                mind: true,
+                mind: Some(real),
                 ..Options::default()
             };
             let played = play_with(&events, &clock, &bus, &options, |_| true).unwrap();
@@ -1119,6 +1295,33 @@ mod tests {
             played
         });
         assert_eq!(played.reminders, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The slide's word is beside the clock from the look it falls due, and
+    /// the next scene starts with none.
+    #[test]
+    fn a_scene_leaves_the_slide_beside_the_clock() {
+        let dir = folder("slide");
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let seen = |text: &str| {
+            let mut slides = Vec::new();
+            play(&parse(text).unwrap(), &clock, &bus, |_| {
+                slides.push(clock.slide());
+                true
+            })
+            .unwrap();
+            slides.dedup();
+            slides
+        };
+        assert_eq!(
+            seen("0 arrive\n1 slide closed\n2 slide open\n3 slide closed\n4 end\n"),
+            [Slide::NotWired, Slide::Closed, Slide::Open, Slide::Closed]
+        );
+        assert_eq!(clock.slide(), Slide::Closed);
+        assert_eq!(seen("0 arrive\n1 end\n"), [Slide::NotWired]);
+        assert!(parse("0 slide ajar").is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1269,6 +1472,50 @@ mod tests {
     /// The rig's part 1 is done when one scenario file plays ten minutes of
     /// a desk in a few seconds: the repo's `desk-10min.scene`, read back by a
     /// second bus on the same clock at each step.
+    #[test]
+    fn an_hour_of_the_day_is_hh_mm_and_nothing_else() {
+        assert_eq!(minute_of_day("10:00"), Some(600));
+        assert_eq!(minute_of_day("00:00"), Some(0));
+        assert_eq!(minute_of_day("23:59"), Some(1_439));
+        for bad in [
+            "24:00", "9:00", "10:60", "10-00", "", "10:0a", "+1:00", "10:00:00",
+        ] {
+            assert_eq!(minute_of_day(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_scene_hour_is_today_at_that_minute_in_the_zone() {
+        // 23:05:30 on 20 Dec in Vietnam (UTC+7): 10:00 that day is 03:00 UTC.
+        let vietnam = pai_local_time::LocalTime::Offset(420);
+        assert_eq!(wall_at(1_797_782_730_000, 600, &vietnam), 1_797_735_600_000);
+        // New York on the day summer time starts (2 a.m., 8 Mar 2026), at 20:00 EDT: 01:30 is
+        // before the change (EST, 06:30 UTC) and 10:00 after it (EDT, 14:00 UTC).
+        let new_york = pai_local_time::LocalTime::zone("America/New_York").unwrap();
+        let evening = 1_773_014_400_000;
+        assert_eq!(wall_at(evening, 90, &new_york), 1_772_951_400_000);
+        assert_eq!(wall_at(evening, 600, &new_york), 1_772_978_400_000);
+        for minute in [0, 90, 600, 1_439] {
+            let at = wall_at(evening, minute, &new_york);
+            assert_eq!(new_york.minute_of_day(at), minute);
+            assert_eq!(new_york.day(at), new_york.day(evening));
+        }
+    }
+
+    #[test]
+    fn a_clock_made_at_an_hour_moves_only_its_wall_time() {
+        let dir = folder("clock-at");
+        let vietnam = pai_local_time::LocalTime::Offset(420);
+        let before = pai_ipc::monotonic_us();
+        let clock = make_clock_at(&dir, Some((600, &vietnam))).unwrap();
+        let reading = Clock::attach(&clock_path(&dir)).unwrap().read().unwrap();
+        assert_eq!(reading, clock.read().unwrap());
+        assert_eq!(vietnam.minute_of_day(reading.wall_ms), 600);
+        assert_eq!(reading.wall_ms % 60_000, 0);
+        assert!(reading.monotonic_us >= before && reading.monotonic_us <= pai_ipc::monotonic_us());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn ten_minutes_of_a_desk_play_in_a_few_seconds() {
         let dir = folder("desk");

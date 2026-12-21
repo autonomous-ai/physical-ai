@@ -40,6 +40,24 @@ khoản của bên gọi. Nội dung JSON giống yêu cầu trên socket. Có t
    `tasks/cancel` rút đề xuất. `tasks/stop` cũng dùng được với việc bắt
    đầu qua socket.
 
+Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một `robot/outcome` (Brain v3,
+#11875): `who` là `tasks`, `what` là `run`, `ask` là `call_id` của yêu
+cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` và `confirm`
+nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
+không đổi việc; một `claim` sai dạng bị từ chối `bad_request`. pai-mind được gọi `tasks/status`, `tasks/prepare` và
+`tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
+Yêu cầu bị từ chối là `dropped` kèm mã lý do.
+Yêu cầu được nhận là `did`, `cut` hoặc `failed` tùy việc kết thúc ra sao.
+Câu trả lời `uncertain` hoặc `storage` cho bước xác nhận là `failed` kèm
+`uncertain`, vì việc có thể vẫn chạy. Yêu cầu không nhận được sau khi bước
+xác nhận đã ghi cũng vậy.
+Trên socket yêu cầu, `work`, `confirm`, `cancel` và `stop` cũng là việc làm
+(`TASK_ACTS`), mỗi việc kết thúc bằng một `robot/outcome` riêng: `did` khi
+trả lời `ok`, `dropped` khi bị từ chối, `failed` trong các trường hợp khác.
+Một lệnh dừng của người mà không mở được luồng nào để chờ câu trả lời vẫn
+kết thúc, `failed` kèm `uncertain`, vì lệnh dừng đã tới engine
+(`stop_unanswered`).
+
 Khi bật giao việc từ kỹ năng, pai-skills gửi `skill_task`, `skill_run`
 hoặc `skill_write` đã bật tới cùng hành động. Hai đường dùng chung bộ
 chạy, giới hạn số việc và thủ tục thu hồi quyền. Dùng `tasks/answer` với
@@ -6275,7 +6293,9 @@ tasks (nó truyền `--tasks-reply-named` cho worker), cùng với
     của sản phẩm, `crates/setup/fixtures/reset-plan-product.json`), chính thư
     mục chứa file. Lệnh "quên hết" của chủ đèn (được guard của route thứ hai
     đánh dấu, bộ nhớ của họ đã được xóa, giống nhật ký được giữ) hỏi pai-tasks
-    trên socket của giọng nói `{"op":"forget_sessions"}`
+    `{"op":"forget_sessions"}` trên dịch vụ riêng `tasks/forget_sessions` của
+    bus (#10152; route của giọng nói, như trên `voice.sock`, chỉ nhận câu trả
+    lời từ `pai-tasks.service`)
     để xóa chỉ mục. Chỉ trong yêu cầu này, Voice dùng các ID của chủ đèn
     đã đọc trước khi xóa tên lúc thiết lập, kể cả khi chủ đèn chưa liên
     kết khuôn mặt. pai-tasks xóa file và
@@ -6518,8 +6538,8 @@ it landed`); và một câu ngắn được kể.
 
 ### Nhịp báo vẫn đang làm trước đây
 
-Đèn không tự báo tiến độ theo thời gian. `PAI_PROGRESS_NEWS=on` chỉ
-cho phép thông báo do chính sách quyết định. Các giá trị `still` và
+Đèn không tự báo tiến độ theo thời gian. `PAI_PROGRESS_NEWS` đã bị bỏ
+cùng Policy cũ. Các giá trị `still` và
 `on,still` đã bị bỏ. Phần dưới mô tả các phép thử trước đây.
 
 - **Khi nào.** Mỗi việc đang `working` được tính từ lúc giao: lúc giọng nói

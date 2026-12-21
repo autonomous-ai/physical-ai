@@ -7,12 +7,15 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, ConsentState, Faces, Health, HumanDoingNow, HumanFamiliar,
-    MicrophonePrivacy, MoodState, NameHeard, PersonActivity, RoomPresence, RoomState, SaidLine,
-    ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceArrival, VoiceMute,
-    VoicePlayout, VoiceState, VoiceTurn,
+    ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HumanDoingNow,
+    HumanFamiliar, MicrophonePrivacy, MoodState, NameHeard, RoomPresence, RoomState, SaidLine,
+    ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// The body's name on the bus, the only sender of `body/hand` taken.
+pub const BODY: &str = "body";
 
 /// At most this many messages are taken from one topic in one look.
 pub const MOST_AT_ONCE: usize = 64;
@@ -35,7 +38,6 @@ pub enum Input {
     Privacy,
     Tasks,
     Due,
-    Arrival,
     Sound,
     /// Brain v3: the body's gestures, for the outcome bridge.
     Gesture,
@@ -63,18 +65,19 @@ pub enum Input {
     GateHold,
     /// Brain v3: `attention/focus`, who the lamp attends to.
     Focus,
-    /// Brain v3: `voice/activity`, for the hearing bridge (`hearing.rs`).
-    Activity,
     /// Brain v3: `humans/doing_now`, for `open` and `world/doing` only
     /// (contract 0.5, #10529).
     DoingNow,
     /// `consent/state`, from its one writer only: the seen-activity yes that
     /// [`Input::DoingNow`] is read under.
     Consent,
+    /// Brain v3: `body/hand`, a hand on the body, from the body alone
+    /// (contract 0.10).
+    Hand,
 }
 
 impl Input {
-    pub const ALL: [Input; 33] = [
+    pub const ALL: [Input; 32] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -90,7 +93,6 @@ impl Input {
         Input::Privacy,
         Input::Tasks,
         Input::Due,
-        Input::Arrival,
         Input::Sound,
         Input::Gesture,
         Input::Action,
@@ -105,9 +107,9 @@ impl Input {
         Input::Impulses,
         Input::GateHold,
         Input::Focus,
-        Input::Activity,
         Input::DoingNow,
         Input::Consent,
+        Input::Hand,
     ];
 
     /// The only senders a topic is taken from, when it names them: the
@@ -130,7 +132,6 @@ impl Input {
             Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
             Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
-            Input::Activity => (PersonActivity::TOPIC, PersonActivity::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
@@ -138,6 +139,7 @@ impl Input {
             Input::Action => (ActionDone::TOPIC, ActionDone::TYPE),
             Input::Touch => (TouchEvent::TOPIC, TouchEvent::TYPE),
             Input::Air => (AirState::TOPIC, AirState::TYPE),
+            Input::Hand => (Hand::TOPIC, Hand::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
@@ -153,7 +155,6 @@ impl Input {
             Input::Privacy => (MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE),
             Input::Tasks => (TaskStatus::TOPIC, TaskStatus::TYPE),
             Input::Due => (ScheduleDue::TOPIC, ScheduleDue::TYPE),
-            Input::Arrival => (VoiceArrival::TOPIC, VoiceArrival::TYPE),
             Input::Sound => (SoundClasses::TOPIC, SoundClasses::TYPE),
         };
         (topic, Some(type_name))
@@ -249,7 +250,6 @@ pub fn feed(
         Input::Mute => message.parse::<VoiceMute>().map(|v| world.mute(&v, at)),
         Input::Tasks => message.parse::<TaskStatus>().map(|v| world.tasks(&v)),
         Input::Due => message.parse::<ScheduleDue>().map(|v| world.due(&v, at)),
-        Input::Arrival => message.parse::<VoiceArrival>().map(|_| world.arrival(at)),
         Input::Sound => message.parse::<SoundClasses>().map(|v| world.sound(&v, at)),
         Input::Gesture => message
             .parse::<BodyGesture>()
@@ -269,17 +269,17 @@ pub fn feed(
             .map(|v| world.posture(&v, at)),
         Input::Touch => message.parse::<TouchEvent>().map(|v| world.touch(&v, at)),
         Input::Air => message.parse::<AirState>().map(|v| world.air(&v, at)),
-        Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
-            // One said under any name but the bridge's is the voice's own:
-            // the bridge goes quiet, and the view reads the voice's.
-            if message.header.source != crate::HEARING {
-                world.voice_says_hearing();
-            }
-            world.hearing_turn(&v, at)
-        }),
-        Input::Activity => message
-            .parse::<PersonActivity>()
-            .map(|v| world.activity(&v, at)),
+        // The body alone says where a hand is, as pai-controls reads it
+        // (`touch_runtime::pushed_now`): anyone else's is passed over.
+        Input::Hand if message.header.source != BODY => {
+            counts.unreadable += 1;
+            return;
+        }
+        Input::Hand => message.parse::<Hand>().map(|v| world.hand(&v, at)),
+        // Said by the voice (`pai-voice`'s `hearing.rs`).
+        Input::HearingTurn => message
+            .parse::<HearingTurn>()
+            .map(|v| world.hearing_turn(&v, at)),
         Input::Mood => message.parse::<MoodSeen>().map(|v| world.mood(&v, at)),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
@@ -376,6 +376,27 @@ pub fn look(
     boot: Option<&str>,
     counts: &mut Counts,
 ) -> bool {
+    look_on(world, ears, boot, counts, &|| (monotonic_us(), unix_ms()))
+}
+
+/// [`look`], on the clocks `now` gives, `(monotonic_us, unix_ms)`: the
+/// host's, or the virtual lamp's scripted desk's (`--clock-file`, Brain v3's
+/// rig), so a message stamped on the desk's clock is judged on it.
+pub fn look_on(
+    world: &mut World,
+    ears: &mut [(Input, Subscriber)],
+    boot: Option<&str>,
+    counts: &mut Counts,
+    now: &dyn Fn() -> (u64, u64),
+) -> bool {
+    let clock = |boot| {
+        let (now_us, now_unix_ms) = now();
+        Clock {
+            boot,
+            now_us,
+            now_unix_ms,
+        }
+    };
     let mut any = false;
     for (input, subscriber) in ears.iter_mut() {
         let input = *input;
@@ -389,7 +410,7 @@ pub fn look(
                     if input == Input::Privacy {
                         newest_slide = Some(message);
                     } else {
-                        feed(world, input, &message, Clock::now(boot), counts);
+                        feed(world, input, &message, clock(boot), counts);
                     }
                 }
                 Ok(None) => break,
@@ -400,7 +421,7 @@ pub fn look(
             }
         }
         if let Some(message) = newest_slide {
-            feed(world, input, &message, Clock::now(boot), counts);
+            feed(world, input, &message, clock(boot), counts);
         }
         // Gone now, by the bus's latest word on the source: a gone and a
         // back noticed together are a source that began again, whose new
@@ -412,7 +433,7 @@ pub fn look(
             .find(|notice| matches!(notice, Notice::SourceGone | Notice::SourceBack))
             == Some(Notice::SourceGone);
         if gone_now {
-            gone(world, input, monotonic_us());
+            gone(world, input, now().0);
         }
     }
     any

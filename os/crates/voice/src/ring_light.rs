@@ -16,19 +16,23 @@
 //! own write receipts: a draw it refused (the privacy switch, a turn)
 //! says nothing (#812).
 //!
-//! With `PAI_LIGHT_REQUESTS=on` (#940) the ring also takes lights asked
-//! for that lapse, on `light/request` ([`crate::ring_requests`]): the
-//! highest priority that holds is shown over the person's light, and the
-//! person's light again once none does. `light/state` goes on saying the
-//! person's light, and `light/drawn` what was drawn. Once a request's light
-//! has been shown on resting frames for [`REACHED_AFTER_US`] running, the
-//! ring says so on `light/reached`, naming its asker, and again each time
-//! the asker renews it while it is shown, so a skill can wait for the light
-//! it asked for. A turn's face has colours of its own and never shows the
-//! lamp's light, so nothing is reached inside a turn (the reviewer on #1166).
-//! A request the ring holds but does not show, because another request or
-//! the person's light is over it, is said on `light/outranked`, naming
-//! what is over it, so its asker is told it lost (#940).
+//! `pai-light` settles what is asked for (`docs/light.md`) and says it on
+//! `light/show`; the ring draws that, taken from `pai-light.service` alone:
+//! the person's own light, and with `PAI_LIGHT_REQUESTS=on` (#940) the one
+//! light asked for on `light/request` that is shown over it, while its claim
+//! holds and `light/show` is not stale. The ring settles nothing itself. While
+//! `light/show` has not been heard for [`SHOW_LASTS_US`], or never, it takes
+//! `light/command` itself, so a person can always turn their lamp on or off
+//! without `pai-light`, and it shows no request (Scholes on #11876).
+//!
+//! `light/state` says the person's light the ring has taken, whatever is over
+//! it, and `light/drawn` what was drawn. Once a request's light has been shown
+//! on resting frames for [`REACHED_AFTER_US`] running, the ring says so on
+//! `light/reached`, naming its asker, and again each time the asker renews it
+//! while it is shown, so a skill can wait for the light it asked for: only the
+//! program that draws knows it. A turn's face has colours of its own and never
+//! shows the lamp's light, so nothing is reached inside a turn (the reviewer
+//! on #1166).
 //!
 //! With `PAI_LIGHT_KEEP=on` (the first builder on #1464) the person's light
 //! is also kept on disk ([`KEEP_PATH`]), written when it changes, at most
@@ -41,13 +45,22 @@
 //! Nothing here can stop the ring. A bus that cannot be used leaves the
 //! lamp with the light it has, and a request that is not a light there is
 //! (a colour that does not exist, a level outside 1 to 5) is passed over.
-use crate::{ring_face::Lit, ring_requests::Requests};
-use pai_bus::{Bus, Publisher, Subscriber};
-use pai_msgs::{Light, LightOutranked, LightPattern, LightReached, LightRequest, PatternKind};
+use crate::ring_face::Lit;
+use pai_bus::{Bus, Publisher, Subscriber, Writer};
+use pai_msgs::{Light, LightPattern, LightReached, LightRequest, LightShow, PatternKind, Priority};
 use std::{io, path::Path, time::Duration};
 
 /// The name the ring's owner publishes under.
 pub const SOURCE: &str = "ring";
+/// The one program `light/show` is drawn from, as it runs on a lamp.
+const SHOWN_BY: &[Writer] = &[Writer::new("pai-light.service", "pai")];
+/// `light/show` settles the light this long after the last one was read; then
+/// the ring takes `light/command` itself.
+pub const SHOW_LASTS_US: u64 = LightShow::LASTS_MS * 1_000;
+/// A `light/command` that `pai-light` has not answered on `light/show` within
+/// this is taken as if it were not there, so a person who asks just as it
+/// stops does not wait for [`SHOW_LASTS_US`]. It answers within milliseconds.
+const ANSWERED_WITHIN_US: u64 = 200_000;
 /// What is asked for is looked at this often: on about every pass of the
 /// ring's loop (`ring_worker`'s 2 ms; a pass that drew a cue frame reads
 /// its clock late, so the next can come under 2 ms and wait a pass, which
@@ -221,13 +234,28 @@ pub fn lit(light: &Light) -> Option<Lit> {
 }
 
 pub struct RingLight {
+    /// The person's `light/command`, for while `pai-light` says nothing.
     asked: Subscriber,
+    /// The newest one read that `light/show` has not answered: the light,
+    /// its wall-clock stamp, and when it was read.
+    unanswered: Option<(Light, u64, u64)>,
+    /// What `pai-light` settled; none when it can't be heard, as when it
+    /// says nothing.
+    show: Option<Subscriber>,
+    /// When the newest `light/show` was read, and the stamp it gives the
+    /// person's light.
+    showed_at_us: Option<u64>,
+    person_at_ms: Option<u64>,
+    /// The stamp of a light the ring took itself, and when it did, until
+    /// `light/show` has that one or a later one.
+    took_alone: Option<(u64, u64)>,
     shown: Publisher,
     tests: Subscriber,
     drawn: Publisher,
     now: Light,
-    /// A self-test's colour and until when it is shown.
-    testing: Option<(Light, u64)>,
+    /// A self-test's colour, until when it is shown,
+    /// and when it was asked for, on the wall clock.
+    testing: Option<(Light, u64, u64)>,
     /// When the newest light the person asked for was asked (wall clock,
     /// as the bus stamps it). A test asked no later is never shown.
     asked_at_ms: u64,
@@ -235,8 +263,11 @@ pub struct RingLight {
     said_at_us: Option<u64>,
     /// The light last said drawn, and when.
     drew: Option<(Light, u64)>,
-    /// Lights asked for that lapse, when switched on, and the one shown.
-    requests: Option<(Subscriber, Requests)>,
+    /// The clock claims are on, when lights asked for that lapse are shown.
+    requests: Option<String>,
+    /// The request `pai-light` last said is shown, and when it was taken.
+    asking: Option<(LightRequest, u64)>,
+    /// The light of the request shown now.
     requested: Option<Light>,
     /// How slowly the shown request asked to be faded into, in ms (#1677).
     fading: Option<u32>,
@@ -254,9 +285,6 @@ pub struct RingLight {
     reached: Option<Publisher>,
     /// Where the person's light is kept across a restart, when switched on.
     keep: Option<Keep>,
-    /// Where a request held but not shown is said outranked, when switched
-    /// on.
-    outranked: Option<Publisher>,
     /// The request the face shows, until its light is said reached.
     reaching: Option<Reaching>,
 }
@@ -273,7 +301,7 @@ struct Moving {
 
 /// At most this many askers' pulses are remembered: more than a minute's
 /// worth of every asker the ring keeps.
-const MOST_PULSES: usize = 2 * crate::ring_requests::MOST_SOURCES;
+const MOST_PULSES: usize = 2 * pai_light::requests::MOST_SOURCES;
 
 /// A request's light the face shows: its asker, the light, since when
 /// resting frames have shown it running, the last such frame, whether it
@@ -298,6 +326,27 @@ impl RingLight {
     /// As [`RingLight::on`], and with `keep` the person's light is kept
     /// there across a restart: begun with when the bus keeps none.
     pub fn on_keeping(root: &Path, keep: Option<&Path>) -> io::Result<(Self, Lit)> {
+        let show =
+            Bus::new(root)?.subscribe_from(LightShow::TOPIC, SOURCE, LightShow::TYPE, SHOWN_BY);
+        let show = show
+            .inspect_err(|error| {
+                eprintln!(
+                    "pai-voice ring: {} is not heard, so no light asked for that lapses is shown: \
+                     {error}",
+                    LightShow::TOPIC
+                )
+            })
+            .ok();
+        Self::reading(root, keep, show)
+    }
+
+    /// As [`RingLight::on_keeping`], with `light/show` read from `show`: for
+    /// a test, where no service has a name.
+    pub fn reading(
+        root: &Path,
+        keep: Option<&Path>,
+        show: Option<Subscriber>,
+    ) -> io::Result<(Self, Lit)> {
         let bus = Bus::new(root)?;
         let [wanted, state] = Light::TOPICS;
         let asked = bus.subscribe_typed(wanted, SOURCE, Light::TYPE)?;
@@ -320,6 +369,11 @@ impl RingLight {
         Ok((
             Self {
                 asked,
+                unanswered: None,
+                show,
+                showed_at_us: None,
+                person_at_ms: None,
+                took_alone: None,
                 shown,
                 tests,
                 drawn,
@@ -330,13 +384,13 @@ impl RingLight {
                 said_at_us: None,
                 drew: None,
                 requests: None,
+                asking: None,
                 requested: None,
                 fading: None,
                 pixels: None,
                 moving: None,
                 pulses: Vec::new(),
                 reached: None,
-                outranked: None,
                 reaching: None,
                 keep: keep.map(|path| Keep {
                     path: path.to_owned(),
@@ -380,22 +434,132 @@ impl RingLight {
         }
     }
 
-    /// Also take lights asked for that lapse, on `light/request` on the bus
-    /// under `root`, whose claims are on the monotonic clock `clock_id`.
+    /// Also show the lights asked for that lapse that `pai-light` says are
+    /// shown, whose claims are on the monotonic clock `clock_id`.
     pub fn take_requests(&mut self, root: &Path, clock_id: &str) -> io::Result<()> {
         let bus = Bus::new(root)?;
-        let asked = bus.subscribe_typed(LightRequest::TOPIC, SOURCE, LightRequest::TYPE)?;
         let reached =
             bus.publisher_declared(LightReached::TOPIC, &LightReached::declaration(), SOURCE)?;
-        let outranked = bus.publisher_declared(
-            LightOutranked::TOPIC,
-            &LightOutranked::declaration(),
-            SOURCE,
-        )?;
-        self.requests = Some((asked, Requests::new(clock_id)));
+        self.requests = Some(clock_id.to_owned());
         self.reached = Some(reached);
-        self.outranked = Some(outranked);
         Ok(())
+    }
+
+    /// Whether `light/show` settles the light at `now_us`.
+    fn shown_by_light(&self, now_us: u64) -> bool {
+        self.showed_at_us
+            .is_some_and(|at| now_us.saturating_sub(at) < SHOW_LASTS_US)
+    }
+
+    /// The person's own light is `light`, asked for at `at_ms`: it ends any
+    /// test asked for by then, even one for the light already shown. The face's light, if that
+    /// changed it.
+    fn person(&mut self, light: Light, at_ms: u64) -> Option<Lit> {
+        let face = lit(&light)?;
+        let ended = self.testing.take_if(|(_, _, asked)| *asked <= at_ms);
+        let changed = ended.is_some() || light != self.now;
+        self.now = light;
+        self.asked_at_ms = self.asked_at_ms.max(at_ms);
+        changed.then_some(face)
+    }
+
+    /// Take what `pai-light` settled since the last look.
+    fn look_at_show(&mut self, now_us: u64) -> Option<Lit> {
+        let mut changed = None;
+        for _ in 0..MOST_AT_ONCE {
+            let Some(Ok(Some(message))) = self.show.as_mut().map(|show| show.recv(Duration::ZERO))
+            else {
+                break;
+            };
+            let Ok(show) = message.parse::<LightShow>() else {
+                continue;
+            };
+            if message.expired || show.check().is_err() {
+                continue;
+            }
+            self.showed_at_us = Some(now_us);
+            // Said again each second: only another light, or the same one
+            // asked for again, is the person asking. None since the lamp
+            // started: the ring goes on with the one it has. Nor is one from
+            // before a light the ring took itself, which `pai-light` missed;
+            // the one still unanswered is newer, whatever its stamp says
+            // after the clock was set back.
+            let show_person = show.person.clone();
+            if let Some((person, at)) = show.person.zip(show.person_at_ms)
+                && (self.took_alone.is_none_or(|(mine, _)| at >= mine)
+                    || self.unanswered.as_ref().is_some_and(|asked| asked.1 == at))
+            {
+                self.took_alone = None;
+                if person != self.now || Some(at) != self.person_at_ms {
+                    changed = self.person(person, at).or(changed);
+                    self.person_at_ms = Some(at);
+                }
+            }
+            if self.unanswered.as_ref().is_some_and(|(light, at, _)| {
+                Some(*at) == show.person_at_ms && show_person.as_ref() == Some(light)
+            }) {
+                self.unanswered = None;
+            }
+            // A request it says beside a light from before that one gives way
+            // to it, for as long as `pai-light` may take to read it.
+            let behind = self
+                .took_alone
+                .is_some_and(|(_, took)| now_us.saturating_sub(took) < SHOW_LASTS_US);
+            let asking = show
+                .request
+                .zip(show.taken_at_us)
+                .filter(|(request, _)| !behind || request.claim.priority >= Priority::Person);
+            // The same asker asking the same light again: said again once
+            // shown, so an asker that asks twice is not left waiting (the
+            // sixth on #1166).
+            if let (Some((request, at)), Some(reaching)) = (&asking, self.reaching.as_mut())
+                && reaching.source == request.claim.source
+                && reaching.light == request.light
+                && self.asking.as_ref().is_some_and(|(_, was)| was != at)
+            {
+                reaching.renewed = true;
+            }
+            self.asking = asking;
+        }
+        changed
+    }
+
+    /// Take the person's `light/command` where `pai-light` does not.
+    fn look_at_commands(&mut self, now_us: u64) -> Option<Lit> {
+        for _ in 0..MOST_AT_ONCE {
+            let Ok(Some(message)) = self.asked.recv(Duration::ZERO) else {
+                break;
+            };
+            let Ok(asked) = message.parse::<Light>() else {
+                continue;
+            };
+            // The newest that is a light there is, is the one taken.
+            let at = message.header.at_unix_ms;
+            if lit(&asked).is_some() {
+                self.unanswered = Some((asked, at, now_us));
+                // A test asked for before it is passed over from here on.
+                self.asked_at_ms = self.asked_at_ms.max(at);
+            }
+        }
+        let settled = self.shown_by_light(now_us);
+        if settled
+            && self.unanswered.as_ref().is_some_and(|(light, at, _)| {
+                // The bus stamps milliseconds: another light asked for in
+                // the same one is not the one answered.
+                Some(*at) == self.person_at_ms && *light == self.now
+            })
+        {
+            self.unanswered = None;
+        }
+        let (light, at, _) = self.unanswered.take_if(|(_, _, read)| {
+            !settled || now_us.saturating_sub(*read) >= ANSWERED_WITHIN_US
+        })?;
+        self.took_alone = Some((at, now_us));
+        self.person_at_ms = Some(at);
+        // As `pai-light` would: it ends a request below a person's.
+        self.asking
+            .take_if(|(request, _)| request.claim.priority < Priority::Person);
+        self.person(light, at)
     }
 
     /// Call from the ring's loop with its clock. A light to show from now
@@ -407,68 +571,8 @@ impl RingLight {
         let mut requested_changed = false;
         if now_us.saturating_sub(self.looked_at_us) >= LOOK_EVERY_US {
             self.looked_at_us = now_us;
-            // The newest wall-clock stamp of a person's light read in this
-            // look, if one was: a light read is the person asking, whatever
-            // its stamp says after the clock was set back.
-            let mut person_in_look: Option<u64> = None;
-            for _ in 0..MOST_AT_ONCE {
-                let Ok(Some(message)) = self.asked.recv(Duration::ZERO) else {
-                    break;
-                };
-                let Ok(asked) = message.parse::<Light>() else {
-                    continue;
-                };
-                // The newest that is a light there is, is the one taken.
-                // The person's request ends any test, even one for the
-                // light already shown.
-                if let Some(face) = lit(&asked) {
-                    if self.testing.take().is_some() || asked != self.now {
-                        changed = Some(face);
-                    }
-                    self.now = asked;
-                    self.asked_at_ms = self.asked_at_ms.max(message.header.at_unix_ms);
-                    let at = message.header.at_unix_ms;
-                    person_in_look = Some(person_in_look.map_or(at, |newest| newest.max(at)));
-                }
-            }
-            if let Some((asked, requests)) = &mut self.requests {
-                let renewing = self
-                    .reaching
-                    .as_ref()
-                    .map(|reaching| (reaching.source.clone(), reaching.light.clone()));
-                if person_in_look.is_some() {
-                    requests.person_asked(now_us);
-                }
-                for _ in 0..MOST_AT_ONCE {
-                    let Ok(Some(message)) = asked.recv(Duration::ZERO) else {
-                        break;
-                    };
-                    let Ok(request) = message.parse::<LightRequest>() else {
-                        continue;
-                    };
-                    if message.expired {
-                        continue;
-                    }
-                    // Sent at or before a person's light read in this same
-                    // look: a tie goes to the person. Wall clocks order only
-                    // what one look reads, so a clock set back cannot hold a
-                    // later request off; across looks, reading order is.
-                    let before_person =
-                        person_in_look.is_some_and(|at| message.header.at_unix_ms <= at);
-                    // The same asker asking the same light again: said again
-                    // once shown, so an asker that asks twice is not left
-                    // waiting (the sixth on #1166).
-                    let again = renewing.as_ref().is_some_and(|(source, light)| {
-                        *source == request.claim.source && *light == request.light
-                    });
-                    if requests.take(request, now_us, before_person)
-                        && again
-                        && let Some(reaching) = self.reaching.as_mut()
-                    {
-                        reaching.renewed = true;
-                    }
-                }
-            }
+            changed = self.look_at_show(now_us);
+            changed = self.look_at_commands(now_us).or(changed);
             for _ in 0..MOST_AT_ONCE {
                 let Ok(Some(message)) = self.tests.recv(Duration::ZERO) else {
                     break;
@@ -488,30 +592,28 @@ impl RingLight {
                     continue;
                 };
                 if let Some(face) = lit(&test) {
-                    self.testing = Some((test, now_us.saturating_add(TEST_HOLDS_US)));
+                    self.testing = Some((
+                        test,
+                        now_us.saturating_add(TEST_HOLDS_US),
+                        message.header.at_unix_ms,
+                    ));
                     changed = Some(face);
                 }
             }
         }
-        if let Some((_, until)) = self.testing
+        if let Some((_, until, _)) = self.testing
             && now_us >= until
         {
             self.testing = None;
             changed = lit(&self.now);
         }
-        if let Some((_, requests)) = &mut self.requests {
-            // Each asker that lost is told, whatever the face shows now: a
-            // turn or a test hides the winner too, but it still holds.
-            if let Some(outranked) = self.outranked.as_mut() {
-                requests.outranked(now_us, |source, by| {
-                    let told = LightOutranked {
-                        source: source.to_owned(),
-                        by: by.to_owned(),
-                    };
-                    crate::bus_out::loud(outranked.publish_json(now_us, &told), outranked.topic());
-                });
-            }
-            let shown = requests.shown(now_us);
+        let settled = self.shown_by_light(now_us);
+        if let Some(clock_id) = &self.requests {
+            let shown = self
+                .asking
+                .as_ref()
+                .map(|(request, _)| request)
+                .filter(|request| settled && request.claim.holds_at(clock_id, now_us));
             self.fading = shown.and_then(|request| request.fade_ms);
             self.pixels = shown.and_then(|request| request.pixels.clone());
             // Its pattern, started afresh only for a new asker, light or
@@ -653,7 +755,7 @@ impl RingLight {
     pub fn face(&self) -> &Light {
         self.testing
             .as_ref()
-            .map(|(test, _)| test)
+            .map(|(test, ..)| test)
             .or(self.requested.as_ref())
             .unwrap_or(&self.now)
     }
@@ -719,10 +821,67 @@ impl RingLight {
     }
 }
 
+/// The ring's light with the `pai-light` it draws from, for tests: each tick
+/// `pai-light` looks first, as it does within milliseconds on a lamp.
+#[cfg(test)]
+pub(crate) mod rig {
+    use super::*;
+    use pai_light::Asks;
+    use std::ops::{Deref, DerefMut};
+
+    /// The clock the claims in these tests are on.
+    pub const CLOCK: &str = "boot-test";
+
+    pub struct Rig {
+        pub ring: RingLight,
+        /// None once `pai-light` has stopped.
+        pub asks: Option<Asks>,
+    }
+
+    impl Rig {
+        pub fn on(root: &Path) -> io::Result<(Self, Lit)> {
+            Self::on_keeping(root, None)
+        }
+
+        pub fn on_keeping(root: &Path, keep: Option<&Path>) -> io::Result<(Self, Lit)> {
+            let (ring, begins) = ring(root, keep)?;
+            let asks = Some(Asks::on(&Bus::new(root)?, CLOCK)?);
+            Ok((Self { ring, asks }, begins))
+        }
+
+        pub fn tick(&mut self, now_us: u64) -> Option<Lit> {
+            if let Some(asks) = &mut self.asks {
+                asks.look(now_us);
+            }
+            self.ring.tick(now_us)
+        }
+    }
+
+    /// The ring alone, taking `light/show` from whoever says it.
+    pub fn ring(root: &Path, keep: Option<&Path>) -> io::Result<(RingLight, Lit)> {
+        let show = Bus::new(root)?.subscribe_typed(LightShow::TOPIC, SOURCE, LightShow::TYPE)?;
+        RingLight::reading(root, keep, Some(show))
+    }
+
+    impl Deref for Rig {
+        type Target = RingLight;
+        fn deref(&self) -> &RingLight {
+            &self.ring
+        }
+    }
+
+    impl DerefMut for Rig {
+        fn deref_mut(&mut self) -> &mut RingLight {
+            &mut self.ring
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{rig::Rig, *};
     use pai_bus::Kind;
+    use pai_msgs::LightOutranked;
 
     /// How far these tests move the ring's clock at a time: past a look,
     /// as when a look was every 50 ms (#1806).
@@ -758,7 +917,7 @@ mod tests {
     }
 
     /// Tick until the ring has taken a new light, for a second at most.
-    fn taken(ring: &mut RingLight, from_us: &mut u64) -> Option<Lit> {
+    fn taken(ring: &mut Rig, from_us: &mut u64) -> Option<Lit> {
         let started = std::time::Instant::now();
         while started.elapsed() < Duration::from_secs(5) {
             *from_us += STEP_US;
@@ -782,7 +941,7 @@ mod tests {
     #[test]
     fn the_ring_begins_with_the_first_light_and_says_what_it_shows() {
         let root = Root::new("light-first");
-        let (mut ring, begins) = RingLight::on(&root.0).unwrap();
+        let (mut ring, begins) = Rig::on(&root.0).unwrap();
         assert_eq!(begins, Lit::first());
         assert_eq!(ring.now(), &first());
         let bus = Bus::new(&root.0).unwrap();
@@ -806,7 +965,7 @@ mod tests {
     #[test]
     fn a_light_asked_for_is_taken_at_the_rings_next_pass() {
         let root = Root::new("light-pass");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut asks = bus
             .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
@@ -824,7 +983,7 @@ mod tests {
     #[test]
     fn a_light_asked_for_is_taken_shown_and_said_at_once() {
         let root = Root::new("light-asked");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut asks = bus
             .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
@@ -865,7 +1024,7 @@ mod tests {
     #[test]
     fn what_is_not_a_light_there_is_is_passed_over() {
         let root = Root::new("light-odd");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut asks = bus
             .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
@@ -895,7 +1054,7 @@ mod tests {
             .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
             .unwrap();
         asks.publish_json(1, &light(true, "purple", 4)).unwrap();
-        let (mut ring, begins) = RingLight::on(&root.0).unwrap();
+        let (mut ring, begins) = Rig::on(&root.0).unwrap();
         assert_eq!(Some(begins), Lit::of(true, "purple", 4));
         ring.tick(1_000);
         assert_eq!(state(&bus), Some(light(true, "purple", 4)));
@@ -910,7 +1069,7 @@ mod tests {
             .unwrap();
         // A topic declared by an older program as no type at all cannot be
         // subscribed to as a light: the ring goes on without the bus.
-        match RingLight::on(&other.0) {
+        match Rig::on(&other.0) {
             Ok((_, begins)) => assert_eq!(begins, Lit::first()),
             Err(error) => assert!(!error.to_string().is_empty()),
         }
@@ -919,7 +1078,7 @@ mod tests {
     #[test]
     fn what_it_shows_is_said_again_every_second_and_not_more_often() {
         let root = Root::new("light-said");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut hears = bus
             .subscribe_typed(Light::TOPICS[1], "test", Light::TYPE)
@@ -938,7 +1097,7 @@ mod tests {
     #[test]
     fn a_test_colour_is_shown_for_a_while_and_never_touches_the_persons_light() {
         let root = Root::new("light-test");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut asks = bus
             .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
@@ -974,7 +1133,7 @@ mod tests {
     #[test]
     fn the_persons_request_ends_a_test_at_once_even_for_the_light_already_asked() {
         let root = Root::new("light-test-ends");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut asks = bus
             .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
@@ -998,7 +1157,7 @@ mod tests {
     #[test]
     fn what_is_drawn_is_said_only_when_drawn_on_change_and_every_second() {
         let root = Root::new("light-drawn");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut hears = bus
             .subscribe_typed(DRAWN_TOPIC, "test", Light::TYPE)
@@ -1033,7 +1192,7 @@ mod tests {
     #[test]
     fn a_test_older_than_the_persons_request_in_the_same_look_is_passed_over() {
         let root = Root::new("light-test-order");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut asks = bus
             .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
@@ -1088,6 +1247,8 @@ mod tests {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            id: None,
+            cause: None,
         }
     }
 
@@ -1109,7 +1270,7 @@ mod tests {
     #[test]
     fn without_the_switch_a_light_request_changes_nothing() {
         let root = Root::new("light-request-off");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut outranked = bus.subscribe(LightOutranked::TOPIC, "skills").unwrap();
         let mut asks = bus
@@ -1147,7 +1308,7 @@ mod tests {
     #[test]
     fn a_light_asked_for_that_lapses_is_shown_and_gives_the_persons_light_back() {
         let root = Root::new("light-request");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         ring.take_requests(&root.0, "boot-test").unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut asks = bus
@@ -1193,7 +1354,7 @@ mod tests {
     /// showing the lamp's own light or not, and each light said reached,
     /// with when.
     fn rested_for(
-        ring: &mut RingLight,
+        ring: &mut Rig,
         reached: &mut pai_bus::Subscriber,
         at: &mut u64,
         for_us: u64,
@@ -1212,7 +1373,7 @@ mod tests {
     }
 
     /// Ticks enough for whatever was published to be read.
-    fn looked(ring: &mut RingLight, at: &mut u64) {
+    fn looked(ring: &mut Rig, at: &mut u64) {
         for _ in 0..5 {
             *at += STEP_US;
             ring.tick(*at);
@@ -1229,7 +1390,7 @@ mod tests {
     #[test]
     fn a_requests_light_shown_long_enough_is_said_reached() {
         let root = Root::new("light-reached");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         ring.take_requests(&root.0, "boot-test").unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut reached = bus.subscribe(LightReached::TOPIC, "test").unwrap();
@@ -1308,7 +1469,7 @@ mod tests {
     #[test]
     fn a_request_that_lapses_first_is_never_said_reached() {
         let root = Root::new("light-reached-lapse");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         ring.take_requests(&root.0, "boot-test").unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut reached = bus.subscribe(LightReached::TOPIC, "test").unwrap();
@@ -1337,7 +1498,7 @@ mod tests {
     #[test]
     fn the_persons_light_ends_a_skills_glow_and_its_renewals() {
         let root = Root::new("light-request-person");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         ring.take_requests(&root.0, "boot-test").unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut asks = bus
@@ -1377,7 +1538,7 @@ mod tests {
     #[test]
     fn a_requests_fade_goes_to_the_face_while_it_is_shown() {
         let root = Root::new("light-fade");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         ring.take_requests(&root.0, "boot-test").unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut glows = bus
@@ -1431,7 +1592,7 @@ mod tests {
     #[test]
     fn a_requests_pattern_moves_from_its_first_draw_and_pulses_once_a_minute() {
         let root = Root::new("light-pattern");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         ring.take_requests(&root.0, "boot-test").unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut glows = bus
@@ -1486,7 +1647,7 @@ mod tests {
         let pulse = |source: &str, at: u64| with(source, at + 5_000_000, PatternKind::Pulse, 4_000);
         // Asked, looked at, and drawn by a resting frame of the lamp's own
         // light or another face: how long ago its pulse began, if it did.
-        let mut shown = |ring: &mut RingLight, at: &mut u64, number, source: &str, own| {
+        let mut shown = |ring: &mut Rig, at: &mut u64, number, source: &str, own| {
             // Ticked first, as the ring always is: what lapsed is gone.
             looked(ring, at);
             glows.publish_json(number, &pulse(source, *at)).unwrap();
@@ -1523,7 +1684,7 @@ mod tests {
     #[test]
     fn a_skill_whose_light_is_not_shown_is_told_what_is_over_it() {
         let root = Root::new("light-outranked");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         ring.take_requests(&root.0, "boot-test").unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut outranked = bus.subscribe(LightOutranked::TOPIC, "skills").unwrap();
@@ -1574,16 +1735,12 @@ mod tests {
     }
 
     /// The ring's own socket on `topic`, for a datagram made by hand.
-    fn ring_socket(root: &Path, topic: &str) -> std::path::PathBuf {
+    fn sockets(root: &Path, topic: &str) -> Vec<std::path::PathBuf> {
         std::fs::read_dir(root.join(topic).join("subs"))
             .unwrap()
-            .flatten()
-            .map(|entry| entry.path())
-            .find(|path| {
-                path.file_name()
-                    .is_some_and(|name| name.to_string_lossy().starts_with("ring."))
-            })
-            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|kind| kind == "sock"))
+            .collect()
     }
 
     /// A person's light from `actions`, stamped `at_unix_ms` by its wall
@@ -1597,10 +1754,11 @@ mod tests {
         .unwrap();
         bytes.push(b'\n');
         bytes.extend(serde_json::to_vec(&light(true, colour, 2)).unwrap());
-        std::os::unix::net::UnixDatagram::unbound()
-            .unwrap()
-            .send_to(&bytes, ring_socket(root, Light::TOPICS[0]))
-            .unwrap();
+        // To `pai-light` and the ring both, as the bus sends it.
+        let socket = std::os::unix::net::UnixDatagram::unbound().unwrap();
+        for reader in sockets(root, Light::TOPICS[0]) {
+            socket.send_to(&bytes, reader).unwrap();
+        }
     }
 
     /// The reviewer on #993 (11:35): the wall clock set back. A person's
@@ -1610,7 +1768,7 @@ mod tests {
     #[test]
     fn a_clock_set_back_neither_hides_the_persons_light_nor_holds_a_glow_off() {
         let root = Root::new("light-request-clock");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         ring.take_requests(&root.0, "boot-test").unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut glows = bus
@@ -1663,7 +1821,7 @@ mod tests {
         let mut at = 0u64;
         {
             let root = Root::new("light-keep-1");
-            let (mut ring, begins) = RingLight::on_keeping(&root.0, Some(&path)).unwrap();
+            let (mut ring, begins) = Rig::on_keeping(&root.0, Some(&path)).unwrap();
             assert_eq!(begins, Lit::first());
             let bus = Bus::new(&root.0).unwrap();
             let mut asks = bus
@@ -1696,14 +1854,14 @@ mod tests {
         // A restart: the bus is empty, the kept light is begun with, and
         // said on `light/state` as the person's.
         let root = Root::new("light-keep-2");
-        let (mut ring, begins) = RingLight::on_keeping(&root.0, Some(&path)).unwrap();
+        let (mut ring, begins) = Rig::on_keeping(&root.0, Some(&path)).unwrap();
         assert_eq!(begins, Lit::of(true, "blue", 3).unwrap());
         assert_eq!(ring.now(), &blue);
         ring.tick(at + STEP_US);
         assert_eq!(state(&Bus::new(&root.0).unwrap()), Some(blue.clone()));
         // Switched off, nothing on disk is read.
         let off = Root::new("light-keep-off");
-        assert_eq!(RingLight::on(&off.0).unwrap().1, Lit::first());
+        assert_eq!(Rig::on(&off.0).unwrap().1, Lit::first());
         // A light the bus keeps comes first, and is then written.
         let asked = Root::new("light-keep-bus");
         Bus::new(&asked.0)
@@ -1712,7 +1870,7 @@ mod tests {
             .unwrap()
             .publish_json(1, &light(true, "purple", 2))
             .unwrap();
-        let (mut ring, begins) = RingLight::on_keeping(&asked.0, Some(&path)).unwrap();
+        let (mut ring, begins) = Rig::on_keeping(&asked.0, Some(&path)).unwrap();
         assert_eq!(begins, Lit::of(true, "purple", 2).unwrap());
         ring.tick(1);
         assert_eq!(kept(&path), Some(light(true, "purple", 2)));
@@ -1721,7 +1879,7 @@ mod tests {
             std::fs::write(&path, text).unwrap();
             let root = Root::new("light-keep-bad");
             assert_eq!(
-                RingLight::on_keeping(&root.0, Some(&path)).unwrap().1,
+                Rig::on_keeping(&root.0, Some(&path)).unwrap().1,
                 Lit::first()
             );
         }
@@ -1768,7 +1926,7 @@ mod tests {
     #[test]
     fn the_evening_glow_over_a_warm_three_breathes_down_to_level_two_and_back() {
         let root = Root::new("light-evening");
-        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
         ring.take_requests(&root.0, "boot-test").unwrap();
         let bus = Bus::new(&root.0).unwrap();
         let mut asks = bus
@@ -1835,5 +1993,373 @@ mod tests {
         assert!(two < three, "{two} under {three}");
         assert!(least * 10 <= two * 12, "{least} against level 2's {two}");
         assert!(most * 10 >= three * 9, "{most} against level 3's {three}");
+    }
+
+    /// A glow of `colour` for `skill:glow` until `until_us`.
+    fn glow(colour: &str, until_us: u64) -> LightRequest {
+        LightRequest {
+            claim: pai_msgs::Claim {
+                source: "skill:glow".into(),
+                priority: pai_msgs::Priority::Skill,
+                clock_id: super::rig::CLOCK.into(),
+                until_us,
+            },
+            light: light(true, colour, 3),
+            pattern: None,
+            fade_ms: None,
+            pixels: None,
+            id: None,
+            cause: None,
+        }
+    }
+
+    /// Scholes on #11876: with no `pai-light`, the person still turns their
+    /// lamp on, off or another colour, and no request is shown; once it runs
+    /// it settles the light, and taking over changes nothing seen.
+    #[test]
+    fn without_pai_light_the_persons_light_is_taken_and_no_request() {
+        let root = Root::new("light-alone");
+        let bus = Bus::new(&root.0).unwrap();
+        let (mut ring, _) = super::rig::ring(&root.0, None).unwrap();
+        ring.take_requests(&root.0, super::rig::CLOCK).unwrap();
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        let mut skills = bus
+            .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+            .unwrap();
+        let mut at = STEP_US;
+        skills.publish_json(1, &glow("red", 20_000_000)).unwrap();
+        person.publish_json(1, &light(true, "blue", 2)).unwrap();
+        assert_eq!(ring.tick(at), Lit::of(true, "blue", 2));
+        assert_eq!(state(&bus), Some(light(true, "blue", 2)));
+        person.publish_json(2, &light(false, "blue", 2)).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.tick(at), Lit::of(false, "blue", 2));
+        assert_eq!(ring.held(), None, "no request without pai-light");
+        // It starts: the same light, nothing changed on the ring.
+        let asks = pai_light::Asks::on(&bus, super::rig::CLOCK).unwrap();
+        let mut both = Rig {
+            ring,
+            asks: Some(asks),
+        };
+        for _ in 0..5 {
+            at += STEP_US;
+            assert_eq!(both.tick(at), None, "taking over is not seen");
+        }
+        assert!(both.shown_by_light(at));
+        // And it settles what comes next: the person's light, and a request.
+        // Both from askers that have looked for their readers since
+        // `pai-light` started: one that has not is read a moment later, and
+        // the person's light read after a request ends it.
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        person.publish_json(3, &light(true, "green", 4)).unwrap();
+        assert_eq!(taken(&mut both, &mut at), Lit::of(true, "green", 4));
+        let mut skills = bus
+            .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+            .unwrap();
+        skills.publish_json(2, &glow("red", 20_000_000)).unwrap();
+        assert_eq!(taken(&mut both, &mut at), Lit::of(true, "red", 3));
+        assert_eq!(both.asking.as_ref().unwrap().0.claim.source, "skill:glow");
+        assert_eq!(state(&bus), Some(light(true, "green", 4)));
+    }
+
+    /// `pai-light` killed while a request is shown: the request ends once
+    /// what it said is stale, though its claim has longer left, the person's
+    /// light is what is left, and they can change it.
+    #[test]
+    fn a_pai_light_that_dies_leaves_the_persons_light_and_no_request() {
+        let root = Root::new("light-dies");
+        let bus = Bus::new(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
+        ring.take_requests(&root.0, super::rig::CLOCK).unwrap();
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        let mut skills = bus
+            .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+            .unwrap();
+        let mut at = STEP_US;
+        person.publish_json(1, &light(true, "blue", 2)).unwrap();
+        assert_eq!(ring.tick(at), Lit::of(true, "blue", 2));
+        at += STEP_US;
+        skills.publish_json(1, &glow("red", 20_000_000)).unwrap();
+        assert_eq!(ring.tick(at), Lit::of(true, "red", 3));
+        ring.asks = None;
+        let died = at;
+        while at + STEP_US < died + SHOW_LASTS_US {
+            at += STEP_US;
+            assert_eq!(ring.tick(at), None, "{} us after", at - died);
+        }
+        at = died + SHOW_LASTS_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "blue", 2));
+        assert_eq!(ring.held(), None);
+        person.publish_json(2, &light(false, "blue", 2)).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.tick(at), Lit::of(false, "blue", 2));
+    }
+
+    /// A person who asks just as `pai-light` stops waits 0.2 s, not until
+    /// what it last said is stale; one it answers is taken once.
+    #[test]
+    fn a_light_pai_light_does_not_answer_is_taken_soon() {
+        let root = Root::new("light-unanswered");
+        let bus = Bus::new(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        let mut at = STEP_US;
+        person.publish_json(1, &light(true, "blue", 2)).unwrap();
+        assert_eq!(ring.tick(at), Lit::of(true, "blue", 2));
+        assert!(ring.unanswered.is_none(), "answered on light/show");
+        ring.asks = None;
+        person.publish_json(2, &light(true, "pink", 5)).unwrap();
+        let asked = at + STEP_US;
+        for _ in 0..4 {
+            at += STEP_US;
+            assert_eq!(ring.tick(at), None, "{} us after", at - asked);
+        }
+        at = asked + ANSWERED_WITHIN_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "pink", 5));
+        assert_eq!(state(&bus), Some(light(true, "pink", 5)));
+    }
+
+    /// Two lights asked for in one millisecond carry one stamp. The second,
+    /// which `pai-light` stopped before reading, is still taken.
+    #[test]
+    fn a_light_stamped_as_the_one_before_it_is_not_taken_as_answered() {
+        let root = Root::new("light-one-stamp");
+        let bus = Bus::new(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        let mut at = STEP_US;
+        person.publish_json(1, &light(true, "blue", 2)).unwrap();
+        assert_eq!(ring.tick(at), Lit::of(true, "blue", 2));
+        ring.asks = None;
+        let stamp = ring.person_at_ms.unwrap();
+        at += STEP_US;
+        ring.unanswered = Some((light(true, "pink", 5), stamp, at));
+        assert_eq!(ring.tick(at), None);
+        at += ANSWERED_WITHIN_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "pink", 5));
+    }
+
+    /// A light the ring took itself, as `pai-light` missed it, stays: what
+    /// `light/show` still says from before it is not the person asking again.
+    /// Once `pai-light` has it, or a later one, `light/show` settles it.
+    #[test]
+    fn a_light_taken_alone_is_not_undone_by_the_one_before_it() {
+        let root = Root::new("light-behind");
+        let bus = Bus::new(&root.0).unwrap();
+        let (mut ring, _) = super::rig::ring(&root.0, None).unwrap();
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        let mut show = bus
+            .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+            .unwrap();
+        let mut say = |light: Light, at_ms: u64| {
+            let show_now = LightShow {
+                person: Some(light),
+                person_at_ms: Some(at_ms),
+                request: None,
+                taken_at_us: None,
+            };
+            show.publish_json(1, &show_now).unwrap();
+        };
+        let mut at = STEP_US;
+        say(light(false, "blue", 2), 1_000);
+        assert_eq!(ring.tick(at), Lit::of(false, "blue", 2));
+        person.publish_json(1, &light(true, "green", 4)).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.tick(at), None);
+        at += ANSWERED_WITHIN_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "green", 4));
+        let green_at = ring.asked_at_ms;
+        for _ in 0..3 {
+            say(light(false, "blue", 2), 1_000);
+            at += STEP_US;
+            assert_eq!(ring.tick(at), None, "the light before it, said again");
+        }
+        assert_eq!(ring.now(), &light(true, "green", 4));
+        say(light(true, "green", 4), green_at);
+        at += STEP_US;
+        assert_eq!(ring.tick(at), None, "the same light, settled");
+        say(light(true, "pink", 5), green_at + 1);
+        at += STEP_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "pink", 5));
+        // A wall clock set back since: `light/show` is followed again.
+        say(light(true, "red", 1), 500);
+        at += STEP_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "red", 1));
+    }
+
+    /// What `light/show` says: the person's light, blue at 2, asked for at
+    /// 1 s, and `request` over it.
+    fn blue_with(request: Option<LightRequest>) -> LightShow {
+        LightShow {
+            person: Some(light(true, "blue", 2)),
+            person_at_ms: Some(1_000),
+            taken_at_us: request.as_ref().map(|_| 1),
+            request,
+        }
+    }
+
+    /// Scholes on #12193: a self-test and the person's light keep the order
+    /// they were asked in while `pai-light` has yet to answer, and its late
+    /// answer to the light doesn't cut short a test asked for after it.
+    #[test]
+    fn a_test_and_the_persons_light_keep_their_order_while_unanswered() {
+        let root = Root::new("light-order");
+        let bus = Bus::new(&root.0).unwrap();
+        let (mut ring, _) = super::rig::ring(&root.0, None).unwrap();
+        let mut show = bus
+            .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+            .unwrap();
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        let mut tests = bus
+            .publisher_declared(TEST_TOPIC, &Light::declaration(), "selftest")
+            .unwrap();
+        let mut at = STEP_US;
+        show.publish_json(1, &blue_with(None)).unwrap();
+        assert_eq!(ring.tick(at), Lit::of(true, "blue", 2));
+        // The test first, then the person: the test is never shown.
+        tests.publish_json(1, &light(true, "red", 5)).unwrap();
+        std::thread::sleep(Duration::from_millis(3));
+        person.publish_json(1, &light(true, "green", 4)).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.tick(at), None, "the test was asked for before");
+        at += ANSWERED_WITHIN_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "green", 4));
+        // The person first, then the test: the late answer leaves it.
+        let green_at = ring.asked_at_ms;
+        std::thread::sleep(Duration::from_millis(3));
+        tests.publish_json(2, &light(true, "red", 5)).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "red", 5));
+        let answer = LightShow {
+            person: Some(light(true, "green", 4)),
+            person_at_ms: Some(green_at),
+            ..blue_with(None)
+        };
+        show.publish_json(2, &answer).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.tick(at), None, "the test goes on");
+        assert_eq!(ring.face(), &light(true, "red", 5));
+        at += TEST_HOLDS_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "green", 4));
+        // The same with the answer in time: the light is under the test.
+        person.publish_json(2, &light(true, "pink", 1)).unwrap();
+        std::thread::sleep(Duration::from_millis(3));
+        tests.publish_json(3, &light(true, "red", 5)).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "red", 5));
+        let answer = LightShow {
+            person: Some(light(true, "pink", 1)),
+            person_at_ms: Some(ring.asked_at_ms),
+            ..blue_with(None)
+        };
+        show.publish_json(3, &answer).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.now(), &light(true, "green", 4));
+        ring.tick(at);
+        assert_eq!(ring.now(), &light(true, "pink", 1));
+        assert_eq!(ring.face(), &light(true, "red", 5), "the test goes on");
+    }
+
+    /// Scholes on #12193: "turn it off" while a glow shows and `pai-light`
+    /// has just died, or missed it, ends the glow at once, and what
+    /// `light/show` still says doesn't bring it back. A request of a
+    /// person's own stays.
+    #[test]
+    fn a_light_taken_alone_ends_the_request_shown_over_it() {
+        let root = Root::new("light-over");
+        let bus = Bus::new(&root.0).unwrap();
+        let (mut ring, _) = super::rig::ring(&root.0, None).unwrap();
+        ring.take_requests(&root.0, super::rig::CLOCK).unwrap();
+        let mut show = bus
+            .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+            .unwrap();
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        let glowing = blue_with(Some(glow("red", 20_000_000)));
+        let mut at = STEP_US;
+        show.publish_json(1, &glowing).unwrap();
+        assert_eq!(ring.tick(at), Lit::of(true, "red", 3));
+        person.publish_json(1, &light(false, "blue", 2)).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.tick(at), None);
+        at += ANSWERED_WITHIN_US;
+        assert_eq!(ring.tick(at), Lit::of(false, "blue", 2));
+        show.publish_json(2, &glowing).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.tick(at), None, "the glow stays gone");
+        let mut hand = glow("white", 20_000_000);
+        hand.claim.priority = Priority::Person;
+        show.publish_json(3, &blue_with(Some(hand))).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "white", 3));
+    }
+
+    /// Scholes on #12193: `light/show` that can't be heard at all is as one
+    /// that says nothing. The person's light still works.
+    #[test]
+    fn a_ring_that_cannot_hear_light_show_still_takes_the_persons_light() {
+        let root = Root::new("light-deaf");
+        let bus = Bus::new(&root.0).unwrap();
+        let (mut ring, _) = RingLight::reading(&root.0, None, None).unwrap();
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        person.publish_json(1, &light(true, "green", 4)).unwrap();
+        assert_eq!(ring.tick(STEP_US), Lit::of(true, "green", 4));
+        assert_eq!(state(&bus), Some(light(true, "green", 4)));
+    }
+
+    /// The one writer the ring takes `light/show` from is the unit as it is
+    /// shipped: its name and its user.
+    #[test]
+    fn the_writer_of_light_show_is_the_shipped_unit() {
+        let [writer] = SHOWN_BY else {
+            panic!("one writer: {SHOWN_BY:?}");
+        };
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
+        let unit = std::fs::read_to_string(folder.join(writer.unit)).unwrap();
+        let user = format!("User={}", writer.user);
+        assert!(unit.lines().any(|line| line == user), "{user}");
+    }
+
+    /// On a lamp `light/show` is drawn from `pai-light.service` alone: said
+    /// by anyone else (here nobody the kernel names) it settles nothing.
+    #[test]
+    fn a_light_show_from_anyone_else_is_not_drawn() {
+        let root = Root::new("light-other");
+        let bus = Bus::new(&root.0).unwrap();
+        let (mut ring, _) = RingLight::on(&root.0).unwrap();
+        let mut other = bus
+            .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+            .unwrap();
+        other
+            .publish_json(
+                1,
+                &LightShow {
+                    person: Some(light(true, "red", 5)),
+                    person_at_ms: Some(1),
+                    request: None,
+                    taken_at_us: None,
+                },
+            )
+            .unwrap();
+        assert_eq!(ring.tick(STEP_US), None);
+        assert!(!ring.shown_by_light(STEP_US));
+        assert_eq!(ring.now(), &first());
     }
 }

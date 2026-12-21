@@ -132,7 +132,7 @@ Tests: `alive.rs` `with_the_switch_the_nights_sleep_says_it_rests_through_sounds
 and `only_expressions_state_says_it_rests_through_sounds`.
 `expression/state` names it `stirring`. The ring is not lifted: the
 voice's ring worker owns the ring at night and reads nothing of
-Expression's (`expression/light` has no reader), so a lift there would
+Expression's (it publishes no light), so a lift there would
 show nowhere; a ring half is the ring worker's, after a lamp look at the
 head's. Tests in `night_sleep.rs`:
 `with_the_switch_a_sound_of_no_words_ending_in_thinking_does_not_wake_the_lamp`,
@@ -173,6 +173,46 @@ Uncorroborated names produce a one-shot journal line beginning
 `pai-expression: ignored sleeping name`, with a reason and count (bursts
 are coalesced between ticks). This does not change microphone privacy or the
 independent touch, reminder, morning-face and Thinking/Speaking wake paths.
+
+## The feeling in the head and the ring
+
+What Mood says the lamp feels (`mood/state`'s `felt`, [mood.md](mood.md))
+shows in both at once, from one planner (Brain v3's amygdala,
+[brain-v3.md](brain-v3.md); `feeling.rs` for the head, `glow.rs` for the ring).
+
+| Felt | The head | The ring, over the person's own light |
+|---|---|---|
+| Glad | 0.04 rad up and 0.03 tilted | Warm, breathing from their level down one and back every 6 s, for 12 s |
+| Lively | No pose: its idle moves are livelier | The same, every 4 s, for 8 s |
+| Low | 0.045 rad down | Warm and one level down, steady, for 20 s |
+
+- **The ring is never alone.** It is first asked in the tick the head first
+  shows the feeling, and only at rest. Nothing is asked while the head may not
+  show it: in a hand, asleep, still for work, cut in, thinking, its joints
+  stale, paused, or the gate holding the lamp's own moves or its own light. If
+  that begins midway, the ring is asked no more and what it was asked runs out
+  within 2 s, the time the head takes to go back.
+- **Never brighter than the person's light,** and nothing when it is off. White
+  turns warm; a colour they chose stays that colour. At their dimmest, glad and
+  lively warm a white light, steady, and low shows nothing.
+- **Theirs comes first.** It asks on `light/request` at `idle`, under every
+  other asker. A person who changes their light ends it.
+- **Once for each feeling,** however long Mood goes on feeling it, and never
+  from 21:00 to 08:00. Without the lamp's time zone (`--local`) the time of day
+  isn't known, and the ring shows none; the head still does.
+- **Seldom.** The head's small pose shows every feeling. The ring keeps the
+  `feelings` skill's limits, so it never reads as a notification light: glad
+  once in 20 minutes, lively and low once in 30, two in any hour and six in any
+  24 hours. One felt too soon is passed over, not shown late. A restart
+  forgets the count.
+
+The request's source is `expression`, and names no feeling. Its colour and its
+breath can still be read from it on the bus, as with a skill's
+([privacy-switch.md](privacy-switch.md)).
+
+The sizes are authored. None has been looked at on a lamp. Tests:
+`crates/expression/src/glow.rs`, and through the service
+`feeling_light` in `crates/expression/tests/runtime.rs`.
 
 ## Night sleep is a skill
 
@@ -242,8 +282,13 @@ fresh Expression, no answer in time, a spent bound). A refusal that passes
 with the moment (the voice in a turn, a hand, a lean) or an admitted rest
 clears it. Otherwise it says nothing, the last claim goes stale within
 180 s, and Expression's own sleep takes the night; a person's `on: false`
-is still said. pai-skills' journal says each change once (`night sleep
-cannot rest (...)`, `night sleep can rest again`); the test is
+is still said. pai-skills' journal says `night sleep cannot rest (...)`
+once a renewal is missed while it cannot, a minute after the last claim
+said (at once if none was), whatever its reasons do meanwhile, so a
+lasting outage is told before the last claim goes stale; a moment of
+stale receipts between renewals changes nothing and says nothing (Kai
+lamp-52e6, 20 Dec: a pair every few minutes by day). `night sleep can
+rest again` only follows it (`routine::ClaimClock`); the test is
 `a_rest_always_refused_gives_the_night_to_the_fallback`, which fails with
 the claim read from the file alone. The journal says each change once:
 `pai-expression: no skill claims the night's sleep: Expression sleeps by

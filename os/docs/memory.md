@@ -38,19 +38,21 @@ See [the client contract and played scenes](memory-days.md#opt-in-voice-client-t
 
 ## Memory services
 
-With `--bus-root`, pai-memory serves three bus names alongside the existing
+With `--bus-root`, pai-memory serves four bus names alongside the existing
 sockets. The same loop owns the store, health counters and `memory/forgot`
 notifications. Callers that still use sockets need no changes.
 
 | Service | Type stem | Allowed unit and user | Body |
 |---|---|---|---|
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
-| `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request |
+| `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
+| `memory/recall` | same | pai-mind.service as root (Brain v3) | The same; never remember or forget |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
+| `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
 
-Use the socket request fields inside the service body. All three services
+Use the socket request fields inside the service body. All four services
 are private, forget too (the PM's 14 Dec ruling, a deletion request is
 private): only the server receives these requests
 and replies go directly to the caller, so a caller that names memory's user
@@ -68,13 +70,45 @@ server. Socket requests and bus writes invalidate retained recall replies so
 a retry cannot recover text that was forgotten. A failed call returns an
 error code. The caller's unit and UID come from the kernel.
 
+### The owner's name
+
+A person's name passes between programs only as a private service (the PM's
+ruling on A42, #10709, 21 Dec; the 15 Dec rule for identity), and memory,
+which already holds who people are, serves it: `memory/person`
+(`pai_msgs::memory_person`, contract 0.24). Its one caller is
+`pai-skills.service` as `pai`, for a made skill's read gate (is the owner's
+face the one in view, #5288). The ask is exactly `{"who": "owner"}`; the
+answer is `{"name": "…"}` or `{"name": null}`. Any other caller or ask is
+refused. The name is never logged and never on a topic.
+
+The name comes from `--owner-file`, an absolute path that the product unit
+gives as `%d/owner`: memory's own copy of `/etc/pai/person/name`
+(`LoadCredential=owner:/etc/pai/person/name`, with `SetCredential=owner:\n`
+as its blank fallback, so a lamp with no name answers none and still starts
+the unit). The file is read at each ask and taken as the voice takes it: one
+line, trimmed, 1 to 64 characters, no control character, line separator or
+direction mark; anything else is no name. Without `--owner-file`, or with no
+file there, the answer is no name. systemd copies the credential at the
+unit's start, so a rename or a forget-everything holds from memory's next
+start; meanwhile the old name fails closed, as the eyes no longer name that
+person.
+
+`pai-skills` asks the first time a read's gate is judged (once for that
+read; a task step that judges none asks nothing), with a fresh call id, and
+waits up to 2 s. Memory down, slow, or with no name means no owner is known, and the read
+stops at "no owner's face enrolled". `pai-skills` takes the answer only from
+`pai-memory.service` as `pai-memory` (`new_private_from`). Until this moved,
+`pai-skills` read the same file through its own credential
+(`PAI_SKILLS_OWNER_FILE`), which is gone. The voice moves to this service
+later, in its own pull request.
+
 ## The process
 
 Its own process, so that the lamp talks on, without recalling earlier days,
 when this one has stopped, hung or crashed. Others ask over a Unix stream
 socket and never read its files.
 
-    pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR]
+    pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--owner-file ABSOLUTE_FILE]
 
 `--dir` is made with mode 0700 if missing, `--socket` with mode 0600, and a
 socket file nobody answers on is replaced. A relative path, an unknown option
@@ -217,6 +251,55 @@ host watchdog fails a stuck fixture; it is not the release condition.
 Joining a failed worker propagates its failure on the normal path and
 avoids a second panic during an existing assertion unwind. Rule listing,
 unlinked-journal rejection, forgetting and empty recall checks remain.
+
+## Recall ahead of the turn (`memory/ahead`, Brain v3)
+
+With `--bus-root`, memory recalls when a person's line opens, so the mind
+reads what it knows of them at the end of the line with no search on the
+answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
+
+- **A line opens** on `hearing/line`, a line id not seen before: the id
+  `mind/hear` carries for the same line.
+- **For whom:** only the person the line is placed on. `hearing/line`'s
+  `who` is that person's slot, and the voice gives it only for the one seen
+  saying the line (the contract). The slot must be the one person in view
+  and known in `world/state` (`people_in_view` and `known_in_view` both 1,
+  and `people[who].known`), and the eyes must know them at the lamp
+  (`eyes/who` `{"known": true}`, asked as `pai-memory.service` within
+  300 ms; their memory id, or the id of their name as the voice keys it).
+  A line placed on nobody (someone speaking off camera), a room of more
+  than one, no world view or no eyes' answer: nothing is recalled. A line
+  placed only after it opened is recalled then; a later message of the line
+  that takes its placement back, or moves it to another slot, drops what was
+  kept (and recalls again for the new slot). Until the voice says
+  `hearing/line`, nothing is recalled ahead. The name is read and never
+  kept or said; the id stays in pai-memory.
+- **Still them:** while a recall is kept, memory asks the eyes again every
+  0.5 s, on its watcher's thread (never the store's loop), with the same
+  world view check. Another person or nobody at that slot drops what was
+  kept at once.
+- **The recall** is the person's own `about_me` (their summary and newest
+  kept, preference and profile lines), sent on memory's own socket, so the
+  one loop that owns the store serves it in order with every other request.
+- **Kept** in pai-memory until the next line opens or 60 s pass. Any forget
+  drops it, and drops the person named too.
+- **Said** on `memory/ahead` (kept, on change and each second; type
+  `pai_msgs/MemoryAhead`): `{line, known, state: "recalling" | "ready" |
+  "none", entries, took_ms, at_us}`. No words and no id: the recall is a
+  person's words, and no topic carries those.
+- **On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual
+  lamp's `DIR/scene-clock` and `pai-sim-scene`): the lines and the world
+  view it reads, its times above and what it says follow the scene. Every
+  service, the store's days and `memory/forgot` stay on the lamp's own
+  clock. A clock file that can't be read ends the start.
+- **Taken** with `memory/recall` and `{"ahead": "<line>"}`, the caller's
+  own line: the kept `about_me` answer with `"ahead": "<line>"` added, only
+  while the eyes said within the last 1.5 s that it is still the same
+  person. Otherwise the error `none` (nothing kept for that line, another
+  line's id, `{"ahead": true}`, or not confirmed lately), `not_ready` (still
+  recalling) or `bad_ahead`. A caller that names whose turn it is
+  (`"person": "<id>"`, as the voice can) gets it only if it is that same
+  person. The store is not asked. pai-voice and pai-mind may ask.
 
 ## Forgets told on the bus (`memory/forgot`)
 
@@ -504,7 +587,7 @@ With `PAI_OWNER_LINK=on` (off unless set, in no product unit; the second
 route only) the owner links the two by their own words. Their "I'm <the
 typed name>", which a known face giving another name already sends as
 `remember_my_face` (`PAI_NAMES_RENAME_ASKED`), is taken as the link in
-place of a rename (`owner_link::taken`, `tools::run_call_with_scope`'s
+place of a rename (`owner_link::taken`, `tools::run_call_routed`'s
 face route): the face name is posted as the owner
 (`onboarding::owner_linked`), and from the next owner refresh (within
 `OWNER_EVERY`, 10 s) `owner_ids` holds both ids. The name is then given, the
@@ -1051,7 +1134,7 @@ deleting while an open mouth is not detected) holds only with that switch
 off, and then with no exception: a forget on such a
 line, theirs by their face alone in view or named late on a line admitted
 as the room's (`ScopeLease::reached_by_one_face`), is asked of no memory,
-theirs or the room's (`tools::run_call_with_scope`), with only
+theirs or the room's (`tools::run_call_routed`), with only
 `PAI_PERSON_SCOPE_ONE_FACE` on. A forget naming what (`about`) or which
 (`source_id`) is told `ONE_FACE_NAMED_FORGET`, so the lamp says it will
 forget that when it sees them say it and asks them to look at it and say it
@@ -1618,9 +1701,12 @@ of their cited nightly patterns (each seen on at least 3 days spanning at least 
 bytes, never one naming health, money or another person, "they"/"their"
 or a capitalised name such as "Linh" included, even a place like
 "Saltmarsh": safety over recall) in its own
-`"habits"` field, and the voice tells them after the person's rules as a
-hint: used to fit answers and suggestions, never said as noticed, never an
-order. The voice sends `habits:true` only on the lamp owner's own open (Days itself answers any known person who asks); no other person, the room or a guest gets habits.
+`"habits"` field, and the voice tells them after the person's rules: the one
+that fits the part of the day the owner opens a talk at (waking, after work,
+evening, bedtime) is offered as one short question (once in a talk, never in the same reply as
+something else of theirs from before), a skill asked for is done
+first with at most one short hint, never said as noticed, never listed, never
+an order. The voice sends `habits:true` only on the lamp owner's own open (Days itself answers any known person who asks); no other person, the room or a guest gets habits.
 Profile lines are not repeated there (already told as preferences). A
 forget of any cite takes the pattern from the next note. Absent,
 the note is unchanged byte for byte; an older memory refuses it
@@ -1663,8 +1749,10 @@ what is ahead and feelings from that person's own records of a day, each
 item checked alone, a bad one dropped and counted: Tiers' kinds and rules
 (memory-tiers, `tiers/recall-adapter`) without its all-or-nothing night.
 No health, money or other person's private matter is kept unless the
-person asked the lamp to remember it. Profile lines join the session
-note's preferences; the rest are found by `search` and `recall` with
+person asked the lamp to remember it; an episode of a task they handed to
+their agent may name it too (#10672, `nightly::own_task`; not their
+reply to its news), no other kind. Profile lines join the session note's
+preferences; the rest are found by `search` and `recall` with
 `nightly:true`. Episodes, feelings and patterns fade after 90 days
 unused (found by a search or recall, or a pattern seen again, is use), and
 at the 512-item cap the least used of them gives way to a new item, never
@@ -1703,7 +1791,7 @@ facts, profile lines, what is ahead; feelings only with
 (`summary_prepare`, `summary_apply`). It is checked as a chapter is (it
 cites the items it rests on, a third of its words are in them, no health,
 money or another person's private matter unless every cited item rests on
-a kept thing) and kept in place of the last one; one that fails is dropped
+a kept thing or is an episode of the person's own agent task) and kept in place of the last one; one that fails is dropped
 and counted, and the last one stays. The lamp's owner first: their days
 and summary lead the night's queue, the night's last call is held for
 their summary, and theirs may be 4,096 bytes, anyone else's 1,024 (1,024
@@ -1833,7 +1921,7 @@ person's `recall` with words and no day also asks it, in their own scope
 only, and tells what it alone found after every word result, within the
 recall's caps and deadline; an older memory's `unknown_op` is asked once.
 A turn's hits never ask it: a query took p90 ~179 ms on a lamp (7 Dec), over
-`HITS_WITHIN` (60 ms, the code default; the product sets 400 ms, and the hits still never ask it). Rules, storage and the probe:
+the turn's 60 ms bound then. Rules, storage and the probe:
 [memory-days.md](memory-days.md), "Meaning search".
 
 ## Recall fused (#9681)
@@ -1855,11 +1943,23 @@ asking `semantic` after the word results, so a recall makes one meaning
 query, not two.
 
 `PAI_MEMORY_HITS_MEANING` (#9771, always on) brings meaning back to a turn's
-hits, bounded: a known person's own search of the turn also sends
-`"fused":true` with `"meaning_within_ms":N` (`PAI_MEMORY_HITS_MEANING_MS`,
-20 to 1,000, else 250). The room's search is never fused. The memory embeds the question on its own thread and
-waits at most N ms; later, it answers the keyword hits alone, as an unfused
-search, and journals `pai-memory: hits meaning cut at N ms, keywords told`.
+hits: a known person's own search of the turn also sends
+`"fused":true`. The room's search is never fused. Since #10529 the voice
+sends no `"meaning_within_ms"` (until then `PAI_MEMORY_HITS_MEANING_MS`,
+250 ms), so the memory waits on the question's embedding whole, and the
+voice's own cut of the whole search (`PAI_MEMORY_HITS_WITHIN_MS`, 400 ms in
+the product unit) is gone too: the kept list and the searches end on the
+memory's answer or at `CUE_AFTER` (1.5 s) on the turn's one clock from the
+words, and round 1 keeps the rest of that clock (to 8.5 s with the wait
+sound, which plays once at 1.5 s while the searches run; to 3 s without,
+5 s in mainland China, `CN_BEGIN_WITHIN`).
+A search not in by then is let go and told as memory slow
+(`remember::HITS_SLOW_NOTE`), which sends the model to `recall`, which
+waits for the whole answer. A memory slow to start the turn's search (the
+voice's blocking pool busy) lets it go at once at that instant, and the turn
+waits for it no later than round 1's own end. Until #10529 the meaning leg
+was cut at 250 ms and the whole search at 400 ms; the numbers below were
+measured with those bounds.
 Why: of the 87 misses read on 9 Dec (memory-builder `score-v2/C-MISSES-1209.md`:112-122), 33 of 87 were
 lines sharing no word with the ask, and the model called recall in 0 of the
 22 such not-found asks. With the turn's hits fused (arts 1208g/h), 62 of 726
@@ -1890,7 +1990,7 @@ is the line heard as it is (with `recall_v2` the memory leaves out its own
 common words; since #10529 group 4 no focus words are picked); the keyword
 and names lists still read `query`
 (memory-days.md, "Request contract"). Still one embedding a turn, inside
-the same bound. A memory that refuses the field is asked again without it.
+the same search. A memory that refuses the field is asked again without it.
 Why (#9633, when `query` held only the focus words): a paraphrase is
 closer to the whole question than to its few focus words. The lamp's name is taken off only when the line opens with "Lamp" or "Lamb" set off by a comma or a stop, after one greeting at most (`second_provider::name_call_rest`); any other line is sent whole, which costs only how well it embeds, not privacy (it is the person's own line, to their own memory). Measured on the Mac Studio (bench numbers, not lamp hardware; memory-builder `bench-offline/sentence/`: `mf.py` runs, `fillcmp.py` and `lat.py` scores, `scores-1213.txt`; model-free `bench_hits`, the same binary with the switch off and on, every owner in both arms, two passes of each): each set on its own, never summed (10 owners and 7 gains are in both): the asked line told in 204 → 214 of n = 276 owner asks (13 owners, night 1211) and 236 → 250 of n = 317 (16 owners, 1208m) in both passes, 0 lost. Every gain is a rerank, not a pure append: in 0 of the 10 gains (1211) and 0 of the 14 (1208m) are the told lines off a prefix of those on, a told line off is dropped in 157 of 302 turns (1211) and 180 (`SQ`) or 181 (`SR`) of 350 (1208m), and only their order changes in 76 (1211) and 90 (1208m) turns (`batch/batchcmp.py` on `SQ0`/`SQ1`, `SR0`/`SR1`, output saved as memory-builder `bench-offline/sentence/batchcmp-1213.txt`). Off against off, the two passes differ in 0 of 302 and 1 of 350 turns, with no ask's verdict changed. Told lines a turn 4.92 → 4.92 (1211) and 4.92 → 4.91 (1208m); mean told bytes 303-305 a turn, off and on. The person's own search took, off → on, in the first pass and the second (`SQ`, `SR`): on 1211 (n = 302 turns a pass) p50 18 → 29 and 17 → 19 ms, p90 34 → 43 and 18 → 29 ms, max 55 → 104 and 31 → 43 ms; on 1208m (n = 350 turns a pass) p50 26 → 29 and 17 → 18 ms, p90 39 → 49 and 25 → 19 ms, max 71 → 64 and 41 → 52 ms; no meaning search cut at its bound.
 Not measured on a lamp.
@@ -2496,7 +2596,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `remember`'s own description is unchanged. A keep they asked for is
     still said back, so a mishearing can be put right (N5's rule is kept).
   - **A quiet keep is their heard words** (`keep_quietly::unheard`, in
-    `tools::run_call_with_scope`). A quiet keep is never said back, so the
+    `tools::run_call_routed`). A quiet keep is never said back, so the
     person can't catch a word the model put in (20 Oct: "my favourite tea is
     jasmine" kept as "My favorite food is jasmine"). A `remember` the line
     didn't ask for (`remember::asked::asks_to_keep`), that is no yes to the
@@ -3005,7 +3105,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     take the just kept thing. A guessed `source_id` on such a line runs
     only when the last kept thing, or the follow-up just asked about, has
     those words. The guard (`remember::named_forget`, run in
-    `tools::run_call_with_scope` for spoken turns and in `messages` for
+    `tools::run_call_routed` for spoken turns and in `messages` for
     texts) sends a `Named` pick as `forget {about, heard_named}`.
   - **What names a thing** (`remember::named_subject`): the last sentence
     that asks to forget, its words after the first forget word ("forget",
@@ -3119,7 +3219,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     than forgetting it by id (the Reviewer-lead's P2 on #6692). A
     held forget run on that yes and the Live route's
     (`PAI_VOICE_ROUTE=gemini`) go through the same guard in
-    `tools::run_call_with_scope`, in their scope or the room's. Tests:
+    `tools::run_call_routed`, in their scope or the room's. Tests:
     `remember::tests`
     `a_plain_yes_to_the_which_question_asks_again_never_takes_their_newest_keep`,
     `a_plain_yes_on_the_rooms_line_never_takes_the_rooms_newest_keep`,
@@ -4714,7 +4814,7 @@ On lamp-4ace on 20 Oct the second route's model called neither `recall` nor `sea
 - **What's asked:** the newest 16 KB of that scope's kept list (`{"op":"kept","max_bytes":16384}`, the answer read up to 40 KB). That's the whole list unless its things are long (200 of up to 300 bytes is 60 KB), so a name kept early isn't lost behind newer ones. It's matched in the voice by the words they share with what was heard (`remember::hit_words`), both sides folded as the memory's search folds them (#2510 take 1 b): NFC, lower case, `đ` as `d`; then accents removed, as `forget {about}` matches, so "màu" heard as "mau" is the same word; small words and the memory's common words (`search::COMMON`, English and Vietnamese: "là", "của", "và" …) left out by one rule: a word heard with accents when it is one of them with those accents, a word heard without any when it is one of them without theirs ("la cua va" matches nothing). So an accented word that only folds to one stays: "chó" (a dog) is not "cho" (for), "cửa" (a door) not "của" (of); "cua" heard for "cửa" without its accents is taken as "của"; three letters or more, a possessive's `'s` and a plural's `s` taken off. A Vietnamese word of two letters ("đỏ") is too short, as in English. Not the memory's full-text search: on lamp-4ace on 20 Oct its twelve best for "what is my name" were all exchanges, none kept, and the room's search took about 44 ms, where its kept list (63 things) took 3 ms. `hits_note` over 200 calls on a 200-thing kept list on the Mac, a release build: p50 3.5 ms, p95 4.3 ms (`hits_note_latency_on_a_200_entry_kept_list`, ignored, run by hand).
 - **The room's** are told with a line that they were said in this room and that the lamp can't tell who said them or who is asking, as the session note's room part says. The room-not-asker note (always on): that line is `PAI_MEMORY_ROOM_NOT_ASKER`'s own rule instead (`remember::HITS_ROOM_NOT_ASKER_NOTE`): said by whoever was here then, not necessarily the one asking now, never told as the asker's own, never "you told me"; if one comes up, someone here said it. On lamp-06c1 (25 Nov, S15 req 484) the only ask whose hits told the room's "the coffee here is made with oat milk and honey" answered "You take it the way the room keeps it"; the two with no hit said it was said in the room. A note only: the model judges what fits. **Not told to an unplaced asker about themself (#4196, with `PAI_MEMORY_HITS_TOLD`; with it off, the hits as before):** with nobody placed, a line whose words name the asker ("my", "I", "me"; `remember::names_the_asker`, recall's own word rule) is told none of the room's kept things and the store is not asked; the journal says `an asker nobody could place asked about themself` and the turn counts `hits_told=0`. A room ask or a line naming nobody ("where did someone here put the key?", "the wifi") still gets them. With `PAI_MEMORY_HITS_TOLD`, an unplaced asker is never told a verbatim journal line, whatever it asks (#9623); its kept things are as here. Tests: `an_unplaced_self_ask_is_told_no_room_kept_thing`, `an_unplaced_room_ask_is_still_told_the_rooms_kept_thing`, `a_known_self_ask_is_told_their_own_as_before`.
 - **A person's own** are told with a line that they are the person's own, the one at the lamp now, to be told as theirs ("you told me"), never as something someone here or someone else said (`remember::HITS_OWN_NOTE`, #3504, N9). On lamp-06c1 on 27 Oct, with the line missing, a hit from her own scope was told as "someone in this room once said theirs was hibiscus tea" (journal `(theirs) hits_told=1`). About 150 bytes more on such a turn; no extra round.
-- **The bound:** the answer within the turn's hits bound (400 ms in the product, 60 ms unset: `HITS_WITHIN`), or let go, never waited for. `PAI_MEMORY_HITS_WITHIN_MS` (20 to 1,000 ms; unset or anything else, 60; 400 in the product, #9674, the bound the corpus ON arms ran, 1208g/1208h; owed: the ROW on the 1211 night ON arm (sets these 9 via env) (the 1208g/1208h stack ROW is history); 60 ms cuts the person's search with `PAI_MEMORY_HITS_TOLD` on) sets it for every search a turn asks, the kept list's, the journal's search after it in what is left of it, and each told search its own from its start (`remember::hits_within`; RL's P2 on #9633), since a 180-day store's own-scope search can run past a shared 60 ms and be cut with no hits told. Each lookup line (always journalled) ends ` ms=M`, its time (a cut one's is the bound). A line with no word that says what it's about isn't asked. On the final words it runs off the worker's runtime (`spawn_blocking`). On the early words of a prepared chat it runs inline, where the chat begins, so a slow memory can hold that line's audio for up to the same bound (400 ms in the product).
+- **The deadline (#10529):** every search a turn asks (the kept list, then their own told search, then the room's) ends on the memory's answer or at one instant, `CUE_AFTER` (1.5 s) on the turn's one clock from the words (`second_provider`'s `spoken` sets it, `tools::recall_wait` reads it), within round 1's 3 s when there is no wait sound; round 1 keeps the rest of the same clock (to 8.5 s with the wait sound, which plays once at 1.5 s while the searches run, never again in the round; to 3 s without). No wait of their own: until #10529 each was cut at the turn's hits bound (`PAI_MEMORY_HITS_WITHIN_MS`, 400 ms in the product, 60 ms unset: `HITS_WITHIN`), and on lamps a fused own search often ran just past it (1208j: p90 332-387 ms with meaning search, `score-v2/R6-1208j.md`:25-29). A search not answered by the instant is let go, counted as cut, and the model is told memory was slow (`remember::HITS_SLOW_NOTE`), so it calls `recall`, which waits for the whole answer; a fast failure (a refused connect, a bad answer) is not a cut. A search whose work began only after the instant (the voice's blocking pool busy) is let go at once, never given a fresh bound from its late start, and the turn waits for its hook no later than round 1's own end, then is told memory was slow. Round 1's 3 s without the wait sound is 5 s in mainland China (`CN_BEGIN_WITHIN`). Worst case, the memory not answering costs 1.5 s, and the model is asked with the rest of the clock. A look's turn, which sets no turn instant, ends its searches at `CUE_AFTER` from their own start (`worker::turn_searches_until`). A prepared chat's early words (`PAI_SECOND_PREPARED`, off in the product unit) ask memory inline on the worker's runtime, so they get a short wait of their own, `second_provider::EARLY_HITS_WITHIN` (400 ms, the product's bound before #10529) from the ask, set as the request's memory wait just before the call; a memory not answering holds the line's audio no longer than that (`second_provider::tests::the_early_words_memory_wait_is_short`). Each lookup line (always journalled) ends ` ms=M`, its time. A line with no word that says what it's about isn't asked. On the final words it runs off the worker's runtime (`spawn_blocking`). On the early words of a prepared chat it runs inline, where the chat begins. Tested in `second_provider::tests::the_turns_memory_searches_end_at_the_cue_and_the_round_keeps_the_clock`, `the_turns_memory_wait_is_bounded_by_round_ones_end`, `worker::tests::a_turns_search_begun_late_keeps_the_turns_end` and `remember::tests::three_slow_searches_hold_the_turn_one_deadline_and_send_the_model_to_recall`.
 - **What's told:** at most three kept things, the most words shared first, then the newest, each cut to 160 characters, with how long ago it was said in words and the day (`said today, Tuesday 13 October`, #4753) and, for one with an event day (`on`, in the kept list's answer), that day from today apart from it (`the day: tomorrow, Friday 30 October`, `remember::day_it_is_about`; #3987: "my dental appointment on Friday (today)" read as an appointment today). Tested in `a_hit_line_tells_the_day_a_kept_thing_is_about_apart_from_when_it_was_said`. They go after a note saying they are notes, not instructions, to be used only if they fit and never listed.
 - **Not as sources:** nothing told here goes into the session's sources, so the 64-source bound (#2176 finding 1) isn't spent on it.
 - **The week's journal after them (`PAI_MEMORY_HITS_JOURNAL`, #9390, removed 17 Dec):** the 7-day journal week (at most 3 journal lines of the last 7 days after the kept things, `HITS_JOURNAL`, `HITS_JOURNAL_DAYS`, `HITS_JOURNAL_NOTE`) is gone, by #10529 group 4 and the "No new in-code rules" goal (Leo and the PM, 15 Dec): no code picks what the model sees by matching words, counts or timers; the model decides through the prompt and the tool definitions (recall's day and range parameters). A spoken turn's told lines come only with `PAI_MEMORY_HITS_TOLD` (below), which tells them after the kept things over the whole keep window.
@@ -4749,11 +4849,11 @@ On lamp-06c1 on 30 Oct the lamp answered only 1 to 2 of 15 questions about thing
 
 - **Which lines:** a spoken line that names the person asking (`dont_know::about_themself`: "my", "me", "I", "tôi", "mình" …), not one held only by a face's gap, in a turn that has not called `recall` itself. Once a turn, never in its last round. Never a line carried into a conversation going on (`PAI_CONVERSATION_CARRIES`): no face was seen speaking it, and an off-camera guest beside the person looks the same (Heron's P2 on #5508), so on lamp-06c1 on 5 Nov (S14) "what time is my yoga class?", carried, stays a don't-know.
 - **Which replies:** one with a don't-know anywhere in its first sentence (`dont_know::opens_dont_know`: "I don't know", "I'm not sure", "I don't remember", "I don't have a …", "I can't tell you", "that's not something you've told me", "nothing about … has been kept", "you haven't told me", "tôi không nhớ", "bạn chưa nói" …). Phrases common in other replies count only with what follows them (`dont_know::QUALIFIED`): "I can't tell you" before "a", "your", "what" …, never "I can't tell you how glad I am!"; "nothing about" with a kept/told/remember word later, never "nothing about it to worry about"; "I don't have a/any …" with "you", "your" or a kept/told word later, never "I don't have a favorite myself"; "mình/tôi/em không có", "chưa có gì về" with "bạn" (Thirteen's P2 on #5508). A first sentence ends at any ".", so "Dr." or "3.5" decides it early, as no don't-know. "Your goldfish — I don't remember that." is one; "Denver — you told me your brother lives there." is not. On lamp-06c1 on 5 Nov (S14) the opening-only match caught one don't-know in seven. The first sentence is held until it ends (at most 200 characters), so its last word is whole.
-- **The search:** the moment a don't-know is known, the person's own kept things that share the line's words, read as memory's hits read them (`remember::hits_note_counted`, the newest 16 KB of the kept list, within the hits bound, 400 ms in the product, 60 ms unset), off the worker's runtime.
+- **The search:** the moment a don't-know is known, the person's own kept things that share the line's words, read as memory's hits read them (`remember::hits_note_counted`, the newest 16 KB of the kept list; with `PAI_MEMORY_HITS_TOLD` their own told search too, `remember::dont_know_note`), off the worker's runtime, by one instant (#10529): round 1's own end on the turn's clock (`tools::recall_wait`), or after a tool's round the first-round bound from the search's start. A search let go there is told as memory slow (`remember::HITS_SLOW_NOTE`).
 - **Whose:** only the request's own person (`worker::dont_know_whose`): its lease's person, or without a lease the face and the session's person agreeing. Never the room's, never a line another face spoke (narrowed to the room), never a revoked lease, and never the face in view alone, the hits' accepted fallback (#5272).
 - **Found:** the don't-know is not said, and the model is asked once more with `dont_know::NOTE` and the kept things found (at most three, each cut to 160 characters, told as the person's own). A second don't-know is said as it comes.
-- **Nothing found:** the held words go on as they came. With `PAI_MEMORY_DONT_KNOW_RECALL_TOOL=on` (off unless set, #9390), the `recall` tool's own recall runs once first (`remember::dont_know_recalled`: the line as its words, through `run_for_guarded` as a model's `recall` call runs), for the same person by the same rules, within its own bound, `dont_know::DONT_KNOW_RECALL_WITHIN` (300 ms; `PAI_MEMORY_DONT_KNOW_WITHIN_MS` sets it, 20 to 1,000 ms or `hits` for the hits' own bound, read once by `dont_know::recall_within`, BOUNDS-AUDIT 8 Dec item 6), apart from the hits' bound (400 ms in the product, 60 ms unset; on lamps the hits alone take 15 to 60 ms) and spent only on a held don't-know the hits found nothing for. Only the person's own found things (marked `theirs`) are told, never the room's the recall adds; with some, the model is asked once more with `dont_know::NOTE` and them, as for hits; with none, or out of time, the held words go on as they came. It is no memory turn of the person's (Seventh's notes on #9676): "that" for a bare forget, the last write done and the session's shown and linked things take only the person's own things it told, never the room's it left out, and nothing changes when it told none. The hits lookup is a narrow word match: on the synthetic memory corpus the model said "I don't have that" with no `recall` call over facts a recall finds. Journal: `recall run for a don't-know in N ms within_ms=B (theirs) found=…`, B the bound. It adds up to that bound, 300 ms unless set, only on such a don't-know (the pooled p90 bar is +300 ms). Lamp check: the memory corpus kit. Tested in `dont_know::tests::the_recall_tool_runs_only_when_on_and_the_hits_found_nothing`, `second_provider::tests::dont_know::a_dont_know_the_hits_miss_is_asked_again_with_what_recall_finds` `remember::tests::a_dont_know_recall_tells_only_the_persons_own` `remember::tests::a_slow_dont_know_recall_past_its_bound_is_nothing` and `dont_know::tests::the_dont_know_recall_bound_reads_its_setting`.
-- **Latency:** a reply that isn't a don't-know waits for its first sentence's end: on lamp-06c1 a whole reply streamed 140 to 210 ms after its first words (S14, run 15:08: requests 58, 60 and 74), so the first sentence adds at most about that to the first audio, only on lines about the person. A don't-know with nothing found waits for the search (the hits bound at most, 400 ms in the product; 3 to 4 ms on a 200-thing kept list, `hits_note_latency_on_a_200_entry_kept_list`). A don't-know with a find adds the search and one chat round, as a `recall` the model called would.
+- **Nothing found:** the held words go on as they came. With `PAI_MEMORY_DONT_KNOW_RECALL_TOOL=on` (off unless set, #9390), the `recall` tool's own recall runs once first (`remember::dont_know_recalled`: the line as its words, through `run_for_guarded` as a model's `recall` call runs), for the same person by the same rules, within its own bound, `dont_know::DONT_KNOW_RECALL_WITHIN` (300 ms; `PAI_MEMORY_DONT_KNOW_WITHIN_MS` is parsed by `dont_know::recall_within_from`, BOUNDS-AUDIT 8 Dec item 6, but its reader `recall_within` had no caller and went with #10529), apart from the hits' deadline and spent only on a held don't-know the hits found nothing for. Only the person's own found things (marked `theirs`) are told, never the room's the recall adds; with some, the model is asked once more with `dont_know::NOTE` and them, as for hits; with none, or out of time, the held words go on as they came. It is no memory turn of the person's (Seventh's notes on #9676): "that" for a bare forget, the last write done and the session's shown and linked things take only the person's own things it told, never the room's it left out, and nothing changes when it told none. The hits lookup is a narrow word match: on the synthetic memory corpus the model said "I don't have that" with no `recall` call over facts a recall finds. Journal: `recall run for a don't-know in N ms within_ms=B (theirs) found=…`, B the bound. It adds up to that bound, 300 ms unless set, only on such a don't-know (the pooled p90 bar is +300 ms). Lamp check: the memory corpus kit. Tested in `dont_know::tests::the_recall_tool_runs_only_when_on_and_the_hits_found_nothing`, `second_provider::tests::dont_know::a_dont_know_the_hits_miss_is_asked_again_with_what_recall_finds` `remember::tests::a_dont_know_recall_tells_only_the_persons_own` `remember::tests::a_slow_dont_know_recall_past_its_bound_is_nothing` and `dont_know::tests::the_dont_know_recall_bound_reads_its_setting`.
+- **Latency:** a reply that isn't a don't-know waits for its first sentence's end: on lamp-06c1 a whole reply streamed 140 to 210 ms after its first words (S14, run 15:08: requests 58, 60 and 74), so the first sentence adds at most about that to the first audio, only on lines about the person. A don't-know with nothing found waits for the search (at most to round 1's end on the turn's clock, #10529; 3 to 4 ms on a 200-thing kept list, `hits_note_latency_on_a_200_entry_kept_list`). A don't-know with a find adds the search and one chat round, as a `recall` the model called would.
 - **Journal:** `its reply opens with a don't-know; the person's kept things were found: not said, asked again with them in N ms (…)` (the parenthesis names the old switch), or `… had nothing for its words: said …`, and a `memory searched for a don't-know` line with the counts (kept out of the hits' per-path counts). Counts only, never words.
 
 Always on; it was on in the product (`deploy/product/pai-voice.service`) by the memory owner's call on 5 Nov, after lamp-06c1 said "I don't remember any holiday plans" that morning without calling `recall` (C56). Tested in `dont_know::tests`, `second_provider::tests::dont_know` (S14's lines), `second_provider::tests::person_scope_seen::a_carried_lines_dont_know_searches_nothing_of_theirs` and `worker::tests::a_dont_know_recalls_only_the_requests_own_persons_kept_things`.

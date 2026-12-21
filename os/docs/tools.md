@@ -188,8 +188,10 @@ treated as no answer.
 `pai-skills --tools-dir <skills>` ([skills.md](skills.md#tools-for-the-model))
 keeps the same two things in a folder of its own, which the voice is given
 as `PAI_SKILLS_DIR` (the worker's `--skills-dir`, an absolute path; the
-product's is `/run/pai-skills`), and the voice reads and calls them the
-same way, at the same session open and within the same deadline:
+product's is `/run/pai-skills`), and the voice reads them the same way, at
+the same session open, and calls them within the same deadline, on the
+skills' private `skills/call` (#10709; the same line and answer as the
+socket's below; `call.sock` stays for the audio ops, pai-tasks and Hermes):
 
     <skills>/tools.json   each skill's tool, described with its SKILL.md description,
                           with the parameters of its choice and flag, if it has them;
@@ -202,9 +204,11 @@ same way, at the same session open and within the same deadline:
 Until 19 Oct they were in `<dir>/skills`, inside the executive's folder,
 which systemd removes at each restart of `pai-actions`: the voice then had
 no skill functions until `pai-skills` restarted (lamp-4ace, 04:33). That
-folder is still read and called after `<skills>` for one release, so a
-voice and skills from different builds still meet, but only while
-`<skills>` has no socket: after the update, until actions restarts, it
+folder is still read after `<skills>` for one release, its calls on
+`skills/call` too (a voice newer than its `pai-skills` hears its skills
+unavailable, with no fallback to the socket, as the PM ruled on #9961,
+c7899402339, and `updates.md` says), but only while `<skills>` has no
+socket: after the update, until actions restarts, it
 keeps the older `pai-skills`' catalog and a socket nobody answers (the
 reviewer on #1656). A name `<skills>` gives is its. Both are looked at for
 a changed catalog with the executive's, and a call to either is a skill's
@@ -224,7 +228,7 @@ Voice adds private `requested_audio_context` beside the ordinary call's
 `name` and `args`; it binds worker boot, provider session, request, privacy
 generation, call id and original issue time. Skills returns a typed
 `requested_audio` offer beside `next`. Voice removes that offer before
-giving the tool result to the model and uses the existing Skills socket's
+giving the tool result to the model and uses the skills' `call.sock`'s
 private `audio_authorize`/`audio_finish` operations for its bounded lease.
 Unknown private fields and enum values are refused. Neither direct calls nor
 `use_skill` can obtain authority through model arguments; both preserve the
@@ -314,7 +318,7 @@ and none of the skills' own (`crate::use_skill`):
   when it runs (`use_skill::translate`). The choice and the yes-or-no go
   under the skill's own parameters' names. The skill's own names are taken
   as well (`{"skill":"dance","style":"jazz"}`), as its line says them. Only
-  the skills' socket is ever asked. So the skill's socket sees the
+  the skills' private `skills/call` is ever asked. So the skills see the
   same line as when it is called itself, and its answer goes to the model
   under `use_skill`, with `ran`: "This call has already run dance. Do not
   call use_skill for dance again in this turn." (`use_skill::ran`; not on a
@@ -346,7 +350,7 @@ and none of the skills' own (`crate::use_skill`):
     call): a shared stop offering kinds (`wellbeing_nudges`; never the seen
     reactions' `seen_remarks`, whose kinds name what the lamp saw, #10682) called with
     `snooze`, `off` or `on` for a line a person said, through `use_skill` or
-    by its own name, goes to the skills' socket with the `kind` or `all` that
+    by its own name, goes to the skills' private `skills/call` with the `kind` or `all` that
     turn's own words set (`stop_scope`, its word map in `KIND_WORDS`), over
     the model's, only when they give a clear scope (a kind's word right after
     "about", "about my" or "for my", the nudges in general, or a kind's
@@ -485,7 +489,8 @@ so is too wide to force a call on. Host tests:
 `one_word_short_never_forces_another_ask`.
 
 Actions validates arguments before IPC, owns Schedule's CAS guards, and calls
-the socket selected by `PAI_SCHEDULE_SOCKET` (enabled default
+Schedule's bus service `schedule/call` when it has `--bus-root`, else the
+socket selected by `PAI_SCHEDULE_SOCKET` (enabled default
 `/run/pai-schedule/call.sock`). Text is 1–300 UTF-8 bytes without controls;
 the adapter refuses unknown fields and invalid civil dates/zones. Model schemas
 use the provider's supported `parameters` subset; runtime checks enforce byte

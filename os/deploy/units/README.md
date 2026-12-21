@@ -37,8 +37,9 @@ each skill is a folder copied from `skills/` into
 reloads within two seconds. lamp-4ace's folder has it; copied and enabled,
 it greets with Welcome back. It speaks through the voice's say service,
 which needs `PAI_SAY=on` and `PAI_SAY_GROUP=@PAI_USER@` in the voice's
-unit (#954); it is the lamp's only hello, the voice's own removed (#2825). It sets `PAI_SKILLS_ASK=skip` until the Policy's gate exists
-(#939): without it every skill is refused. It reads the lamp's zone from
+unit (#954); it is the lamp's only hello, the voice's own removed (#2825). It sets no ask switch: on Brain v3 every run a skill starts by
+itself is raised as an impulse for `pai-choice` (#11999 removed the Policy's
+gate and its ask switch). It reads the lamp's zone from
 `/etc/pai/zone.env` (`PAI_UTC_OFFSET_MINUTES`; 420 on lamp-4ace) and
 does not start without it: a skill's quiet hours (Stuffy air's night,
 #1021) need the local time. The product's unit passes `--zone system`

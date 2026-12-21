@@ -171,6 +171,12 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
     );
     assert_eq!(read.state, TurnState::Pausing);
     assert_eq!(read.check(), Ok(()));
+    assert_eq!(read.request, None);
+    let numbered: HearingTurn = contract(
+        json!({"line": "line-4", "state": "ended", "since_us": 3, "request": 7}),
+        &["line", "state", "since_us"],
+    );
+    assert_eq!(numbered.request, Some(7));
     for state in ["speaking", "pausing", "ended", "resumed"] {
         serde_json::from_value::<HearingTurn>(json!({"line": "l", "state": state, "since_us": 1}))
             .unwrap();
@@ -254,6 +260,56 @@ fn a_line_carries_no_words_and_says_why_exactly_when_called() {
     declared("hearing/line", HearingLine::declaration());
 }
 
+fn verdict() -> Value {
+    json!({"line": "l-7", "called": {"open": true, "why": "name"}, "score": 0.9375,
+           "waited_ms": 840, "at_us": 5})
+}
+
+#[test]
+fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
+    let read: CallVerdict = contract(verdict(), &["line", "called", "waited_ms", "at_us"]);
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(read.called.why, Some(CalledWhy::Name));
+    // Not called: no why, and no score when no hearing counted.
+    let not: CallVerdict = contract(
+        json!({"line": "l-8", "called": {"open": false}, "waited_ms": 2000, "at_us": 6}),
+        &["line", "called"],
+    );
+    assert_eq!(not.check(), Ok(()));
+    for bad in [
+        CallVerdict {
+            called: Called {
+                open: true,
+                why: None,
+            },
+            ..read.clone()
+        },
+        CallVerdict {
+            called: Called {
+                open: true,
+                why: Some(CalledWhy::Computer),
+            },
+            ..read.clone()
+        },
+        CallVerdict {
+            score: Some(1.2),
+            ..read.clone()
+        },
+        CallVerdict {
+            score: Some(f32::NAN),
+            ..read.clone()
+        },
+        CallVerdict {
+            line: String::new(),
+            ..read.clone()
+        },
+        CallVerdict { at_us: 0, ..read },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    declared("call/verdict", CallVerdict::declaration());
+}
+
 fn reminder() -> Value {
     json!({"id": "imp-1", "skill": "reminders", "kind": "owed", "words": true,
            "plain": true, "person": 0, "since_us": 10, "until_us": 90,
@@ -288,9 +344,18 @@ fn impulses_are_kept_while_any_stands_and_carry_facts_not_words() {
     for n in 0..=FACTS_MOST {
         many.insert(format!("f{n}"), Fact::Number(1.0));
     }
-    for bad in [
+    // Contract 0.8: a moment with a plain way (the hello) may be plain too.
+    assert_eq!(
         one(Impulse {
             kind: ImpulseKind::Moment,
+            ..owed.clone()
+        })
+        .check(),
+        Ok(())
+    );
+    for bad in [
+        one(Impulse {
+            kind: ImpulseKind::Own,
             ..owed.clone()
         }),
         one(Impulse {
@@ -494,7 +559,8 @@ fn view() -> Value {
                  "mood": {"awake": 0.75, "energy": 0.5, "warmth": 0.625, "felt": "glad"},
                  "needs": {"company": 0.25, "rest": 0.125, "curiosity": 0.375},
                  "health": "ok", "posture": {"stand": "standing", "share": 100},
-                 "waiting": [{"kind": "mind", "since_us": 4}]},
+                 "waiting": [{"kind": "mind", "since_us": 4}],
+                 "hand": {"pushed": true, "since_us": 5}},
         "touch": {"kind": "stroke", "ms_ago": 2000},
         "air": {"feel": "fine", "co2_ppm": 900},
         "hold": [{"scope": "speak", "why": "quiet_hours"}]
@@ -512,6 +578,13 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
     assert_eq!(read.open, Some(Opening::Settled));
     let lamp = read.lamp.as_ref().unwrap();
     assert_eq!(lamp.posture.unwrap().stand, Stand::Standing);
+    assert_eq!(
+        lamp.hand,
+        Some(SelfHand {
+            pushed: true,
+            since_us: 5
+        })
+    );
     // Today's readers read a view as today's state.
     let today: WorldState = serde_json::from_value(view()).unwrap();
     assert_eq!(today, read.state);
@@ -576,7 +649,9 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         &["kind", "at_us"],
     );
     assert_eq!(event.check(), Ok(()));
-    for kind in ["arrived", "left", "paused", "touch", "outcome"] {
+    for kind in [
+        "arrived", "left", "paused", "touch", "outcome", "hand_on", "hand_off",
+    ] {
         serde_json::from_value::<WorldEvent>(json!({"kind": kind, "at_us": 1})).unwrap();
     }
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
@@ -689,6 +764,20 @@ fn each_ask_is_declared_as_the_bus_declares_a_service() {
             ),
         ),
         (
+            MindWordsRequest::SERVICE,
+            MindWordsRequest::STEM,
+            (
+                MindWordsRequest::TOPIC,
+                MindWordsRequest::TYPE,
+                MindWordsRequest::declaration(),
+            ),
+            (
+                MindWordsReply::TOPIC,
+                MindWordsReply::TYPE,
+                MindWordsReply::declaration(),
+            ),
+        ),
+        (
             MindMomentRequest::SERVICE,
             MindMomentRequest::STEM,
             (
@@ -751,12 +840,47 @@ fn each_ask_is_declared_as_the_bus_declares_a_service() {
     assert_eq!(
         [
             MindHearRequest::SERVICE,
+            MindWordsRequest::SERVICE,
             MindMomentRequest::SERVICE,
             SkillsRunRequest::SERVICE,
             BodyMoveRequest::SERVICE
         ],
-        ["mind/hear", "mind/moment", "skills/run", "body/move"]
+        [
+            "mind/hear",
+            "mind/words",
+            "mind/moment",
+            "skills/run",
+            "body/move"
+        ]
     );
+}
+
+#[test]
+fn an_answers_words_are_asked_for_piece_by_piece_until_it_ends() {
+    let ask: MindWordsRequest = contract(json!({"line": "line-4", "from": 2}), &["line", "from"]);
+    assert_eq!(ask.check(), Ok(()));
+    assert!(!ask.stop);
+    const { assert!(MindWordsRequest::PRIVATE) };
+    let stop: MindWordsRequest = contract(
+        json!({"line": "line-4", "from": 2, "stop": true}),
+        &["line", "from"],
+    );
+    assert!(stop.stop);
+    let unnamed = MindWordsRequest {
+        line: "two words".into(),
+        ..ask
+    };
+    assert!(unnamed.check().is_err());
+    let more: MindWordsReply = contract(json!({"words": ["It is ", "sunny."]}), &["words"]);
+    assert_eq!(more.ended, None);
+    for (said, end) in [
+        ("whole", AnswerEnd::Whole),
+        ("cut", AnswerEnd::Cut),
+        ("failed", AnswerEnd::Failed),
+    ] {
+        let last: MindWordsReply = contract(json!({"words": [], "ended": said}), &["words"]);
+        assert_eq!(last.ended, Some(end));
+    }
 }
 
 #[test]
@@ -1007,7 +1131,11 @@ fn ids_and_lists_are_bounded() {
 
     // The gate's scopes and the view's holds, the lamp's acts under way and
     // what it waits on.
-    let scopes = |n: usize| (0..n).map(|n| format!("s{n}")).collect::<Vec<_>>();
+    let scopes = |n: usize| {
+        (0..n)
+            .map(|n| GateScope::EVERY[n % 5].as_str().to_owned())
+            .collect::<Vec<_>>()
+    };
     let hold = GateHold {
         scopes: scopes(GateHold::SCOPES_MOST),
         why: Some("sleep".into()),
@@ -1152,6 +1280,34 @@ fn a_renewal_names_the_ask_it_renews() {
     assert!(!serde_json::to_string(&first).unwrap().contains("renews"));
 }
 
+/// Contract 0.30: a skill may send the move itself, and an ask without one
+/// says nothing of it.
+#[test]
+fn a_move_may_be_sent_whole() {
+    let whole: BodyMoveRequest = contract(
+        json!({"id": "move-3", "claim": claim(), "move": "perk",
+               "drawn": {"step_ms": 120, "frames": [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]}}),
+        &["id", "claim", "move"],
+    );
+    assert_eq!(whole.check(), Ok(()));
+    for frames in [1, DrawnMove::MOST_FRAMES + 1] {
+        let drawn = DrawnMove {
+            step_ms: 40,
+            frames: vec![[0; 5]; frames],
+            hand_over_at_ms: None,
+        };
+        let ask = BodyMoveRequest {
+            drawn: Some(drawn),
+            ..whole.clone()
+        };
+        assert!(ask.check().is_err(), "{frames} frames");
+    }
+    let named: BodyMoveRequest =
+        serde_json::from_value(json!({"id": "move-4", "claim": claim(), "move": "nod"})).unwrap();
+    assert_eq!(named.drawn, None);
+    assert!(!serde_json::to_string(&named).unwrap().contains("drawn"));
+}
+
 /// Contract 0.5: memory says whether it holds a recall for the open line,
 /// with no words and no person's id, as `pai-memory` declares it.
 #[test]
@@ -1207,4 +1363,449 @@ fn memory_ahead_says_where_the_recall_is_without_words() {
             .every(std::time::Duration::from_secs(1))
     );
     declared("memory/ahead", MemoryAhead::declaration());
+}
+
+/// Contract 0.7: a skill's brief for the mind is a private ask, one line of
+/// at most 300 bytes, or none.
+#[test]
+fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
+    let ask: SkillsBriefRequest = contract(json!({"skill": "reminders"}), &["skill"]);
+    assert_eq!(ask.check(), Ok(()));
+    assert!(
+        SkillsBriefRequest {
+            skill: "Reminders!".into()
+        }
+        .check()
+        .is_err()
+    );
+    const { assert!(SkillsBriefRequest::PRIVATE) };
+    let brief: SkillsBriefReply = contract(
+        json!({"brief": "Say the reminder plainly, with its time, in one sentence."}),
+        &[],
+    );
+    assert_eq!(brief.check(), Ok(()));
+    let none: SkillsBriefReply = serde_json::from_value(json!({"brief": null})).unwrap();
+    assert_eq!(none.check(), Ok(()));
+    assert_eq!(
+        serde_json::from_value::<SkillsBriefReply>(json!({})).unwrap(),
+        none
+    );
+    for bad in [" ".to_owned(), "x".repeat(301), "two\nlines".to_owned()] {
+        assert!(
+            SkillsBriefReply { brief: Some(bad) }.check().is_err(),
+            "a bad brief"
+        );
+    }
+    assert_eq!(SkillsBriefRequest::SERVICE, "skills/brief");
+    assert_eq!(
+        SkillsBriefRequest::declaration(),
+        Declaration::new("pai_msgs/SkillsBriefRequest", 1, Kind::Event)
+    );
+    assert_eq!(
+        SkillsBriefReply::declaration(),
+        Declaration::new("pai_msgs/SkillsBriefReply", 1, Kind::Event)
+    );
+    declared("skills/brief/request", SkillsBriefRequest::declaration());
+    declared("skills/brief/reply", SkillsBriefReply::declaration());
+}
+
+/// Contract 0.9: `gate/hold`'s scopes are `own`, `speak`, `move`, `light` and
+/// `all`, and no scope ever holds what is owed or what a person asked.
+#[test]
+fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
+    let hold = |scopes: &[&str]| GateHold {
+        scopes: scopes.iter().map(|s| s.to_string()).collect(),
+        why: Some("asleep".into()),
+    };
+    for scope in GateScope::EVERY {
+        assert_eq!(GateScope::parse(scope.as_str()), Some(scope));
+        let held = hold(&[scope.as_str()]);
+        assert_eq!(held.check(), Ok(()));
+        for output in [Output::Speak, Output::Move, Output::Light] {
+            assert!(
+                !held.holds(ActFor::Owed, output),
+                "{scope:?} held an owed act"
+            );
+            assert!(
+                !held.holds(ActFor::Person, output),
+                "{scope:?} held a person's ask"
+            );
+        }
+    }
+    // The lamp's own acts: `own` and `all` hold every output, the others theirs.
+    for scope in ["own", "all"] {
+        for output in [Output::Speak, Output::Move, Output::Light] {
+            assert!(hold(&[scope]).holds(ActFor::Own, output));
+        }
+    }
+    let speak = hold(&["speak"]);
+    assert!(speak.holds(ActFor::Own, Output::Speak));
+    assert!(!speak.holds(ActFor::Own, Output::Move));
+    assert!(!speak.holds(ActFor::Own, Output::Light));
+    assert!(hold(&["move"]).holds(ActFor::Own, Output::Move));
+    assert!(hold(&["light"]).holds(ActFor::Own, Output::Light));
+    assert!(
+        !GateHold {
+            scopes: vec![],
+            why: None
+        }
+        .holds(ActFor::Own, Output::Speak)
+    );
+    // A scope this version does not know is passed over, and the known ones
+    // still hold: a newer gate never makes an older reader drop the hold.
+    let newer = hold(&["own", "everything"]);
+    assert_eq!(newer.check(), Ok(()));
+    assert_eq!(newer.scope_list(), vec![GateScope::Own]);
+    assert!(newer.holds(ActFor::Own, Output::Move));
+    assert!(!hold(&["everything"]).holds(ActFor::Own, Output::Move));
+    // Still a short code, as before.
+    assert!(hold(&["Speak"]).check().is_err());
+    // What pai-gate says while the lamp sleeps.
+    let asleep: GateHold =
+        serde_json::from_value(json!({"scopes": ["own"], "why": "asleep"})).unwrap();
+    assert_eq!(asleep.check(), Ok(()));
+    assert_eq!(asleep.scope_list(), vec![GateScope::Own]);
+}
+
+#[test]
+fn the_decoded_look_is_announced_and_its_pixels_stay_in_the_ring() {
+    // Contract 0.13: camera/decoded, kept, at least once a second, lasting 1 s.
+    let read: CameraDecoded = contract(
+        json!({"gen": 2, "frame": 811, "look": 205, "at_us": 9, "at_unix_ms": 1766246400000u64,
+               "width": 1280, "height": 960, "filled": 3, "closed": false}),
+        &[
+            "gen",
+            "frame",
+            "look",
+            "at_us",
+            "at_unix_ms",
+            "width",
+            "height",
+            "filled",
+            "closed",
+        ],
+    );
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(read.slot(), 1);
+    let declaration = CameraDecoded::declaration();
+    assert_eq!(declaration.kind, Kind::Latest);
+    declared("camera/decoded", declaration);
+    // A closed ring says so with no look; an open one has a size and a time.
+    let closed = CameraDecoded {
+        width: 0,
+        height: 0,
+        at_us: 0,
+        filled: 0,
+        closed: true,
+        ..read.clone()
+    };
+    assert_eq!(closed.check(), Ok(()));
+    for bad in [
+        CameraDecoded {
+            r#gen: 0,
+            ..read.clone()
+        },
+        CameraDecoded {
+            filled: 4,
+            ..read.clone()
+        },
+        CameraDecoded {
+            width: 0,
+            ..read.clone()
+        },
+        CameraDecoded {
+            at_us: 0,
+            ..read.clone()
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn the_ring_is_handed_by_a_private_call_to_the_vision_programs_alone() {
+    const { assert!(CameraRingRequest::PRIVATE) };
+    assert_eq!(CameraRingRequest::SERVICE, "camera/ring");
+    assert_eq!(CameraRingRequest::CALLERS.len(), 8);
+    let asked: CameraRingRequest = contract(json!({}), &[]);
+    assert_eq!(asked, CameraRingRequest::default());
+    // The design's ring as the bench lays it out: a page for the ring's own
+    // head, 16 JPEG slots of a page and 1 MiB, then 3 look slots of a page,
+    // the planes and the full frame.
+    let ring = json!({"accepted": true, "gen": 2, "layout": {
+        "bytes": 28_655_616u64, "ring_head_bytes": 4096, "slot_head_bytes": 4096,
+        "jpegs": {"at": 4096, "count": 16, "stride": 1_052_672},
+        "looks": {"at": 16_846_848u64, "count": 3, "stride": 3_936_256},
+        "planes": {"width": 320, "height": 256},
+        "frame": {"width": 1280, "height": 960}}});
+    let read: CameraRingReply = contract(ring, &["accepted"]);
+    assert_eq!(read.check(), Ok(()));
+    let layout = read.layout.clone().unwrap();
+    assert_eq!(layout.jpeg_at(0), 8192);
+    assert_eq!(layout.jpeg_at(17), 4096 + 1_052_672 + 4096);
+    assert_eq!(layout.jpeg_most(), 1 << 20);
+    assert_eq!(layout.planes_at(4), 16_846_848 + 3_936_256 + 4096);
+    assert_eq!(layout.frame_at(4), layout.planes_at(4) + 245_760);
+    assert_eq!(
+        layout.frame_at(2) + layout.frame.bytes().unwrap(),
+        layout.bytes
+    );
+    let closed = CameraRingReply {
+        accepted: false,
+        why: Some(CameraRingReply::CLOSED.into()),
+        r#gen: None,
+        layout: None,
+    };
+    assert_eq!(closed.check(), Ok(()));
+    let laid = |change: fn(&mut RingLayout)| {
+        let mut bad = read.clone();
+        change(bad.layout.as_mut().unwrap());
+        bad
+    };
+    for bad in [
+        laid(|l| l.looks.count = 0),
+        laid(|l| l.looks.count = 4),
+        laid(|l| l.jpegs.at = 0),
+        laid(|l| l.bytes -= 1),
+        laid(|l| l.looks.stride -= 1),
+        laid(|l| l.jpegs.stride = 4096),
+        laid(|l| l.looks.at = 4096 + 15 * 1_052_672),
+        laid(|l| l.looks.stride = u64::MAX),
+        // Sizes so large their sums would wrap round to something small.
+        laid(|l| {
+            l.planes = Pixels {
+                width: u32::MAX,
+                height: u32::MAX,
+            }
+        }),
+        laid(|l| l.jpegs.at = u64::MAX - 4096),
+        CameraRingReply {
+            layout: None,
+            ..read.clone()
+        },
+        CameraRingReply {
+            why: Some("closed".into()),
+            ..read.clone()
+        },
+        CameraRingReply {
+            why: None,
+            ..closed.clone()
+        },
+        CameraRingReply {
+            r#gen: Some(0),
+            ..read.clone()
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    declared("camera/ring/request", CameraRingRequest::declaration());
+    declared("camera/ring/reply", CameraRingReply::declaration());
+}
+
+#[test]
+fn the_faces_marks_mouths_and_gazes_are_their_own_topics_and_stay_on_the_lamp() {
+    let marks: FacesMarks = contract(
+        json!({"frame": 811, "at_us": 9, "faces": [{"id": "f3", "marks":
+            [[0.375, 0.3125], [0.5625, 0.3125], [0.5, 0.40625], [0.4375, 0.46875], [0.53125, 0.46875]]}]}),
+        &["frame", "at_us", "faces"],
+    );
+    assert_eq!(marks.check(), Ok(()));
+    let speaking: FacesSpeaking = contract(
+        json!({"frame": 811, "at_us": 9, "faces": [{"id": "f3",
+            "speaking": {"state": "yes", "score": 0.03125, "from": "mesh"}}]}),
+        &["frame", "at_us", "faces"],
+    );
+    assert_eq!(speaking.check(), Ok(()));
+    let gaze: FacesGaze = contract(
+        json!({"frame": 811, "at_us": 9, "faces": [{"id": "f3", "angle_deg": 12.5}]}),
+        &["frame", "at_us", "faces"],
+    );
+    assert_eq!(gaze.check(), Ok(()));
+    for (topic, declaration) in [
+        ("humans/faces/marks", FacesMarks::declaration()),
+        ("humans/faces/speaking", FacesSpeaking::declaration()),
+        ("humans/faces/gaze", FacesGaze::declaration()),
+    ] {
+        assert_eq!(declaration.kind, Kind::Latest);
+        declared(topic, declaration);
+        assert!(STAYS_ON_THE_LAMP.contains(&topic), "{topic}");
+    }
+    // A face half out of the picture keeps its marks where the model put
+    // them, but not past a picture beyond the edge, and never no number.
+    let mut at_the_edge = marks.clone();
+    at_the_edge.faces[0].marks[4] = [1.25, -0.125];
+    assert_eq!(at_the_edge.check(), Ok(()));
+    let mut outside = marks.clone();
+    outside.faces[0].marks[4] = [2.5, 0.46875];
+    let mut no_number = marks.clone();
+    no_number.faces[0].marks[0] = [f32::NAN, 0.3125];
+    assert!(no_number.check().is_err());
+    let mut twice = gaze.clone();
+    twice.faces.push(twice.faces[0].clone());
+    let mut words = gaze.clone();
+    words.faces[0].id = "the man at the desk".into();
+    let mut wide = gaze.clone();
+    wide.faces[0].angle_deg = 200.0;
+    let mut late = gaze.clone();
+    late.at_us = 0;
+    assert!(outside.check().is_err());
+    for bad in [twice, words, wide, late] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    let mut many = marks.clone();
+    many.faces = (0..=VISION_FACES_MOST)
+        .map(|n| FaceMarks {
+            id: format!("f{n}"),
+            marks: marks.faces[0].marks,
+        })
+        .collect();
+    assert!(many.check().is_err());
+    let mut unsure = speaking.clone();
+    unsure.faces[0].speaking.score = f32::NAN;
+    assert!(unsure.check().is_err());
+}
+
+#[test]
+fn an_acts_name_is_its_verb_then_what_it_acted_on() {
+    // Contract 0.10: the verb, then after a dot what it acted on where it
+    // names one.
+    for (verb, on, name) in [
+        (RobotOutcome::SAY, None, "say"),
+        (RobotOutcome::SAY, Some("sip-of-water"), "say.sip-of-water"),
+        (RobotOutcome::MOVE, Some("nod"), "move.nod"),
+        ("set_reminder", None, "set_reminder"),
+    ] {
+        assert_eq!(RobotOutcome::act(verb, on).as_deref(), Some(name));
+        let did = RobotOutcome {
+            what: name.into(),
+            ..serde_json::from_value(outcome()).unwrap()
+        };
+        assert_eq!(did.check(), Ok(()), "{name}");
+        assert_eq!((did.verb(), did.acted_on()), (verb, on));
+    }
+    // What it acted on may itself hold a dot: the verb ends at the first.
+    let dotted = RobotOutcome::act("move", Some("curious.2")).unwrap();
+    assert!(is_act_name(&dotted));
+    // A verb with a dot, an empty part or words is no act's name.
+    for (verb, on) in [
+        ("move.nod", None),
+        ("move.nod", Some("again")),
+        ("", Some("nod")),
+        ("move", Some("")),
+        ("say", Some("Hello there")),
+        ("Say", None),
+    ] {
+        assert_eq!(RobotOutcome::act(verb, on), None, "{verb:?} {on:?}");
+    }
+    for bad in ["move.", ".nod", ".", "Move.nod", "say hello"] {
+        assert!(!is_act_name(bad), "{bad}");
+        let sent = RobotOutcome {
+            what: bad.into(),
+            ..serde_json::from_value(outcome()).unwrap()
+        };
+        assert!(sent.check().is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn the_lamps_own_needs_are_impulses_on_moods_own_topic() {
+    // Contract 0.10: pai-mood writes the same shape on its own kept topic,
+    // so it never replaces the skills' set.
+    assert_ne!(Impulses::MOOD_TOPIC, Impulses::TOPIC);
+    declared("mood/impulses", Impulses::declaration());
+    declared("skills/impulses", Impulses::declaration());
+    let company: Impulses = contract(
+        json!({"impulses": [{"id": "mood-1", "skill": "company", "kind": "own",
+                             "words": false, "since_us": 10, "until_us": 90}]}),
+        &["impulses"],
+    );
+    assert_eq!(company.check(), Ok(()));
+}
+
+#[test]
+fn the_choice_gives_a_go_by_kind_and_opening_as_the_contract_tables_it() {
+    use ImpulseKind::{Moment, Owed, Own};
+    use ImpulseVerdict::{Dropped, Go, Wait};
+    use Opening::{Arrived, Away, Busy, Paused, Settled, ToMe};
+    let impulse = |kind| Impulse {
+        id: "imp-1".into(),
+        skill: "reminders".into(),
+        kind,
+        words: true,
+        plain: false,
+        person: None,
+        since_us: 1_000_000,
+        until_us: 900_000_000,
+        facts: BTreeMap::new(),
+    };
+    // "When the choice gives a go", row by row: moment, owed, own.
+    let table = [
+        (Away, [Dropped, Go, Wait]),
+        (Arrived, [Go, Go, Go]),
+        (Settled, [Go, Go, Go]),
+        (Paused, [Wait, Go, Wait]),
+        (Busy, [Wait, Wait, Wait]),
+        (ToMe, [Wait, Wait, Wait]),
+    ];
+    let now = 2_000_000;
+    for (opening, verdicts) in table {
+        for (kind, verdict) in [Moment, Owed, Own].into_iter().zip(verdicts) {
+            let (got, why) = impulse(kind).verdict(Some(opening), false, now);
+            assert_eq!(got, verdict, "{kind:?} at {opening:?}");
+            assert!(is_code(why));
+            // One go at a time: while one is under way, another go waits.
+            let busy = impulse(kind).verdict(Some(opening), true, now);
+            if verdict == Go {
+                assert_eq!(busy, (Wait, ImpulseDecision::ONE_AT_A_TIME));
+            } else {
+                assert_eq!(busy, (got, why));
+            }
+        }
+    }
+    // Owed, over others' talk: a go once it has waited 120 s, not before.
+    let owed = impulse(Owed);
+    let at_most = ImpulseDecision::OWED_WAITS_AT_MOST.as_micros() as u64;
+    assert_eq!(
+        owed.verdict(Some(Busy), false, owed.since_us + at_most - 1)
+            .0,
+        Wait
+    );
+    assert_eq!(
+        owed.verdict(Some(Busy), false, owed.since_us + at_most),
+        (Go, "waited_long")
+    );
+    // Never over the person talking to the lamp, however long.
+    assert_eq!(
+        owed.verdict(Some(ToMe), false, owed.since_us + 10 * at_most)
+            .0,
+        Wait
+    );
+    // No world view: what is owed goes, the rest waits.
+    assert_eq!(owed.verdict(None, false, now), (Go, "owed"));
+    assert_eq!(
+        owed.verdict(None, true, now),
+        (Wait, ImpulseDecision::ONE_AT_A_TIME)
+    );
+    for kind in [Moment, Own] {
+        assert_eq!(impulse(kind).verdict(None, false, now), (Wait, "no_world"));
+    }
+    // Past its until_us it has lapsed.
+    assert!(!owed.lapsed(owed.until_us - 1));
+    assert!(owed.lapsed(owed.until_us));
+    // The times, as the page gives them.
+    use std::time::Duration;
+    assert_eq!(ImpulseDecision::MIND_BEGINS_WITHIN, Duration::from_secs(2));
+    assert_eq!(ImpulseDecision::FIRST_WORDS_WITHIN, Duration::from_secs(3));
+    assert_eq!(
+        ImpulseDecision::MIND_ANSWER_GRACE,
+        Duration::from_millis(1_500)
+    );
+    assert_eq!(ImpulseDecision::MIND_AWAY_FOR, Duration::from_secs(30));
+    assert_eq!(ImpulseDecision::AGAIN_AFTER, Duration::from_secs(5));
+    assert_eq!(ImpulseDecision::AGAIN_AT_MOST, Duration::from_secs(300));
+    assert_eq!(ImpulseDecision::OUTCOME_WITHIN, Duration::from_secs(30));
+    assert_eq!(
+        ImpulseDecision::OWED_WAITS_AT_MOST,
+        Duration::from_secs(120)
+    );
 }

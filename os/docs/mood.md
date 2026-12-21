@@ -157,8 +157,9 @@ stamp's monotonic clock. `check()` takes it only when `until_us` is after the
 stamp and no more than two minutes after it (`MOOD_FELT_MOST_US`). A state
 without it felt nothing to name. Mood publishes a state at once, within its
 20 ms floor, when a feeling begins, changes or ends. An older reader ignores
-the field, and Expression and the ring read the state as before. Its first
-reader is to be the `feelings` skill. A face read starts some of it (a smile,
+the field, and Expression and the ring read the state as before. `pai-expression`
+shows it in the head and the ring ([alive.md](alive.md#the-feeling-in-the-head-and-the-ring)),
+and the `feelings` skill reads it. A face read starts some of it (a smile,
 someone low), so it never leaves the lamp: the developer kit's bridge takes
 `felt` out of every state it sends (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`), and
 a skill sees it only with the face-expressions yes (`MoodState::for_skills`,
@@ -203,12 +204,19 @@ its 200 ms bound.
 **The lamp's own impulse for company.** When company is at least 0.75 and
 the person has been `settled` or `paused` at the desk for 30 s, Mood raises
 an impulse of kind `own` on `mood/impulses`. That topic has the same type as
-`skills/impulses`, `pai_msgs/Impulses`. It is kept, written each second
-while an impulse stands and once, empty, when the last ends, and nothing is
-written while none stands. A set left by a mood that stopped lapses by its own
-3 s lifespan. A hold, the mute, a slide that isn't read `open` (closed, or
+`skills/impulses`, `pai_msgs/Impulses`. It is kept, and written with each
+`mood/state`, so each second at least, empty while none stands: the wire to the
+choice is live at every hour, not only in the hours a need stands (the PM's
+12:11, all arrows green). A set left by a mood that stopped lapses by its own
+3 s lifespan. The mute, a slide that isn't read `open` (closed, or
 `unknown`: the gate starts shut, contract 0.2), quiet hours or sleep keep any
-impulse from being raised. Each step goes out on its own, and the next step
+impulse from being raised. The gate's hold (`hold[]`) holds a step only by
+its output, asked of `GateHold::holds(ActFor::Own, output)` and never weighed
+here (#11791's whole read, point 1): the lean and the look are the lamp's own
+moves, held by `own`, `all` or `move`; the line is its own speech, held by
+`own`, `all` or `speak`. A step held this way passes as when the moment
+passes; a scope this lamp does not know holds nothing (scene
+`hold-by-output.jsonl`). Each step goes out on its own, and the next step
 waits for the step's id (as `ask` or `cause`) to show as `did` in
 `self.last[]`.
 
@@ -234,8 +242,9 @@ over the scene's hours: the acceptance's scene 6, `company-unanswered`
 
 The scenes in `crates/mood/tests/fixtures/needs/*.jsonl` are replayed one
 second at a time (`cargo test -p pai-mood --test it needs::`). The choice
-reading `mood/impulses`, and `skills/run` for the lean and the look, belong
-to the choice's pull request.
+reads `mood/impulses` and asks `skills/run` for the lean and the look: the
+core skills `skills/company-lean` and `skills/company-look`, which nothing
+else starts.
 
 ## Pure engine and clocks
 
@@ -292,7 +301,8 @@ shape, age and ordering checks before the pure engine accepts an event.
 | `schedule/due` / `ScheduleDue` | `schedule` | 3 s | A user-created due-item token, not reminder text, delivery acknowledgement or speech permission. |
 | `humans/familiar` / `HumanFamiliar` | `eyes` | 5 s | The level of the remembered person recognised at the lamp, or none; no name (#1670; said only while the owner's opt-in on `seen/opt_in` stands, and `null` once when it ends). Held for its lease, never kept. |
 | `humans/seems` / `HumanSeems` | `eyes` | 5 s | How the near face seems, as its kind only (`unsure` is none, the confidence stays the reader's) (#1671, `pai-eyes --seems` or `--seems-blendshapes`). Only the count of reads in a row of one kind is kept, never a read or whose face. With both of the eyes' readers on (the measure's set-up), only the product reader's reads are taken (Blendshape V2's, `from: blendshapes`, and with `PAI_EYES_NPU`'s `,expression` the expression read's, `from: expression`): a FER+ read (`from: fer_plus`, or no `from`) within 10 s of the product reader's last (`BLENDSHAPES_HOLD_US`) is dropped, so FER+ never breaks the product reader's run. FER+ alone is taken as before (Ten's 75c9 run on #2602, 22 Oct 02:05: each FER+ smile was followed by Blendshape's `unsure`, and Mood never smiled). |
-| `mood/nudge` / `MoodNudge` | `addons` | 3 s | A kept add-on's nudge (#2530, [addons.md](addons.md)), written only by the add-ons' judge with `PAI_ADDONS=on`. Energy moves both ways and warmth up only, each 0.1 at most, added before Mood's own clamps, so neither passes them. Held until its `until_us` (10 minutes at most), fading over its last minute; the newest replaces the last; none is taken asleep, and sleep ends one. |
+
+Mood no longer reads `mood/nudge`, an add-on's nudge: its only writer, the add-ons' judge `pai-addons`, was removed on Brain v3 (20 Dec 2026, [addons.md](addons.md)).
 
 **On the second voice route** (`PAI_VOICE_ROUTE=second`, the owner's rule
 of 19 Oct that a voice feature works there too). The two voice inputs

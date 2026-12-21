@@ -93,6 +93,16 @@ pub struct LightRequest {
     /// and `light/drawn` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pixels: Option<Vec<[u8; 3]>>,
+    /// This ask's own id (Brain v3's contract 0.23): the ring then ends it
+    /// with exactly one `robot/outcome` whose `ask` is this. Without one it
+    /// is told as before, on `light/reached` and `light/outranked`. A
+    /// renewal keeps the id of the ask it renews.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// What it was asked for (a line's or an impulse's id), carried to the
+    /// outcome. Only with an `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
 }
 
 /// The ways a skill's light may move (#940 item 3), V1's effects judged by
@@ -236,11 +246,78 @@ impl LightRequest {
                 return Err(Invalid("pixels are drawn as given, with no pattern".into()));
             }
         }
+        for (id, what) in [(&self.id, "id"), (&self.cause, "cause")] {
+            if id.as_deref().is_some_and(|id| !crate::is_id(id)) {
+                return Err(Invalid(format!(
+                    "a light's {what} is 1 to 64 letters, digits or -_.:@"
+                )));
+            }
+        }
+        if self.cause.is_some() && self.id.is_none() {
+            return Err(Invalid("a light's cause goes with its id".into()));
+        }
         match &self.pattern {
             Some(_) if !self.light.on => Err(Invalid("a light that is off has no pattern".into())),
             Some(pattern) => pattern.check(self.light.level),
             None => Ok(()),
         }
+    }
+}
+
+/// What the ring of light shows at rest (`light/show`), as `pai-light` settled
+/// it from `light/command` and every `light/request`: the person's own light,
+/// and the one light asked for that is shown over it, while its claim holds.
+/// Its reader draws it and settles nothing itself. A `light/show` past its
+/// lifetime says nothing: a request in it is shown no longer, whatever its
+/// claim has left.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LightShow {
+    /// The person's own light, as last asked for on `light/command`. Absent
+    /// while nobody has asked since the lamp started: the reader goes on with
+    /// the one it kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<Light>,
+    /// When they asked for it, as the bus stamped that `light/command` (wall
+    /// clock): another time is the person asking again. Always with a
+    /// `person`, never without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_at_ms: Option<u64>,
+    /// The request shown over the person's light, as it was asked: it is
+    /// shown while its `claim` holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<LightRequest>,
+    /// When `request` was last taken, on its claim's clock: another time is
+    /// a renewal. Always with a `request`, never without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_at_us: Option<u64>,
+}
+
+impl LightShow {
+    pub const TYPE: &str = "pai_msgs/LightShow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "light/show";
+    /// Said again this often when nothing changes.
+    pub const EVERY_MS: u64 = 1_000;
+    /// What one says holds this long after it was said.
+    pub const LASTS_MS: u64 = 3_000;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.person.is_some() != self.person_at_ms.is_some() {
+            return Err(Invalid(
+                "the person's light goes with when they asked for it".into(),
+            ));
+        }
+        if self.request.is_some() != self.taken_at_us.is_some() {
+            return Err(Invalid(
+                "a request shown goes with when it was taken".into(),
+            ));
+        }
+        self.person.as_ref().map_or(Ok(()), Light::check)?;
+        self.request.as_ref().map_or(Ok(()), LightRequest::check)
     }
 }
 
@@ -304,6 +381,7 @@ impl LightOutranked {
 pub fn arbitration_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (LightRequest::TOPIC, LightRequest::declaration()),
+        (LightShow::TOPIC, LightShow::declaration()),
         (LightReached::TOPIC, LightReached::declaration()),
         (LightOutranked::TOPIC, LightOutranked::declaration()),
         (RingMark::TOPIC, RingMark::declaration()),
@@ -402,7 +480,7 @@ pub enum RunsAs {
 
 /// The most each part's caller may ask at, by its systemd unit (phase 0 of
 /// the lamp programming protocol, #3504): a claim above it is held to it.
-pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 7] = [
+pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 6] = [
     ("pai-voice.service", RunsAs::Root, Priority::Person),
     // The app's light preview asks at conversation (`cloud/src/lamp.rs`).
     ("pai-cloud.service", RunsAs::Lampos, Priority::Conversation),
@@ -415,7 +493,6 @@ pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 7] = [
     ("pai-skills.service", RunsAs::Lampos, Priority::Skill),
     // The programming door (#3715), not `pai-controls`, the touch pads.
     ("pai-control.service", RunsAs::Lampos, Priority::Skill),
-    ("pai-addons.service", RunsAs::Lampos, Priority::Idle),
     ("pai-expression.service", RunsAs::Lampos, Priority::Idle),
 ];
 
@@ -449,7 +526,6 @@ mod tests {
         assert_eq!(most(Some("pai-actions.service"), 990), Some(Conversation));
         assert_eq!(most(Some("pai-skills.service"), 990), Some(Skill));
         assert_eq!(most(Some("pai-control.service"), 990), Some(Skill));
-        assert_eq!(most(Some("pai-addons.service"), 990), Some(Idle));
         assert_eq!(most(Some("pai-expression.service"), 990), Some(Idle));
         // Root's own helpers keep what they ask.
         assert_eq!(most(Some("pai-waking.service"), 0), None);
@@ -513,6 +589,8 @@ mod tests {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            id: None,
+            cause: None,
         };
         let text = serde_json::to_string(&request).unwrap();
         assert_eq!(
@@ -552,6 +630,8 @@ mod tests {
             pattern: Some(breath),
             fade_ms: None,
             pixels: None,
+            id: None,
+            cause: None,
         };
         let text = serde_json::to_string(&request).unwrap();
         assert!(
@@ -618,6 +698,44 @@ mod tests {
         assert!(pulse.check(2).is_ok());
     }
 
+    /// Contract 0.23: an ask with an id ends with one outcome, and its cause
+    /// goes with it; without them the message is written as before.
+    #[test]
+    fn a_light_request_may_carry_its_id_and_cause() {
+        let plain = LightRequest {
+            claim: claim(Priority::Skill, 10_000_000),
+            light: Light::new(true, "warm", 3).unwrap(),
+            pattern: None,
+            fade_ms: None,
+            pixels: None,
+            id: None,
+            cause: None,
+        };
+        assert!(!serde_json::to_string(&plain).unwrap().contains("cause"));
+        let asked = LightRequest {
+            id: Some("light-7f:12".into()),
+            cause: Some("line-88".into()),
+            ..plain.clone()
+        };
+        let text = serde_json::to_string(&asked).unwrap();
+        assert!(
+            text.ends_with(",\"id\":\"light-7f:12\",\"cause\":\"line-88\"}"),
+            "{text}"
+        );
+        assert_eq!(serde_json::from_str::<LightRequest>(&text).unwrap(), asked);
+        assert!(asked.check().is_ok());
+        let only = |id: Option<&str>, cause: Option<&str>| LightRequest {
+            id: id.map(Into::into),
+            cause: cause.map(Into::into),
+            ..plain.clone()
+        };
+        assert!(only(Some("light-7f:12"), None).check().is_ok());
+        assert!(only(None, Some("line-88")).check().is_err());
+        // Never a person's words: an id has no space.
+        assert!(only(Some("turn it blue"), None).check().is_err());
+        assert!(only(Some("light-7f:12"), Some("")).check().is_err());
+    }
+
     /// #1677: a light going out asks the ring to fade into it, from a
     /// second to a minute; a request without one is written as before.
     #[test]
@@ -628,6 +746,8 @@ mod tests {
             pattern: None,
             fade_ms: Some(30_000),
             pixels: None,
+            id: None,
+            cause: None,
         };
         let text = serde_json::to_string(&out).unwrap();
         assert!(text.ends_with(",\"fade_ms\":30000}"), "{text}");

@@ -2,10 +2,10 @@
 use crate::{Catalogue, Engine, Input, Output};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
-    ClockStamp, ControlGesture, Diagnostic, ExpressionBody, ExpressionLight, ExpressionState,
-    Faces, JointState, Level, Light, NameHeard, PersonActivity, RoomState, ScheduleDue, Speech,
-    SuddenSound, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound,
-    VoiceState, VoiceTiming,
+    ClockStamp, ControlGesture, Diagnostic, ExpressionBody, ExpressionState, Faces, JointState,
+    Level, Light, NameHeard, PersonActivity, RoomState, ScheduleDue, Speech, SuddenSound,
+    TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
+    VoiceTiming,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -22,7 +22,7 @@ use std::{
 };
 
 /// Every input has a separate bounded drain so noisy text cannot starve a stop.
-pub const INPUTS: [(&str, &str); 16] = [
+pub const INPUTS: [(&str, &str); 17] = [
     (VoiceTiming::TOPIC, VoiceTiming::TYPE),
     (VoiceProgress::TOPIC, VoiceProgress::TYPE),
     (VoicePlayout::TOPIC, VoicePlayout::TYPE),
@@ -42,6 +42,8 @@ pub const INPUTS: [(&str, &str); 16] = [
     // name only: pai-world's bridge says it from `voice/activity` until the
     // voice says it itself, so `voice/activity` is no longer read here.
     (pai_msgs::HearingTurn::TOPIC, pai_msgs::HearingTurn::TYPE),
+    // Brain v3: the one picture, from `pai-world` (`docs/brain-v3.md`).
+    (pai_msgs::WorldView::TOPIC, pai_msgs::WorldView::TYPE),
 ];
 /// The head's topics (#711), and the voice's mute that says when the head
 /// put it to sleep, read only with `serve --head-touch`.
@@ -80,24 +82,25 @@ fn read_privacy_muted(bus: &Bus) -> bool {
     }
 }
 
-/// What `gate/hold` holds of Expression (Brain v3, `docs/brain-v3-contract.md`).
+/// What `gate/hold` holds of Expression (Brain v3, `docs/brain-v3-contract.md`),
+/// asked of [`pai_msgs::GateHold::holds`] for the lamp's own acts, never
+/// weighed here (#11791's whole read, point 1). Only the lamp's own acts
+/// are held, each by its output; what a person does (a tap, a hand, a turn)
+/// is answered under any hold, and what is asked of the body and the light
+/// goes on (the breath, the turn's signs).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GateHeld {
-    /// `own`: the lamp's own acts, while it sleeps. Nothing it would start
-    /// itself begins; what a person does (a tap, a hand, a turn) is answered.
-    pub own: bool,
-    /// `move` or `all`: nothing is asked of the body.
-    pub body: bool,
-    /// `light` or `all`: nothing is asked of the light.
-    pub light: bool,
+    /// `own`, `all` or `move`: no glance, drift or rest clip of its own begins.
+    pub own_moves: bool,
+    /// `own`, `all` or `light`: no rest clip of its own begins.
+    pub own_light: bool,
 }
 
 impl GateHeld {
     fn said(self) -> String {
         let held: Vec<&str> = [
-            (self.own, "own"),
-            (self.body, "body"),
-            (self.light, "light"),
+            (self.own_moves, "its own moves"),
+            (self.own_light, "its own light"),
         ]
         .into_iter()
         .filter_map(|(held, name)| held.then_some(name))
@@ -131,12 +134,10 @@ pub fn gate_held_in(message: Option<pai_bus::Message>) -> GateHeld {
     else {
         return GateHeld::default();
     };
-    let all = hold.scopes.iter().any(|scope| scope == "all");
-    let has = |name: &str| all || hold.scopes.iter().any(|scope| scope == name);
+    use pai_msgs::{ActFor, Output};
     GateHeld {
-        own: has("own"),
-        body: has("move"),
-        light: has("light"),
+        own_moves: hold.holds(ActFor::Own, Output::Move),
+        own_light: hold.holds(ActFor::Own, Output::Light),
     }
 }
 
@@ -347,6 +348,10 @@ pub fn input_from_message(
             stamp,
             value: message.parse()?,
         },
+        pai_msgs::WorldView::TOPIC => Input::World {
+            stamp,
+            value: Box::new(message.parse()?),
+        },
         "light/command" => Input::Light {
             stamp,
             value: message.parse()?,
@@ -552,7 +557,6 @@ pub struct Service {
     clock: String,
     inputs: Vec<Subscriber>,
     body: Publisher,
-    light: Publisher,
     state: Publisher,
     diagnostic: Publisher,
     sequence: u64,
@@ -593,6 +597,10 @@ pub struct Service {
     rest_refusal_said: Option<String>,
     /// `gate/hold` (Brain v3): when it was last read, and what it holds.
     gate: Option<(Bus, Option<u64>)>,
+    /// The feeling in the ring, beside the head's (`glow.rs`).
+    glow: Option<(Publisher, crate::glow::Glow)>,
+    /// The local minute of the day last told to the planner, while known.
+    minute: Option<u16>,
     held: GateHeld,
     unplug: Option<crate::unplug::Unplug>,
     pub counts: Counts,
@@ -643,11 +651,6 @@ impl Service {
                 &ExpressionBody::declaration(),
                 "expression",
             )?,
-            light: bus.publisher_declared(
-                ExpressionLight::TOPIC,
-                &ExpressionLight::declaration(),
-                "expression",
-            )?,
             diagnostic: bus.publisher_declared(
                 Diagnostic::TOPIC,
                 &Diagnostic::declaration(),
@@ -671,6 +674,8 @@ impl Service {
             sleep_claim: None,
             rest_refusal_said: None,
             gate: None,
+            glow: None,
+            minute: None,
             held: GateHeld::default(),
             unplug: unplug
                 .then(|| crate::unplug::Unplug::new(bus, resting))
@@ -721,6 +726,22 @@ impl Service {
     /// `light` nothing of the light, and `all` neither.
     pub fn with_gate(mut self, bus: &Bus) -> Self {
         self.gate = Some((bus.clone(), None));
+        self
+    }
+
+    /// Show the feeling in the ring too, together with the head (Brain v3,
+    /// the amygdala's row): asked on `light/request` at `idle`, so any other
+    /// light asked for comes before it. Where the light can't be asked for,
+    /// the head still shows it.
+    pub fn with_feeling_light(mut self, bus: &Bus) -> Self {
+        match bus.publisher_declared(
+            pai_msgs::LightRequest::TOPIC,
+            &pai_msgs::LightRequest::declaration(),
+            crate::glow::SOURCE,
+        ) {
+            Ok(asks) => self.glow = Some((asks, crate::glow::Glow::default())),
+            Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
+        }
         self
     }
 
@@ -812,6 +833,7 @@ impl Service {
             }
             self.engine.set_sleep_claim(began, claim.as_ref());
         }
+        let mut felt = None;
         if let Some((bus, looked, state)) = self.mood.as_mut() {
             if looked.is_none_or(|at| began.saturating_sub(at) >= 250_000) {
                 *looked = Some(began);
@@ -824,7 +846,8 @@ impl Service {
             }
             self.engine.set_mood_breath(phase);
             self.engine.set_mood_liveliness(liveliness);
-            self.engine.set_mood_felt(felt_in(state.as_ref(), began));
+            felt = felt_in(state.as_ref(), began);
+            self.engine.set_mood_felt(felt);
         }
         // The zone or offset given, and a minute since the last (#820).
         let due = self.local.is_some()
@@ -840,6 +863,7 @@ impl Service {
                     // The last time of day given is not to be carried on
                     // for its two minutes of freshness either.
                     self.engine.forget_daytime();
+                    self.minute = None;
                 }
                 eprintln!(
                     "pai-expression: {}",
@@ -856,13 +880,15 @@ impl Service {
             && let Some(local) = &self.local
         {
             self.sequence = self.sequence.saturating_add(1);
+            let minute = local.minute_of_day(wall_ms);
+            self.minute = Some(minute);
             let daytime = Input::DayTime {
                 stamp: ClockStamp {
                     clock_id: self.clock.clone(),
                     at_us: began,
                     sequence: self.sequence,
                 },
-                minute: local.minute_of_day(wall_ms),
+                minute,
             };
             match self.engine.ingest(began, daytime) {
                 Ok(()) => self.counts.accepted += 1,
@@ -977,7 +1003,7 @@ impl Service {
                 eprintln!("pai-expression: the gate holds {}", held.said());
                 self.held = held;
             }
-            self.engine.set_own_held(held.own);
+            self.engine.set_own_held_by(held.own_moves, held.own_light);
         }
         // Paused by the keeper: no new request to the body or the light;
         // those already sent run out with their leases.
@@ -999,13 +1025,6 @@ impl Service {
             output.light = None;
             output.body = None;
         }
-        // Held by the gate the same way: what was sent runs out with its lease.
-        if self.held.body {
-            output.body = None;
-        }
-        if self.held.light {
-            output.light = None;
-        }
         let unplug_request = self.unplug.as_mut().and_then(|unplug| {
             unplug.apply(
                 &mut output,
@@ -1013,19 +1032,30 @@ impl Service {
                 wall_ms.saturating_add(at_us.saturating_sub(began) / 1_000),
             )
         });
-        // Publish face first. Consumers still enforce lease/time/ownership;
-        // datagram order between topics is not a physical timing guarantee.
-        let published = output
-            .light
-            .as_ref()
-            .map(|light| self.light.publish_json(at_us, light));
-        if published.as_ref().is_none_or(Result::is_ok)
-            && let (Some(unplug), Some(request)) = (&mut self.unplug, unplug_request)
-        {
-            account(&mut self.counts, unplug.acknowledge(at_us, &request));
+        // The turn's light is planned, not published (Brain v3): nothing read
+        // `expression/light`, and the ring draws the turn and the unplug's
+        // sleep itself. What the lamp feels is asked of the ring, in the
+        // tick that planned the head, and never while nothing is asked of
+        // the head: paused, or ready to unplug (`glow.rs`).
+        if let Some((asks, glow)) = &mut self.glow {
+            let may = if output.body.is_none() || !crate::glow::by_day(self.minute) {
+                crate::glow::May::default()
+            } else {
+                self.engine.may_glow()
+            };
+            let felt = felt.filter(|felt| at_us < felt.until_us);
+            if let Some(ask) = glow.step(
+                at_us,
+                &self.clock,
+                felt.map(|felt| felt.kind),
+                may,
+                self.engine.person_light(),
+            ) {
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
         }
-        if let Some(published) = published {
-            account(&mut self.counts, published);
+        if let (Some(unplug), Some(request)) = (&mut self.unplug, unplug_request) {
+            account(&mut self.counts, unplug.acknowledge(at_us, &request));
         }
         if let Some(body) = &output.body {
             account(&mut self.counts, self.body.publish_json(at_us, body));
@@ -1062,10 +1092,8 @@ impl Service {
                 &mut self.counts,
                 self.diagnostic.publish_json(at_us, &report),
             );
-            for publisher in [&mut self.body, &mut self.light] {
-                if publisher.alive().is_err() {
-                    self.counts.output_errors += 1;
-                }
+            if self.body.alive().is_err() {
+                self.counts.output_errors += 1;
             }
             self.last_report = Some(at_us);
         }
@@ -1350,6 +1378,7 @@ mod unplug_tests {
                         },
                         audio_generation: 1,
                         held: false,
+                        ring: pai_msgs::RingTurn::default(),
                     },
                 )
                 .unwrap();
@@ -1431,8 +1460,99 @@ mod unplug_tests {
         assert!(!output.state.behaviours.contains(&"asleep".into()));
     }
 
+    /// Ready to unplug, nothing is asked of the head, so the ring isn't
+    /// asked to show a feeling either.
     #[test]
-    fn closed_privacy_and_failed_light_publication_never_acknowledge() {
+    fn a_lamp_ready_to_unplug_shows_no_feeling_in_the_ring() {
+        use pai_msgs::{Felt, FeltKind, JointState, LightRequest, MoodState};
+        for ready in [false, true] {
+            let mut fixture =
+                Fixture::with_initial_voice(true, true, Catalogue::builtin(), false, false);
+            let bus = fixture.bus.clone();
+            let noon = 12 * 60 - i32::from(minute_of_day(unix_ms(), 0));
+            let asks = bus
+                .publisher_declared(
+                    LightRequest::TOPIC,
+                    &LightRequest::declaration(),
+                    "expression",
+                )
+                .unwrap();
+            fixture.service.local = Some(crate::local_time::LocalTime::Offset(noon));
+            fixture.service.mood = Some((bus.clone(), None, None));
+            fixture.service.glow = Some((asks, crate::glow::Glow::default()));
+            let mut ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
+            let stamp = ClockStamp {
+                clock_id: "test".into(),
+                at_us: 1_000_000,
+                sequence: 1,
+            };
+            bus.publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
+                .unwrap()
+                .publish_json(
+                    1,
+                    &VoiceTiming {
+                        stamp: stamp.clone(),
+                        session_id: "voice".into(),
+                        turn: 1,
+                        request: 1,
+                        state: Voice::Resting,
+                        accepting_input: false,
+                        event: VoiceEvent::State,
+                        first_audio_us: None,
+                    },
+                )
+                .unwrap();
+            bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+                .unwrap()
+                .publish_json(
+                    1,
+                    &MoodState {
+                        stamp,
+                        session_id: "mood".into(),
+                        awake: 1.,
+                        energy: 0.5,
+                        warmth: 0.5,
+                        asleep: false,
+                        attention: None,
+                        familiarity: pai_msgs::Familiarity::Unknown,
+                        familiar: None,
+                        breath: None,
+                        felt: Some(Felt {
+                            kind: FeltKind::Glad,
+                            until_us: 60_000_000,
+                        }),
+                    },
+                )
+                .unwrap();
+            bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+                .unwrap()
+                .publish_json(
+                    1,
+                    &JointState {
+                        name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+                            .map(str::to_owned)
+                            .to_vec(),
+                        position: vec![0.; 5],
+                        velocity: vec![0.; 5],
+                        effort: vec![0.; 5],
+                        commanded: vec![0.; 5],
+                    },
+                )
+                .unwrap();
+            if ready {
+                fixture.request("ready", "r1");
+            }
+            let wall = unix_ms();
+            for at_us in [1_000_000, 1_050_000, 1_100_000] {
+                fixture.service.step(|| at_us, wall);
+            }
+            let asked = ring.recv(Duration::ZERO).unwrap().is_some();
+            assert_eq!(asked, !ready, "ready to unplug: {ready}");
+        }
+    }
+
+    #[test]
+    fn closed_privacy_never_acknowledges() {
         let mut fixture = Fixture::new(true, true);
         fixture.request("ready", "r1");
         fixture.say(
@@ -1446,14 +1566,6 @@ mod unplug_tests {
                 .behaviours
                 .contains(&"ready to unplug".into())
         );
-        assert!(!fixture.ack());
-
-        let mut fixture = Fixture::new(true, true);
-        fixture.request("ready", "r1");
-        // A directory at the kept-file destination makes the atomic rename fail.
-        fs::create_dir(fixture.root.join("expression/light/latest")).unwrap();
-        fixture.step(unix_ms());
-        assert!(fixture.service.counts.output_errors > 0);
         assert!(!fixture.ack());
     }
 }

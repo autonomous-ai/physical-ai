@@ -113,13 +113,9 @@ fn in_a_busy_room() -> Options {
         tools: crate::tools::Settings::default(),
         attention: Some(busy),
         sounds_checked: false,
-        ask_unclear: false,
         name_in_passing_ignored: false,
         cut_in_told: false,
         scoped_session: false,
-        misheard_hum: false,
-        policy_holds: None,
-        follows_run: false,
         wait_for_room: false,
         staff_note: false,
         desk_noticing: None,
@@ -844,64 +840,6 @@ async fn an_accepted_decline_blocks_later_and_mixed_music_calls() {
     }
 }
 
-/// The Skills call is parked first. The following decline is acknowledged
-/// before an explicit Policy `answer` arrives, so release must not revive it.
-#[tokio::test]
-async fn an_accepted_decline_does_not_release_a_parked_music_call() {
-    let _turn = one_at_a_time().await;
-    for wrapped in [false, true] {
-        let mut skills = DeclineMusic::new();
-        let policy_root = skills.home.path.join("policy");
-        let mut decisions = pai_bus::Bus::new(&policy_root)
-            .unwrap()
-            .publisher_declared(
-                pai_msgs::Decision::TOPIC,
-                &pai_msgs::Decision::declaration(),
-                "policy",
-            )
-            .unwrap();
-        let mut options = skills.options(wrapped);
-        options.policy_holds = Some(policy_root);
-        let mut rig = LiveRig::start_with(quick_policy(), options);
-        let mut dial = rig.ready().await;
-        let request = rig.speak(&mut dial, false, true).await;
-        dial.service.send(provider_audio(17, PACKET_SAMPLES)).await;
-        assert!(
-            matches!(rig.output().await, ProviderOutput::Audio { request: of, .. } if of == request)
-        );
-        skills.arm();
-        dial.service
-            .send(
-                json!({"toolCall":{"functionCalls":[music_function(wrapped),decline_function()]}}),
-            )
-            .await;
-        dial.service.send(idle_complete()).await;
-        let declined = rig.service_message(&mut dial).await;
-        assert_eq!(response_id(&declined), "decline");
-        // Ordered callbacks in the same provider message establish that
-        // the preceding music call reached the desk and was not dispatched.
-        assert!(skills.asked.try_recv().is_err(), "the call was not parked");
-        let delivered = decisions
-            .publish_json(
-                monotonic_us(),
-                &json!({"about":"attention","choice":"answer","probability":0.9,
-                    "answers":{},"by":"test/policy","took_ms":1,"shadow":false,"request":request}),
-            )
-            .unwrap();
-        assert!(
-            delivered.delivered >= 1,
-            "the worker missed the Policy decision"
-        );
-        let answered = rig.service_message(&mut dial).await;
-        assert_eq!(response_id(&answered), "music-original");
-        dial.service.send(provider_audio(29, PACKET_SAMPLES)).await;
-        dial.service.send(idle_complete()).await;
-        let outputs = outputs_through_completion(&mut rig, request).await;
-        rig.stop().await;
-        no_music_dispatched(&skills, &outputs);
-    }
-}
-
 /// The opposite ordering is intentional: an action already dispatched owns
 /// its answer. A later decline does not retract its one offer or confirmation.
 #[tokio::test]
@@ -1019,7 +957,7 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
         "the ReportsStop route must use only this test's private bus"
     );
     let _turn = one_at_a_time().await;
-    let root = Root::new();
+    let _root = Root::new();
     let bus = pai_bus::Bus::from_environment().unwrap();
     // The fake owner has no uploader, settings writer or network client. It
     // receives the actual production bus request and publishes only a state.
@@ -1029,7 +967,7 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
     let mut states = bus
         .publisher_declared(ReportsState::TOPIC, &ReportsState::declaration(), "cloud")
         .unwrap();
-    for policy in [false, true] {
+    {
         assert!(requests.recv(Duration::ZERO).unwrap().is_none());
         states
             .publish_json(
@@ -1041,17 +979,12 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
                 },
             )
             .unwrap();
-        let mut options = typed_with(crate::tools::Settings {
+        let options = typed_with(crate::tools::Settings {
             decline: true,
             reports_stop: true,
             requested_audio: true,
             ..Default::default()
         });
-        // ReportsStop is excluded from Policy's parked-action set. Keep that
-        // real entry path: no fabricated Parked value or stay_quiet decision.
-        if policy {
-            options.policy_holds = Some(root.0.join("policy"));
-        }
         let mut rig = LiveRig::start_with(quick_policy(), options);
         let mut dial = rig.ready().await;
         let request = rig.speak(&mut dial, false, true).await;
@@ -1081,7 +1014,7 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
             }
             assert!(
                 Instant::now() < until,
-                "report consent withdrawal never reached the fake owner (policy={policy})"
+                "report consent withdrawal never reached the fake owner"
             );
             rig.publish();
             rig.tick(Duration::from_millis(2)).await;
@@ -1122,7 +1055,7 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
         rig.stop().await;
         assert!(
             requests.recv(Duration::ZERO).unwrap().is_none(),
-            "consent withdrawal was dispatched more than once (policy={policy})"
+            "consent withdrawal was dispatched more than once"
         );
         assert!(
             !outputs.iter().any(|event| matches!(
@@ -1131,7 +1064,7 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
                     | ProviderOutput::Transcript { .. }
                     | ProviderOutput::RequestedAudio { .. }
             )),
-            "withdrawal revived a declined answer (policy={policy}): {outputs:?}"
+            "withdrawal revived a declined answer: {outputs:?}"
         );
     }
     eprintln!("{COMPLETED}");

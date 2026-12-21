@@ -280,7 +280,7 @@ pub struct RingOptions<'a> {
 /// kept on the head dims it, a countdown to sleep ([`crate::ring_head`]).
 /// With a bus, the face at rest breathes the lamp's one breath where Mood
 /// keeps it on that bus ([`crate::ring_mood`]). With `light_requests`, lights asked for that lapse are shown over the
-/// person's ([`crate::ring_requests`], #940). With `light_keep`, the
+/// person's (`pai_light::requests`, #940). With `light_keep`, the
 /// person's light is kept there across a restart ([`crate::ring_light`]).
 #[cfg(target_os = "linux")]
 pub fn run_continuous(
@@ -1630,7 +1630,7 @@ mod drawn_tests {
         let root = std::path::PathBuf::from(format!("/tmp/lv-reach-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let (mut light, _) = RingLight::on(&root).unwrap();
+        let (mut light, _) = crate::ring_light::rig::Rig::on(&root).unwrap();
         light.take_requests(&root, "boot-test").unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut reached = bus.subscribe(LightReached::TOPIC, "test").unwrap();
@@ -1652,6 +1652,8 @@ mod drawn_tests {
                     pattern: None,
                     fade_ms: None,
                     pixels: None,
+                    id: None,
+                    cause: None,
                 },
             )
             .unwrap();
@@ -1666,7 +1668,7 @@ mod drawn_tests {
         // The privacy switch closed: half a second of refused frames.
         let mut closed = ring_with(Permission::Denied, false);
         for _ in 0..20 {
-            rest(&mut closed, &pixels, ceiling, true, Some(&mut light)).unwrap();
+            rest(&mut closed, &pixels, ceiling, true, Some(&mut light.ring)).unwrap();
             std::thread::sleep(Duration::from_millis(25));
         }
         assert!(reached.recv(Duration::ZERO).unwrap().is_none());
@@ -1681,7 +1683,7 @@ mod drawn_tests {
                 open = ring_with(Permission::Allowed, false);
                 made = Instant::now();
             }
-            rest(&mut open, &pixels, ceiling, true, Some(&mut light)).unwrap();
+            rest(&mut open, &pixels, ceiling, true, Some(&mut light.ring)).unwrap();
             if let Some(message) = reached.recv(Duration::ZERO).unwrap() {
                 break message.parse::<LightReached>().unwrap();
             }

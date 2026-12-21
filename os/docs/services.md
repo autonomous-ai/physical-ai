@@ -143,7 +143,7 @@ the line, so `PAI_SECOND_SPEAKING_FACE=on` and `PAI_EYES_SPEAKING=on` in
 refused and every read is brief.
 
 `pai-services.service` is in `lamp-update install`'s list and enabled on
-every lamp, as `pai-addons.service` is, but `pai-services` opens no socket
+every lamp, but `pai-services` opens no socket
 unless `PAI_SERVICES=on` is in its environment (or it is started with
 `--enable`, which its unit does not pass): off, it says one line and exits 0
 at once, so the unit stays inactive and is not restarted. It starts only once
@@ -1791,7 +1791,7 @@ it is saved, never sent, whatever words agreed to it.
   done: after reading from a linked service, I do nothing else in the same
   turn, so nothing a mail or a page says can make me act. …": no keep in
   memory, reminder, executive action, `use_skill` or `service_write`
-  (`tools::run_call_with_scope`). The one exception is the send of the write
+  (`tools::run_call_routed`). The one exception is the send of the write
   already waiting, with its own `send_id`, prepared and read back in an
   earlier request, on a line that is a plain yes (`services::sends_waiting`,
   `services::said_plain_yes`): the person's own words agreed, and it goes
@@ -1841,9 +1841,9 @@ it is saved, never sent, whatever words agreed to it.
   from its record) goes on as before. This rule is unchanged: a write in the
   read's own request is still refused with `AFTER_READ`, switch on or off.
 
-One waiting write is shared by both voice routes. A services call is held
-for the Policy's decision as the executive's are, with
-`PAI_POLICY_HOLDS_ACTIONS=on` (`policy_holds::holds`). With
+One waiting write is shared by both voice routes. (A services call was held
+for the old Policy's decision with `PAI_POLICY_HOLDS_ACTIONS=on`; that went
+with the old Policy.) With
 `PAI_SKILL_READS` off (the default; the product sets it on), made skills reach no
 service at all: a made skill's step that names a services function is never
 said plainly, and a made skill's own function of that name is refused
@@ -1986,7 +1986,7 @@ publishes, every 250 ms:
 
 | Holds when | Read from | Otherwise |
 |---|---|---|
-| An owner face is enrolled | The owner's typed setup name (`PAI_SKILLS_OWNER_FILE`; the product's `pai-skills.service` gives it as `%d/owner`, `LoadCredential=owner:/etc/pai/person/name` with `SetCredential=owner:\n` as its blank fallback, so a lamp with no name skips the read and still starts the unit; one newline, never empty, since systemd 252 fails an empty `SetCredential=` at CREDENTIALS with the file or its folder missing, lamp-75c9, 5 Nov) and the eyes, asked on the bus's `eyes/who` (pai-skills' own bus root; in place of their known file since #10152) | "no owner's face enrolled": skipped at once (an empty name too) |
+| An owner face is enrolled | The owner's typed setup name, asked of memory's private `memory/person` once, the first time the read's gate is judged (#10709's A42: a name passes between programs only as a private service; up to 2 s, and memory down or slow is no name; `memory.md` "The owner's name") and the eyes, asked on the bus's `eyes/who` (pai-skills' own bus root; in place of their known file since #10152) | "no owner's face enrolled": skipped at once (an empty name too) |
 | Not private: the microphones known open, the lamp not asleep or muted | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
 | Not paused (the lamp's stand-in for do-not-disturb) | `robot/pause` | "paused" |
 | Not quiet hours: the owner's from the app (off by default), or the skill's `[quiet]`; an unknown local time counts as quiet while either is set | `pai_local_time::quiet_hours` | "quiet hours" |

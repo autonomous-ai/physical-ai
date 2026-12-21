@@ -1,5 +1,5 @@
 //! Brain v3's asks (`docs/brain-v3-contract.md`, "Services"): `mind/hear`,
-//! `mind/moment`, `skills/run` and `body/move`, each a bus service
+//! `mind/words`, `mind/moment`, `skills/run` and `body/move`, each a bus service
 //! (`docs/bus-services.md`) with the type stem [`MindHearRequest::STEM`]
 //! and so on: a `<stem>Request` on `<name>/request` and a `<stem>Reply` on
 //! `<name>/reply`, both version 1 events, as `pai_bus::service` declares
@@ -57,8 +57,8 @@ fn service_declaration(type_name: &str) -> Declaration {
 /// A person's line, handed to the mind (`mind/hear`, asked by `pai-voice`,
 /// served by `pai-mind`). The only ask with a person's words: a private
 /// service (`Server::bind_private`, `Client::new_private`), so no observer
-/// sees a request. Accepted or busy within 100 ms; the answer's words go
-/// back to the caller clause by clause.
+/// sees a request. Accepted or busy within 100 ms; the caller then takes the
+/// answer's words as they are written, by [`MindWordsRequest`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindHearRequest {
     /// The line's id, as `hearing/line` carries it.
@@ -121,6 +121,82 @@ impl MindHearReply {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_answer(self.accepted, self.why.as_deref())
+    }
+}
+
+/// How the mind's answer to a line ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerEnd {
+    /// All of it went out; with no words, the mind chose to say nothing.
+    Whole,
+    /// A newer line, or the caller, stopped it.
+    Cut,
+    /// The model failed or its words broke off.
+    Failed,
+}
+
+/// The words of the mind's answer to a line it took (`mind/words`, asked by
+/// `pai-voice`, served by `pai-mind`): those after the first `from` pieces.
+/// Asked again after each reply until one says how the answer ended, so the
+/// words come back as they are written and no topic ever carries them: a
+/// private service, as `mind/hear` is.
+///
+/// The mind replies at once when it has more words or the answer has ended,
+/// else within [`Self::HOLD_MS`] with none. `stop` ends the answer (the lamp
+/// was talked over, told to stop, or touched). A caller that asks nothing for
+/// [`Self::GONE_MS`], from the line's taking on, has stopped it too. A line
+/// the mind is not answering is refused with [`Self::UNKNOWN`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindWordsRequest {
+    /// The line's id, as its `mind/hear` had it.
+    pub line: String,
+    /// How many pieces the caller has: an ask made again gives the same ones.
+    pub from: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop: bool,
+}
+
+impl MindWordsRequest {
+    pub const TYPE: &str = "pai_msgs/MindWordsRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "mind/words";
+    pub const STEM: &str = "pai_msgs/MindWords";
+    pub const TOPIC: &str = "mind/words/request";
+    /// Its answer is the lamp's words to a person.
+    pub const PRIVATE: bool = true;
+    /// The longest an ask is held for words not written yet.
+    pub const HOLD_MS: u32 = 500;
+    /// A caller silent this long, from the line's taking on, is gone.
+    pub const GONE_MS: u32 = 3_000;
+    /// The refusal for a line the mind is not answering.
+    pub const UNKNOWN: &str = "unknown_line";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("line", &self.line)
+    }
+}
+
+/// The next words, in order, each piece as the model wrote it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindWordsReply {
+    pub words: Vec<String>,
+    /// Given with the last of the words, and not before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<AnswerEnd>,
+}
+
+impl MindWordsReply {
+    pub const TYPE: &str = "pai_msgs/MindWordsReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "mind/words/reply";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
     }
 }
 
@@ -303,6 +379,44 @@ pub struct BodyMoveRequest {
     pub renews: Option<String>,
     /// The move, by name (`nod`, `look_left`).
     pub r#move: String,
+    /// The move itself, when the asker drew it (contract 0.30, from
+    /// `pai-skills` only): `move` then only names it, and is never one of
+    /// the body's own names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<DrawnMove>,
+}
+
+/// A move sent whole on [`BodyMoveRequest`]: how far each joint is from the
+/// lamp's pose at each step, in servo counts (pitch, roll, yaw, shoulder,
+/// elbow), beginning and ending at nothing. The body holds it to its own
+/// reach and speeds, and refuses one it cannot play.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DrawnMove {
+    /// Between two frames.
+    pub step_ms: u16,
+    pub frames: Vec<[i16; 5]>,
+    /// From here on, in ms, the move is on its way home and a newer one may
+    /// take over. Absent, only at its end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand_over_at_ms: Option<u32>,
+}
+
+impl DrawnMove {
+    /// Ten seconds of the shortest steps, 40 ms, and the first frame.
+    pub const MOST_FRAMES: usize = 251;
+
+    /// Shape only: what a joint may do is the body's to judge.
+    pub fn check(&self) -> Result<(), Invalid> {
+        if (2..=Self::MOST_FRAMES).contains(&self.frames.len()) {
+            Ok(())
+        } else {
+            invalid(format!(
+                "a drawn move has {} frames, not 2 to {}",
+                self.frames.len(),
+                Self::MOST_FRAMES
+            ))
+        }
+    }
 }
 
 impl BodyMoveRequest {
@@ -311,6 +425,20 @@ impl BodyMoveRequest {
     pub const SERVICE: &str = "body/move";
     pub const STEM: &str = "pai_msgs/BodyMove";
     pub const TOPIC: &str = "body/move/request";
+    /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
+    /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
+    /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome
+    /// says so). A body's own recorded moves may add more, but none of these is refused for its
+    /// name.
+    pub const NAMED: [&str; 7] = [
+        "nod",
+        "headshake",
+        "look_left",
+        "look_right",
+        "look_up",
+        "look_down",
+        "look_at_face",
+    ];
 
     pub fn declaration() -> Declaration {
         service_declaration(Self::TYPE)
@@ -323,7 +451,8 @@ impl BodyMoveRequest {
             &self.claim,
             self.renews.as_deref(),
         )?;
-        check_name("move", &self.r#move)
+        check_name("move", &self.r#move)?;
+        self.drawn.as_ref().map_or(Ok(()), DrawnMove::check)
     }
 }
 
@@ -350,16 +479,86 @@ impl BodyMoveReply {
     }
 }
 
+/// A skill's brief for the mind (`skills/brief`, contract 0.7, asked by
+/// `pai-mind`, served by `pai-skills`): the skill's own line on how its
+/// impulses are to be worded, from its manifest. It is words, so a private
+/// service (`Server::bind_private`, `Client::new_private`): no observer sees
+/// it. The mind keeps it for the skill until the skill changes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsBriefRequest {
+    pub skill: String,
+}
+
+impl SkillsBriefRequest {
+    pub const TYPE: &str = "pai_msgs/SkillsBriefRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "skills/brief";
+    pub const STEM: &str = "pai_msgs/SkillsBrief";
+    pub const TOPIC: &str = "skills/brief/request";
+    /// Its answer is words.
+    pub const PRIVATE: bool = true;
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_skill(&self.skill)
+    }
+}
+
+/// The skill's brief, or none: a skill with no brief gets one plain line
+/// from the mind.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsBriefReply {
+    /// At most [`SkillsBriefReply::BRIEF_MOST`] bytes, one line; null when
+    /// the skill has none.
+    #[serde(default)]
+    pub brief: Option<String>,
+}
+
+impl SkillsBriefReply {
+    pub const TYPE: &str = "pai_msgs/SkillsBriefReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/brief/reply";
+    /// The most bytes of a brief.
+    pub const BRIEF_MOST: usize = 300;
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        match &self.brief {
+            Some(brief)
+                if brief.trim().is_empty()
+                    || brief.len() > Self::BRIEF_MOST
+                    || brief.chars().any(char::is_control) =>
+            {
+                invalid(format!(
+                    "a brief is 1 to {} bytes, one line, or none",
+                    Self::BRIEF_MOST
+                ))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 /// The asks' request and reply topics.
 pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (MindHearRequest::TOPIC, MindHearRequest::declaration()),
         (MindHearReply::TOPIC, MindHearReply::declaration()),
+        (MindWordsRequest::TOPIC, MindWordsRequest::declaration()),
+        (MindWordsReply::TOPIC, MindWordsReply::declaration()),
         (MindMomentRequest::TOPIC, MindMomentRequest::declaration()),
         (MindMomentReply::TOPIC, MindMomentReply::declaration()),
         (SkillsRunRequest::TOPIC, SkillsRunRequest::declaration()),
         (SkillsRunReply::TOPIC, SkillsRunReply::declaration()),
         (BodyMoveRequest::TOPIC, BodyMoveRequest::declaration()),
         (BodyMoveReply::TOPIC, BodyMoveReply::declaration()),
+        (SkillsBriefRequest::TOPIC, SkillsBriefRequest::declaration()),
+        (SkillsBriefReply::TOPIC, SkillsBriefReply::declaration()),
     ]
 }

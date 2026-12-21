@@ -228,19 +228,32 @@ pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The agent adapter is local to this lamp, independent of the cloud relay.
 pub const AGENT_URL_ENV: &str = "PAI_SECOND_AGENT_URL";
 
-/// Check the literal address before parsing so aliases, credentials and
-/// URL normalization cannot change the destination of spoken words.
+/// The address that hands the line to `pai-mind` on the bus, by `mind/hear`,
+/// in place of a loopback door.
+pub const MIND_ON_THE_BUS: &str = "bus:mind/hear";
+
+/// Where the agent is. Check the literal address before parsing so aliases,
+/// credentials and URL normalization cannot change the destination of spoken
+/// words.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AgentUrl(reqwest::Url);
+pub(crate) enum AgentUrl {
+    /// A loopback adapter's `/v1/chat/completions`.
+    Door(reqwest::Url),
+    /// [`MIND_ON_THE_BUS`].
+    Mind,
+}
 
 impl AgentUrl {
     fn parse(value: &str) -> io::Result<Self> {
         let invalid = || {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "expected http://127.0.0.1:<port>/v1 or http://[::1]:<port>/v1",
+                "expected bus:mind/hear, http://127.0.0.1:<port>/v1 or http://[::1]:<port>/v1",
             )
         };
+        if value == MIND_ON_THE_BUS {
+            return Ok(Self::Mind);
+        }
         let base = value.strip_suffix('/').unwrap_or(value);
         let port = base
             .strip_prefix("http://127.0.0.1:")
@@ -251,12 +264,8 @@ impl AgentUrl {
             return Err(invalid());
         }
         reqwest::Url::parse(&format!("{base}/chat/completions"))
-            .map(Self)
+            .map(Self::Door)
             .map_err(|_| invalid())
-    }
-
-    pub(crate) fn completions(&self) -> reqwest::Url {
-        self.0.clone()
     }
 }
 
@@ -1449,8 +1458,12 @@ mod tests {
                 .with_environment(|name| (name == AGENT_URL_ENV).then(|| url.into()))
         };
         assert!(read("").unwrap().agent_url.is_none());
+        let mind = read(MIND_ON_THE_BUS).unwrap().agent_url;
+        assert_eq!(mind, Some(AgentUrl::Mind));
         for url in ["http://127.0.0.1:8765/v1", "http://[::1]:8765/v1/"] {
-            let endpoint = read(url).unwrap().agent_url.unwrap().completions();
+            let Some(AgentUrl::Door(endpoint)) = read(url).unwrap().agent_url else {
+                panic!("{url} is a door");
+            };
             assert_eq!(endpoint.path(), "/v1/chat/completions");
             assert_eq!(endpoint.port(), Some(8765));
         }
@@ -1464,6 +1477,8 @@ mod tests {
             "http://127.0.0.1:8765/v1?secret",
             "http://127.0.0.1:8765/v1#secret",
             "http://127.0.0.1:8765/../v1",
+            "bus:mind/hear/",
+            "bus:mind/moment",
         ] {
             let err = read(url).unwrap_err().to_string();
             assert!(err.contains(AGENT_URL_ENV) && !err.contains("secret"));

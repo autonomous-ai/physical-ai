@@ -28,7 +28,7 @@ const SCHEDULE_PROGRAM: &str = "pai-schedule";
 /// pai-memory's switches, as its product unit sets them and the container's entrypoint runs it.
 const MEMORY: &[(&str, &str)] = &[("PAI_MEMORY_TIERS", "shadow")];
 
-/// Whether `--full` was given: memory and the policy run beside the lamp (native-sim.sh fetches them).
+/// Whether `--full` was given: memory runs beside the lamp (native-sim.sh fetches it).
 pub fn full(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--full")
 }
@@ -36,73 +36,44 @@ pub fn full(args: &[String]) -> bool {
 /// With `--full` and pai-memory beside pai-sim: its socket and its records' folder, in the lamp's `dir` (the voice is told both).
 pub fn memory_of(bin: &Path, dir: &Path, args: &[String]) -> Option<(PathBuf, PathBuf)> {
     (full(args) && bin.join("pai-memory").is_file())
-        .then(|| (dir.join("memory/memory.sock"), dir.join("memory")))
+        .then(|| (dir.join(crate::MEMORY_SOCKET), dir.join("memory")))
 }
 
-/// `--full`'s parts, as the container's entrypoint starts them: pai-memory, and pai-policy answering Welcome back's hello by its rules.
-/// No judge model is asked: its key file is a placeholder and its address a closed port on this computer, so nothing leaves it.
+/// `--full`'s parts, as the container's entrypoint starts them: pai-memory. The choice, `pai-choice`, isn't one of them: every
+/// virtual lamp starts it (`choice`, #11992), and `pai-policy`, the old decision model, is gone (#11999).
 pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Part>, Vec<String>)> {
-    let bus = bus_root.display().to_string();
+    let name = "pai-memory";
+    let program = bin.join(name);
+    if !program.is_file() {
+        return Ok((
+            Vec::new(),
+            vec![format!("no {name} beside pai-sim: memory is off")],
+        ));
+    }
+    private(&dir.join("memory"))?;
     let at = |name: &str| dir.join(name).display().to_string();
-    let (mut parts, mut missing) = (Vec::new(), Vec::new());
-    for (name, without) in [
-        ("pai-memory", "memory is"),
-        ("pai-policy", "Welcome back's hello is"),
-    ] {
-        let program = bin.join(name);
-        if !program.is_file() {
-            missing.push(format!("no {name} beside pai-sim: {without} off"));
-            continue;
-        }
-        let (args, env) = if name == "pai-memory" {
-            private(&dir.join("memory"))?;
-            let args = words(&[
-                "--dir",
-                &at("memory"),
-                "--socket",
-                &at("memory/memory.sock"),
-                "--keep-days",
-                "30",
-                "--zone",
-                "system",
-                "--memory-days",
-                "--bus-root",
-                &bus,
-            ]);
-            (args, MEMORY)
-        } else {
-            private(&dir.join("policy/log"))?;
-            let key = dir.join("policy/judge-key.placeholder");
-            std::fs::write(&key, "placeholder-no-judge-here\n")?;
-            std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-            let args = words(&[
-                "--zone",
-                "system",
-                "--hello",
-                "--act",
-                "hello",
-                "--gate",
-                "--hello-by-rule",
-                "--rules",
-                "--key-file",
-                &at("policy/judge-key.placeholder"),
-                "--endpoint",
-                "http://127.0.0.1:9/decisions",
-                "--log-dir",
-                &at("policy/log"),
-                "--bus-root",
-                &bus,
-            ]);
-            (args, &[] as &[(&str, &str)])
-        };
-        parts.push(Part {
+    let args = words(&[
+        "--dir",
+        &at("memory"),
+        "--socket",
+        &at(crate::MEMORY_SOCKET),
+        "--keep-days",
+        "30",
+        "--zone",
+        "system",
+        "--memory-days",
+        "--bus-root",
+        &bus_root.display().to_string(),
+    ]);
+    Ok((
+        vec![Part {
             name,
             program,
             args,
-            env,
-        });
-    }
-    Ok((parts, missing))
+            env: MEMORY,
+        }],
+        Vec::new(),
+    ))
 }
 
 /// The real pai-world's program name: the world view every lamp runs (`docs/world.md`).
@@ -157,11 +128,12 @@ pub fn posture(bin: &Path, bus_root: &Path) -> Result<Part, String> {
 /// The real pai-gate's program name: the hard stops (`docs/brain-v3.md`).
 pub const GATE_PROGRAM: &str = "pai-gate";
 
-/// The real pai-gate on the lamp's bus, as the product unit starts it (`--bus-root`), when its binary is in `bin`;
+/// The real pai-gate on the lamp's bus, as the product unit starts it (`--bus-root`, and `--state-dir`: `state`, the
+/// lamp's own folder for a person's mute, as `/var/lib/pai-gate` is on a lamp), when its binary is in `bin`;
 /// otherwise the line that says the lamp runs without it. It reads `controls/state` and `mood/state` and says
-/// `gate/senses` and `gate/hold`. Like the posture it takes no private service and names no caller, so it needs no row
-/// in the parts' table.
-pub fn gate(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+/// `gate/senses` and `gate/hold`. Like the posture it takes no private service and names no caller. A real voice takes
+/// `gate/senses` only from it, by the parts' table's row pai-sim writes as it starts it (`units.rs`).
+pub fn gate(bin: &Path, bus_root: &Path, state: &Path) -> Result<Part, String> {
     let program = bin.join(GATE_PROGRAM);
     if !program.is_file() {
         return Err(format!(
@@ -171,9 +143,50 @@ pub fn gate(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     Ok(Part {
         name: GATE_PROGRAM,
         program,
+        args: words(&[
+            "--bus-root",
+            &bus_root.display().to_string(),
+            "--state-dir",
+            &state.display().to_string(),
+        ]),
+        env: &[],
+    })
+}
+
+/// The real pai-light's program name: which light the ring shows (`docs/light.md`).
+pub const LIGHT_PROGRAM: &str = "pai-light";
+
+/// The real pai-light on the lamp's bus, as the product unit starts it (`--bus-root`), when its binary is in `bin`;
+/// otherwise the line that says the lamp runs without it. It reads `light/command` and `light/request` and says
+/// `light/show`, which the stand-in ring draws (`ring.rs`). In a scene only its `robot/outcome` is on the scene's clock:
+/// every claim on a light is on the host's. It takes no private service and names no caller, so it needs no row in the parts' table.
+pub fn light(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(LIGHT_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {LIGHT_PROGRAM} beside pai-sim: no light/show, the ring settles its own light"
+        ));
+    }
+    Ok(Part {
+        name: LIGHT_PROGRAM,
+        program,
         args: words(&["--bus-root", &bus_root.display().to_string()]),
         env: &[],
     })
+}
+
+/// A real voice opens its microphones only on the real pai-gate's open (`gate/senses`, pai-voice's `gate_senses`):
+/// without the gate beside it the voice would never hear, so `--real-voice` is refused in these words, as a missing
+/// pai-controls is.
+pub fn gate_for_real_voice(bin: &Path) -> Result<(), String> {
+    if bin.join(GATE_PROGRAM).is_file() {
+        Ok(())
+    } else {
+        Err(format!(
+            "--real-voice needs {GATE_PROGRAM} in {}: the real voice opens its microphones only on its gate/senses (build it: cargo build --release -p pai-gate)",
+            bin.display()
+        ))
+    }
 }
 
 /// The real pai-attention's program name: who the lamp attends to (`docs/attention-focus.md`).
@@ -194,6 +207,33 @@ pub fn attention(bin: &Path, bus_root: &Path) -> Result<Part, String> {
         name: ATTENTION_PROGRAM,
         program,
         args: words(&["--bus-root", &bus_root.display().to_string()]),
+        env: &[],
+    })
+}
+
+/// The real pai-choice's program name: which impulse goes, when and by which way (`docs/policy.md`).
+pub const CHOICE_PROGRAM: &str = "pai-choice";
+
+/// The real pai-choice on the lamp's bus, as the product unit starts it (`--zone system --bus-root`), when its binary is in
+/// `bin`; otherwise the line that says the lamp runs without it. It reads the impulses the skills and the mood raise and the
+/// world view, says `policy/decisions`, and asks pai-mind or pai-skills for what it lets through. With no impulse raised it
+/// only listens, so it runs on every virtual lamp, as on every lamp.
+pub fn choice(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(CHOICE_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {CHOICE_PROGRAM} beside pai-sim: no impulse is let through, so the lamp starts nothing by itself"
+        ));
+    }
+    Ok(Part {
+        name: CHOICE_PROGRAM,
+        program,
+        args: words(&[
+            "--zone",
+            "system",
+            "--bus-root",
+            &bus_root.display().to_string(),
+        ]),
         env: &[],
     })
 }
@@ -276,7 +316,7 @@ pub fn parts(
         "--dir",
         &at("schedule/store"),
         "--socket",
-        &at("schedule/call.sock"),
+        &at(crate::SCHEDULE_SOCKET),
         "--zone",
         "system",
         "--bus-root",
@@ -326,7 +366,7 @@ pub fn actions_environment(bin: &Path, dir: &Path) -> Vec<(String, String)> {
         .collect();
     env.push((
         "PAI_SCHEDULE_SOCKET".to_owned(),
-        dir.join("schedule/call.sock").display().to_string(),
+        dir.join(crate::SCHEDULE_SOCKET).display().to_string(),
     ));
     env
 }
@@ -500,17 +540,63 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// The light starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
+    #[test]
+    fn the_light_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("light");
+        let missing = light(&dir, &dir.join("bus")).unwrap_err();
+        assert!(missing.contains("no pai-light beside pai-sim"), "{missing}");
+        std::fs::write(dir.join(LIGHT_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = light(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-light"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        let unit = include_str!("../../../deploy/product/pai-light.service");
+        let start = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap();
+        assert!(
+            start.ends_with("pai-light --bus-root /run/pai-bus"),
+            "the unit starts pai-light otherwise now: {start}"
+        );
+        assert!(
+            switches(unit).is_empty(),
+            "pai-light's unit has a switch now: give it to the part"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A real voice is refused without the gate beside it, in words that say how to build it.
+    #[test]
+    fn a_real_voice_needs_the_gate() {
+        let dir = folder("gate-voice");
+        let refused = gate_for_real_voice(&dir).unwrap_err();
+        assert!(refused.contains("--real-voice needs pai-gate"), "{refused}");
+        assert!(
+            refused.contains("cargo build --release -p pai-gate"),
+            "{refused}"
+        );
+        std::fs::write(dir.join("pai-gate"), "").unwrap();
+        assert!(gate_for_real_voice(&dir).is_ok());
+    }
+
     /// The gate starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
     #[test]
     fn the_gate_starts_as_its_unit_does_when_its_binary_is_there() {
         let dir = folder("gate");
-        let missing = gate(&dir, &dir.join("bus")).unwrap_err();
+        let state = dir.join("gate");
+        let missing = gate(&dir, &dir.join("bus"), &state).unwrap_err();
         assert!(missing.contains("no pai-gate beside pai-sim"), "{missing}");
         std::fs::write(dir.join(GATE_PROGRAM), "#!/bin/sh\n").unwrap();
-        let part = gate(&dir, &dir.join("bus")).unwrap();
+        let part = gate(&dir, &dir.join("bus"), &state).unwrap();
         assert_eq!(part.program, dir.join("pai-gate"));
         let bus = dir.join("bus").display().to_string();
-        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        let state = state.display().to_string();
+        assert_eq!(
+            part.args,
+            ["--bus-root", bus.as_str(), "--state-dir", state.as_str()]
+        );
         assert!(part.env.is_empty());
         let unit = include_str!("../../../deploy/product/pai-gate.service");
         let start = unit
@@ -518,12 +604,43 @@ mod tests {
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
         assert!(
-            start.ends_with("pai-gate --bus-root /run/pai-bus"),
+            start.ends_with("pai-gate --bus-root /run/pai-bus --state-dir /var/lib/pai-gate"),
             "the unit starts pai-gate otherwise now: {start}"
         );
         assert!(
             switches(unit).is_empty(),
             "pai-gate's unit has a switch now: give it to the part"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The choice starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
+    #[test]
+    fn the_choice_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("choice");
+        let missing = choice(&dir, &dir.join("bus")).unwrap_err();
+        assert!(
+            missing.contains("no pai-choice beside pai-sim"),
+            "{missing}"
+        );
+        std::fs::write(dir.join(CHOICE_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = choice(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-choice"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--zone", "system", "--bus-root", bus.as_str()]);
+        assert!(part.env.is_empty());
+        let unit = include_str!("../../../deploy/product/pai-choice.service");
+        let start = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap();
+        assert!(
+            start.ends_with("pai-choice --zone system --bus-root /run/pai-bus"),
+            "the unit starts pai-choice otherwise now: {start}"
+        );
+        assert!(
+            switches(unit).is_empty(),
+            "pai-choice's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

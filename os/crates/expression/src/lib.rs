@@ -6,6 +6,7 @@ mod alive;
 mod catalogue;
 mod engine;
 pub mod feeling;
+pub mod glow;
 pub mod local_time;
 pub mod replay;
 pub mod runtime;

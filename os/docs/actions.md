@@ -37,13 +37,19 @@ is refused while the first answers. It cannot catch a signal; killed, it
 leaves the call it was in unanswered, and the voice tells its model so.
 
 With `--bus-root`, the same executive also answers the private bus service
-`actions/call` (`pai_msgs/ActionsCall`). Voice (root), control, skills and
-cloud (pai) can send the JSON object they would write to `call.sock`.
+`actions/call` (`pai_msgs/ActionsCall`). Voice and the mind (root), control,
+skills and cloud (pai) can send the JSON object they would write to
+`call.sock`. The mind is every actor's caller in Brain v3
+([brain-v3-contract.md](brain-v3-contract.md), 0.4), so its settings asks
+(volume, light) are taken. Any other unit is refused.
 The reply body is the same object, including `ok: false` on refusal. Both
 paths take turns on one executive, with one mixer and the same output caps.
 Reuse the same `call_id` when retrying a bus call. Only the receipt on
-`actions/call/done` is public. `pai-cloud`'s volume calls use it; the
-other callers still use the socket.
+`actions/call/done` is public. `pai-cloud`'s and `pai-control`'s volume
+calls use it, and so do `pai-skills`' light and level steps, reminders and
+output caps where it runs as `pai-skills.service` as `pai` (#10709; elsewhere, the
+simulator, the virtual lamp or a Mac, it keeps the socket). The voice
+still uses the socket.
 
 The units keep its folder, `/run/pai-actions`, across a restart: a
 crash's, an update's or `systemctl restart`
@@ -79,8 +85,11 @@ With the exact environment value `PAI_SCHEDULE_TOOLS=on`, Actions appends
 seven Schedule tools to its ordinary catalog. Other values, including `ON`,
 leave its original catalog and dispatch unchanged. Voice separately gates
 the same declarations and routing; enabling Actions alone is insufficient.
-`PAI_SCHEDULE_SOCKET` selects the absolute Schedule socket, defaulting to
-`/run/pai-schedule/call.sock` only when enabled. A disabled configuration
+With `--bus-root`, the tools call Schedule's private bus service
+`schedule/call` and take answers only from `pai-schedule.service` (#10152);
+a bus root that cannot be used leaves them on the socket, said once.
+Without one, `PAI_SCHEDULE_SOCKET` selects the absolute Schedule socket,
+defaulting to `/run/pai-schedule/call.sock` only when enabled. A disabled configuration
 does not inspect that setting or connect to Schedule. The product's
 `pai-actions.service` and `pai-voice.service` both set
 `PAI_SCHEDULE_TOOLS=on`.
@@ -114,6 +123,12 @@ voice's own `{"op":"schedule_forget","person":"p-…"}` cancels every reminder
 that person set, after their "forget everything about me"; it is an op, not
 a tool, so no model call can name it ([schedule.md](schedule.md), "Whose
 reminders a line hears", #4527's P2).
+
+Any call may also say its `id`, its `cause` and its `claim`, as
+[the contract](brain-v3-contract.md) asks; a schedule call takes them too, and
+refuses any other key (`bad_arguments`). `pai-mind` sends all three with every
+setting: its claim says `person`, so no hold keeps it ("Held by the gate",
+below), and its outcome names the line it came from.
 
 The catalog directs relative requests to `set_timer`, even when the person
 says "remind me": "in two minutes" uses the requested label and `seconds:120`,
@@ -326,7 +341,8 @@ them for any caller on its socket, which only `pai` may open. The journal
 says their names and whether they were done, as for every call.
 
 A paired computer's `volume` op (pai-control, [control.md](control.md))
-uses two more on the same socket, also in `APP_CALLS` on both sides:
+asks the same way, on `actions/call`, and uses two more, also in
+`APP_CALLS` on both sides:
 `volume_step` with `{"step": "up" | "down"}` and `volume_muted` with
 `{"muted": true | false}`. Each is the voice's own change (`volume_up`,
 `volume_down`, `volume_mute`, `volume_unmute`: the same step, floor and
@@ -339,6 +355,21 @@ once it starts, from one read, and after any call or check that read a
 different level: the voice's, the app's or a computer's (`volume_out.rs`).
 Nothing is read for it; it says what the last call read. pai-control makes
 `volume.changed` from it, so a computer hears the person's own changes.
+
+## Held by the gate (Brain v3)
+
+`pai-actions` obeys `gate/hold` ([the contract](brain-v3-contract.md)): an act the gate holds is not started. Its caller is answered `{"ok": false, "code": "held"}`, its receipt says refused (`not_allowed`), and its `robot/outcome` is `dropped`, with `why: "held"` and `by: "pai-gate"`. What a person asked for is never held (`src/gate.rs`).
+
+What a hold holds is `GateHold::holds`' to say, by [the contract's table](brain-v3-contract.md); this part never weighs the scopes. It says only whose the ask is, and its output: `light_*` is the light, and everything else here is the lamp's sound (its volume, and the timers and reminders that ring).
+
+| Whose ask | Who | Held? |
+|---|---|---|
+| A person's | a unit that speaks for a person: `pai-voice` (a person's line), `pai-cloud` (the app), `pai-control`, `pai-tasks` (an agent's task the person said yes to), `pai-setup`, or a root shell at the lamp. Or one whose claim says `person`, from `pai-mind` or `pai-controls`, the parts the contract lets say it | never |
+| A skill's run | `pai-skills` | not here: it weighs each run before it begins ([skills.md](skills.md), "Held by the gate"), and a run it let begin may be a reminder's or a warning's, which its asks here don't say |
+| The choice's go | `pai-mind`, when its claim says `skill` | not here: the choice weighed it, and it may be something owed |
+| The lamp's own | every other caller | by `own`, `all`, or its output's own scope |
+
+The hold is read from the bus at each call. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it. The caller's unit is looked up only while something is held, so with nothing held a call costs one read of a kept topic and no more. Reads and the caps' own bookkeeping are no acts, and are never held.
 
 ## What was taken from V1, and what was not
 

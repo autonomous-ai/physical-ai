@@ -221,42 +221,6 @@ fn photo_booth_by_name_runs_once_when_the_model_calls_it_too() {
     );
 }
 
-/// Twelve's P1 1 and the Reviewer-lead's P2 on #6782: with the Policy
-/// holding the turn (`PAI_POLICY_HOLDS_ACTIONS`), a line that names a
-/// skill runs nothing, no chat is asked, and the turn ends held, as a
-/// model's held call ends it. With the Policy letting it run, it runs once.
-#[test]
-fn the_policys_hold_runs_nothing_for_a_skill_named() {
-    let put: Arc<Mutex<Vec<String>>> = Arc::default();
-    for held in [true, false] {
-        let seen = put.clone();
-        let went = went_with(
-            "Lamp, photo booth please.",
-            vec![said("Smile, the photo is taken.")],
-            booth_told(),
-            move |engine| {
-                engine.holding_for_the_policy(Arc::new(move |_, name| {
-                    seen.lock().unwrap().push(name);
-                    Box::pin(async move { if held { Policed::Held } else { Policed::Run } })
-                }))
-            },
-        );
-        if held {
-            assert!(went.ran.is_empty(), "{:?}", went.ran);
-            assert_eq!(went.chats, 0, "held: no chat is asked");
-            assert!(went.said.is_empty(), "{:?}", went.said);
-        } else {
-            assert_eq!(booth_runs(&went), 1, "{:?}", went.ran);
-            assert_eq!(went.said, ["Smile, the photo is taken."]);
-        }
-    }
-    assert_eq!(
-        *put.lock().unwrap(),
-        [crate::use_skill::NAME, crate::use_skill::NAME],
-        "the call was put to the Policy each time"
-    );
-}
-
 /// Twelve's P1 2 on #6782: a skill run by its name whose answer asks for a
 /// look (`"look": true`, pai-skills' `told` for a skill's `look` step)
 /// has its look asked of the coordinator, as after a model's call, and the
