@@ -3592,6 +3592,9 @@ pub fn serve(
     // the bus unless `PAI_APP_MEMORY` is on.
     if let Some(root) = files.bus_root.as_deref() {
         crate::app_context::start_telling(root);
+        // Brain v3: the person's turn and line, said by the voice
+        // (`hearing.rs`); pai-world reads them.
+        crate::hearing::start(root);
     }
     // A photo from the owner's app (`PAI_ATTACHMENTS`, #7659): listened
     // for on the bus, and given to the owner's next line; the owner kept
