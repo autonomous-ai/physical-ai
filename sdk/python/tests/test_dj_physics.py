@@ -1,7 +1,8 @@
 """Run against the SDK and the FILAMENT example."""
 from contextlib import closing
 
-import numpy as np
+import sys
+
 import pytest
 
 from pai import environments, sim_scenes, testing
@@ -10,6 +11,8 @@ from pai.client import move_request
 
 @pytest.fixture
 def club(club_folder):
+    if sys.version_info >= (3, 14):
+        pytest.importorskip("mujoco")
     scene, moment, facts, _ = environments.practice(club_folder, "dj-club", 0)
     with closing(testing.lamp_bridge(fast=True)) as bridge:
         body = testing.FakeBody(bridge)
@@ -23,6 +26,8 @@ def club(club_folder):
 
 
 def test_reach_motion_contact_and_clock(club):
+    import numpy as np
+
     player, bridge, clock, scene, name = club
     model = player.physics.model
     assert model.nu == 5

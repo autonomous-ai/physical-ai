@@ -2,6 +2,8 @@
 from contextlib import closing
 import json
 import shutil
+import sys
+from types import SimpleNamespace
 
 import pytest
 from pai import environments, sim_scenes, testing
@@ -17,6 +19,8 @@ def test_independent_folder_switches(tmp_path, physics, music, club_folder):
         (folder/filename).write_text(json.dumps(obj), encoding="utf-8")
     info = dict(name=name, remix_of="dj-club")
     if physics:
+        if sys.version_info >= (3, 14):
+            pytest.importorskip("mujoco")
         info["physics"] = "mujoco"
         shutil.copyfile(source/"physics.json", folder/"physics.json")
     if music:
@@ -45,6 +49,8 @@ def test_independent_folder_switches(tmp_path, physics, music, club_folder):
 
 
 def test_fixed_scenery_only(club_folder):
+    if sys.version_info >= (3, 14):
+        pytest.importorskip("mujoco")
     from pai.dj_physics import Club
 
     world = environments.read(club_folder / "physics.json")
@@ -59,3 +65,24 @@ def test_fixed_scenery_only(club_folder):
         for invalid in (None, {}, "cup", [None] * 13):
             with pytest.raises(ValueError, match="physics.json"):
                 Club(bridge, dict(world, loose=invalid))
+
+
+def test_missing_physics_only_blocks_simulation(tmp_path, monkeypatch, capsys):
+    from pai import cli
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(sys.modules, "mujoco", None)
+    monkeypatch.setattr(environments, "sys", SimpleNamespace(version_info=(3, 14)))
+    info = {"name": "dj-club", "title": "FILAMENT", "physics": "mujoco"}
+    monkeypatch.setattr(environments, "created", lambda name: tmp_path.resolve())
+    monkeypatch.setattr(environments, "resolve", lambda name: (info, tmp_path))
+    (tmp_path / "challenge.json").write_text('{"practice":[{"name":"set"}]}')
+    message = ("FILAMENT needs physics (MuJoCo), which has no build for Python 3.14 yet. "
+               "Use Python 3.10 to 3.13.")
+    environments.require_physics({"name": "photo-booth"})
+    assert cli.main(["env", "open", "dj-club", "--no-open"]) != 0
+    assert capsys.readouterr().err.splitlines() == ["pai: " + message]
+    (tmp_path / ".pai-env.json").write_text('{"name":"dj-club","robot":"127.0.0.1:8765"}')
+    (tmp_path / "main.py").write_text("pass")
+    assert cli.main(["env", "test"]) != 0
+    assert capsys.readouterr().err.splitlines() == ["pai: " + message]

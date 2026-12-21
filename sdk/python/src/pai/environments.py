@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -102,6 +104,17 @@ def require_simulator(info):
     robot = info.get("robot", "lamp")
     if robot != "lamp":
         raise ValueError(f"{info['name']} needs {robot}. This SDK cannot simulate {robot} yet.")
+
+
+def require_physics(info):
+    if info.get("physics") != "mujoco" or importlib.util.find_spec("mujoco") is not None:
+        return
+    title = info.get("title") or info["name"]
+    if sys.version_info >= (3, 14):
+        version = f"{sys.version_info[0]}.{sys.version_info[1]}"
+        raise ValueError(f"{title} needs physics (MuJoCo), which has no build for Python {version} yet. "
+                         "Use Python 3.10 to 3.13.")
+    raise ValueError(f"{title} needs physics (MuJoCo). Install mujoco==3.3.7 and restart pai sim.")
 
 
 def _fetch(url: str, path: Path, digest: str):
