@@ -2793,9 +2793,10 @@ chuyện riêng của người khác, trừ khi mọi nguồn mục đó dẫn �
 trao đổi là chưa đủ. Một ngoại lệ (#10672, quyết định của chủ ngày 20/12): chủ
 đề và tóm tắt của một episode được nhắc những điều đó khi mọi bản ghi nó bao
 gồm là điều đã giữ hoặc việc chính người đó giao cho agent của họ
-(`nightly::agent_task`: tin báo của việc, `agent_task` kèm `agent_asks`, hoặc
+(`nightly::own_task`: tin báo của việc, `agent_task` kèm `agent_asks`, hoặc
 lượt trao đổi họ giao việc, trong phạm vi riêng của một người đã biết, không
-có dòng `speakers` nào ghi tên người khác). Cảm xúc của episode và mọi loại
+có dòng `speakers` nào ghi tên người khác; tin báo mà người đó đáp lại bằng lời
+về sức khoẻ hay tiền bạc thì không tính). Cảm xúc của episode và mọi loại
 mục khác vẫn chỉ theo điều đã giữ; chuyện trong phòng, lời nghe lỏm và lời của
 người khác không bao giờ là việc giao cho agent. Kiểm tra bằng danh sách từ tiếng Anh và tiếng Việt
 (`nightly::private`), là lớp chặn dự phòng sau lời nhắc; một cách diễn đạt

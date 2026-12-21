@@ -21,7 +21,7 @@
 //! chapters".
 use crate::{
     days::{Days, Error, Result, ensure_person, next_id},
-    nightly::{DAY_MS, MAX_ITEMS, agent_task, bad, known, private},
+    nightly::{DAY_MS, MAX_ITEMS, bad, known, own_task, private, task_columns},
     search,
     store::{Day, Person},
 };
@@ -155,7 +155,7 @@ fn has_chapter(db: &rusqlite::Connection, person: &Person, monday: &str) -> Resu
 /// `most_cites` distinct cites), cites of the job's items only, every given
 /// item still there, [`grounded`] in what it cites, and no private matter
 /// unless every cited item rests on a kept thing, or is an episode resting
-/// only on kept things and the person's own agent tasks ([`agent_task`],
+/// only on kept things and the person's own agent tasks ([`own_task`],
 /// #10672). `Err("none")` when nothing
 /// is proposed.
 pub(crate) fn check(
@@ -203,18 +203,37 @@ pub(crate) fn check(
     let mut words = String::new();
     let mut explicit = true;
     let query = format!(
-        "SELECT e.rid,e.at_unix_ms,e.text,n.detail,EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND q.kind='kept'))) OR (n.kind='episode' AND EXISTS (SELECT 1 FROM sources s WHERE s.child=e.rid) AND NOT EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND NOT (p.kind='kept' OR {}))) FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {from}",
-        agent_task("p")
+        "SELECT e.rid,e.at_unix_ms,e.text,n.detail,EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND q.kind='kept'))),n.kind='episode' FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {from}"
+    );
+    // An episode's sources, each a kept thing or the person's own agent
+    // task (#10672, [`own_task`]).
+    let under = format!(
+        "SELECT p.kind='kept',{} FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=?1",
+        task_columns("p")
     );
     for id in &cites {
-        let found: Option<(i64, u64, String, String, bool)> = tx
+        let found: Option<(i64, u64, String, String, bool, bool)> = tx
             .query_row(&query, params![person.as_str(), id], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
             })
             .optional()?;
-        let Some((rid, at, text, detail, kept)) = found else {
+        let Some((rid, at, text, detail, mut kept, episode)) = found else {
             return Ok(Err("forgotten"));
         };
+        if !kept && episode {
+            let under: Vec<bool> = tx
+                .prepare(&under)?
+                .query_map([rid], |r| Ok(r.get::<_, bool>(0)? || own_task(r, 1)?))?
+                .collect::<rusqlite::Result<_>>()?;
+            kept = !under.is_empty() && under.iter().all(|ok| *ok);
+        }
         words.push_str(&text);
         words.push(' ');
         if let Ok(detail) = serde_json::from_str::<Value>(&detail)

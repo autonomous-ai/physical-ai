@@ -111,13 +111,23 @@ const NIGHT_READS: &str = "((trim(heard)!='' AND category IS NOT 'agent_task') O
 /// news of a task they handed to their agent (`pai_msgs::known::AGENT_TASK`,
 /// with its `agent_asks`) or the exchange they handed it over in
 /// (`agent_asks.handoff`), in a known person's own scope, no `speakers` row
-/// naming anyone else. An episode resting only on such rows (and kept
-/// things) may name health or money ([`Apply::episode`]); every other item
-/// keeps the kept-only rule ([`private`]).
-pub(crate) fn agent_task(row: &str) -> String {
+/// naming anyone else; a news the person answered with health or money
+/// words ("Thanks. I owe Lan 200 dollars.") is not one, the reply being
+/// plain talk. An episode resting only on such rows (and kept things) may
+/// name health or money ([`Apply::episode`]); every other item keeps the
+/// kept-only rule ([`private`]). Three columns for a query over the row,
+/// read back by [`own_task`].
+pub(crate) fn task_columns(row: &str) -> String {
     format!(
-        "({row}.person LIKE 'p-%' AND EXISTS (SELECT 1 FROM agent_asks a WHERE a.rid={row}.rid OR a.handoff={row}.rid) AND NOT EXISTS (SELECT 1 FROM speakers k WHERE k.rid={row}.rid AND k.speaker!={row}.person))"
+        "({row}.person LIKE 'p-%' AND EXISTS (SELECT 1 FROM agent_asks a WHERE a.rid={row}.rid OR a.handoff={row}.rid) AND NOT EXISTS (SELECT 1 FROM speakers k WHERE k.rid={row}.rid AND k.speaker!={row}.person)),EXISTS (SELECT 1 FROM agent_asks t WHERE t.rid={row}.rid),{row}.heard"
     )
+}
+
+/// The [`task_columns`] at `at` of `r`: whether the row is the person's
+/// own agent task, a news with a private reply not.
+pub(crate) fn own_task(r: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<bool> {
+    let (task, news, heard): (bool, bool, String) = (r.get(at)?, r.get(at + 1)?, r.get(at + 2)?);
+    Ok(task && !(news && private(&heard)))
 }
 pub const PROFILE_KINDS: [&str; 7] = [
     "identity",
@@ -328,7 +338,7 @@ struct Source {
     /// Said or kept as the person: no `speakers` row names anyone else (a
     /// guest's line filed in their record is not theirs).
     own: bool,
-    /// The person's own agent task ([`agent_task`]): clears health or
+    /// The person's own agent task ([`own_task`]): clears health or
     /// money in an episode only.
     task: bool,
     /// An existing item's nightly kind and fields.
@@ -1373,7 +1383,7 @@ impl Days {
         let mut sources = BTreeMap::new();
         let query = format!(
             "SELECT e.rid,e.kind,e.at_unix_ms,e.day,e.heard,e.said,e.text,n.kind,n.detail,(e.kind='kept' OR EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND p.kind='kept')),NOT EXISTS (SELECT 1 FROM speakers p WHERE p.rid=e.rid AND p.speaker!=?1),{} FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1",
-            agent_task("e")
+            task_columns("e")
         );
         for id in batch_ids.iter().chain(&existing_ids) {
             let found = tx
@@ -1390,7 +1400,7 @@ impl Days {
                         text: r.get(6)?,
                         explicit: r.get(9)?,
                         own: r.get(10)?,
-                        task: r.get(11)?,
+                        task: own_task(r, 11)?,
                         item: kind.map(|kind| {
                             (
                                 kind,
@@ -4690,7 +4700,7 @@ mod tests {
 
     /// #10672, the owner's ruling of 20 Dec: a task the person handed to
     /// their agent is theirs to keep in an episode even when it names money
-    /// ("tax", "pay"), as a kept thing is ([`agent_task`]). The same word in
+    /// ("tax", "pay"), as a kept thing is ([`own_task`]). The same word in
     /// a plain exchange of theirs is still dropped (`private_kind`).
     #[test]
     fn an_agent_task_episode_with_a_money_word_survives_the_night_and_a_plain_line_does_not() {
@@ -4701,7 +4711,8 @@ mod tests {
             day,
             "Ask Claude Code to sort my tax receipts.",
             "Claude Code: sort my tax receipts",
-            "",
+            // A plain answer to the news keeps it the person's task.
+            "Thanks.",
         );
         let (_, fine_news) = handed_task(
             &mut s,
@@ -4731,28 +4742,42 @@ mod tests {
 
     /// #10672: an agent task clears health or money for an episode only.
     /// A fact citing only the news (its money word in Mai's answer), a
-    /// feeling citing only the hand-off (a health word beside the ask), and
-    /// an episode's own feeling stay kept-only (`private_kind`).
+    /// feeling citing only the hand-off (a health word beside the ask), an
+    /// episode's own feeling, and an episode over a news Mai answered with
+    /// a money word (the answer is plain talk, not the task) stay kept-only
+    /// (`private_kind`).
     #[test]
     fn an_agent_task_clears_private_words_for_an_episode_only() {
         let mut s = Scratch::new("agent-task-episode-only");
         let day = NOW - DAY_MS;
-        let (handoff, news) = handed_task(
+        let (dentist_from, dentist_news) = handed_task(
             &mut s,
             day,
             "Ask Claude Code to find a dentist, my diabetes is back.",
             "Claude Code: find a dentist",
             "Thanks. I owe Lan 200 dollars.",
         );
+        let (checkup_from, checkup_news) = handed_task(
+            &mut s,
+            day + 10,
+            "Ask Claude Code to book a checkup.",
+            "Claude Code: book a checkup",
+            "",
+        );
         let input = s.prepare(day, NOW);
         let applied = s.apply(
             &input["input"]["job"],
             json!({
-                "facts":[{"kind":"other","claim":"Owes Lan 200 dollars.","cites":[news]}],
-                "feelings":[{"text":"Worried the diabetes is back.","cites":[handoff]}],
-                "episodes":[{"first":handoff,"last":news,"topic":"dentist",
-                    "gist":"Asked Claude Code to find a dentist; it finished.",
-                    "feeling":"worried about diabetes","importance":0.5}]
+                "facts":[{"kind":"other","claim":"Owes Lan 200 dollars.","cites":[dentist_news]}],
+                "feelings":[{"text":"Worried the diabetes is back.","cites":[dentist_from]}],
+                "episodes":[
+                    {"first":dentist_from,"last":dentist_news,"topic":"dentist",
+                        "gist":"Asked Claude Code to find a dentist; owes Lan 200 dollars.",
+                        "importance":0.5},
+                    {"first":checkup_from,"last":checkup_news,"topic":"checkup",
+                        "gist":"Asked Claude Code to book a checkup; it finished.",
+                        "feeling":"worried about diabetes","importance":0.5}
+                ]
             }),
             true,
             NOW + 10,
@@ -4760,7 +4785,7 @@ mod tests {
         assert_eq!(applied["accepted"]["fact"], 0, "{applied}");
         assert_eq!(applied["accepted"]["feeling"], 0, "{applied}");
         assert_eq!(applied["accepted"]["episode"], 0, "{applied}");
-        assert_eq!(applied["reasons"], json!({"private_kind":3}), "{applied}");
+        assert_eq!(applied["reasons"], json!({"private_kind":4}), "{applied}");
     }
 
     /// #10672: a hand-off with a `speakers` row naming someone else (a
