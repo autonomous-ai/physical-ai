@@ -31,6 +31,7 @@ chỗ liên quan.
 | `skills/run` (riêng tư) | `pai-skills` | một kỹ năng theo tên; đối số chỉ là số, có hay không, và tên ngắn. Tư thế đứng mà một người yêu cầu (`set_pose`: đứng thẳng lên, trở lại bình thường, thấp xuống, ngồi) là kỹ năng Pose, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15) | `{id, cause, claim, skill, args}` |
 | `memory/remember` (riêng tư) | `pai-memory` | điều người nhờ nó nhớ | `{op: remember, at_unix_ms, text}` |
 | `memory/recall` (riêng tư) | `pai-memory` | như trên | |
+| `search/ask` (riêng tư, chỉ nhận trả lời của `pai-search.service`) | `pai-search` (của voice-removals-b, #11876 21/12 12:21) | `web_search`, mô hình có thể gọi trong một câu cho điều nó không tự biết (thời tiết, tin tức, tỉ số): là đọc, không phải hành động, nên không có hành động nào vào quyết định và không chờ kết quả. Tối đa 1,8 s; mô hình được báo tối đa 3 kết quả, mỗi kết quả 500 ký tự, hoặc một mã ngắn (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) và nói ra điều đó. Không bao giờ thành việc của agent. Câu hỏi không bao giờ được ghi log | `{query}` (tối đa 256 ký tự); trả về `{results: [{title, url, text}]}`. Phía bộ óc của các dòng hợp đồng cho đến khi dòng của hợp đồng có (`search.rs`) |
 | `voice/say` (action riêng tư) | `pai-voice` | lời của một khoảnh khắc | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: bây giờ + 3 s}` |
 | mô hình nhanh | relay | một vòng để trả lời và hành động, thêm một vòng để nói hành động ra sao | xem "Mô hình" |
 

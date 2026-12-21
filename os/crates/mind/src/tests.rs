@@ -1303,7 +1303,14 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     assert_eq!(asked.len(), 2, "one round to act, one to word it");
     assert_eq!(
         asked[0].tools,
-        ["move", "run_skill", "set_pose", "remember", "volume_down"]
+        [
+            "move",
+            "run_skill",
+            "set_pose",
+            "remember",
+            "volume_down",
+            search::NAME
+        ]
     );
     assert!(
         asked[1].tools.is_empty(),
@@ -1828,7 +1835,8 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "remember",
             "volume_down",
             "light_off",
-            "set_timer"
+            "set_timer",
+            search::NAME
         ]
     );
     assert!(stage.asked().is_empty(), "{:?}", stage.asked());
@@ -4297,4 +4305,129 @@ async fn an_answer_superseded_before_its_words_asks_nothing() {
     assert_eq!(older.ended, quiet::SUPERSEDED);
     assert!(older.decision.acts.is_empty());
     assert!(stage.asked().is_empty());
+}
+
+// `web_search`, through pai-cloud's search.
+
+/// The world view and memory as [`lamp`]'s, and a web search that finds the weather, keeping each
+/// query it was asked.
+struct Searching(Given, Mutex<Vec<String>>);
+
+impl Senses for Searching {
+    fn world(&self) -> Option<Value> {
+        self.0.world()
+    }
+    fn recall(&self, line: &str, words: &str) -> Vec<String> {
+        self.0.recall(line, words)
+    }
+    fn web_search(&self, query: &str) -> Result<Value, &'static str> {
+        self.1.lock().unwrap().push(query.to_owned());
+        Ok(search::told(&json!({"results": [
+            {"title": "Hanoi weather", "url": "https://w.invalid/hanoi", "content": "24°C, cloudy."},
+        ]})))
+    }
+}
+
+/// "What's the weather in Hanoi?" is looked up in the same answer: the model is offered
+/// `web_search`, its call is asked of the search, what was found goes back to it, and its next
+/// round words it. A read: no act joins the decision, and no task is prepared.
+#[tokio::test]
+async fn a_live_fact_is_searched_and_worded_in_the_same_answer() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(search::NAME, json!({"query": " weather in Hanoi today "})),
+        Turn::says(&["It's 24 degrees and cloudy in Hanoi."]),
+    ]);
+    let senses = Arc::new(Searching(
+        Given {
+            world: Some(standing()),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        },
+        Mutex::new(Vec::new()),
+    ));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), senses.clone(), kept, Stage::none());
+    let started = std::time::Instant::now();
+    let (decision, out) = hear(&mind, line("l-ws", "what's the weather in Hanoi?")).await;
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(*senses.1.lock().unwrap(), ["weather in Hanoi today"]);
+    let asked = model.asked();
+    assert!(asked[0].tools.iter().any(|tool| tool == search::NAME));
+    assert_eq!(
+        told_of_acts(&model),
+        [json!({"ok": true, "results": [
+            {"title": "Hanoi weather", "url": "https://w.invalid/hanoi", "text": "24°C, cloudy."},
+        ]})]
+    );
+    assert_eq!(out.concat(), "It's 24 degrees and cloudy in Hanoi.");
+    assert!(decision.acts.is_empty(), "{:?}", decision.acts);
+    assert!(decision.said);
+}
+
+/// A call with no query is told so, and asks no search.
+#[tokio::test]
+async fn a_web_search_with_no_query_asks_nothing() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(search::NAME, json!({"query": "  "})),
+        Turn::says(&["What should I look up?"]),
+    ]);
+    let senses = Arc::new(Searching(
+        Given {
+            world: Some(standing()),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        },
+        Mutex::new(Vec::new()),
+    ));
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    hear(&mind, line("l-wq", "look it up")).await;
+    assert!(senses.1.lock().unwrap().is_empty());
+    assert_eq!(
+        told_of_acts(&model),
+        [json!({"ok": false, "why": search::why::NO_QUERY})]
+    );
+}
+
+/// What `pai-search` answers is told in at most three results, each cut, a result with no title
+/// named by its address; its own why, or none found, when it has no results.
+#[test]
+fn a_search_answer_is_told_in_three_or_says_why() {
+    let long = "x".repeat(900);
+    let told = search::told(&json!({"results": [
+        {"title": "One", "url": "https://a.invalid", "text": long},
+        {"title": "Two", "url": "https://b.invalid", "content": "two"},
+        {"url": "https://c.invalid", "text": "three"},
+        {"title": "Four", "url": "https://d.invalid", "text": "four"},
+        {"title": "no address"},
+    ]}));
+    let results = told["results"].as_array().unwrap();
+    assert_eq!(told["ok"], true);
+    assert_eq!(results.len(), search::RESULTS);
+    assert_eq!(
+        results[0]["text"].as_str().unwrap().chars().count(),
+        search::TEXT_CHARS
+    );
+    assert_eq!(results[1]["text"], "two");
+    assert_eq!(results[2]["title"], "https://c.invalid");
+    assert_eq!(
+        search::told(&json!({"results": []})),
+        json!({"ok": false, "why": search::why::NOTHING_FOUND})
+    );
+    assert_eq!(
+        search::told(&json!({"why": "late"})),
+        json!({"ok": false, "why": search::why::LATE})
+    );
+    assert_eq!(
+        search::told(&json!({"why": "engines_down"})),
+        json!({"ok": false, "why": search::why::FAILED})
+    );
+    assert_eq!(
+        search::ask_of("weather in Hanoi"),
+        json!({"query": "weather in Hanoi"})
+    );
 }
