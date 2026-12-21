@@ -2376,7 +2376,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         eprintln!("pai-body: strain guard on: {:?}", limits.strain_guard);
     }
     let move_door = std::cell::RefCell::new(bus.as_ref().and_then(|_| {
-        pai_body::claims::Door::open(&moves, simulated, scene.as_ref())
+        let sent = pai_body::moves::Sent::reach_besides(moves_reach, &moves);
+        pai_body::claims::Door::open(&moves, sent, simulated, scene.as_ref())
             .inspect_err(|e| eprintln!("pai-body: move service unavailable: {e}"))
             .ok()
     }));

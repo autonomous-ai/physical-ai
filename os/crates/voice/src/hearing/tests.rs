@@ -264,19 +264,6 @@ fn a_new_request_ends_the_old_line_and_opens_a_new_one() {
 }
 
 #[test]
-fn once_the_voice_says_it_the_bridge_says_nothing() {
-    let mut hearing = Hearing::new("t");
-    hearing.activity(&activity(1, true, S), S);
-    hearing.voice_says_it();
-    assert!(hearing.quiet());
-    hearing.activity(&activity(1, false, 2 * S), 2 * S);
-    hearing.activity(&activity(2, true, 3 * S), 3 * S);
-    hearing.tick(4 * S);
-    let (turns, lines) = hearing.take();
-    assert!(turns.is_empty() && lines.is_empty());
-}
-
-#[test]
 fn ids_carry_the_start_tag_so_a_restart_makes_new_ones() {
     let mut first = Hearing::new("Boot-AAAA");
     let mut second = Hearing::new("boot-bbbb");
@@ -356,4 +343,104 @@ fn a_name_after_a_line_ended_does_not_call_it() {
             }
         ))
     );
+}
+
+/// The voice's own thread on a bus (`run`): its activity speaking, pausing
+/// and gone quiet, and its verdict, are said as the contract's `hearing/turn`
+/// (speaking, pausing, ended, one line id) and `hearing/line` (as it opens,
+/// and final, called), all under the voice's name.
+#[test]
+fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
+    use pai_msgs::{HearingLine, HearingTurn, TurnState, TurnVerdict, VoiceTurn};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    use std::time::{Duration, Instant};
+    let root = std::path::PathBuf::from(format!("/tmp/vht-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut heard_turns = bus.subscribe(HearingTurn::TOPIC, "test_turn").unwrap();
+    let mut heard_lines = bus.subscribe(HearingLine::TOPIC, "test_line").unwrap();
+    let mut activities = bus
+        .publisher_declared(
+            PersonActivity::TOPIC,
+            &PersonActivity::declaration(),
+            "voice",
+        )
+        .unwrap();
+    let mut verdicts = bus
+        .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
+        .unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let thread = {
+        let (bus, stop) = (bus.clone(), stop.clone());
+        std::thread::spawn(move || super::run(&bus, &stop))
+    };
+    // The thread subscribes as it starts.
+    let up_by = Instant::now() + Duration::from_secs(5);
+    while bus.subscribers(PersonActivity::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "the thread never listened");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let (mut turns, mut lines) = (Vec::new(), Vec::new());
+    let mut listen = |for_ms: u64,
+                      speaking: Option<bool>,
+                      turns: &mut Vec<HearingTurn>,
+                      lines: &mut Vec<HearingLine>| {
+        let until = Instant::now() + Duration::from_millis(for_ms);
+        while Instant::now() < until {
+            if let Some(speaking) = speaking {
+                let now = pai_bus::monotonic_us();
+                let mut said = activity(4, speaking, now);
+                said.stamp.at_us = now;
+                activities.publish_json(now, &said).unwrap();
+            }
+            std::thread::sleep(Duration::from_millis(100));
+            while let Some(message) = heard_turns.recv(Duration::ZERO).unwrap() {
+                assert_eq!(message.header.source, crate::bus_out::SOURCE);
+                turns.push(message.parse::<HearingTurn>().unwrap());
+            }
+            while let Some(message) = heard_lines.recv(Duration::ZERO).unwrap() {
+                assert_eq!(message.header.source, crate::bus_out::SOURCE);
+                lines.push(message.parse::<HearingLine>().unwrap());
+            }
+        }
+    };
+    // Speaking for 0.5 s, paused for 0.7 s, then the voice says nothing more.
+    listen(500, Some(true), &mut turns, &mut lines);
+    listen(700, Some(false), &mut turns, &mut lines);
+    listen(1_500, None, &mut turns, &mut lines);
+    verdicts
+        .publish_json(
+            pai_bus::monotonic_us(),
+            &VoiceTurn {
+                request: 4,
+                verdict: TurnVerdict::Answered,
+            },
+        )
+        .unwrap();
+    listen(500, None, &mut turns, &mut lines);
+    stop.store(true, Ordering::Relaxed);
+    thread.join().unwrap().unwrap();
+    let mut said: Vec<TurnState> = turns.iter().map(|turn| turn.state).collect();
+    said.dedup();
+    assert_eq!(
+        said,
+        [TurnState::Speaking, TurnState::Pausing, TurnState::Ended],
+        "{turns:?}"
+    );
+    assert!(
+        turns
+            .iter()
+            .all(|turn| turn.line == turns[0].line && turn.check().is_ok())
+    );
+    assert_eq!(
+        lines.iter().map(|line| line.r#final).collect::<Vec<_>>(),
+        [false, true],
+        "{lines:?}"
+    );
+    assert!(lines.iter().all(|line| line.line == turns[0].line));
+    assert!(lines[1].called.open, "answered: said to the lamp");
+    let _ = std::fs::remove_dir_all(&root);
 }

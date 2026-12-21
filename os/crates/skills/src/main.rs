@@ -5509,6 +5509,20 @@ fn says_no(heard: &str) -> bool {
         })
 }
 
+/// Whether the owner's language, as setup keeps it on the bus
+/// (`setup/language`, #10709's A41: published at each start of the lamp and
+/// after each new language), is one other than English. None kept yet, or
+/// one that can't be read or isn't setup's, is English, as no language file
+/// was. Read where the ask is decided, so a language set since is followed.
+fn owner_speaks_other_than_english(bus: &Bus) -> bool {
+    bus.latest(pai_msgs::SetupLanguage::TOPIC)
+        .ok()
+        .flatten()
+        .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok())
+        .filter(|language| language.check().is_ok())
+        .is_some_and(|language| language.other_than_english())
+}
+
 fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), String> {
     use pai_body::first_stand;
     let lines = sockets
@@ -5519,7 +5533,7 @@ fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), Stri
     if let Some(refused) = sockets.may.refuses(&Call::Say(String::new())) {
         return Err(refused);
     }
-    if first_stand::speaks_other_than_english(first_stand::language_text().as_deref()) {
+    if owner_speaks_other_than_english(bus) {
         return Err("a spoken yes is heard in English words only".into());
     }
     // Subscribed before the ask, so no line after it is missed.
@@ -8747,6 +8761,37 @@ mod tests {
         let started = Instant::now();
         assert_eq!(owner_asked(&bus), None);
         assert!(started.elapsed() <= OWNER_WITHIN + Duration::from_secs(1));
+    }
+
+    /// #10709's A41: the turn-off's spoken yes reads the owner's language
+    /// from setup's kept `setup/language`, never the file. None kept, `en`,
+    /// or a value not setup's is English, as no file was; any other of
+    /// setup's codes is not, so no English yes is asked.
+    #[test]
+    fn the_owners_language_is_read_from_setups_kept_topic() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        assert!(!owner_speaks_other_than_english(&bus));
+        let mut setup = bus
+            .publisher_declared(
+                pai_msgs::SetupLanguage::TOPIC,
+                &pai_msgs::SetupLanguage::declaration(),
+                "setup",
+            )
+            .unwrap();
+        let mut keep = |language: serde_json::Value| {
+            setup
+                .publish_json(pai_ipc::monotonic_us(), &json!({ "language": language }))
+                .unwrap();
+        };
+        keep(json!("vi"));
+        assert!(owner_speaks_other_than_english(&bus));
+        keep(json!("en"));
+        assert!(!owner_speaks_other_than_english(&bus));
+        keep(json!(null));
+        assert!(!owner_speaks_other_than_english(&bus));
+        keep(json!("xx"));
+        assert!(!owner_speaks_other_than_english(&bus));
     }
 
     /// #10683: only a skill's own trigger run's note is asked as a moment;

@@ -4,10 +4,12 @@ use crate::{
     body::Glimpse,
     bus_out::ToldNews,
     clips::{self, Clip},
-    moves::{Loaded, MoveTag, Priority, Source},
+    moves::{self, Loaded, MoveTag, Priority, Sent, Source},
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
-use pai_msgs::{Actor, BodyMoveReply, BodyMoveRequest, Claim, GestureState, RobotOutcome, Went};
+use pai_msgs::{
+    Actor, BodyMoveReply, BodyMoveRequest, Claim, DrawnMove, GestureState, RobotOutcome, Went,
+};
 use serde_json::json;
 use std::{
     collections::{HashMap, VecDeque},
@@ -142,13 +144,19 @@ pub(crate) fn wins(new: Owner, old: Owner, external: bool) -> Option<bool> {
 
 pub type Move = (&'static Clip, Priority, Source);
 
+/// Why an ask is refused, as its reply says it.
+const REFUSED: &str = "refused";
+/// A drawn move this body can't play; the journal says what is wrong with it.
+const UNPLAYABLE: &str = "unplayable";
+
 fn admitted(
     ask: &BodyMoveRequest,
     moves: &Loaded,
+    sent: &mut Sent,
     ticket: u64,
     now: u64,
     unit: Option<&str>,
-) -> Option<Move> {
+) -> Result<Move, &'static str> {
     let c = &ask.claim;
     let permitted = match unit {
         Some("pai-mind.service") => {
@@ -161,26 +169,50 @@ fn admitted(
     if !permitted
         || ask.check().is_err()
         || !pai_msgs::is_code(&c.source)
-        || !c.holds_at(pai_bus::kernel_boot_id()?, now)
+        || !pai_bus::kernel_boot_id().is_some_and(|boot| c.holds_at(boot, now))
         || c.until_us - now > Claim::MOST_US
     {
-        return None;
+        return Err(REFUSED);
     }
-    let clip = clips::LOOKS
-        .iter()
-        .find(|clip| clip.name == ask.r#move)
-        .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
-        .or_else(|| clips::named(&ask.r#move))
-        .or_else(|| moves.named(&ask.r#move))?;
+    let mut source = Source::new(&c.source).ok_or(REFUSED)?;
+    let clip = match &ask.drawn {
+        // A skill's own move. The mind asks by name only.
+        Some(drawn) if unit == Some("pai-skills.service") => played(&ask.r#move, drawn, sent)
+            .map_err(|why| {
+                eprintln!("pai-body: {}: {why}", moves::REFUSED);
+                UNPLAYABLE
+            })?,
+        Some(_) => return Err(REFUSED),
+        None => clips::LOOKS
+            .iter()
+            .find(|clip| clip.name == ask.r#move)
+            .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
+            .or_else(|| clips::named(&ask.r#move))
+            .or_else(|| moves.named(&ask.r#move))
+            .ok_or(REFUSED)?,
+    };
     if crate::idle::is_move(clip) || clip.name == clips::CALLED.name {
-        return None;
+        return Err(REFUSED);
     }
-    let mut source = Source::new(&c.source)?;
     source.claim = Some(MoveTag {
         ticket,
         until_us: c.until_us,
     });
-    Some((clip, c.priority, source))
+    Ok((clip, c.priority, source))
+}
+
+/// The clip of a move sent whole, held to what the mood socket holds one to
+/// ([`Sent`]), and never under a name `body/move` already plays.
+fn played(name: &str, drawn: &DrawnMove, sent: &mut Sent) -> Result<&'static Clip, String> {
+    if BodyMoveRequest::NAMED.contains(&name) {
+        return Err(format!("{name:?} is one of the body's own moves"));
+    }
+    sent.keep(moves::Move {
+        name: name.to_owned(),
+        step_ms: drawn.step_ms,
+        frames: drawn.frames.clone(),
+        hand_over_at_ms: drawn.hand_over_at_ms,
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -309,10 +341,17 @@ impl Ledger {
             .is_some_and(|(a, b)| a.name == b.name && a.ticket == b.ticket);
         if !same && let Some(motion) = old {
             let cut = !glimpse.gesture_finished || glimpse.hand || current.is_some();
+            let (outcome, why) = if cut {
+                (Went::Cut, Some("interrupted"))
+            } else if glimpse.gesture_short {
+                (Went::Failed, Some("servo"))
+            } else {
+                (Went::Did, None)
+            };
             emit(End {
                 motion,
-                outcome: if cut { Went::Cut } else { Went::Did },
-                why: cut.then_some("interrupted"),
+                outcome,
+                why,
                 by: if glimpse.hand {
                     Source::new("person")
                 } else {
@@ -532,7 +571,14 @@ impl Outcomes {
 }
 
 impl Door {
-    pub fn open(moves: &Loaded, simulated: bool, scene: Option<&SceneClock>) -> io::Result<Self> {
+    /// `sent` keeps the moves sent whole here, with this lamp's reach: its
+    /// own, beside the mood socket's.
+    pub fn open(
+        moves: &Loaded,
+        sent: Sent,
+        simulated: bool,
+        scene: Option<&SceneClock>,
+    ) -> io::Result<Self> {
         let bus = Bus::from_environment()?;
         let outcomes = match scene {
             Some(scene) => Outcomes::on_scene(Bus::from_environment()?, scene)?,
@@ -552,6 +598,7 @@ impl Door {
                 moves: moves.moves.clone(),
                 refused: vec![],
             },
+            sent,
             simulated,
             outcomes,
         )
@@ -564,12 +611,14 @@ impl Door {
         moves: Loaded,
         simulated: bool,
     ) -> io::Result<Self> {
-        Self::start_with(server, moves, simulated, Outcomes::on(bus)?)
+        let sent = Sent::besides(&moves);
+        Self::start_with(server, moves, sent, simulated, Outcomes::on(bus)?)
     }
 
     pub(crate) fn start_with(
         mut server: Server,
         moves: Loaded,
+        mut sent: Sent,
         simulated: bool,
         mut outcomes: Outcomes,
     ) -> io::Result<Self> {
@@ -667,9 +716,9 @@ impl Door {
                     };
                     let now = monotonic_us();
                     ticket += 1;
-                    let ok = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
-                        .ok()
-                        .is_some_and(|ask| {
+                    let taken = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
+                        .map_err(|_| REFUSED)
+                        .and_then(|ask| {
                             let unit = if simulated {
                                 std::env::current_exe().ok().and_then(|body| {
                                     peer(
@@ -688,30 +737,41 @@ impl Door {
                                 || accepted.values().any(|a| a.ask.id == ask.id)
                                 || std::time::Instant::now() >= request.deadline
                             {
-                                return false;
+                                return Err(REFUSED);
                             }
-                            let Some(mut motion) = admitted(&ask, &moves, ticket, now, unit) else {
-                                return false;
+                            // Before a drawn move is kept, so that an ask refused
+                            // for these keeps nothing.
+                            let open = match &ask.renews {
+                                Some(first) => accepted.values().any(|a| {
+                                    a.ask.id == *first
+                                        && a.ask.r#move == ask.r#move
+                                        && a.ask.drawn == ask.drawn
+                                }),
+                                None => accepted.len() < LIMIT,
                             };
+                            if !open {
+                                return Err(REFUSED);
+                            }
+                            let mut motion = admitted(&ask, &moves, &mut sent, ticket, now, unit)?;
                             let id = ask.id.clone();
                             if let Some(first) = &ask.renews {
                                 let Some((&key, act)) =
                                     accepted.iter_mut().find(|(_, a)| a.ask.id == *first)
                                 else {
-                                    return false;
+                                    return Err(REFUSED);
                                 };
                                 let cell = &deadlines[slot(key)];
                                 if cell.owner.load(Ordering::Acquire) != key
                                     || !act.renew(&ask, unit, &cell.until)
                                     || cell.owner.load(Ordering::Acquire) != key
                                 {
-                                    return false;
+                                    return Err(REFUSED);
                                 }
                             } else {
                                 let Some(index) =
                                     (0..LIMIT).find(|&i| !accepted.keys().any(|&k| slot(k) == i))
                                 else {
-                                    return false;
+                                    return Err(REFUSED);
                                 };
                                 let key = ticket * LIMIT as u64 + index as u64;
                                 motion.2.claim.as_mut().unwrap().ticket = key;
@@ -721,7 +781,7 @@ impl Door {
                                 deadlines[index].owner.store(key, Ordering::Release);
                                 if send.try_send(motion).is_err() {
                                     deadlines[index].finish(key);
-                                    return false;
+                                    return Err(REFUSED);
                                 }
                                 accepted.insert(
                                     key,
@@ -737,13 +797,13 @@ impl Door {
                             if recent.len() > 128 {
                                 recent.pop_front();
                             }
-                            true
+                            Ok(())
                         });
                     let _ = server.reply(
                         request,
                         Ok(json!(BodyMoveReply {
-                            accepted: ok,
-                            why: (!ok).then(|| "refused".into())
+                            accepted: taken.is_ok(),
+                            why: taken.err().map(Into::into)
                         })),
                     );
                 }

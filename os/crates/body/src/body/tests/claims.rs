@@ -7,6 +7,7 @@ use pai_bus::{
     service::{Caller, Client, Server},
 };
 use pai_msgs::{Actor, BodyMoveReply, BodyMoveRequest as Request, RobotOutcome, Went};
+use serde_json::{Value, json};
 use std::{
     cell::RefCell,
     sync::atomic::{AtomicUsize, Ordering},
@@ -68,6 +69,21 @@ impl Fixture {
                 .unwrap();
         reply.check().unwrap();
         reply.accepted
+    }
+    /// A move sent whole, with what the test adds to the ask.
+    fn draw(&mut self, id: &str, name: &str, drawn: &Value, more: Value) -> BodyMoveReply {
+        let mut body = serde_json::json!({"id":id,"cause":"run-7","move":name,"drawn":drawn,
+        "claim":{"source":"skill:feelings","priority":"skill",
+            "clock_id":pai_bus::kernel_boot_id().unwrap(),
+            "until_us":pai_bus::monotonic_us() + 10_000_000}});
+        for (key, value) in more.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        let reply: BodyMoveReply =
+            serde_json::from_value(self.client.call(id, &body, Duration::from_secs(2)).unwrap())
+                .unwrap();
+        reply.check().unwrap();
+        reply
     }
     fn next(&mut self) -> RobotOutcome {
         let end: RobotOutcome = self
@@ -196,6 +212,146 @@ fn every_named_move_plays_and_reports_once() {
             .unwrap()
             .is_none()
     );
+}
+
+/// The moves the shipped skills drew, by file name.
+fn shipped() -> Vec<(String, Value)> {
+    let skills = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
+    let mut found = Vec::new();
+    for skill in std::fs::read_dir(skills).unwrap() {
+        let Ok(moves) = std::fs::read_dir(skill.unwrap().path().join("moves")) else {
+            continue;
+        };
+        for file in moves {
+            let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+            let mut drawn: Value = serde_json::from_str(&text).unwrap();
+            let name = drawn.as_object_mut().unwrap().remove("name").unwrap();
+            found.push((name.as_str().unwrap().to_owned(), drawn));
+        }
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found
+}
+
+#[test]
+fn every_move_the_shipped_skills_drew_is_taken() {
+    let moves = shipped();
+    assert!(moves.len() >= 12, "{}", moves.len());
+    // Eight asks may be open at once, and none of these is played here.
+    for few in moves.chunks(8) {
+        let mut f = Fixture::new("pai-skills.service");
+        for (name, drawn) in few {
+            let reply = f.draw(name, name, drawn, json!({}));
+            assert!(reply.accepted, "{name}: {reply:?}");
+            let (clip, priority, source) = f.door.borrow().take().unwrap();
+            assert_eq!((clip.name, priority), (name.as_str(), Priority::Skill));
+            assert_eq!(source.as_str(), "skill:feelings");
+            assert_eq!(json!(clip.frames), drawn["frames"]);
+        }
+    }
+}
+
+#[test]
+fn a_move_a_skill_drew_plays_and_ends_once_under_its_own_ask() {
+    let mut f = Fixture::new("pai-skills.service");
+    let (_, drawn) = shipped()
+        .into_iter()
+        .find(|(name, _)| name == "perk")
+        .unwrap();
+    assert!(f.draw("run-7.a1", "perk", &drawn, json!({})).accepted);
+    let (clip, priority, source) = f.door.borrow().take().unwrap();
+    let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let mut pending = Some(clip);
+    let mut pitch = Vec::new();
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        || {
+            let gesture = (time.get() >= Duration::from_secs(10))
+                .then(|| pending.take())
+                .flatten();
+            let from = gesture.map(|_| source);
+            (
+                Asked {
+                    gesture,
+                    ..Asked::default()
+                },
+                priority,
+                from,
+            )
+        },
+        |g| {
+            if g.gesture == Some("perk") {
+                pitch.push(g.goals[0]);
+            }
+            f.door.borrow_mut().step(g, &[]);
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled);
+    assert!(pitch.iter().any(|&goal| goal + 60 < pitch[0]), "{pitch:?}");
+    let end = f.next();
+    assert_eq!(
+        (end.ask.as_str(), end.what.as_str()),
+        ("run-7.a1", "move.perk")
+    );
+    assert_eq!(
+        (end.cause.as_deref(), end.outcome),
+        (Some("run-7"), Went::Did)
+    );
+    let more = f.outcomes.recv(Duration::from_millis(40)).unwrap();
+    assert!(more.is_none(), "one outcome for one ask");
+}
+
+#[test]
+fn a_drawn_move_is_held_to_the_bodys_own_checks_and_to_who_may_draw() {
+    let frames = vec![[0; 5]; 21];
+    let still = json!({"step_ms": 100, "frames": frames});
+    let mut far = still.clone();
+    far["frames"][10] = json!([0, 0, 0, 0, 4_000]);
+    let mut f = Fixture::new("pai-skills.service");
+    let why = |reply: BodyMoveReply| reply.why.unwrap_or_default();
+    assert_eq!(why(f.draw("far", "wave", &far, json!({}))), "unplayable");
+    // Never under a name the body plays itself.
+    for name in ["nod", "look_left", "look_at_face", "called", "settle"] {
+        let reply = f.draw(name, name, &still, json!({}));
+        assert_eq!(why(reply), "unplayable", "{name}");
+    }
+    let one = json!({"step_ms": 100, "frames": [[0, 0, 0, 0, 0]]});
+    assert_eq!(why(f.draw("one", "wave", &one, json!({}))), "refused");
+    assert!(f.door.borrow().take().is_none(), "none reached the servos");
+    // The same move goes on under a renewal; another one of its name does not.
+    let until = pai_bus::monotonic_us() + 20_000_000;
+    let mut claim = json!({"source": "skill:feelings", "priority": "skill",
+        "clock_id": pai_bus::kernel_boot_id().unwrap(), "until_us": until});
+    assert!(f.draw("wave-1", "wave", &still, json!({})).accepted);
+    let renews = json!({"renews": "wave-1", "claim": claim});
+    assert!(f.draw("wave-2", "wave", &still, renews).accepted);
+    let mut other = still.clone();
+    other["frames"][10] = json!([5, 0, 0, 0, 0]);
+    claim["until_us"] = json!(until + 1_000_000);
+    let renews = json!({"renews": "wave-1", "claim": claim});
+    assert_eq!(
+        why(f.draw("wave-3", "wave", &other, renews.clone())),
+        "refused"
+    );
+    // A refused ask keeps no move: the names the body has room for are left.
+    for n in 0..crate::moves::MOST_MOVES {
+        let name = format!("other-{n}");
+        assert_eq!(why(f.draw(&name, &name, &still, renews.clone())), "refused");
+    }
+    assert!(f.draw("last", "last", &still, json!({})).accepted);
+    // The mind asks by name only.
+    let mut f = Fixture::new("pai-mind.service");
+    assert_eq!(why(f.draw("mind", "wave", &still, json!({}))), "refused");
+    assert!(f.door.borrow().take().is_none());
 }
 
 #[test]
@@ -937,4 +1093,147 @@ fn limp_rest_reports_a_pending_slump_and_an_ask_from_a_missed_read_once() {
             .unwrap()
             .is_none()
     );
+}
+
+/// `name` played three times on a standing lamp, whose head's pitch cannot
+/// lift (go under) `stop`: each end, and how far that head went in it.
+fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u16)> {
+    let mut f = Fixture::new("pai-mind.service");
+    let mut waiting = Vec::new();
+    for id in ["third", "second", "first"] {
+        assert!(f.ask(
+            id,
+            name,
+            Priority::Conversation,
+            pai_bus::kernel_boot_id().unwrap(),
+            pai_bus::monotonic_us() + 25_000_000
+        ));
+        waiting.push(f.door.borrow().take().unwrap());
+    }
+    let (mut lamp, mut clock) = folded(Duration::from_secs(45));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.floor = stop.map(|at| (PITCH, at, 60));
+    let time = clock.time.clone();
+    let mut next = Duration::from_secs(12);
+    let mut spans: Vec<(u16, u16)> = Vec::new();
+    let mut was = false;
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            limp: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 600)),
+        None,
+        || Some((Mood::Resting, 0)),
+        || {
+            let one = (time.get() >= next).then(|| waiting.pop()).flatten();
+            if one.is_some() {
+                next += Duration::from_secs(10);
+            }
+            (
+                Asked {
+                    gesture: one.map(|one| one.0),
+                    ..Asked::default()
+                },
+                Priority::Conversation,
+                one.map(|one| one.2),
+            )
+        },
+        |g| {
+            let on = g.gesture == Some(name);
+            let at = g.positions[0];
+            if on && !was {
+                spans.push((at, at));
+            } else if on {
+                let span = spans.last_mut().unwrap();
+                *span = (span.0.min(at), span.1.max(at));
+            }
+            was = on;
+            f.door.borrow_mut().step(g, &[]);
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(spans.len(), 3);
+    spans
+        .into_iter()
+        .map(|(low, high)| {
+            let end = f.next();
+            (end.outcome, end.why, high - low)
+        })
+        .collect()
+}
+
+/// The main test lamp's head lifts no farther than about 1,904 (21 Dec,
+/// #11876), and its body told each `look_up` as done, the head never having
+/// moved. A nod there still goes down, and a look to the side is the base's.
+#[test]
+fn a_move_the_head_could_not_make_is_not_told_as_done() {
+    let servo = Some("servo".to_owned());
+    for (outcome, why, went) in played_against(Some(1_904.0), "look_up") {
+        assert_eq!((outcome, &why, went), (Went::Failed, &servo, 0));
+    }
+    for name in ["nod", "look_down", "look_left"] {
+        for (outcome, why, _) in played_against(Some(1_904.0), name) {
+            assert_eq!((outcome, why), (Went::Did, None), "{name}");
+        }
+    }
+    for (outcome, why, went) in played_against(None, "look_up") {
+        assert_eq!((outcome, why), (Went::Did, None));
+        assert!(went >= 35, "{went}");
+    }
+}
+
+/// A look to the side from a base already turned to the end of the lamp's own
+/// reach: the body cuts it there, and that is no servo's fault (the two reads
+/// of #12214). From home the same look goes all its way.
+#[test]
+fn a_turn_the_body_cut_at_its_own_reach_is_not_a_servo_that_failed() {
+    for (turned, least, most) in [(None, 55, 65), (Some(250.0), 0, 10)] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut look = clips::LOOKS.iter().find(|clip| clip.name == "look_right");
+        let (mut yaws, mut ends) = (Vec::new(), Vec::new());
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            || {
+                (
+                    Asked {
+                        gesture: (time.get() >= Duration::from_secs(14))
+                            .then(|| look.take())
+                            .flatten(),
+                        held: turned.is_some() && time.get() >= Duration::from_secs(6),
+                        aim: turned.map(|yaw| [yaw, 0.0]),
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                    None,
+                )
+            },
+            |g| {
+                if g.gesture == Some("look_right") {
+                    yaws.push(g.positions[2]);
+                }
+                if g.gesture_finished {
+                    ends.push(g.gesture_short);
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        let went = yaws.iter().max().unwrap() - yaws.iter().min().unwrap();
+        assert!((least..=most).contains(&went), "{turned:?}: {went}");
+        assert_eq!(ends, [false], "{turned:?}");
+    }
 }
