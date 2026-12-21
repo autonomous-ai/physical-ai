@@ -232,7 +232,7 @@ def _open(args):
     try:
         info, folder = data.resolve(name)
     except ValueError as exc:
-        if str(exc).startswith("Unknown environment"):
+        if str(exc).startswith("Unknown environment") and "Did you mean" not in str(exc):
             raise ValueError(f"{exc} For a moved or copied project, inspect it and run "
                              "pai env open SOURCE_FOLDER --trust only if you trust the code.") from exc
         raise

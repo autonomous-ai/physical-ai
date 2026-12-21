@@ -337,3 +337,19 @@ def test_built_index_fetches_metadata_for_cold_practice(tmp_path, monkeypatch):
     assert (folder / "environment.json").read_bytes() == files["environment.json"]
     scene, *_ = environments.practice(folder, "sample", 0)
     assert scene["music"] == "club" and scene["physics"] == {"solids": [], "loose": []}
+
+
+def test_misspelled_club_suggests_known_id_before_trust(monkeypatch, capsys, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(environments, "catalog", lambda: {"entries": {"dj-club": {}}})
+    assert cli.main(["env", "open", "dj-clb", "--json"]) == 2
+    message = json.loads(capsys.readouterr().out)["error"]
+    assert "dj-club" in message and "--trust" not in message
+
+
+def test_only_variation_suggests_omitting_flag(tmp_path):
+    (tmp_path / "scene.json").write_text('{"name":"solo","scene":1}')
+    (tmp_path / "environment.json").write_text('{"name":"solo","robot":"lamp"}')
+    (tmp_path / "challenge.json").write_text('{"practice":[{"name":"set"}]}')
+    with pytest.raises(ValueError, match="Omit --variation"):
+        environments.practice(tmp_path, "solo", 25)

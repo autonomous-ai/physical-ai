@@ -1,6 +1,7 @@
 """Discover checkout environments or materialize a wheel's pinned public data."""
 from __future__ import annotations
 
+import difflib
 import hashlib
 import importlib.util
 import json
@@ -168,6 +169,9 @@ def _fetch(url: str, path: Path, digest: str):
 def resolve(name: str, *, retry=None):
     index = catalog()
     if not isinstance(name, str) or not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", name) or name not in index["entries"]:
+        matches = difflib.get_close_matches(name, index["entries"], n=1, cutoff=0.75) if isinstance(name, str) else []
+        if matches:
+            raise ValueError(f"Unknown environment {name!r}. Did you mean {matches[0]}?")
         raise ValueError(f"Unknown environment {name!r}. See pai env ls.")
     entry = index["entries"][name]
     info = listing(entry)
@@ -214,6 +218,10 @@ def practice(folder: Path, name: str, variation: int, *, kind=None):
         raise ValueError(f"Expected a complete scene for {name}")
     choices = variations(job)
     if not 0 <= variation < len(choices):
+        if len(choices) == 1:
+            raise ValueError("This environment has one practice variation. Omit --variation.")
+        if not choices:
+            raise ValueError("This environment has no practice variations.")
         raise ValueError(f"Choose a practice variation from 0 to {len(choices) - 1}")
     base_name, item = choices[variation]
     keys = ("title", "level", "story", "promise", "time", "start", "steps", "goals", "topics", "sealed")
