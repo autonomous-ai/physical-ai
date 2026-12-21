@@ -108,9 +108,9 @@ def registry():
         raise ValueError(f"Could not manage robots in {path.parent}: {error}") from error
 
 
-def simulator():
+def simulator(ident=None):
     from . import sim_background
-    return next((r["robot"] for r in sim_background.running() if r["where"] == "background"), "")
+    return sim_background.background_address(ident)
 
 
 def selected():
@@ -120,15 +120,7 @@ def selected():
     item = db["robots"][db["current"]]
     if "host" in item:
         return item["host"]
-    previous = os.environ.get("PAI_ROBOT_ID")
-    try:
-        os.environ["PAI_ROBOT_ID"] = item["id"]
-        return simulator()
-    finally:
-        if previous is None:
-            os.environ.pop("PAI_ROBOT_ID", None)
-        else:
-            os.environ["PAI_ROBOT_ID"] = previous
+    return simulator(item["id"])
 
 
 def default() -> tuple[str, str]:

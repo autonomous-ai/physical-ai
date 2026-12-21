@@ -28,9 +28,9 @@ target/debug/pai-sim run ~/.lampsim/b --kit
 Leave that terminal running. In another terminal with the SDK installed, run
 
 ```sh
-export ROBOT=127.0.0.1:8765
-pai robot doctor
-pai robot use
+pai robot add native-sim 127.0.0.1:8765
+pai robot doctor native-sim
+pai robot use native-sim
 ```
 
 Use the port printed at startup if you chose a different kit port.
@@ -72,11 +72,11 @@ curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/t
 ```
 
 Wait for the simulator to print the address. In a second terminal with the
-[Python kit installed](../../../sdk/README.md#1-set-up), run the `export ROBOT=` line it prints.
+[Python kit installed](../../../sdk/README.md#1-set-up), register that address and select the simulator. If you already registered the same address, skip the first command.
 
 ```sh
-export ROBOT=127.0.0.1:8765
-pai robot use
+pai robot add native-sim 127.0.0.1:8765
+pai robot use native-sim
 ```
 
 A nod confirms the connection. You can now [run a skill](../../../sdk/guide/tutorials/skills/01-on-your-lamp.md).

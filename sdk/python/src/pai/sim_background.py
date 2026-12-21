@@ -45,10 +45,11 @@ def state_root() -> Path:
     return Path(state) / "physical-ai"
 
 
-def folder() -> Path:
+def folder(ident: str | None = None) -> Path:
     """Scope locks, process information and the active viewer to one virtual robot."""
     root = state_root()
-    ident = os.environ.get("PAI_ROBOT_ID")
+    if ident is None:
+        ident = os.environ.get("PAI_ROBOT_ID")
     if ident:
         if len(ident) != 32 or any(c not in "0123456789abcdef" for c in ident):
             raise ValueError("Invalid virtual robot ID")
@@ -70,10 +71,11 @@ def _exclusive(held: int) -> None:
         os.lseek(held, 0, os.SEEK_SET)
 
 
-def _lock(name: str = "sim.lock") -> int | None:
+def _lock(name: str = "sim.lock", *, ident: str | None = None) -> int | None:
     """The lock taken, as an open file; None while a background lamp holds it."""
-    folder().mkdir(mode=0o700, parents=True, exist_ok=True)
-    held = os.open(folder() / name, os.O_RDWR | os.O_CREAT, 0o600)
+    root = folder(ident)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    held = os.open(root / name, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         _exclusive(held)
     except BlockingIOError:
@@ -82,9 +84,9 @@ def _lock(name: str = "sim.lock") -> int | None:
     return held
 
 
-def _said() -> dict | None:
+def _said(ident: str | None = None) -> dict | None:
     try:
-        said = json.loads((folder() / "sim.json").read_text())
+        said = json.loads((folder(ident) / "sim.json").read_text())
     except (OSError, ValueError):
         return None
     return said if isinstance(said, dict) else None
@@ -232,17 +234,22 @@ def _in_terminals() -> list[tuple[Path, dict]]:
     return found
 
 
-def running(port: int | None = None) -> list[dict]:
-    """Your simulated robots now: ``lamp``, and ``where`` it runs (``background`` or ``terminal``)."""
-    found = []
-    held = _lock()
+def background_address(ident: str | None = None) -> str:
+    """Look up a virtual robot without changing the caller's process environment."""
+    held = _lock(ident=ident)
     if held is not None:
         os.close(held)
-    else:
-        said = _said()
-        if said is None:
-            raise SimFailed("The virtual robot is starting. Try again in a moment.")
-        found.append({"robot": str(said.get("robot")), "where": "background"})
+        return ""
+    said = _said(ident)
+    if said is None:
+        raise SimFailed("The virtual robot is starting. Try again in a moment.")
+    return str(said["robot"])
+
+
+def running(port: int | None = None) -> list[dict]:
+    """Your simulated robots now: ``lamp``, and ``where`` it runs (``background`` or ``terminal``)."""
+    address = background_address()
+    found = [{"robot": address, "where": "background"}] if address else []
     found += [{"robot": said["robot"], "where": "terminal"} for _, said in _in_terminals()]
     return [each for each in found if port is None or each["robot"].endswith(f":{port}")]
 

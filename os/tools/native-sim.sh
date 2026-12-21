@@ -7,7 +7,7 @@
 #
 # With no bundle named, it fetches the one on the highest kit version's release that has this
 # computer's (Linux x86_64 or macOS arm64) and checks it against the release's .sha256. The kit's door is on
-# 127.0.0.1:8765: `export ROBOT=127.0.0.1:8765`, then `pai robot info`. For the lamp's camera, microphone
+# 127.0.0.1:8765: `pai robot add native-sim 127.0.0.1:8765`, then `pai robot use native-sim`. For the lamp's camera, microphone
 # and speaker, open the link it prints in your browser and say yes (--no-page for none of the three).
 #
 # The lamp's agent answers with a stand-in until you give it your relay key (`PAI_RELAY_KEY=...` in a .env beside where you start it; an older bundle's lamp-sim reads no .env: `lamp-sim keys set relay`):

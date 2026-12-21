@@ -154,3 +154,19 @@ def test_first_reachy_start_fetches_the_model_but_listing_does_not(command, monk
     assert fetches == [True]
     command("start", "mini")
     assert fetches == [True, True]
+
+
+def test_selected_robot_does_not_rescope_the_process(monkeypatch):
+    import os
+
+    with robots.registry() as db:
+        current = db["robots"][db["current"]]["id"]
+    monkeypatch.setenv("PAI_ROBOT_ID", "a" * 32)
+
+    def lookup(ident):
+        assert ident == current
+        assert os.environ["PAI_ROBOT_ID"] == "a" * 32
+        return "127.0.0.1:8765"
+
+    monkeypatch.setattr(sim_background, "background_address", lookup)
+    assert robots.selected() == "127.0.0.1:8765"

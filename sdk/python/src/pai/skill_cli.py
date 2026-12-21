@@ -19,7 +19,7 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
     ``common`` gives each verb --robot and --json, as every command has them."""
     from .cli import _seconds
 
-    skill = command("skill", _which, "skills on the robot, from a folder: check, push, ls and rm")
+    skill = command("skill", _which, "Deploy, list and remove robot skills or check and publish a Skill Store package")
     verbs = skill.add_subparsers(dest="verb", required=True, metavar="verb")
 
     def verb(name: str, run: Run, text: str) -> argparse.ArgumentParser:
