@@ -2,7 +2,7 @@
 //! `light/request` and what the ring drew (`light/reached`) in, `light/show`,
 //! `light/outranked` and each ask's `robot/outcome` out.
 use crate::{
-    SOURCE,
+    SOURCE, SceneClock,
     requests::{End, Requests},
 };
 use pai_bus::{Bus, Publisher, Subscriber};
@@ -41,7 +41,7 @@ pub struct Asks {
     reached: Subscriber,
     show: Publisher,
     outranked: Publisher,
-    outcomes: Publisher,
+    outcomes: Outcomes,
     requests: Requests,
     /// The person's own light and its wall-clock stamp, once asked for.
     person: Option<(Light, u64)>,
@@ -55,6 +55,16 @@ impl Asks {
     /// (the host's boot). The person's light begins as the one last asked
     /// for, if the bus keeps it.
     pub fn on(bus: &Bus, clock_id: &str) -> io::Result<Self> {
+        Self::with(bus, clock_id, Outcomes::on(bus)?)
+    }
+
+    /// [`Self::on`], each ask's outcome told at `scene`'s time and as its
+    /// boot's. The claims are still on `clock_id`.
+    pub fn on_scene(bus: &Bus, clock_id: &str, scene: &SceneClock) -> io::Result<Self> {
+        Self::with(bus, clock_id, Outcomes::on_scene(bus, scene)?)
+    }
+
+    fn with(bus: &Bus, clock_id: &str, outcomes: Outcomes) -> io::Result<Self> {
         let commands = bus.subscribe_typed(Light::TOPICS[0], SOURCE, Light::TYPE)?;
         let asked = bus.subscribe_typed(LightRequest::TOPIC, SOURCE, LightRequest::TYPE)?;
         let reached = bus.subscribe_typed(LightReached::TOPIC, SOURCE, LightReached::TYPE)?;
@@ -66,8 +76,6 @@ impl Asks {
             &LightOutranked::declaration(),
             SOURCE,
         )?;
-        let outcomes =
-            bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), SOURCE)?;
         let last = bus.latest(Light::TOPICS[0]).ok().flatten();
         let person = last.and_then(|message| {
             let light = message.parse::<Light>().ok()?;
@@ -215,13 +223,42 @@ impl Asks {
     }
 }
 
-/// An ask's one `robot/outcome`, and whether it was sent.
-fn tell(outcomes: &mut Publisher, end: End, now_us: u64) -> bool {
+/// Where the asks' outcomes go: `robot/outcome`, stamped on the host's clock,
+/// or on a scene's.
+struct Outcomes {
+    publisher: Publisher,
+    scene: Option<SceneClock>,
+}
+
+impl Outcomes {
+    fn on(bus: &Bus) -> io::Result<Self> {
+        Ok(Self {
+            publisher: bus.publisher_declared(
+                RobotOutcome::TOPIC,
+                &RobotOutcome::declaration(),
+                SOURCE,
+            )?,
+            scene: None,
+        })
+    }
+
+    fn on_scene(bus: &Bus, scene: &SceneClock) -> io::Result<Self> {
+        let mut outcomes = Self::on(&scene.bus(bus.clone()))?;
+        outcomes.publisher.stamp_monotonic_clock();
+        outcomes.scene = Some(scene.clone());
+        Ok(outcomes)
+    }
+}
+
+/// An ask's one `robot/outcome`, and whether it was sent. How long it took is
+/// on the claims' clock, `now_us`'s, in a scene too.
+fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
     let colour = if end.light.on {
         &end.light.colour
     } else {
         "off"
     };
+    let at_us = outcomes.scene.as_ref().map_or(now_us, SceneClock::now_us);
     let outcome = RobotOutcome {
         ask: end.id,
         cause: end.cause,
@@ -231,10 +268,10 @@ fn tell(outcomes: &mut Publisher, end: End, now_us: u64) -> bool {
         outcome: end.went,
         why: end.why.map(str::to_owned),
         by: end.by.filter(|by| is_code(by)),
-        at_us: now_us.max(1),
+        at_us: at_us.max(1),
         took_ms: now_us.saturating_sub(end.asked_us) / 1_000,
     };
-    outcome.check().is_ok() && outcomes.publish_json(now_us, &outcome).is_ok()
+    outcome.check().is_ok() && outcomes.publisher.publish_json(at_us, &outcome).is_ok()
 }
 
 #[cfg(test)]

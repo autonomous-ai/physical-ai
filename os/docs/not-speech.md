@@ -646,7 +646,12 @@ one is chosen) and kept in the thread as the lamp's:
   played, nor one played whole
   (`said_as_heard::unheard`, `second_provider::say_rest_of_cut`; the
   journal: "a line with no words cut request N's answer: its M words not
-  yet played whole are said"). This is not the retired
+  yet played whole are said"). The mind's answer, on the agent's route,
+  is held to the same rule once the mind has written all of it
+  (`agent_reply::answer`; the main test lamp, 22 Dec 00:09: request 538's
+  answer stopped at word 9 of 22 for a line of no words, and the rest was
+  never said): the rest is the mind's own words, so nothing is asked or
+  done twice. This is not the retired
   `PAI_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
   no model asked to go on, only the words the route already sent.
   An answer from the agent (the mind) that no sound of had reached the
