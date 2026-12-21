@@ -1720,59 +1720,6 @@ mod same_caller {
     }
 }
 
-/// #9697, a guard (Core Loop's read on #10380): under `PAI_SIMPLE_CALL`,
-/// were the lamp asking again on an unclear line (`asking_again`, set by
-/// hand here: the product's `unless_simple` strips `--ask-unclear` under the
-/// simple call today), a line the one rule holds as no call gets no reply of
-/// any kind. Without the guard attention still records it as unclear
-/// (another script, or a number alone) though the simple verdict set that
-/// hold aside, so the route would send `Unclear` and the coordinator would
-/// say "Sorry?". A line let out in the window keeps its record.
-#[test]
-fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_again() {
-    let _one = crate::provider_worker::tests::one_thread();
-    use crate::room_told::Room;
-    let going_on = || Signs {
-        room: Room::Quiet,
-        going_on: true,
-        lamp_asked: false,
-        turned: None,
-        names: Vec::new(),
-        near: false,
-        continues_from: None,
-        soft_lead_us: 0,
-    };
-    let now = monotonic_us();
-    let said = (now.saturating_sub(2 * S), now.saturating_sub(S));
-    for (request, heard) in [(1, "नमस्ते, आप कैसे हैं?"), (2, "47")] {
-        // No answer of the lamp's within 20 s: the one rule holds the line.
-        let mut heeding = heeding(true, None);
-        heeding.asking_again(false);
-        assert_eq!(
-            judged_over(&mut heeding, request, said, heard, going_on()),
-            Some(crate::second_provider::SIMPLE_HELD),
-            "{heard:?}"
-        );
-        assert_eq!(
-            heeding.unclear(request),
-            None,
-            "{heard:?}: held by the simple call, so nothing asks again"
-        );
-        // Inside the window (the lamp's words ended 5 s before): let out as
-        // the conversation going on, its unclear record kept, as before.
-        let mut inside = self::heeding(true, Some(5));
-        inside.asking_again(false);
-        assert!(
-            judged_over(&mut inside, request, said, heard, going_on()).is_none(),
-            "{heard:?}: let out in the window"
-        );
-        assert!(
-            inside.unclear(request).is_some(),
-            "{heard:?}: a line let out keeps its unclear record, as before"
-        );
-    }
-}
-
 #[test]
 fn simple_call_uses_the_installed_robots_full_name_without_a_detector_score() {
     let _one = crate::provider_worker::tests::one_thread();
