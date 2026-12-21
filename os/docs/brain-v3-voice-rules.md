@@ -67,7 +67,7 @@ The voice keeps working out the signs and sends them as `called{open, why}` on `
 | `not_speech::dropped` | `not_speech.rs:230` (asked at `coordinator.rs:10969`) | Drops an utterance too short to be speech | Dropped: inert, as the simple call sends every utterance on | 12, 13 | `PAI_SHORT_SOUNDS=quiet-room-checked` |
 | `not_speech::unclear_in_conversation` | `not_speech.rs:1022` | A line in another script, or a lone number, gets "Sorry?" | Dropped: off by `unless_simple` | — | `PAI_OTHER_LANGUAGE=sorry` |
 | `called::NOTE` | `called.rs:21` | The model is told its name was heard | Dropped: off by `unless_simple` | — | `PAI_NAME_NOTE=on` |
-| `second_look.due` | `coordinator.rs:12514` | A line said by name that got nothing gets a second look | Dropped: off by `unless_simple` | — | `PAI_SECOND_LOOK=on` |
+| `second_look.due` | `coordinator.rs:12514` | A line said by name that got nothing gets a second look | Dropped: off by `unless_simple`, and deleted | — | `PAI_SECOND_LOOK=on` |
 | `same_voice::DIFFERENT_BELOW`, `voiced_note` | `same_voice.rs:123`, `coordinator.rs:18266` | A line in a voice not the talk's is not part of it | Dropped: prints are made for services only; the mind has `who` | 1 | `PAI_SAME_VOICE_FOR=services` |
 | `while_own_line_waits` | `coordinator.rs:428` | Talk over the lamp's own unprompted line waits, is let go, or cuts in | Dropped: wired off (`:6227`) | — | — |
 | `asker_first::Mode::from_environment` | `asker_first.rs:109` | Quieter speech takes no turn while an answer is awaited | Dropped: fixed at `Record`, it never acts | — | — |
@@ -379,7 +379,7 @@ The mind reads the world view itself, so the readers that tell the model state g
 | `model_words`, `may_open_a_step` | `onboarding.rs:1831` | Step words are cut from the model's reply during the walk | Mind; the walk goes | 102 | `PAI_ONBOARDING=on` |
 | `yes_or_no` | `onboarding.rs:7318` | A consent (room sounds, expressions) or the face save is read from a short yes or no | Kept: R12, in setup (consent, line 156) | 134 | `PAI_ONBOARDING=on` |
 | `RoomTold::due_in_request` | `room_told.rs:772` | The model is told "the room has gone quiet" | Dropped: off by `unless_simple` (`:813`) | — | `PAI_ROOM_FACTS=on` |
-| `SecondLook::finished` | `second_look.rs:152` | A silent answer after the name was heard is asked again with "you were called" | Dropped: off by `unless_simple`; the name goes as `called.why: name` | — | `PAI_SECOND_LOOK=on` |
+| `SecondLook::finished` | `second_look.rs:152` | A silent answer after the name was heard is asked again with "you were called" | Dropped: off by `unless_simple`, and deleted (`second_look.rs`); the name goes as `called.why: name` | — | `PAI_SECOND_LOOK=on` |
 | `about_on`, `odd_words_on` | `look_told.rs:36`, `:47` | The look tool's description steers the model to look, garbled questions too | Dropped: steering by a tool's text | 59, 60 | `PAI_LOOK_ASKED_ABOUT=on`, `PAI_LOOK_ODD_WORDS=on` |
 | `look_at_once::wanted`, `LookFirst::piece` | `look_at_once.rs:40`, `look_first.rs:84` | A fixed "Let me look." at once, and every word after it in the round held | Dropped | 62, 63 | `PAI_LOOK_SAYS_AT_ONCE=on`, `PAI_LOOK_BEFORE_WORDS=on` |
 | `look_answer_outlasts_on` | `sight.rs:149` | A look's cut answer is replayed within 30 s | Dropped | 64 | `PAI_LOOK_ANSWER_OUTLASTS=on` |
