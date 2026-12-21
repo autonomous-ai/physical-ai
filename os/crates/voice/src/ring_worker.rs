@@ -1652,6 +1652,8 @@ mod drawn_tests {
                     pattern: None,
                     fade_ms: None,
                     pixels: None,
+                    id: None,
+                    cause: None,
                 },
             )
             .unwrap();

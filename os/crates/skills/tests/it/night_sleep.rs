@@ -143,8 +143,8 @@ impl Night {
             let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
             let skill = load(&path).unwrap();
             assert!(skill.enabled);
-            // Not skipping the ask: night sleep asks nobody.
-            let mut engine = Skills::new(vec![skill], false);
+            // Night sleep is weighed by nobody: never raised to the choice.
+            let mut engine = Skills::new(vec![skill]);
             engine.clock(0, START, MIDNIGHT_MS + START_MINUTE * 60_000);
             engine
         });
@@ -227,6 +227,7 @@ impl Night {
             timing,
             audio_generation: 1,
             held: false,
+            ring: pai_msgs::RingTurn::default(),
         }));
     }
 

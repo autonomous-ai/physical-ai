@@ -183,6 +183,38 @@ mắt); `stable_writes.rs` nhận các thay đổi này là các mục `EDITED` 
 skills, cùng mã băm ghim của unit giọng nói. Không còn unit nào nêu `/run/pai-eyes/who.sock`, và dòng của nó trong
 `paths.tsv` là `moved`.
 
+pai-cloud hỏi pai-skills trên dịch vụ riêng tư `skills/state` của bus về
+các kỹ năng đã tắt, cái "có" của chủ đèn cho camera và seen_more, và số lần
+chạy đã đếm (#10709), nên `pai-cloud.service` của sản phẩm thêm
+`InaccessiblePaths=-/var/lib/pai-skills-state` và một dòng chú thích sau
+chú thích về ảnh camera (`stable_writes.rs`, `EDITED`). pai-cloud cũ chạy
+với unit mới vẫn đọc các tệp đó như trước và thấy chúng bị ẩn: như tệp
+không đọc được, `off` trên trang là null và không có "có" nào cho camera hay
+seen_more, Share nói kỹ năng chưa bật, còn báo cáo không đếm lần chạy nào
+và coi mọi kỹ năng là đang bật ở lần đọc đó, như bản cũ làm với tệp không
+đọc được. pai-cloud mới với pai-skills cũ, không phục vụ `skills/state`,
+chờ một giây cho mỗi lần hỏi và không nhận được gì: `off` trên trang là null
+và không có "có" nào, Share nói lúc này không kiểm tra được, còn báo cáo
+không đếm lần chạy nào và không đếm kỹ năng nào là bật hay tắt ở lần đọc
+đó. Khi quay về 21233, đèn khôi phục unit không có dòng này.
+
+pai-cloud hỏi pai-skills trên dịch vụ riêng tư `skills/catalog` của bus về
+mọi thư mục kỹ năng như pai-skills nạp chúng (#10709, E3), và tự nó không
+nạp thư mục nào cho trang kỹ năng hay báo cáo, nên `pai-cloud.service` của
+sản phẩm viết lại hai dòng đầu của chú thích phía trên bốn công tắc nạp
+được chép sang: các công tắc vẫn giữ, cho bộ đóng gói của Share, vẫn nạp kỹ
+năng mà nó đóng gói (`stable_writes.rs`, `EDITED`). Thiết lập của unit
+không đổi, nên pai-cloud cũ chạy với unit mới vẫn nạp thư mục như trước.
+pai-cloud mới với pai-skills cũ, không phục vụ `skills/catalog`, được báo
+ngay rằng không ai phục vụ dịch vụ đó (không có server nào bind): trang,
+lệnh gỡ, đọc tệp và Share nói "the lamp's skills can't be read now", còn
+báo cáo không đếm kỹ năng nào là bật hay tắt ở lần đọc đó. Các mục của
+pai-skills mới hơn được pai-cloud này đọc dễ dãi: quyền nó chưa biết bị bỏ
+khỏi `may_use` của dòng, trường nó chưa biết bị bỏ qua, và nhóm nó chưa
+biết được liệt kê là `unknown`, không gỡ được từ ứng dụng, nên một kỹ năng
+không bao giờ làm cả trang thành không đọc được. Khi quay về 21233, đèn khôi phục lời cũ của chú
+thích.
+
 `pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt
 (#11536, #10751: robot được cài trên mạng nó đang dùng sẽ chỉ chạy bộ
 chuyển tiếp cho các agent, bằng khóa của giọng nói). Tệp bỏ dòng

@@ -103,7 +103,9 @@ pub use brain_vision::*;
 /// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
 /// mind (`world/doing`, contract 0.5), and the faces' marks, mouths and
 /// gazes as the vision programs pass them to each other (contract 0.13:
-/// landmarks and where a face looks are for the lamp's own parts).
+/// landmarks and where a face looks are for the lamp's own parts), and how
+/// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
+/// person's microphone, for the ring alone).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -115,6 +117,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     FacesMarks::TOPIC,
     FacesSpeaking::TOPIC,
     FacesGaze::TOPIC,
+    VoiceLevel::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -3298,12 +3301,14 @@ mod tests {
                 super::WorldDoing::TOPIC,
                 super::FacesMarks::TOPIC,
                 super::FacesSpeaking::TOPIC,
-                super::FacesGaze::TOPIC
+                super::FacesGaze::TOPIC,
+                super::VoiceLevel::TOPIC
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
         assert_eq!(super::HumanDoingNow::TOPIC, "humans/doing_now");
         assert_eq!(super::WorldDoing::TOPIC, "world/doing");
+        assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state

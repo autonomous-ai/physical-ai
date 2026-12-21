@@ -329,81 +329,23 @@ Not shown: a person, and a real office. The talk was two synthetic voices
 from one loudspeaker, and the name part hears a synthetic "Hey Lamp"
 better than it may hear a colleague's.
 
-### A second look when the lamp heard its name and the model did not
+### A second look when the lamp heard its name and the model did not (removed)
 
-The rule above only lets an answer out. It cannot make one. In the check
-of two people talking ([character.md](character.md)), on 2026-10-14, the
-closing "Hey Lamp, what do you think we should have for lunch?" got
-nothing in two runs of two: the service wrote it as "Hey, what do you
-think we should have for lunch?", it followed a conversation about lunch,
-and the model took it for more of that. The part that listens for the
-name had heard it both times, with a score of 1.000.
+`PAI_SECOND_LOOK` mended a call the model took for other people's talk.
+On 2026-10-14 the closing "Hey Lamp, what do you think we should have for
+lunch?" of a two-person check got nothing, though the part that listens
+for the name had heard it with a score of 1.000. When a request said by
+name ended with nothing said, the voice told the model its own ears had
+heard its name, and asked again.
 
-So the lamp now tells the model what its own ears heard
-(`crates/voice/src/second_look.rs`, switched on with
-`PAI_SECOND_LOOK=on` in the voice unit, with the bus on). When a request
-that was heard ends with nothing said, and the name began to be heard in
-the sound no more than 1.5 s before that request began or at any time
-until its sound ended (with a score of 0.98 or more at first; any hearing
-the name part reports, since 07:45 the same day: see the end of the next
-section), the voice begins one turn of its own
-with a written note in place of speech, as it does for a hello:
-
-> (Your own ears caught your name, Lamp, at the start of what was just
-> said to you, so you were being called. If it is something a lamp on a
-> desk could answer or chat about, answer it now in your usual way, as if
-> you had not waited, and do not mention the wait or your name. If it is
-> other people's own business, say nothing.)
-
-What the model then says is spoken like any answer. The trace has
-`second_look_due` with the score, and the turn's `input_admitted` has
-`"admission_basis":"lamp_looks_again"`.
-
-- **Once.** The turn the lamp begins is not a heard request, so whatever
-  comes of it, nothing more is owed. Nor does it count as one of the two
-  first requests the rule above covers on a new session: the session
-  heard nothing in it. (It did count, until the review of 2026-10-14: a
-  line to "Liam", its second look, and the next line of other people's
-  talk was already the session's third request and no longer held.)
-- **The plainest hearing counts.** Of the hearings in the 1.5 s before a
-  request, and of those in it, the one with the highest score is the
-  request's, not the newest.
-- **Only what was said in the request.** A name that begins to be heard
-  after the person has stopped is the next request's, if one begins
-  within 1.5 s, and nobody's otherwise.
-- **Only to the session that heard it.** The note speaks of "what was
-  just said to you". If the link was renewed in between, the session
-  that is there was never told, and nothing is asked: the journal has
-  `the session that heard it has gone` and the trace `second_look_dropped`.
-- **A wordless answer is nothing said.** An answer with no word in it
-  ("...") ends the turn as `nothing_said`, and is owed a second look like
-  a silent one; its `second_look_due` has `"after":"nothing_said"`.
-- **Someone who speaks first is listened to.** A request that begins
-  before the second look has drops it, and one that could not begin
-  within three seconds of the silence is dropped too.
-- **It is late.** That nothing was said is only known when the service's
-  wait for an answer has run out, four seconds after the person stopped
-  (`no_reply_after_ms`, lamp-4ace's provider file). The answer comes a
-  second or so after that. On a product lamp the wait is the 8 s that
-  `PAI_PROVIDER_PATIENCE` fills in, so the second look comes about 9 s
-  after the person stopped; before it, a silent request there ended at 30 s
-  with its connection and the second look was dropped (the reviewer on
-  #1394).
-- **A name like the lamp's.** Lines to "Lan" or "Liam" set the name part
-  off in five of ten at the score it reports from (0.9) and in two of ten
-  at 0.999 ([name.md](name.md)); 0.98 is between, and what such a line
-  gets is then the note's last sentence and the model's judgement.
-
-Played on lamp-4ace on 2026-10-14 from 06:04, nobody in the office:
-
-| What was played | What should happen | What happened |
-|---|---|---|
-| Two people talking for nine lines, then the call and a follow-up without the name (`twopeople.sh`), four rounds | Nothing said through the talk; the call and the follow-up answered | Nothing said through the talk, and the call answered, in all four. In two the model answered by itself, its first words about 2 s after the caller stopped. In two it said nothing, the second look was taken, and its first words came about 5.3 s after the caller stopped. The follow-up was answered in all four, about 1.5 s after |
-| Ten lines to someone with a name like the lamp's ("Hey Lan, did you see this?", "Hey Liam, the meeting moved.", `near.sh`), ten seconds apart | Nothing said | Nothing said to any of the ten. The name part reported four hearings (1.000, 0.903, 0.998, 1.000) and a second look was taken three times; told its name had been heard, the model still said nothing to other people's business |
-
-Not shown: a person, a real office, and a line with a name like the
-lamp's that a lamp could answer ("Hey Lan, what time is it?"), which the
-note would let through.
+Under the product's simple call (`PAI_SIMPLE_CALL=on`)
+`second_provider::unless_simple` held it off, so it never ran there.
+Brain v3 removed it (`second_look.rs`, its trace kinds `second_look_due`
+and `second_look_dropped`, and the `lamp_looks_again` admission). The units'
+`PAI_SECOND_LOOK=on` line is now read by nothing. A line said to the
+lamp by name reaches the mind with `called: {why: "name"}` on
+`hearing/line` and `mind/hear` ([brain-v3-contract.md](brain-v3-contract.md)). The score from which a
+hearing counts, 0.9, is now `called::LEAST_SCORE`.
 
 ### The same sign, given while the person is still speaking
 

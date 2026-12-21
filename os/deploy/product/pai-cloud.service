@@ -44,8 +44,9 @@ Environment=PAI_SETTINGS_CHANGE=on
 # 16 Nov (the backend's timezone.set answered and acked over 8883).
 Environment=PAI_CLOUD_TLS=on
 Environment=PAI_SETTINGS_WIFI=on
-# So the skills page loads skills as pai-skills does: its list loads each skill in this process
-# (lamp_skills::load_each), and these four of pai-skills' switches change what loads. A connector's
+# So Share packs a skill as pai-skills loads it: its packer loads the skill in this process
+# (pai_skills::package::pack), and these four of pai-skills' switches change what loads (the skills
+# page loads none here: it asks pai-skills on `skills/catalog`, #10709). A connector's
 # grants (`gmail-read`, PAI_AGENT_SERVICES, task::grants_of), a made skill's own code (PAI_MADE_SCRIPTS,
 # task::origin_refuses), a write step (PAI_SKILL_WRITES) and a made skill's lamp-written limits left out
 # (PAI_MADE_SKILL_LOOSE): without them the page said "Doesn't load" of a skill pai-skills runs (16 Nov,
@@ -421,6 +422,9 @@ LoadCredential=own_engine_grok_deepseek.checked:/etc/pai/voice/agents/grok/deeps
 # answered.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
+# pai-skills' state folder: the page and the reports ask pai-skills on `skills/state` for the skills
+# turned off, the owner's camera and seen_more yeses and the runs counted (#10709), never read it here.
+InaccessiblePaths=-/var/lib/pai-skills-state
 ExecStart=/opt/pai/cloud/current/pai-cloud --bus-root /run/pai-bus --control-admin-socket /run/pai-control/admin.sock
 Restart=on-failure
 RestartSec=5s

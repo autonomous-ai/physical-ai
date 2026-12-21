@@ -307,10 +307,12 @@ fn main() -> ExitCode {
     let who_bus = bus.as_ref().map(|bus| bus.root().to_path_buf());
     // So is Schedule, for the app's timers page (`schedule/call`).
     let schedule_bus = bus.clone();
-    // The app's skills page (#1722), its desk-noticing yes followed on
-    // `consent/state` with the seen_more switch on.
+    // The app's skills page (#1722): its skills and what pai-skills keeps
+    // asked on this bus (`skills/catalog`, `skills/state`), its
+    // desk-noticing yes followed on `consent/state`
+    // with the seen_more switch on.
     let skills_page = skills::on_from_environment().then(|| {
-        let mut places = skills::Places::product();
+        let mut places = skills::Places::product(bus.as_ref());
         skills::follow_consent(&mut places, bus.as_ref());
         places
     });

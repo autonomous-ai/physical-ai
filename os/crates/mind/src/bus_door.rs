@@ -12,6 +12,7 @@ use pai_bus::{Bus, Publisher};
 use pai_msgs::{AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest};
 use serde::Serialize;
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -70,10 +71,20 @@ pub struct BusSenses {
     /// time on their own.
     asks: Bus,
     recall: Mutex<Option<Client>>,
+    /// `search/ask`'s client, made at the first search.
+    search: Mutex<Option<Client>>,
     calls: AtomicU64,
     /// `skills/brief`'s client, and each skill's brief as it answered, with when.
     briefs: Mutex<(Option<Client>, Briefs)>,
+    /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
+    verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
 }
+
+/// The voice's verdicts kept, newest last.
+const VERDICTS_KEPT: usize = 16;
+
+/// The voice's verdicts read, by request, newest last.
+type Verdicts = VecDeque<(u64, pai_msgs::TurnVerdict)>;
 
 impl BusSenses {
     /// Topics on `bus`, and asks on the same bus.
@@ -84,12 +95,23 @@ impl BusSenses {
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
     /// a request stamped on another boot's clock is dropped by its server unseen.
     pub fn reading(bus: Bus, asks: Bus) -> Self {
+        // An event topic: subscribed from the start, so a verdict said before an answer's acts
+        // wait is still read. None if the bus refuses it: the acts then wait by time alone.
+        let verdicts = bus
+            .subscribe_typed(
+                pai_msgs::VoiceTurn::TOPIC,
+                "mind",
+                pai_msgs::VoiceTurn::TYPE,
+            )
+            .ok();
         Self {
             bus,
             asks,
             recall: Mutex::new(None),
+            search: Mutex::new(None),
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, std::collections::HashMap::new())),
+            verdicts: Mutex::new((verdicts, VecDeque::new())),
         }
     }
 
@@ -106,6 +128,21 @@ impl BusSenses {
         #[cfg(not(target_os = "linux"))]
         let client =
             Client::new_private(&self.asks, "skills/brief", "pai_msgs/SkillsBrief", SOURCE);
+        client
+    }
+
+    /// `search/ask`'s client, on the host's clock as `recall`'s: replies taken only from
+    /// `pai-search`'s unit.
+    fn search_client(&self) -> io::Result<Client> {
+        use crate::search::{SERVER, SERVICE, TYPE};
+        #[cfg(target_os = "linux")]
+        let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, &[SERVER]);
+        // Off Linux no reply's sender is named, and a named server's reply is never taken.
+        #[cfg(not(target_os = "linux"))]
+        let client = {
+            let _ = SERVER;
+            Client::new_private(&self.asks, SERVICE, TYPE, SOURCE)
+        };
         client
     }
 
@@ -200,6 +237,29 @@ impl Senses for BusSenses {
     fn time(&self) -> Option<String> {
         crate::time::told_now()
     }
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        let message = self.bus.latest(pai_msgs::HearingTurn::TOPIC).ok()??;
+        let turn = message.parse::<pai_msgs::HearingTurn>().ok()?;
+        turn.check().is_ok().then_some((turn, message.expired))
+    }
+    fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
+        let mut held = self.verdicts.lock().ok()?;
+        let (subscriber, kept) = &mut *held;
+        if let Some(subscriber) = subscriber {
+            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
+                if let Ok(turn) = message.parse::<pai_msgs::VoiceTurn>() {
+                    kept.push_back((turn.request, turn.verdict));
+                    while kept.len() > VERDICTS_KEPT {
+                        kept.pop_front();
+                    }
+                }
+            }
+        }
+        kept.iter()
+            .rev()
+            .find(|(of, _)| *of == request)
+            .map(|(_, verdict)| *verdict)
+    }
     fn world(&self) -> Option<Value> {
         let message = self.bus.latest(WORLD_TOPIC).ok()??;
         if message.expired {
@@ -233,6 +293,20 @@ impl Senses for BusSenses {
             .then_some((doing.kind, doing.sure))
     }
 
+    fn web_search(&self, query: &str) -> Result<Value, &'static str> {
+        use crate::search;
+        let mut held = self.search.lock().map_err(|_| search::why::FAILED)?;
+        if held.is_none() {
+            *held = self.search_client().ok();
+        }
+        let client = held.as_mut().ok_or(search::why::UNAVAILABLE)?;
+        let id = crate::new_id("search");
+        match client.call(&id, &search::ask_of(query), search::WITHIN) {
+            Ok(reply) => Ok(search::told(&reply)),
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(search::why::LATE),
+            Err(_) => Err(search::why::UNAVAILABLE),
+        }
+    }
     fn brief(&self, skill: &str) -> Option<String> {
         let Ok(mut held) = self.briefs.lock() else {
             return None;

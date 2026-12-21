@@ -1332,6 +1332,7 @@ mod unplug_tests {
                         },
                         audio_generation: 1,
                         held: false,
+                        ring: pai_msgs::RingTurn::default(),
                     },
                 )
                 .unwrap();
