@@ -12182,6 +12182,11 @@ pub(crate) mod tests {
             typed_with(crate::tools::Settings {
                 exec: Some(home.path.clone()),
                 use_skill: true,
+                // On first/brain-v3 the worker's boot, and with it any
+                // spoken request's context, is kept only with requested
+                // audio on (`desk.worker_boot`); first/rebuild-voice kept it
+                // always.
+                requested_audio: true,
                 ..Default::default()
             }),
         );
