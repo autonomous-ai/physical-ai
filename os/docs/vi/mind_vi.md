@@ -19,7 +19,7 @@ chỗ liên quan.
 | Điều bộ nhớ gợi lại trước lượt (`memory/ahead`) | `pai-memory` (#11841) | được hỏi theo chính id của câu, `memory/recall {ahead: LINE}`, không bao giờ theo câu mới nhất | **chưa**: để ngoài lời gọi (`AHEAD_IN_THE_CALL`) cho đến khi bộ nhớ xác nhận lúc trao rằng câu đó là của chính người ấy; phần gợi lại theo lời vẫn vào như trước |
 | Các xung động đang chờ (`skills/impulses`, `mood/impulses`, giữ lại) | `pai-skills`, `pai-mood` | mỗi khoảnh khắc; chỉ các tập qua được kiểm tra của hợp đồng, chỉ xung động còn hạn | kỹ năng, loại và dữ kiện của các xung động được nhận (chỉ số và trạng thái) |
 | Lệnh giữ của cổng (`hold[]` trong góc nhìn thế giới) | `pai-gate` qua `pai-world` | trước mỗi hành động | không: kiểm tra trong mã |
-| Mỗi hành động ra sao (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-skills`; và lúc lời của chính bộ óc kết thúc: `pai-voice` (một lần nói) và `pai-world` (một câu trả lời giọng nói đã nói cho một câu) | sau các hành động của một vòng, giữ theo yêu cầu (64 cái mới nhất) | có: `state` của từng hành động trong kết quả báo cho mô hình; và, ở câu sau một lần bị chen ngang, một ghi chú rằng người đó đã chen ngang |
+| Mỗi hành động ra sao (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-skills`, `pai-tasks`; và lúc lời của chính bộ óc kết thúc: `pai-voice` (một lần nói) và `pai-world` (một câu trả lời giọng nói đã nói cho một câu) | sau các hành động của một vòng, giữ theo yêu cầu (64 cái mới nhất) | có: `state` của từng hành động trong kết quả báo cho mô hình; và, ở câu sau một lần bị chen ngang, một ghi chú rằng người đó đã chen ngang |
 | Người đang làm gì (`world/doing`) | `pai-world` (#11858) | chưa đọc. Hợp đồng 0.5: chỉ dùng trên đèn, để giữ hay để yên, **không bao giờ vào prompt** cho đến khi chủ sản phẩm quyết định | không bao giờ |
 
 ## Nó nhờ gì
@@ -46,7 +46,7 @@ của một vòng, bộ óc chờ kết quả của chúng cùng lúc, tổng c�
 lý do của bên hành động; hoặc `started` khi chưa có kết quả (cái gật đầu còn đang làm, một kỹ năng
 dài), được nói là đang làm, không bao giờ là đã xong. Một yêu cầu bị bên hành động từ chối thì không
 có kết quả và không được chờ. Trên Linux, kết quả chỉ được nhận từ `pai-body`, `pai-actions`,
-`pai-skills`, `pai-voice` và `pai-world`.
+`pai-skills`, `pai-tasks`, `pai-voice` và `pai-world`.
 
 Khi người đó chen ngang lời của bộ óc, câu tiếp theo được trả lời với hiểu biết đó (bài kiểm tra
 161 trong danh sách của bộ óc, `src/repair.rs`). Bộ óc giữ các quyết định có lời đã được nói ra,
