@@ -248,7 +248,7 @@ chuyển đổi mãi mãi (#12192).
 
 Bước kiểm tra các mục `/run` đã duyệt đọc bảng mount của máy chủ (của
 PID 1), không phải của chính trình cập nhật. Trên sản phẩm cũ, sandbox của
-`lamp-update.service` bind `/run/lampos-bus` lên chính nó (`ReadWritePaths`),
+dịch vụ cập nhật bind thư mục bus của sản phẩm cũ lên chính nó (`ReadWritePaths`),
 nên trong bảng của trình cập nhật, bus luôn là một điểm mount trên mọi đèn.
 Điều đó khiến mọi lần thử tự động bị từ chối với `unverified product runtime
 path`. Tác vụ chuyển đổi và lệnh `migrate --check` chạy trong namespace của
