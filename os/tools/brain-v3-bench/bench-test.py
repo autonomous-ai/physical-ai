@@ -83,6 +83,15 @@ class RecordedRound(unittest.TestCase):
         r = self.by["extra"]
         self.assertEqual((r["outcome"], r["request"], r["first_sound_ms"]), ("not taken", None, None))
 
+    def test_what_an_answer_named_is_beside_its_verdict_as_numbers(self):
+        # The check or the lamp (PM's 09:56 on #11876): the hour named against the lamp's, no words.
+        r = self.by["time"]
+        self.assertEqual((r["lamp_hour"], r["tz_min"], r["hours_named"], r["said_from"]), (17, 420, [[5]], ["fixture"]))
+        self.assertEqual(self.by["fact"]["named_expected"], 0)
+        self.assertEqual(self.by["posture"]["stands_named"], [["standing"]])
+        self.assertEqual((side.hours_named("it's 9:41"), side.hours_named("ten to ten"), side.hours_named("02:41")),
+                         ([9], [10], [2]))
+
     def test_no_words_leave_the_lamp(self):
         text = json.dumps(self.out).lower()
         for said in ("sydney", "standing tall", "o'clock", "time to stretch", "what time is it", "or old", "one minute, then"):
