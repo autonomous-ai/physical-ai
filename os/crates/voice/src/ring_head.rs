@@ -133,9 +133,9 @@ pub fn held_of(message: &Message, source: TouchSource) -> Option<(u64, u64)> {
     Some((held, state.stamp.at_us.saturating_add(TOUCH_STATE_TTL_US)))
 }
 
-/// The ring worker's argument for the switch in the environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    if crate::hand_controls::head_touch_from_environment() {
+/// The ring worker's argument with the head's pads `on` (`PAI_HEAD_TOUCH`).
+pub fn arguments(on: bool) -> Vec<String> {
+    if on {
         vec![FLAG.to_owned()]
     } else {
         Vec::new()

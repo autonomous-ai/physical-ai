@@ -3,9 +3,9 @@ use crate::{
     ring_face::{Face, Lit, Mood},
     ring_light::RingLight,
     ring_sight::RingSight,
-    ring_wire::{RingBlankReason, RingFeedback, RingFrame, RingPhase, RingRejection},
-    transport::WorkerChannels,
-    wire::{Control, WorkerEvent},
+    ring_wire::{
+        RingBlankReason, RingControl, RingEvent, RingFeedback, RingFrame, RingPhase, RingRejection,
+    },
 };
 use pai_ipc::monotonic_us;
 use pai_ring::{
@@ -20,7 +20,8 @@ pub const INITIAL_AUTHORITY_US: u64 = 250_000;
 // The active directed clock starts after this worker. Reserve time for privacy
 // worker startup, input readiness and cooperative shutdown. Authority still
 // expires independently; this ceiling does not extend any permission lease.
-pub const MAX_RUNTIME_US: u64 = (crate::coordinator::MAX_DIRECTED_SECONDS + 30) * 1_000_000;
+// 30 s past the longest directed run, which the voice holds it to (`crate::ring_link`).
+pub const MAX_RUNTIME_US: u64 = 630 * 1_000_000;
 const TICK_US: u64 = 2_000;
 /// A resting frame is painted this often: forty a second, enough for a slow
 /// breath and little enough to leave the loop to cues and control.
@@ -29,21 +30,9 @@ const RESTING_INTERVAL_US: u64 = 25_000;
 /// Nonblocking operations only; errors, including feedback backpressure, fail
 /// closed. This seam permits deterministic cross-channel ordering tests.
 pub trait RingLink {
-    fn receive_control(&mut self) -> io::Result<Option<Control>>;
+    fn receive_control(&mut self) -> io::Result<Option<RingControl>>;
     fn receive_frame(&mut self) -> io::Result<Option<RingFrame>>;
-    fn publish(&mut self, event: WorkerEvent) -> io::Result<()>;
-}
-
-impl RingLink for WorkerChannels {
-    fn receive_control(&mut self) -> io::Result<Option<Control>> {
-        self.control.receive()
-    }
-    fn receive_frame(&mut self) -> io::Result<Option<RingFrame>> {
-        self.data.receive()
-    }
-    fn publish(&mut self, event: WorkerEvent) -> io::Result<()> {
-        self.control.send(event)
-    }
+    fn publish(&mut self, event: RingEvent) -> io::Result<()>;
 }
 
 fn now() -> MonoTime {
@@ -56,8 +45,8 @@ fn now() -> MonoTime {
 /// [`Senses::default`].
 #[derive(Default)]
 pub struct Senses {
-    /// Explicit host-fixture startup barrier. The real worker also derives
-    /// this barrier from the walk-v2 switch on every process startup.
+    /// Dark from the start until the first [`RingControl::RingHold`]: whoever starts the ring says so on every
+    /// startup (`crate::ring_link::capture_barrier`), and a host test may.
     pub capture_barrier: bool,
     /// Enabled cap intake, dark until a complete valid snapshot is accepted.
     pub caps: Option<crate::ring_caps::RingCaps>,
@@ -211,11 +200,17 @@ pub fn run_with_sink_resting(
 }
 
 #[cfg(target_os = "linux")]
-pub fn run(mut link: WorkerChannels, controller_boot: BootId) -> io::Result<()> {
+pub fn run(
+    mut link: impl RingLink,
+    controller_boot: BootId,
+    capture_barrier: bool,
+) -> io::Result<()> {
+    let senses = Senses {
+        capture_barrier,
+        ..Senses::default()
+    };
     match pai_ring::linux::open(controller_boot) {
-        Ok((ring, _configuration)) => {
-            run_guarded(link, controller_boot, ring, false, None, Senses::default())
-        }
+        Ok((ring, _configuration)) => run_guarded(link, controller_boot, ring, false, None, senses),
         Err(error) => report_start_failure(&mut link, error),
     }
 }
@@ -223,11 +218,13 @@ pub fn run(mut link: WorkerChannels, controller_boot: BootId) -> io::Result<()> 
 /// The bounded directed worker uses the same caps as the continuous worker.
 #[cfg(target_os = "linux")]
 pub fn run_with_caps(
-    mut link: WorkerChannels,
+    mut link: impl RingLink,
     controller_boot: BootId,
     bus_root: Option<&std::path::Path>,
+    capture_barrier: bool,
 ) -> io::Result<()> {
     let senses = Senses {
+        capture_barrier,
         caps: Some(open_caps(bus_root)),
         ..Senses::default()
     };
@@ -267,6 +264,7 @@ pub struct RingOptions<'a> {
     pub light_requests: bool,
     pub light_keep: Option<&'a std::path::Path>,
     pub output_caps: bool,
+    pub capture_barrier: bool,
 }
 
 /// Supervisor-only lifetime selection. This removes the finite test ceiling,
@@ -284,7 +282,7 @@ pub struct RingOptions<'a> {
 /// person's light is kept there across a restart ([`crate::ring_light`]).
 #[cfg(target_os = "linux")]
 pub fn run_continuous(
-    mut link: WorkerChannels,
+    mut link: impl RingLink,
     controller_boot: BootId,
     options: RingOptions<'_>,
 ) -> io::Result<()> {
@@ -297,6 +295,7 @@ pub fn run_continuous(
         light_requests,
         light_keep,
         output_caps,
+        capture_barrier,
     } = options;
     let caps = output_caps.then(|| open_caps(bus_root));
     let light = bus_root.and_then(|root| match RingLight::on_keeping(root, light_keep) {
@@ -371,7 +370,7 @@ pub fn run_continuous(
         }
     });
     let senses = Senses {
-        capture_barrier: false,
+        capture_barrier,
         caps,
         unplug,
         night,
@@ -454,7 +453,7 @@ impl Lapse {
 }
 
 fn report_start_failure(link: &mut impl RingLink, error: io::Error) -> io::Result<()> {
-    let _ = link.publish(WorkerEvent::Fault {
+    let _ = link.publish(RingEvent::Fault {
         code: bounded(&format!("ring startup: {error}")),
     });
     Err(error)
@@ -488,7 +487,7 @@ fn run_guarded(
     senses: Senses,
 ) -> io::Result<()> {
     let result = (|| {
-        link.publish(WorkerEvent::Ready)?;
+        link.publish(RingEvent::Ready)?;
         service(
             &mut link,
             &mut ring,
@@ -514,7 +513,7 @@ fn run_guarded(
             }
         }
         let code = bounded(&detail);
-        if let Err(error) = link.publish(WorkerEvent::Fault { code: code.clone() }) {
+        if let Err(error) = link.publish(RingEvent::Fault { code: code.clone() }) {
             return Err(io::Error::other(format!("{code}; fault feedback: {error}")));
         }
         return Err(io::Error::other(code));
@@ -538,7 +537,7 @@ fn blanked(link: &mut impl RingLink, receipt: BlankReceipt) -> io::Result<()> {
             return Err(io::Error::other("unexpected worker blank reason"));
         }
     };
-    link.publish(WorkerEvent::Ring {
+    link.publish(RingEvent::Ring {
         report: RingFeedback::Blanked {
             reason,
             write_started_at_us: receipt.write.started_at().as_micros(),
@@ -548,7 +547,7 @@ fn blanked(link: &mut impl RingLink, receipt: BlankReceipt) -> io::Result<()> {
 }
 
 fn reject(link: &mut impl RingLink, frame: RingFrame, reason: RingRejection) -> io::Result<()> {
-    link.publish(WorkerEvent::Ring {
+    link.publish(RingEvent::Ring {
         report: RingFeedback::Rejected {
             owner: frame.permit.owner(),
             phase: frame.phase,
@@ -574,7 +573,7 @@ fn controls(
         };
         *remaining -= 1;
         match command {
-            Control::RingHold { token, held } => {
+            RingControl::RingHold { token, held } => {
                 if token == 0
                     || capture_hold.is_some_and(|(old, was, _)| old == token && was != held)
                 {
@@ -599,19 +598,19 @@ fn controls(
                     monotonic_us()
                 };
                 *capture_hold = Some((token, held, finished_at_us));
-                link.publish(WorkerEvent::RingHeld {
+                link.publish(RingEvent::RingHeld {
                     token,
                     held,
                     finished_at_us,
                 })?;
             }
-            Control::Stop => {
+            RingControl::Stop => {
                 if let Some(receipt) = ring.shutdown().map_err(io::Error::other)? {
                     blanked(link, receipt)?;
                 }
                 return Ok(true);
             }
-            Control::Authority { snapshot } => {
+            RingControl::Authority { snapshot } => {
                 if guard.state().is_some_and(|current| {
                     current.revision() == snapshot.revision() && current != snapshot
                 }) {
@@ -674,11 +673,7 @@ fn controls(
                     lapse.late = None;
                 }
             }
-            Control::StartCapture
-            | Control::ConnectReference { .. }
-            | Control::ProviderOutputCapacity { .. }
-            | Control::CheckLink
-            | Control::AirSaid { .. } => {
+            RingControl::Foreign => {
                 return Err(io::Error::other("invalid ring control command"));
             }
         }
@@ -701,8 +696,7 @@ fn service(
     // It survives the supervisor's startup/adoption gap: fresh authority,
     // queued frames and ordinary light cannot paint before the coordinator
     // explicitly holds or releases this new worker. Default-off is unchanged.
-    let mut capture_hold =
-        (senses.capture_barrier || crate::onboarding::walk_v2::on()).then_some((0, true, 0));
+    let mut capture_hold = senses.capture_barrier.then_some((0, true, 0));
     // One face for cues and for rest, so that each eases into the other.
     let mut face = Face::new();
     // The lamp's own light, which is that face at rest: the one last asked
@@ -958,7 +952,7 @@ fn service(
                                 {
                                     unplug.drew(write.finished_at().as_micros(), presentation)?;
                                 }
-                                link.publish(WorkerEvent::Ring {
+                                link.publish(RingEvent::Ring {
                                     report: RingFeedback::Presented {
                                         owner: frame.permit.owner(),
                                         phase: frame.phase,

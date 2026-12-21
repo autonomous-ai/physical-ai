@@ -104,9 +104,8 @@ impl RingUnplug {
 mod tests {
     use super::*;
     use crate::{
-        ring_wire::{RingFrame, RingPhase},
+        ring_wire::{RingControl, RingEvent, RingFrame, RingPhase},
         ring_worker::{RingLink, Senses, run_with_sink_senses},
-        wire::{Control, WorkerEvent},
     };
     use pai_ring::{ChannelCeiling, EncodedFrame, FrameSink};
     use pai_turn_owner::{
@@ -204,22 +203,22 @@ mod tests {
     }
 
     struct Link {
-        control: Option<Control>,
+        control: Option<RingControl>,
         frame: Option<RingFrame>,
         calls: usize,
     }
     impl RingLink for Link {
-        fn receive_control(&mut self) -> io::Result<Option<Control>> {
+        fn receive_control(&mut self) -> io::Result<Option<RingControl>> {
             self.calls += 1;
             Ok(self
                 .control
                 .take()
-                .or_else(|| (self.calls > 8).then_some(Control::Stop)))
+                .or_else(|| (self.calls > 8).then_some(RingControl::Stop)))
         }
         fn receive_frame(&mut self) -> io::Result<Option<RingFrame>> {
             Ok(self.frame.take())
         }
-        fn publish(&mut self, _: WorkerEvent) -> io::Result<()> {
+        fn publish(&mut self, _: RingEvent) -> io::Result<()> {
             Ok(())
         }
     }
@@ -305,7 +304,7 @@ mod tests {
             .set_microphone_permission(now(), permission)
             .unwrap();
         let link = Link {
-            control: Some(Control::Authority {
+            control: Some(RingControl::Authority {
                 snapshot: controller.snapshot(now()).unwrap(),
             }),
             frame,

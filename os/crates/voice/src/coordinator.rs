@@ -1493,7 +1493,7 @@ fn muted_wait_pulsing<
             // The slide closed: a hand's sleep's face gives the ring to the
             // slide's indication before the wait starts it (#1362, #795).
             if let Some(face) = sleep_face.borrow_mut().as_mut() {
-                face.slide(state);
+                face.slide(state == crate::privacy::PrivacyState::Muted);
             }
             unread_since.set(match state {
                 crate::privacy::PrivacyState::Unavailable => {
@@ -3048,9 +3048,7 @@ fn run_source(
                         tap_face,
                         sleep_face,
                         crate::bus_out::WaitHealth::from_environment(),
-                        crate::ring_light::while_muted_from_environment(
-                            options.ring_channel_ceiling.is_some(),
-                        ),
+                        crate::ring_link::light_while_muted(options.ring_channel_ceiling.is_some()),
                         |on_state, gate| {
                             crate::service_privacy_controls::wait_selected(
                                 &executable,
@@ -4632,7 +4630,8 @@ fn spawn_rig(
     let ring_eye = crate::ring_sight::arguments_from_environment();
     // And whether a hand kept on the head dims it, a countdown to sleep
     // (`PAI_HEAD_TOUCH=on`, #711), which reads Controls on that bus.
-    let ring_head = crate::ring_head::arguments_from_environment();
+    let ring_head =
+        crate::ring_head::arguments(crate::hand_controls::head_touch_from_environment());
     // And whether lights asked for that lapse are shown over the person's
     // (`PAI_LIGHT_REQUESTS=on`, #940), on that bus too.
     let ring_requests = crate::ring_light::arguments_from_environment();

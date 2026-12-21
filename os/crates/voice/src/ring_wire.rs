@@ -44,6 +44,38 @@ impl RingPhase {
     }
 }
 
+/// What the ring's loop is told beside its frames. Whoever runs the ring turns its own commands into these
+/// ([`crate::ring_worker::RingLink`]).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RingControl {
+    /// Who owns the turn now, and until when. The ring's only permission to be lit.
+    Authority { snapshot: Snapshot },
+    /// Hold the ring dark for a capture, or let it go. Answered by [`RingEvent::RingHeld`] once it is dark.
+    RingHold { token: u64, held: bool },
+    /// Go black, say so, and end.
+    Stop,
+    /// A command that is not the ring's. The ring fails closed on it.
+    Foreign,
+}
+
+/// What the ring's loop says back.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RingEvent {
+    /// The first black frame is written.
+    Ready,
+    Ring {
+        report: RingFeedback,
+    },
+    RingHeld {
+        token: u64,
+        held: bool,
+        finished_at_us: u64,
+    },
+    Fault {
+        code: String,
+    },
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RingFrame {

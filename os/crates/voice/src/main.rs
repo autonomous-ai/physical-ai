@@ -913,7 +913,7 @@ fn run() -> Result<()> {
             }
             let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
             channels.connect(Path::new(dir), role, true)?;
-            pai_voice::ring_worker::run_with_caps(channels, parent, bus_root.as_deref())?;
+            pai_voice::ring_worker::run_with_caps(channels, parent, bus_root.as_deref(), pai_voice::ring_link::capture_barrier())?;
         }
         // worker ring DIR PARENT WORKER --continuous [--resting CEILING] [--bus-root DIR] [--eye] [--head-touch] [--light-requests] [--output-caps]
         #[cfg(target_os = "linux")]
@@ -951,6 +951,7 @@ fn run() -> Result<()> {
                     light_requests,
                     light_keep,
                     output_caps,
+                    capture_barrier: pai_voice::ring_link::capture_barrier(),
                 },
             )?;
         }
@@ -995,7 +996,7 @@ fn run() -> Result<()> {
                 #[cfg(target_os="linux")]
                 "privacy"=>pai_voice::physical_privacy::run(channels)?,
                 #[cfg(target_os="linux")]
-                "ring"=>pai_voice::ring_worker::run(channels,parent)?,
+                "ring"=>pai_voice::ring_worker::run(channels,parent,pai_voice::ring_link::capture_barrier())?,
                 "probe"=>probe(channels)?,
                 _=>return Err(io::Error::other("worker is not integrated yet").into()),
             }

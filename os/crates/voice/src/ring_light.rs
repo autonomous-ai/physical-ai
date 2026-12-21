@@ -161,11 +161,9 @@ pub fn take_keep(flags: &[String]) -> (Option<&Path>, &[String]) {
 /// never drawn. It draws nothing: whatever the wait shows on
 /// the ring (the privacy face, the asleep face, dark) stays. A bus that
 /// cannot be used is said once, and the wait goes on without it.
-pub fn while_muted_from_environment(ring: bool) -> Option<RingLight> {
-    let flags = crate::bus_out::worker_arguments_from_environment();
-    let root = crate::bus_out::take_root(&flags).ok()?.0;
+pub fn while_muted_from_environment(ring: bool, root: Option<&Path>) -> Option<RingLight> {
     let keep = pai_env::var(KEEP_ENVIRONMENT).ok();
-    while_muted(ring, root.as_deref(), keep.as_deref())
+    while_muted(ring, root, keep.as_deref())
 }
 
 fn while_muted(ring: bool, root: Option<&Path>, keep: Option<&str>) -> Option<RingLight> {
