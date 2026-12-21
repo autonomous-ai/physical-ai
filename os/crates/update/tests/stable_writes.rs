@@ -310,11 +310,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // service it names, no path, with its comment, product only.
         // #10529 (#11323's redo) drops PAI_MEMORY_HITS_WITHIN_MS and its
         // comment, product only.
-        // Brain v3 (contract 0.29, Reviewer 4's P3 on #12198): the voice
-        // wants pai-gate and starts after it, product only.
+        // Brain v3 (contract 0.33, Reviewer 4's P3 on #12198): the voice
+        // starts after pai-gate, product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "82567a93b296b9df23be0a88d101bbcefe1bf81e339c587342de0b9b69530996",
+            "04c20af4f140c21b3c622432355f243bafc9d806a0c022968fc6f867a77293fb",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
