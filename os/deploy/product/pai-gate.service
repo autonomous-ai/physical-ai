@@ -20,12 +20,13 @@ Slice=pai-parts.slice
 Nice=10
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-# A person's mute is kept here (contract 0.19, 0.27). The voice's root-owned record comes as a credential, an
-# empty one when it has none: the gate carries it over once as its own user, and reads it until then, never open.
+# A person's mute is kept here (contract 0.19, 0.27). The voice's root-owned record comes as a credential, a
+# blank one when it has none: the gate carries it over once as its own user, and reads it until then, never open.
+# One newline, never empty: systemd 252 fails an empty SetCredential= when the file is missing (lamp-75c9, 5 Nov).
 StateDirectory=pai-gate
 StateDirectoryMode=0700
 LoadCredential=voice-mute:/var/lib/pai/voice/mute/record.json
-SetCredential=voice-mute:
+SetCredential=voice-mute:\n
 ExecStart=/opt/pai/gate/current/pai-gate --bus-root /run/pai-bus --state-dir /var/lib/pai-gate
 Restart=on-failure
 RestartSec=10s
