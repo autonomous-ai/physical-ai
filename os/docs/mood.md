@@ -203,9 +203,10 @@ its 200 ms bound.
 **The lamp's own impulse for company.** When company is at least 0.75 and
 the person has been `settled` or `paused` at the desk for 30 s, Mood raises
 an impulse of kind `own` on `mood/impulses`. That topic has the same type as
-`skills/impulses`, `pai_msgs/Impulses`. It is kept, written each second
-while an impulse stands and once, empty, when the last ends, and nothing is
-written while none stands. A set left by a mood that stopped lapses by its own
+`skills/impulses`, `pai_msgs/Impulses`. It is kept, and written with each
+`mood/state`, so each second at least, empty while none stands: the wire to the
+choice is live at every hour, not only in the hours a need stands (the PM's
+12:11, all arrows green). A set left by a mood that stopped lapses by its own
 3 s lifespan. The mute, a slide that isn't read `open` (closed, or
 `unknown`: the gate starts shut, contract 0.2), quiet hours or sleep keep any
 impulse from being raised. The gate's hold (`hold[]`) holds a step only by
