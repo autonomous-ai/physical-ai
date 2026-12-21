@@ -438,12 +438,14 @@ impl Sent {
         datagram: &[u8],
     ) -> Option<(Result<&'static Clip, String>, Asker)> {
         let (sent, asker) = asked(datagram)?;
-        Some((self.keep(sent), asker))
+        let kept = serde_json::from_value(sent)
+            .map_err(|error| format!("not a move: {error}"))
+            .and_then(|sent| self.keep(sent));
+        Some((kept, asker))
     }
 
-    fn keep(&mut self, sent: serde_json::Value) -> Result<&'static Clip, String> {
-        let sent: Move =
-            serde_json::from_value(sent).map_err(|error| format!("not a move: {error}"))?;
+    /// The clip of a move sent whole, or why the body cannot play it.
+    pub(crate) fn keep(&mut self, sent: Move) -> Result<&'static Clip, String> {
         let reach = self
             .reach
             .unwrap_or_else(|| Reach::today(self.yaw_reach.unwrap_or(YAW_REACH_DEFAULT)));
