@@ -98,6 +98,6 @@ what it replaces, and how it is measured with a real person at a lamp.
 | The body answers first | cerebellum | not started |
 | The idle mind and sleep | default mode network, hippocampus | not started |
 | Noticing its own mistakes | anterior cingulate | not started |
-| Habits | basal ganglia | not started |
+| Habits | basal ganglia | proposed, 21 December 2026: [habits.md](habits.md) |
 | One focus of attention | thalamus | not started |
 | The body schema | body schema | not started |

@@ -5,6 +5,8 @@
 
 use crate::{Executive, Function, Outcome, catalog_file, light::Light, sound::Mixer};
 use pai_bus::service::{Request, Server, Writer};
+// The service and its type, as every caller names them (#10709).
+use pai_ipc::actions_call::{SERVICE, TYPE};
 use serde_json::Value;
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -73,8 +75,6 @@ fn forget_asked(request: &Value) -> Option<&str> {
         .flatten()
 }
 
-const SERVICE: &str = "actions/call";
-const TYPE: &str = "pai_msgs/ActionsCall";
 const CALLERS: &[Writer] = &[
     Writer::new("pai-voice.service", "root"),
     // The mind asks as every actor's caller (brain-v3-contract.md 0.4).

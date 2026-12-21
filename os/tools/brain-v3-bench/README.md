@@ -115,10 +115,11 @@ The bench runs on the Mac beside the lamp, and the lines are played from that Ma
 | `request`, `turn_end_ms` | the voice's "request N heard W words, the last T ms after the line ended": the first such line within 1.5 s before to 8 s after the played line's end |
 | `first_sound_ms` | the turn's end plus "first answer audio N ms after the words were heard" |
 | `outcome` | "its answer is played", "its answer is held back", "K of its answer's W words were played, … before it was cut", `no answer` when the turn was heard and nothing was sounded, or `not taken` when no turn was heard |
-| `said_ok` | `voice/said`, finished: the request's own words, or, when they carry no request (the mind's words), every finished thing said before the next played line. The time must name the hour, by digits or by word; other lines must hold one of `said_any` |
+| `said_ok` | `voice/said`, each answer whole: the voice says an answer a piece at a time, each piece only its own words and the last marked finished, so the pieces are joined up to the finished one. The request's own words, or, when they carry no request (the mind's words), every finished thing said before the next played line. The time must name the hour, by digits or by word; other lines must hold one of `said_any` |
 | light | `light/state` changed after the line |
 | look | A: the voice called `take_a_look`. B: the body's `did` for one of the mind's looks, tied to this line as above. `act_by` says which |
 | reminder | set: `pai-actions`' "set_timer/set_reminder: done", or a `robot/outcome` with `did` for one. Due: `schedule/due` within `due_within_s`. Said once: within 30 s of it coming due, every saying the lamp sounded is one event. The events are each "(local reminder)" audio line of the voice's fixed line, any "delivery N: said" beyond those, and `voice/said` words holding the reminder's words from any other request. A `did` say on `robot/outcome` caused by a reminders impulse is the same saying as an event within its act's time (from `at − took_ms` to `at`, give or take 2 s). With no such event, it's a saying of its own. So a double say by two routes counts 2, with or without outcomes. `said_by` gives each route's count, with the skill's "Done: say: spoken" alongside |
+| what was named | Beside `said_ok`, numbers and names only, so a failing check can be told from a wrong answer without words: `said_from` (the bus names that said it, such as `voice` or `mind`); for the time, `lamp_hour` (0 to 23 on the lamp's clock at the line's end, from its `date +%z`), `tz_min`, and `hours_named` (per answer: 1 to 12 from a clock time or an hour's word, 0 to 23 from "HH:MM"); for `said_any` lines, `named_expected` (how many answers held one); for posture, `stands_named` (per answer, `standing` or `folded`, as `says_posture` reads them) |
 | posture | `said_ok` is checked against `body/posture`'s `stand` when the line ended, if it was said in the 3 s it lasts: standing or rising wants "stand"/"upright", folded or folding wants "fold"/"tucked"/"lying"/"down", and the other stand's words must not be said. A word with "not" up to two words before it, and no stop between, doesn't count. B's `pai-posture` writes it and A has none, so under A `posture` is null and either word passes. The cell shows `body/posture: standing` or `none` |
 | `outcomes` | each `robot/outcome` in the line's window, counted by actor, act and how it went (the contract's topic: B's actors write it) |
 
@@ -143,6 +144,43 @@ The summary line counts the carried reminders that were said once. A carried rem
 - **The first line after a switch was not taken.** The bench waits after a switch, and a line nobody took shows as `not taken`, not as slow.
 - **The lamp keeps no copy of its words.** `voice/said` is an event, so it is read from the round's recording.
 - **Times run from the end of the played line** to the lamp's first sound.
+
+## The wake trial (`wake_day.py`)
+
+The PM's (c) on #11876 (21 Dec): a retrained name model goes in place of the installed one on the main test lamp, with `pai-name --name-model` and no new option. The live test keeps playing its calls. The go or no-go is two numbers against the targets: **at least 95% of calls heard, at most 1 false wake a day**.
+
+    while :; do wake_day.py --lamp lamp-XXXX --live OUT --from 2026-12-21T15:00+07:00 --tally candidate.jsonl; sleep 300; done
+
+- **The journal holds well under an hour of these programs.** On the main test lamp, `pai-name`'s and `pai-voice`'s rows began at 09:46 when read at 10:17, because the journal is rotated by size (tests-9674 on #12142). So reading and judging are apart.
+  - **Every 5 minutes, a run reads.** `wake_side.py rows FROM` returns what the two programs logged since the last read: each hearing's start and score, each shadow line's time, score and class, and `pai-name`'s starts. It also returns when both programs' rows begin in the journal (the later of their first rows; the system and user files rotate apart), the time read, and the running model's SHA-256. The read is added to the tally file.
+  - **Then it judges.** The judged spans are those the reads cover with no gap. Each ends a minute before its last read, so a wake's shadow line has been written. It also ends at the newest saved live pass, because a pass still running hasn't saved its calls; they're judged on a later run.
+  - **Gaps are said:** if a read's programs begin after the last read, the journal rotated past those hours. They're said, never counted as misses.
+  - **Voided passes are left out.** A pass that voids after it began playing keeps no `played`, so its calls can't be told from other wakes. Its time is left out, from its start in `live.tsv` to when its `live-N.json` was written, and the hours left out are said.
+  - **Other bench runs:** calls played by any other run on the lamp during the trial (an A/B in its own folder, a scene) wake it outside the `--live` folders, so their wakes count as false. Pass each such folder with `--live`, or run nothing else on that lamp during the trial.
+  - **One tally per model.** If a span holds two models, the reader says so. `--no-read` judges a tally without the lamp.
+
+- **Calls played:** each live pass keeps the lines it played in `live-N.json` (`played`: ids and times on the lamp's clock, no words). A call is heard when `pai-name` said "heard its name" with its hearing beginning from 0.5 s before the line to 1.5 s after its end. A missed call is counted by its best near hearing (0.8–0.9, 0.65–0.8, 0.5–0.65, none).
+- **Wakes outside a played call:** each is matched by its score to the voice's name-words shadow line, which says only how the line's words began.
+  - `greeting_lamp`, or a greeting then "Lam" or "Lamb", is a person's call (#9697).
+  - `ok_lamp` ("OK Lamp") is counted apart: the rule refuses it, but the model heard the name where a person said it.
+  - Anything else is a false wake, and so is a wake with no shadow line (`no_line`: no line was judged with it at its start).
+  - One known overcount: the voice's rule takes a filler before the greeting ("uh, hey Lamp") as a call, but the shadow has no class for it (`other`), so it counts as false. Such lines were rare in the 7 Dec probe.
+  - This needs `PAI_NAME_WORDS_SHADOW=on` for `pai-voice`, an existing switch that only writes counts to the journal. Without it, every such wake counts as false, and the reader says so.
+- **The verdict, over the hours seen:** heard under 95% is a no-go. Within a day, a second false wake is a no-go. Over more than a day, the rate decides. Short of a day seen with neither, it's "not yet". The 95% bounds are printed beside each number (Wilson's for the share heard, Poisson's for false wakes a day).
+- **The comparison:** run one loop with the installed model's tally until the swap, then one with the candidate's, `--from` the swap. If `pai-name` restarted inside a span, the reader says so.
+- **On the lamp:** `wake_side.py` runs as `lamp_side.py` does (`sudo -n python3 -I -`). It reads only the journal of `pai-name` and `pai-voice`, keeps nothing, and returns times, scores, classes and the running model's SHA-256.
+
+Its test, `wake-test.py`, uses made-up journal rows. It checks:
+- calls heard and missed by near band;
+- a person's call against each kind of false wake;
+- a shadow line matched by its score and used once;
+- a read's rows: times, scores and classes, from its FROM;
+- reads every 5 minutes judged up to the saved pass, a rotated journal leaving a gap rather than misses, nothing judged before a pass is saved, and two models said;
+- a voided pass's time left out, and its span read from `live.tsv` and its file;
+- windows summed, with gaps said;
+- a run reading on from the last read, and `--no-read`;
+- the verdict at each boundary and its bounds;
+- that no words come back.
 
 ## Its test
 

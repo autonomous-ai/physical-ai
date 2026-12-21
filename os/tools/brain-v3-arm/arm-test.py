@@ -354,6 +354,9 @@ class TheRepo(unittest.TestCase):
         that starts it from the lamp's folder, so a unit change shows here first."""
         for name in arm.SWAP:
             arm.unit_file(arm.ROOT, name)
+        for name in arm.STOP:
+            # A program Brain v3 removed (#11999) has no unit here any more.
+            self.assertRaises(arm.Refused, arm.unit_file, arm.ROOT, name)
         for name in arm.NEW:
             self.assertIn("ExecStart=%s/%s" % (arm.BIN, name), arm.unit_text(arm.ROOT, name))
 

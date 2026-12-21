@@ -57,7 +57,7 @@ flowchart LR
 - **Deciding** happens in three places today:
   - reflexes, which never wait;
   - each program's own rules, the voice's call rules among them;
-  - **pai-policy**, which in the product decides the lamp's greeting (Welcome back) by hard rules and by the people's own rules about speaking first, and asks Jev in shadow. With `--gate-by-rule` (merged, off in the product) it would also answer the skill runs that triggers start (not a run a person asks for, an add-on, or the lamp's own sleep) and keep the person's goals.
+  - **pai-choice** (Brain v3, [choice.md](choice.md)), which lets through what the lamp would start by itself, the Welcome back hello among them, by hard rules and by the people's own rules about speaking first. It replaced `pai-policy`, whose old decision model (Jev, asked in shadow, and its questions) was removed on 20 Dec 2026 ([policy.md](policy.md)).
 - **Actors** do the work and report it. Feedback and goals come back in.
 
 The core loop would move deciding into the Policy step by step, each step with an off switch and a measurement ([core-loop.md](core-loop.md)). Its steps are paused: #9152 closed on 9 Dec, and [The core loop](#the-core-loop) says where each stands.
@@ -82,7 +82,7 @@ flowchart LR
     S --> WS["pai-world<br/>world/state"]
     WS -- "what I know now" --> V
     S --> K["pai-skills, pai-expression and others<br/>each with its own rules"]
-    S --> P["pai-policy<br/>the Welcome back hello, by rule"]
+    S --> P["pai-choice<br/>the Welcome back hello, by rule"]
     P -- "policy/decisions" --> K
     P -. "asked in shadow:<br/>attention, hello" .-> J(["Jev<br/>0.35 to 0.51 s a decision"])
     V -- "a long job, after a yes" --> T["Long tasks: pai-tasks<br/>an agent, for minutes"]
@@ -180,7 +180,7 @@ flowchart TB
     subgraph LAMP["On the lamp"]
         senses["SENSES<br/>pai-name · pai-ears · pai-eyes<br/>pai-controls · pai-seen · pai-air<br/>pai-npu · pai-voice's capture half"]
         bus{{"THE BUS<br/>/run/pai-bus"}}
-        deciding["WORLD AND DECIDING<br/>pai-policy · pai-mood<br/>pai-world"]
+        deciding["WORLD AND DECIDING<br/>pai-choice · pai-mood<br/>pai-world"]
         acting["ACTING<br/>pai-voice · pai-phonon · pai-actions · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-tasks · pai-services"]
         memory["MEMORY AND IDENTITY<br/>pai-memory<br/>known faces, in pai-eyes<br/>voice prints, in pai-voice"]
         life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest · pai-records<br/>pai-control · pai-bridge · pai-peek<br/>systemd keeps them all: pai.target"]
@@ -221,8 +221,8 @@ flowchart TB
 | Program | What it does | Doc |
 |---|---|---|
 | pai-world | one snapshot of the moment, `world/state`, from 17 topics, once a second and on change, each value good for 3 s. Counts and closed states only. Run by the product unit | [world.md](world.md) |
-| pai-policy | in the product: the lamp's hello (Welcome back), decided by hard rules (`--hello-by-rule`) and the people's rules about speaking first (`--rules`), as the answer to the one skill that asks (`skills/ask`). Jev, its judge, is asked only in shadow and never acted on. In the product, pai-skills runs with `PAI_SKILLS_ASK=skip`: a skill acts without asking the Policy, except Welcome back's hello. The core loop's trial that routed the other runs through it (#9160) was closed unmerged | [policy.md](policy.md) |
 | pai-mood | a small, deterministic inner state, published for others to read; it commands nothing | [mood.md](mood.md) |
+| pai-choice | Brain v3's choice: lets through, at its opening, what the lamp would start by itself (the skills' and the mood's impulses, the Welcome back hello among them), by hard rules and the people's rules about speaking first. No model. It replaced `pai-policy` (removed 20 Dec 2026, [policy.md](policy.md)) | [choice.md](choice.md) |
 
 **Acting**
 
@@ -739,7 +739,7 @@ flowchart LR
 | **lease** | A publisher's sign of life on a topic, renewed about once a second. After 3 s without it, its readers hear "source gone". |
 | **reflex** | An instant reaction inside one program that never waits on the Policy: the look-up at "Hey Lamp", the privacy cut, the perk-up, the light following the voice. |
 | **world** | `world/state`, from pai-world: one picture of the moment, counts and closed states only. Enabled after setup (#9161). |
-| **Policy** | pai-policy: decides whether and when the lamp acts, never what it says. Rules first, Jev where it wins. |
+| **Policy** | pai-policy, removed on 20 Dec 2026: it decided whether and when the lamp acts, never what it says, rules first and Jev where it wins. Its choice is `pai-choice`'s now ([choice.md](choice.md)). |
 | **Jev** | A decision model (TypeSafe `jev-1.13`), not a language model. Given a situation and a small multiple-choice question, it returns a choice with a probability. The Policy asks it through the relay; today only in shadow. |
 | **shadow** | Run and logged beside the real decider, and never acted on. |
 | **actor** | A part that does the work: the voice, the body, expression, the ring, pai-actions, skills, an agent. |

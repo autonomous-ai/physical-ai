@@ -31,6 +31,7 @@ macro_rules! eprintln {
     };
 }
 
+pub mod actions;
 pub mod app_package;
 pub mod app_views;
 pub mod clock;
@@ -59,6 +60,32 @@ pub mod unplug;
 pub mod usage;
 pub mod visits;
 pub mod watch;
+
+/// Whether the parts that take this program's asks on the bus only from
+/// its unit can name it: the one check that gates every such ask, so they
+/// move together. It gates the actions part's calls (`actions/call`,
+/// [`actions::Actions`]: a run's light and level steps, a skill's
+/// reminders, its output caps) and the body's look (`body/gaze_command`),
+/// and, once #12124 lands, `body/request`. Those parts take them only from a
+/// sender the kernel names as `pai_body::targets::SKILLS`
+/// (`pai-skills.service` as `pai`), which the kernel names only on Linux
+/// and in that system service. The simulator, the virtual lamp and a Mac
+/// run pai-skills as no such unit, so there the sockets, which those parts
+/// still bind, are the way. Read once.
+pub fn named_on_bus() -> bool {
+    static NAMED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *NAMED.get_or_init(|| {
+        use std::os::unix::fs::MetadataExt;
+        let writer = pai_body::targets::SKILLS;
+        let unit = std::fs::read_to_string("/proc/self/cgroup")
+            .ok()
+            .and_then(|cgroup| pai_bus::caller::unit_of(&cgroup));
+        let uid = std::fs::metadata("/proc/self").ok().map(|own| own.uid());
+        unit.as_deref() == Some(writer.unit)
+            && uid.is_some()
+            && uid == pai_bus::caller::uid_named(writer.user)
+    })
+}
 
 /// Whether the body plays `name` on its mood socket: one of the clips in its
 /// own table (`pai_body::clips::ALL`), but `idle`, which is the body's own.
@@ -694,33 +721,11 @@ pub const SEEN_MORE_TOPIC: &str = pai_msgs::HumanDoingMore::TOPIC;
 /// The four seen reactions retained on earlier installs (#6543). The owner's call (23 Nov on #7668):
 /// the desk-noticing yes covers them, so a core skill of one of these names,
 /// not pushed, hears [`SEEN_MORE_TOPIC`] while that yes stands
-/// ([`DESK_NOTICING_YES`], [`desk_covers`]), as if its name were in
-/// [`SEEN_MORE_FILE`]. Taking the yes back or a forget (which removes it)
+/// (`pai_msgs::consent::SEEN_ACTIVITY` on `consent/state`, [`desk_covers`]),
+/// as if its name were in [`SEEN_MORE_FILE`]. Taking the yes back or a forget (which removes it)
 /// takes that away. Each keeps its own off and the shared `seen_remarks`
 /// stop; any other skill still needs its own `seen_more` yes.
 pub const SEEN_PRODUCT: [&str; 4] = ["seen-celebrate", "seen-drink", "seen-eat", "seen-tired"];
-/// The owner's desk-noticing yes (`pai_msgs::consent::SEEN_ACTIVITY`'s
-/// file), the one `pai-seen` takes on `consent/state` before it looks:
-/// read from the file by [`desk_noticing_yes`] with
-/// `pai_msgs::consent::allowed`'s rule only for the app's skills list
-/// (pai-cloud); pai-skills takes it on the topic, as pai-seen does.
-/// `pai-seen` says [`SEEN_MORE_TOPIC`] only once the on line that names
-/// tiredness, desk work and celebrating has begun for this yes, so nothing
-/// reaches [`SEEN_PRODUCT`] before the person heard what the lamp reads.
-pub const DESK_NOTICING_YES: &str = "/var/lib/pai/consent/seen-activity.json";
-
-/// Whether the desk-noticing yes at `path` stands, by
-/// `pai_msgs::consent::allowed`'s rule with `PAI_NOTICING_BY_DEFAULT`'s
-/// default, as the voice reads it for `consent/state`: the app's skills
-/// list's read (pai-cloud).
-pub fn desk_noticing_yes(path: &Path) -> bool {
-    pai_msgs::consent::allowed(
-        path,
-        pai_msgs::consent::SEEN_ACTIVITY,
-        pai_msgs::consent::noticing_by_default(),
-    )
-}
-
 /// Whether the desk-noticing yes covers `skill` ([`SEEN_PRODUCT`]): one of
 /// the four names, core and not pushed.
 pub fn desk_covers(skill: &Skill) -> bool {
@@ -8037,7 +8042,7 @@ pub struct Engine {
     /// again with the off file ([`Engine::reread_seen_more`]). None without
     /// a state folder.
     seen_more: BTreeSet<String>,
-    /// The owner's desk-noticing yes stands ([`DESK_NOTICING_YES`]), so
+    /// The owner's desk-noticing yes stands (`pai_msgs::consent::SEEN_ACTIVITY`), so
     /// [`SEEN_PRODUCT`] hear [`SEEN_MORE_TOPIC`] ([`Engine::set_desk_noticing`]).
     /// False until said.
     desk_noticing: bool,
@@ -9125,8 +9130,8 @@ impl Engine {
         Some(self.hearing_changed(yes, desk))
     }
 
-    /// The owner's desk-noticing yes as it now stands ([`DESK_NOTICING_YES`],
-    /// [`desk_noticing_yes`]): while it does, [`SEEN_PRODUCT`] hear
+    /// The owner's desk-noticing yes as it now stands on `consent/state`
+    /// (`pai_msgs::consent::SEEN_ACTIVITY`): while it does, [`SEEN_PRODUCT`] hear
     /// [`SEEN_MORE_TOPIC`]. `None` when it did not change; taken back (a
     /// forget's too), the runs ended, as [`Engine::reread_seen_more`]'s.
     pub fn set_desk_noticing(&mut self, yes: bool) -> Option<Vec<Run>> {

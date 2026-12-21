@@ -1366,7 +1366,14 @@ sau:
    đã đặt mà chưa nói thì không đặt mới; danh sách không đọc trọn được thì không
    đặt gì. Đọc lại là của lịch: journal ghi `set, due HH:MM` chỉ khi câu trả
    lời là `committed`, không bao giờ ghi lời nhắc. Lời gọi không nêu người gọi,
-   nên lời nhắc là của phòng: nói với ai đang ở bên đèn khi đến giờ. Nó không
+   nên lời nhắc là của phòng: nói với ai đang ở bên đèn khi đến giờ. Việc đọc
+   danh sách và việc đặt đi trên dịch vụ riêng `actions/call` của bus khi
+   đèn chạy pai-skills như `pai-skills.service`, nếu không thì qua socket của
+   phần actions, như bước `light` (#10709). Trên bus, lời gọi lỗi được ghi
+   bằng lỗi của bus (`timed out`, `not allowed`, hoặc `not connected` khi không
+   có socket dịch vụ),
+   và câu trả lời có thể dài tới 60.000 byte của một tin nhắn bus
+   (`pai_bus::MOST_BYTES`), còn trên socket thì đọc tối đa 8.193 byte. Nó không
    đọc bộ nhớ và không ghi gì ngoài mục trong lịch. Agent tạo kỹ năng (#7245)
    chỉ được dạy `every` của bước này trong `guide.md`, `format.md` và ví dụ
    `water-breaks`; `in` hay `at` một lần vẫn là của Schedule, không bao giờ
@@ -8183,8 +8190,8 @@ subscriber `skills_consent`; không có tin, tin đã hết hạn hay một lờ
 (`Engine::set_desk_noticing`). Vì vậy khi giọng nói im hơn 3 giây (lúc khởi
 động lại), các kỹ năng này thôi nghe cho đến tin kế tiếp của giọng nói, tin
 này bật lại trong vòng một giây sau khi giọng nói chạy. Ở đây không bao giờ đọc thư mục đồng ý;
-danh sách kỹ năng của pai-cloud đọc tệp cho ứng dụng
-(`pai_skills::DESK_NOTICING_YES`) theo cùng quy tắc. pai-seen chỉ phát chủ đề này khi câu bật có
+danh sách kỹ năng của pai-cloud cũng nhận lời đồng ý này trên chủ đề cho ứng
+dụng (subscriber `cloud_consent`, #10709, [cloud.md](../cloud.md)). pai-seen chỉ phát chủ đề này khi câu bật có
 nêu mệt, việc ở bàn và ăn mừng đã bắt đầu được nói cho lời đồng ý đó
 ([seen.md](../seen.md)), nên không gì tới chúng trước khi người dùng nghe
 câu ấy. Rút lời đồng ý, hay một lần quên (xóa tệp), lấy lại ngay, như rút

@@ -303,8 +303,10 @@ pub fn serve_say_in(
     let state = standing(bus, for_expression, scene)?;
     // Phonon speaks the lines when the container asked for it (`PAI_SIM_PHONON_SOCKET`, phonon_say.rs); else as ever.
     let phonon = crate::phonon_say::Phonon::from_environment(bus).map(Arc::new);
-    // `voice/say` on the bus, beside the socket: the mind's words have no other way.
+    // `voice/say` on the bus, beside the socket: the mind's words have no other way. Its asks on the
+    // host's clock, as every ask is (contract 0.12): `bus` may be a scene's.
     {
+        let asks = Bus::new(bus.root())?;
         let (bus, lines, state, phonon) = (
             bus.clone(),
             Arc::clone(&lines),
@@ -312,7 +314,7 @@ pub fn serve_say_in(
             phonon.clone(),
         );
         thread::spawn(move || {
-            if let Err(error) = say_action::serve(&bus, lines, state, phonon) {
+            if let Err(error) = say_action::serve(&asks, &bus, lines, state, phonon) {
                 eprintln!("pai-sim: the stand-in voice's voice/say ended: {error}");
             }
         });

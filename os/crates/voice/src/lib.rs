@@ -155,7 +155,6 @@ pub mod owner_voice;
 pub mod pause_join;
 pub mod person;
 pub mod photo_faces;
-pub mod policy_goals;
 pub mod remember_speaker;
 pub mod scoped_session;
 pub mod setup_journal;

@@ -51,11 +51,14 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
 /// it has no new name.
 /// The add-ons' judge, `lamp-addons.service`, has no new unit either: it was
 /// removed on `first/brain-v3` (it decided nothing, 20 Dec 2026), so a move
-/// retires it as it retires the old camera's.
+/// retires it as it retires the old camera's. So is the old decision model,
+/// `lamp-policy.service` (the owner's split, 20 Dec 2026: its choice is
+/// `pai-choice`, a unit no lamp has, which the move adds).
 pub(super) const RETIRED: &[&str] = &[
     "lamp-eyes-camera.socket",
     "lamp-eyes-camera@.service",
     "lamp-addons.service",
+    "lamp-policy.service",
 ];
 
 /// Whether an activation link names a [`RETIRED`] unit.

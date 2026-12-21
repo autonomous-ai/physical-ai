@@ -6287,7 +6287,9 @@ tasks (nó truyền `--tasks-reply-named` cho worker), cùng với
     của sản phẩm, `crates/setup/fixtures/reset-plan-product.json`), chính thư
     mục chứa file. Lệnh "quên hết" của chủ đèn (được guard của route thứ hai
     đánh dấu, bộ nhớ của họ đã được xóa, giống nhật ký được giữ) hỏi pai-tasks
-    trên socket của giọng nói `{"op":"forget_sessions"}`
+    `{"op":"forget_sessions"}` trên dịch vụ riêng `tasks/forget_sessions` của
+    bus (#10152; route của giọng nói, như trên `voice.sock`, chỉ nhận câu trả
+    lời từ `pai-tasks.service`)
     để xóa chỉ mục. Chỉ trong yêu cầu này, Voice dùng các ID của chủ đèn
     đã đọc trước khi xóa tên lúc thiết lập, kể cả khi chủ đèn chưa liên
     kết khuôn mặt. pai-tasks xóa file và
