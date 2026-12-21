@@ -722,8 +722,14 @@ một ngày mới (memory.md, "Habits over nights"), và sau 90 ngày không dù
 thích nên không lặp lại ở đây.
 Không phải điều: không nằm trong `source_ids`. Quên bất kỳ nguồn nào thì
 mẫu đi theo (`nightly::with_doomed`), và lần mở sau không còn nó. Voice kể
-chúng sau các quy tắc của người đó, như một gợi ý, không bao giờ là mệnh
-lệnh và không bao giờ nói ra là đã nhận thấy. Không có trường này, ghi chú
+chúng sau các quy tắc của người đó (`remember::habits_note`): khi chủ nhân
+mở lời vào đúng lúc trong ngày mà một thói quen thuộc về (thức dậy, đi làm
+về, buổi tối, giờ ngủ), mô hình mời đúng một thói quen đó bằng một câu hỏi
+hay gợi ý ngắn; khi họ nhờ một việc (một skill), làm việc đó trước và có
+thể thêm một gợi ý ngắn. Chỉ mời một lần trong một cuộc nói, không chung một câu trả lời
+với chuyện cũ khác của họ, bỏ qua nếu họ từ chối; không bao giờ là mệnh lệnh, không bao giờ liệt kê, và không bao giờ
+nói ra là đã nhận thấy. Mô hình tự chọn từ lời nói và giờ trong ngày, không
+có danh sách từ nào định tuyến. Không có trường này, ghi chú
 giống hệt trước, từng byte. Memory cũ từ chối trường này (`bad_request`).
 Bản tiếng Anh: [memory-days.md](../memory-days.md), "Habits in a person's
 note".
