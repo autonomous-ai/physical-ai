@@ -17,13 +17,14 @@ The sets:
 
 Each model is run as `BIN check DIR --name-model MODEL --step-ms STEP FILE...` (#694). A call or a window is
 heard when the model says the name was heard in it, or its highest score is at the bar (0.9). A false wake
-is a hearing that began in the office's kept time.
+is a hearing that began in the office's kept time. A hearing still going when its file ends is never said,
+so a file can lose its last wake: keep the office's files long.
 
 The bars (the PM, 21 Dec): at least 95% of calls heard, on the held-out voices and on people's calls, and at
 most 1 false wake a day. The verdict is:
 - no-go: a call set under 95%, or false wakes over 1 a day even at their 95% low;
-- not shown: no people's calls or no office sound, or too little office time to show 1 a day at the 95% high
-  (with no false wake, 72 h of kept time);
+- not shown: no held-out voices, no people's calls or no office sound, or too little office time to show 1
+  a day at the 95% high (with no false wake, 72 h of kept time);
 - go: neither.
 
 A model already scored can be given instead of run, as for a dry run: `--scored NAME:SET=FILE`
@@ -77,7 +78,8 @@ def poisson_low(k, alpha=0.05):
     return low
 
 
-def wilson_low(k, n, z=1.96):
+def wilson_low(k, n, z=1.645):
+    """The one-sided 95% lower bound of a share, as the Poisson bounds beside it are."""
     if not n:
         return None
     p = k / n
@@ -179,8 +181,7 @@ def verdict(r):
     for s, label in (("heldout", "held-out voices"), ("people", "people's calls")):
         c = r.get(s)
         if c is None or not c["of"]:
-            if s == "people":
-                unshown.append("no people's calls")
+            unshown.append("no %s" % label)  # a bar not measured is not met (Reviewer 1 on #12255)
             continue
         if c["heard"] / c["of"] < HEARD_AT_LEAST:
             reasons.append("%s heard %d of %d, under 95%%" % (label, c["heard"], c["of"]))
