@@ -1,7 +1,7 @@
 import json
 from types import SimpleNamespace
 
-from pai import env_agent, env_output, env_replay, testing
+from pai import env_agent, env_output, env_replay, sim_scenes, testing
 
 
 def test_club_clock_and_contact(tmp_path, monkeypatch):
@@ -9,8 +9,8 @@ def test_club_clock_and_contact(tmp_path, monkeypatch):
     (tmp_path / ".pai-env.json").write_text('{"name":"dj-club"}')
     bridge = testing.lamp_bridge(record=False)
     try:
-        player = SimpleNamespace(playing=False, injecting=False, scene=lambda scene: scene, deck=None,
-                                 t=0, reaching=0, room_time=lambda: "23:00")
+        player = sim_scenes.Player(bridge, lambda *_: None, lambda: 0.)
+        player.time_of_day = "23:00"
         ring = SimpleNamespace(reset_claims=lambda: None)
         env_output.install_actions(bridge, player, ring)
         events = []
