@@ -1994,11 +1994,21 @@ fn serve(
                 if let Some(tools) = tools {
                     write_tools(tools, &engine);
                 }
-                let topics: Vec<_> = engine
+                let mut topics: Vec<_> = engine
                     .topics()
                     .into_iter()
                     .filter(|topic| topic != pai_skills::LOCAL_CLOCK_TOPIC)
                     .collect();
+                // The one picture (`world/state`, Brain v3's "one picture, to
+                // every part"), read whatever the skills name: a resting
+                // run's noticing takes who is in view and turned to the lamp
+                // from it, and a skill may name its fields.
+                if !topics
+                    .iter()
+                    .any(|topic| topic == pai_msgs::WorldState::TOPIC)
+                {
+                    topics.push(pai_msgs::WorldState::TOPIC.to_owned());
+                }
                 subscribers
                     .retain(|subscriber| topics.iter().any(|topic| topic == subscriber.topic()));
                 for topic in topics {

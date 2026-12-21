@@ -9,6 +9,7 @@ use pai_bus::Header;
 use pai_msgs::{
     Activity, Faces, Light, LightPattern, LightRequest, NameHeard, PatternKind, RoomActivity,
     RoomPresence, SkillEvent, SkillStage, Speech, StoodUp, TouchEvent, Voice, VoiceState,
+    WorldState,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -8252,7 +8253,7 @@ struct Nudge {
     /// `head_down` of someone who did nothing (the reviewer's P3 on #1938).
     activity: Option<Activity>,
     noticed: bool,
-    /// The newest faces in its while showed nobody: they got up.
+    /// The newest world view in its while had nobody in view: they got up.
     gone: bool,
     judged: bool,
     ignored: u32,
@@ -9681,16 +9682,31 @@ impl Engine {
             }
             return;
         }
+        // Who is in view and turned to the lamp, from the one picture
+        // (`world/state`, Brain v3's "one picture, to every part"): a face
+        // turned to the lamp is noticing, and nobody in view is gone.
+        if topic == WorldState::TOPIC {
+            let (Some(in_view), Some(facing)) = (
+                value["people_in_view"].as_u64(),
+                value["facing_lamp"].as_u64(),
+            ) else {
+                return;
+            };
+            for nudge in self.nudges.values_mut().filter(|nudge| open(nudge)) {
+                nudge.gone = in_view == 0;
+                if facing > 0 {
+                    nudge.noticed = true;
+                }
+            }
+            return;
+        }
+        // The face moved across or down, nearer or farther: the world view
+        // holds no face's place or size yet, so this stays the eyes' own.
         if topic != Faces::TOPIC {
             return;
         }
-        let Ok(faces) = serde_json::from_value::<Faces>(value.clone()) else {
-            return;
-        };
-        let facing = faces.faces.iter().any(|face| face.facing == Some(true));
         let now = largest_face(value);
         for nudge in self.nudges.values_mut().filter(|nudge| open(nudge)) {
-            nudge.gone = faces.faces.is_empty();
             let moved = match (nudge.face, now) {
                 (Some(was), Some(now)) => {
                     (now[0] - was[0]).abs() >= NOTICED_MOVE
@@ -9699,7 +9715,7 @@ impl Engine {
                 }
                 _ => false,
             };
-            if facing || moved {
+            if moved {
                 nudge.noticed = true;
             }
         }
@@ -10381,6 +10397,7 @@ impl Engine {
         // state for a step after the say is: never the skill's (#1685).
         if self.skills.iter().any(|skill| skill.rest.is_some()) {
             topics.extend([
+                WorldState::TOPIC.to_owned(),
                 Faces::TOPIC.to_owned(),
                 Speech::TOPICS[0].to_owned(),
                 RoomActivity::TOPIC.to_owned(),
