@@ -267,8 +267,8 @@ impl std::fmt::Debug for OnBus {
 pub struct Adapter {
     socket: PathBuf,
     /// With a bus, every call goes on Schedule's bus service and never to
-    /// [`Self::socket`] ([`Self::on_bus`]); without one (pai-cloud's own
-    /// calls, until they move), the socket.
+    /// [`Self::socket`] ([`Self::on_bus`], [`Self::on_bus_as`]); without
+    /// one, the socket.
     bus: Option<OnBus>,
     /// [`DEADLINE`] for every product path.
     deadline: Duration,
@@ -295,8 +295,14 @@ impl Adapter {
     /// (`schedule/call`, as `actions`) instead of its socket: pai-actions'
     /// own reminder tools (#10152). Answers are taken only from
     /// pai-schedule's unit.
-    pub fn on_bus(mut self, bus: &pai_bus::Bus) -> Self {
-        self.bus = Some(OnBus(client::calls(bus, "actions")));
+    pub fn on_bus(self, bus: &pai_bus::Bus) -> Self {
+        self.on_bus_as(bus, "actions")
+    }
+
+    /// [`Self::on_bus`] as `source` (the calling part's publisher name):
+    /// pai-cloud's own calls as `cloud`.
+    pub fn on_bus_as(mut self, bus: &pai_bus::Bus, source: &str) -> Self {
+        self.bus = Some(OnBus(client::calls(bus, source)));
         self
     }
 
