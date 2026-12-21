@@ -643,6 +643,26 @@ one is chosen) and kept in the thread as the lamp's:
   yet played whole are said"). This is not the retired
   `PAI_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
   no model asked to go on, only the words the route already sent.
+  An answer from the agent (the mind) that no sound of had reached the
+  speaker is not lost to such a line either. A newer line's start takes the
+  turn before it is known to have words, and it used to hang up on the
+  agent, which then wrote its answer into a closed line (the main test lamp,
+  21 Dec 09:50 to 10:40: 11 of 74 answers dropped for a next line of room
+  sound). Now the agent's
+  answer is read in a task of its own and kept past that start: when the
+  very next line ends with no words, no words on the way and no hold
+  heeded, that line says the answer in its place, piece by piece as it
+  comes, within 20 s of its asking, and the agent is never asked again (it
+  already did what its answer says: a timer it set is not set twice). A
+  line with words lets it go and is answered as before. So does a stop, a
+  forget, or any of the answer having been heard: then the agent hears its
+  answer cut at the newer line's start, as before
+  (`kept_round::KeptAnswer`, `agent_reply::say_kept`; the journal: "a line
+  with no words began before request N's answer from the agent was heard:
+  that answer, read on past it, is said in its place"). It decides nothing
+  about which lines are heard. A line cut before its ask reached the agent
+  at all has nothing kept (request 15 there, cut 98 ms after it was let
+  out): its words are carried, as above, only while they are in flight.
 - **Words on the way** (#4938, lamp-06c1, 3 Nov 02:34): a "Stop Lamp." over
   a story committed on 760 ms of speech, and speech to text's final came
   back with no words, so it was asked the wordless question (then "Did

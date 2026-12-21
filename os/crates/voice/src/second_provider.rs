@@ -2491,6 +2491,10 @@ struct Shared {
     /// words in their place takes it, not a round of its own (#9697,
     /// [`kept_round`]).
     kept_round: Mutex<Option<kept_round::KeptRound>>,
+    /// The agent's answer to a spoken line, read on past a newer line's
+    /// start, so a line with no words that cut it before it was heard says
+    /// it in its place ([`kept_round::KeptAnswer`]).
+    kept_answer: Mutex<Option<kept_round::KeptAnswer>>,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -5451,6 +5455,7 @@ impl Engine {
                 look_cant_tell: false,
                 in_flight: Mutex::new(None),
                 kept_round: Mutex::new(None),
+                kept_answer: Mutex::new(None),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
@@ -10376,6 +10381,9 @@ impl Engine {
     /// race result were searched, then ended by the next line, which was
     /// held, and were never said).
     fn cut_short(&self, through: u64) {
+        // The agent's answer, asked already, is read on past the turn's end:
+        // its words are no longer in flight, so this comes first.
+        kept_round::answer_cut(&self.shared, through);
         // The words move from `in_flight` to `cut` under both locks, `cut`
         // first as everywhere: a turn marking its call ([`mark_called`])
         // finds them in one or the other, never between.
@@ -13442,6 +13450,26 @@ async fn spoken(
             }
             room.unanswered(request, monotonic_us());
         });
+        // A line with no words that began before the agent's answer to the
+        // line just before it was heard: the answer, read on past this
+        // line's start, is said in its place, never asked again (the main
+        // test lamp, 21 Dec: 11 of 74 answers dropped for a line of room
+        // sound). A held line with words lets it go.
+        if empty && heeded.is_none() && on_the_way.is_none() && line_words.is_none() {
+            match kept_round::take_answer(&shared, request) {
+                Ok((of, answer)) => {
+                    if agent_reply::say_kept(&shared, (request, of), answer).await {
+                        return;
+                    }
+                }
+                Err(why) if why != kept_round::NONE_KEPT => eprintln!(
+                    "pai-voice second: request {request}: no kept answer of the agent's is said for it: {why}"
+                ),
+                Err(_) => {}
+            }
+        } else if let Ok(mut kept) = shared.kept_answer.lock() {
+            kept.take_if(|kept| kept.request() < request);
+        }
         // A held agent turn neither runs a local tool nor replays a
         // previous request. Replaying could perform the same action twice.
         if agent {

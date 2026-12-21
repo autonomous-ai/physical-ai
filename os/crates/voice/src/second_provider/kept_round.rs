@@ -135,6 +135,8 @@ impl Drop for KeptRound {
 enum Guard {
     /// Held only to be dropped with the stream.
     Round { _round: KeptRound },
+    /// The same, for a kept answer of the agent's.
+    Answer { _answer: KeptAnswer },
     Own {
         abort: AbortHandle,
         cut: Arc<AtomicBool>,
@@ -323,11 +325,145 @@ pub(super) fn take_for(
     })
 }
 
-/// Lets the kept round go, with the words it answers.
+/// Lets the kept round go, with the words it answers, and the agent's
+/// answer kept past a cut ([`KeptAnswer`]): a stop, a forget, or the words
+/// let go.
 pub(super) fn let_go(shared: &Shared) {
     if let Ok(mut slot) = shared.kept_round.lock() {
         slot.take();
     }
+    if let Ok(mut slot) = shared.kept_answer.lock() {
+        slot.take();
+    }
+}
+
+/// The agent's answer to a spoken line, read on past a newer line's start
+/// (the main test lamp, 21 Dec 09:50 to 10:40: of 74 calls, 11 answers
+/// were dropped before a sound for a next line of room sound with no
+/// words, and 4 more before the mind had them). A newer line's sound takes
+/// the turn before anyone knows it has words, and dropping the turn hung up
+/// on the agent, which wrote its answer into a closed line. Now the answer
+/// is read in a task of its own ([`start_answer`]), every event kept, and
+/// the line's own playback reads it back. A newer line's start marks it cut
+/// ([`answer_cut`]): from then the turn's end no longer stops it. When that
+/// line ends with no words and no sound of the answer was heard, it says the
+/// answer in its place ([`take_answer`]). A line with words lets it go, as
+/// barge-in is built: its own answer replaces it.
+///
+/// One is kept at a time: a newer one stops the older, and so the agent
+/// hears the older one cut. Never taken past [`KEPT_FOR`], by any line but
+/// the very next one, or once any of it was heard. The agent already did
+/// what the answer says it did, so its words are said, never asked again.
+/// [`take_answer`]'s why when no answer was kept for an older line: the
+/// common case, not worth a journal line.
+pub(super) const NONE_KEPT: &str = "none was kept";
+
+pub(super) struct KeptAnswer {
+    request: u64,
+    at: Instant,
+    log: Arc<RoundLog>,
+    task: Option<JoinHandle<()>>,
+    /// Set when a newer line began ([`answer_cut`]).
+    cut: Arc<AtomicBool>,
+    /// Set once any of its sound was handed on to be heard.
+    sounded: Arc<AtomicBool>,
+}
+
+impl KeptAnswer {
+    /// The line it answers.
+    pub(super) fn request(&self) -> u64 {
+        self.request
+    }
+}
+
+impl Drop for KeptAnswer {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+        self.log.end();
+    }
+}
+
+/// The agent's answer to `request` (`chat`), kept in
+/// [`Shared::kept_answer`] in place of any kept before, and read back for the
+/// line's own playback, which sets `sounded` once any of its sound is handed
+/// on. Not kept (a poisoned slot): the playback holds it, as before, and its
+/// end stops it.
+pub(super) fn start_answer(
+    shared: &Shared,
+    request: u64,
+    chat: BoxStream<'static, net::Result<ChatEvent>>,
+    sounded: Arc<AtomicBool>,
+) -> BoxStream<'static, net::Result<ChatEvent>> {
+    let log = Arc::new(RoundLog::new());
+    let task = tokio::spawn(drain(chat, Arc::clone(&log)));
+    let abort = task.abort_handle();
+    let cut = Arc::new(AtomicBool::new(false));
+    let kept = KeptAnswer {
+        request,
+        at: Instant::now(),
+        log: Arc::clone(&log),
+        task: Some(task),
+        cut: Arc::clone(&cut),
+        sounded,
+    };
+    match shared.kept_answer.lock() {
+        Ok(mut slot) => {
+            // The older one, dropped here, stops.
+            *slot = Some(kept);
+            replay(log, Some(Guard::Own { abort, cut }))
+        }
+        Err(_) => replay(log, Some(Guard::Answer { _answer: kept })),
+    }
+}
+
+/// A newer line began: the kept answer of a request up to `through` goes on
+/// past its own playback's end, unless some of it was heard already: then it
+/// is let go now, and the agent hears its answer cut at once, as before (a
+/// person speaking over the lamp's answer).
+pub(super) fn answer_cut(shared: &Shared, through: u64) {
+    let Ok(mut slot) = shared.kept_answer.lock() else {
+        return;
+    };
+    let heard = slot
+        .take_if(|kept| kept.request <= through && kept.sounded.load(Ordering::Acquire))
+        .is_some();
+    if !heard && let Some(kept) = slot.as_ref().filter(|kept| kept.request <= through) {
+        kept.cut.store(true, Ordering::Release);
+    }
+}
+
+/// The kept answer for `request`, a line that ended with no words: the
+/// answer of the line just before it, cut by it before any of its sound was
+/// heard, begun no more than [`KEPT_FOR`] ago. Its request and its events
+/// from the first, as they come; `Err` with why when there is none for it.
+/// Taken or not, a kept answer of an older line is let go here.
+pub(super) fn take_answer(
+    shared: &Shared,
+    request: u64,
+) -> Result<(u64, BoxStream<'static, net::Result<ChatEvent>>), &'static str> {
+    let kept = shared
+        .kept_answer
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take_if(|kept| kept.request < request))
+        .ok_or(NONE_KEPT)?;
+    if kept.request + 1 != request {
+        return Err("it was not the line just before");
+    }
+    if !kept.cut.load(Ordering::Acquire) {
+        return Err("this line did not cut it");
+    }
+    if kept.sounded.load(Ordering::Acquire) {
+        return Err("some of it was heard");
+    }
+    if kept.at.elapsed() > KEPT_FOR {
+        return Err("it was begun too long ago");
+    }
+    let of = kept.request;
+    let log = Arc::clone(&kept.log);
+    Ok((of, replay(log, Some(Guard::Answer { _answer: kept }))))
 }
 
 #[cfg(test)]
