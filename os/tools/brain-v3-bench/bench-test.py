@@ -574,6 +574,25 @@ class LivePass(unittest.TestCase):
         self.assertEqual(bench.live_row("t", 7, {"arm": "B"}, {"lines": [dict(ok, id="light")]})[miss], "0")
         self.assertEqual(bench.live_row("t", 8, {}, {"void": "the lamp's lock is held"})[miss], "")
 
+    def test_a_task_s_missed_yes_is_counted_apart_and_its_act_left_unjudged(self):
+        # Reviewer 1's P2 on #12099: the yes held as not called is the hearing's, not the build's.
+        light = {"id": "light", "outcome": "played", "said_ok": None, "act": None}
+        task = {"id": "task", "outcome": "played", "said_ok": None, "act": "task", "act_done": False, "yes_not_called": True}
+        row = bench.live_row("t", 9, {"arm": "B"}, {"lines": [light, task]})
+        miss = bench.LIVE_HEAD.index("missed_wake")
+        self.assertEqual((row[3], row[WHY], row[miss]), ("PASS", "missed wake, not the build's: task (its yes)", "1"))
+        self.assertIn("yes NOT CALLED", row[bench.LIVE_HEAD.index("task")])
+        # what came before the yes still counts: an answer left silent fails
+        row = bench.live_row("t", 9, {"arm": "B"}, {"lines": [light, dict(task, outcome="no answer")]})
+        self.assertEqual((row[3], row[miss]), ("CHECK", "1"))
+        # the yes heard, the act not done: the build's
+        self.assertEqual(bench.live_row("t", 9, {"arm": "B"}, {"lines": [light, dict(task, yes_not_called=False)]})[3], "CHECK")
+
+    def test_a_pass_with_no_lines_judges_nothing(self):
+        # Reviewer 1's P3 on #12099: all([]) read PASS.
+        row = bench.live_row("t", 10, {"arm": "B"}, {"lines": []})
+        self.assertEqual((row[3], row[WHY]), ("NO CALL", "no line judged"))
+
     def test_a_heard_line_left_silent_fails(self):
         # hear-m2's P1 on #11953: B silent on "what time is it?" is what the live test is for.
         silent = {"id": "time", "outcome": "no answer", "said_n": 0, "said_ok": None, "said_expected": True, "act": None}
@@ -616,7 +635,7 @@ class LivePass(unittest.TestCase):
                 raise KeyError("arm")
             return {"lines": []}
         rows = self.run_live(Free, fake_round, [{"arm": "B", "restarts": 3}, {"arm": "B", "restarts": 3}])
-        self.assertEqual([r[3] for r in rows], ["VOID", "PASS"])
+        self.assertEqual([r[3] for r in rows], ["VOID", "NO CALL"])  # its lines are none: nothing judged
         self.assertIn("KeyError", rows[0][WHY])
 
     def test_a_design_that_cannot_be_read_costs_the_counts_not_the_pass(self):
@@ -636,7 +655,7 @@ class LivePass(unittest.TestCase):
             raise ValueError("no table starting '| Program | Status |'")
         with mock.patch.object(bench, "the_design", unreadable), mock.patch.object(sys, "stderr"):
             rows = self.run_live(Free, fake_round, [{"arm": "B", "restarts": 0}], passes=1)
-        self.assertEqual((given, rows[0][3], rows[0][-5:]), ([None], "PASS", [""] * 5))
+        self.assertEqual((given, rows[0][3], rows[0][-5:]), ([None], "NO CALL", [""] * 5))  # no lines: nothing judged
 
     def test_a_lock_lost_mid_pass_voids_it(self):
         class Lost:
@@ -707,7 +726,7 @@ class LivePass(unittest.TestCase):
             with open(os.path.join(d, "live.tsv")) as f:
                 rows = [line.rstrip("\n").split("\t") for line in f][1:]
         self.assertEqual(events, ["take", "state", "round B", "forget", "release"] * 2)
-        self.assertEqual([(r[2], r[3]) for r in rows], [("B", "PASS"), ("B", "VOID")])
+        self.assertEqual([(r[2], r[3]) for r in rows], [("B", "NO CALL"), ("B", "VOID")])  # no lines: nothing judged
         self.assertIn("the recorder stopped", rows[1][WHY])
 
     def test_a_live_test_stopped_mid_pass_still_forgets_and_releases(self):
