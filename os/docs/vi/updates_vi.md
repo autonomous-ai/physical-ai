@@ -183,6 +183,12 @@ mắt); `stable_writes.rs` nhận các thay đổi này là các mục `EDITED` 
 skills, cùng mã băm ghim của unit giọng nói. Không còn unit nào nêu `/run/pai-eyes/who.sock`, và dòng của nó trong
 `paths.tsv` là `moved`.
 
+Brain v3 (#12118) bỏ `PAI_CUT_IN_WORDLESS_ASKS` cùng chú thích của nó khỏi
+`pai-voice.service` của sản phẩm. Giọng nói đọc nó qua `unless_simple`, nên
+với simple call của sản phẩm chưa đèn nào hỏi câu hỏi sau khi bị ngắt không
+lời; một giọng nói cũ trên unit mới đọc nó là chưa đặt, cũng như vậy. Mã băm
+ghim của unit giọng nói trong `stable_writes.rs` nhận các byte mới.
+
 `pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt
 (#11536, #10751: robot được cài trên mạng nó đang dùng sẽ chỉ chạy bộ
 chuyển tiếp cho các agent, bằng khóa của giọng nói). Tệp bỏ dòng

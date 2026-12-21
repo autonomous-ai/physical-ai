@@ -124,6 +124,12 @@ the voice would have no eyes); `stable_writes.rs` takes these as `EDITED`
 pieces for the eyes and skills and the voice's digest pin. No unit names
 `/run/pai-eyes/who.sock` now, and its row in `paths.tsv` is `moved`.
 
+Brain v3 (#12118) drops `PAI_CUT_IN_WORDLESS_ASKS` and its comment from the
+product's `pai-voice.service`. The voice read it through `unless_simple`, so
+under the product's simple call no lamp ever asked the wordless cut-in's
+question; an older voice on the newer unit reads it unset, which is the
+same. `stable_writes.rs`'s voice digest pin takes the new bytes.
+
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
 to the historical units before comparing them. While the Store lacks the
