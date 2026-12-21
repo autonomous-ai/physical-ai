@@ -4809,6 +4809,8 @@ if the lamp made it: when every joint it asks 20 counts or more of went less
 than half as far as asked, the move ends `failed`, `why` `servo`, and the
 journal names the joint (`travel.rs`). So a `look_up` on a head already at the
 highest it lifts is `failed`, and a `nod` there, which still goes down, is `did`.
+What Body itself cuts from a turn, at the base's own reach, is not counted as
+asked.
 Expiry drops a waiting move or eases a playing one out. Hand, pause,
 reach and anti-tip checks still apply.
 A move received while waiting for a hand to set the pose or paused for

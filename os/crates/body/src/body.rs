@@ -11216,7 +11216,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 [
                     over_of[0],
                     over_of[1],
-                    over_of[2],
+                    // The base's reach is the body's own limit: what it cut
+                    // is not asked of the servo.
+                    moving_of(&wanted_of, 2).map_or(0.0, |at| f32::from(at) - wanted_of[2]),
                     if standing.is_some() {
                         gesture_now[3]
                     } else {

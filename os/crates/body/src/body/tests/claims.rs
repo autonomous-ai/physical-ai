@@ -1031,3 +1031,53 @@ fn a_move_the_head_could_not_make_is_not_told_as_done() {
         assert!(went >= 35, "{went}");
     }
 }
+
+/// A look to the side from a base already turned to the end of the lamp's own
+/// reach: the body cuts it there, and that is no servo's fault (the two reads
+/// of #12214). From home the same look goes all its way.
+#[test]
+fn a_turn_the_body_cut_at_its_own_reach_is_not_a_servo_that_failed() {
+    for (turned, least, most) in [(None, 55, 65), (Some(250.0), 0, 10)] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut look = clips::LOOKS.iter().find(|clip| clip.name == "look_right");
+        let (mut yaws, mut ends) = (Vec::new(), Vec::new());
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            || {
+                (
+                    Asked {
+                        gesture: (time.get() >= Duration::from_secs(14))
+                            .then(|| look.take())
+                            .flatten(),
+                        held: turned.is_some() && time.get() >= Duration::from_secs(6),
+                        aim: turned.map(|yaw| [yaw, 0.0]),
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                    None,
+                )
+            },
+            |g| {
+                if g.gesture == Some("look_right") {
+                    yaws.push(g.positions[2]);
+                }
+                if g.gesture_finished {
+                    ends.push(g.gesture_short);
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        let went = yaws.iter().max().unwrap() - yaws.iter().min().unwrap();
+        assert!((least..=most).contains(&went), "{turned:?}: {went}");
+        assert_eq!(ends, [false], "{turned:?}");
+    }
+}
