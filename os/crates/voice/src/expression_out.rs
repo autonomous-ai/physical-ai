@@ -564,6 +564,7 @@ impl Resumable {
             timing,
             audio_generation: self.generation.max(1),
             held,
+            ring: pai_msgs::RingTurn::default(),
         }
     }
 
