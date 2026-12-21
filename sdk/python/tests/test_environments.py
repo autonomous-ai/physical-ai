@@ -41,6 +41,8 @@ def test_open_reopen_test_and_failed_program(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1] / "src"))
     monkeypatch.setenv("ROBOT", "not-a-real-lamp.invalid")
     monkeypatch.chdir(tmp_path)
+    from pai import env_new
+    monkeypatch.setattr(env_new, "bundled", lambda name: name == "sample")
     root = tmp_path / "fixture"
     (root / "starter").mkdir(parents=True)
     (root / "room").mkdir()
@@ -52,7 +54,7 @@ def test_open_reopen_test_and_failed_program(tmp_path, monkeypatch, capsys):
     practice = dict(name="hello", title="Hello", lasts=1, steps=[], variants=[{"lasts": 0.5}])
     (root / "challenge.json").write_text(json.dumps({"practice": [practice]}))
     (root / "starter/main.py").write_text("import os, pai\npai.connect().close()\nassert os.environ['ROBOT'].startswith('127.0.0.1:')\n")
-    monkeypatch.setattr(environments, "resolve", lambda name: (dict(title="Sample", version="1", name=name), root))
+    monkeypatch.setattr(environments, "resolve", lambda name: (dict(title="Sample", teaser="A sample", version="1", name=name), root))
     try:
         assert cli.main(["env", "open", "sample", "--json"]) == 0
         url = json.loads(capsys.readouterr().out)["viewer"].split("?")[0]
@@ -88,8 +90,11 @@ def test_practice_output_and_repeat(tmp_path, monkeypatch, capfd):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1] / "src"))
     monkeypatch.chdir(tmp_path)
+    from pai import env_new
+    monkeypatch.setattr(env_new, "bundled", lambda name: name == "sample")
     root = tmp_path / "fixture"
     (root / "starter").mkdir(parents=True)
+    (root / "room").mkdir()
     (root / "picture.jpg").write_bytes(b"picture")
     (root / "environment.json").write_text('{"name":"sample"}')
     scene = dict(sim_files.catalog()["open-office"], name="sample", moments=[])
@@ -119,7 +124,7 @@ with pai.connect():
         pai.move([[0]*5, [0,0,5,0,0], [0]*5], step_ms=800, name="turn", wait=False)
         pai.sleep(30)
 ''')
-    monkeypatch.setattr(environments, "resolve", lambda name: (dict(title="Sample", version="1", name=name), root))
+    monkeypatch.setattr(environments, "resolve", lambda name: (dict(title="Sample", teaser="A sample", version="1", name=name), root))
     try:
         assert cli.main(["env", "open", "sample", "--no-open"]) == 0
         assert "Practice only" in capfd.readouterr().out

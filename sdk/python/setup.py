@@ -44,7 +44,8 @@ def environment_index(target):
                 _, name, *path = parts
                 rel = Path(*path)
                 if rel.as_posix() not in {"environment.json", "scene.json", "challenge.json", "NOTES.md",
-                                        "starter/main.py", "starter/facts.json", "picture.jpg"} and not (
+                                        "starter/main.py", "starter/facts.json", "picture.jpg", "physics.json",
+                                        "examples/good.py", "examples/weak.py"} and not (
                     path[0] in {"room", "voices"} and rel.suffix.lower() in
                     {".glb", ".gltf", ".bin", ".webp", ".hdr", ".jpg", ".jpeg", ".png", ".json", ".wav", ".mp3", ".ogg"}
                 ):
