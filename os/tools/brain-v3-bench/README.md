@@ -178,12 +178,18 @@ The PM's (a) on #11876 (21 Dec 11:06): the retrain's negatives are hours of `mic
 
 This prints, in Unix ms on the lamp's clock (the recording's own), the merged stretches to leave out, and what each holds:
 - the installed `pai-name`'s hearings, at its bar or near it, 10 s each side;
-- each line the voice let out as a call, from 40 s before its words came back to 10 s after;
+- each line the voice knew as a call:
+  - let out as a call, or the name alone: from 40 s before its words came back to 10 s after;
+  - a call found partway into a line: from 10 s before the line began to 10 s after its words came back.
 - each line the live test played, 10 s each side;
 - a live pass voided after it began playing, whole;
 - any hour no read covered, whole.
 
 It also prints the counts of each kind, and the minutes left out and kept.
+
+Two limits:
+- **Cut the recording by each frame's wall-clock time, never `at_us`.** The stretches are Unix ms. Programs' `at_us` bases differ on these lamps (`name_*` against `voice_*` were 21603.9 s apart on 10 Dec), so cut by the frame's `at_unix_ms`, or by the recorder's receive time.
+- **A call missed by both the name model and the words stays in.** If `pai-name` scored it under 0.5 and the words didn't open with the call, no record marks it. Pass 29's reminder call (#11876 c7901282475) scored 0.24 and began on room sound; it was left out only because the bench played it. A person's call like that would be taught as "not a call". Most such calls would hide among the lines with no words (218 of 366 lines, 09:50 to 10:40). Only the words check, after the trial, catches them.
 
 Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - calls heard and missed by near band;

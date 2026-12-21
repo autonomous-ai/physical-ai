@@ -10,7 +10,7 @@ prints, as one JSON line, what pai-name's and pai-voice's journal logged from FR
 lamp's clock) to now: each hearing at pai-name's bar and near it (when it began, its score), each
 name-words shadow line of the voice (PAI_NAME_WORDS_SHADOW=on: when, band, score and what the words
 began with, as a class), each start of pai-name, when each of the voice's lines had its words back
-and when one was let out as a call (request numbers and times), when the two units' rows begin in the journal, the
+and when one was known as a call (request numbers and times), when the two units' rows begin in the journal, the
 time read, and the running name model's SHA-256. Times, scores and classes only, never words, and
 nothing is kept on the lamp.
 
@@ -45,9 +45,13 @@ WAKE = re.compile(r"heard its name: score=(\d+(?:\.\d+)?)(?: began_ms_ago=(\d+))
 NEAR = re.compile(r"near its name: score=(\d+(?:\.\d+)?)(?: began_ms_ago=(\d+))?")
 SHADOW = re.compile(r"request (\d+): name words shadow: band=(near|bar) score=(\d+(?:\.\d+)?) began=(\w+) answered=(yes|no)")
 STARTED = re.compile(r"^Started .*pai-name")
-# The voice's lines: when a line's words came back, and when it was let out as a call (SIMPLE_CALLED).
+# The voice's lines: when a line's words came back, and when it was known as a call: let out as one
+# (SIMPLE_CALLED), or the name alone, its answer waiting for the line after it; and a call found
+# partway into a line, with how far in.
 LINE_HEARD = re.compile(r"request (\d+) heard \d+ words")
-LINE_CALLED = re.compile(r"request (\d+): its answer is played: a detector wake, direct greeting, tap or computer turn called the lamp")
+LINE_CALLED = re.compile(r"request (\d+): (?:its answer is played: a detector wake, direct greeting, tap or computer turn "
+                         r"called the lamp|only the lamp's name: its answer waits)")
+CALL_PARTWAY = re.compile(r"request (\d+): a call came (\d+) ms into the line")
 CALL_BEGAN = ("greeting_lamp", "greeting_lam_or_lamb")
 NAME_REFUSED = ("ok_lamp",)
 # A played call's window: the name is its first words, and pai-name dates a hearing from its start.
@@ -55,7 +59,7 @@ PLAYED_BEFORE_MS, PLAYED_AFTER_MS = 500, 1500
 # The shadow is written when the voice judges the line, after its words are back: a line may run long.
 SHADOW_WITHIN_MS = 60000
 NEAR_BANDS = ((0.8, "0.8-0.9"), (0.65, "0.65-0.8"), (0.5, "0.5-0.65"))
-KEYS = ("wakes", "nears", "shadows", "starts", "lines_heard", "lines_called")
+KEYS = ("wakes", "nears", "shadows", "starts", "lines_heard", "lines_called", "calls_partway")
 
 
 def read_journal(rows):
@@ -105,6 +109,10 @@ def events(rows, from_ms=None):
         m = LINE_CALLED.search(msg)
         if m:
             ev["lines_called"].append([at, int(m.group(1))])
+            continue
+        m = CALL_PARTWAY.search(msg)
+        if m:
+            ev["calls_partway"].append([at, int(m.group(1)), int(m.group(2))])
     return ev
 
 

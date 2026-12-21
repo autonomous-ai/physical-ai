@@ -11,8 +11,8 @@ hearings and the voice's lines, times and scores only. --live: the live test's o
 
 A stretch is left out when it holds:
 - a hearing of the installed pai-name, at its bar or near it (0.5 and over), PAD_S each side of its start;
-- a line the voice let out as a call: from LINE_BEFORE_S before its words came back (a line can run
-  that long) to PAD_S after it was let out;
+- a line the voice knew as a call (let out as one, the name alone, or a call found partway in; see
+  called_lines);
 - a line the live test played, PAD_S each side;
 - a live pass that voided after it began playing (its calls kept nowhere): the whole pass;
 - an hour the reads didn't cover (the journal had rotated past it, or no read ran): the whole stretch.
@@ -38,13 +38,22 @@ CALLED_AFTER_HEARD_S = 120
 
 
 def called_lines(ev):
-    """(words back, let out) for each line let out as a call: request numbers start again at a restart,
-    so a call is paired with the latest line of its number heard before it."""
+    """(from, to) of each line the voice knew as a call, to leave out. Request numbers start again at a
+    restart, so a call is paired with its own number's line nearest it.
+    - let out as a call, or the name alone: from LINE_BEFORE_S before its words came back (logged
+      before the verdict) to PAD_S after the verdict;
+    - a call found partway into a line: from PAD_S before the line began (the log says how far in) to
+      PAD_S after its words came back (logged after), or LINE_BEFORE_S after the call when they never did."""
+    near_ms, pad, before = CALLED_AFTER_HEARD_S * 1000, PAD_S * 1000, LINE_BEFORE_S * 1000
+    heard = ev.get("lines_heard", [])
     out = []
     for at, request in ev.get("lines_called", []):
-        heard = [h for h, r in ev.get("lines_heard", []) if r == request and at - CALLED_AFTER_HEARD_S * 1000 <= h <= at]
-        out.append((max(heard) if heard else at, at))
-    return out
+        back = [h for h, r in heard if r == request and at - near_ms <= h <= at]
+        out.append(((max(back) if back else at) - before, at + pad))
+    for at, request, into in ev.get("calls_partway", []):
+        back = [h for h, r in heard if r == request and at <= h <= at + near_ms]
+        out.append((at - into - pad, (min(back) + pad) if back else at + before))
+    return sorted(out)
 
 
 def stretches(reads, folders, from_ms, to_ms, voids=None):
@@ -64,9 +73,9 @@ def stretches(reads, folders, from_ms, to_ms, voids=None):
     for began, _ in ev["nears"]:
         if from_ms - pad <= began < to_ms + pad:
             add(began - pad, began + pad, "near")
-    for heard, out in called_lines(ev):
-        if from_ms - pad <= out and heard - LINE_BEFORE_S * 1000 < to_ms:
-            add(heard - LINE_BEFORE_S * 1000, out + pad, "called")
+    for a, b in called_lines(ev):
+        if b > from_ms and a < to_ms:
+            add(a, b, "called")
     for p in wake_day.played_calls(folders, from_ms - pad, to_ms + pad):
         add(p["start_ms"] - pad, p["end_ms"] + pad, "played")
     for a, b in (wake_day.void_spans(folders) if voids is None else voids):

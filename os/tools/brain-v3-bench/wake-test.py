@@ -273,7 +273,25 @@ class Exclude(unittest.TestCase):
         m = 60_000
         rows = line(T0, 3, False) + line(T0 + 10 * m, 3, True)  # request 3 again, after a restart
         ev = side.events(side.read_journal(rows))
-        self.assertEqual(ex.called_lines(ev), [(T0 + 10 * m, T0 + 10 * m + 800)])
+        self.assertEqual(ex.called_lines(ev), [(T0 + 10 * m - 40_000, T0 + 10 * m + 800 + 10_000)])
+
+    def test_the_name_alone_is_a_call(self):
+        rows = line(T0, 4, False) + [row(T0 + 500, "pai-voice.service",
+                                         "pai-voice second: request 4: only the lamp's name: its answer waits 4700 ms "
+                                         "for the line after it (PAI_SECOND_NAME_CARRIES)")]
+        ev = side.events(side.read_journal(rows))
+        self.assertEqual(ex.called_lines(ev), [(T0 - 40_000, T0 + 500 + 10_000)])
+
+    def test_a_call_found_partway_into_a_line(self):
+        rows = [row(T0, "pai-voice.service",
+                    "pai-voice: request 9: a call came 6200 ms into the line: said on voice/state (PAI_SIMPLE_CALL, #8875)")]
+        rows += line(T0 + 9_000, 9, False)  # its words came back 9 s later
+        ev = side.events(side.read_journal(rows))
+        self.assertEqual(ev["calls_partway"], [[T0, 9, 6200]])
+        self.assertEqual(ex.called_lines(ev), [(T0 - 6_200 - 10_000, T0 + 9_000 + 10_000)])
+        # Words that never came back: LINE_BEFORE_S after the call.
+        ev = side.events(side.read_journal(rows[:1]))
+        self.assertEqual(ex.called_lines(ev), [(T0 - 6_200 - 10_000, T0 + 40_000)])
 
 
 class Tally(unittest.TestCase):
