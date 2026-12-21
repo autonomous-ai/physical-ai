@@ -4625,7 +4625,7 @@ the lamp unable to answer, so half the day is kept for the voice.
   keeps it in `/var/lib/pai-cloud/day-used.json` (`pai`'s, 0600, pai-cloud's
   alone). pai-skills asks it of pai-cloud on the bus's private
   `cloud/day_used` before a run and for its run line (#10709 A43; no answer
-  within 500 ms is not known, so the run goes), and never opens the file. The
+  within 500 ms is not known, so the run goes), and never opens the file: its unit can't see `/var/lib/pai-cloud` (`InaccessiblePaths=`). The
   reading holds the UTC day, the day used, when it was read, and the day's
   count of agent chat answers and tokens from the relay's `usage`. Numbers
   only. A new UTC day starts from nothing.
