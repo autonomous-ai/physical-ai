@@ -2142,8 +2142,6 @@ pub struct Attention {
     sounds_checked: bool,
     /// Whether the lamp's last line was a question.
     lamp_asked: bool,
-    /// The request in hand ended as a cut-in over the lamp's own answer.
-    cut_in: bool,
     sound: bool,
     /// Whether the request judged last was the lamp's own turn, as the
     /// judging read it, for the record ([`Attention::baseline`]).
@@ -3550,18 +3548,10 @@ impl Attention {
         self.near_at_the_name = false;
         self.addressed = false;
         self.sound = false;
-        self.cut_in = false;
         self.one_person = false;
         self.names_with_a_sign = false;
         self.one_counts = false;
         self.name_taken_as_a_word = false;
-    }
-
-    /// The request in hand ended as a cut-in over the lamp's answer (#926).
-    pub fn ended_as_cut_in(&mut self, request: u64) {
-        if request == self.request {
-            self.cut_in = true;
-        }
     }
 
     /// Count the words written for the lamp's name standing alone as its

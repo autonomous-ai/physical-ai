@@ -2512,9 +2512,6 @@ async fn serve_with_visual<C: Connect>(
                     if attention.judges_by_day() && night_read.is_none_or(|(of, _)| of != request) {
                         night_read = Some((request, crate::local_time::night_here()));
                     }
-                    if intake.handoff.ended_cut_in == Some(request) {
-                        attention.ended_as_cut_in(request);
-                    }
                     if intake.handoff.ended_as_sound == Some(request) {
                         attention.ended_as_sound(request);
                     }
@@ -5607,9 +5604,6 @@ struct InputHandoff {
     /// The newest request ended as a short sound let through
     /// (`ProviderInput::End { sound: true }`, #800).
     ended_as_sound: Option<u64>,
-    /// The newest request ended as a cut-in over the lamp's own answer
-    /// (`ProviderInput::End { cut_in: true }`, #926).
-    ended_cut_in: Option<u64>,
     /// A request that was only the lamp's name, and when it ended, for the
     /// request that follows it (#829, the first builder at 16:32).
     bare_call: Option<(u64, u64)>,
@@ -6292,7 +6286,7 @@ impl InputHandoff {
                 self.require_open(request)?;
                 self.opened = Some(request.get());
             }
-            ProviderInput::End { sound, cut_in, .. } => {
+            ProviderInput::End { sound, .. } => {
                 self.require_open(request)?;
                 if self.called.take() == Some(request.get()) {
                     self.bare_call = Some((request.get(), now_us));
@@ -6320,9 +6314,6 @@ impl InputHandoff {
                 self.ended = Some((request.get(), now_us));
                 if sound {
                     self.ended_as_sound = Some(request.get());
-                }
-                if cut_in {
-                    self.ended_cut_in = Some(request.get());
                 }
                 if let Some(submitted) = self.submitted.as_mut() {
                     submitted.open = false;
