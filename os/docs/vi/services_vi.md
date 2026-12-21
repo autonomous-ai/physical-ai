@@ -2083,7 +2083,7 @@ hai lần bị mô hình trả về thành thêm một khóa bên trong, bị t�
 
 | Đạt khi | Đọc từ | Nếu không |
 |---|---|---|
-| Đã đăng ký khuôn mặt chủ đèn | Tên chủ đèn gõ lúc cài đặt, hỏi dịch vụ riêng `memory/person` của memory khi việc đọc đến hạn (A42 của #10709: tên chỉ đi giữa các chương trình qua một dịch vụ riêng; tối đa 2 giây, memory tắt hoặc chậm là không có tên; `memory.md` "The owner's name") và mắt, được hỏi trên `eyes/who` của bus (bus root riêng của pai-skills; thay cho tệp known từ #10152) | "no owner's face enrolled": bỏ qua ngay (cả khi tên rỗng) |
+| Đã đăng ký khuôn mặt chủ đèn | Tên chủ đèn gõ lúc cài đặt, hỏi dịch vụ riêng `memory/person` của memory một lần, khi cổng của việc đọc được xét lần đầu (A42 của #10709: tên chỉ đi giữa các chương trình qua một dịch vụ riêng; tối đa 2 giây, memory tắt hoặc chậm là không có tên; `memory.md` "The owner's name") và mắt, được hỏi trên `eyes/who` của bus (bus root riêng của pai-skills; thay cho tệp known từ #10152) | "no owner's face enrolled": bỏ qua ngay (cả khi tên rỗng) |
 | Không riêng tư: micro được biết là mở, đèn không ngủ hay tắt tiếng | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
 | Không tạm dừng (thay cho chế độ không làm phiền) | `robot/pause` | "paused" |
 | Không trong giờ yên lặng: giờ chủ đèn đặt trong app (mặc định tắt), hoặc `[quiet]` của kỹ năng; giờ địa phương không rõ thì tính là yên lặng khi một trong hai được đặt | `pai_local_time::quiet_hours` | "quiet hours" |

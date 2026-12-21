@@ -93,8 +93,9 @@ unit's start, so a rename or a forget-everything holds from memory's next
 start; meanwhile the old name fails closed, as the eyes no longer name that
 person.
 
-`pai-skills` asks as a read comes due, with a fresh call id, and waits up to
-2 s. Memory down, slow, or with no name means no owner is known, and the read
+`pai-skills` asks the first time a read's gate is judged (once for that
+read; a task step that judges none asks nothing), with a fresh call id, and
+waits up to 2 s. Memory down, slow, or with no name means no owner is known, and the read
 stops at "no owner's face enrolled". `pai-skills` takes the answer only from
 `pai-memory.service` as `pai-memory` (`new_private_from`). Until this moved,
 `pai-skills` read the same file through its own credential
