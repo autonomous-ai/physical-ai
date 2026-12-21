@@ -229,16 +229,32 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
         claim(pai_bus::monotonic_us() + 10_000_000),
     );
     assert_eq!(again["why"], "under_way", "{again}");
+    // Each refused ask ends at once, `dropped`, under its own id (the
+    // contract: "an ask that cannot be taken reports `dropped`"); the run
+    // let through ends with its own.
+    let mut refused = Vec::new();
     let outcome = loop {
         let message = outcomes
             .recv(Duration::from_secs(5))
             .unwrap()
             .expect("an outcome");
         let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
-        if outcome["who"] == "skills" {
+        if outcome["who"] != "skills" {
+            continue;
+        }
+        if outcome["ask"] == "choice-t-2" {
             break outcome;
         }
+        assert_eq!(outcome["outcome"], "dropped", "{outcome}");
+        refused.push((outcome["ask"].clone(), outcome["why"].clone()));
     };
+    assert_eq!(
+        refused,
+        [
+            (json!("choice-t-1"), json!("claim_lapsed")),
+            (json!("choice-t-3"), json!("under_way"))
+        ]
+    );
     assert_eq!(outcome["ask"], "choice-t-2");
     assert_eq!(outcome["cause"], id.as_str());
     assert_eq!(outcome["what"], "say");
@@ -368,21 +384,28 @@ fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
     }
     let answer = ask("person-1", "person");
     assert_eq!(answer["accepted"], true, "{answer}");
+    // Each held ask ends once, at once, `dropped`, `held`, `by` the gate,
+    // and leaves nothing open: the person's run ends with its own.
+    let mut held = Vec::new();
     loop {
         let message = outcomes
             .recv(Duration::from_secs(10))
             .unwrap()
             .expect("the person's run ends with its outcome");
         let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
-        assert!(
-            outcome["ask"] != "own-1" && outcome["ask"] != "own-2",
-            "{outcome}"
-        );
+        if outcome["ask"] == "own-1" || outcome["ask"] == "own-2" {
+            assert_eq!(outcome["outcome"], "dropped", "{outcome}");
+            assert_eq!(outcome["why"], "held", "{outcome}");
+            assert_eq!(outcome["by"], "pai-gate", "{outcome}");
+            assert_eq!(outcome["cause"], "line-1", "{outcome}");
+            held.push(outcome["ask"].clone());
+        }
         if outcome["ask"] == "person-1" {
             assert_eq!(outcome["cause"], "line-1");
             break;
         }
     }
+    assert_eq!(held, [json!("own-1"), json!("own-2")]);
 }
 
 /// `skills/brief` (contract 0.7), through the program: the mind asks a

@@ -449,6 +449,15 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // pai-cloud's state folder closed to pai-skills, which asks the relay's
+    // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
+    (
+        "product/pai-skills.service",
+        "InaccessiblePaths=-/var/lib/pai/consent\n",
+        "InaccessiblePaths=-/var/lib/pai/consent\n\
+         # pai-cloud's state folder is its own: this part asks the relay's day used on cloud/day_used (#10709 A43).\n\
+         InaccessiblePaths=-/var/lib/pai-cloud\n",
+    ),
     // #10152, the eyes' known files retired (#10686): who is known is asked on
     // the who socket. pai-eyes takes an old line's --known-file once and
     // ignores it; pai-cloud asks the eyes, not `tellable`; pai-skills is

@@ -107,6 +107,8 @@ Environment=PAI_NOTICING_BY_DEFAULT=on
 InaccessiblePaths=-/run/pai-eyes-image
 # The consent folder is the voice's and root's helper's own: this part takes its yes on consent/state (#11414).
 InaccessiblePaths=-/var/lib/pai/consent
+# pai-cloud's state folder is its own: this part asks the relay's day used on cloud/day_used (#10709 A43).
+InaccessiblePaths=-/var/lib/pai-cloud
 # PAI_WATCH_HOLDS: its why and rules are its row in docs/switches.md (#10046).
 Environment=PAI_WATCH_HOLDS=on
 ExecStart=/opt/pai/skills/current/pai-skills --dir /var/lib/pai/skills --bus-root /run/pai-bus --gaze-socket /run/pai-body/gaze.sock --mood-socket /run/pai-body/mood.sock --actions-socket /run/pai-actions/call.sock --say-socket /run/pai-say/say.sock --tools-dir /run/pai-skills --state-dir /var/lib/pai-skills-state --zone system

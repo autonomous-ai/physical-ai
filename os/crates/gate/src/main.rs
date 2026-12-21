@@ -17,8 +17,10 @@ use std::time::Duration;
 const NAME: &str = "gate";
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "gate";
-const USAGE: &str = "usage: pai-gate [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-gate [--bus-root ABSOLUTE_DIR] [--state-dir ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
+  --state-dir   where a person's mute is kept (contract 0.19); without it the mute is\n\
+                the voice's alone, and the gate reads none\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted\n\
                 desk does (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): its\n\
                 stamps, its judging of others' and its own time are the file's\n\
@@ -98,7 +100,7 @@ impl Reading {
     }
 }
 
-fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
+fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::Result<()> {
     let mut bus = Bus::new(root)?;
     // This process's time: the host's monotonic clock, or the file's.
     let clock_now: Box<dyn Fn() -> u64> = match &clock {
@@ -142,6 +144,20 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         diagnostics.stamp_monotonic_clock();
     }
     let mut gate = Gate::new();
+    // A person's mute, read before the gate first says anything (contract
+    // 0.19). With no state folder (a lamp whose voice still keeps the mute),
+    // none: the voice's own mute closes its microphones as today.
+    match &state {
+        Some(dir) => {
+            let mute = pai_gate::mute::load(dir, Path::new(pai_gate::mute::VOICE_RECORD));
+            eprintln!("pai-gate: a person's mute, as kept: {mute:?}");
+            gate.muted(mute);
+        }
+        None => {
+            eprintln!("pai-gate: no --state-dir: a person's mute is the voice's alone");
+            gate.muted(pai_gate::Mute::Open);
+        }
+    }
     let mut counts = Counts::default();
     let mut said: Option<(GateSenses, GateHold, u64)> = None;
     let mut trouble_said = 0;
@@ -230,13 +246,14 @@ fn main() -> ExitCode {
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
-    let (mut clock_file, mut boot) = (None, None);
+    let (mut clock_file, mut boot, mut state) = (None, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
             ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
             ("--boot-id", Some(value)) => boot = Some(value),
+            ("--state-dir", Some(value)) => state = Some(PathBuf::from(value)),
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -247,6 +264,13 @@ fn main() -> ExitCode {
         eprintln!("pai-gate: --bus-root must be absolute\n{USAGE}");
         return ExitCode::from(2);
     }
+    if state
+        .as_deref()
+        .is_some_and(|state: &Path| !state.is_absolute())
+    {
+        eprintln!("pai-gate: --state-dir must be absolute\n{USAGE}");
+        return ExitCode::from(2);
+    }
     let clock = match (clock_file, boot) {
         (None, None) => None,
         (Some(file), Some(boot)) => Some(Clock { file, boot }),
@@ -255,7 +279,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(root, clock) {
+    match run(root, state, clock) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-gate: stopped: {error}");
