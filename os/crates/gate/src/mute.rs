@@ -51,9 +51,15 @@ impl Mute {
 pub struct Record {
     pub version: u32,
     pub muted: bool,
-    /// Put to sleep: a mute a tap on the head lifts.
+    /// Put to sleep (`gate/mute`'s `reason: "sleep"`): a mute a tap on the
+    /// head lifts.
     #[serde(default)]
     pub sleep: bool,
+    /// Who or what muted, as `voice/mute` says it (`sleep`, `button`,
+    /// `restart_guard`, `unreadable`; contract 0.21): the restart guard's
+    /// mute stays apart from a person's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub muted_by: Option<String>,
     /// Who asked: `button`, `head`, `computer` or `voice`.
     pub by: String,
     /// When, in milliseconds since 1970.

@@ -229,6 +229,7 @@ fn the_mute_is_read_from_the_gates_record_and_the_voices_until_carried_over() {
         version: 1,
         muted,
         sleep,
+        muted_by: sleep.then(|| "sleep".to_owned()),
         by: "button".into(),
         at_ms: 1,
     };
@@ -236,6 +237,13 @@ fn the_mute_is_read_from_the_gates_record_and_the_voices_until_carried_over() {
     assert_eq!(mute::load(&gate, &voice), Mute::Muted);
     mute::keep(&gate, &record(true, true)).unwrap();
     assert_eq!(mute::load(&gate, &voice), Mute::PutToSleep);
+    // The restart guard's mute is kept apart, and still a mute.
+    let guard = mute::Record {
+        muted_by: Some("restart_guard".into()),
+        ..record(true, false)
+    };
+    mute::keep(&gate, &guard).unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Muted);
     mute::keep(&gate, &record(false, false)).unwrap();
     assert_eq!(mute::load(&gate, &voice), Mute::Open);
     std::fs::write(gate.join(mute::FILE), "{").unwrap();
