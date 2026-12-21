@@ -1083,7 +1083,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     assert_eq!(asked.len(), 2, "one round to act, one to word it");
     assert_eq!(
         asked[0].tools,
-        ["move", "run_skill", "remember", "volume_down"]
+        ["move", "run_skill", "set_pose", "remember", "volume_down"]
     );
     assert!(
         asked[1].tools.is_empty(),
@@ -1328,7 +1328,10 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             .map(|t| t["function"]["name"].as_str().unwrap().to_owned())
             .collect()
     };
-    assert_eq!(names(acts::tools(&[])), ["move", "run_skill", "remember"]);
+    assert_eq!(
+        names(acts::tools(&[])),
+        ["move", "run_skill", "set_pose", "remember"]
+    );
     let settings = [
         volume_down(),
         json!({"name": "move"}),
@@ -1336,7 +1339,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
     ];
     assert_eq!(
         names(acts::tools(&settings)),
-        ["move", "run_skill", "remember", "volume_down"]
+        ["move", "run_skill", "set_pose", "remember", "volume_down"]
     );
     assert_eq!(
         acts::tools(&[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
@@ -1601,6 +1604,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
         [
             "move",
             "run_skill",
+            "set_pose",
             "remember",
             "volume_down",
             "light_off",
@@ -3707,6 +3711,89 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
     mind.revoked.fetch_add(1, Ordering::SeqCst);
     mind.keep(fresh);
     assert!(mind.offer.lock().unwrap().is_none());
+}
+
+/// The PM's item 2 (#11876, 05:39): a person's stand goes to the Pose skill by `skills/run`
+/// (contract 0.15), its height as the function's argument, and the decision names it as a run of
+/// `pose`.
+#[tokio::test]
+async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
+    for (words, pose) in [
+        ("stand up tall", "normal"),
+        ("back to normal", "normal"),
+        ("get a bit lower", "lower"),
+        ("sit down", "sit"),
+    ] {
+        let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+        let (mind, model, _, stage) = acting(
+            vec![
+                Turn::says(&[]).calling(acts::SET_POSE, json!({"pose": pose})),
+                Turn::says(&["Okay."]),
+            ],
+            stage,
+        );
+        let (decision, _) = hear(&mind, line("l-170", words)).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), 1, "{words}");
+        let (service, ask, body) = &asked[0];
+        assert_eq!(*service, "skills/run", "{words}");
+        assert_eq!(*ask, format!("{}-a1", decision.id));
+        assert_eq!(body["skill"], "pose", "{words}");
+        assert_eq!(body["args"], json!({"pose": pose}), "{words}");
+        assert_eq!(body["cause"], "l-170");
+        assert!(body["impulse"].is_null(), "a person asked: no impulse");
+        assert_eq!(
+            decision.acts,
+            [Act::new("skills", "run", Some("pose".into()))]
+        );
+        assert!(model.asked()[0].tools.iter().any(|n| n == acts::SET_POSE));
+    }
+}
+
+/// A height the Pose skill doesn't have is refused before any ask.
+#[tokio::test]
+async fn a_height_pose_does_not_have_asks_nothing() {
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling(acts::SET_POSE, json!({"pose": "taller"})),
+            Turn::says(&["This is as tall as I stand."]),
+        ],
+        Stage::default(),
+    );
+    let (decision, _) = hear(&mind, line("l-171", "stand taller")).await;
+    assert!(stage.asked().is_empty());
+    assert!(decision.acts.is_empty());
+    assert_eq!(
+        told_of_acts(&model),
+        [json!({"ok": false, "why": "unknown_pose"})]
+    );
+}
+
+/// The mind's `set_pose` is the Pose skill's own function: its name and its heights, as
+/// `skills/pose/skill.toml` says them, and the gate holds it as a move.
+#[test]
+fn set_pose_is_the_pose_skills_function() {
+    let manifest = include_str!("../../../../skills/pose/skill.toml");
+    assert!(manifest.contains(&format!("tool = \"{}\"", acts::SET_POSE)));
+    let heights = acts::POSES
+        .iter()
+        .map(|pose| format!("\"{pose}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    assert!(
+        manifest.contains(&format!("one_of = [{heights}]")),
+        "{heights}"
+    );
+    assert_eq!(rules::output(acts::SET_POSE), rules::output("move"));
+    let tools = acts::tools(&[json!({"name": acts::SET_POSE, "description": "a copy"})]);
+    assert_eq!(
+        tools
+            .iter()
+            .filter(|t| t["function"]["name"] == acts::SET_POSE)
+            .count(),
+        1,
+        "a setting of the same name is not offered twice"
+    );
 }
 
 /// The voice's end of words a decision caused: `what` (`reply` for a line's answer, pai-world's)

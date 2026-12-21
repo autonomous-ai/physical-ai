@@ -74,7 +74,7 @@ pub fn settings(offered: &[Value]) -> Vec<Value> {
 /// The output a call of this function uses, if one the gate names: the body's moves, the light.
 pub fn output(function: &str) -> Option<Output> {
     match function {
-        "move" => Some(Output::Move),
+        "move" | crate::acts::SET_POSE => Some(Output::Move),
         name if name.starts_with("light_") => Some(Output::Light),
         _ => None,
     }
