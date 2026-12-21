@@ -42,6 +42,10 @@ and each one holds 3 s:
 | `request` | the request shown over it, as it was asked, while its `claim` holds |
 | `taken_at_us` | when that request was last taken. A new time is a renewal. It always goes with `request` |
 
+**Not yet:** a `light/request` with an `id` gets no `robot/outcome` from here
+([brain-v3-contract.md](brain-v3-contract.md), "What the ring of light
+shows"). No program sends an `id` yet.
+
 ## What the voice still does
 
 - **It draws.** The faces of a turn, the mute light, the slide's light and the
@@ -64,7 +68,8 @@ A person who asks just as `pai-light` stops waits 0.2 s: a `light/command` it
 doesn't answer within that is taken by the voice. The same holds for one
 `pai-light` missed, as a program can in its first moments on the bus. That light
 stays: `light/show` goes on naming the one before it until `pai-light` has the
-new one, and the voice doesn't go back to it.
+new one, and the voice doesn't go back to it. It also ends a request shown over
+the old one, below `person`, as `pai-light` would.
 
 When `pai-light` starts again, it reads the person's light from the bus and
 nothing changes on the ring. Requests come back as their askers renew them.
