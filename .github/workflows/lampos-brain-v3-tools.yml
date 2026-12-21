@@ -13,6 +13,7 @@ on:
       - 'os/docs/brain-v3.md'
       - 'os/docs/brain-v3-contract.md'
       - 'os/crates/mind/src/outcomes.rs'
+      - 'os/crates/body/src/targets.rs'
       - '.github/workflows/lampos-brain-v3-tools.yml'
 
 permissions:

@@ -544,6 +544,7 @@ def git(repo, *args):
 # writer by the contract. A new allow list gets a line here.
 ALLOW_LISTS = [
     ("robot/outcome", "pai-mind", "os/crates/mind/src/outcomes.rs", "ACTORS"),
+    ("body/gaze_command", "pai-body", "os/crates/body/src/targets.rs", "GAZE"),
 ]
 
 
@@ -566,7 +567,10 @@ def allow_list_drift(repo=REPO, lists=None):
         if block is None:
             out.append("%s: %s has no allow list %s" % (topic, path, const))
             continue
+        # a unit by name, or a `const NAME: Writer = Writer::new("pai-x.service", ..)` named in the list
+        alone = dict(re.findall(r'const ([A-Z_]+): Writer = Writer::new\("(pai-[a-z]+)\.service"', code))
         units = set(re.findall(r'Writer::new\("(pai-[a-z]+)\.service"', block.group(1)))
+        units |= {alone[n] for n in re.findall(r"\b([A-Z_]+)\b", block.group(1)) if n in alone}
         if named is None:
             out.append("%s: the contract's row doesn't say %s takes it only from named units" % (topic, reader))
         elif units != named:
