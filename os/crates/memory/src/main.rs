@@ -322,10 +322,16 @@ mod tests {
         let start = unit
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
-            .unwrap();
+            .unwrap()
+            // systemd gives `%d` as the unit's credentials folder, an absolute path.
+            .replace("%d", "/run/credentials/pai-memory.service");
         let parsed = arguments(&start.split_whitespace().skip(1).collect::<Vec<_>>())
             .unwrap()
             .unwrap();
+        assert_eq!(
+            parsed.owner_file,
+            Some("/run/credentials/pai-memory.service/owner".into())
+        );
         assert_eq!(
             parsed.forget,
             Some(("/run/pai-memory/forget.sock".into(), "pai".into()))
