@@ -51,7 +51,9 @@ pub const DESCRIPTION: &str = "Look something up on the web that you cannot know
 weather, today's news, a score, opening hours, a price. One short query, with the place and the \
 month and year when they matter. Search at once when asked; never offer to search or ask first. \
 Say what you found in a sentence or two. Never search a place you guessed: if you aren't sure \
-which place they mean, ask first.";
+which place they mean, ask first. A price you find may be out of date: say so. For Autonomous's \
+own products, give only the price autonomous.ai's own product page shows; if someone looking at \
+the page sees another, believe them and never argue.";
 
 /// The function as the model is given it.
 pub fn tool() -> Value {

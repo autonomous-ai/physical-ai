@@ -4508,3 +4508,70 @@ fn a_search_answer_is_told_in_three_or_says_why() {
         json!({"query": "weather in Hanoi"})
     );
 }
+
+/// Two searches at once both reach `pai-search`: the client is never held through a call, so a
+/// second search (another line's, or one after a late one) doesn't wait behind the first
+/// (core-loop-m2's and Reviewer 4's P3 on #12185).
+#[test]
+fn a_second_search_is_asked_while_the_first_waits() {
+    use pai_bus::service::{Caller, Server};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut server = Server::bind_private_for_test(
+        &bus,
+        search::SERVICE,
+        search::TYPE,
+        "search",
+        &[pai_bus::Writer::new("pai-mind.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let senses = Arc::new(bus_door::BusSenses::new(bus.clone()));
+    let ask = |query: &'static str| {
+        let senses = Arc::clone(&senses);
+        std::thread::spawn(move || senses.web_search(query))
+    };
+    let first = ask("weather in Hanoi");
+    // Both asks are read before either is answered: a client held through the first call would
+    // keep the second from being sent until the first was answered.
+    let mut waiting = Vec::new();
+    let began = std::time::Instant::now();
+    while waiting.is_empty() && began.elapsed() < Duration::from_secs(5) {
+        waiting.extend(server.recv(Duration::from_millis(100)).unwrap());
+    }
+    let second = ask("weather in Hue");
+    while waiting.len() < 2 && began.elapsed() < Duration::from_secs(5) {
+        waiting.extend(server.recv(Duration::from_millis(100)).unwrap());
+    }
+    let queries: Vec<&str> = waiting
+        .iter()
+        .map(|request| request.body["query"].as_str().unwrap())
+        .collect();
+    assert_eq!(queries, ["weather in Hanoi", "weather in Hue"]);
+    for request in waiting {
+        let place = request.body["query"].as_str().unwrap().to_owned();
+        let answer =
+            json!({"results": [{"title": place, "url": "https://w.invalid", "text": "mild"}]});
+        server.reply(request, Ok(answer)).unwrap();
+    }
+    for (asked, place) in [(first, "weather in Hanoi"), (second, "weather in Hue")] {
+        let told = asked.join().unwrap().unwrap();
+        assert_eq!(told["results"][0]["title"], place);
+    }
+}
+
+/// The voice's price guidance comes with the tool: a price found may be out of date, and
+/// Autonomous's own only from its own page (lamp-29e7, 30 Oct, #3997; core-loop-m2 on #12185).
+#[test]
+fn the_search_tool_says_a_found_price_may_be_out_of_date() {
+    let description = search::tool()["function"]["description"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(description.contains("A price you find may be out of date"));
+    assert!(description.contains("autonomous.ai's own product page"));
+}

@@ -253,17 +253,24 @@ impl Senses for BusSenses {
 
     fn web_search(&self, query: &str) -> Result<Value, &'static str> {
         use crate::search;
-        let mut held = self.search.lock().map_err(|_| search::why::FAILED)?;
-        if held.is_none() {
-            *held = self.search_client().ok();
-        }
-        let client = held.as_mut().ok_or(search::why::UNAVAILABLE)?;
+        // The client is taken out for the call and put back after, so a second search (another
+        // line's, or the same answer's after a late one) never waits behind it: it makes its own
+        // (core-loop-m2's and Reviewer 4's P3 on #12185).
+        let kept = self.search.lock().ok().and_then(|mut held| held.take());
+        let mut client = match kept {
+            Some(client) => client,
+            None => self.search_client().map_err(|_| search::why::UNAVAILABLE)?,
+        };
         let id = crate::new_id("search");
-        match client.call(&id, &search::ask_of(query), search::WITHIN) {
+        let told = match client.call(&id, &search::ask_of(query), search::WITHIN) {
             Ok(reply) => Ok(search::told(&reply)),
             Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(search::why::LATE),
             Err(_) => Err(search::why::UNAVAILABLE),
+        };
+        if let Ok(mut held) = self.search.lock() {
+            held.get_or_insert(client);
         }
+        told
     }
     fn brief(&self, skill: &str) -> Option<String> {
         let Ok(mut held) = self.briefs.lock() else {
