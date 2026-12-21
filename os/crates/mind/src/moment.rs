@@ -29,11 +29,25 @@ use std::time::{Duration, Instant};
 
 /// The choice (pai-choice), the one caller of `mind/moment` on a lamp.
 pub const CHOICE: Writer = Writer::new("pai-choice.service", "pai");
-/// Who may ask: the choice; off Linux (the simulator) also the developer's own processes.
-#[cfg(target_os = "linux")]
-pub const CALLERS: &[Writer] = &[CHOICE];
-#[cfg(not(target_os = "linux"))]
-pub const CALLERS: &[Writer] = &[CHOICE, Writer::same_user()];
+/// What the virtual lamp's container sets (`LAMPOS_CONTAINER=1`); no product unit sets it.
+pub const CONTAINER_ENV: &str = "LAMPOS_CONTAINER";
+
+/// Who may ask: the choice, by its unit. Off Linux no kernel names a caller, and the virtual
+/// lamp's container runs its parts under no unit: there the mind's own user is taken too, as
+/// pai-skills takes it for `skills/run`, the choice's other private ask. Without it the container's
+/// choice was refused here, and an `own` line, which has no plain way, was never said.
+pub fn callers() -> Vec<Writer> {
+    callers_in(pai_env::var_os(CONTAINER_ENV).as_deref())
+}
+
+/// [`callers`] for the container variable's value.
+pub(crate) fn callers_in(container: Option<&std::ffi::OsStr>) -> Vec<Writer> {
+    let mut callers = vec![CHOICE];
+    if cfg!(not(target_os = "linux")) || container.is_some_and(|value| value == "1") {
+        callers.push(Writer::same_user());
+    }
+    callers
+}
 /// What a person is doing that holds the lamp's own words (`world/doing`'s kind).
 pub const ON_A_CALL: &str = "on_a_call";
 /// How sure the eyes must be before what a person is doing holds a moment.
@@ -359,7 +373,7 @@ pub fn serve(
         MindMomentRequest::SERVICE,
         MindMomentRequest::STEM,
         crate::bus_door::SOURCE,
-        CALLERS,
+        &callers(),
     )?;
     serve_on(server, mind, runtime, stop)
 }

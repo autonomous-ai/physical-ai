@@ -70,7 +70,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   written since, at once, or none after 500 ms, until a reply says how the answer ended (`whole`, `cut`,
   `failed`). A stop, or 3 s without an ask from the line's taking on, ends the answer as hanging up
   does on the chat door. The voice asks them with `PAI_SECOND_AGENT_URL=bus:mind/hear`.
-- **`mind/moment`** (public, `pai-choice.service` as `pai`): `{impulses, opening, deadline_ms}` gives
+- **`mind/moment`** (private, `pai-choice.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms}` gives
   `{taken, said}`. See "Moments".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
   `MindDecision`, checked before it goes out. Names and closed settings, never words. The mind
