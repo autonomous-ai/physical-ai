@@ -556,6 +556,24 @@ class LivePass(unittest.TestCase):
         row = bench.live_row("t", 4, {}, {"void": "the lamp's lock is held"})
         self.assertEqual((row[3], row[WHY], len(row)), ("VOID", "the lamp's lock is held", len(bench.LIVE_HEAD)))
 
+    def test_a_missed_wake_is_counted_apart_from_the_build_s_result(self):
+        ok = {"outcome": "played", "said_ok": None, "act": None}
+        missed = {"outcome": "held", "said_ok": None, "said_expected": True, "act": None, "not_called": True}
+        lines = [dict(ok, id="light"), dict(missed, id="time"), dict(missed, id="look")]
+        row = bench.live_row("t", 5, {"arm": "B"}, {"lines": lines})
+        miss = bench.LIVE_HEAD.index("missed_wake")
+        self.assertEqual((row[3], row[WHY], row[miss]), ("PASS", "missed wake, not the build's: time, look", "2"))
+        self.assertEqual(row[bench.LIVE_HEAD.index("time")], "NOT CALLED")
+        # a called line that fails still fails the build
+        lines[0]["outcome"] = "no answer"
+        self.assertEqual(bench.live_row("t", 5, {"arm": "B"}, {"lines": lines})[3], "CHECK")
+        # nothing called: nothing of the build's to judge
+        row = bench.live_row("t", 6, {"arm": "B"}, {"lines": [dict(missed, id="time")]})
+        self.assertEqual((row[3], row[miss]), ("NO CALL", "1"))
+        # none missed
+        self.assertEqual(bench.live_row("t", 7, {"arm": "B"}, {"lines": [dict(ok, id="light")]})[miss], "0")
+        self.assertEqual(bench.live_row("t", 8, {}, {"void": "the lamp's lock is held"})[miss], "")
+
     def test_a_heard_line_left_silent_fails(self):
         # hear-m2's P1 on #11953: B silent on "what time is it?" is what the live test is for.
         silent = {"id": "time", "outcome": "no answer", "said_n": 0, "said_ok": None, "said_expected": True, "act": None}
@@ -813,8 +831,9 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
     def test_the_row_carries_the_counts_and_a_void_pass_none(self):
         counts = {"flowing": 31, "silent": 4, "no_publisher": 14, "no_reader": 13, "not_yet": 27}
         row = bench.live_row("t", 1, {"arm": "B"}, {"lines": [], "design": {"counts": counts}})
-        self.assertEqual(row[-5:], ["31", "4", "14", "13", "27"])
-        self.assertEqual(bench.live_row("t", 1, {}, {"void": "x"})[-5:], [""] * 5)
+        at = slice(bench.LIVE_HEAD.index("flowing"), bench.LIVE_HEAD.index("not_yet") + 1)
+        self.assertEqual(row[at], ["31", "4", "14", "13", "27"])
+        self.assertEqual(bench.live_row("t", 1, {}, {"void": "x"})[at], [""] * 5)
 
 
 class StartedAgain(unittest.TestCase):
