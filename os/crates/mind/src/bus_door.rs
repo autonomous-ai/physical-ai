@@ -143,6 +143,26 @@ impl BusSenses {
     }
 }
 
+/// `work` done with the client kept in `slot`, taken out for it and put back after (one kept at
+/// most), or with one `make` gives when none is kept or another call has it out: no call waits
+/// behind another for the lock. None when no client can be made.
+pub fn lent<C, R>(
+    slot: &Mutex<Option<C>>,
+    make: impl FnOnce() -> io::Result<C>,
+    work: impl FnOnce(&mut C) -> R,
+) -> Option<R> {
+    let kept = slot.lock().ok().and_then(|mut held| held.take());
+    let mut client = match kept {
+        Some(client) => client,
+        None => make().ok()?,
+    };
+    let done = work(&mut client);
+    if let Ok(mut held) = slot.lock() {
+        held.get_or_insert(client);
+    }
+    Some(done)
+}
+
 /// A recall's entries as lines for the model, oldest first: an exchange's two sides, or a kept
 /// thing.
 pub fn recalled_lines(reply: &Value) -> Vec<String> {
@@ -256,21 +276,17 @@ impl Senses for BusSenses {
         // The client is taken out for the call and put back after, so a second search (another
         // line's, or the same answer's after a late one) never waits behind it: it makes its own
         // (core-loop-m2's and Reviewer 4's P3 on #12185).
-        let kept = self.search.lock().ok().and_then(|mut held| held.take());
-        let mut client = match kept {
-            Some(client) => client,
-            None => self.search_client().map_err(|_| search::why::UNAVAILABLE)?,
-        };
         let id = crate::new_id("search");
-        let told = match client.call(&id, &search::ask_of(query), search::WITHIN) {
-            Ok(reply) => Ok(search::told(&reply)),
-            Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(search::why::LATE),
-            Err(_) => Err(search::why::UNAVAILABLE),
-        };
-        if let Ok(mut held) = self.search.lock() {
-            held.get_or_insert(client);
-        }
-        told
+        lent(
+            &self.search,
+            || self.search_client(),
+            |client| match client.call(&id, &search::ask_of(query), search::WITHIN) {
+                Ok(reply) => Ok(search::told(&reply)),
+                Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(search::why::LATE),
+                Err(_) => Err(search::why::UNAVAILABLE),
+            },
+        )
+        .unwrap_or(Err(search::why::UNAVAILABLE))
     }
     fn brief(&self, skill: &str) -> Option<String> {
         let Ok(mut held) = self.briefs.lock() else {

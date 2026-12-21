@@ -4601,9 +4601,62 @@ fn a_search_answer_is_told_in_three_or_says_why() {
     );
 }
 
-/// Two searches at once both reach `pai-search`: the client is never held through a call, so a
-/// second search (another line's, or one after a late one) doesn't wait behind the first
-/// (core-loop-m2's and Reviewer 4's P3 on #12185).
+/// The search's client is lent out for each call: a second call while the first has it out
+/// makes its own at once and never waits, and one is kept after (core-loop-m2's and Reviewer 4's
+/// P3 on #12185). Run on every platform; the bus test below shows it end to end off Linux.
+#[test]
+fn a_client_lent_out_for_a_call_never_makes_another_call_wait() {
+    let slot: Arc<Mutex<Option<u32>>> = Arc::new(Mutex::new(Some(1)));
+    let made = Arc::new(std::sync::atomic::AtomicU32::new(1));
+    let out = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let call = |slot: Arc<Mutex<Option<u32>>>| {
+        let (made, out) = (Arc::clone(&made), Arc::clone(&out));
+        std::thread::spawn(move || {
+            bus_door::lent(
+                &slot,
+                || Ok(made.fetch_add(1, Ordering::SeqCst) + 1),
+                |client| {
+                    // Each call holds its client until the other has one out too, or 5 s: a call
+                    // that waited for the first to finish would leave the first alone.
+                    out.fetch_add(1, Ordering::SeqCst);
+                    let began = std::time::Instant::now();
+                    while out.load(Ordering::SeqCst) < 2 && began.elapsed() < Duration::from_secs(5)
+                    {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    (*client, out.load(Ordering::SeqCst) >= 2)
+                },
+            )
+        })
+    };
+    let (first, second) = (call(Arc::clone(&slot)), call(Arc::clone(&slot)));
+    let (first, second) = (
+        first.join().unwrap().unwrap(),
+        second.join().unwrap().unwrap(),
+    );
+    assert!(
+        first.1 && second.1,
+        "both out at once: {first:?} {second:?}"
+    );
+    let mut clients = [first.0, second.0];
+    clients.sort_unstable();
+    assert_eq!(
+        clients,
+        [1, 2],
+        "the kept one, and one made for the second call"
+    );
+    assert!(slot.lock().unwrap().is_some(), "one kept after");
+    // None made: none lent.
+    let empty: Mutex<Option<u32>> = Mutex::new(None);
+    assert_eq!(
+        bus_door::lent(&empty, || Err(std::io::Error::other("no bus")), |c| *c),
+        None
+    );
+}
+
+/// Two searches at once both reach `pai-search` on the bus. Off Linux only: there the client
+/// sends only to a socket `pai-search`'s user owns, which a test's server can't be.
+#[cfg(not(target_os = "linux"))]
 #[test]
 fn a_second_search_is_asked_while_the_first_waits() {
     use pai_bus::service::{Caller, Server};
