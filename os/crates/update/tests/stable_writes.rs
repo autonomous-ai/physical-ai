@@ -444,6 +444,15 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
+    // mute, closed to the bridge as every part's is.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n",
+        "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n\
+         # A person's mute, kept by the gate (brain-v3-contract.md 0.19).\n\
+         InaccessiblePaths=-/var/lib/pai-gate\n",
+    ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
     (
