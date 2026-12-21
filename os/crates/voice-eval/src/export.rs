@@ -816,6 +816,7 @@ const BUS_TOPICS: &[&str] = &[
     "light/outranked",
     "light/reached",
     "light/request",
+    "light/show",
     "light/state",
     "light/test",
     "memory/rules",
