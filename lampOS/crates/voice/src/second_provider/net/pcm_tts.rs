@@ -8,11 +8,79 @@
 //! (Gradium's TTS POST page and HeyGen's text to speech page, read 18 Dec
 //! 2026).
 use super::{
-    Error, Result, chunk, http_client, post_reading_the_key,
+    Error, Result, chunk, http_client, refusal_head, send_post,
     tts::{Packets, without_tags},
 };
 use crate::second_config::PcmProvider;
 use std::collections::VecDeque;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tokio::sync::{Semaphore, SemaphorePermit};
+
+/// At most this many requests in flight to one service at once, shared by
+/// live speech and the speech cache: a small Gradium plan refuses a third
+/// with HTTP 400 "Concurrency limit exceeded: 2 active sessions" (the
+/// first real-key run, 21 Dec 2026). A piece waits for a free one.
+const IN_FLIGHT: usize = 2;
+static GRADIUM_GATE: Semaphore = Semaphore::const_new(IN_FLIGHT);
+static HEYGEN_GATE: Semaphore = Semaphore::const_new(IN_FLIGHT);
+/// HeyGen's documented limit: 30 requests a minute.
+const HEYGEN_PER_MINUTE: usize = 30;
+static HEYGEN_ASKED: Mutex<VecDeque<Instant>> = Mutex::new(VecDeque::new());
+
+/// The longest a piece waits on the service's own limit (a free slot, a
+/// 429, Gradium's concurrency 400) before it is said in the lamp's own
+/// voice instead; well inside the piece's first-sound window, so the lamp's
+/// voice still has its time.
+const LIMIT_WAIT: Duration = Duration::from_secs(2);
+/// The wait before asking again after a limit, when the service names none.
+const LIMIT_RETRY: Duration = Duration::from_millis(300);
+/// The error a piece fails with when the service's limit held it past
+/// [`LIMIT_WAIT`]: a limit, not a failure of the person's voice, so it
+/// never counts toward giving way ([`super::super::services`]).
+pub const LIMITED: &str = "the service's limit";
+
+fn gate(provider: PcmProvider) -> &'static Semaphore {
+    match provider {
+        PcmProvider::Gradium => &GRADIUM_GATE,
+        PcmProvider::HeyGen => &HEYGEN_GATE,
+    }
+}
+
+/// The service's refusal said in a few words for the journal: Gradium's
+/// `detail`, or HeyGen's `error.code` and `error.message`. Cut short; the
+/// key is never in it.
+fn refusal_reason(head: &[u8], key: &str) -> String {
+    let said: serde_json::Value = serde_json::from_slice(head).unwrap_or_default();
+    let error = &said["error"];
+    let reason = match (
+        said["detail"].as_str(),
+        error["code"].as_str(),
+        error["message"].as_str(),
+    ) {
+        (Some(detail), _, _) => detail.to_owned(),
+        (None, Some(code), Some(message)) => format!("{code}: {message}"),
+        (None, Some(code), None) => code.to_owned(),
+        (None, None, Some(message)) => message.to_owned(),
+        (None, None, None) => String::new(),
+    };
+    let reason: String = reason
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(100)
+        .collect();
+    if key.is_empty() {
+        reason
+    } else {
+        reason.replace(key, "<key>")
+    }
+}
+
+/// Whether a refusal is the service's limit for the key rather than a
+/// fault: a 429, or Gradium's 400 for too many requests at once.
+fn is_limit(status: u16, reason: &str) -> bool {
+    status == 429 || (status == 400 && reason.to_ascii_lowercase().contains("concurrency limit"))
+}
 
 /// The header Gradium's key goes in.
 const GRADIUM_KEY_HEADER: &str = "x-api-key";
@@ -53,6 +121,11 @@ impl PcmTts {
         self.provider.name()
     }
 
+    /// Which service this is.
+    pub fn provider(&self) -> PcmProvider {
+        self.provider
+    }
+
     /// Whether `text` has anything to say: text in `[...]` is not spoken,
     /// as for the other voices.
     pub fn speaks(text: &str) -> bool {
@@ -81,14 +154,92 @@ impl PcmTts {
             PcmProvider::Gradium => GRADIUM_KEY_HEADER,
             PcmProvider::HeyGen => HEYGEN_KEY_HEADER,
         };
-        let response =
-            post_reading_the_key(&self.client, &self.url, (header, &self.key), &body, false)
-                .await?;
-        accepted_audio(self.provider, &response)?;
-        Ok(PcmSpeech {
-            response: Some(response),
-            ..PcmSpeech::default()
-        })
+        let text = body.to_string();
+        let until = Instant::now() + LIMIT_WAIT;
+        let limited = || {
+            eprintln!(
+                "lamp-voice second: {}'s limit held a piece past {} s; the lamp's own voice says it, the person's voice stays",
+                self.name(),
+                LIMIT_WAIT.as_secs()
+            );
+            Error::Timeout(LIMITED)
+        };
+        loop {
+            // A free slot of the service's own, within the wait.
+            let left = until.saturating_duration_since(Instant::now());
+            let Ok(Ok(permit)) = tokio::time::timeout(left, gate(self.provider).acquire()).await
+            else {
+                return Err(limited());
+            };
+            if self.provider == PcmProvider::HeyGen && !minute_slot(until).await {
+                return Err(limited());
+            }
+            let response =
+                send_post(&self.client, &self.url, (header, &self.key), &text, false).await?;
+            if response.status().is_success() {
+                accepted_audio(self.provider, &response)?;
+                return Ok(PcmSpeech {
+                    response: Some(response),
+                    permit: Some(permit),
+                    ..PcmSpeech::default()
+                });
+            }
+            let status = response.status().as_u16();
+            let retry_after = response
+                .headers()
+                .get("retry-after")
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse::<u64>().ok());
+            let reason = refusal_reason(&refusal_head(response).await, &self.key);
+            drop(permit);
+            eprintln!(
+                "lamp-voice second: {} answered HTTP {status} ({})",
+                self.name(),
+                if reason.is_empty() {
+                    "no reason given"
+                } else {
+                    &reason
+                }
+            );
+            if !is_limit(status, &reason) {
+                return Err(Error::Status(status));
+            }
+            let wait = retry_after
+                .map_or(LIMIT_RETRY, Duration::from_secs)
+                .min(LIMIT_WAIT);
+            if Instant::now() + wait >= until {
+                return Err(limited());
+            }
+            tokio::time::sleep(wait).await;
+        }
+    }
+}
+
+/// A place in HeyGen's 30 requests a minute, waited for until `until`;
+/// whether one was had (and it is then counted).
+async fn minute_slot(until: Instant) -> bool {
+    loop {
+        let wait = {
+            let mut asked = HEYGEN_ASKED
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let now = Instant::now();
+            while asked
+                .front()
+                .is_some_and(|at| now.duration_since(*at) >= Duration::from_secs(60))
+            {
+                asked.pop_front();
+            }
+            if asked.len() < HEYGEN_PER_MINUTE {
+                asked.push_back(now);
+                return true;
+            }
+            (asked[0] + Duration::from_secs(60)).saturating_duration_since(now)
+        };
+        if Instant::now() + wait >= until {
+            return false;
+        }
+        tokio::time::sleep(wait).await;
     }
 }
 
@@ -124,6 +275,8 @@ fn accepted_audio(provider: PcmProvider, response: &reqwest::Response) -> Result
 #[derive(Default)]
 pub struct PcmSpeech {
     response: Option<reqwest::Response>,
+    /// The service's slot ([`IN_FLIGHT`]), held while its audio comes.
+    permit: Option<SemaphorePermit<'static>>,
     packets: Packets,
     ready: VecDeque<Vec<i16>>,
 }
@@ -143,6 +296,7 @@ impl PcmSpeech {
                 Some(bytes) => self.ready.extend(self.packets.push(&bytes)),
                 None => {
                     self.response = None;
+                    self.permit = None;
                     self.ready.extend(self.packets.finish());
                 }
             }
@@ -216,6 +370,106 @@ mod tests {
             packets.push(packet);
         }
         Ok(packets)
+    }
+
+    /// Each reply in turn to one connection each, then the requests seen.
+    async fn serve_each(replies: Vec<Vec<u8>>) -> (String, tokio::task::JoinHandle<usize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let mut seen = 0;
+            for reply in replies {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buffer = [0; 8192];
+                let _ = socket.read(&mut buffer).await.unwrap();
+                socket.write_all(&reply).await.unwrap();
+                seen += 1;
+            }
+            seen
+        });
+        (format!("http://{address}"), server)
+    }
+
+    fn refusal(status: &str, body: &str) -> Vec<u8> {
+        format!(
+            "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .into_bytes()
+    }
+
+    /// Gradium's 400 for too many at once is its limit, not a fault: the
+    /// piece is asked again and spoken.
+    #[tokio::test]
+    async fn gradiums_concurrency_refusal_is_asked_again() {
+        let samples: Vec<i16> = (0..600).map(|i| i as i16).collect();
+        let (base, server) = serve_each(vec![
+            refusal(
+                "400 Bad Request",
+                r#"{"detail":"Concurrency limit exceeded: 2 active sessions"}"#,
+            ),
+            pcm_reply("", &samples),
+        ])
+        .await;
+        let tts = gradium(&format!("{base}/api"));
+        let packets = all(tts.speak("Hello.").await.unwrap()).await.unwrap();
+        assert_eq!(packets.concat(), samples);
+        assert_eq!(server.await.unwrap(), 2);
+    }
+
+    /// A 429 that holds past the wait is a limit (`LIMITED`), never a
+    /// status that would give the person's voice way.
+    #[tokio::test]
+    async fn a_limit_that_holds_is_limited() {
+        let busy = || {
+            refusal(
+                "429 Too Many Requests",
+                r#"{"error":{"code":"rate_limit_exceeded"}}"#,
+            )
+        };
+        let (base, _server) = serve_each((0..20).map(|_| busy()).collect()).await;
+        let tts = heygen(&base);
+        let started = std::time::Instant::now();
+        let error = tts.speak("Hello.").await.err().unwrap();
+        assert!(matches!(error, Error::Timeout(LIMITED)), "{error}");
+        assert!(started.elapsed() < LIMIT_WAIT + Duration::from_secs(1));
+    }
+
+    /// Any other refusal is the service's status, as before.
+    #[tokio::test]
+    async fn another_refusal_is_its_status() {
+        let (base, _server) = serve_each(vec![refusal(
+            "400 Bad Request",
+            r#"{"error":{"code":"invalid_parameter","message":"Voice not found"}}"#,
+        )])
+        .await;
+        let error = heygen(&base).speak("Hello.").await.err().unwrap();
+        assert!(matches!(error, Error::Status(400)), "{error}");
+    }
+
+    #[test]
+    fn a_refusal_is_said_in_a_few_words_never_the_key() {
+        assert_eq!(
+            refusal_reason(
+                br#"{"detail":"Concurrency limit exceeded: 2 active sessions"}"#,
+                "k1"
+            ),
+            "Concurrency limit exceeded: 2 active sessions"
+        );
+        assert_eq!(
+            refusal_reason(
+                br#"{"error":{"code":"unauthorized","message":"bad key k1"}}"#,
+                "k1"
+            ),
+            "unauthorized: bad key <key>"
+        );
+        assert_eq!(refusal_reason(b"not json", "k1"), "");
+        assert!(is_limit(429, ""));
+        assert!(is_limit(
+            400,
+            "Concurrency limit exceeded: 2 active sessions"
+        ));
+        assert!(!is_limit(400, "Voice not found"));
     }
 
     #[test]
@@ -337,11 +591,11 @@ mod tests {
     }
 
     /// 401 and 403 reach the caller as statuses it reads as the key refused;
-    /// 400, 402 and 429 are plain statuses, a failure it asks again and then
-    /// gives way on.
+    /// 400 and 402 are plain statuses, a failure it asks again and then gives
+    /// way on. A 429 is the service's limit (`a_limit_that_holds_is_limited`).
     #[tokio::test]
-    async fn a_refusal_or_a_limit_is_its_plain_status() {
-        for status in [400u16, 401, 402, 403, 429] {
+    async fn a_refusal_is_its_plain_status() {
+        for status in [400u16, 401, 402, 403] {
             let reply = format!(
                 "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}"
             );
