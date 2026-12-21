@@ -10,9 +10,9 @@
 //! - `runs`: the totals in [`crate::usage::RUNS_FILE`]
 //!   ([`crate::usage::Totals`]), `null` when they can't be read.
 //!
-//! An answer over [`ANSWER_MOST`] is refused `too_many`, never sent past
-//! the bus's bound. Private: the seen_more yeses name skills the journal
-//! hides ([`crate::journal::hide`]). Asked by `pai-cloud` alone
+//! An answer too large for one bus message (60,000 bytes) is refused by
+//! the bus itself, `reply too large`, told to the asker at once. Private:
+//! the seen_more yeses name skills the journal hides ([`crate::journal::hide`]). Asked by `pai-cloud` alone
 //! ([`callers`]); where the lamp's user `pai` is, the asker takes answers
 //! from [`SKILLS_STATE_SERVER`] alone (`pai-cloud`'s `state_client`).
 use crate::usage::Totals;
@@ -33,9 +33,6 @@ pub const SKILLS_STATE_TYPE: &str = "pai_msgs/SkillsState";
 pub const SKILLS_STATE_SERVER: &[Writer] = &[Writer::new("pai-skills.service", "pai")];
 /// How long a caller waits: `pai-skills` answers from its folder at once.
 pub const WAIT: Duration = Duration::from_secs(1);
-/// The most bytes of an answer, under the bus's 60,000 a message with its
-/// header.
-pub const ANSWER_MOST: usize = 56_000;
 
 /// Who may ask: `pai-cloud` (the skills page, Share, the reports), and
 /// [`crate::with_own_user`]'s.
@@ -43,23 +40,20 @@ pub fn callers() -> Vec<Writer> {
     crate::with_own_user(vec![Writer::new("pai-cloud.service", "pai")])
 }
 
-/// The answer to one ask, from `state` (`--state-dir`): one over
-/// [`ANSWER_MOST`] is refused `too_many`.
+/// The answer to one ask, from `state` (`--state-dir`).
 pub fn answer(state: &Path, body: &Value) -> Result<Value, String> {
     let names = |file: &str| crate::read_names(&state.join(file)).ok();
-    let answer = match body.get("op").and_then(Value::as_str) {
-        Some("read") => json!({
+    match body.get("op").and_then(Value::as_str) {
+        Some("read") => Ok(json!({
             "off": names(crate::OFF_FILE),
             "camera": names(crate::CAMERA_FILE),
             "seen_more": names(crate::SEEN_MORE_FILE),
-        }),
-        Some("runs") => json!(crate::usage::read(&state.join(crate::usage::RUNS_FILE))),
-        _ => return Err("bad_request".to_owned()),
-    };
-    if answer.to_string().len() > ANSWER_MOST {
-        return Err("too_many".to_owned());
+        })),
+        Some("runs") => Ok(json!(crate::usage::read(
+            &state.join(crate::usage::RUNS_FILE)
+        ))),
+        _ => Err("bad_request".to_owned()),
     }
-    Ok(answer)
 }
 
 /// `server`'s asks answered from `state` on a thread of its own, for as long
@@ -172,18 +166,34 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// A `read` past [`ANSWER_MOST`] is refused `too_many`, not sent past
-    /// the bus's bound.
+    /// A `read` too large for one bus message is refused by the bus, told
+    /// to the asker at once: no names, and no wait for the deadline.
     #[test]
-    fn an_answer_past_the_bound_is_refused_too_many() {
+    fn an_answer_past_the_bus_bound_is_refused_at_once() {
         let dir = place("most");
-        let state = dir.join("state");
+        let bus = pai_bus::Bus::new(dir.join("bus")).unwrap();
         let names: String = (0..4_000).map(|n| format!("skill-number-{n}\n")).collect();
-        std::fs::write(state.join(crate::CAMERA_FILE), names).unwrap();
-        assert_eq!(
-            answer(&state, &json!({"op": "read"})),
-            Err("too_many".to_owned())
-        );
+        std::fs::write(dir.join("state").join(crate::CAMERA_FILE), names).unwrap();
+        let cloud = Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-cloud.service".into()),
+        };
+        let server = Server::bind_private_for_test(
+            &bus,
+            SKILLS_STATE,
+            SKILLS_STATE_TYPE,
+            "skills",
+            &[Writer::new("pai-cloud.service", "root")],
+            cloud,
+        )
+        .unwrap();
+        serve(server, dir.join("state")).unwrap();
+        let mut client =
+            Client::new_private(&bus, SKILLS_STATE, SKILLS_STATE_TYPE, "cloud").unwrap();
+        let asked = std::time::Instant::now();
+        assert_eq!(read(&mut client), None);
+        assert!(asked.elapsed() < WAIT, "{:?}", asked.elapsed());
         let _ = std::fs::remove_dir_all(dir);
     }
 

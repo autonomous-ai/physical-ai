@@ -737,8 +737,8 @@ skills".)
   names as `read_names` reads them, each `null` when its file can't be read
   (none there is no names); `{"op": "runs"}` gives `runs.json`'s totals,
   `null` when they can't be read; any other ask is refused `bad_request`,
-  and an answer over 56,000 bytes (`kept::ANSWER_MOST`, under the bus's
-  60,000 a message) is refused `too_many`. Answered from the folder on a
+  and an answer too large for one bus message (60,000 bytes) is refused by
+  the bus itself, `reply too large`, told to the asker at once. Answered from the folder on a
   thread of its own, at every ask, with no lock held and the main loop not
   woken. The skills page, Share and the reports' skills field ask it
   (`cloud.md`, "The skills page" and "Skills, counted"); `pai-skills` not

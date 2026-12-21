@@ -344,6 +344,10 @@ pub struct Days {
     /// The latest day acknowledged: a day at or before it is never counted
     /// on again, so a zone moved west across midnight can't send it twice.
     acked_through: Option<u64>,
+    /// The skills on and kept off at the last reading that knew which are
+    /// off (#10709): a day whose readings all came while it was not known
+    /// (pai-skills not answering `skills/state`) carries it, never zeros.
+    last_shown: Option<Shown>,
 }
 
 /// The skills on and kept off at a day's last reading, by source key, as
@@ -384,12 +388,16 @@ impl Shown {
 pub struct Day {
     /// `YYYY-MM-DD`, the lamp's local date.
     pub date: String,
-    /// Skills on at the day's last reading, by source; a source not there
-    /// is 0.
-    pub on: BTreeMap<Source, u32>,
-    /// Skills kept on the lamp and not on at the day's last reading, by
-    /// source.
-    pub kept_off: BTreeMap<Source, u32>,
+    /// Skills on at the day's last reading that knew which are off (or,
+    /// with none that day, the last such reading before it), by source; a
+    /// source not there is 0. Left out when no reading has known it yet
+    /// (#10709: pai-skills not answering `skills/state`), never zeros.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<BTreeMap<Source, u32>>,
+    /// Skills kept on the lamp and not on at that reading, by source; left
+    /// out with `on`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept_off: Option<BTreeMap<Source, u32>>,
     /// Made-skill asks by voice; an outcome not there is 0.
     pub made_by_voice: BTreeMap<Outcome, u64>,
     /// Made-skill asks from the app, made on the lamp; an outcome not
@@ -491,9 +499,14 @@ impl Days {
             .max(self.acked_through.map_or(0, |day| day.saturating_add(1)));
         // Every day read is sent once over, its counts 0 or not.
         self.days.entry(today).or_default();
-        // Which skills are on, only when it was known (#10709).
+        // Which skills are on, only when it was known (#10709); not known,
+        // a day with no reading of its own that knew carries the last one.
         if !reading.off_unknown {
-            self.shown.insert(today, Shown::of(reading));
+            let shown = Shown::of(reading);
+            self.shown.insert(today, shown.clone());
+            self.last_shown = Some(shown);
+        } else if let Some(last) = &self.last_shown {
+            self.shown.entry(today).or_insert_with(|| last.clone());
         }
         for (kind, now) in totals(reading) {
             let prefix = format!("{kind}/");
@@ -559,11 +572,11 @@ impl Days {
                 })
                 .collect()
         };
-        let shown = self.shown.get(number).cloned().unwrap_or_default();
+        let shown = self.shown.get(number);
         let day = Day {
             date: date.get(..10).unwrap_or_default().to_owned(),
-            on: Shown::sources(&shown.on),
-            kept_off: Shown::sources(&shown.kept_off),
+            on: shown.map(|shown| Shown::sources(&shown.on)),
+            kept_off: shown.map(|shown| Shown::sources(&shown.kept_off)),
             made_by_voice: outcomes("ask"),
             made_by_app: outcomes("app_ask"),
             runs: Source::ALL
@@ -686,16 +699,16 @@ mod tests {
         assert_eq!(day.date, "2026-10-18");
         assert_eq!(
             day.on,
-            BTreeMap::from([(Source::Core, 3), (Source::MadeVoice, 3)])
+            Some(BTreeMap::from([(Source::Core, 3), (Source::MadeVoice, 3)]))
         );
-        assert_eq!(day.kept_off, BTreeMap::from([(Source::MadeVoice, 1)]));
+        assert_eq!(day.kept_off, Some(BTreeMap::from([(Source::MadeVoice, 1)])));
         // A day read with nothing run is still sent, its counts 0.
         days.acked(over);
         days.add(NOW + DAY_S, &with(3, 1));
         let (quiet, _) = days.oldest(NOW + 2 * DAY_S).unwrap();
         assert_eq!(quiet.date, "2026-10-19");
         assert!(quiet.runs.is_empty());
-        assert_eq!(quiet.on[&Source::MadeVoice], 3);
+        assert_eq!(quiet.on.as_ref().unwrap()[&Source::MadeVoice], 3);
         // Kept by key: a source this build doesn't know is left out, not
         // an unreadable state.
         let mut kept = serde_json::to_value(&days).unwrap();
@@ -785,8 +798,27 @@ mod tests {
         let mut days = Days::default();
         days.add(NOW, &known);
         days.add(NOW + 60, &unknown);
-        let (day, _) = days.oldest(NOW + DAY_S).unwrap();
-        assert_eq!((day.on, day.kept_off), (known.on, known.kept_off));
+        let (day, over) = days.oldest(NOW + DAY_S).unwrap();
+        assert_eq!(
+            (day.on, day.kept_off),
+            (Some(known.on.clone()), Some(known.kept_off.clone()))
+        );
+        days.acked(over);
+        // The next day read only while pai-skills was not answering carries
+        // the last known reading; with none known ever, they are left out,
+        // never zeros.
+        days.add(NOW + DAY_S, &unknown);
+        let (next, _) = days.oldest(NOW + 2 * DAY_S).unwrap();
+        assert_eq!(
+            (next.on, next.kept_off),
+            (Some(known.on), Some(known.kept_off))
+        );
+        let mut never = Days::default();
+        never.add(NOW, &unknown);
+        let (day, _) = never.oldest(NOW + DAY_S).unwrap();
+        assert_eq!((&day.on, &day.kept_off), (&None, &None));
+        let sent = serde_json::to_value(&day).unwrap();
+        assert!(sent.get("on").is_none() && sent.get("kept_off").is_none());
     }
 
     /// Thirteen's HOLD on #5096: six skills made, the first in the app,

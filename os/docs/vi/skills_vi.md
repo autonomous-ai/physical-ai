@@ -6646,8 +6646,8 @@ có số và SHA-256, không bao giờ có tên, lời hay tệp của một k�
   đọc, mỗi mục là `null` khi tệp đó không đọc được (không có tệp là không
   có tên nào); `{"op": "runs"}` trả tổng của `runs.json`, `null` khi không
   đọc được; mọi lời hỏi khác bị từ chối `bad_request`, và câu trả lời quá
-  56.000 byte (`kept::ANSWER_MOST`, dưới giới hạn 60.000 byte một tin của
-  bus) bị từ chối `too_many`. Trả lời từ thư mục trên một luồng riêng, ở
+  lớn cho một tin của bus (60.000 byte) bị chính bus từ chối,
+  `reply too large`, báo ngay cho bên hỏi. Trả lời từ thư mục trên một luồng riêng, ở
   mỗi lần hỏi, không giữ khóa và không đánh thức vòng lặp chính. Trang kỹ
   năng, Share và trường skills của báo cáo hỏi dịch vụ này (`cloud.md`,
   "The skills page" và "Skills, counted"); `pai-skills` không trả lời trong
