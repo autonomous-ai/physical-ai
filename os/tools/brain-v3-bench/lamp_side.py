@@ -28,6 +28,9 @@ import time
 
 HOME = "/var/lib/pai-bench"
 VOICE, ACTIONS, SKILLS = "pai-voice.service", "pai-actions.service", "pai-skills.service"
+NAME = "pai-name.service"
+# pai-name's own line each minute: how loud each step's sound was, and the frames it lost.
+NAME_MINUTE = re.compile(r"last minute: .*?sound_lost=(\d+).*?loudest_db_p50=(-?[\d.]+).*?loudest_db_p99=(-?[\d.]+)")
 HEAR_TOPICS = ("voice/mute", "voice/privacy")
 # A line's turn is the first one the voice says it heard within this of the played line's end.
 TAKE_BEFORE_MS, TAKE_AFTER_MS = 1500, 8000
@@ -460,6 +463,30 @@ def light_changed(messages, start_ms, end_ms):
 # ---------------------------------------------------------------- the round
 
 
+def room(journal_rows, from_ms, to_ms):
+    """The room the pass played in, from pai-name's minute lines (each covers the minute before it) that
+    overlap [from_ms, to_ms]: the median of each minute's median loudness and the loudest minute's 99th
+    percentile, in dB full scale, and the frames pai-name lost. A busy or loud room is a result reported
+    beside a quiet room's, never read as one (the owner's rule, 15 Dec). None when no minute line is there."""
+    minutes = []
+    for raw in journal_rows:
+        try:
+            d = json.loads(raw)
+            at = int(d["__REALTIME_TIMESTAMP"]) / 1000.0
+        except (ValueError, KeyError, TypeError):
+            continue
+        m = NAME_MINUTE.search(d.get("MESSAGE") or "") if isinstance(d.get("MESSAGE"), str) else None
+        if m and from_ms < at <= to_ms + 60000:
+            minutes.append((float(m.group(2)), float(m.group(3)), int(m.group(1))))
+    if not minutes:
+        return None
+    p50 = sorted(x[0] for x in minutes)
+    mid = len(p50) // 2
+    median = p50[mid] if len(p50) % 2 else (p50[mid - 1] + p50[mid]) / 2
+    return {"minutes": len(minutes), "loud_p50_db": round(median, 1),
+            "loud_p99_db": round(max(x[1] for x in minutes), 1), "frames_lost": sum(x[2] for x in minutes)}
+
+
 def analyze(recording_lines, journal_rows, played, spec):
     """One round's verdicts.
 
@@ -794,6 +821,11 @@ def main(argv):
                               capture_output=True, text=True).stdout.splitlines()
         with open(path, encoding="utf-8", errors="replace") as f:
             out = analyze(f, rows, played, spec)
+        first, last = min(p["start_ms"] for p in played), max(p["end_ms"] for p in played)
+        names = subprocess.run(["journalctl", "-u", NAME, "--since", "@%d" % (first / 1000 - 60),
+                                "--until", "@%d" % (last / 1000 + 120), "--no-pager", "-o", "json"],
+                               capture_output=True, text=True).stdout.splitlines()
+        out["room"] = room(names, first, last)
         senders = out.pop("senders")
         if len(argv) == 6:
             # The design's counts are beside the verdicts: a failure here leaves them out, never the pass.

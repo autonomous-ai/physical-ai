@@ -1275,6 +1275,9 @@ fn serve(
     // actor runs on: a server drops unseen a request stamped on another
     // boot's clock (`docs/brain-v3-contract.md`, "On a scene's clock").
     let asks = bus.clone();
+    // The relay's day used, asked of pai-cloud on `cloud/day_used` before a
+    // run (#10709 A43), on the host's clock as any ask.
+    pai_skills::relay_share::ask_on(&asks);
     // The actions part on `actions/call` where pai-actions names this
     // program, else on its socket (#10709), on the host's clock as any ask.
     let sockets = &Sockets {
