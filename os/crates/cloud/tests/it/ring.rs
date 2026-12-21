@@ -40,7 +40,7 @@ fn a_light_asked_at_the_lamp_ends_the_apps_preview_and_a_drag_after_it_stays_giv
     let show = bus
         .subscribe_typed(LightShow::TOPIC, "ring", LightShow::TYPE)
         .unwrap();
-    let (mut ring, _) = RingLight::reading(&bus_root, None, show).unwrap();
+    let (mut ring, _) = RingLight::reading(&bus_root, None, Some(show)).unwrap();
     // What the ring says of the app's light it shows nothing of: listened
     // to before its publisher is made, so none is missed.
     let mut outranked = Bus::new(&bus_root)

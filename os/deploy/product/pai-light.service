@@ -18,7 +18,7 @@ Type=simple
 User=pai
 Group=pai
 Slice=pai-parts.slice
-Nice=10
+# No Nice, as pai-actions: a person asking for their light waits on this program, during a turn too.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
 ExecStart=/opt/pai/light/current/pai-light --bus-root /run/pai-bus
