@@ -126,6 +126,15 @@ impl Active {
     }
 }
 
+/// The ids asked before, the newest last, so that none is asked twice.
+const RECENT: usize = 128;
+fn remember(recent: &mut VecDeque<String>, id: String) {
+    recent.push_back(id);
+    if recent.len() > RECENT {
+        recent.pop_front();
+    }
+}
+
 type Owner = (Priority, Option<Source>);
 /// Socket priorities are self-reported. They carry no authority to
 /// claim a conversation, safety or person over a service request.
@@ -769,7 +778,7 @@ impl Door {
                                     },
                                     Some((ask, now)),
                                 );
-                                recent.push_back(id);
+                                remember(&mut recent, id);
                                 return Err(gate_in::HELD);
                             }
                             if let Some(first) = &ask.renews {
@@ -811,10 +820,7 @@ impl Door {
                                     },
                                 );
                             }
-                            recent.push_back(id);
-                            if recent.len() > 128 {
-                                recent.pop_front();
-                            }
+                            remember(&mut recent, id);
                             Ok(())
                         });
                     let _ = server.reply(
