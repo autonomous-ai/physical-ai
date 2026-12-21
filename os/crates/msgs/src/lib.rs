@@ -2962,6 +2962,10 @@ pub mod body_command {
     pub const MAX_AGE_MS: u64 = 250;
     pub const GAZE_TOPIC: &str = "body/gaze_command";
     pub const MOOD_TOPIC: &str = "body/mood_command";
+    /// The mood socket's requests (a mood, a gesture, a move sent whole) as
+    /// events on the bus, each judged by the sender the kernel names
+    /// (`docs/body.md`, "Who may ask"): no declaration, the socket's JSON.
+    pub const REQUESTS_TOPIC: &str = "body/request";
     pub const GAZE_TYPE: &str = "pai_msgs/BodyGazeCommand";
     pub const MOOD_TYPE: &str = "pai_msgs/BodyMoodCommand";
 

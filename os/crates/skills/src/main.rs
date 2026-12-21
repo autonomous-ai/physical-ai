@@ -1306,7 +1306,7 @@ fn serve(
     sockets: &Sockets,
     options: &Options,
 ) -> io::Result<()> {
-    eprintln!("{}", look_route(&sockets.gaze));
+    eprintln!("{}", look_route(sockets));
     let tools = options.tools.as_deref();
     // The tools' folder is kept through a restart for its holds
     // (`RuntimeDirectoryPreserve=restart`, `pai_skills::holds`), and with it
@@ -6394,7 +6394,7 @@ fn act(
                 (Call::Gesture(name), Some(skill)) => {
                     let ask = json!({ "gesture": name, "source": format!("skill:{skill}") });
                     let text = lively(ask, &sockets.may).to_string();
-                    told_body(&format!("gesture {name}"), &text, &sockets.mood)
+                    told_body(bus, &format!("gesture {name}"), &text, &sockets.mood)
                 }
                 _ => make(call, sockets, bus, asker),
             },
@@ -8512,19 +8512,49 @@ fn lively(mut ask: serde_json::Value, may: &May) -> serde_json::Value {
     ask
 }
 
-/// One datagram to the body, and how that went.
-fn told_body(what: &str, text: &str, path: &Path) -> String {
-    let sent = UnixDatagram::unbound().and_then(|body| body.send_to(text.as_bytes(), path));
-    match sent {
-        Ok(_) => format!("{what}: told the body"),
+/// One request to the body ([`ask_body`]), and how that went.
+fn told_body(bus: &Bus, what: &str, text: &str, mood: &Path) -> String {
+    match ask_body(bus, text, mood) {
+        Ok(()) => format!("{what}: told the body"),
         Err(error) => format!("{what}: the body was not reached ({error})"),
     }
+}
+
+/// A mood, a gesture or a move sent whole, as the mood socket's JSON
+/// `text`: an event on `body/request` where pai-body can name this program
+/// as its sender ([`body_names_us`], #10709), else, as before, a datagram on
+/// its mood socket `mood`.
+fn ask_body(bus: &Bus, text: &str, mood: &Path) -> io::Result<()> {
+    if body_names_us() {
+        return ask_body_on_bus(bus, text);
+    }
+    UnixDatagram::unbound()
+        .and_then(|body| body.send_to(text.as_bytes(), mood))
+        .map(drop)
+}
+
+/// [`ask_body`] on `body/request`. Not reached when no subscriber took it,
+/// as a datagram to a mood socket nobody bound was not.
+fn ask_body_on_bus(bus: &Bus, text: &str) -> io::Result<()> {
+    let topic = pai_msgs::body_command::REQUESTS_TOPIC;
+    let published = bus.publisher(topic, Kind::Event, "skills")?.publish_bytes(
+        pai_ipc::monotonic_us(),
+        pai_bus::JSON,
+        text.as_bytes(),
+    )?;
+    if published.delivered == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::ConnectionRefused,
+            format!("nobody takes {topic}"),
+        ));
+    }
+    Ok(())
 }
 
 /// Makes one call and says how it went. A gesture or a move says it is
 /// `asker`'s, a skill's name, with `PAI_BODY_REQUESTS=on` (#940).
 fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> String {
-    let tell = |what: &str, text: String, path: &Path| told_body(what, &text, path);
+    let tell = |what: &str, text: String, path: &Path| told_body(bus, what, &text, path);
     let actions =
         |what: &str, name: &str, args: serde_json::Value| match action(sockets, name, args) {
             Ok(answer) => format!("{what}: {answer}"),
@@ -8635,8 +8665,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
                         break;
                     }
                     if clock::now() >= next {
-                        let _ = UnixDatagram::unbound()
-                            .and_then(|body| body.send_to(text.as_bytes(), &path));
+                        let _ = ask_body(&bus, &text, &path);
                         next += MOOD_EVERY;
                     }
                 }
@@ -8711,19 +8740,44 @@ fn look(bus: &Bus, gaze: &Path, sight: (f32, f32, f32)) -> io::Result<()> {
         .map(drop)
 }
 
-/// The journal's line for where a skill's look goes ([`named_on_bus`]), said
-/// at the start, so a lamp's journal shows the route taken.
-fn look_route(gaze: &Path) -> String {
-    if named_on_bus() {
+/// Whether pai-body takes this program's asks on the bus, its look on
+/// `body/gaze_command` and its moods, gestures and moves on `body/request`:
+/// it takes them only from a sender the kernel names as
+/// `pai_body::targets::SKILLS` (`pai-skills.service` as `pai`), which the
+/// kernel names only on Linux and in that system service. The simulator,
+/// the virtual lamp and a Mac run pai-skills as no such unit, so there they
+/// go on the gaze and mood sockets, which the body still binds. Read once.
+fn body_names_us() -> bool {
+    static NAMED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *NAMED.get_or_init(|| {
+        use std::os::unix::fs::MetadataExt;
+        let writer = pai_body::targets::SKILLS;
+        let unit = std::fs::read_to_string("/proc/self/cgroup")
+            .ok()
+            .and_then(|cgroup| pai_bus::caller::unit_of(&cgroup));
+        let uid = std::fs::metadata("/proc/self").ok().map(|own| own.uid());
+        unit.as_deref() == Some(writer.unit)
+            && uid.is_some()
+            && uid == pai_bus::caller::uid_named(writer.user)
+    })
+}
+
+/// The journal's line for where a skill's look and its moods, gestures and
+/// moves go ([`body_names_us`]), said at the start, so a lamp's journal
+/// shows the route taken.
+fn look_route(sockets: &Sockets) -> String {
+    if body_names_us() {
         format!(
-            "pai-skills: a skill's look goes on {}",
-            pai_body::gaze::Seen::TOPIC
+            "pai-skills: a skill's look goes on {}, its moods, gestures and moves on {}",
+            pai_body::gaze::Seen::TOPIC,
+            pai_msgs::body_command::REQUESTS_TOPIC
         )
     } else {
         let writer = pai_body::targets::SKILLS;
         format!(
-            "pai-skills: a skill's look goes on {} (not run as {} as {})",
-            gaze.display(),
+            "pai-skills: a skill's look goes on {}, its moods, gestures and moves on {} (not run as {} as {})",
+            sockets.gaze.display(),
+            sockets.mood.display(),
             writer.unit,
             writer.user
         )
@@ -10167,13 +10221,15 @@ mod tests {
         assert!(refused.is_none(), "one sent as another unit is not");
     }
 
-    /// #10709: the journal says which way a skill's look goes; a test is
-    /// never pai-skills.service, so here the gaze socket.
+    /// #10709: the journal says which way a skill's look and its moods,
+    /// gestures and moves go; a test is never pai-skills.service, so here
+    /// the gaze and mood sockets.
     #[test]
     fn the_looks_route_is_said() {
+        let sockets = nowhere(Path::new("/run/pai-body"), Permissions::default());
         assert_eq!(
-            look_route(Path::new("/run/pai-body/gaze.sock")),
-            "pai-skills: a skill's look goes on /run/pai-body/gaze.sock (not run as pai-skills.service as pai)"
+            look_route(&sockets),
+            "pai-skills: a skill's look goes on /run/pai-body/gaze.sock, its moods, gestures and moves on /run/pai-body/mood.sock (not run as pai-skills.service as pai)"
         );
     }
 
@@ -10211,6 +10267,31 @@ mod tests {
                 brighter,
             ]
         );
+    }
+
+    /// #10709, C8: on `body/request` a mood, a gesture or a move is the mood
+    /// socket's JSON, byte for byte, as an event the body reads with its
+    /// sender; with nobody subscribed it is not reached, as a datagram to an
+    /// unbound mood socket is not.
+    #[test]
+    fn a_body_request_on_the_topic_is_the_mood_sockets_json() {
+        use pai_msgs::body_command::REQUESTS_TOPIC;
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let text = r#"{"gesture":"nod","source":"skill:music-sway","priority":"skill"}"#;
+        assert!(ask_body_on_bus(&bus, text).is_err(), "no body: not reached");
+        let mut body = bus
+            .subscribe_passing_callers(REQUESTS_TOPIC, "pai_body")
+            .unwrap();
+        ask_body_on_bus(&bus, text).unwrap();
+        let (message, _sender) = body.recv_from(Duration::from_secs(2)).unwrap().unwrap();
+        assert_eq!(
+            message.header.kind,
+            Kind::Event,
+            "never kept: a kept value names no sender"
+        );
+        assert_eq!(message.header.enc, pai_bus::JSON);
+        assert_eq!(message.payload, text.as_bytes());
     }
 
     /// Sockets where nothing answers, for a run of a skill that may use

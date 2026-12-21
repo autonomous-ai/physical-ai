@@ -20,7 +20,11 @@ Thân đèn kiểm tra cả tên dịch vụ systemd và UID do nhân hệ đi�
 cung cấp cho từng bản tin. Hướng nhìn nhận từ pai-eyes và pai-skills
 chạy bằng `pai`. Tư thế nhận từ pai-voice chạy bằng `root` và
 pai-skills chạy bằng `pai`. Control và Addons vẫn gửi động tác và
-cử chỉ qua socket. Khi Connect SDK bật (mặc định sau khi thiết lập), cầu nối
+cử chỉ qua socket. Cử chỉ, động tác gửi nguyên cả bài và tư thế giữ của
+một skill thì pai-skills gửi thành sự kiện trên `body/request`, đúng JSON
+của socket mood, khi chạy dưới `pai-skills.service` với user `pai` (cùng
+một phép kiểm `body_names_us` với `look_at`); ở nơi khác (simulator, đèn
+ảo, máy Mac) vẫn gửi qua socket mood (#10709). Khi Connect SDK bật (mặc định sau khi thiết lập), cầu nối
 (pai-bridge.service chạy bằng `pai`) được gửi cả hai loại với đúng
 kiểu và thời hạn ngay từ lần đầu. Tên nguồn tự khai không cấp quyền.
 Nếu không xác minh được bên gửi, socket vẫn hoạt động. Thân đèn không

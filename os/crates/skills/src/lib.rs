@@ -3651,13 +3651,14 @@ pub enum Call {
     Gaze {
         face: Option<(f32, f32, f32)>,
     },
-    /// A gesture by name, to the body's mood socket.
+    /// A gesture by name, to the body: on `body/request` on a lamp, else its
+    /// mood socket (#10709).
     Gesture(String),
     /// A move of the skill's own (`moves/NAME.json`), checked as the body
-    /// checks it, sent whole to the body's mood socket and played there as
-    /// a gesture.
+    /// checks it, sent whole to the body (as a gesture is) and played there
+    /// as a gesture.
     Move(pai_body::moves::Move),
-    /// A pose held on the body's mood socket for `lasting_us`, said again
+    /// A pose held on the body (as a gesture is) for `lasting_us`, said again
     /// every second; the body comes back when it is no longer said. With
     /// `toward`, the reading pose's base is turned toward that place in the
     /// camera's picture (#1679).
