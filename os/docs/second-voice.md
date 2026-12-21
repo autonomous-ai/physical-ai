@@ -872,9 +872,19 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   functions in the cached prefix). A turn waits 3 s for a call (`WITHIN`), then goes
   on with "the search did not answer in time".
   - `deepseek`: DeepSeek's Search & Fetch API (api-docs.deepseek.com/api/search,
-    read 19 Oct). `web_search(query)` is `POST <deepseek>/v1/tools/search`
-    with `{"query", "count": 3}`; each result's title, its `summary` (written
-    for models) cut at 500 characters and its date go back. `fetch_page(url)`
+    read 19 Oct). `web_search(query)` is asked of `pai-search` on the bus
+    (`search/ask`, `{query}`, a private call whose replies are taken only from
+    `pai-search.service`; Brain v3, 21 Dec), which reaches DeepSeek's search
+    through `pai-cloud`'s proxy, so its route lives in one place. Each
+    result's title and text cut at 500 characters go back, with its date when
+    `pai-search` gives one. The voice journals neither the query nor the
+    results. With no bus, or no `pai-search`, the search fails and the model
+    is told so in today's words, within the same 3 s. `provider-check` still
+    times DeepSeek's own `POST <deepseek>/v1/tools/search`
+    (`{"query", "count": 3}`). The voice still holds DeepSeek's key and client
+    for `fetch_page` and for that timing; a page read is to move to
+    `pai-search` too, and the voice's last DeepSeek client go with it.
+    `fetch_page(url)`
     is `POST <deepseek>/v1/tools/fetch` with `{"url"}`; the page's title and
     its Markdown cut at 2,000 characters go back. $0.75 a thousand
     successful calls of each from 1 Nov 2026; 5 a second an account.

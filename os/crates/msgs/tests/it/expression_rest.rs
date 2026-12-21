@@ -20,6 +20,7 @@ fn progress() -> VoiceProgress {
         },
         audio_generation: 2,
         held: true,
+        ring: RingTurn::default(),
     }
 }
 
@@ -67,6 +68,131 @@ fn new_topics_have_distinct_types_and_original_contracts_are_unchanged() {
     );
     assert_ne!(VoiceProgress::TYPE, VoiceTiming::TYPE);
     assert_ne!(VoiceSound::TYPE, VoicePlayout::TYPE);
+}
+
+/// Contract 0.23: the ring's face rides flat on the heartbeat, each field
+/// only when there is something to say, so a voice that shows no face writes
+/// the message as before and an older voice's reads as no face.
+#[test]
+fn the_rings_face_rides_on_the_heartbeat_and_is_absent_when_none_shows() {
+    let plain = progress();
+    let wire = serde_json::to_value(&plain).unwrap();
+    for field in ["face", "offline", "hidden", "tapped", "accent", "ring"] {
+        assert!(wire.get(field).is_none(), "{field}");
+    }
+    assert_eq!(
+        serde_json::from_value::<VoiceProgress>(wire).unwrap(),
+        plain
+    );
+
+    let mut shown = plain.clone();
+    shown.ring = RingTurn {
+        face: Some(RingFace::Listening),
+        offline: true,
+        hidden: false,
+        tapped: true,
+        accent: Some(RingAccent {
+            gesture: RingAccentKind::Acknowledge,
+            at_us: 90_000,
+        }),
+    };
+    shown.check().unwrap();
+    let wire = serde_json::to_value(&shown).unwrap();
+    assert_eq!(wire["face"], json!("listening"));
+    assert_eq!(wire["offline"], json!(true));
+    assert_eq!(wire["tapped"], json!(true));
+    assert!(wire.get("hidden").is_none());
+    assert_eq!(
+        wire["accent"],
+        json!({"gesture": "acknowledge", "at_us": 90_000})
+    );
+    assert_eq!(
+        serde_json::from_value::<VoiceProgress>(wire).unwrap(),
+        shown
+    );
+
+    // The face is the ring's own: a turn the timing calls resting (one of
+    // the lamp's short sounds) may show one.
+    let mut hum = shown.clone();
+    hum.held = false;
+    hum.timing.state = Voice::Resting;
+    hum.check().unwrap();
+
+    let with = |ring: RingTurn| VoiceProgress {
+        ring,
+        ..plain.clone()
+    };
+    let hidden = RingTurn {
+        hidden: true,
+        ..RingTurn::default()
+    };
+    with(hidden).check().unwrap();
+    for bad in [
+        // A line no one called the lamp for shows no face.
+        RingTurn {
+            face: Some(RingFace::Listening),
+            ..hidden
+        },
+        RingTurn {
+            tapped: true,
+            ..RingTurn::default()
+        },
+        RingTurn {
+            face: Some(RingFace::Speaking),
+            tapped: true,
+            ..RingTurn::default()
+        },
+        RingTurn {
+            accent: Some(RingAccent {
+                gesture: RingAccentKind::Happy,
+                at_us: 0,
+            }),
+            ..RingTurn::default()
+        },
+    ] {
+        assert!(with(bad).check().is_err(), "{bad:?}");
+    }
+}
+
+/// Contract 0.23: a number and its time, for the ring alone.
+#[test]
+fn the_voices_level_is_a_number_that_lapses_and_never_leaves_the_lamp() {
+    let level = VoiceLevel {
+        level: 200,
+        clock_id: "boot".into(),
+        at_us: 100_000,
+    };
+    level.check().unwrap();
+    let wire = serde_json::to_value(&level).unwrap();
+    assert_eq!(
+        wire,
+        json!({"level": 200, "clock_id": "boot", "at_us": 100_000})
+    );
+    assert_eq!(serde_json::from_value::<VoiceLevel>(wire).unwrap(), level);
+    assert!(
+        serde_json::from_value::<VoiceLevel>(json!({"level": 256, "clock_id": "boot", "at_us": 1}))
+            .is_err()
+    );
+    for bad in [
+        VoiceLevel {
+            clock_id: String::new(),
+            ..level.clone()
+        },
+        VoiceLevel {
+            at_us: 0,
+            ..level.clone()
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    let declared = declaration_of("voice/level").unwrap();
+    assert_eq!(declared, VoiceLevel::declaration());
+    assert_eq!(declared.kind, Kind::Latest);
+    assert_eq!(
+        (declared.period_ms, declared.lifespan_ms),
+        (Some(20), Some(250))
+    );
+    assert!(STAYS_ON_THE_LAMP.contains(&"voice/level"));
 }
 
 #[test]

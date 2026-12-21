@@ -421,6 +421,9 @@ LoadCredential=own_engine_grok_deepseek.checked:/etc/pai/voice/agents/grok/deeps
 # answered.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
+# pai-skills' state folder: the page and the reports ask pai-skills on `skills/state` for the skills
+# turned off, the owner's camera and seen_more yeses and the runs counted (#10709), never read it here.
+InaccessiblePaths=-/var/lib/pai-skills-state
 ExecStart=/opt/pai/cloud/current/pai-cloud --bus-root /run/pai-bus --control-admin-socket /run/pai-control/admin.sock
 Restart=on-failure
 RestartSec=5s
