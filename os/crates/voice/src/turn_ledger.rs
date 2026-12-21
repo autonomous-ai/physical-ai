@@ -1827,7 +1827,8 @@ mod tests {
                 checked += 1;
             }
         }
-        assert!(checked >= 15, "{checked}");
+        // 14 since the second look's `lamp_looks_again` turn went (Brain v3).
+        assert!(checked >= 14, "{checked}");
         for name in [
             "crate::run_write_yes::BASIS",
             "crate::long_make::BASIS",

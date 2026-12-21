@@ -137,6 +137,38 @@ the voice would have no eyes); `stable_writes.rs` takes these as `EDITED`
 pieces for the eyes and skills and the voice's digest pin. No unit names
 `/run/pai-eyes/who.sock` now, and its row in `paths.tsv` is `moved`.
 
+pai-cloud asks pai-skills on the bus's private `skills/state` for the
+skills turned off, the owner's camera and seen_more yeses and the runs
+counted (#10709), so the product's `pai-cloud.service` adds
+`InaccessiblePaths=-/var/lib/pai-skills-state` and a comment after the
+camera image's (`stable_writes.rs`, `EDITED`). An older pai-cloud on the
+newer unit reads those files as it did and finds them hidden: as files that
+can't be read, the page's `off` is null and no camera or seen_more yes
+holds, Share says the skill is not on, and the report counts no runs and
+every skill on for that reading, as an older one did with an unreadable
+file. A newer pai-cloud with an older pai-skills, which serves no
+`skills/state`, waits a second for each ask and is told nothing: the page's
+`off` is null and no yes holds, Share says it can't check now, and the
+report counts no runs and no skill on or off for that reading. Returning to
+21233 restores the unit without the line.
+
+pai-cloud asks pai-skills on the bus's private `skills/catalog` for every
+skill folder as pai-skills loads it (#10709, E3), and loads none itself for
+the skills page or the report, so the product's `pai-cloud.service`
+rewords the first two lines of the comment over its four copied loading
+switches: they stay, for Share's packer, which still loads the skill it
+packs (`stable_writes.rs`, `EDITED`). The unit's settings are unchanged, so
+an older pai-cloud on the newer unit loads the folder as it did. A newer
+pai-cloud with an older pai-skills, which serves no `skills/catalog`, is
+told at once that nothing serves it (no server bound): the page, a remove,
+a file read and Share say "the lamp's skills can't be read now", and the
+report counts no skill on or off for that reading. A newer pai-skills'
+entries are read leniently by this pai-cloud: a grant it doesn't know is
+left out of a row's `may_use`, a field it doesn't know is passed over, and
+a group it doesn't know is listed as `unknown`, not removable from the app,
+so one skill never makes the whole page unreadable. Returning to 21233
+restores the comment's old words.
+
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
 to the historical units before comparing them. While the Store lacks the
@@ -4157,7 +4189,7 @@ the file is never read back.
 | memory | old journal and kept files, imported once, `/var/lib/pai-memory/<person>/journal-*.jsonl`, `kept.jsonl` | JSONL | none | read, dropped (`Exchange`, `Kept` take no `deny_unknown_fields`) | — | a line that doesn't read is only counted, then the file is deleted (`days.rs:228-295`, `308-324`): **dropped**. Not changed by #1680: an older build's files, not a newer one's, and a line that doesn't read is a cut or broken one; keeping it would keep a journal past `keep_days` and past a forget |
 | memory | a tidy job's input and result (`jobs` table) | JSON in TEXT | none | refused (`tidy.rs:52-93`; `#[should_panic]` test `tidy.rs:395`) | refused (`Category`, `tidy.rs:44`) | not at start: that tidy fails "stored tidy input is invalid" (`days.rs:976`, `1127`, `1147`). The job clears a day after it was prepared, as every job does: `maintain` runs at start and before every request (`days.rs:344-347`, `days_protocol.rs:245`); until then it counts toward the 8 pending (`MAX_PENDING`) |
 | eyes | forgets waiting, `/var/lib/pai-eyes/set-aside/forgets-pending` | JSON | none | read | n/a | set aside as `forgets-pending.unreadable-<unix s>` with a line, never counted as records, and forgetting goes on; merged back at a start once it can be read (`who.rs` `pending`, #1680) |
-| skills | skills the person turned off, `/var/lib/pai-skills-state/off` (cloud reads it too, `cloud/src/skills.rs:81`) | text lines | none | n/a | n/a | a line that isn't a plain name is skipped with no line (`skills/src/lib.rs:3158-3170`) and gone at the next rewrite (`lib.rs:3178-3190`) |
+| skills | skills the person turned off, `/var/lib/pai-skills-state/off` (pai-cloud asks for it on `skills/state`, `skills/src/kept.rs`, #10709; the manage helper writes it, and the voice reads it, `voice/src/skill_about.rs:225`) | text lines | none | n/a | n/a | a line that isn't a plain name is skipped with no line (`skills/src/lib.rs:3158-3170`) and gone at the next rewrite (`lib.rs:3178-3190`) |
 | cloud | login a ping rotated, `/var/lib/pai-cloud/rotated.json` | JSON | none | read (`cloud/src/account.rs:14`) | n/a | unreadable falls back to setup's account silently (`main.rs:124-128`); the next rotation overwrites it whole |
 | records | voice sessions, `/var/lib/pai/voice/sessions` | folders | n/a | an extra file in a session is refused (`records/src/store.rs:22-28`, `394-396`) | n/a | that session is kept and reported and the run exits 1 (`run.rs:253-261`); a newer voice's sessions are never pruned |
 | eyes | faces from photos, `<people>.from-photos` (whenever the eyes remember faces since #10152; before, only with `--photo-dir`, in the product unit since 9 Nov, #5750) | JSON | `version` 1; any other **deletes the file** (`eyes/src/photo.rs:136-150`) | read | n/a | dropped with a line. On in the product |
