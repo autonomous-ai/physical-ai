@@ -19028,6 +19028,58 @@ async fn an_agents_answer_cut_by_a_line_held_back_is_said_in_its_place_unless_it
     }
 }
 
+/// tests-9674 on #11876 (the main test lamp, 21 Dec 22:46, build 13): the
+/// line that cut the agent's answer, a sound with no words, went on into
+/// the next with its name heard there, and that next line dropped the
+/// answer as not the line just before. A line going on from the cutting
+/// line's sound says it in its place, the agent asked once.
+#[tokio::test]
+async fn an_agents_answer_cut_by_a_line_that_went_on_into_the_next_is_said_by_that_one() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            [
+                Ok("Set a timer for five minutes.".to_owned()),
+                Ok(String::new()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new([vec![text("Your timer is set."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(Duration::from_millis(300)),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    // Request 2, a sound with no words, cuts it, and request 3 goes on from
+    // its sound before request 2 is judged.
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    engine.submit(ProviderInput::Start {
+        request: 3,
+        session: 1,
+        privacy_generation: 1,
+        continues: true,
+        continues_cut_off: false,
+        over_the_lamp: false,
+        after_stop: false,
+        follows_on: false,
+        over_the_lamps_voice: false,
+        heard_of_cut: None,
+        soft_lead_us: 0,
+    });
+    engine.retire_through(2);
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    assert_eq!(said_by(&mut engine, 3).await.concat(), "Your timer is set.");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
 /// A newer line with words of its own lets the kept answer go: its own
 /// answer is said, never the older one's (barge-in, as built).
 #[tokio::test]
