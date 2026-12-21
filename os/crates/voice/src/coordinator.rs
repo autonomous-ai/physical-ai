@@ -12339,7 +12339,7 @@ fn conversation_with_gate_inner(
                 snapshot = now_state;
                 last_publish = monotonic_us();
             }
-            // An add-on's quoted line, and a made skill's words (#6062), are
+            // The lamp's agent's quoted answer, and a made skill's words (#6062), are
             // the second route's alone: there the turn is asked with no
             // functions (#2530 part 2). The Live
             // session's functions are declared once, so it never takes one.
@@ -16222,11 +16222,11 @@ fn start_timed_fixture(
     .map(Some)
 }
 
-/// Why an add-on's quoted say may not be taken by the provider in `role`,
-/// if so (#2530 part 2): only the second route asks a turn with no
-/// functions declared, so only it takes one. Any other say is taken.
+/// Why a quoted say (the agent's answer, a made skill's words) may not be
+/// taken by the provider in `role`, if so: only the second route asks a turn
+/// with no functions declared, so only it takes one. Any other say is taken.
 fn quoted_refused(quoted: bool, role: &str) -> Option<&'static str> {
-    (quoted && role != "second").then_some("add-on says need the second route")
+    (quoted && role != "second").then_some("quoted says need the second route")
 }
 
 /// Whether a say answered `spoken` as the skill `spoken` tells the provider

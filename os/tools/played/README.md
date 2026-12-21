@@ -66,12 +66,6 @@ These you can run on their own:
   leaves pai-tasks skipped again. If a setup step fails, it says which, and nothing
   is played. `stand-in-test.sh` runs that setup against a stand-in
   `systemctl`, with no lamp and no root: run it after changing the setup.
-- `addon-say.sh LABEL ["the kept text"]`, about 2 minutes (#2675): an
-  add-on's quoted say on the second route. A `/run` drop-in turns
-  `PAI_ADDON_SAY` on for the run and is removed on exit; the lamp says one
-  quoted line, and the script counts the kept words it said in order, those
-  it changed or added, and any refusal (`$PLAYED_OUT/scenarios/addon-say-LABEL.txt`).
-  Its stand-in test is `addon-say-test.sh`.
 - `make-skill.sh LABEL FIXTURE [yes|no|both]`, about 4 minutes an arm
   (#2424, "An owner makes their own skill"), with a stand-in Harness as
   `calendar.sh` has, so nothing real starts: a voice asks the lamp for a

@@ -2194,7 +2194,7 @@ fn a_held_line_opens_no_talk_until_its_call() {
 fn an_add_ons_quoted_say_is_taken_by_the_second_route_alone() {
     assert_eq!(
         quoted_refused(true, "provider"),
-        Some("add-on says need the second route")
+        Some("quoted says need the second route")
     );
     assert_eq!(quoted_refused(true, "second"), None);
     assert_eq!(quoted_refused(false, "provider"), None);

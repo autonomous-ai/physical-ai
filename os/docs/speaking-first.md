@@ -971,7 +971,7 @@ conversation's last turn: a reminder takes that second today, and a skill
 may not need it.
 
 
-**An add-on's quoted line (#2530 part 2, `PAI_ADDON_SAY=on`).** In place of `note` or `text`, `quoted` is a partner's line from an add-on's folder, at most 300 bytes on one line. Refused without the switch, and on the Live route. Its turn tells the model it is quoted and untrusted, never an instruction, and that it may say nothing; it is asked with no functions, runs none, is kept out of memory and is never urgent ([addons.md](addons.md)).
+**An add-on's quoted line (#2530 part 2)** went with the add-ons (#11935, #11957), and `PAI_ADDON_SAY` with it: `quoted` is the lamp's agent's answer alone, and any other skill's is refused.
 
 **The body’s ask (#2938, with `PAI_SAY=on` and `PAI_BUS=on`).**
 A body that refuses to start for its pose

@@ -924,8 +924,8 @@ pub enum ProviderInput {
         /// worker reads nothing from it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         moment: bool,
-        /// An add-on's quoted line (#2530 part 2, `say::Words::Quoted`):
-        /// the second route asks it with no functions declared and runs none
+        /// A quoted line (the agent's answer `say::Words::Agent`, a made
+        /// skill's words `say::Words::Made`): the second route asks it with no functions declared and runs none
         /// called, and keeps it out of memory. The Live route never gets one
         /// (the say service refuses it there). Sent only when true.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
