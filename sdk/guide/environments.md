@@ -1,18 +1,22 @@
 # Practice in a local environment
 
-Use an SDK release that includes `pai env`. In a virtual environment with
-zsh or bash, refresh the shell’s command cache after installation.
+The first SDK release with `pai env` is 0.1.113rc9. Earlier versions lack
+this command. In a virtual environment with zsh or bash, refresh the
+shell’s command cache after installation.
 
 ```sh
-python -m pip install -U physical-ai-sdk
+python -m pip install -U "physical-ai-sdk>=0.1.113rc9"
 hash -r
+pai --version
 pai env ls
 ```
 
-If `pai env` says `invalid choice: env`, an older `pai` may come first on
-your PATH. Run `type pai` to see which command your shell found, then
-`hash -r` and `type pai` again. If the older installation is the one you
-intend to use, run `python -m pip install -U physical-ai-sdk` in its environment.
+If `pai env` says `invalid choice: env`, run `type pai` to see which
+executable comes first on your PATH. Run `hash -r`, then check that
+`pai --version` reports 0.1.113rc9 or later. If it still points to an
+older installation you want to use, repeat the install command in that
+environment. If pip cannot find a matching release, check whether your
+package index offers 0.1.113rc9 or later.
 
 Choose a name from the catalog. For example, run `pai env open photo-booth` from a directory where you want a new folder.
 Read `photo-booth/PROBLEM.md`, edit `main.py` there and run `pai env test`
