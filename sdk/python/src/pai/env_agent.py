@@ -39,7 +39,7 @@ def instructions(scored, *, kind="lamp"):
 - `pai.now()` and `pai.sleep(seconds)` follow the simulation clock, including speed changes.
 - `pai.say(text)` speaks aloud. Group voice/heard by request. Each text replaces the previous partial. Respond once.
 - For `pai.move(frames, step_ms=600, wait=False)`, start and end at [0, 0, 0, 0, 0]. Space frames 40–1000 ms apart and keep the move within 1.5–10 seconds.
-- `pai.think_fast(prompt)` and `pai.think_slow(task)` return sample answers in local practice unless you configure a model or relay.
+- `pai.think(prompt)` and `pai.think(task, slow=True)` return sample answers in local practice unless you configure a model or relay.
 
 ## When a run starts
 

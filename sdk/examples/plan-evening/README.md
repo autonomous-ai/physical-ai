@@ -8,7 +8,7 @@ While its agent works, it glows warm and sways at the start, then every 20 s. Th
 
 ## Features it uses
 
-`pai.think_slow` (with `on_step`), `pai.light`, `pai.move`, `pai.say`.
+`pai.think(text, slow=True)` (with `on_step`), `pai.light`, `pai.move`, `pai.say`.
 
 ## Run it
 
@@ -100,7 +100,7 @@ def think():
     thinking.start()
     print("thinking:", TASK)
     try:
-        return pai.think_slow(TASK, on_step=on_step, timeout=300)
+        return pai.think(TASK, slow=True, on_step=on_step, timeout=300)
     except pai.LampError as e:                      # no agent on this lamp, or it failed: nothing to say
         print("the lamp's agent could not:", e)
         return None

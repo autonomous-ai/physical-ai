@@ -17,7 +17,7 @@ def show(step: dict) -> None:  # the agent's progress words (untrusted), or a re
 
 def main(address: str | None = None) -> None:
     with pai.connect(address):
-        answer = pai.think_slow("Check tomorrow's weather where I am.", on_step=show)
+        answer = pai.think("Check tomorrow's weather where I am.", slow=True, on_step=show)
         print(answer, flush=True)
         if answer:  # word for word, and again after 2 s if the voice couldn't make it in time
             print(pai.say(answer), flush=True)

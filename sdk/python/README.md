@@ -8,7 +8,7 @@ Use Python 3.11 to 3.13. The lamp works on Python 3.10 to 3.13 and on 3.14
 without physics. Both robots use MuJoCo in FILAMENT.
 
 ```sh
-python -m pip install "physical-ai-sdk[reachy]"
+python -m pip install "physical-ai-sdk"
 hash -r
 pai robot new reachy-mini pip
 pai env ls
@@ -16,7 +16,7 @@ pai env open dj-club --robot pip
 (cd dj-club && pai env test)
 ```
 
-The extra installs the kinematics extension. First use downloads Pollen
+The standard SDK install includes the kinematics extension. First use downloads Pollen
 Robotics’ verified Reachy Mini 1.16.0 wheel from PyPI (about 22 MB). The SDK
 caches the model files and upstream licence under
 `$XDG_CACHE_HOME/physical-ai/reachy-mini/1.16.0` or
@@ -25,7 +25,7 @@ package is already installed at that version, the SDK uses its verified files.
 No hardware connection is required. See the [upstream attribution and hardware
 design note](src/pai/third_party/reachy-mini/NOTICE).
 
-Create a lamp once with `pai robot new lamp desk`. Reopen from the parent folder with `pai env open dj-club --robot desk` to
+Create a lamp once with `pai robot new lamp my-lamp`. Reopen from the parent folder with `pai env open dj-club --robot my-lamp` to
 keep your program and change robots. Reachy Mini has no ring light. Use
 `pai.latest("body/capabilities")` to choose a gesture instead.
 Replay uses the body from the recorded run. In a scored environment, use `pai env submit --dry-run` to review the working folder. Submit only when the site supports the selected model.
@@ -55,14 +55,37 @@ the ring shows it: True
 ```
 
 - A simulated lamp sends no light receipt: `glow.shown` is `None`.
-- `pai.connect()` uses the name you give, then `ROBOT`. With rc3, copy the simulator’s `export ROBOT=…` line.
-  The rc4 checkout also tries your saved robot, then a single local simulator on macOS or Linux.
+- Use `pai.connect("my-lamp")` to connect to a running robot by its registered name without changing the selection.
+  You can also pass an address. With no argument, `pai.connect()` tries `ROBOT` and then the robot selected with `pai robot use`.
   The `with` block closes the connection. A connection is
   the process's that made it: a process forked from that one (multiprocessing, `os.fork`) calls
   `pai.connect()` for its own, and its lights take claims of their own.
 - `room/presence` is `{"someone", "nobody_s", "by"}`: someone is true from a face seen or a voice
   heard until 20 s after the last; `nobody_s` counts the seconds since; `by` is `face` or `voice`.
 - Asleep, it drops requests (`the body dropped nod: the lamp is asleep`): say "Hey Lamp".
+
+## Use a named robot
+
+The new operations require the Python SDK from this checkout. See the
+[CLI and SDK reference](../reference/commands.md) for the full list and migration notes.
+
+```python
+import pai
+
+print(pai.robot.ls())
+with pai.connect("my-lamp"):
+    print(pai.think("Suggest a short greeting."))
+    print(pai.program.ls())
+    print(pai.skill.ls())
+```
+
+Create a simulator with `pai.robot.new("lamp", "my-lamp")` once. Select it for future
+connections with `pai.robot.use("my-lamp")`. Check the selection with `pai.robot.info()`.
+Use `pai.think(text, slow=True)` to ask the robot's agent to work on a longer task.
+
+After `pai env open dj-club`, `pai.env.test("dj-club")` runs the working folder's
+program and returns its events. Only run code you trust. Preview the files with
+`pai.env.submit("dj-club", dry_run=True)`. Omitting `dry_run=True` submits them for scoring.
 
 ## Calls at a glance
 
@@ -73,13 +96,13 @@ the ring shows it: True
 | `pai.move(frames, step_ms=600)` | A move of your own, in degrees from standing, waited for until played (`wait=False` only sends) |
 | `pai.light(colour, level, seconds=None)` | The ring's light, levels 1 to 5, given back after; `glow.shown`. Colours: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm` |
 | `pai.say(text)` | Words aloud, as written; returns the outcome |
-| `pai.think_fast(prompt, system=None)` | A line from the lamp's chat model, returned as text: nothing is said unless `say=True`, which has the lamp say it too; `persona=False` for a plain model call |
-| `pai.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes where the lamp sends them (a lamp as shipped doesn't), then its answer; `say=True` has the lamp say the answer, at a quiet moment; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
+| `pai.think(prompt, system=None)` | A line from the lamp's chat model, returned as text: nothing is said unless `say=True`, which has the lamp say it too; `persona=False` for a plain model call |
+| `pai.think(task, slow=True, on_step=print)` | A task for the lamp's agent: its steps as it goes where the lamp sends them (a lamp as shipped doesn't), then its answer; `say=True` has the lamp say the answer, at a quiet moment; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
 | `pai.listen(topic, seconds=None, timeout=None)` | Each message on a topic as it comes; one not there yet is waited for. `pai.subscribe(topic, fn)` calls `fn` with each |
 | `pai.latest(topic)` | A topic's kept value; `None` for an event topic, which keeps none |
 | `pai.publish(topic, message, latest=False)` | Your own message on the lamp's bus; `latest=True` keeps the newest for who listens later |
 | `pai.flush()` | Waits until all published so far has gone out |
-| `pai.deploy(path, always=False)` | Runs your program on a real lamp, as `pai program deploy`, with this library if its own is older (`["library"]` says) |
+| `pai.program.deploy(path, always=False)` | Runs your program on a real lamp, as `pai program deploy`, with this library if its own is older (`["library"]` says) |
 | `pai.call(service, request)` | Any service, with its answer |
 | `pai.topics()`, `pai.services()` | What this lamp has; `pai.features()`, what its bridge says it does |
 | `pai.run(main)` | Runs your program's `main()` and exits as it returns; Ctrl-C ends it quietly, with 130 |

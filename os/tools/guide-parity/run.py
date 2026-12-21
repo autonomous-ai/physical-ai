@@ -87,6 +87,15 @@ def matches_recording(program: Program, recorded: str, current: str) -> bool:
                      ("think --slow", "slow"), ("think", "fast"), ("robot start", "sim")):
         text = re.sub(r"\bpai " + re.escape(new) + r"(?=\W|$)", "pai " + old, text)
     text = text.replace("# a lamp, or the SDK simulator, without the room's level", "# a lamp, or pai sim, without the room's level")
+    if program.id == "py08":
+        text = text.replace("answer = pai.think(", "answer = pai.think_fast(")
+    elif program.id == "py09" and "        slow=True,\n        on_step=progress," in text:
+        text = text.replace("answer = pai.think(", "answer = pai.think_slow(")
+        text = text.replace("        slow=True,\n        on_step=progress,", "        on_step=progress,")
+    elif program.id == "p4-see-you":
+        text = text.replace("line = pai.think(", "line = pai.think_fast(")
+    elif program.id == "p4-plan-evening":
+        text = text.replace("return pai.think(TASK, slow=True, ", "return pai.think_slow(TASK, ")
     if program.cli:
         text = text.replace("pai ls\npai service ls\n", "pai ls\n")
         text = text.replace("pai env open live --robot kitchen-lamp\n", "pai mirror --no-open\n")

@@ -28,7 +28,7 @@ try:
             continue                                 # a short sitting, or a goodbye said lately
         air = (pai.latest("air/state") or {}).get("feel", "fine")
         try:
-            line = pai.think_fast(
+            line = pai.think(
                 f"It is {time.strftime('%H:%M')}. Someone is leaving their desk after {minutes} minutes there, and "
                 f"the air feels {air}. Say one warm goodbye that fits, under ten words. Mention the air only if stuffy.",
                 system="You are a small desk lamp. You speak rarely, warmly and briefly. No emoji, no quotes.", timeout=5)

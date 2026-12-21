@@ -215,6 +215,22 @@ def test_old_names_explain_without_running(old, replacement, capsys):
     assert not robots.read()
 
 
+def test_connect_by_registered_name_overrides_environment_without_reselecting(command, monkeypatch):
+    import pai
+
+    with closing(lamp_bridge(metadata={"robot_kind": "lamp"})) as bridge:
+        address = f"127.0.0.1:{bridge.port}"
+        command("add", "my-lamp", address)
+        monkeypatch.setenv("ROBOT", "127.0.0.1:1")
+        with pai.connect("my-lamp") as robot:
+            assert "voice/say" in robot.services()
+        with pytest.raises(pai.NotConnected, match="pai robot start lamp"):
+            pai.connect("lamp")
+        assert robots.read()["current"] == "lamp"
+        assert robots.named_address("kitchen") == "kitchen"
+        assert robots.named_address(address) == address
+
+
 def test_use_commits_before_nod_and_preserves_selection_on_connection_failure(command, monkeypatch):
     from pai.errors import Timeout
 
@@ -252,6 +268,15 @@ def test_missing_environment_and_nested_sources_are_usage_errors(tmp_path, monke
     assert cli.main(["env", "new", "desk-bell", "--json"]) == 2
     assert "outside" in json.loads(capsys.readouterr().out)["error"]
     assert not (tmp_path / "environments").exists()
+
+
+@pytest.mark.parametrize("model", ["lamp", "reachy-mini"])
+def test_capabilities_are_discoverable_offline(capsys, monkeypatch, model):
+    monkeypatch.setattr(robots, "read", lambda: {"current": "demo", "robots": {"demo": {"model": model}}})
+    assert cli.main(["topic", "info", "body/capabilities", "--json"]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["kind"] == "latest" and info["example"]["kind"] == model
+    assert info["example"]["light"] == (model == "lamp")
 
 
 def test_replay_declines_a_mismatched_model_before_opening(monkeypatch, capsys):

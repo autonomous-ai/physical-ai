@@ -136,5 +136,5 @@ def test_empty_or_failed_model_uses_one_fallback(load, monkeypatch, answer):
             raise answer
         return answer
 
-    monkeypatch.setattr(pai, "think_fast", model)
+    monkeypatch.setattr(pai, "think", model)
     assert example.thought() == "Knock heard. Carry on, you are doing fine."

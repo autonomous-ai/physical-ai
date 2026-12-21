@@ -30,6 +30,7 @@ import threading
 import time
 import unicodedata
 import warnings
+from functools import wraps
 import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
@@ -269,6 +270,45 @@ def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0, trust:
         raise ValueError("timeout is a number of seconds above 0, not None")
     _check_timeout(timeout)
     return Lamp(_url(host, port), timeout=timeout, trust=trust)
+
+
+def _deprecated(function, replacement):
+    @wraps(function)
+    def legacy(*args, **kwargs):
+        warnings.warn(f"{function.__name__} is deprecated. Use {replacement} instead.",
+                      DeprecationWarning, stacklevel=2)
+        return function(*args, **kwargs)
+    return legacy
+
+
+class Program:
+    """Manage programs on one connection, or resolve the default at call time."""
+
+    def __init__(self, connection):
+        self._resolve = connection
+
+    def _connection(self):
+        link = self._resolve()
+        link._here()
+        return link
+
+    def deploy(self, path, name=None, entry=None, *, timeout=60.0, always=False):
+        return self._connection()._program_deploy(path, name, entry, timeout=timeout, always=always)
+
+    def ls(self, *, timeout=30.0):
+        return self._connection()._program_ls(timeout=timeout)
+
+    def logs(self, name, *, follow=False, timeout=None):
+        return self._connection()._program_logs(name, follow=follow, timeout=timeout)
+
+    def start(self, name, *, timeout=30.0):
+        return self._connection()._program_start(name, timeout=timeout)
+
+    def stop(self, name, *, timeout=30.0):
+        return self._connection()._program_stop(name, timeout=timeout)
+
+    def rm(self, name, *, timeout=30.0):
+        return self._connection()._program_rm(name, timeout=timeout)
 
 
 @_this_process_only
@@ -880,6 +920,16 @@ class Lamp:
             answer = self.call("voice/say", {"text": text, "exact": True}, timeout=timeout)
         return answer
 
+    @property
+    def program(self) -> Program:
+        return Program(lambda: self)
+
+    def think(self, text: str, *, slow: bool = False, **options: Any) -> Any:
+        """Ask the quick model, or hand a task to the agent with slow=True."""
+        if not isinstance(slow, bool):
+            raise TypeError("slow must be True or False")
+        return self._slow(text, **options) if slow else self._fast(text, **options)
+
     def think_fast(
         self,
         prompt: str,
@@ -918,6 +968,9 @@ class Lamp:
             if not isinstance(said, dict) or said.get("outcome") != "spoken":
                 log.warning("pai: think fast's answer wasn't said: %s", said)
         return text
+
+    _fast = think_fast
+    think_fast = _deprecated(think_fast, "pai.think")
 
     def think_slow(
         self,
@@ -1020,6 +1073,9 @@ class Lamp:
         finally:
             if not following:
                 self._detach(inbox)
+
+    _slow = think_slow
+    think_slow = _deprecated(think_slow, "pai.think(text, slow=True)")
 
     def _follow_slow(
         self,
@@ -1471,6 +1527,9 @@ class Lamp:
             raise ValueError(f"an app's name is 1 to 32 of a-z, 0-9 and -, not {name!r}")
         return self._deploy(name, entry, files, size, timeout=timeout, always=always)
 
+    _program_deploy = deploy
+    deploy = _deprecated(deploy, "pai.program.deploy")
+
     def _deploy(
         self, name: str, entry: str, files: dict[str, str], size: int, *, timeout: float | None, always: bool = False
     ) -> dict[str, Any]:
@@ -1526,6 +1585,9 @@ class Lamp:
         waits for a start) or stopped."""
         return self.call("apps/list", {}, timeout=timeout)
 
+    _program_ls = apps
+    apps = _deprecated(apps, "pai.program.ls")
+
     def logs(self, name: str, *, follow: bool = False, timeout: float | None = None) -> Listener:
         """A program's output, oldest first, a line a message: {"stream": "stdout", "stderr" or
         "bridge" (the bridge's own: started, exited, restarting), "line", "ts"} (seconds since 1970,
@@ -1565,6 +1627,9 @@ class Lamp:
         inbox.put_first(kept)
         return Listener(self, inbox, timeout)
 
+    _program_logs = logs
+    logs = _deprecated(logs, "pai.program.logs")
+
     def _kept_lines(self, name: str, follow: bool) -> list[Any]:
         """The lines the bridge keeps of a program (apps/logs); none from a bridge before it, when
         following."""
@@ -1587,13 +1652,22 @@ class Lamp:
         """Start a program deployed on the robot (apps/start): a stopped one, or one finished."""
         return self.call("apps/start", {"name": _named(name)}, timeout=timeout)
 
+    _program_start = start_app
+    start_app = _deprecated(start_app, "pai.program.start")
+
     def stop_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
         """Stop a program on the robot; it stays deployed (apps/stop)."""
         return self.call("apps/stop", {"name": _named(name)}, timeout=timeout)
 
+    _program_stop = stop_app
+    stop_app = _deprecated(stop_app, "pai.program.stop")
+
     def remove_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
         """Stop a program on the robot and remove it, files and all (apps/remove)."""
         return self.call("apps/remove", {"name": _named(name)}, timeout=timeout)
+
+    _program_rm = remove_app
+    remove_app = _deprecated(remove_app, "pai.program.rm")
 
     def close(self) -> None:
         """End the connection, after what was published has gone out. Listeners end; calls fail.
@@ -1615,8 +1689,13 @@ class Lamp:
         finally:
             self._outbox.close()
             self._close_socket()
-            if threading.current_thread() is not self._reader:
-                self._reader.join(_FLUSH + 3)
+            # A successful close handshake doesn't join the writer or the
+            # WebSocket keepalive worker. Drain our connection before CLI exit.
+            deadline = time.monotonic() + _FLUSH + 3
+            for worker in (self._reader, self._writer, getattr(self._ws, "recv_events_thread", None),
+                           getattr(self._ws, "keepalive_thread", None)):
+                if worker is not None and worker is not threading.current_thread():
+                    _join_worker(worker, deadline)
             self._finish(None)
             with self._cond:
                 self._closed_whole = True
@@ -1766,14 +1845,14 @@ class Lamp:
 
         closing = threading.Thread(target=handshake, name="lamp close", daemon=True)
         closing.start()
-        closing.join(_FLUSH + 1)
+        _join_worker(closing, time.monotonic() + _FLUSH + 1)
         if closing.is_alive():
             for end in (lambda raw: raw.shutdown(socket.SHUT_RDWR), lambda raw: raw.close()):
                 try:
                     end(self._ws.socket)
                 except OSError:
                     pass
-            closing.join(1)
+            _join_worker(closing, time.monotonic() + 1)
 
     def _write(self) -> None:
         while True:
@@ -3362,6 +3441,29 @@ def _check_timeout(timeout: float | None, what: str = "timeout") -> None:
 
 def _deadline(timeout: float | None) -> float | None:
     return None if timeout is None else time.monotonic() + timeout
+
+
+def _join_worker(worker: threading.Thread, deadline: float) -> None:
+    """Keep the shutdown deadline even if the peer never answers."""
+    worker.join(max(0.0, deadline - time.monotonic()))
+    if sys.platform != "win32" or sys.version_info[:2] != (3, 10) or worker.is_alive():
+        return
+    # CPython 3.10 can release join() before the worker finishes native thread
+    # state deletion. Wait for the Windows thread object too, before CLI exit.
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.OpenThread.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenThread.restype = wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel.OpenThread(0x00100000, False, worker.native_id)  # SYNCHRONIZE
+    if handle:
+        try:
+            kernel.WaitForSingleObject(handle, max(0, int((deadline - time.monotonic()) * 1000)))
+        finally:
+            kernel.CloseHandle(handle)
 
 
 def _left(deadline: float | None, cap: float | None = None) -> float | None:

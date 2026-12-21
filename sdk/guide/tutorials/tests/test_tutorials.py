@@ -249,7 +249,7 @@ def test_fast_error_never_speaks(bridge):
     bridge.remove_service("think/fast")
     bridge.add_service("think/fast", lambda request: {"error": "fixture unavailable"})
     with pytest.raises(pai.ServiceError):
-        exec(program("08-think-fast"), {})
+        exec(program("08-think"), {})
     assert [name for name, _ in bridge.calls] == ["think/fast"]
     assert pai._default.closed
 
@@ -287,7 +287,7 @@ def test_readonly_runner(bridge):
 
 
 @pytest.mark.parametrize("receiver", ["pai", "connection"])
-@pytest.mark.parametrize("operation", ["call", "publish", "move", "think_fast", "think_slow"])
+@pytest.mark.parametrize("operation", ["call", "publish", "move", "think", "think_fast", "think_slow"])
 def test_readonly_guard_refuses_accidental_mutating_page(bridge, monkeypatch, tmp_path, receiver, operation):
     module = readonly_module()
     monkeypatch.setattr(module, "ROOT", tmp_path)

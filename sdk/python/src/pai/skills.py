@@ -219,3 +219,15 @@ def _part(answer: dict[str, Any], service: str, key: str, kind: type) -> Any:
     if not isinstance(part, kind):
         raise ServiceError(f"{service} answered with no {key}: {answer!r}")
     return part
+
+deploy = push_skill
+push_skill = client._deprecated(push_skill, "pai.skill.deploy")
+
+ls = list_skills
+list_skills = client._deprecated(list_skills, "pai.skill.ls")
+
+check = check_skill
+check_skill = client._deprecated(check_skill, "pai.skill.check")
+
+rm = remove_skill
+remove_skill = client._deprecated(remove_skill, "pai.skill.rm")
