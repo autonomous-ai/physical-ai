@@ -176,7 +176,10 @@ fn persistence_kept<P: Persistence>(persistence: &P) -> Option<String> {
 ///
 /// 10: a target's engine may be `gemini` (#10676). Only a state holding a
 /// Gemini CLI task is written as 10, by the same rule.
-const SCHEMA: u32 = 10;
+///
+/// 11: a target's engine may be `grok` (#10734). Only a state holding a
+/// Grok task is written as 11, by the same rule.
+const SCHEMA: u32 = 11;
 /// The oldest `schema` this build reads and writes: a state with no Devin
 /// task.
 const OLDEST_SCHEMA: u32 = 1;
@@ -1080,7 +1083,7 @@ fn task_label(store_id: &str, id: u64) -> String {
 
 impl State {
     /// The `schema` this state is written with: the lowest that reads every
-    /// task in it: 10 with a Gemini CLI task (#10676), 9 with a launch
+    /// task in it: 11 with a Grok task (#10734), 10 with a Gemini CLI task (#10676), 9 with a launch
     /// attempted past its expiry (#8105), 8 with a task given on untold (#7600), 7 with an OpenClaw task, 6 with a task joined on another
     /// machine, 5 with a task whose launch names a session, 4 with a
     /// Hermes task, 3 with a Devin Cloud one, 2 with a Devin one, else
@@ -1089,6 +1092,9 @@ impl State {
         self.tasks
             .iter()
             .map(|task| {
+                if task.launch.target.engine == EngineKind::Grok {
+                    return 11;
+                }
                 if task.launch.target.engine == EngineKind::Gemini {
                     return 10;
                 }
@@ -2254,8 +2260,8 @@ impl<P: Persistence> Engine<P> {
                             .collect::<Vec<_>>()
                             .into();
                     }
-                    // The lamp's Codex, Claude Code or Gemini CLI taking a make on its
-                    // direct path (#9646, #9647, #10676, `crate::direct::takes_runs`,
+                    // The lamp's Codex, Claude Code, Gemini CLI or Grok taking a make on its
+                    // direct path (#9646, #9647, #10676, #10734, `crate::direct::takes_runs`,
                     // as the make socket picks it): only then does the voice
                     // hand it a make. Absent otherwise, so every other lamp's
                     // answer is as before.
@@ -2543,8 +2549,8 @@ impl<P: Persistence> Engine<P> {
                 // why, rather than after the person's yes. A session the
                 // person named is already running there (#5535): its
                 // engine's sign-in is not asked about. Nor is it for the
-                // lamp's own Codex, Claude Code or Gemini CLI on its direct session
-                // (#9646, #9647, #10676): installed by the app's tap, its login is
+                // lamp's own Codex, Claude Code, Gemini CLI or Grok on its direct session
+                // (#9646, #9647, #10676, #10734): installed by the app's tap, its login is
                 // kept only in its namespace, so Harness's look of the lamp
                 // says it signed out; the session's own fence gate decides
                 // where it runs, and a real logout is learned only at run time.
@@ -4814,6 +4820,26 @@ mod tests {
             attempted_at(past).is_err(),
             "attempted past its queued life"
         );
+    }
+
+    /// #10734: a store holding a Grok task is written as schema 11, one
+    /// with a Gemini CLI task as 10 (#10676), one with neither as before:
+    /// only a store that needs it is out of an older build's reach.
+    #[test]
+    fn a_store_holding_a_grok_task_is_written_as_schema_11() {
+        let (mut engine, _) = opened();
+        accepted(&mut engine, 0);
+        let mut state = engine.state.clone();
+        let before = state.schema_needed();
+        assert!(before < 10, "{before}");
+        for (kind, schema) in [
+            (EngineKind::Grok, 11),
+            (EngineKind::Gemini, 10),
+            (EngineKind::Codex, before),
+        ] {
+            state.tasks[0].launch.target.engine = kind;
+            assert_eq!(state.schema_needed(), schema, "{kind:?}");
+        }
     }
 
     /// #8601's family (lamp-ee17, task 85): a task whose agent's run is
@@ -8164,6 +8190,7 @@ mod tests {
             Computer {
                 engines: BTreeMap::from([
                     ("gemini".to_owned(), installed.clone()),
+                    ("grok".to_owned(), installed.clone()),
                     ("hermes".to_owned(), installed),
                 ]),
                 ..Computer::default()
@@ -8171,6 +8198,8 @@ mod tests {
         )]));
         let agents = engine.computer_agents("desk");
         assert!(!agents.contains(&EngineKind::Gemini), "{agents:?}");
+        // Grok the same (#10734).
+        assert!(!agents.contains(&EngineKind::Grok), "{agents:?}");
         assert!(agents.contains(&EngineKind::Hermes), "{agents:?}");
         assert_eq!(
             engine
@@ -8179,8 +8208,13 @@ mod tests {
                 .code,
             AGENT_NOT_THERE
         );
+        assert_eq!(
+            engine.remote_default_for("desk", "grok").unwrap_err().code,
+            AGENT_NOT_THERE
+        );
         assert!(engine.remote_default_for("desk", "hermes").is_ok());
         assert!(EngineKind::Gemini.lamp_only() && !EngineKind::Codex.lamp_only());
+        assert!(EngineKind::Grok.lamp_only());
     }
 
     /// #8697: a remote default is refused for the lamp's own target, a
@@ -10302,6 +10336,7 @@ mod tests {
             EngineKind::Hermes,
             EngineKind::Openclaw,
             EngineKind::Gemini,
+            EngineKind::Grok,
         ];
         for value in engine {
             match value {
@@ -10312,7 +10347,8 @@ mod tests {
                 | EngineKind::DevinCloud
                 | EngineKind::Hermes
                 | EngineKind::Openclaw
-                | EngineKind::Gemini => {}
+                | EngineKind::Gemini
+                | EngineKind::Grok => {}
             }
         }
         let vocabulary = [
@@ -10326,10 +10362,10 @@ mod tests {
         assert_eq!(
             (SCHEMA, vocabulary.as_str()),
             (
-                10,
+                11,
                 "dispatch: prepared queued attempting accepted pending not_sent uncertain cancelled invalidated; \
                  read: requested attempting finished failed; speech: claimed spoken uncertain; \
-                 close: attempting closed refused left failed handed_on; engine: codex claude opencode devin devin-cloud hermes openclaw gemini"
+                 close: attempting closed refused left failed handed_on; engine: codex claude opencode devin devin-cloud hermes openclaw gemini grok"
             ),
             "a new stored value needs a `schema` bump (see SCHEMA): raise it, then write this line again"
         );
