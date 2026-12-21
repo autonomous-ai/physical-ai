@@ -239,6 +239,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-services.service",
     "pai-setup-change@.service",
     "pai-setup-keys@.service",
+    "pai-setup-language.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
     "pai-setup-wifi-restore.service",
