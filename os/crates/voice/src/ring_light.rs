@@ -484,6 +484,7 @@ impl RingLight {
             // before a light the ring took itself, which `pai-light` missed;
             // the one still unanswered is newer, whatever its stamp says
             // after the clock was set back.
+            let show_person = show.person.clone();
             if let Some((person, at)) = show.person.zip(show.person_at_ms)
                 && (self.took_alone.is_none_or(|(mine, _)| at >= mine)
                     || self.unanswered.as_ref().is_some_and(|asked| asked.1 == at))
@@ -494,11 +495,9 @@ impl RingLight {
                     self.person_at_ms = Some(at);
                 }
             }
-            if self
-                .unanswered
-                .as_ref()
-                .is_some_and(|(_, at, _)| Some(*at) == show.person_at_ms)
-            {
+            if self.unanswered.as_ref().is_some_and(|(light, at, _)| {
+                Some(*at) == show.person_at_ms && show_person.as_ref() == Some(light)
+            }) {
                 self.unanswered = None;
             }
             // A request it says beside a light from before that one gives way
@@ -544,10 +543,11 @@ impl RingLight {
         }
         let settled = self.shown_by_light(now_us);
         if settled
-            && self
-                .unanswered
-                .as_ref()
-                .is_some_and(|(_, at, _)| Some(*at) == self.person_at_ms)
+            && self.unanswered.as_ref().is_some_and(|(light, at, _)| {
+                // The bus stamps milliseconds: another light asked for in
+                // the same one is not the one answered.
+                Some(*at) == self.person_at_ms && *light == self.now
+            })
         {
             self.unanswered = None;
         }
@@ -2120,6 +2120,28 @@ mod tests {
         at = asked + ANSWERED_WITHIN_US;
         assert_eq!(ring.tick(at), Lit::of(true, "pink", 5));
         assert_eq!(state(&bus), Some(light(true, "pink", 5)));
+    }
+
+    /// Two lights asked for in one millisecond carry one stamp. The second,
+    /// which `pai-light` stopped before reading, is still taken.
+    #[test]
+    fn a_light_stamped_as_the_one_before_it_is_not_taken_as_answered() {
+        let root = Root::new("light-one-stamp");
+        let bus = Bus::new(&root.0).unwrap();
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        let mut at = STEP_US;
+        person.publish_json(1, &light(true, "blue", 2)).unwrap();
+        assert_eq!(ring.tick(at), Lit::of(true, "blue", 2));
+        ring.asks = None;
+        let stamp = ring.person_at_ms.unwrap();
+        at += STEP_US;
+        ring.unanswered = Some((light(true, "pink", 5), stamp, at));
+        assert_eq!(ring.tick(at), None);
+        at += ANSWERED_WITHIN_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "pink", 5));
     }
 
     /// A light the ring took itself, as `pai-light` missed it, stays: what
