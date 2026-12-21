@@ -146,3 +146,61 @@ def test_a_restart_under_an_app_with_a_thread_of_its_own_ends_it_for_systemd_to_
                     await process.wait()
 
     asyncio.run(asyncio.wait_for(go(), 60))
+
+
+# An app that exits 1 the moment it starts, whatever the lamp does (a bad setting, say).
+EXITS_AT_ONCE_APP = "import sys\n\nsys.exit(1)\n"
+
+
+def test_an_app_that_exits_1_at_once_with_the_socket_up_is_not_run_again_so_systemd_counts_it(tmp_path):
+    make_app(tmp_path / "apps", EXITS_AT_ONCE_APP)
+
+    async def go():
+        async with FakeLamp(app=True, app_name="studying", app_grants=("hear",)) as fake:
+            process = await asyncio.create_subprocess_exec(
+                sys.executable, "-I", str(LAUNCHER), "studying",
+                env={"PAI_APPS_ROOT": str(tmp_path / "apps"), "PAI_APPS_SOCKET": fake.app_path, "ENTRY": "studying",
+                     "PATH": os.environ.get("PATH", "")},
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                code = await asyncio.wait_for(process.wait(), 20)
+                said = (await process.stderr.read()).decode()
+                # One run, then it exits: the unit fails, and systemd's own limits (5 starts in 10 minutes) apply.
+                assert code == 1, said
+                assert said.count("not run again") == 1 and "on purpose" in said, said
+                assert "runs again when it is back" not in said, said
+            finally:
+                if process.returncode is None:
+                    process.kill()
+                    await process.wait()
+
+    asyncio.run(asyncio.wait_for(go(), 60))
+
+
+def test_a_stop_during_the_launchers_look_at_the_socket_ends_it_at_once(tmp_path):
+    make_app(tmp_path / "apps", EXITS_AT_ONCE_APP)
+
+    async def go():
+        async with FakeLamp(app=True, app_name="studying", app_grants=("hear",)) as fake:
+            process = await asyncio.create_subprocess_exec(
+                sys.executable, "-I", str(LAUNCHER), "studying",
+                env={"PAI_APPS_ROOT": str(tmp_path / "apps"), "PAI_APPS_SOCKET": fake.app_path, "ENTRY": "studying",
+                     "PATH": os.environ.get("PATH", "")},
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                # The app has exited and the launcher is in its 2 s look; `pai stop` is systemd's SIGTERM.
+                await asyncio.sleep(0.7)
+                assert process.returncode is None, "the look is over before the stop"
+                stopped = asyncio.get_running_loop().time()
+                process.terminate()
+                code = await asyncio.wait_for(process.wait(), 5)
+                assert asyncio.get_running_loop().time() - stopped < 0.5
+                assert code == -15, code
+            finally:
+                if process.returncode is None:
+                    process.kill()
+                    await process.wait()
+
+    asyncio.run(asyncio.wait_for(go(), 60))
