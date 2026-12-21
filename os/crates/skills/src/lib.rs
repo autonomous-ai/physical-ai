@@ -92,6 +92,7 @@ pub fn named_on_bus() -> bool {
 
 /// Whether the body plays `name` on its mood socket: one of the clips in its
 /// own table (`pai_body::clips::ALL`), but `idle`, which is the body's own.
+/// On a lamp the gesture is asked on `body/request` instead (#10709).
 pub fn gesture_known(name: &str) -> bool {
     name != "idle" && pai_body::clips::named(name).is_some()
 }
@@ -101,8 +102,9 @@ pub fn clip_us(name: &str) -> Option<u64> {
     pai_body::clips::named(name).map(pai_body::clips::Clip::duration_us)
 }
 
-/// With `PAI_BODY_REQUESTS=on`, each gesture and move a skill sends on the
-/// body's mood socket says who asks (#940).
+/// With `PAI_BODY_REQUESTS=on`, each gesture and move a skill sends on
+/// `body/request` on a lamp (else the body's mood socket, #10709) says who
+/// asks (#940).
 pub const BODY_REQUESTS_ENVIRONMENT: &str = "PAI_BODY_REQUESTS";
 
 /// `PAI_ADDONS`: no longer read by `pai-skills`. Add-ons don't run on any
@@ -253,7 +255,8 @@ fn breaks(topic: &str, value: &Value, before: Option<&Value>) -> bool {
 /// bus publisher. Clock triggers still pass the usual conditions and gate.
 pub const LOCAL_CLOCK_TOPIC: &str = "clock/local";
 
-/// A gesture's or a move's datagram for the body's mood socket. With
+/// A gesture's or a move's JSON for the body, on `body/request` on a lamp,
+/// else its mood socket (#10709). With
 /// `skill`, it says who asks, `skill:<name>` at `skill` priority, as a body
 /// with `--arbitration on` weighs it (#940); with its switch off, a body
 /// with #1239 ignores the two fields (except a `skill:` source on one of the
@@ -313,7 +316,8 @@ pub(crate) fn words(text: &str) -> Vec<String> {
 }
 /// The most values a tool's choice may have.
 const MOST_CHOICES: usize = 16;
-/// The pose a skill may hold on the body's mood socket (#1011): `reading`
+/// The pose a skill may hold on the body, on `body/request` on a lamp, else
+/// its mood socket (#10709; #1011): `reading`
 /// looks down at the desk and leans forward while it is said again, at
 /// least every 1.5 s. The voice's own moods are not a skill's.
 pub const MOODS: [&str; 1] = ["reading"];

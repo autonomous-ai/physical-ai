@@ -2966,6 +2966,9 @@ pub mod body_command {
     /// events on the bus, each judged by the sender the kernel names
     /// (`docs/body.md`, "Who may ask"): no declaration, the socket's JSON.
     pub const REQUESTS_TOPIC: &str = "body/request";
+    /// pai-body's subscriber name on [`REQUESTS_TOPIC`]: a sender counts
+    /// only this one as the body (a tap, a recording or the bridge is none).
+    pub const REQUESTS_READER: &str = "pai_body";
     pub const GAZE_TYPE: &str = "pai_msgs/BodyGazeCommand";
     pub const MOOD_TYPE: &str = "pai_msgs/BodyMoodCommand";
 

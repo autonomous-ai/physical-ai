@@ -2538,12 +2538,22 @@ topic requests and 500 datagrams one step's intake took under 1.1 ms
 (#10709, C8): a skill's gesture, its move sent whole and its mood held (said
 again every second) go there as events, the mood socket's JSON byte for byte,
 wherever the body can name it as `pai-skills.service` as `pai`, the same one
-check (`body_names_us`) that sends its look on `body/gaze_command`. The topic's
-name is `pai_msgs::body_command::REQUESTS_TOPIC`, read by both ends. Off Linux,
-or not in that unit (the simulator, the virtual lamp, a Mac), the same JSON goes
-to the mood socket, as before. With no subscriber on the topic the skill's run
-says "the body was not reached", as a datagram to an unbound socket did
-(test `a_body_request_on_the_topic_is_the_mood_sockets_json`).
+check (`pai_skills::named_on_bus`) that sends its look on `body/gaze_command`.
+The topic's name and the body's subscriber name on it (`pai_body`) are
+`pai_msgs::body_command::REQUESTS_TOPIC` and `REQUESTS_READER`, read by both
+ends. Only that subscriber counts as the body: a tap, a recording or the
+bridge on the topic does not. When the body is not on the topic (a body that
+could not open the bus reads the socket alone), the same JSON goes to the mood
+socket; when it is on it and its queue did not take the request, the run says
+"the body was not reached (the body did not take body/request (dropped 1))".
+Off Linux, or not in that unit (the simulator, the virtual lamp, a Mac), the
+JSON goes to the mood socket, as before. The journal says the route at start
+(`pai-skills: a skill's moods, gestures and moves go on …`). Tests
+`a_body_request_reaches_only_the_bodys_own_subscriber` and
+`a_gesture_and_a_mood_hold_take_the_bus_route_and_fall_back_to_the_socket`.
+In one step the body reads the socket before the topic, and of two gestures
+read in one step the newer is kept at the same priority (`kept_of`), so a
+skill's gesture on the topic wins over one on the socket in the same step.
 
 `--accept-own-user on` (the virtual lamp) lets in the user the body runs as with
 no unit; on a laptop, which names no sender, an unnamed datagram is then that

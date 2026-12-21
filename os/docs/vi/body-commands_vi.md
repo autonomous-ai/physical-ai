@@ -23,8 +23,12 @@ pai-skills chạy bằng `pai`. Control và Addons vẫn gửi động tác và
 cử chỉ qua socket. Cử chỉ, động tác gửi nguyên cả bài và tư thế giữ của
 một skill thì pai-skills gửi thành sự kiện trên `body/request`, đúng JSON
 của socket mood, khi chạy dưới `pai-skills.service` với user `pai` (cùng
-một phép kiểm `body_names_us` với `look_at`); ở nơi khác (simulator, đèn
-ảo, máy Mac) vẫn gửi qua socket mood (#10709). Khi Connect SDK bật (mặc định sau khi thiết lập), cầu nối
+một phép kiểm `pai_skills::named_on_bus` với `look_at`); ở nơi khác
+(simulator, đèn ảo, máy Mac) vẫn gửi qua socket mood (#10709). Chỉ
+subscriber của chính pai-body (tên `pai_body`) được tính là thân đèn; tap,
+bản ghi hay bridge thì không. Khi pai-body không có mặt trên chủ đề, cùng
+JSON đó đi qua socket mood; khi có mặt mà hàng đợi không nhận, lần chạy báo
+"the body was not reached (the body did not take body/request (dropped N))". Khi Connect SDK bật (mặc định sau khi thiết lập), cầu nối
 (pai-bridge.service chạy bằng `pai`) được gửi cả hai loại với đúng
 kiểu và thời hạn ngay từ lần đầu. Tên nguồn tự khai không cấp quyền.
 Nếu không xác minh được bên gửi, socket vẫn hoạt động. Thân đèn không

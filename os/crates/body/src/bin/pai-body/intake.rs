@@ -27,7 +27,7 @@ impl Requests {
     pub const TOPIC: &'static str = pai_msgs::body_command::REQUESTS_TOPIC;
 
     pub fn on(bus: &pai_bus::Bus) -> io::Result<Self> {
-        bus.subscribe_passing_callers(Self::TOPIC, "pai_body")
+        bus.subscribe_passing_callers(Self::TOPIC, pai_msgs::body_command::REQUESTS_READER)
             .map(Self)
     }
 
