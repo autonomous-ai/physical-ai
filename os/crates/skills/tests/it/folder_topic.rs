@@ -1,7 +1,8 @@
 //! `skills/folder` (#10709): the manage helper says the skills folder after
-//! an install, and the running program reads the folder again when the
-//! topic says it changed, not by looking at it; with another folder said,
-//! it looks at the folder itself, as before the topic.
+//! an install, `say-folder` after a write by anything else, and the running
+//! program reads the folder again when the topic says it changed, not by
+//! looking at it; with another folder said, it looks at the folder itself,
+//! as before the topic.
 use pai_bus::Bus;
 use pai_msgs::SkillFolder;
 use std::{
@@ -166,5 +167,52 @@ fn the_manage_helper_says_the_folder_after_an_install() {
         SkillFolder::now(&skills.to_string_lossy(), &skills),
         "{}",
         String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// `say-folder` says the folder for a write by anything else; another
+/// `--dir` than the product's is never said on the lamp's bus, only on one
+/// `PAI_BUS_ROOT` names.
+#[test]
+fn say_folder_says_only_the_product_folder_on_the_lamps_bus() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let skills = root.join("skills");
+    copy(&skills_root().join("dance"), &skills.join("dance"));
+    let say_folder = |bus_root: &Path| {
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_BUS_ROOT", bus_root)
+            .arg("say-folder")
+            .arg("--dir")
+            .arg(&skills)
+            .output()
+            .unwrap()
+    };
+    // The lamp's bus: not said, and nothing opened there.
+    let out = say_folder(Path::new(pai_bus::DEFAULT_ROOT));
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("is not the product's skills folder"),
+        "{out:?}"
+    );
+    // A bus of its own: said, once.
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let out = say_folder(&root.join("bus"));
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).starts_with("skills/folder said for"),
+        "{out:?}"
+    );
+    let said = bus
+        .latest(SkillFolder::TOPIC)
+        .unwrap()
+        .unwrap()
+        .parse::<SkillFolder>()
+        .unwrap();
+    assert_eq!(said, SkillFolder::now(&skills.to_string_lossy(), &skills));
+    let out = say_folder(&root.join("bus"));
+    assert!(
+        String::from_utf8_lossy(&out.stdout).starts_with("skills/folder already said so"),
+        "{out:?}"
     );
 }

@@ -55,6 +55,7 @@ const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--gaze-sock
                      pai-skills environment [--units DIR]\n       \
                      pai-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar\n       \
                      pai-skills remove [--dir DIR] [--state-dir DIR] NAME\n       \
+                     pai-skills say-folder [--dir DIR] (skills/folder said, #10709)\n       \
                      pai-skills list [--refusals] [--dir DIR]\n       \
                      pai-skills pack [--out DIR] [--key-file PRIVATE [--author]] SKILL_DIR\n       \
                      pai-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
@@ -206,7 +207,7 @@ fn main() -> ExitCode {
         Some("test") => return test(&given[1..]),
         Some("check") => return check(&given[1..]),
         Some("environment") => return environment(&given[1..]),
-        Some(command @ ("install" | "remove" | "list" | "pack" | "asked")) => {
+        Some(command @ ("install" | "remove" | "list" | "pack" | "asked" | "say-folder")) => {
             return manage(command, &given[1..]);
         }
         _ => {}
@@ -595,14 +596,17 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
     let done = match (command, named.as_slice()) {
         ("install", [from]) => {
             let done = package::install(&dir, Some(&state), Path::new(from));
-            say_folder(&dir);
+            say_folder_or_journal(&dir);
             done
         }
         ("remove", [name]) => {
             let done = package::remove(&dir, Some(&state), name);
-            say_folder(&dir);
+            say_folder_or_journal(&dir);
             done
         }
+        // A folder written by neither writer (sync-skills.sh, a trial's
+        // copy by hand) said, so the running program loads it now.
+        ("say-folder", []) => say_folder(&dir),
         ("list", []) if refusals => package::refusals(&dir),
         ("list", []) => package::list(&dir).map(|listed| listed.trim_end().to_owned()),
         // The manage helper (#1722): one request on the standard input, its
@@ -706,7 +710,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
             );
             // Whatever was asked: a request that changed nothing says the
             // same fingerprint again, which no reader acts on.
-            say_folder(&dir);
+            say_folder_or_journal(&dir);
             return match answered {
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::FAILURE,
@@ -777,16 +781,46 @@ fn folder_now(bus: &Bus, dir: &Path) -> String {
         )
 }
 
-/// The manage helper's `skills/folder` (#10709): `dir` as it is after an
-/// install, a remove or a request, said on the bus (`PAI_BUS_ROOT`, the
-/// lamp's by default) when it changed, so the running program and the
-/// voice learn it ([`pai_update::product_skills::say_folder`]). One not
-/// said is said in the journal.
-fn say_folder(dir: &Path) {
-    if let Err(error) = Bus::from_environment().and_then(|bus| {
-        pai_update::product_skills::say_folder(&bus, &dir.to_string_lossy(), dir, "skills_manage")
-    }) {
-        eprintln!("pai-skills: skills/folder not said: {error}");
+/// The manage helper's `skills/folder` (#10709), and `say-folder`'s: `dir`
+/// as it is after an install, a remove or a request, said on the bus
+/// (`PAI_BUS_ROOT`, the lamp's by default) when it changed, so the running
+/// program reads it again ([`pai_update::product_skills::say_folder`]).
+/// Only the product's folder is said on the lamp's bus: another `--dir`
+/// (a developer's by hand) is said only on a bus `PAI_BUS_ROOT` names, a
+/// test's or a desktop lamp's, so it never stands for the lamp's folder.
+fn say_folder(dir: &Path) -> Result<String, String> {
+    let own_bus = pai_env::var_os(pai_bus::ROOT_VARIABLE)
+        .is_some_and(|root| !root.is_empty() && root != pai_bus::DEFAULT_ROOT);
+    if dir != Path::new(SKILLS_DIR) && !own_bus {
+        return Ok(format!(
+            "skills/folder not said: {} is not the product's skills folder",
+            dir.display()
+        ));
+    }
+    Bus::from_environment()
+        .and_then(|bus| {
+            pai_update::product_skills::say_folder(
+                &bus,
+                &dir.to_string_lossy(),
+                dir,
+                "skills_manage",
+            )
+        })
+        .map(|said| {
+            format!(
+                "skills/folder {} for {}",
+                if said { "said" } else { "already said so" },
+                dir.display()
+            )
+        })
+        .map_err(|error| format!("skills/folder not said: {error}"))
+}
+
+/// [`say_folder`] after an install, a remove or a request: a failure is a
+/// journal line; the request's own answer stands.
+fn say_folder_or_journal(dir: &Path) {
+    if let Err(why) = say_folder(dir) {
+        eprintln!("pai-skills: {why}");
     }
 }
 

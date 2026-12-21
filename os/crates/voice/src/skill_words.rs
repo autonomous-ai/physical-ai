@@ -18,10 +18,11 @@ use std::path::{Path, PathBuf};
 pub const INSTALLED: &str = "/var/lib/pai/skills";
 
 /// The skills folder the voice reads, as the manage helper and lamp-update
-/// say it on `skills/folder` (#10709): [`INSTALLED`] when they say it, and
-/// a folder never there when they say another, so no other is ever read.
-/// With nothing said (neither has run since the lamp started), [`INSTALLED`]
-/// itself: the fallback, not counted on the bus. Read at each use.
+/// say it on `skills/folder` (#10709), taken only when it is [`INSTALLED`],
+/// as `pai-skills` takes it only for its own `--dir`. With nothing said
+/// (neither has run since the lamp started), or another folder said,
+/// [`INSTALLED`] itself, the fallback: a said path is never read, so
+/// whoever can write the topic can't point the voice anywhere.
 pub fn installed_folder() -> PathBuf {
     installed_folder_on(pai_bus::Bus::from_environment().ok().as_ref())
 }
@@ -34,7 +35,7 @@ pub fn installed_folder_on(bus: Option<&pai_bus::Bus>) -> PathBuf {
     match said {
         None => PathBuf::from(INSTALLED),
         Some(said) if said.folder == INSTALLED => PathBuf::from(said.folder),
-        Some(_) => Path::new(INSTALLED).join(".not-the-said-folder"),
+        Some(_) => PathBuf::from(INSTALLED),
     }
 }
 
@@ -1006,8 +1007,8 @@ mod tests {
     }
 
     /// #10709: the skills folder as `skills/folder` says it; the
-    /// product's with nothing said, and one never there when another
-    /// folder is said, so no other is read.
+    /// product's with nothing said, and the product's when another folder
+    /// is said, so no said path is ever read.
     #[test]
     fn the_skills_folder_is_the_one_skills_folder_says() {
         let root = std::env::temp_dir().join(format!("skills-folder-{}", std::process::id()));
@@ -1032,10 +1033,7 @@ mod tests {
             .unwrap();
         };
         say("/home/someone/skills");
-        let elsewhere = installed_folder_on(Some(&bus));
-        assert_ne!(elsewhere, Path::new(INSTALLED));
-        assert_ne!(elsewhere, Path::new("/home/someone/skills"));
-        assert!(!elsewhere.exists());
+        assert_eq!(installed_folder_on(Some(&bus)), Path::new(INSTALLED));
         say(INSTALLED);
         assert_eq!(installed_folder_on(Some(&bus)), Path::new(INSTALLED));
         std::fs::remove_dir_all(&root).unwrap();

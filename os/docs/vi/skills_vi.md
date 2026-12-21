@@ -7546,7 +7546,7 @@ executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
 
 ### Thư mục kỹ năng trên bus (`skills/folder`, #10709)
 
-Hai bên ghi vào thư mục kỹ năng báo nó trên topic được giữ `skills/folder`
+Các bên ghi vào thư mục kỹ năng báo nó trên topic được giữ `skills/folder`
 của bus (`SkillFolder`, [msgs.md](../msgs.md)): đường dẫn và một dấu vân tay
 của những gì trong đó (`pai_msgs::folder_fingerprint`: SHA-256 của đường dẫn
 từng tệp trong thư mục, kích thước và lúc ghi; bỏ qua tệp ẩn và thư mục
@@ -7559,22 +7559,45 @@ giá trị bus đang giữ (`pai_update::product_skills::say_folder`).
   phẩm nó đặt vào hoặc trả lại, và sau khi khởi động, thư mục như hiện có, vì
   bus không giữ gì qua lần khởi động lại máy. Lệnh cài của lamp-update không
   báo gì: nó ghi lên một thư mục gốc khi các dịch vụ đã dừng, thường là của
-  một ảnh đĩa, và `pai-skills` đọc cả thư mục khi khởi động.
+  một ảnh đĩa, và `pai-skills` đọc cả thư mục khi khởi động. Helper chỉ báo
+  thư mục của sản phẩm (`/var/lib/pai/skills`) trên bus của đèn: một `--dir`
+  khác (của nhà phát triển, chạy tay) chỉ được báo trên bus do `PAI_BUS_ROOT`
+  chỉ định (của kiểm thử, của đèn trên máy tính).
+- **Ghi bởi bên khác** thì tự báo thư mục bằng
+  `pai-skills say-folder [--dir DIR]` (cùng hàm `say_folder`), với quyền
+  root: `deploy/sync-skills.sh --apply` chạy lệnh này sau khi chép tệp xong,
+  và một lần chép tay để thử chạy nó sau khi chép ([air.md](../air.md)). Kỹ
+  năng đi kèm của một ứng dụng, khi bản dựng có đặt chúng, cũng được báo như
+  vậy khi đặt xong.
 - **Bên đọc.** `pai-skills` đọc lại thư mục khi dấu vân tay được báo cho
   `--dir` của nó thay đổi (`folder_now`), không tự nhìn vào thư mục. Giọng
-  nói lấy thư mục kỹ năng từ topic này (`skill_words::installed_folder`: lời
-  của kỹ năng, âm thanh, các bước làm quen, tên kỹ năng tự tạo hoặc thêm vào,
-  và thư mục kỹ năng đẩy từ máy tính bên cạnh): `/var/lib/pai/skills` khi
-  topic báo thư mục đó, một thư mục không tồn tại khi topic báo thư mục khác,
-  nên không bao giờ đọc thư mục nào khác.
+  nói (`skill_words::installed_folder`: lời của kỹ năng, âm thanh, các bước
+  làm quen, tên kỹ năng tự tạo hoặc thêm vào, và thư mục kỹ năng đẩy từ máy
+  tính bên cạnh) chỉ nhận thư mục được báo khi đó là `/var/lib/pai/skills`;
+  thư mục khác được báo, hoặc chưa có gì, cũng là `/var/lib/pai/skills`.
+  Không bao giờ đọc một đường dẫn được báo.
 - **Chưa được báo** (chưa có gì từ lúc đèn khởi động, hoặc bản dựng trước
   topic này): `pai-skills` nhìn vào thư mục mỗi 2 giây và giọng nói đọc
   `/var/lib/pai/skills`, như trước. Đường dự phòng này không được tính là
   đi qua bus. Thư mục khác được báo không phải của `pai-skills`: nó nhìn vào
   thư mục của chính nó.
-- **Không bắt được.** Một tệp trong thư mục bị sửa tay, không qua bên ghi
-  nào, khi topic đã được báo, chỉ được tải ở lần báo sau hoặc khi khởi động
-  lại.
+- **Không bắt được.** Một tệp bị sửa không qua bên ghi nào và không được báo
+  (không chạy `say-folder`), khi topic đã được báo, chỉ được tải ở lần báo
+  sau: lượt cập nhật tiếp theo của lamp-update, tối đa 15 phút, hoặc khi khởi
+  động lại. Một helper bị dừng giữa lúc ghi và lúc báo (`RuntimeMaxSec=60`,
+  mất điện) cũng vậy: tệp đã vào, lần báo đến với yêu cầu hoặc lượt cập nhật
+  sau.
+- **Không kiểm tra bên ghi.** Bus chỉ nêu bên ghi theo đúng tên unit
+  (`pai_bus::Writer`), còn helper chạy dưới tên
+  `pai-skills-manage@<instance>.service`, mỗi kết nối một tên, nên không thể
+  nêu tên nó nếu không sửa lõi bus; một subscriber có kiểm tra bên ghi cũng
+  không đọc giá trị được giữ mà bên ghi chạy một lần để lại. Vì vậy topic
+  được đọc như mọi giá trị được giữ khác, và mọi thành viên của nhóm bus đều
+  ghi được. Điều đó an toàn ở đây: giọng nói không bao giờ đọc một đường dẫn
+  được báo, và `pai-skills` chỉ dùng dấu vân tay báo cho `--dir` của chính nó
+  để quyết định khi nào đọc lại thư mục của chính nó. Một giá trị giả chỉ có
+  thể làm nó tải lại sớm (đọc thư mục của chính nó) hoặc muộn (đến lần báo
+  sau hoặc khi khởi động lại), không bao giờ tải một thư mục khác.
 - Kiểm thử: `crates/skills/tests/it/folder_topic.rs`,
   `crates/update/src/product_skills.rs`
   (`the_folder_is_said_when_it_changed_and_only_then`) và kiểm thử

@@ -795,9 +795,11 @@ skills".)
   know is left out and a group it doesn't know is `unknown` (listed, never
   removed from the app), so one never sinks the list
   (`catalog::tests::a_newer_entry_is_read_never_refused`).
-- It loads every folder in `--dir` (`/var/lib/pai/skills`), looks at the
-  folder every two seconds, and loads them all again when a file other
-  than a test changed. Cooldowns are kept across a reload.
+- It loads every folder in `--dir` (`/var/lib/pai/skills`) and loads them
+  all again when a file other than a test changed: told so by
+  `skills/folder` (#10709, "The skills folder on the bus"), looked at every
+  two seconds, or, while nothing is said there, by looking at the folder
+  every two seconds. Cooldowns are kept across a reload.
 - It subscribes once to each topic that a trigger or a `[[while]]` names,
   and to `humans/faces/tracked` for a skill that looks at a face, and keeps
   each topic's newest value. A look uses only a list of faces whose lifespan
@@ -1573,7 +1575,7 @@ running. The test uses a folder of Desk tutor's shape.
 
 ### The skills folder on the bus (`skills/folder`, #10709)
 
-The folder's two writers say it on the bus's kept `skills/folder`
+The folder's writers say it on the bus's kept `skills/folder`
 (`SkillFolder`, [msgs.md](msgs.md)): its path and a fingerprint of what it
 holds (`pai_msgs::folder_fingerprint`: the SHA-256 of each file's path
 under the folder, size and time written; hidden files and a skill's
@@ -1586,26 +1588,53 @@ what the bus keeps already (`pai_update::product_skills::say_folder`).
   or put back, and, after a start, the folder as it is, since the bus keeps
   nothing across a reboot. lamp-update's install says nothing: it writes onto
   a root with the services stopped, often an image's, and `pai-skills` reads
-  the whole folder as it starts.
+  the whole folder as it starts. The helper says only the product's folder
+  (`/var/lib/pai/skills`) on the lamp's bus: a `--dir` of another folder, a
+  developer's by hand, is said only on a bus `PAI_BUS_ROOT` names (a test's,
+  a desktop lamp's), so it never stands for the lamp's folder.
+- **A write by anyone else** says the folder itself with
+  `pai-skills say-folder [--dir DIR]` (the same `say_folder`), as root:
+  `deploy/sync-skills.sh --apply` runs it once its files are in, and a
+  trial's copy by hand runs it after the copy ([air.md](air.md), "Smoky air
+  and Dusty air on a trial lamp"). An app's companion skills, when a build
+  places them, are said the same way once they land (`pai_apps::remove::Companions`).
 - **Readers.** `pai-skills` reads its folder again when the fingerprint said
-  for its `--dir` changes (`folder_now`), not by looking at the folder. The
-  voice takes the skills folder from it (`skill_words::installed_folder`:
-  a skill's words, its sounds, the onboarding steps, a made or added
-  skill's names, and the pushed folder beside it): `/var/lib/pai/skills`
-  when that is said, a folder never there when another is said, so no other
-  folder is ever read.
+  for its own `--dir` changes (`folder_now`), not by looking at the folder.
+  The voice (`skill_words::installed_folder`: a skill's words, its sounds,
+  the onboarding steps, a made or added skill's names, and the pushed
+  folder beside it) takes the said folder only when it is
+  `/var/lib/pai/skills`, as `pai-skills` takes only its own `--dir`; another
+  folder said, or none, is `/var/lib/pai/skills` too. A said path is never
+  read.
 - **Not said yet** (nothing since the lamp started, or a build before the
   topic): `pai-skills` looks at the folder every 2 s and the voice reads
   `/var/lib/pai/skills`, as before. That fallback is not counted as on the
   bus. Another folder said is not `pai-skills`' own: it looks at its folder.
-- **Not caught.** A file changed in the folder by hand, by neither writer,
-  while the topic is said is loaded at the next say or restart.
+- **Not caught.** A file changed in the folder by neither writer and not
+  said (`say-folder` not run), while the topic is said, is loaded at the
+  next say: lamp-update's next round, at most 15 minutes, or a restart. So
+  is a helper killed between its write and its say (`RuntimeMaxSec=60`, a
+  power cut): the files are in, the say comes with the next request or
+  round.
+- **Not writer-checked.** A writer-checked subscriber names each writer by
+  its unit (`pai_bus::Writer`, an exact unit name), and the helper runs as
+  `pai-skills-manage@<instance>.service`, one unit name per connection, so
+  it can't be named without a change to the bus's core; a writer-checked
+  subscriber also never reads the kept value, which a one-shot writer
+  leaves. So the topic is read as any kept value is, and any member of the
+  bus's group can write it. That is safe here: the voice never reads a
+  said path, and `pai-skills` uses only the fingerprint said for its own
+  `--dir`, to decide when to read its own folder again. A forged value can
+  make it reload early (it reads its own folder, as it would) or late (a
+  fingerprint held unchanged: a change by the helper is then loaded at its
+  next say or a restart), never load another folder.
 - Tests: `crates/skills/tests/it/folder_topic.rs`
   (`the_folder_is_read_again_when_skills_folder_says_it_changed_and_only_then`,
-  `the_manage_helper_says_the_folder_after_an_install`),
+  `the_manage_helper_says_the_folder_after_an_install`,
+  `say_folder_says_only_the_product_folder_on_the_lamps_bus`),
   `crates/update/src/product_skills.rs`
   (`the_folder_is_said_when_it_changed_and_only_then`), and the voice's
-  `skill_words` tests.
+  `skill_words::tests::the_skills_folder_is_the_one_skills_folder_says`.
 
 ### A skill asked for by its name runs in code (#6772)
 

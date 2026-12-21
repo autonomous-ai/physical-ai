@@ -16,8 +16,9 @@
 # Dry-run unless --apply: it lists each file it would add or change. It never deletes: a folder
 # the build doesn't name (a skill the person installed) is never read or written, and a file
 # in a product folder that the build lacks is left and listed. It never writes pai-skills'
-# state. Each file goes in by a rename, so pai-skills, which reloads the folder by itself,
-# never reads half a file; a changed file keeps its owner.
+# state. Each file goes in by a rename, so pai-skills never reads half a file; a changed file
+# keeps its owner. Once written, the folder is said on the bus's skills/folder (`pai-skills
+# say-folder`, #10709), and pai-skills reloads it within 2 s.
 #
 # Usage: sync-skills.sh [--apply] [--rev REV] [--lamp SSH_TARGET] [--dir DIR] [--state-dir DIR]
 #   --rev REV         the build the lamp's parts run (default HEAD of this checkout)
@@ -35,7 +36,7 @@
 #   not yet moved, a /var/lib/pai/skills made by hand would stop its move (the move refuses a
 #   store whose new name is already there: Reviewer 4 on #11593).
 # After --apply, restart the parts that read the folders at start (pai-voice, pai-expression;
-# pai-skills reloads by itself) and check their journals for "skill.toml: No such file".
+# pai-skills reloads once the folder is said) and check their journals for "skill.toml: No such file".
 # Runs on bash 3.2 (a Mac's) as well; the lamp's side needs only POSIX sh and its own tools.
 set -euo pipefail
 # A Mac's tar packs an AppleDouble `._name` beside each file with extended attributes, and its
@@ -248,6 +249,12 @@ else
   s=1
 fi
 rm -rf "$in"
+# Said on the bus (skills/folder, #10709), so pai-skills reloads it; a pai-skills from before
+# say-folder, or none here, loads it at its next start.
+bin=/opt/pai/skills/current/pai-skills
+if [ $s = 0 ] && [ -x $bin ]; then
+  $bin say-folder --dir "$dir" || echo "sync-skills: the folder was not said on the bus: pai-skills loads it at its next restart" >&2
+fi
 exit $s'
 # A Mac's bsdtar also packs extended attributes as pax headers the lamp's tar warns about.
 no_xattrs=()
@@ -267,4 +274,4 @@ if [[ -n $lamp ]]; then
 else
   sh -c "$put" sh "$dir" "$work/write.tar" "$parent"
 fi
-echo "written: $((adds + changes)) files. Restart pai-voice and pai-expression, then check their journals for \"skill.toml: No such file\"."
+echo "written: $((adds + changes)) files, said on skills/folder for pai-skills. Restart pai-voice and pai-expression, then check their journals for \"skill.toml: No such file\"."
