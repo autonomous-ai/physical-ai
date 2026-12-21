@@ -1009,8 +1009,9 @@ mod tests {
             );
         }
         // The two dev lamps whose units moved 52e6 back on 27 Oct are read.
+        // lamp-4ace's pai-policy.service went with pai-policy (#11999).
         assert_eq!(hosts.get("lamp-52e6"), Some(&12), "{hosts:?}");
-        assert_eq!(hosts.get("lamp-4ace"), Some(&16), "{hosts:?}");
+        assert_eq!(hosts.get("lamp-4ace"), Some(&15), "{hosts:?}");
     }
 
     /// Every unit a build carries, made from the repository's own folders,

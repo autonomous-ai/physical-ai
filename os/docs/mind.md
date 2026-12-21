@@ -67,7 +67,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   doesn't; a line with nothing said and nothing done gets a 502.
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. This version
   replies once, when the answer has ended, with its clauses.
-- **`mind/moment`** (public, `pai-choice.service` as `pai`): `{impulses, opening, deadline_ms}` gives
+- **`mind/moment`** (private, `pai-choice.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms}` gives
   `{taken, said}`. See "Moments".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
   `MindDecision`, checked before it goes out. Names and closed settings, never words. The mind

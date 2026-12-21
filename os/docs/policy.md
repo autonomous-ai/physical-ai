@@ -1,5 +1,11 @@
 # The policy: deciding what the lamp does
 
+**Removed from `first/brain-v3` (the owner's split, 20 Dec 2026).** Its choice became its own program, `pai-choice` ([choice.md](choice.md)), and what was left, the old decision model, is gone: its crate, its unit, its judges (Jev and the local judge), its questions (the hello, progress news, attention, the moment and goals) and their switches, and the three development binaries (`pai-policy-fit`, `pai-policy-judges`, `pai-policy-replay`). An install takes `pai-policy.service`, `/opt/pai/policy` and its log folder `/var/lib/pai-policy` off a lamp that has them (`install::RETIRED`; the migration retires `lamp-policy.service` the same way). Nothing read what it published by then:
+- `pai-skills` raised impulses for the choice in place of asking `skills/ask`;
+- `pai-voice`'s readers sat behind switches no product unit set, and its two writers for the policy alone (`attention/addressed`, and `goals/set` for goals set by voice) went with it.
+
+Not yet removed: the judge's key, which setup and install still write to `/etc/pai/policy/jev.key`. What follows is the design as it was built, kept for the record.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 `pai-policy` (`crates/policy`) is the part that decides what the lamp
@@ -959,8 +965,9 @@ the old executable; it does not produce a graceful receipt.
 
 ### Inputs and weights
 
-The single data file is [`local-weights.json`](../../models/policy/local-weights.json),
-with licence, SHA-256 and reproduction in its [SOURCE.md](../../models/policy/SOURCE.md).
+The single data file was `models/policy/local-weights.json`, with licence,
+SHA-256 and reproduction in its `SOURCE.md` beside it; both were removed with
+`pai-policy` (20 Dec 2026).
 Each question has an intercept and eight feature coefficients; a separate
 local choice head combines its seven probabilities after subtracting their
 all-unknown priors. Every unknown feature contributes **exactly zero**.
@@ -1280,7 +1287,8 @@ holds a greeting by the same goals.
      or the last day;
   5. `kept_rule`: with `--rules`, as before.
 
-  Then the rule ([`fallback`](../crates/policy/src/moment.rs)) decides. A nudge
+  Then the rule (`fallback`, in `crates/policy/src/moment.rs`, removed with
+  `pai-policy` on 20 Dec 2026) decides. A nudge
   spends the budget only when it is said for real (`say_now`, not shadow), so one
   held while someone talked and said after the pause counts once. Only the nudges
   said in the last day are remembered, at most 255 (the largest budget a day).

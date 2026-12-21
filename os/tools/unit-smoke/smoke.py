@@ -10,7 +10,7 @@ import time
 ROOT = Path("/smoke")
 PRODUCT = ROOT / "product"
 DAEMONS = """actions control expression health memory mood npu
-policy schedule seen skills tasks update world
+schedule seen skills tasks update world
 attention choice gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
 # peek is disabled without an owner drop-in. play is a compatibility stub.
@@ -125,8 +125,6 @@ def install():
         folder = etc if name == "records" else etc / name.split("-")[0]
         put(PRODUCT / "settings" / f"{name}.json", folder / f"{name}.json")
     (etc / "zone.env").write_text(f"{setting}_ZONE=UTC\n{setting}_UTC_OFFSET_MINUTES=0\n")
-    (etc / "policy").mkdir()
-    (etc / "policy/jev.key").write_text("offline-smoke\n")
     put(PRODUCT / "settings/var/lib/lampOS/skills/store-key.pub", etc / "skills/store-key.pub")
     # Offline fixture only. No production key or network is available to the updater.
     UPDATE_KEY.parent.mkdir(parents=True)
