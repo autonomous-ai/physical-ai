@@ -34,6 +34,7 @@ pub mod fetch;
 pub mod first_update;
 pub mod fixed_copy;
 pub mod gateway_keeper;
+pub mod gemini_install;
 pub mod harness_install;
 pub mod hatv2_buttons;
 mod head_touch;
