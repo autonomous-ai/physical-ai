@@ -3994,6 +3994,7 @@ dependencies = [
  "pai-ipc",
  "pai-local-time",
  "pai-memory",
+ "pai-mind",
  "pai-model-standin",
  "pai-msgs",
  "pai-near-call",

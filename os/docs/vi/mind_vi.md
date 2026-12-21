@@ -67,8 +67,12 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   `lamp-mind`, dạng luồng. Chữ của mô hình được gửi tiếp từng mảnh đúng như viết, nên giọng nói tự
   cắt những từ đầu. Câu trả lời trọn vẹn kết thúc bằng `[DONE]` (kể cả câu chỉ hành động, không có
   lời); câu bị cắt thì không; câu không nói gì và không làm gì nhận 502.
-- **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Bản này
-  trả lời một lần, khi câu trả lời xong, kèm các mệnh đề của nó.
+- **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Nó được
+  trả lời ngay, và lời của câu trả lời đến qua **`mind/words`** (`{line, from, stop}`): các mảnh viết
+  thêm, ngay khi có, hoặc không có gì sau 500 ms, cho đến khi một hồi đáp nói câu trả lời kết thúc thế
+  nào (`whole`, `cut`, `failed`). Một `stop`, hoặc 3 giây không ai hỏi, tính từ lúc nhận câu, kết
+  thúc câu trả lời như khi ngắt kết nối ở cửa chat. Giọng nói hỏi hai lời gọi này với
+  `PAI_SECOND_AGENT_URL=bus:mind/hear`.
 - **`mind/moment`** (công khai, `pai-choice.service` với user `pai`): `{impulses, opening,
   deadline_ms}` trả về `{taken, said}`. Xem "Khoảnh khắc".
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
@@ -133,7 +137,7 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   nào khác nhận 403. Người gọi không thuộc dịch vụ nào (một phiên đăng nhập) cũng nhận 403 ở nơi
   systemd chạy máy, như trên đèn. Nó chỉ được nhận ở nơi không có systemd (container của trình mô
   phỏng, máy của lập trình viên) hoặc với `--login-callers`, cờ mà trình mô phỏng và một bài kiểm thử
-  trên máy có systemd truyền vào và unit của đèn không bao giờ truyền. `mind/hear` và `mind/moment` nhận unit theo danh sách người ghi của bus.
+  trên máy có systemd truyền vào và unit của đèn không bao giờ truyền. `mind/hear`, `mind/words` và `mind/moment` nhận unit theo danh sách người ghi của bus.
 - **Không lời nào rời nó ngoài câu trả lời.** Quyết định, nhật ký và mọi topic chỉ mang id, mã, số
   đếm và thời gian. Lỗi của mô hình được ghi bằng mã ngắn của client.
 - **Mọi id đều mới qua các lần khởi động lại** (hợp đồng 0.2): `<kind>-<start tag>-<n>`, start tag
@@ -180,7 +184,8 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 ## Chưa có
 
 - `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao) và `world/doing` (chờ #11858; chỉ trên đèn).
-- `mind/hear` trả lời một lần với cả câu trả lời; luồng qua bus chờ giọng nói chuyển sang nó.
+- Địa chỉ đang đặt của giọng nói vẫn là cửa chat. Cửa này bỏ đi khi `bus:mind/hear` đã được chứng minh
+  trên một chiếc đèn, và khi container của đèn ảo có lối vào: ở đó bus chỉ nhận dịch vụ của giọng nói.
 - `mind/thread` (phía bộ nhớ của cuộc trò chuyện), và các quyết định `repair`: một quyết định của
   chính bộ óc khi một lần chen ngang không để lại lời nào trong căn phòng yên tĩnh (bài kiểm tra 120).
   Lời bị cắt ở đâu thì chưa được báo: giọng nói không nói điều đó trên `robot/outcome`.

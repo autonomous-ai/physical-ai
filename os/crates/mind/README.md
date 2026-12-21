@@ -17,10 +17,11 @@ One handler, `Mind::hear`, serves two doors:
   cgroup), because the mind acts at the person's priority. A caller in no service (a login
   session) is refused too where systemd runs the host, as on a lamp; it is taken only where no
   systemd runs (the simulator's container, off Linux) or with `--login-callers` (the simulator's and a test's).
-- **The bus ask `mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. In
-  this version the reply comes once, when the answer has ended: `{accepted, clauses: [..],
-  decision, said, ended}` (read as `MindHearReply`). Streaming back over the bus waits for the voice
-  to move to this ask.
+- **The bus ask `mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked and
+  answered at once. The answer's words are then asked for by `mind/words` (private too), again after
+  each reply, as they are written: `{words: [..], ended}`. A stop there, or a voice that began to ask
+  and went silent for 3 s, is the hang-up of this door. Point the voice at it with
+  `PAI_SECOND_AGENT_URL=bus:mind/hear`.
 
 Every id the mind makes (a decision `d-…`, an act `d-…-a<n>`, a chat line `h-…`, a recall's call
 id) carries a tag of the process's start (contract 0.2), so after a restart no actor answers a new
@@ -30,7 +31,7 @@ For each line it reads the kept `world/state` and the lamp's local time and date
 today's voice tells its second route), asks `memory/recall` (at most 400 ms, answered without it
 after that), and asks the fast model with a small list of acts. On the chat door it sends
 the model's text on as it comes, piece by piece, so the voice cuts its own first words and its
-first sound waits for a few words, not a clause; the bus door replies with clauses. It asks each act
+first sound waits for a few words, not a clause; the bus door gives the same pieces. It asks each act
 of the actor that owns it, asks the model once more, with no functions, to word what the acts came
 to, and publishes `mind/decision` (`{id, cause: "line", cause_id, acts: [{actor, verb, setting}],
 said, quiet}`: names and closed settings, no words; `quiet` only when nothing was said, as the

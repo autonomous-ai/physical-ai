@@ -65,8 +65,11 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   streamed. The model's text goes on piece by piece as written, so the voice cuts its own first
   words. A whole answer ends with `[DONE]` (one that only acted, with no words, too); a cut one
   doesn't; a line with nothing said and nothing done gets a 502.
-- **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. This version
-  replies once, when the answer has ended, with its clauses.
+- **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. It is
+  answered at once, and the answer's words come by **`mind/words`** (`{line, from, stop}`): the pieces
+  written since, at once, or none after 500 ms, until a reply says how the answer ended (`whole`, `cut`,
+  `failed`). A stop, or 3 s without an ask from the line's taking on, ends the answer as hanging up
+  does on the chat door. The voice asks them with `PAI_SECOND_AGENT_URL=bus:mind/hear`.
 - **`mind/moment`** (private, `pai-choice.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms}` gives
   `{taken, said}`. See "Moments".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
@@ -131,7 +134,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
   systemd service gets a 403. So does a caller in no service (a login session) where systemd runs
   the host, as on a lamp. It is taken only where no systemd runs (the simulator's container, a
   developer's machine) or with `--login-callers`, which the simulator and a test on a systemd
-  host pass and the lamp's unit never does. `mind/hear` and `mind/moment` take their units by the bus's writer lists.
+  host pass and the lamp's unit never does. `mind/hear`, `mind/words` and `mind/moment` take their units by the bus's writer lists.
 - **No words leave it but the answer.** The decision, the journal and every topic carry ids,
   codes, counts and times only. A model's failure is logged by the client's short code.
 - **Every id is new across restarts** (contract 0.2): `<kind>-<start tag>-<n>`, the start tag the
@@ -181,8 +184,8 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 ## Not yet
 
 - `memory/ahead` in the call (waits for memory to confirm the line's person at hand-over) and `world/doing` (waits for #11858; on the lamp only).
-- `mind/hear` replies once with the whole answer; streaming over the bus waits for the voice to move
-  to it.
+- The voice's set address is still the chat door. It goes once `bus:mind/hear` is proven on a lamp, and
+  once the virtual lamp's container has a way in: there the bus takes the voice's service alone.
 - `mind/thread` (memory's side of the talk), and `repair` decisions: one of the mind's own when a
   cut-in leaves no words in a quiet room (test 120). Where the words were cut isn't told: the
   voice doesn't say it on `robot/outcome`.

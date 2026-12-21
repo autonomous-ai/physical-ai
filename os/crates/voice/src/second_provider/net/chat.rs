@@ -883,7 +883,7 @@ pub(crate) struct AgentChat {
 }
 
 impl AgentChat {
-    pub(crate) fn new(url: &crate::second_config::AgentUrl) -> Result<Self> {
+    pub(crate) fn new(completions: &reqwest::Url) -> Result<Self> {
         let client = super::fresh_builder()?
             .https_only(false)
             .no_proxy()
@@ -893,7 +893,7 @@ impl AgentChat {
             .map_err(|_| Error::Transport("agent client setup"))?;
         Ok(Self {
             client,
-            endpoint: url.completions(),
+            endpoint: completions.clone(),
         })
     }
 

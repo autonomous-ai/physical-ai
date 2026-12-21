@@ -2,8 +2,8 @@
 //!
 //! One handler, [`Mind::hear`], serves two doors: the voice's existing hand-over, a loopback
 //! chat-completions endpoint ([`http`], `docs/second-voice.md` "Local agent as the mind"), and the
-//! bus ask `mind/hear` ([`bus_door`]). For each line it reads the kept `world/state`, asks
-//! `memory/recall`, calls the fast model once ([`model`]), sends the answer out clause by clause
+//! bus asks `mind/hear` and `mind/words` ([`bus_door`]). For each line it reads the kept
+//! `world/state`, asks `memory/recall`, calls the fast model once ([`model`]), sends the answer out clause by clause
 //! and publishes `mind/decision`. Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
 //! prepared on the model's call, started only on the same person's later yes (R12).
 //!
