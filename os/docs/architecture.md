@@ -181,7 +181,7 @@ flowchart TB
         senses["SENSES<br/>pai-name · pai-ears · pai-eyes<br/>pai-controls · pai-seen · pai-air<br/>pai-npu · pai-voice's capture half"]
         bus{{"THE BUS<br/>/run/pai-bus"}}
         deciding["WORLD AND DECIDING<br/>pai-policy · pai-mood<br/>pai-world"]
-        acting["ACTING<br/>pai-voice · pai-phonon · pai-actions · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-addons · pai-tasks · pai-services"]
+        acting["ACTING<br/>pai-voice · pai-phonon · pai-actions · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-tasks · pai-services"]
         memory["MEMORY AND IDENTITY<br/>pai-memory<br/>known faces, in pai-eyes<br/>voice prints, in pai-voice"]
         life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest · pai-records<br/>pai-control · pai-bridge · pai-peek<br/>systemd keeps them all: pai.target"]
     end
@@ -238,7 +238,6 @@ flowchart TB
 | pai-schedule | reminders and timers: kept, made due, delivered | [schedule.md](schedule.md) |
 | pai-skills (+ manage helper) | runs installed skills: their triggers, their asks to the Policy, their steps | [skills.md](skills.md), [skill-format.md](skill-format.md) |
 | pai-apps (folders, start, manage, one unit per app) | apps: programs a developer writes with the SDK, published to the Skills Store and installed from the phone app; each runs as its own unprivileged unit (`pai-app@<name>`) with its grants | [apps.md](apps.md) |
-| pai-addons | the add-ons' judge | [addons.md](addons.md) |
 | pai-tasks | long tasks handed to an agent: OpenClaw, Hermes, Codex or Claude Code, through their gateways | [tasks.md](tasks.md) |
 | pai-services | the services a person links in the app (Gmail, Calendar, Drive, Slack, GitHub and others). In the product whoever speaks is taken as the owner (`PAI_PRIVATE_ROOM=on` in pai-voice and pai-skills, the lamp as a private room); the owner-only checks stay in the code, off | [services.md](services.md) |
 
@@ -519,8 +518,8 @@ flowchart LR
 ```
 
 - **World state reaches the voice, not the Policy.** The product publishes `world/state` after setup, and pai-voice reads it as each turn's message is made, never waiting on it. No switch turns that off.
-- **The Policy reads the senses directly, not the world:** `humans/faces/tracked`, `name/heard`, `room/state`, `voice/heard`, `voice/said`, `voice/state` and `attention/addressed`. With the product's options (`--hello --gate --rules`) it also reads `voice/arrival`, `skills/ask` and `memory/rules`; `tasks/status`, `voice/turn`, `addon/ask` and `goals/set` only with options the product doesn't pass.
-- **Its decisions reach few actors.** In the product only pai-skills acts on `policy/decisions`, for the Welcome back hello. pai-voice and pai-addons read them only behind switches that are off in the product. Jev's answers are shadow: nothing acts on them.
+- **The Policy reads the senses directly, not the world:** `humans/faces/tracked`, `name/heard`, `room/state`, `voice/heard`, `voice/said`, `voice/state` and `attention/addressed`. With the product's options (`--hello --gate --rules`) it also reads `voice/arrival`, `skills/ask` and `memory/rules`; `tasks/status`, `voice/turn` and `goals/set` only with options the product doesn't pass.
+- **Its decisions reach few actors.** In the product only pai-skills acts on `policy/decisions`, for the Welcome back hello. pai-voice reads them only behind a switch that is off in the product. Jev's answers are shadow: nothing acts on them.
 - **The voice decides for itself** whether to answer, by its own call rules (`PAI_SIMPLE_CALL`). A comparison with Jev's verdict (#9146) kept it that way, and its observer was removed on 13 Dec.
 - **The actors listen to the senses themselves:**
 

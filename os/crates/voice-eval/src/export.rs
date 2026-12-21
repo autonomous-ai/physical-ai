@@ -131,7 +131,6 @@ const POLICY_KEYS: &[&str] = &[
 /// no other program's name or tag reaches `left-out.json`.
 const PARTS: &[&str] = &[
     "pai-actions",
-    "pai-addons",
     "pai-air",
     "pai-air-clock",
     "pai-app",

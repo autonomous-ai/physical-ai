@@ -603,17 +603,15 @@ fn a_flood_on_the_topic_and_the_socket_is_bounded_per_step() {
 }
 
 /// What a sender may claim is its unit's ceiling, not its payload's, all the
-/// way through the intake: a hand-made `Caller` for pai-addons that claims
-/// the person's priority and `replace` comes back idle, with no `replace`,
-/// while pai-skills' own `replace` is kept and its claim of `person` comes
-/// back at the conversation's level.
+/// way through the intake: pai-skills' own `replace` is kept and its claim of
+/// `person` comes back at the conversation's level, and the voice's
+/// `replace` is dropped.
 #[test]
 fn a_claim_above_the_senders_unit_is_lowered_on_the_way_in() {
     let test = Judged::new(None);
     let moves = pai_body::moves::Loaded::default();
     let asked = br#"{"gesture":"nod","priority":"person","replace":true}"#;
     for (unit, priority, replace) in [
-        ("pai-addons.service", Priority::Idle, false),
         ("pai-skills.service", Priority::Conversation, true),
         ("pai-bridge.service", Priority::Conversation, true),
         ("pai-voice.service", Priority::Conversation, false),

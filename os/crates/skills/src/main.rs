@@ -374,7 +374,6 @@ fn main() -> ExitCode {
         ask,
         light_requests: pai_env::var(REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         body_requests: pai_env::var(BODY_REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
-        addons: pai_env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         boot_id,
         clock_control,
         scene_clock,
@@ -1011,9 +1010,6 @@ struct Options {
     /// `PAI_BODY_REQUESTS=on`: a skill's gestures and moves say who asks,
     /// for a body with `--arbitration on` (#940).
     body_requests: bool,
-    /// `PAI_ADDONS=on`: add-ons are loaded and their proposals written
-    /// (`docs/addons.md`); without it, they are not loaded.
-    addons: bool,
     /// `--boot-id`: the boot a light request's claim is on, in place of the
     /// host's own, which only Linux has.
     boot_id: Option<String>,
@@ -1616,26 +1612,7 @@ fn serve(
             signs: None,
             retaken: HashMap::new(),
         }),
-        // Declared only when on: without the switch nothing new is on the bus.
-        proposals: if options.addons {
-            Some(Arc::new(Mutex::new(Proposals {
-                out: bus.publisher_declared(
-                    pai_msgs::AddonProposal::TOPIC,
-                    &pai_msgs::AddonProposal::declaration(),
-                    "skills",
-                )?,
-                limits: pai_skills::addon::Limits::default(),
-                saying: VecDeque::new(),
-            })))
-        } else {
-            None
-        },
     };
-    // An add-on's say, kept by the policy, is asked of the voice quoted
-    // (#2530 part 2): only with the switch, its words never off this part.
-    if let Some(proposals) = &runner.proposals {
-        addon_says(&runner.bus, proposals.clone(), sockets.say.clone())?;
-    }
     let (ask, asks) = waking::<ToolAsk>(&waker);
     if let Some(tools) = tools {
         listen(tools, ask.clone(), audio.clone(), runner.bus.clone())?;
@@ -1837,13 +1814,15 @@ fn serve(
                 });
                 let (mut skills, errors) = load_all_with(dir, pushed);
                 skills.retain(|skill| !skill.prepares_unplug() || pai_body::unplug::enabled());
+                // A partner's add-on stays installed but never runs: their
+                // judge, pai-addons, is gone (Brain v3, 20 Dec), and no lamp
+                // ever turned add-ons on.
                 skills.retain(|skill| {
-                    let kept = options.addons || skill.kind != pai_skills::SkillKind::Addon;
+                    let kept = skill.kind != pai_skills::SkillKind::Addon;
                     if !kept {
                         eprintln!(
-                            "pai-skills: not loaded: {}: kind = \"addon\" runs only with {}=on",
-                            skill.name,
-                            pai_skills::ADDONS_ENVIRONMENT
+                            "pai-skills: not loaded: {}: kind = \"addon\" doesn't run on this lamp",
+                            skill.name
                         );
                     }
                     kept
@@ -3328,9 +3307,6 @@ struct Runner {
     looks: RefCell<HashMap<String, u32>>,
     /// The watches (guard mode), their marks and their texts.
     watching: RefCell<Watching>,
-    /// With `PAI_ADDONS=on`: where the add-ons' proposals are written, and
-    /// their limits (`docs/addons.md`).
-    proposals: Option<Arc<Mutex<Proposals>>>,
 }
 
 /// The skills with a `do.task` (#6305): by skill, its folder and its
@@ -3346,145 +3322,11 @@ struct Tasks {
     say: PathBuf,
 }
 
-/// `addon/proposal`, written for the add-ons, and what they proposed lately.
-struct Proposals {
-    out: Publisher,
-    limits: pai_skills::addon::Limits,
-    /// The says proposed and not yet decided, at most [`SAYS_WAITING`]: the
-    /// proposal's number, its add-on, its note and when it was proposed.
-    /// The note stays here; only the judge's `kept` by `jev` sends it.
-    saying: VecDeque<(u64, String, String, u64)>,
-}
-
-/// Says waiting for the judge, at most (`docs/addons.md`, "Rate and lease").
-const SAYS_WAITING: usize = 2;
-/// How long a say waits for its decision before it is let go.
-const SAY_DECIDED_WITHIN_US: u64 = 10_000_000;
-
-/// Reads the judge's decisions and asks the voice to say a kept say, quoted
-/// (`{skill, quoted}`, `PAI_ADDON_SAY` in the voice): only one decided
-/// `kept` `by` `jev` for a say this part proposed and still holds, within
-/// [`SAY_DECIDED_WITHIN_US`]. Any other decision about it lets it go. The
-/// journal names the add-on and the proposal, never the words.
-fn addon_says(bus: &Bus, proposals: Arc<Mutex<Proposals>>, say_socket: PathBuf) -> io::Result<()> {
-    let mut decisions = bus.subscribe(pai_msgs::AddonDecision::TOPIC, "skills")?;
-    std::thread::Builder::new()
-        .name("addon-says".into())
-        .spawn(move || {
-            loop {
-                let message = match decisions.recv(Duration::from_secs(1)) {
-                    Ok(message) => message,
-                    Err(error) => {
-                        eprintln!("pai-skills: add-ons' decisions not read: {error}");
-                        return;
-                    }
-                };
-                let now_us = pai_ipc::monotonic_us();
-                let mut held = proposals
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                held.saying
-                    .retain(|(_, _, _, at)| now_us.saturating_sub(*at) < SAY_DECIDED_WITHIN_US);
-                // Only the add-ons' judge writes decisions.
-                let Some(decision) = message
-                    .filter(|message| message.header.source == "addons")
-                    .and_then(|message| message.parse::<pai_msgs::AddonDecision>().ok())
-                else {
-                    continue;
-                };
-                // A say the judge dropped costs the add-ons nothing of their
-                // hour's says; its add-on waits five minutes.
-                if decision.act == "say" && decision.choice == "dropped" {
-                    held.limits.dropped(decision.proposal, now_us);
-                }
-                let Some(at) = held
-                    .saying
-                    .iter()
-                    .position(|(number, ..)| *number == decision.proposal)
-                else {
-                    continue;
-                };
-                let (number, addon, note, _) = held.saying.remove(at).expect("found above");
-                drop(held);
-                if decision.act != "say" || decision.choice != "kept" || decision.by != "jev" {
-                    continue;
-                }
-                let what = format!("{addon} say #{number}, quoted");
-                let said = say(
-                    &say_socket,
-                    &what,
-                    &addon,
-                    json!({ "quoted": note }),
-                    &[],
-                    || {},
-                );
-                // The model may leave a quoted line unsaid: "or not at all"
-                // (the first builder on #2530, 22:07).
-                let said = said.replace("dropped (no_audio_answer)", "said nothing");
-                eprintln!("pai-skills: {said}");
-            }
-        })?;
-    Ok(())
-}
-
-/// An add-on's run: each proposal numbered, held to the limits and written
-/// for the judge. What became of each is said; nothing else is made.
-fn propose(calls: &[Call], proposals: Option<&Arc<Mutex<Proposals>>>, may: &May) -> String {
-    let Some(proposals) = proposals else {
-        return format!("not proposed: {} is not on", pai_skills::ADDONS_ENVIRONMENT);
-    };
-    let mut said = Vec::new();
-    for call in calls {
-        let Call::Propose(proposal) = call else {
-            continue;
-        };
-        if let Some(why) = may.refuses(call) {
-            said.push(why);
-            continue;
-        }
-        let mut proposals = proposals
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let numbered = match proposals.limits.admit(proposal, pai_ipc::monotonic_us()) {
-            Ok(numbered) => numbered,
-            Err(why) => {
-                said.push(why);
-                continue;
-            }
-        };
-        let sent = proposals
-            .out
-            .publish_json(pai_ipc::monotonic_us(), &numbered);
-        // A say's note is kept here for its decision (#2530 part 2).
-        if sent.is_ok()
-            && numbered.act == "say"
-            && let Some(note) = &numbered.note
-        {
-            if proposals.saying.len() == SAYS_WAITING {
-                proposals.saying.pop_front();
-            }
-            let entry = (
-                numbered.proposal,
-                numbered.addon.clone(),
-                note.clone(),
-                pai_ipc::monotonic_us(),
-            );
-            proposals.saying.push_back(entry);
-        }
-        said.push(match sent {
-            Ok(_) => format!(
-                "proposed {} as {} on {}",
-                numbered.act,
-                numbered.proposal,
-                pai_msgs::AddonProposal::TOPIC
-            ),
-            Err(error) => format!(
-                "not proposed: {} was not written ({error})",
-                pai_msgs::AddonProposal::TOPIC
-            ),
-        });
-    }
-    said.join("; ")
+/// An add-on's run proposes, and nothing takes its proposals: their judge,
+/// pai-addons, is gone (Brain v3, 20 Dec 2026). Add-ons aren't loaded, so
+/// this is said only of a run that came some other way.
+fn propose() -> String {
+    "not proposed: add-ons don't run on this lamp".to_owned()
 }
 
 /// A path given by its flag, or else by the environment's `name`, unless
@@ -4132,11 +3974,7 @@ fn start(
     // An add-on's run proposes, and nothing else: written for the judge at
     // once, on this thread, as it holds no output to wait on.
     if !calls.is_empty() && calls.iter().all(|call| matches!(call, Call::Propose(_))) {
-        let why = propose(
-            &calls,
-            runner.proposals.as_ref(),
-            &runner.sockets_for(&skill).may,
-        );
+        let why = propose();
         let _ = made.send(());
         let _ = runner.finished.send(SkillEvent {
             skill,
@@ -9246,7 +9084,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
@@ -9529,7 +9366,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
             lively: RefCell::default(),
             hidden: RefCell::default(),
             hiding: RefCell::default(),
@@ -11169,7 +11005,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let admitted = runner.sockets_for("prepare-unplug");
         runner.permissions.borrow_mut().clear();
@@ -12020,7 +11855,6 @@ mod tests {
                         signs: None,
                         retaken: HashMap::new(),
                     }),
-                    proposals: None,
                 };
                 let told = start(
                     "test".into(),
@@ -12196,7 +12030,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let told = start(
             "study".into(),
@@ -12287,7 +12120,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let nudge = || vec![Call::Say("Time for some water.".into())];
         // A trigger's nudge: held, never begun, and said so.
@@ -12416,7 +12248,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let dance = runner.sockets_for("dance");
         assert_eq!(dance.may.skill, "dance");
@@ -12467,7 +12298,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
@@ -12555,7 +12385,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
@@ -12704,7 +12533,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
@@ -13844,7 +13672,6 @@ mod tests {
                     signs: None,
                     retaken: HashMap::new(),
                 }),
-                proposals: None,
             };
             Self {
                 runner,

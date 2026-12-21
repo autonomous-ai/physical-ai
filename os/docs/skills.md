@@ -930,55 +930,16 @@ skills".)
   the renewal thread has armed its next wait. The paused-light test keeps
   the original 500 ms allowance after light-on as an explicit no-text
   observation, followed by the original 300 ms check after the next visit.
-  The add-on process pair in `crates/skills/tests/it/addon.rs` also replaces
-  settling sleeps with acknowledgements (#1806). With `PAI_ADDONS=on`, each
-  of three resting-state publications waits up to 10 s for `quiet-say`'s
-  `done` event before publishing the next; every event is kept for the
-  assertions. This observes each proposal or limit refusal separately,
-  without coalescing the latest-state triggers. Without the switch, the
-  fixture waits for the loaded announcement, then asks for a zero-duration
-  clock skip: the next main-loop skip handler is after startup subscription
-  setup, so its acknowledgement precedes the subscriber absence check. A
-  zero skip after each publication also lets the loop consume pending input.
-  These skips advance no time and do not promise that a run has completed;
-  the enabled case uses `done`, with no clock-control flag. Both cases keep
-  their final 500 ms proposal and 100 ms event absence drains, and all
-  original assertions, including the real 10 s proposal limit.
-  Timings and regression controls are recorded in the
+  The add-on tests in `crates/skills/tests/it/addon.rs`, since `pai-addons`
+  was removed (Brain v3, 20 Dec 2026): the `addon` kind's load-time
+  refusals and grants are kept (the documents' examples load, the loader
+  refuses an add-on anything but proposing, a say needs the quoted grant,
+  only an add-on proposes), and the program test checks that no add-on is
+  loaded and nothing is written, with `PAI_ADDONS=on` or not. The
+  proposal, hour-budget (`a_fifth_say`) and quoted-say
+  (`a_say_decided_told`) fixtures went with the add-on runtime; how they
+  were timed is in the
   [add-on completion verification](verification/skills-addon-completion-20261021/README.md).
-  The add-on hour-budget fixture (`a_fifth_say`, #1806) waits for new,
-  complete Done journal lines before sending another trigger. One byte
-  cursor advances across every phase, so a preceding phase's lines are
-  consumed once. After dropping four says, it waits until all four report
-  their actual 300 s drop hold before asking a fifth add-on. One eight-second
-  host watchdog starts before the first proposals, below the unchanged
-  ten-second proposal allowance; expiry fails the fixture. The observer
-  checks the child and compares observed bytes with the previous prefix,
-  limiting each pending read to one MiB. The fixture owns a regular file
-  without rotation; a same-prefix replacement or truncate-and-rewrite
-  between polls is not detected. It polls only while a phase lacks its
-  expected completions. Final diagnostics and local I/O remain subject to
-  the outer process watchdog. The fixture's
-  proposal-only runs report Done through the main loop, which clears their
-  busy state before consuming the next voice input. This test observes its
-  journal assertions; it does not require delivery of nondurable bus events.
-  The undecided case retains its full three-second no-proposal observation;
-  the product's hour budget and drop hold are unchanged. Neither event loss
-  nor any other historical failure cause has been established.
-  The quoted-say fixture (`a_say_decided_told`, #1806) owns its stand-in
-  listener on the test thread, with no detached accept worker. A complete
-  request still has two seconds after the decision is published; a late
-  request fails. Positive cases answer it and wait for both complete
-  journal lines naming that exact add-on and proposal: the SAY outcome and
-  Main's `Done: proposed say as ... on addon/proposal`. These writers may
-  finish in either order; both are observed before closing the child,
-  rather than sleeping 200 ms.
-  The observation envelope remains two seconds plus 200 ms. Negative cases
-  watch all of it for an unexpected request, retaining the original full
-  two-second absence check and the privacy snapshot boundary. Partial input
-  and output keep those same deadlines. The original quoted fields, wrong
-  judge/drop refusals, unsaid outcome and no-words assertions are unchanged;
-  the child is closed before the final journal snapshot.
 
 `lamp-update install` puts it on a home lamp (#811): the product unit
 `deploy/product/pai-skills.service`, every product skill in
@@ -2695,10 +2656,10 @@ installable skill, but it only proposes. It says its version; its
 `note`) and topics from the add-on allowlist alone
 (`pai_msgs::ADDON_TOPICS`), and nothing else; it starts by its triggers
 alone, with no `[ask]`, tool, `[history]` or other tool's tables; and its
-steps are `propose = { act, why, sure, holds, ... }` only. `pai-skills`
-writes each proposal on `addon/proposal`, stamped with the add-on's name
-and version and held to the add-on limits, for a judge. Without
-`PAI_ADDONS=on` an add-on is not loaded, and the journal says so.
+steps are `propose = { act, why, sure, holds, ... }` only. Since their
+judge, `pai-addons`, was removed (Brain v3, 20 Dec 2026, [addons.md](addons.md)),
+an add-on installs but is never loaded, `PAI_ADDONS` or not, and the journal
+says so.
 
 | Skill | Kind | Why |
 |---|---|---|
