@@ -19067,13 +19067,23 @@ async fn a_name_only_line_between_a_read_back_and_its_yes_keeps_the_write() {
         assert!(asked[0].contains(&called), "{words}: {:?}", asked[0]);
         assert!(sends("Yes?").is_ok(), "{words}: the yes after a call sends");
     }
-    // A plain refusal answers the read back, with or without the name: it is
-    // not told as a call (no "Yes?" to "Hey Lamp, no."), and it drops the write
-    // (#10887 and #10841 on first/rebuild-voice).
-    for (words, carries, marked) in [("Hey Lamp, no.", false, true), ("No.", true, true)] {
+    // A refusal after the name answers the read back: it is not told as a
+    // call (no "Yes?" to "Hey Lamp, no.", #10887 on first/rebuild-voice).
+    // One word under the name's carry is still asked as the name, as this
+    // branch keeps the carry (first/rebuild-voice dropped it with #10841).
+    // Either way the write is dropped.
+    for (words, carries, marked, told_a_call) in [
+        ("Hey Lamp, no.", false, true, false),
+        ("No.", true, true, true),
+    ] {
         crate::services::pending_for_test(Some(waiting()));
         let asked = asked(words, carries, marked).await;
-        assert!(!asked[0].contains(&called), "{words}: {:?}", asked[0]);
+        assert_eq!(
+            asked[0].contains(&called),
+            told_a_call,
+            "{words}: {:?}",
+            asked[0]
+        );
         let refused = sends("Yes?").unwrap_err();
         assert_eq!(refused["error"], NOTHING_WAITING, "{words}");
     }
