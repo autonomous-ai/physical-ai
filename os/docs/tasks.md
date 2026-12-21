@@ -842,7 +842,9 @@ landed`, the reason the first gate shut: `reminder_waiting`,
 still pending, a sound not yet admitted, as a due reminder waits for one
 (`InputAdmission::idle_for_reminder`, #10162). After a hand Stop while a
 line was in flight, admission stays not idle until the next sound begins,
-so news, like a reminder, waits for that next sound); news told (`task news told:
+so news, like a reminder, waits for that next sound; a sign-in's news
+too, so a sign-in code can wait for the next sound after such a Stop);
+news told (`task news told:
 task N, X ms after it landed`); and a short line told.
 
 ## Wire interface

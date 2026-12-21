@@ -6514,7 +6514,8 @@ do là cổng đầu tiên đóng: `reminder_waiting`,
 chưa được nhận, như nhắc nhở đến hạn vẫn chờ
 (`InputAdmission::idle_for_reminder`, #10162). Sau một lần Stop bằng tay khi
 một câu đang được nghe, admission vẫn không rảnh cho tới khi tiếng kế bắt đầu,
-nên tin, như nhắc nhở, chờ tiếng kế đó); tin được kể (`task news told:
+nên tin, như nhắc nhở, chờ tiếng kế đó; tin đăng nhập cũng vậy, nên mã đăng
+nhập có thể chờ tiếng kế sau một lần Stop như thế); tin được kể (`task news told:
 task N, X ms after it landed`); và một câu ngắn được kể.
 
 ### Nhịp báo vẫn đang làm trước đây
