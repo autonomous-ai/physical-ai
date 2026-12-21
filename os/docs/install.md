@@ -4303,8 +4303,9 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   (since 19 October) and the voice's say service (`PAI_SAY=on`, its socket
   in the group `pai`), Welcome back the lamp's one hello (the voice's
   own removed, #2825), its reminders and task news waiting for their
-  skills (`PAI_SCHEDULE_SPEAK=skill`, `PAI_TASK_NEWS=skill`), and
-  `PAI_SKILLS_ASK=skip` until the Policy's gate (#939). Only in tests: no
+  skills (`PAI_SCHEDULE_SPEAK=skill`, `PAI_TASK_NEWS=skill`); on Brain v3
+  it sets no ask switch, since every run a skill starts by itself is
+  raised as an impulse for `pai-choice`. Only in tests: no
   lamp has run the product unit with them yet, and Reminders and Task news
   have not run as skills on any lamp.
 - Bedtime and Morning (#1672): an installed skill, enabled since #5753.

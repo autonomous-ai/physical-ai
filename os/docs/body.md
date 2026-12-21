@@ -2704,12 +2704,11 @@ What the body does with the request:
   (`ended: paused`), and the lamp folds (the first builder, 29 Nov; it played
   to its end before).
 - The body has no idea of night, or of Expression's sleep: a gesture from
-  outside stands a folded lamp up at any hour. What keeps a sleeping lamp
-  down at night is only the Policy's unprompted question ("not late at
-  night or early in the morning", `crates/policy/src/moment.rs`), which a
-  skill such as Stretch break is asked under `PAI_SKILLS_ASK=policy` with
-  the hour known (`pai-policy --utc-offset-minutes` or `--zone`). With
-  `PAI_SKILLS_ASK=skip`, nothing does.
+  outside stands a folded lamp up at any hour. On Brain v3 a skill such as
+  Stretch break that starts by itself is raised as an impulse, and
+  `pai-choice` decides the moment ([skills.md](skills.md), "The ask"); the
+  old Policy's question ("not late at night or early in the morning") and
+  the ask switch went with `pai-policy` (#11999).
 - Each gesture asked, taken or dropped, is one journal line with why; one
   refused by the anti-tip rule is `dropped: it would tip`, besides its own
   line ("Not tipping over" below), and the gesture it was making when the
@@ -4804,7 +4803,13 @@ away. Skills may ask up to `skill`. Mind may ask up to `conversation`, or
 place. When a socket gesture competes with a claim, Body caps the
 socket's unverified priority at `skill`. Two socket gestures still use their
 existing rules. A stop, fold or protective sit that interrupts playback
-reports `cut`. Only a clip that runs out of frames can report `did`.
+reports `cut`. Only a clip that runs out of frames can report `did`, and only
+if the lamp made it: when every joint it asks 20 counts or more of went less
+than half as far as asked, the move ends `failed`, `why` `servo`, and the
+journal names the joint (`travel.rs`). So a `look_up` on a head already at the
+highest it lifts is `failed`, and a `nod` there, which still goes down, is `did`.
+What Body itself cuts from a turn, at the base's own reach, is not counted as
+asked.
 Expiry drops a waiting move or eases a playing one out. Hand, pause,
 reach and anti-tip checks still apply.
 A move received while waiting for a hand to set the pose or paused for

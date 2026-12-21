@@ -1666,7 +1666,6 @@ pub fn search_for(
     config: &crate::second_config::SecondConfig,
     route: RouteFlags,
     credentials: Option<&std::ffi::OsStr>,
-    bus_root: Option<&Path>,
 ) -> io::Result<Option<Search>> {
     // The adapter owns search. A legacy search setting must not open
     // another client or require its credential for this route.
@@ -1685,15 +1684,11 @@ pub fn search_for(
                 .deepseek_base_url
                 .as_deref()
                 .unwrap_or(crate::second_config::DEEPSEEK_BASE_URL);
-            // The search is asked of `pai-search` (`search/ask`), which reaches DeepSeek's
-            // through `pai-cloud`; a page is still read here by DeepSeek's fetch.
-            let asks = bus_root.and_then(|root| pai_bus::Bus::new(root).ok());
             eprintln!(
-                "pai-voice second: web searches asked of pai-search on the bus ({}); pages read by DeepSeek's fetch {}",
-                if asks.is_some() { "search/ask" } else { "no bus: every search fails" },
+                "pai-voice second: DeepSeek's search {}",
                 deepseek_where(&config.hosted)
             );
-            Search::deepseek_at(base, key.expose()).map(|search| search.asking_on(asks))
+            Search::deepseek_at(base, key.expose())
         }
         Some(SearchRoute::Exa) => {
             let service = config.search.as_ref().ok_or_else(|| {
@@ -3057,13 +3052,7 @@ pub fn serve(
     }
     // A web search as functions of its own, with PAI_SECOND_SEARCH:
     // declared beside the lamp's tools and answered here.
-    let search = search_for(
-        &config,
-        route,
-        credentials.as_deref(),
-        files.bus_root.as_deref(),
-    )?
-    .map(Arc::new);
+    let search = search_for(&config, route, credentials.as_deref())?.map(Arc::new);
     let searched = search
         .as_ref()
         .map(|search| search.declarations())
@@ -5066,7 +5055,6 @@ pub fn serve(
                     name_note: files
                         .name_note
                         .then_some((files.name_note_busy_face, files.name_note_heard_as)),
-                    ask_unclear: files.ask_unclear.then_some(files.misheard_hum),
                 },
             );
             heeding.telling_another_voice(another_voice.clone());
@@ -5614,21 +5602,6 @@ pub fn serve(
             && let Ok(mut heeding) = heeding.lock()
         {
             heeding.as_the_only_voice(files.attention && files.spoken_to, files.spoken_to_by_day);
-        }
-        // Asked again, or hummed for, as on the Live route
-        // (`PAI_OTHER_LANGUAGE=sorry`, `PAI_MISHEARD_HUM`; the first
-        // builder's 21:51 on #1722).
-        if files.ask_unclear {
-            let told = heeding.clone();
-            let asked = heeding.clone();
-            engine = engine.asking_again(
-                Arc::new(move |request| {
-                    if let Ok(mut heeding) = told.lock() {
-                        heeding.ended_as_cut_in(request);
-                    }
-                }),
-                Arc::new(move |request| asked.lock().ok()?.unclear(request)),
-            );
         }
         // With the carry, a silent face doesn't count (#4339, lamp-3e83 on
         // 30 Oct): no other face seen speaking a line and no other voice in
@@ -7124,9 +7097,6 @@ pub(crate) struct Heeding {
     /// The request judged last, and what the Policy's gate is told of it
     /// ([`Self::policy_turn`]).
     policed: Option<(u64, crate::second_provider::policy::Turn)>,
-    /// The lamp hums for a misheard cut-in (`PAI_MISHEARD_HUM`,
-    /// [`Self::asking_again`]).
-    misheard_hum: bool,
     /// The eyes' speaking faces and their reader
     /// ([`Self::seeing_speaking_faces`]), and the passing ids seen speaking
     /// through the last call let out, each with the eyes' boot: the
@@ -7137,8 +7107,6 @@ pub(crate) struct Heeding {
         Option<crate::speaking_faces::Reader>,
     )>,
     caller_faces: crate::speaking_faces::Speakers,
-    /// The request last ended as a cut-in over the lamp's answer.
-    cut_in: Option<u64>,
     /// A stop said over the lamp's answer is not held as a word or two of
     /// the room's ([`crate::spoken_stop`]).
     spoken_stops: bool,
@@ -7744,8 +7712,6 @@ pub(super) struct HeedingFlags {
     /// `PAI_NAME_NOTE`: with `PAI_NAME_NOTE_BUSY=face`, and with
     /// `PAI_NAME_NOTE_HEARD_AS`.
     pub(super) name_note: Option<(bool, bool)>,
-    /// `PAI_OTHER_LANGUAGE=sorry`: with `PAI_MISHEARD_HUM`.
-    pub(super) ask_unclear: Option<bool>,
 }
 
 /// Set on `heeding` what `flags` say (#9963).
@@ -7764,9 +7730,6 @@ pub(super) fn heeding_by_flags(heeding: &mut Heeding, flags: HeedingFlags) {
     }
     if let Some((busy_face, heard_as)) = flags.name_note {
         heeding.telling_the_name(busy_face, heard_as);
-    }
-    if let Some(misheard_hum) = flags.ask_unclear {
-        heeding.asking_again(misheard_hum);
     }
 }
 
@@ -8409,10 +8372,8 @@ impl Heeding {
             called_at: None,
             said_until_us: None,
             policed: None,
-            misheard_hum: false,
             eyes: None,
             caller_faces: Vec::new(),
-            cut_in: None,
             spoken_stops: false,
             going_on_same_one: false,
             turned_away: false,
@@ -9779,16 +9740,6 @@ impl Heeding {
         (going_on, other, same, at.likeness)
     }
 
-    /// Ask again rather than answer a line of a conversation heard in
-    /// another script, as a number alone, or as a cut-in with no English
-    /// word (`--ask-unclear`, `PAI_OTHER_LANGUAGE=sorry`, #926), as the Live
-    /// worker's rule does; with `misheard_hum` (`PAI_MISHEARD_HUM`, #828) a
-    /// misheard cut-in is hummed for instead.
-    pub(crate) fn asking_again(&mut self, misheard_hum: bool) {
-        self.attention.ask_again_when_unclear(true);
-        self.misheard_hum = misheard_hum;
-    }
-
     /// The eyes' speaking faces, kept with their `reader` (none
     /// in tests): a line the answered caller's face is seen speaking
     /// through goes on (the first builder at 23:01 on #2305).
@@ -9897,18 +9848,6 @@ impl Heeding {
     /// ([`crate::turned_away`], `PAI_TURNED_AWAY=on`).
     pub(crate) fn holding_lines_turned_away(&mut self) {
         self.turned_away = true;
-    }
-
-    /// `request` ended as a cut-in over the lamp's answer: judged as one.
-    pub(crate) fn ended_as_cut_in(&mut self, request: u64) {
-        self.cut_in = Some(request);
-    }
-
-    /// Why `request` was held as unclear, if it was, and whether the lamp
-    /// hums for it: a cut-in, with the switch (as `misheard_held` on Live).
-    pub(crate) fn unclear(&self, request: u64) -> Option<(&'static str, bool)> {
-        let why = self.attention.unclear(request)?;
-        Some((why, self.misheard_hum && self.cut_in == Some(request)))
     }
 
     /// The model is told beside a line that the lamp's name was heard as it
@@ -10947,9 +10886,6 @@ impl Heeding {
         for &at in tapped.iter().filter(|&&at| at > began_us) {
             attention.head_tapped(at);
         }
-        if self.cut_in == Some(request) {
-            attention.ended_as_cut_in(request);
-        }
         // Where the newest hearing began against the line's sound, for the
         // journal: what `attention::NAME_AT_THE_START_US` is set from.
         let name_into_ms = signs
@@ -11585,20 +11521,6 @@ impl Heeding {
             if self.unasked.is_some() {
                 eprintln!(
                     "pai-voice second: request {request}: no app's tools offered: begun within 20 s of the lamp's words, which asked nothing, with no \"Hey Lamp\""
-                );
-            }
-            // A line the one rule holds gets no reply of any kind: not the
-            // coordinator's ask-again either, which attention's unclear hold
-            // would ask for though the simple call set that hold aside. A
-            // guard (#9697): today `not_speech::unless_simple` strips
-            // `--ask-unclear` under the simple call, so this never fires on
-            // the product; it keeps the rule if that strip ever goes. A line
-            // let out keeps its record, as before.
-            if matches!(own, crate::attention::Verdict::Hold(_))
-                && let Some(why) = attention.forget_unclear(request)
-            {
-                eprintln!(
-                    "pai-voice second: request {request}: held by the one rule, so not asked again though heard as unclear ({why}) (PAI_SIMPLE_CALL)"
                 );
             }
             verdict = Some(own);
@@ -14776,63 +14698,6 @@ mod tests {
             !after.contains("minutes") && after.contains("a bit stuffy now"),
             "{after}"
         );
-    }
-
-    /// #1712, the first builder at 16:43: the route's lines are judged as
-    /// one session's, as a Live session's, so in a busy room one past the
-    /// session's first two is trusted when the rule is not strict. Before,
-    /// each line was a session's first. Eight held in a row begin a new one.
-    /// The first builder's 21:51 on #1722, the hums on the second route: with
-    /// `--ask-unclear` the route's rule holds a line of a conversation heard
-    /// in another script, or a cut-in with no English word, as the Live rule
-    /// does, and says why; the lamp hums only for the cut-in, and only with
-    /// `PAI_MISHEARD_HUM`. Without the switch neither is held as unclear.
-    #[test]
-    fn a_line_heard_as_nothing_the_conversation_means_is_held_as_unclear() {
-        use crate::not_speech::{CUT_IN_FRAGMENT, OTHER_SCRIPT};
-        use crate::room_told::Room;
-        let going_on = || Signs {
-            room: Room::Quiet,
-            going_on: true,
-            lamp_asked: false,
-            turned: None,
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let said = (10_000_000, 11_000_000);
-        let hindi = "नमस्ते, आप कैसे हैं?";
-        let spanish = "Venga, nos vemos luego.";
-        for hum in [false, true] {
-            let mut heeding = Heeding::new(false, true, None, None);
-            heeding.asking_again(hum);
-            assert_eq!(
-                heeding.judge(1, said, hindi, going_on()),
-                Some(OTHER_SCRIPT)
-            );
-            assert_eq!(heeding.unclear(1), Some((OTHER_SCRIPT, false)));
-            heeding.ended_as_cut_in(2);
-            assert_eq!(
-                heeding.judge(2, said, spanish, going_on()),
-                Some(CUT_IN_FRAGMENT)
-            );
-            assert_eq!(heeding.unclear(2), Some((CUT_IN_FRAGMENT, hum)));
-            // Not a cut-in: some Spanish is no fault of its own.
-            assert_ne!(
-                heeding.judge(3, said, spanish, going_on()),
-                Some(CUT_IN_FRAGMENT)
-            );
-            assert_eq!(heeding.unclear(3), None);
-        }
-        let mut off = Heeding::new(false, true, None, None);
-        off.ended_as_cut_in(2);
-        assert_ne!(off.judge(1, said, hindi, going_on()), Some(OTHER_SCRIPT));
-        assert_ne!(
-            off.judge(2, said, spanish, going_on()),
-            Some(CUT_IN_FRAGMENT)
-        );
-        assert_eq!((off.unclear(1), off.unclear(2)), (None, None));
     }
 
     #[test]
@@ -24542,30 +24407,6 @@ mod tests {
         }
     }
 
-    /// The reviewer's P3 on #2210: with the switch, a line named to a face
-    /// turned to the lamp lifts only the strict busy rule's and `busy_bar`'s
-    /// holds; a conversation's line heard in another script is still held
-    /// and asked again.
-    #[test]
-    fn with_named_always_an_unclear_line_named_to_a_face_stays_held() {
-        use crate::room_told::Room;
-        let mut heeding = super::Heeding::new(true, false, None, None);
-        heeding.always_answering_named();
-        heeding.asking_again(false);
-        let signs = super::Signs {
-            room: Room::Busy,
-            going_on: true,
-            lamp_asked: false,
-            turned: Some(true),
-            names: vec![(1_000_200_000, 0.977)],
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let held = heeding.judge(9, (1_000_000_000, 1_003_000_000), "नमस्ते, आप कैसे हैं?", signs);
-        assert_eq!(held, Some(crate::not_speech::OTHER_SCRIPT));
-    }
-
     /// One line judged in a busy room, with `PAI_NAMED_ALWAYS` when
     /// `always`: (held, marked named to a face).
     fn named_always_judged(
@@ -25650,9 +25491,6 @@ mod tests {
             unless_simple(crate::called::ENVIRONMENT).as_deref(),
             unless_simple(crate::called::BUSY_ENVIRONMENT).as_deref(),
         );
-        let unclear = crate::not_speech::unclear_arguments(
-            unless_simple(crate::not_speech::UNCLEAR_ENVIRONMENT).as_deref(),
-        );
         ProductFlags {
             attention: has(&attention, crate::attention::FLAG),
             attention_busy: has(&attention, crate::attention::BUSY_FLAG),
@@ -25670,7 +25508,6 @@ mod tests {
                 turned_away: false,
                 name_note: has(&note, crate::called::FLAG)
                     .then_some((has(&note, crate::called::BUSY_FLAG), false)),
-                ask_unclear: set(unclear).then_some(false),
             },
         }
     }
@@ -25789,7 +25626,6 @@ mod tests {
                 "reads the bus for the same caller, set in heeding_by_switches",
             ),
             ("keep_unjudged", "told of each line"),
-            ("ended_as_cut_in", "told of each line"),
             ("lamp_did", "told of what the lamp did"),
             ("turn_opened", "told of each turn"),
             ("privacy_changed", "told of each privacy change"),
@@ -30268,7 +30104,7 @@ mod tests {
                 .to_string();
             assert!(error.contains(name), "{error}");
         }
-        let error = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs, None)
+        let error = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs)
             .err()
             .unwrap()
             .to_string();
@@ -30285,18 +30121,18 @@ mod tests {
             assert!(error.contains("CREDENTIALS_DIRECTORY"), "{error}");
             assert!(!error.contains("secret"), "{error}");
         }
-        let found = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs, None)
+        let found = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs)
             .unwrap()
             .unwrap();
         assert!(found.answers(super::super::net::search::FETCH));
         assert!(
-            super::search_for(&config(), search(SearchRoute::OpenRouter), dirs, None)
+            super::search_for(&config(), search(SearchRoute::OpenRouter), dirs)
                 .unwrap()
                 .is_none()
         );
-        assert!(super::search_for(&config(), search(SearchRoute::Exa), dirs, None).is_err());
+        assert!(super::search_for(&config(), search(SearchRoute::Exa), dirs).is_err());
         assert!(
-            super::search_for(&config(), RouteFlags::default(), dirs, None)
+            super::search_for(&config(), RouteFlags::default(), dirs)
                 .unwrap()
                 .is_none()
         );
@@ -30404,15 +30240,13 @@ mod tests {
             search: Some(SearchRoute::DeepSeek),
             ..RouteFlags::default()
         };
-        let search = super::search_for(&config, search_route, None, None)
+        let search = super::search_for(&config, search_route, None)
             .unwrap()
             .unwrap();
-        // The search itself is asked of pai-search on the bus; a page is still read by
-        // DeepSeek's fetch, over the relay, with its key.
         search
             .answer(
-                super::super::net::search::FETCH,
-                &serde_json::json!({"url": "https://example.com/rain"}),
+                super::super::net::search::NAME,
+                &serde_json::json!({"query": "rain in Hanoi"}),
             )
             .await;
         let seen = server.await.unwrap();
@@ -30425,7 +30259,7 @@ mod tests {
         assert!(chat.contains(r#""thinking":{"type":"disabled"}"#));
         let searched = seen[1].to_lowercase();
         assert!(
-            searched.starts_with("post /deepseek/v1/tools/fetch http/1.1"),
+            searched.starts_with("post /deepseek/v1/tools/search http/1.1"),
             "{searched}"
         );
         assert!(searched.contains("authorization: bearer relay-key"));

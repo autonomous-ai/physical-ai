@@ -56,6 +56,9 @@ pub(crate) fn callers_in(container: Option<&std::ffi::OsStr>) -> Vec<Writer> {
 pub const ON_A_CALL: &str = "on_a_call";
 /// How sure the eyes must be before what a person is doing holds a moment.
 pub const SURE_ENOUGH: f32 = 0.5;
+/// How many impulses said are remembered, newest kept: far more than stand at once
+/// (`MindMomentRequest::MOST` a moment), and an impulse's id is never made again.
+pub const SAID_KEPT: usize = 256;
 /// Kept back from the choice's deadline for the answer's way back.
 pub const MARGIN: Duration = Duration::from_millis(150);
 
@@ -71,6 +74,8 @@ pub mod quiet {
     pub const MODEL: &str = "model_failed";
     /// A person's line, or a newer moment, came first.
     pub const SUPERSEDED: &str = "superseded";
+    /// Every impulse taken was said already, by an earlier moment: one impulse, one said decision.
+    pub const ALREADY_SAID: &str = "already_said";
     /// The person is on a call (`world/doing`): the lamp's own words wait.
     pub const ON_A_CALL: &str = "on_a_call";
 }
@@ -170,9 +175,19 @@ impl Mind {
         };
         let id = new_id("d");
         let standing = self.standing().await;
-        let taken = wordable(&asked.impulses, &standing);
+        // One impulse, at most one said decision: one the mind has said already is never worded
+        // again, whoever asks it again (the main test lamp's double hello, 21 Dec 14:20).
+        let (said_before, taken): (Vec<Impulse>, Vec<Impulse>) =
+            wordable(&asked.impulses, &standing)
+                .into_iter()
+                .partition(|impulse| self.said_before(&impulse.id));
+        let before: Vec<String> = said_before
+            .iter()
+            .map(|impulse| impulse.id.clone())
+            .collect();
         let cause_id = taken
             .first()
+            .or(said_before.first())
             .map(|impulse| impulse.id.clone())
             .or_else(|| asked.impulses.first().cloned())
             .unwrap_or_else(|| id.clone());
@@ -194,6 +209,17 @@ impl Mind {
             taken: Vec::new(),
             said: false,
         };
+        // Asked again for what it already said: answered as taken, so the choice never has its
+        // skill say it plain, and nothing is said.
+        let again = Taken {
+            taken: before.clone(),
+            said: false,
+        };
+        if taken.is_empty() && !before.is_empty() {
+            return self
+                .quiet(&mut reply, again, decide(false, Some(quiet::ALREADY_SAID)))
+                .await;
+        }
         if taken.is_empty() {
             reply(nothing);
             let decision = decide(false, Some(quiet::NOTHING_TAKEN));
@@ -268,6 +294,20 @@ impl Mind {
         // late. The choice waits for this answer before it runs the skill itself, so words the
         // voice took by the choice's deadline are taken; any it took past it are stopped: the lamp
         // never says a hello twice.
+        // Another moment said these meanwhile: nothing more is said of them.
+        if taken.iter().all(|impulse| self.said_before(&impulse.id)) {
+            let again = Taken {
+                taken: before
+                    .iter()
+                    .cloned()
+                    .chain(taken.iter().map(|impulse| impulse.id.clone()))
+                    .collect(),
+                said: false,
+            };
+            return self
+                .quiet(&mut reply, again, decide(false, Some(quiet::ALREADY_SAID)))
+                .await;
+        }
         let within = by.saturating_duration_since(Instant::now());
         let said = self.say(&id, 1, first, within).await;
         let why = match said {
@@ -284,8 +324,13 @@ impl Mind {
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
+        self.mark_said(taken.iter().map(|impulse| impulse.id.clone()));
         reply(Taken {
-            taken: taken.iter().map(|impulse| impulse.id.clone()).collect(),
+            taken: taken
+                .iter()
+                .map(|impulse| impulse.id.clone())
+                .chain(before)
+                .collect(),
             said: true,
         });
         self.spoken.said(&id);
@@ -371,6 +416,25 @@ impl Mind {
         })
         .await
         .unwrap_or_default()
+    }
+
+    /// Whether an earlier moment's words for this impulse were taken by the voice.
+    fn said_before(&self, impulse: &str) -> bool {
+        self.said_impulses
+            .lock()
+            .is_ok_and(|said| said.iter().any(|id| id == impulse))
+    }
+
+    /// These impulses said: kept, the newest [`SAID_KEPT`].
+    fn mark_said(&self, impulses: impl Iterator<Item = String>) {
+        if let Ok(mut said) = self.said_impulses.lock() {
+            for id in impulses {
+                said.push_back(id);
+                while said.len() > SAID_KEPT {
+                    said.pop_front();
+                }
+            }
+        }
     }
 
     async fn standing(&self) -> Vec<Impulse> {

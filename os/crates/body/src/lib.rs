@@ -67,6 +67,7 @@ pub mod runtime;
 pub mod seat_say;
 pub mod targets;
 pub mod trajectory;
+mod travel;
 pub mod units;
 pub mod unplug;
 pub mod unseat_in;
