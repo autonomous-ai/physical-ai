@@ -3133,6 +3133,7 @@ dependencies = [
  "pai-body",
  "pai-bus",
  "pai-env",
+ "pai-expression",
  "pai-ipc",
  "pai-local-time",
  "pai-msgs",

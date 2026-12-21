@@ -597,6 +597,10 @@ pub struct Service {
     rest_refusal_said: Option<String>,
     /// `gate/hold` (Brain v3): when it was last read, and what it holds.
     gate: Option<(Bus, Option<u64>)>,
+    /// The feeling in the ring, beside the head's (`glow.rs`).
+    glow: Option<(Publisher, crate::glow::Glow)>,
+    /// The local minute of the day last told to the planner, while known.
+    minute: Option<u16>,
     held: GateHeld,
     unplug: Option<crate::unplug::Unplug>,
     pub counts: Counts,
@@ -670,6 +674,8 @@ impl Service {
             sleep_claim: None,
             rest_refusal_said: None,
             gate: None,
+            glow: None,
+            minute: None,
             held: GateHeld::default(),
             unplug: unplug
                 .then(|| crate::unplug::Unplug::new(bus, resting))
@@ -720,6 +726,22 @@ impl Service {
     /// `light` nothing of the light, and `all` neither.
     pub fn with_gate(mut self, bus: &Bus) -> Self {
         self.gate = Some((bus.clone(), None));
+        self
+    }
+
+    /// Show the feeling in the ring too, together with the head (Brain v3,
+    /// the amygdala's row): asked on `light/request` at `idle`, so any other
+    /// light asked for comes before it. Where the light can't be asked for,
+    /// the head still shows it.
+    pub fn with_feeling_light(mut self, bus: &Bus) -> Self {
+        match bus.publisher_declared(
+            pai_msgs::LightRequest::TOPIC,
+            &pai_msgs::LightRequest::declaration(),
+            crate::glow::SOURCE,
+        ) {
+            Ok(asks) => self.glow = Some((asks, crate::glow::Glow::default())),
+            Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
+        }
         self
     }
 
@@ -811,6 +833,7 @@ impl Service {
             }
             self.engine.set_sleep_claim(began, claim.as_ref());
         }
+        let mut felt = None;
         if let Some((bus, looked, state)) = self.mood.as_mut() {
             if looked.is_none_or(|at| began.saturating_sub(at) >= 250_000) {
                 *looked = Some(began);
@@ -823,7 +846,8 @@ impl Service {
             }
             self.engine.set_mood_breath(phase);
             self.engine.set_mood_liveliness(liveliness);
-            self.engine.set_mood_felt(felt_in(state.as_ref(), began));
+            felt = felt_in(state.as_ref(), began);
+            self.engine.set_mood_felt(felt);
         }
         // The zone or offset given, and a minute since the last (#820).
         let due = self.local.is_some()
@@ -839,6 +863,7 @@ impl Service {
                     // The last time of day given is not to be carried on
                     // for its two minutes of freshness either.
                     self.engine.forget_daytime();
+                    self.minute = None;
                 }
                 eprintln!(
                     "pai-expression: {}",
@@ -855,13 +880,15 @@ impl Service {
             && let Some(local) = &self.local
         {
             self.sequence = self.sequence.saturating_add(1);
+            let minute = local.minute_of_day(wall_ms);
+            self.minute = Some(minute);
             let daytime = Input::DayTime {
                 stamp: ClockStamp {
                     clock_id: self.clock.clone(),
                     at_us: began,
                     sequence: self.sequence,
                 },
-                minute: local.minute_of_day(wall_ms),
+                minute,
             };
             match self.engine.ingest(began, daytime) {
                 Ok(()) => self.counts.accepted += 1,
@@ -1005,9 +1032,28 @@ impl Service {
                 wall_ms.saturating_add(at_us.saturating_sub(began) / 1_000),
             )
         });
-        // The light is planned, not published (Brain v3): nothing read
-        // `expression/light`, and the design's `light/request` waits for
-        // `pai-light`. The ring draws the unplug's sleep itself.
+        // The turn's light is planned, not published (Brain v3): nothing read
+        // `expression/light`, and the ring draws the turn and the unplug's
+        // sleep itself. What the lamp feels is asked of the ring, in the
+        // tick that planned the head, and never while nothing is asked of
+        // the head: paused, or ready to unplug (`glow.rs`).
+        if let Some((asks, glow)) = &mut self.glow {
+            let may = if output.body.is_none() || !crate::glow::by_day(self.minute) {
+                crate::glow::May::default()
+            } else {
+                self.engine.may_glow()
+            };
+            let felt = felt.filter(|felt| at_us < felt.until_us);
+            if let Some(ask) = glow.step(
+                at_us,
+                &self.clock,
+                felt.map(|felt| felt.kind),
+                may,
+                self.engine.person_light(),
+            ) {
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
+        }
         if let (Some(unplug), Some(request)) = (&mut self.unplug, unplug_request) {
             account(&mut self.counts, unplug.acknowledge(at_us, &request));
         }
@@ -1412,6 +1458,97 @@ mod unplug_tests {
         let output = fixture.step(unix_ms());
         assert!(!latched(&fixture), "the body is handed back");
         assert!(!output.state.behaviours.contains(&"asleep".into()));
+    }
+
+    /// Ready to unplug, nothing is asked of the head, so the ring isn't
+    /// asked to show a feeling either.
+    #[test]
+    fn a_lamp_ready_to_unplug_shows_no_feeling_in_the_ring() {
+        use pai_msgs::{Felt, FeltKind, JointState, LightRequest, MoodState};
+        for ready in [false, true] {
+            let mut fixture =
+                Fixture::with_initial_voice(true, true, Catalogue::builtin(), false, false);
+            let bus = fixture.bus.clone();
+            let noon = 12 * 60 - i32::from(minute_of_day(unix_ms(), 0));
+            let asks = bus
+                .publisher_declared(
+                    LightRequest::TOPIC,
+                    &LightRequest::declaration(),
+                    "expression",
+                )
+                .unwrap();
+            fixture.service.local = Some(crate::local_time::LocalTime::Offset(noon));
+            fixture.service.mood = Some((bus.clone(), None, None));
+            fixture.service.glow = Some((asks, crate::glow::Glow::default()));
+            let mut ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
+            let stamp = ClockStamp {
+                clock_id: "test".into(),
+                at_us: 1_000_000,
+                sequence: 1,
+            };
+            bus.publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
+                .unwrap()
+                .publish_json(
+                    1,
+                    &VoiceTiming {
+                        stamp: stamp.clone(),
+                        session_id: "voice".into(),
+                        turn: 1,
+                        request: 1,
+                        state: Voice::Resting,
+                        accepting_input: false,
+                        event: VoiceEvent::State,
+                        first_audio_us: None,
+                    },
+                )
+                .unwrap();
+            bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+                .unwrap()
+                .publish_json(
+                    1,
+                    &MoodState {
+                        stamp,
+                        session_id: "mood".into(),
+                        awake: 1.,
+                        energy: 0.5,
+                        warmth: 0.5,
+                        asleep: false,
+                        attention: None,
+                        familiarity: pai_msgs::Familiarity::Unknown,
+                        familiar: None,
+                        breath: None,
+                        felt: Some(Felt {
+                            kind: FeltKind::Glad,
+                            until_us: 60_000_000,
+                        }),
+                    },
+                )
+                .unwrap();
+            bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+                .unwrap()
+                .publish_json(
+                    1,
+                    &JointState {
+                        name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+                            .map(str::to_owned)
+                            .to_vec(),
+                        position: vec![0.; 5],
+                        velocity: vec![0.; 5],
+                        effort: vec![0.; 5],
+                        commanded: vec![0.; 5],
+                    },
+                )
+                .unwrap();
+            if ready {
+                fixture.request("ready", "r1");
+            }
+            let wall = unix_ms();
+            for at_us in [1_000_000, 1_050_000, 1_100_000] {
+                fixture.service.step(|| at_us, wall);
+            }
+            let asked = ring.recv(Duration::ZERO).unwrap().is_some();
+            assert_eq!(asked, !ready, "ready to unplug: {ready}");
+        }
     }
 
     #[test]
