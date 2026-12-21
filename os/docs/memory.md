@@ -587,7 +587,7 @@ With `PAI_OWNER_LINK=on` (off unless set, in no product unit; the second
 route only) the owner links the two by their own words. Their "I'm <the
 typed name>", which a known face giving another name already sends as
 `remember_my_face` (`PAI_NAMES_RENAME_ASKED`), is taken as the link in
-place of a rename (`owner_link::taken`, `tools::run_call_with_scope`'s
+place of a rename (`owner_link::taken`, `tools::run_call_routed`'s
 face route): the face name is posted as the owner
 (`onboarding::owner_linked`), and from the next owner refresh (within
 `OWNER_EVERY`, 10 s) `owner_ids` holds both ids. The name is then given, the
@@ -1134,7 +1134,7 @@ deleting while an open mouth is not detected) holds only with that switch
 off, and then with no exception: a forget on such a
 line, theirs by their face alone in view or named late on a line admitted
 as the room's (`ScopeLease::reached_by_one_face`), is asked of no memory,
-theirs or the room's (`tools::run_call_with_scope`), with only
+theirs or the room's (`tools::run_call_routed`), with only
 `PAI_PERSON_SCOPE_ONE_FACE` on. A forget naming what (`about`) or which
 (`source_id`) is told `ONE_FACE_NAMED_FORGET`, so the lamp says it will
 forget that when it sees them say it and asks them to look at it and say it
@@ -2596,7 +2596,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `remember`'s own description is unchanged. A keep they asked for is
     still said back, so a mishearing can be put right (N5's rule is kept).
   - **A quiet keep is their heard words** (`keep_quietly::unheard`, in
-    `tools::run_call_with_scope`). A quiet keep is never said back, so the
+    `tools::run_call_routed`). A quiet keep is never said back, so the
     person can't catch a word the model put in (20 Oct: "my favourite tea is
     jasmine" kept as "My favorite food is jasmine"). A `remember` the line
     didn't ask for (`remember::asked::asks_to_keep`), that is no yes to the
@@ -3105,7 +3105,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     take the just kept thing. A guessed `source_id` on such a line runs
     only when the last kept thing, or the follow-up just asked about, has
     those words. The guard (`remember::named_forget`, run in
-    `tools::run_call_with_scope` for spoken turns and in `messages` for
+    `tools::run_call_routed` for spoken turns and in `messages` for
     texts) sends a `Named` pick as `forget {about, heard_named}`.
   - **What names a thing** (`remember::named_subject`): the last sentence
     that asks to forget, its words after the first forget word ("forget",
@@ -3219,7 +3219,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     than forgetting it by id (the Reviewer-lead's P2 on #6692). A
     held forget run on that yes and the Live route's
     (`PAI_VOICE_ROUTE=gemini`) go through the same guard in
-    `tools::run_call_with_scope`, in their scope or the room's. Tests:
+    `tools::run_call_routed`, in their scope or the room's. Tests:
     `remember::tests`
     `a_plain_yes_to_the_which_question_asks_again_never_takes_their_newest_keep`,
     `a_plain_yes_on_the_rooms_line_never_takes_the_rooms_newest_keep`,

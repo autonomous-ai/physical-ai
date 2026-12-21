@@ -6538,8 +6538,8 @@ it landed`); và một câu ngắn được kể.
 
 ### Nhịp báo vẫn đang làm trước đây
 
-Đèn không tự báo tiến độ theo thời gian. `PAI_PROGRESS_NEWS=on` chỉ
-cho phép thông báo do chính sách quyết định. Các giá trị `still` và
+Đèn không tự báo tiến độ theo thời gian. `PAI_PROGRESS_NEWS` đã bị bỏ
+cùng Policy cũ. Các giá trị `still` và
 `on,still` đã bị bỏ. Phần dưới mô tả các phép thử trước đây.
 
 - **Khi nào.** Mỗi việc đang `working` được tính từ lúc giao: lúc giọng nói

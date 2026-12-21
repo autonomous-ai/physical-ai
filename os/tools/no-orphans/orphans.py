@@ -89,6 +89,9 @@ SERVICE_CALLS = {
     "Client::new_private_from_naming": ("call", 1),
     "Calls::new_private_from": ("call", 1),
     "Calls::new_private_from_naming": ("call", 1),
+    # pai-ipc's one pinning rule for a private caller, and its one call.
+    "private_call::client": ("call", 1),
+    "private_call::ask": ("call", 1),
 }
 # Calls whose first argument is the bus but whose name is not a bus name
 # (reqwest's Client::new(), say) are dropped by the name check below.

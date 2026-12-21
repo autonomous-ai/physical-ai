@@ -623,7 +623,7 @@ async fn lines_known(
     let seen_ran = ran.clone();
     let keep_marks = KEEP_MARKS.with(std::cell::Cell::take);
     // With `real`, each call runs on the voice's own memory route
-    // (`tools::run_call_scoped`, as the worker's runner does) against the
+    // (`tools::run_call_routed`, as the worker's runner does) against the
     // test's memory socket, here on the test's thread so the test's switches
     // hold for it.
     let route = real.map(|real| {
@@ -661,7 +661,7 @@ async fn lines_known(
                         name,
                         args,
                     };
-                    crate::tools::run_call_scoped(route, &call, request, heard, &lease)
+                    crate::tools::run_call_routed(route, &call, request, heard, Some(&lease), false)
                         .1
                         .0
                 }
