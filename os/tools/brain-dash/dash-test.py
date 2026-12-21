@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for the dashboard's parts that run without a lamp: the Turns rows (turns.py), the journal rules
-(journal_filter.py), the lamp side's field lists (lamp_loop.py), how the lamp is reached (serve.py), and that
+"""Tests for the dashboard's parts that run without a lamp: the Turns rows (turns.py), the Brain view
+(boxes.py), the journal rules (journal_filter.py), the lamp side's field lists (lamp_loop.py), how the lamp is reached (serve.py), and that
 no word can reach the page.
 
     python3 -B -I dash-test.py
@@ -15,6 +15,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import boxes  # noqa: E402
 import journal_filter  # noqa: E402
 import lamp_loop  # noqa: E402
 import serve  # noqa: E402
@@ -293,6 +294,126 @@ class Serving(unittest.TestCase):
                 serve.STATE, serve.REPLAY = old
             with open(os.path.join(d, "last.json")) as f:
                 self.assertNotIn("turns", f.read())
+
+
+# A small design in the doc's own form: three boxes, a topic arrow, an ask arrow and one going back.
+SMALL = """# x
+
+## 2. How the parts work together
+
+```mermaid
+flowchart LR
+    S["Senses: pai-eyes"] -->|features| W["The world: pai-world"]
+    W -.->|asks| X["Actors: pai-body"]
+    X -->|how it went| W
+```
+"""
+
+
+def a_snapshot(links=(), asks=(), senders=None, programs=None):
+    return {"links": [dict({"flag": "design", "rate": None, "age": None}, **l) for l in links],
+            "asks": [dict({"flag": "design", "n": 0, "age": None}, **a) for a in asks],
+            "topics": senders or {}, "programs": programs or {}}
+
+
+class TheDiagram(unittest.TestCase):
+    def test_the_boxes_and_arrows_are_the_designs_and_every_program_has_a_box(self):
+        repo = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+        sys.path.insert(0, os.path.join(repo, "os", "tools", "brain-v3-design"))
+        try:
+            import brain_design
+            programs = list(brain_design.design(repo)["programs"])
+        finally:
+            sys.path.pop(0)
+        with open(os.path.join(repo, "os", "docs", "brain-v3.md")) as f:
+            d = boxes.drawing(f.read(), programs)
+        self.assertEqual(d["unplaced"], [], "a program of the design is in no box: place it in boxes.PLACED")
+        held = {p for b in d["boxes"] for p in b["programs"]}
+        self.assertTrue(set(programs) <= held)
+        self.assertGreaterEqual(len(d["boxes"]), 5)
+        self.assertTrue(any(e["dashed"] for e in d["edges"]) and any(not e["dashed"] for e in d["edges"]))
+        self.assertTrue(all({e["from"], e["to"]} <= {b["id"] for b in d["boxes"]} for e in d["edges"]))
+
+    def test_a_small_design_is_read_with_its_columns_and_its_arrow_back(self):
+        d = boxes.drawing(SMALL, ["pai-eyes", "pai-world", "pai-body"], {}, [])
+        self.assertEqual([(b["id"], b["title"], b["col"], b["programs"]) for b in d["boxes"]],
+                         [("S", "Senses", 0, ["pai-eyes"]), ("W", "The world", 1, ["pai-world"]),
+                          ("X", "Actors", 2, ["pai-body"])])
+        self.assertEqual([(e["from"], e["to"], e["dashed"], e["back"]) for e in d["edges"]],
+                         [("S", "W", False, False), ("W", "X", True, False), ("X", "W", False, True)])
+        self.assertEqual(d["unplaced"], [])
+        self.assertEqual(boxes.drawing(SMALL, ["pai-eyes", "pai-new"], {}, [])["unplaced"], ["pai-new"])
+
+    def test_a_line_it_cannot_read_is_an_error_not_a_box_dropped(self):
+        with self.assertRaises(ValueError):
+            boxes.parse(SMALL.replace("-->|features|", "==>|features|"))
+        with self.assertRaises(ValueError):
+            boxes.parse("# no diagram here")
+
+
+class LiveBoxes(unittest.TestCase):
+    def setUp(self):
+        self.d = boxes.drawing(SMALL, ["pai-eyes", "pai-world", "pai-body"], {}, [])
+
+    def edge(self, live, a, b):
+        return next(e for e in live["edges"] if (e["from"], e["to"]) == (a, b))
+
+    def test_an_arrow_is_green_amber_or_red_by_its_names(self):
+        links = [{"t": "faces", "w": "pai-eyes", "r": "pai-world", "state": "flowing", "rate": 9.5, "age": 80},
+                 {"t": "room", "w": "pai-eyes", "r": "pai-world", "state": "silent"}]
+        live = boxes.live(self.d, a_snapshot(links))
+        self.assertEqual(self.edge(live, "S", "W")["colour"], "amber")
+        self.assertEqual(self.edge(live, "S", "W")["rate"], 9.5)
+        links[1]["state"] = "flowing"
+        self.assertEqual(self.edge(boxes.live(self.d, a_snapshot(links)), "S", "W")["colour"], "green")
+        for l in links:
+            l["state"] = "nopub"
+        self.assertEqual(self.edge(boxes.live(self.d, a_snapshot(links)), "S", "W")["colour"], "red")
+        # an ask with a live server is good, one with none is not
+        asks = [{"s": "act", "c": "pai-world", "p": "pai-body", "state": "idle"}]
+        self.assertEqual(self.edge(boxes.live(self.d, a_snapshot(asks=asks)), "W", "X")["colour"], "green")
+        asks[0]["state"] = "notserved"
+        self.assertEqual(self.edge(boxes.live(self.d, a_snapshot(asks=asks)), "W", "X")["colour"], "red")
+
+    def test_not_yet_and_not_listened_are_shown_and_never_judged(self):
+        links = [{"t": "faces", "w": "pai-eyes", "r": "pai-world", "state": "awaited"},
+                 {"t": "hidden/x", "w": "pai-eyes", "r": "pai-world", "state": "nopub", "rate": 3.0, "age": 5}]
+        e = self.edge(boxes.live(self.d, a_snapshot(links), private=["hidden/"]), "S", "W")
+        self.assertEqual((e["colour"], e["judged"]), ("none", 0))
+        self.assertEqual({n["n"]: (n["state"], n["rate"], n["age"]) for n in e["names"]},
+                         {"faces": ("awaited", None, None), "hidden/x": ("unseen", None, None)})
+
+    def test_a_box_lights_for_two_seconds_after_its_program_publishes(self):
+        senders = {"faces": {"senders": {"pai-eyes": {"rate": 2.0, "age": 1500, "n": 9}}}}
+        progs = {"pai-eyes": {"unit": "pai-eyes.service", "a": "active", "s": "running"}}
+        live = boxes.live(self.d, a_snapshot(senders=senders, programs=progs))
+        s = next(b for b in live["boxes"] if b["id"] == "S")
+        self.assertTrue(s["lit"])
+        self.assertEqual(s["chips"][0]["run"], "running")
+        senders["faces"]["senders"]["pai-eyes"]["age"] = 2500
+        s = next(b for b in boxes.live(self.d, a_snapshot(senders=senders))["boxes"] if b["id"] == "S")
+        self.assertFalse(s["lit"])
+        self.assertEqual(s["chips"][0]["run"], "not on this lamp")
+
+    def test_a_box_lists_what_goes_in_and_out_and_nothing_a_message_says(self):
+        links = [{"t": "faces", "w": "pai-eyes", "r": "pai-world", "state": "flowing", "rate": 2.0, "age": 40,
+                  "why": "a sentence that must not reach the page"}]
+        live = boxes.live(self.d, a_snapshot(links))
+        w = next(b for b in live["boxes"] if b["id"] == "W")
+        self.assertEqual([(x["n"], x["from"], x["box"], x["rate"]) for x in w["in"]], [("faces", "pai-eyes", "Senses", 2.0)])
+        self.assertEqual(next(b for b in live["boxes"] if b["id"] == "S")["out"][0]["to"], "pai-world")
+        # two readers in one box: one line in, the sender's
+        two = links + [dict(links[0], r="pai-other", state="silent", rate=None, age=None)]
+        d = boxes.drawing(SMALL.replace('"The world: pai-world"', '"The world: pai-world, pai-other"'),
+                          ["pai-eyes", "pai-world", "pai-other", "pai-body"], {}, [])
+        w = next(b for b in boxes.live(d, a_snapshot(two))["boxes"] if b["id"] == "W")
+        self.assertEqual([(x["n"], x["from"], x["state"], x["rate"], x["age"]) for x in w["in"]],
+                         [("faces", "pai-eyes", "flowing", 2.0, 40)])
+        words = [s for s in strings(live) if not SAFE.match(s)]
+        # the design's own words (box titles, arrow labels) are the only strings with spaces
+        allowed = {b["title"] for b in self.d["boxes"]} | {b["detail"] for b in self.d["boxes"]} | \
+                  {e["words"] for e in self.d["edges"]} | {"not on this lamp", "not running"}
+        self.assertEqual([s for s in words if s not in allowed], [])
 
 
 if __name__ == "__main__":

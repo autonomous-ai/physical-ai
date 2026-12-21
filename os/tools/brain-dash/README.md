@@ -30,8 +30,10 @@ after the last one closes or hides. With nobody watching, nothing runs on the la
 
 ## The views
 
-- **Brain v3**: the design's programs in their lanes, every link the design draws, coloured by what the lamp does
-  with it. See [The Brain v3 view](#the-brain-v3-view).
+- **Brain** (the first view): Brain v3's own diagram, live: which part of the brain is busy, and what flows
+  between the parts. See [The Brain view](#the-brain-view).
+- **Brain v3 links**: the design's programs in their lanes, every link the design draws, coloured by what the lamp does
+  with it. See [The Brain v3 links view](#the-brain-v3-links-view).
 - **Turns**: one row per line the lamp heard, and one per start of its own. See [Turns](#turns).
 - **Machine**: every unit as a part in its lane, every topic as a pin on its publisher, a link to each part that
   reads it; a unit that runs the trial build carries the A/B badge.
@@ -72,7 +74,38 @@ pai-voice's and pai-name's journals give the last 15 minutes again (nothing is c
 rows are made of ids, codes, numbers and times, because nothing else reaches this computer (see
 [What leaves the lamp](#what-leaves-the-lamp)).
 
-## The Brain v3 view
+## The Brain view
+
+The boxes and arrows are the diagram in [brain-v3.md](../../docs/brain-v3.md) ("How the parts work together"),
+read from the doc each time the server starts (`boxes.py`), so the view follows the design as it changes. Solid
+arrows are topics, dashed arrows asks, as the diagram draws them. Each arrow carries the contract's topics and
+asks whose sender and reader sit in the two boxes it joins.
+
+- **A box** holds the programs its words name. For the boxes whose words name none, `boxes.py`'s `PLACED` says
+  which of the design's programs are drawn there: the detectors, and what runs on the lamp at once. `SPLIT` puts
+  part of a program in another box: the voice's microphone and the body's joint readings are the devices' raw data,
+  the voice's hearing is a detector's, and the skills' impulses come from the lamp at once. A program drawn as
+  only a part of itself is in italics. The test fails when the design gains a program no box holds.
+- **It lights** when one of its programs published, within the last 2 s, a topic that belongs to the box. Each
+  program is a chip that lights the same way. A stopped program is struck through in red, and one not on this lamp
+  is faint.
+- **An arrow** is **green** when every topic and ask on it flows, **amber** when some do and **red** when none
+  does. A topic flows when its sender sends within its window, or keeps a live value for a kept topic, as the
+  Brain v3 links view judges it. An ask flows when its server is there to answer. "Not yet" topics and asks, and
+  those the listener never listens to (the topics that stay on the lamp, the mind's thread, the sound and the
+  voice's families), are shown and never judged: an arrow with nothing to judge is grey. The width and the moving
+  dot are the rate in messages a second.
+- **Click a box** for what goes in and out: each topic or ask, who sends it or reads it, in which box, its rate,
+  when it was last seen and its state. **Click an arrow** for its topics and asks. Names, senders, rates and
+  times only: this view reads no message, so no payload and no words can show.
+- A link whose two programs sit in boxes the diagram draws no arrow between (the world view to the mind, for
+  example) is in both boxes' lists, and the count is under the drawing.
+
+It needs nothing new on the lamp: it is made from the same SSH session and the same snapshot as the other views.
+Its rates are the listener's, which takes each message's length, time and sender from the kernel and never copies
+the message in.
+
+## The Brain v3 links view
 
 The design's programs in its lanes, left to right as in the design's diagrams: **Senses** → **Detectors** →
 **World** → **Deciders** → **Actors**. pai-voice and pai-body are drawn twice, as the design draws them: what they

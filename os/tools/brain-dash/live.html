@@ -232,6 +232,34 @@ svg.focus .port:not(.hl){opacity:.1}
 .turns .done{color:var(--green)} .turns .failed{color:var(--red)} .turns .refused,.turns .cut{color:var(--orange)}
 .turns .q{color:var(--grey)} .turns .join{color:var(--faint);font-size:11px}
 .turns h3{font:600 13px var(--sans);color:var(--text);margin:22px 0 6px}
+/* the Brain view: the design's diagram, live */
+.parts{position:relative}
+.parts svg{display:block}
+.parts .bx rect.body{fill:var(--card);stroke:var(--sep2);stroke-width:1;rx:12;transition:stroke .3s,fill .3s}
+.parts .bx.lit rect.body{stroke:#ffd60a;stroke-width:2;fill:#26241a}
+.parts .bx.sel rect.body{stroke:#0a84ff;stroke-width:2}
+.parts .bx{cursor:pointer}
+.parts .bx .t{font:600 13px var(--sans);fill:var(--text)}
+.parts .bx .d{font:11px var(--sans);fill:var(--grey)}
+.parts .cp rect{fill:#2c2c2e;rx:7;transition:fill .3s}
+.parts .cp text{font:11px var(--mono);fill:var(--muted)}
+.parts .cp.lit rect{fill:#3a3317} .parts .cp.lit text{fill:#ffd60a}
+.parts .cp.part text{font-style:italic}
+.parts .cp.down text{fill:var(--red);text-decoration:line-through} .parts .cp.absent text{fill:var(--faint)}
+.parts .ar path.w{fill:none;stroke-linecap:round;transition:stroke .4s,stroke-width .4s}
+.parts .ar path.hit{fill:none;stroke:transparent;stroke-width:14;cursor:pointer}
+.parts .ar text{font:11px var(--sans);fill:var(--grey);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.parts .ar text .rt{fill:var(--text2);font-variant-numeric:tabular-nums}
+.parts .ar.sel path.w{filter:drop-shadow(0 0 4px #0a84ff)}
+.parts .pdet{position:absolute;right:0;top:44px;width:min(560px,46%);max-height:calc(100% - 10px);overflow:auto;background:var(--card);
+  border:1px solid var(--sep2);border-radius:12px;padding:12px 14px;display:none;box-shadow:0 8px 30px #000a}
+.parts .pdet.show{display:block}
+.parts .pdet h2{font:600 15px var(--sans);margin:0 26px 2px 0} .parts .pdet h3{font:600 12.5px var(--sans);margin:14px 0 4px;color:var(--text)}
+.parts .pdet .close{position:absolute;right:10px;top:8px;background:none;border:0;color:var(--grey);font-size:15px;cursor:pointer}
+.parts .pdet td{padding:2px 6px 2px 0;vertical-align:top} .parts .pdet td.r,.parts .pdet td.mono{white-space:nowrap} .parts .pdet .q{color:var(--grey)}
+.parts .legend{font:12px var(--sans);color:var(--grey);margin:4px 0 0} .parts .legend b{font-weight:600}
+.parts .s-flowing,.parts .s-called{color:var(--green)} .parts .s-silent,.parts .s-idle,.parts .s-socket,.parts .s-unseen,.parts .s-awaited{color:var(--grey)}
+.parts .s-nopub,.parts .s-notserved,.parts .s-refused{color:var(--red)} .parts .s-noreader,.parts .s-nocaller,.parts .s-mixed{color:var(--orange)}
 .tbl td{padding:6px 10px;border-bottom:.5px solid var(--sep);vertical-align:top;color:var(--text2)}
 .tbl td.mono{font-family:var(--mono);font-size:12px;color:var(--text)}
 .tbl tr:hover td{background:rgba(255,255,255,.03)}
@@ -407,7 +435,7 @@ svg.focus .port:not(.hl){opacity:.1}
   <div id="body">
     <section id="mainpane">
       <nav id="viewbar">
-        <div class="seg" id="views"><button data-view="brain">Brain v3</button><button data-view="turns">Turns</button><button data-view="machine">Machine</button><button data-view="loop">The loop</button><button data-view="who">Who talks to whom</button><button data-view="table">Table</button></div>
+        <div class="seg" id="views"><button data-view="parts" title="The design's diagram, live">Brain</button><button data-view="brain" title="Every link of the design, program by program">Brain v3 links</button><button data-view="turns">Turns</button><button data-view="machine">Machine</button><button data-view="loop">The loop</button><button data-view="who">Who talks to whom</button><button data-view="table">Table</button></div>
         <span class="counts" id="counts"></span>
         <span class="bopts" id="bopts"><span class="seg small"><button data-bo="awaited" title="Links the design itself says are not built yet">Not yet</button><button data-bo="extra" title="Links on the lamp that the design does not have (today's code)">Not in the design</button></span></span>
         <span class="streams">Steady streams <span class="seg small" id="streams"><button data-s="faint">faint</button><button data-s="full">full</button></span></span>
@@ -1483,8 +1511,9 @@ const PLAIN = {voice:"Voice", capture:"Voice capture", name:"Ears", eyes:"Eyes",
   services:"Linked services", setup:"Setup", mood:"Mood", world:"World state", selftest:"Self-test", visitors:"Shell sessions"};
 const plain = id => PLAIN[id] || label(id);
 
-let view = (() => { try { return localStorage.getItem("lampdash.view.v3") || "brain"; } catch (e) { return "brain"; } })();
-if (!["brain", "turns", "machine", "loop", "who", "table"].includes(view)) view = "brain";
+// the last view watched; the first time, the Brain view (?view=NAME opens another, below)
+let view = (() => { try { return localStorage.getItem("lampdash.view.v3") || "parts"; } catch (e) { return "parts"; } })();
+if (!["parts", "brain", "turns", "machine", "loop", "who", "table"].includes(view)) view = "parts";
 let alt = null, altKey = "", earlierOpen = true;
 function setView(v){
   view = v;
@@ -1507,6 +1536,7 @@ $("views").addEventListener("click", e => { const b = e.target.closest("button[d
 function renderAlt(){
   if (view === "machine" || !model) return;
   if (view === "brain") renderBrain();
+  else if (view === "parts") renderParts();
   else if (view === "turns") renderTurns();
   else if (view === "table") renderTable();
   else if (view === "who") renderWho();
@@ -1596,6 +1626,168 @@ function renderTurns(){
       `</tbody></table></div>`;
   }
   if (box.dataset.html !== html){ const sc = box.scrollTop; box.innerHTML = html; box.dataset.html = html; box.scrollTop = sc; }
+}
+
+// ---- The Brain view: Brain v3's own diagram (brain-v3.md, section 2), live -------------------------------
+// The boxes and arrows are the design's (collect.py's brain.boxes, made by boxes.py). A box lights when one of
+// its programs published in the last 2 s; an arrow is green when every topic and ask on it flows (a topic
+// within its window, an ask with a live server), amber when some do, red when none does; a moving dot and the
+// width show the rate. Names, rates and times only: no message is read for this view.
+const P_COL = {green:"#30d158", amber:"#ff9f0a", red:"#ff453a", none:"#636366"};
+const P_STATE = {flowing:"flowing", silent:"declared, nothing within its window", nopub:"no publisher", noreader:"no reader",
+  awaited:"not yet, as the design says", unseen:"not listened: it stays on the lamp or carries sound", mixed:"some links flow",
+  called:"called", idle:"served, not called lately", socket:"by its own socket", notserved:"not served", nocaller:"its caller is not running",
+  refused:"called and refused"};
+let pSel = null, pKey = "";
+function pLayout(bx){
+  const COLW = 196, BW = 150, GAP = 26, TOP = 10;
+  const byCol = {};
+  for (const b of bx.boxes){
+    // chips wrap inside the box: a rough width of each program's name
+    // a long title wraps onto a second line, at a space
+    const words = b.title.split(" "); b._tl = [""];
+    for (const w of words){ const cur = b._tl[b._tl.length - 1]; if (cur && (cur + " " + w).length > 21) b._tl.push(w); else b._tl[b._tl.length - 1] = cur ? cur + " " + w : w; }
+    const head = (b._tl.length - 1) * 15;
+    b._head = head;
+    let x = 10, y = 50 + head, rows = 1;
+    b._chips = b.chips.map(c => { const w = c.p.length * 6.7 + 12; if (x + w > BW - 8){ x = 10; y += 22; rows++; }
+      const at = {x, y, w}; x += w + 5; return at; });
+    b._h = Math.max(70, 50 + head + rows * 22 + 6);
+    (byCol[b.col] = byCol[b.col] || []).push(b);
+  }
+  let bottom = 0;
+  for (const col of Object.values(byCol)){
+    let y = TOP;
+    col.sort((a, c) => a.row - c.row).forEach(b => { b._x = 20 + b.col * COLW; b._y = y; b._w = BW; y += b._h + GAP; bottom = Math.max(bottom, y); });
+  }
+  const at = Object.fromEntries(bx.boxes.map(b => [b.id, b]));
+  let lane = 0;
+  const lanes = bx.edges.filter(e => !e.back && at[e.to].col - at[e.from].col > 1).length;
+  const H = bottom + 30 + lanes * 18 + 40;
+  for (const e of bx.edges){
+    const a = at[e.from], b = at[e.to];
+    const ay = a._y + a._h / 2, by = b._y + b._h / 2;
+    if (e.back){
+      const x1 = a._x + a._w / 2, x2 = b._x + b._w / 2, top = Math.min(a._y, b._y);
+      e._d = `M${x1},${a._y} C${x1},${top - 70} ${x2},${top - 70} ${x2},${b._y}`;
+      e._lx = (x1 + x2) / 2; e._ly = top - 60;
+    } else if (b.col - a.col > 1){
+      const x1 = a._x + a._w, x2 = b._x, ly = bottom + 18 + lane++ * 18;
+      e._d = `M${x1},${ay} C${x1 + 26},${ay} ${x1 + 14},${ly} ${x1 + 40},${ly} L${x2 - 40},${ly} C${x2 - 14},${ly} ${x2 - 26},${by} ${x2},${by}`;
+      e._lx = (x1 + x2) / 2; e._ly = ly - 5;
+    } else {
+      const x1 = a._x + a._w, x2 = b._x, mx = (x1 + x2) / 2;
+      e._d = `M${x1},${ay} C${mx},${ay} ${mx},${by} ${x2},${by}`;
+      e._lx = mx; e._ly = (ay + by) / 2 - 8; e._short = true;
+    }
+  }
+  const W = 40 + (Math.max(...bx.boxes.map(b => b.col)) + 1) * COLW;
+  return {W, H, top: 70};
+}
+function pDetail(d, most = 27){
+  const t = d.replace(/pai-[a-z0-9-]+/g, "").replace(/[(),:\s]+/g, " ").trim();
+  return t.length > most ? t.slice(0, most - 1) + "…" : t;
+}
+function pAgo(ms){ const a = fmtAge(ms); return a === "now" ? a : a + " ago"; }
+function pWidth(rate){ return 1.6 + Math.min(5, Math.log10(1 + (rate || 0)) * 2.6); }
+function pDur(rate){ return rate > 0 ? Math.max(0.6, Math.min(8, 6 / rate)) : 0; }
+function renderParts(){
+  const b = (lastFull && lastFull.brain) || {}, bx = b.boxes;
+  const box = $("altview");
+  if (!bx || bx.error){
+    const why = !lastFull ? "Waiting for the lamp's first picture…" : b.error ? b.error : bx && bx.error ? "No drawing: " + bx.error : "Loading the design…";
+    const html = `<p class="mtx-head">${esc(why)}</p>`;
+    if (box.dataset.html !== html){ box.innerHTML = html; box.dataset.html = html; pKey = ""; }
+    return;
+  }
+  const key = "parts|" + bx.boxes.map(x => x.id + ":" + x.chips.map(c => c.p).join(",")).join(";") + "|" + bx.edges.map(e => e.from + e.to).join(",");
+  if (pKey !== key || !box.querySelector(".parts")){
+    pKey = key;
+    const L = pLayout(bx);
+    const arrows = bx.edges.map((e, i) => `<g class="ar" data-i="${i}"><path id="pa${i}" class="w" d="${e._d}" marker-end="url(#pm-none)"${e.dashed ? ` stroke-dasharray="6 5"` : ""}/>` +
+      `<path class="hit" d="${e._d}"/><circle r="3" fill="#fff" opacity="0"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#pa${i}"/></animateMotion></circle>` +
+      `<text x="${e._lx}" y="${e._ly}" text-anchor="middle">${e._short ? "" : esc(e.words) + " "}<tspan class="rt"></tspan></text><title></title></g>`).join("");
+    const boxes = bx.boxes.map(x => `<g class="bx" data-id="${esc(x.id)}"><rect class="body" x="${x._x}" y="${x._y}" width="${x._w}" height="${x._h}" rx="12"/>` +
+      `<text class="t" x="${x._x + 10}" y="${x._y + 20}">${x._tl.map((l, k) => `<tspan x="${x._x + 10}" dy="${k ? 15 : 0}">${esc(l)}</tspan>`).join("")}</text>` +
+      `<text class="d" x="${x._x + 10}" y="${x._y + 36 + x._head}">${esc(pDetail(x.detail))}<title>${esc(x.detail)}</title></text>` +
+      x.chips.map((c, j) => { const at = x._chips[j]; return `<g class="cp" data-p="${esc(c.p)}"><rect x="${x._x + at.x}" y="${x._y + at.y - 13}" width="${at.w}" height="18"/>` +
+        `<text x="${x._x + at.x + 6}" y="${x._y + at.y}">${esc(c.p.replace(/^pai-/, ""))}</text><title></title></g>`; }).join("") + `</g>`).join("");
+    const marks = Object.entries(P_COL).map(([k, c]) => `<marker id="pm-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join("");
+    box.innerHTML = `<div class="parts"><p class="mtx-head">Brain v3's diagram, from <span class="mono">brain-v3.md</span>, live on the lamp. Click a box or an arrow for what goes in and out.</p>` +
+      `<svg viewBox="0 ${-L.top} ${L.W} ${L.H + L.top}" style="width:100%;max-width:${L.W}px;height:auto"><defs>${marks}</defs>${arrows}${boxes}</svg>` +
+      `<div class="legend"></div><div class="pdet"></div></div>`;
+    box.dataset.html = "";
+    box.querySelector(".parts svg").addEventListener("click", ev => {
+      const g = ev.target.closest(".bx, .ar");
+      pSel = g ? (g.classList.contains("bx") ? {box: g.dataset.id} : {edge: +g.dataset.i}) : null;
+      updateParts();
+    });
+    box.querySelector(".pdet").addEventListener("click", ev => { if (ev.target.closest(".close")){ pSel = null; updateParts(); } });
+  }
+  updateParts();
+}
+function updateParts(){
+  const bx = lastFull && lastFull.brain && lastFull.brain.boxes;
+  const root = document.querySelector("#altview .parts"); if (!bx || !root) return;
+  bx.edges.forEach((e, i) => {
+    const g = root.querySelector(`.ar[data-i="${i}"]`); if (!g) return;
+    const w = g.querySelector("path.w"), c = P_COL[e.colour] || P_COL.none;
+    w.setAttribute("stroke", c); w.setAttribute("stroke-width", pWidth(e.rate).toFixed(1)); w.setAttribute("marker-end", `url(#pm-${e.colour})`);
+    const flowing = e.names.some(n => n.state === "flowing");
+    const dot = g.querySelector("circle"), am = dot.querySelector("animateMotion");
+    const dur = pDur(e.rate) || (flowing ? 3 : 0);
+    dot.setAttribute("opacity", dur ? "0.9" : "0");
+    if (dur && am.getAttribute("dur") !== dur.toFixed(1) + "s") am.setAttribute("dur", dur.toFixed(1) + "s");
+    g.querySelector(".rt").textContent = e.rate ? fmtRate(e.rate) : e.judged ? `${e.good}/${e.judged}` : "";
+    g.querySelector("title").textContent = `${e.words}: ${e.good} of ${e.judged} flowing` + (e.rate ? `, ${fmtRate(e.rate)}` : "") + "\n" +
+      e.names.map(n => `${n.kind === "ask" ? "(ask) " : ""}${n.n}: ${P_STATE[n.state] || n.state}`).join("\n");
+    g.classList.toggle("sel", !!(pSel && pSel.edge === i));
+  });
+  for (const x of bx.boxes){
+    const g = root.querySelector(`.bx[data-id="${CSS.escape(x.id)}"]`); if (!g) continue;
+    g.classList.toggle("lit", x.lit); g.classList.toggle("sel", !!(pSel && pSel.box === x.id));
+    for (const c of x.chips){
+      const cg = g.querySelector(`.cp[data-p="${CSS.escape(c.p)}"]`); if (!cg) continue;
+      cg.classList.toggle("lit", c.lit); cg.classList.toggle("part", c.part);
+      cg.classList.toggle("down", c.run === "not running"); cg.classList.toggle("absent", c.run === "not on this lamp");
+      cg.querySelector("title").textContent = `${c.p}: ${c.run}` + (c.part ? ", the part of it drawn here" : "") +
+        (c.age != null ? `; published ${pAgo(c.age)}` : "; nothing published here since this page started");
+    }
+  }
+  const lit = bx.boxes.filter(x => x.lit).length;
+  root.querySelector(".legend").innerHTML = `<b>${lit}</b> of ${bx.boxes.length} boxes published in the last ${bx.lit_ms / 1000} s. ` +
+    `Arrows: <b style="color:${P_COL.green}">green</b> every topic and ask on it flows, <b style="color:${P_COL.amber}">amber</b> some do, ` +
+    `<b style="color:${P_COL.red}">red</b> none does, grey nothing to judge yet. Solid is a topic, dashed an ask; the width and the dot are the rate. ` +
+    `Topics that stay on the lamp or carry sound are never listened to, so they show as not listened.` +
+    (bx.undrawn ? ` ${bx.undrawn} links of the design run between boxes the diagram draws no arrow for: each is in its boxes' inputs and outputs.` : "");
+  const det = root.querySelector(".pdet");
+  let html = "";
+  if (pSel && pSel.box){
+    const x = bx.boxes.find(y => y.id === pSel.box);
+    if (x){
+      const row = (it, who, where) => `<tr><td class="mono">${it.kind === "ask" ? "(ask) " : ""}${esc(it.n)}</td><td class="mono">${esc(who)}</td><td class="q">${esc(where)}</td>` +
+        `<td class="r mono">${it.rate ? esc(fmtRate(it.rate)) : it.calls ? esc(it.calls) + " calls" : "—"}</td><td class="r mono">${it.age != null ? esc(pAgo(it.age)) : "—"}</td>` +
+        `<td class="s-${esc(it.state)}">${esc(P_STATE[it.state] || it.state)}</td></tr>`;
+      const head = `<tr class="q"><td>Topic or ask</td><td>Program</td><td>Box</td><td class="r">Rate</td><td class="r">Last seen</td><td>State</td></tr>`;
+      html = `<button class="close" title="Close">✕</button><h2>${esc(x.title)}</h2><div class="q">${esc(pDetail(x.detail, 200))}</div>` +
+        `<div style="margin-top:6px">${x.chips.map(c => `<span class="tagpill" title="${esc(c.run)}">${esc(c.p)}${c.lit ? " ●" : ""}</span>`).join("")}</div>` +
+        `<h3>In (${x.in.length}), who sends it</h3><table>${head}${x.in.map(it => row(it, it.from, it.box)).join("") || `<tr><td class="q">nothing</td></tr>`}</table>` +
+        `<h3>Out (${x.out.length}), who reads it</h3><table>${head}${x.out.map(it => row(it, it.to, it.box)).join("") || `<tr><td class="q">nothing</td></tr>`}</table>` +
+        `<p class="q">Names, senders, rates and times only: never what a message says.</p>`;
+    }
+  } else if (pSel && pSel.edge != null){
+    const e = bx.edges[pSel.edge];
+    if (e){
+      const title = t => (bx.boxes.find(y => y.id === t) || {}).title || t;
+      html = `<button class="close" title="Close">✕</button><h2>${esc(title(e.from))} → ${esc(title(e.to))}</h2><div class="q">${esc(e.words)} · ${e.dashed ? "asks" : "topics"} · ${e.good} of ${e.judged} flowing</div>` +
+        `<table style="margin-top:8px"><tr class="q"><td>Topic or ask</td><td>From</td><td>To</td><td class="r">Rate</td><td class="r">Last seen</td><td>State</td></tr>` +
+        e.names.map(n => `<tr><td class="mono">${n.kind === "ask" ? "(ask) " : ""}${esc(n.n)}</td><td class="mono">${esc(n.from.join(", "))}</td><td class="mono">${esc(n.to.join(", "))}</td>` +
+          `<td class="r mono">${n.rate ? esc(fmtRate(n.rate)) : n.calls ? esc(n.calls) + " calls" : "—"}</td><td class="r mono">${n.age != null ? esc(pAgo(n.age)) : "—"}</td>` +
+          `<td class="s-${esc(n.state)}">${esc(P_STATE[n.state] || n.state)}</td></tr>`).join("") + `</table>`;
+    }
+  }
+  if (det.dataset.html !== html){ det.innerHTML = html; det.dataset.html = html; }
+  det.classList.toggle("show", !!html);
 }
 
 // ---- Who talks to whom (the old Parts map) ------------------------------------------------------------
