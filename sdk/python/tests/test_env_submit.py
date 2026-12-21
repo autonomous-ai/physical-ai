@@ -48,7 +48,7 @@ def test_submit(folder, monkeypatch, capsys, url):
             with zipfile.ZipFile(io.BytesIO(body)) as z:
                 assert sorted(z.namelist()) == ["facts.json", "main.py"]
             return dict(status="running", run_id="abc")
-        return dict(status="done", run_id="abc", score=0, reasons=["Try again"], rank=2)
+        return dict(status="done", run_id="abc", score=0, best_score=16, reasons=["Try again"], rank=2)
 
     monkeypatch.setattr(site, "request", request)
     monkeypatch.setattr(site.time, "sleep", lambda _: None)
@@ -62,6 +62,7 @@ def test_submit(folder, monkeypatch, capsys, url):
     assert cli.main(["env", "submit"]) == 0
     out, err = capsys.readouterr()
     assert "Score 0" in out and "Try again" in out and "Rank 2" in out
+    assert "Your best score on lamp is 16" in out and "@ada" in err
     assert f"{target}/photo-booth/abc" in err and token not in out + err
     assert calls[1:] == [("POST", "/api/submit?environment=photo-booth"), ("GET", "/api/submit/photo-booth/abc")]
     assert cli.main(["env", "submit", "--json"]) == 0
@@ -262,3 +263,16 @@ def test_login_reads_one_piped_code_without_console_or_browser(folder, monkeypat
     assert calls == ([("POST", "/api/cli/token", "x" * 20)] if valid else [])
     out, err = capsys.readouterr()
     assert "x" * 20 not in out + err and "a" * 43 not in out + err
+
+
+def test_dry_run_identifies_destination_and_skips_nested_projects(folder, capsys):
+    site.store.save_token("x" * 43, site.site_account(), email="@ada")
+    assert cli.main(["env", "submit", "--dry-run", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["kind"] == "lamp" and report["account"] == "@ada"
+    assert report["site"] == site.site()
+    nested = folder / "other"
+    nested.mkdir()
+    (nested / ".pai-env.json").write_text("{}")
+    with pytest.raises(ValueError, match="nested environment"):
+        site.pack(folder)

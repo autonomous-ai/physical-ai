@@ -110,6 +110,11 @@ def replay(args):
     from .env_cli import _browse
 
     name, view = recording(args.recording)
+    if getattr(args, "target", None):
+        from . import robot_cli
+        selected = robot_cli.resolve(args.target)
+        if selected.model != view["robot_kind"]:
+            raise ValueError(f"This recording uses {view['robot_kind']}. Run pai env replay without --robot to watch the recorded model.")
     environments.preflight(view["robot_kind"])
     _, folder = environments.resolve(name)
     detached = (dict(creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)

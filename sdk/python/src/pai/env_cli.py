@@ -51,7 +51,7 @@ def register(commands):
         usage = {
             "ls": "List environment IDs, robot models and scoring options. Use --robot NAME to filter by a registered robot.",
             "open": "Run pai env open dj-club to open FILAMENT and create dj-club/ here. Reopening keeps your edits to main.py.",
-            "test": "Run pai env test in the working folder to practice at normal speed. For a faster run, use pai env test --speed 4.",
+            "test": "Run pai env test in the working folder to practice at normal speed. For a faster run, use pai env test --speed 4. With --json each line is a JSON event. Program output goes to stderr.",
             "replay": "In the working folder, run pai env replay to watch your latest practice or pai env replay 1 to watch your first. The simulator can stay open.",
         }
         sub = subs.add_parser(name, help=help_text, description=usage[name])
@@ -216,7 +216,7 @@ def _thinking(sim, robot_name="NAME"):
         return f"Model status unavailable. Run pai robot stop {robot_name} and reopen the environment."
     mode = sim.call("sim/env_thinking", {})["mode"]
     if mode == "deepseek":
-        return "think_fast and think_slow send prompts to DeepSeek using your key. API charges apply."
+        return "Thinking calls send prompts to DeepSeek using your key. API charges apply."
     if mode == "relay":
         return "think_fast and think_slow use the configured relay."
     if mode == "invalid":

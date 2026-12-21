@@ -235,5 +235,8 @@ def _run(args):
             if db["current"] == name:
                 db["current"] = next((n for n, v in items.items() if "id" in v), None) or robots.add(db, "lamp")
             row = {"removed": name}
+        current = db["current"]
     print(json.dumps(row) if args.json else f"Removed {name}." if action == "rm" else _line(row))
+    if action in ("new", "add") and not row["current"] and not args.json:
+        print(f"{current} stays selected. To switch, run pai robot use {name}.")
     return 0

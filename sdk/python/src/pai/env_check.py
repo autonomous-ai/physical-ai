@@ -292,7 +292,14 @@ def run(args):
     folder = args.folder.resolve()
     if (folder / "environment.json").is_symlink():
         raise ValueError("Unexpected symlink: environment.json")
-    info = data.read(folder / "environment.json")
+    if not (folder / "environment.json").is_file():
+        if (folder / ".pai-env.json").is_file():
+            raise ValueError("This is a working folder. Run pai env test here. Use pai env check on the source folder containing environment.json.")
+        raise ValueError(f"No environment.json in {folder}. Run pai env check on an environment source folder.")
+    try:
+        info = data.read(folder / "environment.json")
+    except OSError as error:
+        raise ValueError(f"Cannot read environment.json in {folder}: {error}") from error
     from . import robot_cli
     kinds = [robot_cli.resolve(args.target).model] if args.target else data.robot_kinds(info)
     if len(kinds) > 1 and (args.write_picture or args.write_physics):
@@ -349,8 +356,8 @@ def _check_robot(args, folder, kind):
         for index, (scene, moment, facts, item) in enumerate(cases):
             scores = {}
             for program in ("good", "weak"):
-                if not args.json:
-                    print(f"Practice {index} · {moment['title']} · {program}.py", flush=True)
+                print(f"Practice {index} · {moment['title']} · {program}.py",
+                      file=sys.stderr if args.json else sys.stdout, flush=True)
                 goals, record = _play(folder / f"examples/{program}.py", scene, moment, facts, args.speed)
                 source, scores[program] = _score(item, goals, record)
             if scores["good"] is None:

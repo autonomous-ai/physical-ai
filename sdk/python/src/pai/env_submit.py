@@ -75,7 +75,10 @@ def request(method, path, token, body=None):
         if not isinstance(result, dict):
             raise ValueError
         if not 200 <= response.status < 300:
-            raise LampError(result.get("error") or f"Site returned HTTP {response.status}")
+            if response.status == 401:
+                raise LampError("Run pai login and paste a new code.")
+            message = result.get("error") or result.get("detail") or f"Site returned HTTP {response.status}"
+            raise LampError(str(message).replace("pai login --site", "pai login"))
         return result
     except (OSError, http.client.HTTPException, ValueError) as error:
         why = "The site took too long to reply." if isinstance(error, TimeoutError) else f"Could not reach {site()}."
@@ -131,7 +134,7 @@ def sign_in(args, logout):
             if (not isinstance(token, str) or not re.fullmatch("[A-Za-z0-9_-]{43}", token)
                     or not isinstance(answer.get("handle"), str) or not answer["handle"].strip()):
                 raise LampError("Invalid site sign-in response. Run pai login again.")
-            store.save_token(token, where)
+            store.save_token(token, where, email="@" + answer["handle"])
             result = {"signed_in": True, "handle": answer["handle"]}
             message = f"Signed in as @{answer['handle']} on {site()}"
     except (OSError, EOFError, KeyError) as error:
@@ -148,6 +151,8 @@ def pack(root):
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         for here, dirs, files in os.walk(root, onerror=raise_error):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d not in {"__pycache__", "venv", "node_modules"}]
+            if Path(here) != root and (".pai-env.json" in files or {"environment.json", "challenge.json"}.issubset(files)):
+                raise ValueError(f"Move the nested environment {Path(here).relative_to(root)} out of this working folder before submitting.")
             if Path(here) == root and "runs" in dirs:
                 dirs.remove("runs")
             for name in dirs + files:
@@ -188,9 +193,11 @@ def run(args):
             raise ValueError
     except (OSError, ValueError, TypeError, KeyError):
         raise ValueError("Run pai env submit in the folder created by pai env open.") from None
-    if getattr(args, "target", None):
+    robot_name = project.get("robot_name")
+    if getattr(args, "target", None) or project.get("robot_id"):
         from . import robot_cli
-        selected = robot_cli.project_robot(project, args.target)
+        selected = robot_cli.project_robot(project, getattr(args, "target", None))
+        robot_name = selected.name
         if selected.model != project.get("kind", "lamp"):
             raise ValueError(f"Reopen {environment} with --robot {selected.name} before submitting.")
     kind = project.get("kind", "lamp")
@@ -215,11 +222,15 @@ def run(args):
         body = pack(root)
         with zipfile.ZipFile(io.BytesIO(body)) as archive:
             files = [{"path": f.filename, "bytes": f.file_size} for f in archive.infolist()]
+        _, identity = store.saved_token(site_account())
+        context = dict(environment=environment, robot=kind, kind=kind, robot_name=robot_name,
+                       site=site(), account=identity)
         if dry and getattr(args, "json", False):
-            print(json.dumps({"environment": environment, "files": files}))
+            print(json.dumps(dict(context, files=files)))
             return 0
         output = sys.stdout if dry else sys.stderr
         print("Dry run. Nothing sent." if dry else f"Uploading to {destination} for {environment}", file=output)
+        print(f"{environment} · {robot_name or kind} ({kind}) · {site()} · {identity or 'no saved account name'}", file=output)
         for item in files:
             print(f"  {json.dumps(item['path'])}  {item['bytes']} bytes", file=output)
         output.flush()
@@ -262,12 +273,16 @@ def run(args):
         return 130
     ok = answer.get("status") == "done" and answer.get("score") is not None
     if getattr(args, "json", False):
-        print(json.dumps(answer))
+        print(json.dumps({**context, **answer}))
     elif ok:
         print(f"Score {answer['score']}")
+        if answer.get("best_score") is not None:
+            print(f"Your best score on {kind} is {answer['best_score']}.")
         for reason in answer.get("reasons") or []:
             print(f"  {reason}")
         print(f"Rank {answer['rank'] if answer.get('rank') is not None else 'pending'}")
+        if answer.get("rank") is not None:
+            print(f"Score is for this run. Rank uses your best score on the {kind} leaderboard.")
     else:
         raise LampError(answer.get("error") or "The run ended without a score.")
     return 0 if ok else 1

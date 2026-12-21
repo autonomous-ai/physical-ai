@@ -167,10 +167,17 @@ def run(args):
     from . import robot_cli
     if not valid_id(args.name) or args.name == "live" or not args.author.strip():
         raise ValueError("Use an environment ID such as desk-bell and provide an author name.")
-    models = environments.robot_kinds(environments.resolve(args.source)[0]) if args.source else None
+    models = None
+    if args.source:
+        retry = f"pai env fork {args.source} {args.name}"
+        models = environments.robot_kinds(environments.resolve(args.source, retry=retry)[0])
     selected = robot_cli.resolve(args.target, models=models)
     args.kind = selected.model
     parent = args.directory or Path("environments")
+    location = parent.resolve()
+    for ancestor in (location, *location.parents):
+        if (ancestor / ".pai-env.json").is_file():
+            raise ValueError(f"Choose a directory outside the working folder {ancestor}. Run from its parent or use --directory PATH.")
     target = parent / args.name
     if os.path.lexists(target):
         raise ValueError(f"{target} already exists. Choose another name.")

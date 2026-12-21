@@ -232,3 +232,49 @@ def test_use_commits_before_nod_and_preserves_selection_on_connection_failure(co
         db["current"] = "lamp"
     assert cli.main(["robot", "use", "desk"]) == cli.UNREACHABLE
     assert robot_cli.resolve().name == "lamp"
+
+
+@pytest.mark.parametrize("action", ["new", "add", "ls"])
+def test_no_target_flag_in_registry_help(action, capsys):
+    with pytest.raises(SystemExit) as done:
+        cli.main(["robot", action, "--help"])
+    assert done.value.code == 0
+    assert "--robot" not in capsys.readouterr().out
+
+
+def test_missing_environment_and_nested_sources_are_usage_errors(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["env", "check", "missing", "--json"]) == 2
+    assert "environment.json" in json.loads(capsys.readouterr().out)["error"]
+    (tmp_path / ".pai-env.json").write_text("{}")
+    assert cli.main(["env", "check", ".", "--json"]) == 2
+    assert "pai env test" in json.loads(capsys.readouterr().out)["error"]
+    assert cli.main(["env", "new", "desk-bell", "--json"]) == 2
+    assert "outside" in json.loads(capsys.readouterr().out)["error"]
+    assert not (tmp_path / "environments").exists()
+
+
+def test_capabilities_are_discoverable_offline(capsys):
+    assert cli.main(["topic", "info", "body/capabilities", "--json"]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["kind"] == "latest" and info["example"]["light"]
+
+
+def test_replay_declines_a_mismatched_model_before_opening(monkeypatch, capsys):
+    from pai import env_replay
+    monkeypatch.setattr(env_replay, "recording", lambda _: ("dj-club", {"robot_kind": "reachy-mini"}))
+    assert cli.main(["env", "replay", "--robot", "lamp", "--json"]) == 2
+    assert "reachy-mini" in json.loads(capsys.readouterr().out)["error"]
+
+
+@pytest.mark.parametrize(("argv", "hint"), [
+    (["env", "opne", "dj-club"], "pai env open"),
+    (["robot", "list"], "pai robot ls"),
+    (["login", "--site"], "pai login"),
+    (["env", "new", "clone", "--from", "dj-club"], "pai env fork"),
+])
+def test_wrong_spellings_offer_a_fix_without_running(argv, hint, capsys):
+    with pytest.raises(SystemExit) as done:
+        cli.main([*argv, "--json"])
+    assert done.value.code == 2
+    assert hint in json.loads(capsys.readouterr().out)["error"]

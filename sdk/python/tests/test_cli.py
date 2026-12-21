@@ -429,7 +429,9 @@ def test_slow_says_a_failed_task_with_exit_1(capsys, bridge, at):
 LOOK = "[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]"
 
 
-def test_move_sends_degrees_as_the_bodys_counts_and_says_it_played(capsys, bridge, at):
+@pytest.mark.parametrize("model", ["lamp", "reachy-mini"])
+def test_move_sends_degrees_as_the_bodys_counts_and_says_it_played(capsys, bridge, at, monkeypatch, model):
+    monkeypatch.setattr(cli.robots, "kind", lambda info: model)
     body = FakeBody(bridge)
     code, out, err = run_cli(capsys, "move", LOOK, "--name", "look", "--robot", registered(at))
     assert (code, out, err) == (0, "played look\n", "")
@@ -511,7 +513,7 @@ def test_a_bad_move_is_usage_before_anything_connects(capsys, monkeypatch):
     code, _, err = run_cli(capsys, "move", "[[0,0,0,0]]")
     assert code == 2 and "frame 0 has 4 values, not 5" in err
     code, _, err = run_cli(capsys, "move", "nod")
-    assert code == 2 and "the frames is not JSON" in err
+    assert code == 2 and "Frames must be a JSON list" in err
 
 
 def test_cant_connect_is_exit_3_and_no_lamp_is_usage(capsys, monkeypatch):

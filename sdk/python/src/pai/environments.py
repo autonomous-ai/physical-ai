@@ -165,7 +165,7 @@ def _fetch(url: str, path: Path, digest: str):
         part.replace(path)
 
 
-def resolve(name: str):
+def resolve(name: str, *, retry=None):
     index = catalog()
     if not isinstance(name, str) or not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", name) or name not in index["entries"]:
         raise ValueError(f"Unknown environment {name!r}. See pai env ls.")
@@ -185,7 +185,7 @@ def resolve(name: str):
         try:
             _fetch(f"{RAW}/{revision}/environments/{name}/{quote(rel)}", folder / rel, digest)
         except OSError as error:
-            raise ValueError(f"Could not download {name}. Check your connection and cache folder, then retry pai env open {name}.") from error
+            raise ValueError(f"Could not download {name}. Check your connection and cache folder, then retry {retry or f'pai env open {name}'}.") from error
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         list(pool.map(fetch, entry["files"].items()))

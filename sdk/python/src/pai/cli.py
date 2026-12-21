@@ -77,7 +77,12 @@ def _dispatch(args: argparse.Namespace) -> int:
             return terminal.problem(code, "Starting your virtual lamp", message, "pai robot --help")
         return _fail(code, message, as_json)
 
+    target = getattr(args, "target", None)
+    suffix = f" --robot {target}" if target else ""
     try:
+        if target and ((args.command == "topic" and verb == "info") or
+                       (args.command == "env" and args.action == "parts")):
+            raise _Usage("This command uses the local reference. Omit --robot.")
         return args.run(args)
     except sim_background.SimFailed as error:
         return failure(FAILED, str(error))
@@ -86,7 +91,7 @@ def _dispatch(args: argparse.Namespace) -> int:
     except NotConnected as error:
         return failure(UNREACHABLE, str(error))
     except LampError as error:
-        return failure(FAILED, _in_lm_words(str(error)))
+        return failure(FAILED, _in_lm_words(str(error), suffix))
     except KeyboardInterrupt:
         if args.command == "env":
             action = args.action
@@ -100,9 +105,9 @@ def _dispatch(args: argparse.Namespace) -> int:
             return OK
         # Anything else stopped before it finished: never said as done (exit 130, as a shell's).
         if args.command == "program" and verb != "ls":
-            next_step = f"run pai program ls before retrying; pai program logs NAME shows errors and pai program stop NAME stops it"
+            next_step = f"run pai program ls{suffix} before retrying. Read errors with pai program logs NAME{suffix}. Stop it with pai program stop NAME{suffix}."
         elif args.command == "think" and args.slow:
-            next_step = f"check pai topic sub tasks/status --once before submitting another task"
+            next_step = f"check pai topic sub tasks/status --once{suffix} before submitting another task"
         elif args.command == "topic" and args.verb == "sub":
             wanted = "a message arrived" if args.count is None else f"all {args.count} messages arrived"
             return _fail(INTERRUPTED, f"interrupted before {wanted}; run the command again to wait", as_json)
@@ -146,7 +151,9 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     class Commands(argparse._SubParsersAction):
         def add_parser(self, name, **kwargs):
             path = (self._prog_prefix + " " + name).removeprefix("pai ")
-            if path.startswith("env ") or path == "env":
+            if path in {"robot ls", "robot new", "robot add", "env parts", "topic info"}:
+                kwargs["parents"] = [output_only]
+            elif path.startswith("env ") or path == "env":
                 kwargs["parents"] = [common]
             if path in DESCRIPTIONS:
                 kwargs["help"] = DESCRIPTIONS[path]
@@ -173,14 +180,29 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
             for field in ("robot_action", "action", "verb"):
                 if message.startswith(f"argument {field}:"):
                     message = message.replace(f"argument {field}:", "argument command:", 1)
+            if message.startswith("argument command: invalid choice:"):
+                typo = re.search("invalid choice: '([^']+)'", message)
+                groups = [a for a in self._actions if isinstance(a, argparse._SubParsersAction)]
+                if typo and groups:
+                    word = typo[1]
+                    suggestions = difflib.get_close_matches(word, list(groups[0].choices), n=1, cutoff=0.7)
+                    if word == "list" and "ls" in groups[0].choices:
+                        suggestions = ["ls"]
+                    if suggestions:
+                        message += f". Try {self.prog} {suggestions[0]}."
+            if moving and "unrecognized arguments" in message:
+                message += "; quote all frames as one JSON list, such as '[[0,0,0,0,0],[0,0,5,0,0],[0,0,0,0,0]]' --step-ms 800"
+            if "unrecognized arguments:" in message:
+                if "--from" in message:
+                    message += ". To copy an environment, use pai env fork SOURCE NAME."
+                if "--site" in message:
+                    message += ". Sign in with pai login."
             if json_errors:
                 _print_json({"error": message, "exit": USAGE})
             if message == "the following arguments are required: command":  # a bare pai: what there is
                 self.print_help(sys.stderr)
                 self.exit(USAGE, f"\n{self.prog}: Choose a command. Try {self.prog} robot ls.\n")
             self.print_usage(sys.stderr)
-            if moving and "unrecognized arguments" in message:  # frames typed unquoted
-                message += "; quote all frames as one JSON list, such as '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0],[0,0,0,0,0]]'"
             self.exit(USAGE, f"{self.prog}: error: {message}\n")
 
     # The parser and its subparsers share the same explicit target.
@@ -199,9 +221,12 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     # On the subcommands too, so they go anywhere; SUPPRESS keeps a value given before them.
     common.add_argument("--robot", dest="target", action=Target, metavar="ROBOT", default=argparse.SUPPRESS,
                         help="robot name from pai robot ls")
+    output_only = Parser(add_help=False)
+    output_only.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
+                             help="print JSON for scripts, including errors")
     common.add_argument(
         "--json", action="store_true", default=argparse.SUPPRESS,
-        help="print JSON for scripts, including errors",
+        help="print JSON for scripts, including errors. Streams print one JSON value per line.",
     )
     parser = Parser(
         prog="pai",
@@ -296,7 +321,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     move = command("move", _move, "play a move: frames of degrees from standing, and say whether it played")
     move.add_argument(
         "frames",
-        help="JSON list of frames in degrees, ordered head pitch, head roll, base yaw, shoulder, elbow. Start and end with five zeros. Duration is (frame count - 1) × --step-ms and must be 1.5 to 10 seconds. The order differs from body/joint_states.",
+        help="JSON list of frames in degrees, ordered head pitch, head roll, yaw, then shoulder and elbow for a lamp or right and left antenna for Reachy Mini. Start and end with five zeros. Duration is (frame count - 1) × --step-ms and must be 1.5 to 10 seconds. The order differs from body/joint_states.",
     )
     move.add_argument("--step-ms", type=int, default=600, help="milliseconds between frames, 40 to 1000 (default 600)")
     move.add_argument(
@@ -1597,7 +1622,7 @@ def _move(args: argparse.Namespace) -> int:
         raise _Usage(f"{error}") from None
     with _connect(args) as lamp:
         profile = robots.kind(lamp.server_info)
-        if profile not in ("lamp", "unknown") or "body/mood" not in lamp.services():
+        if profile not in ("lamp", "reachy-mini", "unknown") or "body/mood" not in lamp.services():
             raise _Usage("this robot does not offer the lamp's five-joint move; check pai service ls")
         # A frame past what a move may take a joint, where the robot says, is refused (ValueError:
         # exit 2) and nothing sent; one past a joint's least or most goes only as far as it reaches.
@@ -1640,15 +1665,16 @@ def _deploy(args: argparse.Namespace) -> int:
             theirs = library["robot"] if " " in library["robot"] else f"{DISTRIBUTION} {library['robot']}"  # a former distribution's says its name
             print(f"runs with the robot's {theirs}, older than this {__version__}: {library['why']}", flush=True)
     # Its files are there; whether it runs is the bridge's answer to start it, said as it is.
-    trouble = _not_running(done.get("started"), name)
+    target = f" --robot {args.target}" if args.target else ""
+    trouble = _not_running(done.get("started"), name, target)
     if trouble is not None:
         return _fail(FAILED, trouble, args.json)
     if args.json:
         return OK
     if _finished(done.get("started")):
-        print(f"started {name} and finished successfully (exit 0). Read the output with pai program logs {name}.")
+        print(f"started {name} and finished successfully (exit 0). Read the output with pai program logs {name}{target}.")
     else:
-        print(f"started {name}. Follow its output with pai program logs {name} -f.")
+        print(f"started {name}. Follow its output with pai program logs {name} -f{target}.")
     return OK
 
 
@@ -1671,7 +1697,7 @@ def _finished(status: Any) -> bool:
     return isinstance(status, dict) and status.get("state") == "finished"
 
 
-def _not_running(status: Any, name: str) -> str | None:
+def _not_running(status: Any, name: str, target: str = "") -> str | None:
     """Why a program the bridge was asked to start isn't running, by the status it answered with
     ({state, pid, last_exit}); None when it runs, has finished (exit 0), or when the answer says
     nothing of it."""
@@ -1680,7 +1706,7 @@ def _not_running(status: Any, name: str) -> str | None:
     state, pid, last = status.get("state"), status.get("pid"), status.get("last_exit")
     if (state == "running" and pid is not None) or _finished(status):
         return None
-    see = f"see pai program logs {name}; pai program stop {name} stops it while you fix and redeploy"
+    see = f"see pai program logs {name}{target}; pai program stop {name}{target} stops it while you fix and redeploy"
     then = {"restarting": "the bridge will start it again", "stopped": "it is stopped"}.get(_cell(state), f"it is {_cell(state)}")
     if isinstance(last, dict) and last.get("error"):
         return f"the robot couldn't start {name}: {last['error']}; {then}; {see}"
@@ -1690,13 +1716,14 @@ def _not_running(status: Any, name: str) -> str | None:
 
 
 def _apps(args: argparse.Namespace) -> int:
+    target = f" --robot {args.target}" if args.target else ""
     with _connect(args) as lamp:
         found = lamp.apps()
     if args.json or not isinstance(found, list):
         _print_json(found) if args.json else print(_readable(found))
         return OK
     if not found:
-        print("No programs on this robot. Run pai program deploy main.py to add one.")
+        print(f"No programs on this robot. Run pai program deploy main.py{target} to add one.")
         return OK
     now = _now()  # the robot's times are seconds since 1970 by its clock: close to this one
     columns = ("name", "state", "pid", "restarts", "last exit")
@@ -1717,8 +1744,8 @@ def _apps(args: argparse.Namespace) -> int:
     for each in found:
         if isinstance(each, dict) and each.get("state") == "restarting":
             name = _printable(each.get("name", "NAME"))
-            _note(f"{name} is restarting: run pai program logs {name} to see why; "
-                  f"pai program stop {name} stops restarts while you fix and redeploy")
+            _note(f"{name} is restarting: run pai program logs {name}{target} to see why; "
+                  f"pai program stop {name}{target} stops restarts while you fix and redeploy")
     return OK
 
 
@@ -1833,10 +1860,11 @@ def _app_verb(args: argparse.Namespace, method: str, done: str) -> int:
         answer = getattr(lamp, method)(args.name)
     if args.json:
         _print_json(answer)
-    trouble = _not_running(answer, args.name) if method == "start_app" else None
+    target = f" --robot {args.target}" if args.target else ""
+    trouble = _not_running(answer, args.name, target) if method == "start_app" else None
     if method == "stop_app" and isinstance(answer, dict) and answer.get("state") not in (None, "stopped", "finished"):
         trouble = (f"{args.name} isn't stopped yet: it is {_cell(answer['state'])}; "
-                   f"run pai program ls to check again, and pai program logs {args.name} to see why")
+                   f"run pai program ls{target} to check again, and pai program logs {args.name}{target} to see why")
     if trouble is not None:  # asked to run it is not running: said as the bridge answered
         return _fail(FAILED, trouble, args.json)
     if not args.json:
@@ -1885,7 +1913,7 @@ def _printable(value: Any) -> str:
     return text if len(text) <= _MOST_SAID else text[: _MOST_SAID - 3] + "..."
 
 
-def _in_lm_words(text: str) -> str:
+def _in_lm_words(text: str, suffix: str = "") -> str:
     """The library's hints, as pai's commands give them."""
     text = text.replace("pai.topics() lists them", f"pai topic ls lists them").replace(
         "pai.services() lists them", f"pai service ls lists them"
@@ -1894,7 +1922,8 @@ def _in_lm_words(text: str) -> str:
         return ("this virtual lamp cannot host programs. Run pai robot new lamp, "
                 "then retry pai program deploy with --robot NAME using the new robot’s name")
     if text.startswith("apps/") and "no app " in text and " is deployed" in text:
-        text += f"; run pai program ls for deployed names, or pai program deploy PATH to install it"
+        name = text.partition("no app ")[2].partition(" is deployed")[0]
+        return f"No program named {name} is deployed. Run pai program ls{suffix} or pai program deploy PATH{suffix}."
     return text
 
 
@@ -1977,6 +2006,8 @@ def _json_arg(text: str, what: str) -> Any:
     except RecursionError:
         raise _Usage(f"{what} is nested too deeply; use fewer nested arrays or objects") from None
     except ValueError as error:
+        if what == "the frames":
+            raise _Usage("Frames must be a JSON list. Try pai move '[[0,0,0,0,0],[0,0,5,0,0],[0,0,0,0,0]]' --step-ms 800.") from None
         raise _Usage(f"{what} is not JSON ({error}); quote it, such as '{{\"n\": 1}}'") from None
     try:
         # json.loads accepts NaN, Infinity and overflowing exponents. Reject these before

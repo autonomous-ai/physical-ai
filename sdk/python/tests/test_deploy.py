@@ -258,7 +258,7 @@ def test_lm_deploy_and_start_say_a_program_that_isnt_running(capsys, bridge, tmp
     assert (code, out) == (1, "deployed main: 1 file, 5 bytes, runs main.py\n")
     assert err == (
         "pai: the robot couldn't start main: No such file or directory (os error 2); "
-        "the bridge will start it again; see pai program logs main; pai program stop main stops it while you fix and redeploy\n"
+        f"the bridge will start it again; see pai program logs main --robot {registered(at)}; pai program stop main --robot {registered(at)} stops it while you fix and redeploy\n"
     )
     code, out, err = run_cli(capsys, "program", "start", "main", "--robot", registered(at))
     assert (code, out) == (1, "") and err.startswith("pai: the robot couldn't start main: No such file")
@@ -268,7 +268,7 @@ def test_lm_deploy_and_start_say_a_program_that_isnt_running(capsys, bridge, tmp
     code, out, err = run_cli(capsys, "program", "deploy", str(folder), "--json", "--robot", registered(at))
     lines = [json.loads(line) for line in out.splitlines()]
     assert code == 1 and lines[0]["started"]["state"] == "restarting" and lines[1]["exit"] == 1
-    assert re.fullmatch(r"pai: main exited as it started \(code 3, \d s ago\); the bridge will start it again; see pai program logs main; pai program stop main stops it while you fix and redeploy\n", err)
+    assert re.fullmatch(rf"pai: main exited as it started \(code 3, \d s ago\); the bridge will start it again; see pai program logs main --robot {registered(at)}; pai program stop main --robot {registered(at)} stops it while you fix and redeploy\n", err)
     apps.starts = "runs"
     apps.apps["main"]["state"] = "stopped"
     assert run_cli(capsys, "program", "start", "main", "--robot", registered(at)) == (0, "started main\n", "")
@@ -290,7 +290,7 @@ def test_lm_deploy_apps_logs_and_the_verbs(capsys, apps, bridge, tmp_path, monke
     at = f"127.0.0.1:{bridge.port}"
     folder = program(tmp_path / "nudge", **{"main.py": "print('hi')\n"})
     code, out, _ = run_cli(capsys, "program", "deploy", str(folder), "--robot", registered(at))
-    assert (code, out) == (0, "deployed nudge: 1 file, 12 bytes, runs main.py\nstarted nudge. Follow its output with pai program logs nudge -f.\n")
+    assert (code, out) == (0, f"deployed nudge: 1 file, 12 bytes, runs main.py\nstarted nudge. Follow its output with pai program logs nudge -f --robot {registered(at)}.\n")
     monkeypatch.setattr(cli, "_now", lambda: apps.apps["nudge"]["started"] + 14.6)
     code, out, _ = run_cli(capsys, "program", "ls", "--robot", registered(at))
     assert code == 0 and columns(out) == [
@@ -313,9 +313,9 @@ def test_lm_deploy_apps_logs_and_the_verbs(capsys, apps, bridge, tmp_path, monke
     assert run_cli(capsys, "program", "start", "nudge", "--robot", registered(at)) == (0, "started nudge\n", "")
     assert run_cli(capsys, "program", "rm", "nudge", "--robot", registered(at)) == (0, "removed nudge\n", "")
     code, _, err = run_cli(capsys, "program", "rm", "nudge", "--robot", registered(at))
-    assert (code, err) == (1, "pai: apps/remove failed: no app nudge is deployed; run pai program ls for deployed names, or pai program deploy PATH to install it\n")
+    assert (code, err) == (1, f"pai: No program named nudge is deployed. Run pai program ls --robot {registered(at)} or pai program deploy PATH --robot {registered(at)}.\n")
     code, _, err = run_cli(capsys, "program", "logs", "nudge", "--robot", registered(at))
-    assert (code, err) == (1, "pai: apps/logs failed: no app nudge is deployed; run pai program ls for deployed names, or pai program deploy PATH to install it\n")
+    assert (code, err) == (1, f"pai: No program named nudge is deployed. Run pai program ls --robot {registered(at)} or pai program deploy PATH --robot {registered(at)}.\n")
     code, _, err = run_cli(capsys, "program", "deploy", str(tmp_path / "nowhere"), "--robot", registered(at))
     assert code == 2 and "no file or folder" in err
 
@@ -508,7 +508,7 @@ def test_lm_deploy_start_and_apps_say_a_finished_program_is_done(capsys, bridge,
     (tmp_path / "hello.py").write_text("print('done')\n")
     assert run_cli(capsys, "program", "deploy", str(tmp_path / "hello.py"), "--robot", registered(at)) == (0, (
         "deployed hello: 1 file, 14 bytes, runs hello.py\n"
-        "started hello and finished successfully (exit 0). Read the output with pai program logs hello.\n"
+        f"started hello and finished successfully (exit 0). Read the output with pai program logs hello --robot {registered(at)}.\n"
     ), "")
     apps.apps["nudge"]["started"] = 1_796_224_000.0
     apps.apps["hello"]["last_exit"]["at"] = 1_796_224_009.4
@@ -524,7 +524,7 @@ def test_lm_deploy_start_and_apps_say_a_finished_program_is_done(capsys, bridge,
     assert out.splitlines()[-2:] == ["[bridge] exited with code 0", "[bridge] finished (exit 0): not started again until apps/start"]
     # Deployed --always, an exit 0 starts it again: one that ends as it starts says so.
     code, out, err = run_cli(capsys, "program", "deploy", "--always", str(tmp_path / "hello.py"), "--robot", registered(at))
-    assert code == 1 and re.fullmatch(r"pai: hello exited as it started \(code 0, \d s ago\); the bridge will start it again; see pai program logs hello; pai program stop hello stops it while you fix and redeploy\n", err)
+    assert code == 1 and re.fullmatch(rf"pai: hello exited as it started \(code 0, \d s ago\); the bridge will start it again; see pai program logs hello --robot {registered(at)}; pai program stop hello --robot {registered(at)} stops it while you fix and redeploy\n", err)
     assert [request.get("restart") for service, request in bridge.calls if service == "apps/deploy"] == [None, None, "always"]
 
 
@@ -538,8 +538,9 @@ def test_interrupted_app_command_says_to_check_before_retrying(capsys, bridge, t
     target = str(path) if command == 'deploy' else 'hello'
     code, out, err = run_cli(capsys, "program", command, target, '--robot', registered(f'127.0.0.1:{bridge.port}'), '--json')
     assert code == 130 and json.loads(out)['exit'] == 130
-    assert 'run pai program ls before retrying' in err
-    assert 'pai program stop NAME stops it' in err
+    name = registered(f'127.0.0.1:{bridge.port}')
+    assert f'run pai program ls --robot {name} before retrying' in err
+    assert f'pai program stop NAME --robot {name}' in err
 
 
 def test_apps_explains_how_to_stop_a_crash_loop(capsys, bridge, tmp_path):
@@ -550,8 +551,8 @@ def test_apps_explains_how_to_stop_a_crash_loop(capsys, bridge, tmp_path):
     run_cli(capsys, "program", "deploy", str(path), '--robot', registered(at))
     code, out, err = run_cli(capsys, "program", "ls", "--robot", registered(at))
     assert code == 0 and 'restarting' in out
-    assert 'pai program logs crash to see why' in err
-    assert 'pai program stop crash stops restarts while you fix and redeploy' in err
+    assert f'pai program logs crash --robot {registered(at)} to see why' in err
+    assert f'pai program stop crash --robot {registered(at)} stops restarts while you fix and redeploy' in err
 
 
 @pytest.mark.parametrize('state', ['stopping', 'running'])
@@ -560,7 +561,8 @@ def test_lm_stop_does_not_claim_success_while_the_process_is_alive(capsys, bridg
     code, out, err = run_cli(capsys, "program", "stop", "loop", '--robot', registered(f'127.0.0.1:{bridge.port}'))
     assert (code, out) == (1, '')
     assert f"loop isn't stopped yet: it is {state}" in err
-    assert 'run pai program ls to check again, and pai program logs loop to see why' in err
+    name = registered(f'127.0.0.1:{bridge.port}')
+    assert f'run pai program ls --robot {name} to check again, and pai program logs loop --robot {name} to see why' in err
 
 
 def test_an_apps_folder_is_said_to_be_an_app(tmp_path):
