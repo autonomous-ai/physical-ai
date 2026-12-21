@@ -1504,6 +1504,25 @@ fn serve(
             );
         }
     }
+    // Every skill folder as this program loads it, read for pai-cloud on
+    // `skills/catalog` (#10709): pai-cloud never loads a folder itself
+    // (`pai_skills::catalog`).
+    let served = pai_bus::service::Server::bind_private(
+        &asks,
+        pai_skills::catalog::SKILLS_CATALOG,
+        pai_skills::catalog::SKILLS_CATALOG_TYPE,
+        "skills",
+        &pai_skills::catalog::callers(),
+    )
+    .and_then(|server| {
+        pai_skills::catalog::serve(server, dir.to_path_buf(), options.dev_dir.clone())
+    });
+    if let Err(error) = served {
+        eprintln!(
+            "pai-skills: {} not served: {error}",
+            pai_skills::catalog::SKILLS_CATALOG
+        );
+    }
     if let Some(path) = &options.daily_state {
         match pai_skills::daily::Journal::open(path) {
             Ok(journal) => engine = engine.with_daily_journal(journal),
