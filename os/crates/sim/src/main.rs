@@ -229,6 +229,14 @@ fn main() {
         (Some("model"), Some(dir)) => model(&dir, &args),
         (Some("forget-faces"), Some(dir)) => forget_faces(&dir),
         (Some("kit-who"), Some(bus_root)) => kit_who(&bus_root),
+        // The stand-in voice's hand-over to pai-mind, started by `run --brain` itself (brain.rs).
+        (Some(pai_sim::brain::HAND_OVER), Some(bus_root)) if args.len() >= 4 => {
+            pai_sim::brain::run_hand_over(
+                &bus_root,
+                Path::new(&args[3]),
+                args.get(4).map(Path::new),
+            )
+        }
         _ => {
             eprintln!("{USAGE}");
             std::process::exit(2);
@@ -582,8 +590,8 @@ impl VoicePlan {
                 pai_sim::real_voice::SecondRoute::Relay(relay) => {
                     let mut launch = pai_sim::real_voice::prepare_second_relay(&setup, &relay)?;
                     // `--brain`: the voice hands each final line to pai-mind instead of the relay's chat; speech stays the relay's.
-                    if let Some(mind) = self.mind {
-                        pai_sim::brain::hand_voice_to_mind(&mut launch.set, mind);
+                    if self.mind.is_some() {
+                        pai_sim::brain::hand_voice_to_mind(&mut launch.set);
                     }
                     launch
                 }
@@ -1040,16 +1048,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             threads.push(spawn_named("scene controls", move || {
                 if let Err(error) = pai_sim::controls::on_a_scene(&bus, &clock) {
                     eprintln!("pai-sim: controls/state on the scene's clock ended: {error}");
-                }
-            }));
-        }
-        // `--brain` with no real voice: the stand-in hands each heard line to pai-mind over the voice's own wire, and says the answer.
-        if let Some(mind) = mind.filter(|_| real_voice.is_none()) {
-            let bus = voice_bus.clone();
-            let say = say.clone();
-            threads.push(spawn_named("mind hand-over", move || {
-                if let Err(error) = pai_sim::brain::hand_over(&bus, mind, &say) {
-                    eprintln!("pai-sim: the hand-over to the mind ended: {error}");
                 }
             }));
         }
@@ -1623,9 +1621,18 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             let child = watched_group(part.program).args(args).spawn_part()?;
             extras.push((part.name, child));
         }
+        // With no real voice the stand-in hands each heard line over and says the answer, in a process the mind takes as pai-voice.
+        if real_voice.is_none() {
+            let mut hand_over = watched_group(std::env::current_exe()?);
+            hand_over
+                .arg(pai_sim::brain::HAND_OVER)
+                .args([&bus_root, &say]);
+            hand_over.args(&scene_clock);
+            extras.push(("the hand-over to the mind", hand_over.spawn_part()?));
+        }
         eprintln!(
-            "pai-sim: Brain v3: the voice's hand-over goes to pai-mind at {}; watch it with `pai-bus tap world/state --root {}`",
-            pai_sim::brain::agent_url(mind),
+            "pai-sim: Brain v3: the voice hands its lines to pai-mind by {}; watch it with `pai-bus tap world/state --root {}`",
+            pai_sim::brain::MIND_ON_THE_BUS,
             bus_root.display()
         );
         // Feelings and needs: the lamp's own lean, look and line for company come from pai-mood's impulses (brain.rs `mood`).
@@ -2144,7 +2151,7 @@ fn why_in(text: &str) -> String {
     let last = text.lines().rev().find(|line| !line.trim().is_empty());
     let stop = last.and_then(|line| {
         let report: serde_json::Value = serde_json::from_str(line).ok()?;
-        report["body"]["stop"].as_str().map(str::to_owned)
+        stop_said(&report["body"]["stop"])
     });
     match (stop, last) {
         (Some(stop), _) => stop,
@@ -2158,6 +2165,22 @@ fn why_in(text: &str) -> String {
             }
         }
         (None, None) => "no exit report".to_owned(),
+    }
+}
+
+/// A body's `stop`, said: its text, or for a stop given as an object (`{"kind":"bus","detail":"a reply did not come in time"}`,
+/// the servos gone quiet) its kind and detail, else the object itself. None when there is no stop.
+fn stop_said(stop: &serde_json::Value) -> Option<String> {
+    match stop {
+        serde_json::Value::Null => None,
+        serde_json::Value::String(text) => Some(text.clone()),
+        serde_json::Value::Object(_) => {
+            Some(match (stop["kind"].as_str(), stop["detail"].as_str()) {
+                (Some(kind), Some(detail)) => format!("{kind}: {detail}"),
+                _ => stop.to_string(),
+            })
+        }
+        other => Some(other.to_string()),
     }
 }
 
@@ -2511,5 +2534,15 @@ mod tests {
         );
         let long = "x".repeat(500);
         assert!(why_in(&long).ends_with("...") && why_in(&long).len() < 410);
+        // A stop given as an object (the servos gone quiet, the actors' owner on #11876): its kind and detail, never cut away.
+        let port = format!(
+            "{{\"port\":\"{}\",\"body\":{{\"stop\":{{\"kind\":\"bus\",\"detail\":\"a reply did not come in time\"}}}}}}\n",
+            "p".repeat(500)
+        );
+        assert_eq!(why_in(&port), "bus: a reply did not come in time");
+        assert_eq!(
+            why_in("{\"body\":{\"stop\":{\"code\":3}}}\n"),
+            "{\"code\":3}"
+        );
     }
 }

@@ -59,6 +59,12 @@ Voice, on Voice's route; not `tasks/cancel`. A refused goal is `dropped` with it
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.
+On the request socket, `work`, `confirm`, `cancel` and `stop` are acts too
+(`TASK_ACTS`), each ending with one `robot/outcome` of its own: `did` when
+answered `ok`, `dropped` when refused, `failed` otherwise. A person's stop
+whose answer no thread could be started to wait for still ends, `failed`
+with `uncertain`, since the stop is with its engine already
+(`stop_unanswered`).
 
 With skill handovers enabled, pai-skills sends its usual `skill_task`,
 `skill_run` or enabled `skill_write` line as a goal. The same runner,
@@ -5208,7 +5214,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
 
 - **`net`** (in pai-tasks,
   pai-skills and its manage helper, pai-control, pai-voice and
-  pai-cloud, whose skills page loads with pai-skills' loader): a task
+  pai-cloud, whose Share packs a skill with pai-skills' loader): a task
   grant beside pai-control's own (`NET_GRANT`). A hand-over whose grants
   name it runs through `skill_make::NetRunner`: with the one run path off,
   the make's net runner (`skill_make::net_runner`: held,

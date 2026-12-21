@@ -155,6 +155,7 @@ fn standing(
                         timing,
                         audio_generation: 1,
                         held: false,
+                        ring: pai_msgs::RingTurn::default(),
                     };
                     let _ = progress.publish_json(at_us, &said);
                 }
@@ -374,9 +375,27 @@ const STATS_EVERY: Duration = Duration::from_secs(1);
 const BLOCK_WAIT: Duration = Duration::from_millis(50);
 
 /// `PAI_SIM_SPEAKER=silent`: nothing of the lamp is heard on this computer. Spoken lines and clips take the time of a lamp's with no
-/// engine, a stream's blocks are counted, the page is sent none, and the real voice plays onto the bus (main.rs).
+/// engine, a stream's blocks are counted, the page is sent none, and the real voice plays onto the bus (main.rs). With
+/// `PAI_SIM_SPEAKER` not set, a computer that has [`MACHINE_SILENT`] in its home is silent too: an office machine beside real
+/// lamps, where a virtual lamp's voice confuses them (the PM, 21 Dec). `PAI_SIM_SPEAKER` set to anything else (`on`) is a
+/// speaker test, heard even there.
 pub fn silent() -> bool {
-    pai_env::var_os("PAI_SIM_SPEAKER").is_some_and(|value| value == "silent")
+    silent_given(
+        pai_env::var_os("PAI_SIM_SPEAKER"),
+        std::env::var_os("HOME").map(std::path::PathBuf::from),
+    )
+}
+
+/// The file, under the home's `.lampsim`, that makes every virtual lamp started on this computer silent unless its run asks
+/// otherwise ([`silent`]).
+pub const MACHINE_SILENT: &str = "silent";
+
+/// [`silent`], given `PAI_SIM_SPEAKER` and the home folder.
+fn silent_given(speaker: Option<std::ffi::OsString>, home: Option<std::path::PathBuf>) -> bool {
+    match speaker {
+        Some(value) => value == "silent",
+        None => home.is_some_and(|home| home.join(".lampsim").join(MACHINE_SILENT).exists()),
+    }
 }
 
 /// The host program that plays the stream's raw sound (24 kHz mono S16LE on its standard input), the first of the host's players
@@ -1856,6 +1875,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// `PAI_SIM_SPEAKER` decides when set; with it not set, the home's `.lampsim/silent` does.
+    #[test]
+    fn a_computer_marked_silent_is_silent_unless_the_run_asks_for_its_speaker() {
+        let home = crate::test_root().join(format!("lsm-machine-silent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".lampsim")).unwrap();
+        let given =
+            |speaker: Option<&str>| silent_given(speaker.map(Into::into), Some(home.clone()));
+        assert!(!given(None));
+        assert!(given(Some("silent")));
+        std::fs::write(home.join(".lampsim").join(MACHINE_SILENT), "").unwrap();
+        assert!(given(None));
+        assert!(given(Some("silent")));
+        assert!(!given(Some("on")));
+        assert!(!silent_given(None, None));
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
     /// Set for the child process the test below runs, where every player is a script that writes its name down.
     const PLAYERS_ASKED: &str = "PAI_SIM_TEST_PLAYERS";
 
@@ -1897,9 +1934,13 @@ mod tests {
                 .unwrap();
         }
         // The players are found on PATH only: with this one, none of the computer's own can start.
+        // A home of the test's own: with no `.lampsim/silent` first, then with one.
+        let home = dir.join("home");
+        std::fs::create_dir_all(home.join(".lampsim")).unwrap();
         let started = |speaker: Option<&str>, previous: Option<&str>| {
             let _ = std::fs::remove_file(&spawned);
             let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command.env("HOME", &home);
             let old = "LAMP_SIM_SPEAKER";
             command.env_remove(old).env_remove("PAI_SIM_SPEAKER");
             if let Some(value) = previous {
@@ -1930,6 +1971,17 @@ mod tests {
         assert!(
             heard.contains("say\n") && heard.matches("paplay\n").count() >= 2,
             "{heard}"
+        );
+        assert!(
+            !started(None, None).is_empty(),
+            "no setting and no file: heard"
+        );
+        // A computer marked silent: nothing with no setting, heard for a speaker test.
+        std::fs::write(home.join(".lampsim").join(MACHINE_SILENT), "").unwrap();
+        assert_eq!(started(None, None), "");
+        assert!(
+            !started(Some("on"), None).is_empty(),
+            "a speaker test is heard"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

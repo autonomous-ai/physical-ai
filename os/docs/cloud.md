@@ -1255,24 +1255,32 @@ helper checks both in its own process and refuses with the same words
 [addons.md](addons.md)) is listed with `loads: false` and `why: "add-ons
 are off on this lamp"`, as `pai-skills` does not run it then.
 
-**Where it reads.** `pai-skills`' own folder, `/var/lib/pai/skills`
-(the product unit's `--dir`), with `pai-skills`' own loader
-(`pai_skills::load_each`), so the page says what `pai-skills list` says,
-a tool's name taken among them; no socket, topic or copy of the schema of
-its own. The loader reads some of its switches from the process it runs in,
-so `pai-cloud.service` carries the ones in `pai-skills.service` that change
-whether or how a skill loads, `on` alike in both: `PAI_AGENT_SERVICES` (a
-`do.task`'s connector grants, `gmail-read`), `PAI_MADE_SCRIPTS` (a made
-skill's own code), `PAI_SKILL_WRITES` (a write step), `PAI_MADE_SKILL_LOOSE`
-(a made skill's lamp-written limits left out), `PAI_UPLOAD_TO_AGENT` and
-`PAI_NUDGES_PRESENT`. Without them a connector skill `pai-skills` runs was
-listed `Doesn't load: grants: "gmail-read" is not a grant` (16 Nov).
-`pai-cloud` runs no task, write or make by them; install's test holds the two
-units alike ([switches.md](switches.md)). The folder is 0755 and its files 0644, so `pai-cloud` reads it as
-`pai` under its unit's `ProtectSystem=strict` with nothing widened. On
-this Mac the 13 skills of `skills/` are read in 32 ms (a debug
-build; not yet timed on a lamp). A folder that can't be read is answered
-"the lamp's skills can't be read now".
+**Where it reads.** Which skills there are is asked of `pai-skills` on
+its private `skills/catalog` (#10709, E3, [skills.md](skills.md), "Every
+skill folder, read for pai-cloud"), once a list, a remove, a file read and
+a Share: its own folder, `/var/lib/pai/skills` (the product unit's
+`--dir`), and the pushed one beside it, each loaded by `pai-skills`' own
+loader under `pai-skills.service`'s own switches, so the page says what the
+running `pai-skills` loads; the entries come in the reply's attachment, so
+no count of skills is past one bus message. `pai-cloud` loads no skill
+folder for the page or the report. Only Share's packer still loads a skill
+in `pai-cloud` (`pai_skills::package::pack`), so `pai-cloud.service` still
+carries the switches in `pai-skills.service` that change whether or how a
+skill loads, `on` alike in both: `PAI_AGENT_SERVICES` (a `do.task`'s
+connector grants, `gmail-read`), `PAI_MADE_SCRIPTS` (a made skill's own
+code), `PAI_SKILL_WRITES` (a write step), `PAI_MADE_SKILL_LOOSE` (a made
+skill's lamp-written limits left out), `PAI_UPLOAD_TO_AGENT` and
+`PAI_NUDGES_PRESENT`. Without them on the page a connector skill
+`pai-skills` runs was listed `Doesn't load: grants: "gmail-read" is not a
+grant` (16 Nov). `pai-cloud` runs no task, write or make by them; install's
+test holds the two units alike ([switches.md](switches.md)). A skill's own
+files are read in its folder (the lamp's or the pushed one, as the
+entry's group says; no path is sent), for
+`skills.files` and Share's package: the folder is 0755 and its files 0644,
+so `pai-cloud` reads them as `pai` under its unit's `ProtectSystem=strict`
+with nothing widened. `pai-skills` not answering within 3 s, or its folder
+unreadable, is answered "the lamp's skills can't be read now", never an
+empty lamp.
 
 **A skill's files (#8629, `skills.files`).** The owner asked that every
 skill's files be readable from its page, built-ins included (on lamp-9adf
@@ -1286,8 +1294,8 @@ walked (`SKILL.md`, `skill.toml`, `agent.toml`, `scripts/`, `moves/`,
 skill came from: `built-in` (a core skill, from the build), `store` (an
 installed one), `made` (`made: here`) or `pushed` (a paired computer's, in
 `skills-dev`). The name becomes a folder as the page's rows do (the lamp's
-own folder first, then the pushed one), so the page and the read cannot
-disagree. The first builder's three conditions (19:23, 25 Nov): **a link is
+own folder first, then the pushed one, both from `skills/catalog`), so the
+page and the read cannot disagree; only the files themselves are read here. The first builder's three conditions (19:23, 25 Nov): **a link is
 never followed** while listing, shown as `{"path", "link": true}` with no
 size and never read through, and a path under one is refused as `..` is;
 **at most 500 entries, and at most 500 folders walked**, then the walk
@@ -1358,9 +1366,10 @@ between the look and the open fails the same way). The app shows FILES for every
   most 64 bytes, and its id as `control.clients` lists it), so the app can say
   where it came from and list it under that computer; every other row leaves
   `pushed_by` out. It is what `skills.share` also takes, when it is on, loads, and is not
-  held. `skills.list` and each `skills.share` read the whole `skills-dev` folder
-  with `load_each` (the list is capped by `MOST_SKILLS`): fine at today's sizes,
-  to look at again if that folder grows. A core skill that says `made: here` is still
+  held. `skills.list` and each `skills.share` ask for every skill folder, the
+  whole `skills-dev` folder too, on `skills/catalog` (the list is capped by
+  `MOST_SKILLS`, the answer by the bus's 4 MiB attachment): fine at today's
+  sizes, to look at again if that folder grows. A core skill that says `made: here` is still
   core. Nothing writes `made: here` yet: the lamp skill creator will, when
   it makes one.
 - **`sha256`** (#2801): for a skill put on from a package (from the Skills
@@ -1390,7 +1399,13 @@ between the look and the open fails the same way). The app shows FILES for every
   (`enabled = false`) and not turned on; false when it is not (it may be
   snoozed until the morning then, which `pai-skills` keeps only in
   memory). Null when it can't be turned off, or when the off file can't
-  be read.
+  be read. pai-cloud never reads `pai-skills`' state folder: the off file
+  and the camera's and seen_more's yeses below come from `pai-skills`'
+  private `skills/state`, asked once a list (#10709, [skills.md](skills.md),
+  "What the state folder keeps, read for pai-cloud"), taken only from
+  `pai-skills.service` as `pai` where that user is, and its unit can't see
+  the folder (`InaccessiblePaths=-/var/lib/pai-skills-state`). `pai-skills`
+  not answering within a second reads as a file that can't be read.
 - **`camera_allowed`** (#3504's piece C): when it asks the camera's
   picture (its `may_use` has `camera`), true when it may see it: a core
   skill, or one the owner said yes to (`skills.camera`, kept in
@@ -1676,7 +1691,8 @@ bool, asks the manage helper `{"seen_more": NAME}` or
 `{"seen_more_off": NAME}`, writes nothing itself, and replies with
 `skills.list`'s page, the skill's `seen_more_allowed` now true or false,
 and beside it `"seen_more": {"name": NAME, "allowed": BOOL}`, read back
-from the helper's file (null only when it can't be read just then). A
+from the helper's file through `pai-skills`' `skills/state` (null only
+when it can't be read just then). A
 refusal is V1's `failure` with why, nothing kept and no `seen_more`.
 
 - **When it is there.** Only with `PAI_SEEN_MORE_DOINGS=on` in
@@ -1803,7 +1819,9 @@ since 30 Oct.
   Reviewer-lead's P2 on #4948). The package carries no time, so the same
   files pack to the same bytes. `name` must be a skill made on this lamp (`made:
   here`, the page's `made_here` group) that is on; else "only a skill made
-  on this lamp, or one a paired computer pushed, can be shared" or "turn the skill on before sharing it".
+  on this lamp, or one a paired computer pushed, can be shared" or "turn the skill on before sharing it",
+  or, when whether it is on can't be known now (pai-skills not answering `skills/state`, or its off
+  file unreadable, #10709), "the lamp can't check whether the skill is on right now: try again in a moment".
   **Or a skill a paired computer pushed** (`lamp skill push`, in
   `/var/lib/pai/skills-dev` beside the lamp's folder, with its
   `.pushed.json`): shared when it loads, is on, and, if it sees the
@@ -2322,9 +2340,9 @@ words or files, nor a made skill's SHA-256.
 
 | Field | What | Read from |
 |---|---|---|
-| `day.on`, `day.kept_off` | skills on at the day's last reading, and kept on the lamp but not on (turned off, shipped off, an add-on with add-ons off, or one that does not load), by source | the skills folder with `pai-skills`' own loader and its off file, as the skills page reads them; a made skill's maker from its own card |
-| `day.runs` | runs that day (the lamp's local day), by source | `pai-skills`' running totals, `runs.json` in its `--state-dir` (`skills.md`, "Runs, counted"), made skills' by the maker on each card |
-| `day.store`, `day.store_rest` | the Store's runs that day by package SHA-256 (`installed_from`), the 50 most run, the rest summed | the same file |
+| `day.on`, `day.kept_off` | skills on at the day's last reading, and kept on the lamp but not on (turned off, shipped off, an add-on with add-ons off, or one that does not load), by source | the skills folder as `pai-skills` loads it, each skill's source said there (asked on `skills/catalog`, #10709), and its off file (asked on `skills/state`), as the skills page reads them; a made skill's maker from its own card. A reading at which the skills or the off file are not known (pai-skills not answering, or its folder or the file unreadable) counts none on or off: the day keeps its own earlier reading's, or with none that day the last reading before it that knew, and with no such reading ever both fields are left out, never sent as zeros |
+| `day.runs` | runs that day (the lamp's local day), by source | `pai-skills`' running totals, `runs.json` in its `--state-dir` (`skills.md`, "Runs, counted"), asked on its `skills/state` (#10709), never read from the folder; made skills' by the maker on each card |
+| `day.store`, `day.store_rest` | the Store's runs that day by package SHA-256 (`installed_from`), the 50 most run, the rest summed | the same totals |
 | `day.made_by_voice`, `day.made_by_app` | asks to make a skill that day, by voice and from the owner's app: `kept` (a made skill kept), `on` (put on, at once since #5977), `refused` (made nothing), `left_off` (kept and couldn't be put on, or asked about before #5977 and not put on) | the voice's running totals per maker (`counts.json` beside the made skills), asked on its app-make socket with `{"counts": {}}`, within 1 s; a voice from before it counted the app's says only `made_by_voice` |
 
 - **Sources** are map keys: `core`, `store` (the Skills Store), `made_voice`
