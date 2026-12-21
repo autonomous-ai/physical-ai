@@ -693,7 +693,9 @@ def test_a_stream_keeps_its_own_bounds_when_the_bridge_is_gone(capsys, monkeypat
         apps.files["nudge"], apps.kept["nudge"] = {}, []
         gone.add_topic("apps/nudge/log", "json", kind="event")
         at = f"127.0.0.1:{gone.port}"
-        threading.Timer(0.2, gone.close).start()  # it goes, and doesn't come back
+        # It goes once pai listens, and doesn't come back. A fixed 0.2 s could close it before a slow
+        # runner had connected, and then pai never reached it at all.
+        threading.Thread(target=lambda: (gone.wait_for(gone.subscribed, timeout=5), gone.close()), daemon=True).start()
         ended: list[tuple[int, str, str]] = []
         started = time.monotonic()
         running = threading.Thread(target=lambda: ended.append(run_cli(capsys, *argv, "--robot", at)), daemon=True)
