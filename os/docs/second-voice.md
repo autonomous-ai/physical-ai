@@ -217,8 +217,11 @@ Who writes it at onboarding is not built (below).
 The lamp speaks English, Vietnamese, Japanese, Chinese, Korean, French
 (#8381), Danish (#9703) or Spanish (#10520), as the owner chooses (`crates/voice/src/language.rs`). The setting
 is one line, `en`, `vi`, `ja`, `zh`, `ko`, `fr`, `da` or `es`, in the file `PAI_LANGUAGE_FILE` names; the
-product's unit names `/etc/pai/setup/language`. Each process reads it as
-it starts, so a change takes effect at the voice's next start. Writing it
+product's unit names `/etc/pai/setup/language`. The voice is the one
+process of pai-skills' asks that reads it: each of its processes reads it as
+it starts, so a change takes effect at the voice's next start. pai-skills
+reads no file of it and asks the voice on the bus's private
+`voice/language` (#10709, `owner_asks.rs`). Writing it
 from the app (`pai-cloud`, root's change helper) is not built yet: its
 contract is agreed on #4473 and #4474 first.
 

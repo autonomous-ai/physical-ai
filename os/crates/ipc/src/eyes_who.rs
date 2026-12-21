@@ -71,6 +71,8 @@ type Clients = Vec<(PathBuf, &'static str, Arc<Shared>)>;
 static CLIENTS: Mutex<Clients> = Mutex::new(Vec::new());
 
 /// The client for `root` and `service`, shared by this process's threads.
+/// The key leaves out `ask_at`'s `servers`: the first caller's pinning holds
+/// for the service in this process (each service has one asker's list).
 fn client_for(root: &Path, service: &'static str) -> Arc<Shared> {
     let mut clients = lock(&CLIENTS);
     if let Some((_, _, shared)) = clients
@@ -153,7 +155,15 @@ fn call_id() -> String {
 /// the socket. Another thread's call out on the same client is waited for
 /// within `within` too (`TimedOut` past it).
 pub fn ask(root: &Path, source: &str, body: &Value, within: Duration) -> io::Result<Value> {
-    ask_at(root, (WHO_SERVICE, WHO_TYPE), source, body, within, None)
+    ask_at(
+        root,
+        (WHO_SERVICE, WHO_TYPE),
+        source,
+        body,
+        within,
+        None,
+        None,
+    )
 }
 
 /// [`ask`] given up as soon as `keep` is false (read every
@@ -175,6 +185,7 @@ pub fn ask_while(
         body,
         within,
         Some(keep),
+        None,
     )
 }
 
@@ -190,6 +201,7 @@ pub fn wait(root: &Path, source: &str, rev: Option<u64>, within: Duration) -> io
         &pai_msgs::known::known_wait(rev),
         within,
         None,
+        None,
     )
 }
 
@@ -204,6 +216,7 @@ pub fn photo(root: &Path, source: &str, body: &Value, within: Duration) -> io::R
         body,
         within,
         None,
+        None,
     )
 }
 
@@ -217,16 +230,20 @@ pub fn ask_service(
     body: &Value,
     within: Duration,
 ) -> io::Result<Value> {
-    ask_at(root, (service, WHO_TYPE), source, body, within, None)
+    ask_at(root, (service, WHO_TYPE), source, body, within, None, None)
 }
 
-fn ask_at(
+/// `servers`, when given, are the only ones an answer is taken from where
+/// the lamp's users are ([`crate::private_call::client`]); none, the one
+/// server bound answers, as the eyes' callers have always asked.
+pub(crate) fn ask_at(
     root: &Path,
     (service, type_name): (&'static str, &'static str),
     source: &str,
     body: &Value,
     within: Duration,
     keep: Option<&dyn Fn() -> bool>,
+    servers: Option<&'static [pai_bus::Writer]>,
 ) -> io::Result<Value> {
     let deadline = Instant::now()
         .checked_add(within)
@@ -241,7 +258,12 @@ fn ask_at(
         let bus = Bus::new(root)?;
         *kept = Some((
             source.to_owned(),
-            Client::new_private(&bus, service, type_name, source)?,
+            match servers {
+                Some(servers) => {
+                    crate::private_call::client(&bus, service, type_name, source, servers)?
+                }
+                None => Client::new_private(&bus, service, type_name, source)?,
+            },
         ));
     }
     let (_, client) = kept.as_mut().expect("made above");

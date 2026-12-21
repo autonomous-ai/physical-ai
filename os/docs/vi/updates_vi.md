@@ -1513,6 +1513,18 @@ chiếu mã băm của từng tệp và mở từng kho hai lần bằng mã đ�
 Bài này đổi tên thư mục cục bộ. Bài kiểm tra trên máy ảo cùng kiến trúc
 kiểm tra nhật ký cập nhật và việc khởi động các dịch vụ.
 
+## Các lời hỏi giữa các phần trong một vòng cập nhật (#10709)
+
+pai-skills không đọc tệp nào của giọng nói: nó hỏi giọng nói qua các dịch
+vụ riêng trên bus để lấy ngôn ngữ và tên gõ của chủ đèn (`voice/language`,
+`voice/owner_name`). Khi một vòng đang dừng giọng nói (nó dừng trước và
+khởi động sau các phần nó đọc), hoặc trên đèn có giọng nói từ bản dựng cũ
+chưa phục vụ hai dịch vụ này, lời hỏi thất bại ngay và mỗi thứ lấy giá trị
+dự phòng cũ: tiếng Anh (câu "có" trước khi tắt được hỏi bằng tiếng Anh, và
+đèn chỉ tắt khi nghe được câu "có" bằng lời) và không có tên chủ đèn (việc
+đọc của kỹ năng tự tạo bị bỏ qua như "no owner's face enrolled"). Hết khi
+giọng nói chạy lại.
+
 ## Nhật ký hệ thống (#7254)
 
 Quy trình phát hành không dùng `--image` hay `--journal-image`. Sau khi

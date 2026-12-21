@@ -95,8 +95,10 @@ mod tests {
         ] {
             assert_eq!(value(&set, name), Some(on), "{name}");
         }
-        // `%d/owner`: the credentials' folder, only systemd's to name.
+        // No owner's name or language file: both are asked of the voice on
+        // the bus (#10709).
         assert_eq!(value(&set, "PAI_SKILLS_OWNER_FILE"), None);
+        assert_eq!(value(&set, "PAI_LANGUAGE_FILE"), None);
     }
 
     #[test]

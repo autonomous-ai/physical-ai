@@ -639,6 +639,38 @@ const EDITED: &[(&str, &str, &str)] = &[
     // no longer expects the `policy` part, which no build has now (Builder 4
     // on #11999).
     ("product/pai-health.service", " --expect policy", ""),
+    // #10709: pai-skills asks the voice for the owner's language and typed
+    // name (voice/language, voice/owner_name), private services on the bus:
+    // its unit loses the language file and the owner credential, and says
+    // why.
+    (
+        "product/pai-skills.service",
+        "# The owner's language, as the voice reads it (#4473): the turn-off's spoken yes is heard by English words only, so\n\
+         # an owner who speaks another language is never asked for one, and the lamp stays (#5777, unplug.md step 7).\n\
+         Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language\n",
+        "",
+    ),
+    (
+        "product/pai-skills.service",
+        "# The owner's typed setup name, for a made skill's read (#5288). A blank fallback when there is none, so the read\n\
+         # is skipped (\"no owner's face enrolled\"), never the unit refused (SetCredential= is LoadCredential='s default,\n\
+         # systemd 252). One newline, never empty: an empty SetCredential= in a unit file fails the start at CREDENTIALS\n\
+         # (\"Protocol error\", status 243) with the name file or its folder missing (lamp-75c9 and lamp-9adf, 5 Nov); the\n\
+         # name is read trimmed, so a newline is no name. Read at the unit's start, so a later rename or a forget-everything\n\
+         # leaves the old name, which fails closed: the eyes no longer name that person, so the read stops at\n\
+         # \"not the owner\".\n\
+         SetCredential=owner:\\n\n\
+         LoadCredential=owner:/etc/pai/person/name\n\
+         Environment=PAI_SKILLS_OWNER_FILE=%d/owner\n",
+        "",
+    ),
+    (
+        "product/pai-skills.service",
+        "InaccessiblePaths=-/var/lib/pai/consent\n",
+        "InaccessiblePaths=-/var/lib/pai/consent\n\
+         # The owner's language and typed name are asked of the voice (voice/language, voice/owner_name), each a private\n\
+         # service on the bus (#10709): no file of the voice's is read here.\n",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.

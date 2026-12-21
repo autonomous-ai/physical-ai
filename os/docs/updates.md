@@ -2876,6 +2876,18 @@ development lamp on `deploy/units/lamp-update.service`, pinned with no
 or newer") until it is installed again. The test:
 `an_updater_of_level_eight_climbs_before_it_switches_any_part`.
 
+### Asks between parts while a round runs (#10709)
+
+pai-skills reads no file of the voice's: it asks it on private bus
+services for the owner's language and typed name (`voice/language`,
+`voice/owner_name`). While a round has the voice stopped (it stops first
+and starts after the parts it reads, above), or on a lamp whose voice is
+from an older build that serves neither, an ask fails at once and each
+takes its old fallback: English (the turn-off's yes is asked in English,
+and the lamp turns off only on a spoken yes it hears) and no owner's name
+(a made skill's read is skipped as "no owner's face enrolled"). It ends
+when the voice is back.
+
 ### A unit a build no longer carries
 
 No round removes a unit: a unit the lamp has that the build no longer

@@ -65,6 +65,7 @@ pub mod consent_out;
 pub mod history_forget;
 pub mod history_privacy;
 mod others_file;
+pub mod owner_asks;
 pub mod watches;
 // A developer's computer reads the microphone off the bus (`--microphone-device bus:mic1`).
 #[cfg(unix)]

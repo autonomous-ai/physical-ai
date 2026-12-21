@@ -47,6 +47,7 @@ pub mod knowledge;
 pub mod known;
 pub mod limits;
 pub mod package;
+pub mod private_ask;
 pub mod product_env;
 pub mod relay_share;
 pub mod remind;

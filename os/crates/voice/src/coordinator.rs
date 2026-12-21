@@ -3004,6 +3004,9 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
     // long as the service runs (`consent_out`): the voice is the consent
     // folder's one always-running writer.
     let _consent = crate::consent_out::ConsentOut::from_environment();
+    // The owner's language and typed name, pai-skills' to ask on the bus
+    // (`owner_asks`, #10709), never a file it reads.
+    crate::owner_asks::start_from_environment();
     let cues = options
         .cue_socket
         .as_deref()

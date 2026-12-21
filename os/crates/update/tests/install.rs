@@ -2449,7 +2449,8 @@ fn the_linked_services_sends_are_held_to_the_owners_voice() {
 /// read behind its gate), its manage helper (holds a made read to its cap
 /// as it is put on, `install_made`) and `pai-voice` (briefs and checks the
 /// made skill), each once, and no other product unit names it. Only
-/// `pai-skills` runs a read, so only it has the owner's name.
+/// `pai-skills` runs a read, and it asks the voice for the owner's name on
+/// the bus (`voice/owner_name`, #10709): no unit loads it as a credential.
 #[test]
 fn the_product_lets_a_made_skill_read_a_linked_service() {
     let owners = [
@@ -2478,11 +2479,9 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
             "{owner}"
         );
     }
-    // The owner's setup name, for the read's gate, in pai-skills alone:
-    // a blank fallback first, so a lamp whose name setup removed skips the
-    // read ("no owner") and still starts the unit. One newline, never empty:
-    // systemd 252 fails an empty SetCredential= at CREDENTIALS with the file
-    // missing (lamp-75c9, 5 Nov), so no product unit has one.
+    // No product unit has an empty SetCredential=: systemd 252 fails it at
+    // CREDENTIALS with the file missing (lamp-75c9, 5 Nov). The owner's setup
+    // name is no unit's credential: pai-skills asks the voice (#10709).
     for (unit, text) in install::PRODUCT {
         let service = section(text, "Service");
         let empty = service
@@ -2494,21 +2493,15 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
             })
             .count();
         assert_eq!(empty, 0, "{unit}");
-        let owner = [
-            "SetCredential=owner:\\n",
-            "LoadCredential=owner:/etc/pai/person/name",
-            "Environment=PAI_SKILLS_OWNER_FILE=%d/owner",
-        ]
-        .map(|line| service.iter().filter(|set| **set == line).count());
-        let wanted = usize::from(*unit == "pai-skills.service");
-        assert_eq!(owner, [wanted; 3], "{unit}");
         assert_eq!(
             service
                 .iter()
-                .filter(|line| line.contains("PAI_SKILLS_OWNER_FILE"))
+                .filter(
+                    |line| line.contains("person/name") || line.contains("PAI_SKILLS_OWNER_FILE")
+                )
                 .count(),
-            wanted,
-            "{unit}"
+            usize::from(*unit == "pai-voice.service"),
+            "{unit}: only the voice reads the owner's name"
         );
     }
 }
@@ -3859,8 +3852,9 @@ fn the_product_keeps_a_role_a_seen_person_gives() {
 /// readiness needs all four, so every one of their units sets it.
 #[test]
 fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
-    // #5777's P3: Skills reads the owner's language as the voice does, so
-    // an owner who speaks another language is never asked for an English yes.
+    // #5777's P3: Skills takes the owner's language from the voice, so an
+    // owner who speaks another language is never asked for an English yes:
+    // asked on the bus (`voice/language`, #10709), never its file.
     let language = |name: &str| {
         let unit = install::PRODUCT
             .iter()
@@ -3875,8 +3869,8 @@ fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
     assert!(language("pai-voice.service").is_some());
     assert_eq!(
         language("pai-skills.service"),
-        language("pai-voice.service"),
-        "pai-skills reads no owner's language"
+        None,
+        "pai-skills reads no language file"
     );
     for name in [
         "pai-body.service",

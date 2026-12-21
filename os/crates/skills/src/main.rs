@@ -5815,7 +5815,10 @@ fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), Stri
     if let Some(refused) = sockets.may.refuses(&Call::Say(String::new())) {
         return Err(refused);
     }
-    if first_stand::speaks_other_than_english(first_stand::language_text().as_deref()) {
+    // The owner's language, asked of the voice (#10709), never its file.
+    if first_stand::speaks_other_than_english(
+        pai_skills::private_ask::language(bus.root()).as_deref(),
+    ) {
         return Err("a spoken yes is heard in English words only".into());
     }
     // Subscribed before the ask, so no line after it is missed.
@@ -7186,11 +7189,6 @@ thread_local! {
 const SERVICES_SOCKET: &str = "/run/pai-services/tools/call.sock";
 /// Where a test or a lamp may name another services socket.
 const SERVICES_SOCKET_ENVIRONMENT: &str = "PAI_SKILLS_SERVICES_SOCKET";
-/// The file with the owner's name as typed at setup, readable by this
-/// program: the product's `LoadCredential=owner:/etc/pai/person/name`
-/// gives it as `%d/owner` (#5288). Unset, no owner is known and no skill
-/// reads a service.
-const OWNER_FILE_ENVIRONMENT: &str = "PAI_SKILLS_OWNER_FILE";
 /// The longest a service's read is waited for: `pai-services`' own 20 s,
 /// and room for the line.
 const SERVICES_TIMEOUT: Duration = Duration::from_secs(30);
@@ -7325,10 +7323,6 @@ fn lamp_room(
     local_time: Option<Arc<pai_local_time::LocalTime>>,
     quiet: Option<(u16, u16)>,
 ) -> LampRoom {
-    let owner = pai_env::var_os(OWNER_FILE_ENVIRONMENT)
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .and_then(|path| pai_voice::person::read(&path).ok().flatten());
     let services = pai_env::var_os(SERVICES_SOCKET_ENVIRONMENT)
         .map_or_else(|| PathBuf::from(SERVICES_SOCKET), PathBuf::from);
     LampRoom {
@@ -7337,7 +7331,7 @@ fn lamp_room(
         services,
         bus,
         who_bus,
-        owner,
+        owner: std::cell::OnceCell::new(),
         local_time,
         quiet,
         quiet_lifted: None,
@@ -8402,8 +8396,11 @@ struct LampRoom {
     /// The bus root the eyes are asked on (`eyes/who`), whether the owner
     /// is in view as the read's gate is judged (on the read's own thread).
     who_bus: Option<PathBuf>,
-    /// The owner's name as typed at setup, if known.
-    owner: Option<String>,
+    /// The owner's name as typed at setup, if known: asked of the voice
+    /// (`voice/owner_name`, #5288, #10709) when the room first needs it, on
+    /// the read's or the task's own thread, never on the main loop that
+    /// makes the room. None, no owner is known and no skill reads a service.
+    owner: std::cell::OnceCell<Option<String>>,
     local_time: Option<Arc<pai_local_time::LocalTime>>,
     /// The skill's own `[quiet]`.
     quiet: Option<(u16, u16)>,
@@ -8431,7 +8428,11 @@ impl pai_skills::service_read::Room for LampRoom {
             .map(|faces| faces.faces.len());
         // The eyes' known face at the lamp, fresh, asked now: the owner's
         // own.
-        let owner_in_view = match (&self.owner, &self.who_bus) {
+        let owner = self
+            .owner
+            .get_or_init(|| pai_skills::private_ask::owner_name(self.bus.root()))
+            .as_deref();
+        let owner_in_view = match (owner, &self.who_bus) {
             (Some(owner), Some(socket)) => pai_skills::known::heard_now(socket)
                 .name(pai_skills::known::MARK_FRESH, Instant::now())
                 .is_some_and(|name| name.trim().to_lowercase() == owner.trim().to_lowercase()),
@@ -8473,7 +8474,7 @@ impl pai_skills::service_read::Room for LampRoom {
         );
         let quiet = pai_voice::told_when_asked::quiet_holds(quiet, self.quiet_lifted, now_ms);
         pai_skills::service_read::Seen {
-            owner_known: self.owner.is_some() && self.who_bus.is_some(),
+            owner_known: owner.is_some() && self.who_bus.is_some(),
             faces,
             owner_in_view,
             heard_ago,
@@ -9385,6 +9386,60 @@ mod tests {
         assert_eq!(task_room("morning-mail", &step(None), &runner).quiet, None);
     }
 
+    /// #10709: a read's or a task's room asks the voice for the owner's name
+    /// only when its gate is first judged, on that room's own thread, never
+    /// as the main loop makes it, and once for the room.
+    #[test]
+    fn a_rooms_owner_name_is_asked_of_the_voice_when_first_needed_and_once() {
+        use pai_bus::service::{Caller, Server, Writer};
+        use pai_skills::service_read::Room;
+        use pai_voice::owner_asks::{OWNER_NAME_SERVICE, OWNER_NAME_TYPE, owner_name_answer};
+        let root = pai_ipc::eyes_who::test_root();
+        let bus = Bus::new(&root).unwrap();
+        let mut voice = Server::bind_private_for_test(
+            &bus,
+            OWNER_NAME_SERVICE,
+            OWNER_NAME_TYPE,
+            "voice",
+            &[Writer::new("pai-skills.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-skills.service".into()),
+            },
+        )
+        .unwrap();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = asked.clone();
+        std::thread::spawn(move || {
+            while let Ok(Some(call)) = voice.recv(Duration::from_secs(5)) {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = voice.reply(call, Ok(owner_name_answer(Some("Example Name".into()))));
+            }
+        });
+        let dir = tempfile::Builder::new()
+            .prefix("on")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let mut room = LampRoom {
+            skill: "morning-mail".into(),
+            say: dir.path().join("say.sock"),
+            services: dir.path().join("call.sock"),
+            bus,
+            who_bus: Some(root.clone()),
+            owner: std::cell::OnceCell::new(),
+            local_time: None,
+            quiet: None,
+            quiet_lifted: None,
+        };
+        let count = || asked.load(std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(count(), 0, "nothing asked as the room is made");
+        assert!(room.seen().owner_known);
+        assert!(room.seen().owner_known);
+        assert_eq!(count(), 1, "asked once, when first needed");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// lamp-9adf, 18 Nov 00:11–00:12: "Lamp, use my bitcoin price skill."
     /// ran, its agent's answer was kept, and it waited behind quiet hours
     /// unsaid: the product sets `PAI_SKILL_TASK_SURE`, never
@@ -9407,7 +9462,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: None.into(),
             local_time: None,
             quiet: Some((22 * 60, 7 * 60)),
             quiet_lifted: None,
@@ -9463,7 +9518,7 @@ mod tests {
             // No owner's face enrolled: news is given up at once here (its
             // quiet-hours drop is `service_read`'s test), never answered.
             who_bus: None,
-            owner: None,
+            owner: None.into(),
             local_time: None,
             quiet: None,
             quiet_lifted: None,
@@ -9588,7 +9643,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: None.into(),
             local_time: Some(local),
             quiet: Some((minute, (minute + 2) % (24 * 60))),
             quiet_lifted: None,
@@ -9671,7 +9726,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: None.into(),
             local_time: None,
             quiet: None,
             quiet_lifted: None,
@@ -9725,7 +9780,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: None.into(),
             local_time: None,
             quiet: None,
             quiet_lifted: None,
@@ -9789,7 +9844,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: bus.clone(),
             who_bus: None,
-            owner: None,
+            owner: None.into(),
             local_time: None,
             quiet: None,
             quiet_lifted: None,

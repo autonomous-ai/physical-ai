@@ -174,8 +174,11 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    (a follow-up); and nothing tells who said the yes, so a TV's short
    "Yes." right after a fold the TV itself caused would turn the lamp off
    (two coincidences; it needs the voice to tell a person from a speaker).
-   pai-skills reads the owner's language from `PAI_LANGUAGE_FILE`, as
-   the voice does. Tests:
+   pai-skills asks the voice for the owner's language on the bus's private
+   `voice/language` (#10709), the language the voice speaks. No answer (no
+   voice serving, or one too old to) is English. That fails safe: the yes
+   is asked in English, and the lamp turns off only on a spoken yes it
+   hears. It reads no language file. Tests:
    `a_lamp_with_a_turn_off_socket_turns_off_at_the_fold_only_after_a_spoken_yes`,
    `a_fold_that_hears_no_yes_stands_up_and_never_turns_off`,
    `a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again`,

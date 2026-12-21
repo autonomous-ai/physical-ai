@@ -1986,7 +1986,7 @@ publishes, every 250 ms:
 
 | Holds when | Read from | Otherwise |
 |---|---|---|
-| An owner face is enrolled | The owner's typed setup name (`PAI_SKILLS_OWNER_FILE`; the product's `pai-skills.service` gives it as `%d/owner`, `LoadCredential=owner:/etc/pai/person/name` with `SetCredential=owner:\n` as its blank fallback, so a lamp with no name skips the read and still starts the unit; one newline, never empty, since systemd 252 fails an empty `SetCredential=` at CREDENTIALS with the file or its folder missing, lamp-75c9, 5 Nov) and the eyes, asked on the bus's `eyes/who` (pai-skills' own bus root; in place of their known file since #10152) | "no owner's face enrolled": skipped at once (an empty name too) |
+| An owner face is enrolled | The owner's typed setup name, asked of the voice at each read on the bus's private `voice/owner_name`, which takes pai-skills alone and answers only from `pai-voice.service` as root (#10709; until then the unit's `LoadCredential=owner:/etc/pai/person/name`, read once at its start); no name, or no voice answering within 500 ms, skips the read and the eyes, asked on the bus's `eyes/who` (pai-skills' own bus root; in place of their known file since #10152) | "no owner's face enrolled": skipped at once (an empty name too) |
 | Not private: the microphones known open, the lamp not asleep or muted | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
 | Not paused (the lamp's stand-in for do-not-disturb) | `robot/pause` | "paused" |
 | Not quiet hours: the owner's from the app (off by default), or the skill's `[quiet]`; an unknown local time counts as quiet while either is set | `pai_local_time::quiet_hours` | "quiet hours" |
@@ -3339,10 +3339,10 @@ still refused (`OWNER_ONLY`).
   item may not have (an item with none is counted, not said); the MCP
   services and Ahrefs have no fixed read, so no made skill reads them; the owner is only the name typed at setup, so a face saved under
   another name by `who_you_are` never counts; once a day is kept in memory
-  and lost on a restart; the owner's name is the credential copied at
-  `pai-skills`' start, so a later rename or a forget-everything leaves the
-  old name until a restart, which fails closed: the eyes no longer
-  answer that name, so the read stops at "not the owner". Writes from a made skill are not built.
+  and lost on a restart; the owner's name is asked of the voice
+  (`voice/owner_name`, #10709) at each read's or task's first gate and kept
+  for that run, so a rename or a forget-everything holds from the next
+  run. Writes from a made skill are not built.
 - **A new Drive file is built, not yet run on a lamp** (#5385): it is
   made under the product's `drive.file` link (a link without a scope that
   makes files, or with none recorded, is told to link again before any
