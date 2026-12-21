@@ -1148,7 +1148,7 @@ pub enum ProviderOutput {
         request: u64,
         session: u64,
     },
-    /// A verified Skills socket offered a recording for this spoken tool call.
+    /// pai-skills (`skills/call`) offered a recording for this spoken tool call.
     /// The coordinator still owns confirmation playback and every final guard.
     RequestedAudio {
         request: u64,
@@ -4109,6 +4109,7 @@ impl ToolDesk {
             _ => None,
         };
         let settings = context.as_ref().map(|_| self.settings.clone());
+        let tools = self.settings.clone();
         let spawned = std::thread::Builder::new()
             .name("pai-voice-ask".into())
             .spawn(move || {
@@ -4131,7 +4132,7 @@ impl ToolDesk {
                     }
                     (Some(scope), None) => {
                         let (whom, told, answered, news) =
-                            answered_scoped(&route, &work, request, heard, scope);
+                            answered_scoped(&tools, &route, &work, request, heard, scope);
                         (whom, crate::tools::ToolAnswer::plain(told), answered, news)
                     }
                     (None, _) => (
@@ -4390,14 +4391,16 @@ impl ToolDesk {
 /// the tasks part's own answer can carry news (#1390).
 /// Dispatch using the immutable request scope, including detached jobs.
 pub(crate) fn answered_scoped(
+    settings: &crate::tools::Settings,
     route: &crate::tools::Route,
     call: &pai_gemini::ToolCall,
     request: u64,
     heard: bool,
     scope: &crate::memory_scope::ScopeLease,
 ) -> (&'static str, serde_json::Value, bool, Option<String>) {
+    let skills = crate::tools::is_skills(settings, route);
     let (whom, (mut told, answered)) =
-        crate::tools::run_call_scoped(route, call, request, heard, scope);
+        crate::tools::run_call_routed(route, call, request, heard, Some(scope), skills);
     let news = matches!(route, crate::tools::Route::Tasks(_))
         .then(|| crate::agent_tasks::take_news_key(&mut told))
         .flatten();
@@ -11625,6 +11628,69 @@ pub(crate) mod tests {
             assert_eq!(asked.2, None);
             rig.stop().await;
         }
+    }
+
+    /// #10709 (pre-review on #12219): the Live route's typed call of a
+    /// skill (`answered_scoped`, no spoken context) goes on `skills/call`:
+    /// the worker reads from the route itself that it is a skills folder.
+    /// No `call.sock` is in the folder.
+    #[tokio::test]
+    async fn a_live_typed_skill_call_goes_on_skills_call_by_its_route() {
+        let home = crate::process::SessionDirectory::create().unwrap();
+        let skills = home.path.join("own");
+        std::fs::create_dir(&skills).unwrap();
+        std::fs::write(
+            skills.join(crate::tools::CATALOG_FILE),
+            r#"{"tools":[{"name":"check_my_work","description":"A test."}]}"#,
+        )
+        .unwrap();
+        let root = pai_ipc::eyes_who::test_root();
+        crate::tools::SKILLS_BUS_FOR
+            .lock()
+            .unwrap()
+            .push((skills.clone(), root.clone()));
+        let served = pai_ipc::private_call::fake_server(
+            &root,
+            (
+                pai_ipc::skills_call::SKILLS_CALL,
+                pai_ipc::skills_call::SKILLS_CALL_TYPE,
+            ),
+            "pai-skills.service",
+            1,
+            |_| Some(json!({"ok": true, "result": {"next": "Done."}})),
+        );
+        let mut rig = LiveRig::start_with(
+            quick_policy(),
+            typed_with(crate::tools::Settings {
+                decline: false,
+                exec: Some(home.path.clone()),
+                skills: Some(skills.clone()),
+                memory: None,
+                clock: false,
+                ..Default::default()
+            }),
+        );
+        let mut dial = rig.ready().await;
+        rig.speak(&mut dial, false, true).await;
+        dial.service
+            .send(function_call("c9", "check_my_work"))
+            .await;
+        dial.service.send(idle_complete()).await;
+        assert_eq!(
+            rig.service_message(&mut dial).await,
+            json!({"toolResponse":{"functionResponses":[
+                {"id":"c9","name":"check_my_work","response":{"next":"Done."}}
+            ]}})
+        );
+        let asked = served.join().unwrap();
+        assert_eq!(asked[0]["name"], "check_my_work");
+        assert!(!skills.join(crate::tools::CALL_SOCKET).exists());
+        rig.stop().await;
+        crate::tools::SKILLS_BUS_FOR
+            .lock()
+            .unwrap()
+            .retain(|(at, _)| at != &skills);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// #1668: the same through `use_skill`. The call is the skill's own

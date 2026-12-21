@@ -2998,7 +2998,7 @@ When the coordinator switches (below):
   Live route's do (`remember::finished`).
 - **Tools:** the same declarations (`tools::declared`), mapped to the
   OpenAI `tools` schema. Each call runs through `tools::answer` and
-  `tools::run_call`, the one function the Gemini worker also uses
+  `tools::run_call_routed`, the one function the Gemini worker also uses
   (`ToolDesk::called`), so the light, schedule, memory, tasks and eyes
   behave the same. The Gemini worker's log line ("request N asked for X;
   the tasks part answered in N ms; ...") is unchanged; this route logs the

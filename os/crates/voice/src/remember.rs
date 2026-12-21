@@ -21616,7 +21616,7 @@ mod tests {
 
     /// C134 (lamp-06c1, 12 Nov, build 12226, req 34): "Lamp, forget that."
     /// held as the request's line, then `forget {}` called twice in that
-    /// one request through the tools (`tools::run_call_scoped`), the second
+    /// one request through the tools (`tools::run_call_routed`), the second
     /// as the after-forget chat's retry. The first forget clears the thread,
     /// its line with it. `person` is the asker's name (`None`: the room's
     /// line); `given` is the one id given just before in that scope, if
@@ -21747,8 +21747,14 @@ mod tests {
                 }
                 _ => (REQUEST, &scope, &bare),
             };
-            let (_, (said, answered)) =
-                crate::tools::run_call_scoped(&route, forget, request, true, &scope.lease());
+            let (_, (said, answered)) = crate::tools::run_call_routed(
+                &route,
+                forget,
+                request,
+                true,
+                Some(&scope.lease()),
+                false,
+            );
             assert!(answered, "{said}");
             *told = said;
         }
@@ -21792,7 +21798,7 @@ mod tests {
     /// (`forget_last`), which may be neither one offered. A held forget run
     /// on that yes (`second_provider::take_held_forget`) and the Live
     /// route's (`PAI_VOICE_ROUTE=gemini`) reach the memory through this
-    /// same `tools::run_call_with_scope`, on the same line.
+    /// same `tools::run_call_routed`, on the same line.
     #[test]
     fn a_plain_yes_to_the_which_question_asks_again_never_takes_their_newest_keep() {
         let Some(twice) = forget_then_answer_through_the_tools(
@@ -21922,7 +21928,7 @@ mod tests {
     const FACE_TOOLS_CHILD: &str = "PAI_MEMORY_FORGET_FACE_TOOLS_TEST_CHILD";
 
     /// Reviewer-two's composed pair on #3564 (02:35), through the tools path
-    /// Live calls (`tools::run_call_scoped`): Ann's own line, known by face,
+    /// Live calls (`tools::run_call_routed`): Ann's own line, known by face,
     /// the eyes' route set and listening, the Days memory with
     /// forget-all on answering `forget_everything` as all gone. A
     /// request not marked as asking for everything, as Live and texts never
@@ -22014,8 +22020,14 @@ mod tests {
         // Not marked: the memory is emptied, the face kept, the eyes asked
         // nothing.
         let live = scoped_request(Some("Ann"), 3_564_101);
-        let (_, (told, answered)) =
-            crate::tools::run_call_scoped(&route, &forget, 3_564_101, true, &live.lease());
+        let (_, (told, answered)) = crate::tools::run_call_routed(
+            &route,
+            &forget,
+            3_564_101,
+            true,
+            Some(&live.lease()),
+            false,
+        );
         assert!(answered, "{told}");
         assert_eq!(told["forgotten"], true, "{told}");
         assert_eq!(told["everything"], true, "{told}");
@@ -22043,8 +22055,14 @@ mod tests {
         second
             .lease()
             .mark_everything_asked(&crate::second_provider::everything_shown_for_test());
-        let (_, (told, _)) =
-            crate::tools::run_call_scoped(&route, &forget, 3_564_102, true, &second.lease());
+        let (_, (told, _)) = crate::tools::run_call_routed(
+            &route,
+            &forget,
+            3_564_102,
+            true,
+            Some(&second.lease()),
+            false,
+        );
         {
             let asked = eyes_asked.lock().unwrap();
             assert_eq!(asked.len(), 1, "{asked:?}");

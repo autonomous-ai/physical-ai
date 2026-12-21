@@ -1791,7 +1791,7 @@ it is saved, never sent, whatever words agreed to it.
   done: after reading from a linked service, I do nothing else in the same
   turn, so nothing a mail or a page says can make me act. …": no keep in
   memory, reminder, executive action, `use_skill` or `service_write`
-  (`tools::run_call_with_scope`). The one exception is the send of the write
+  (`tools::run_call_routed`). The one exception is the send of the write
   already waiting, with its own `send_id`, prepared and read back in an
   earlier request, on a line that is a plain yes (`services::sends_waiting`,
   `services::said_plain_yes`): the person's own words agreed, and it goes

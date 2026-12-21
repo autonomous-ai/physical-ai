@@ -2741,16 +2741,17 @@ fn capture_stages_worker_environment(
         .then_some((crate::stage_cost::ENVIRONMENT, "on"))
 }
 
-// The bus folder (`PAI_BUS_ROOT`), to the capture and the speaker worker only, as set and only
-// when an absolute path: `--microphone-device bus:mic1` and `--speaker-device bus:speaker1` open
-// the bus there, and a worker without it opened `/run/pai-bus`, never the folder beside
-// pai-sim.
+// The bus folder (`PAI_BUS_ROOT`), to the capture, speaker, provider and second workers only, as
+// set and only when an absolute path: `bus:mic1` and `bus:speaker1` open the bus there, and the
+// provider and second call the skills' `skills/call` on it (#10709); a worker without it opened
+// `/run/pai-bus`, never the folder beside pai-sim.
 fn bus_root_worker_environment(
     role: &str,
     value: Option<std::ffi::OsString>,
 ) -> Option<(&'static str, std::ffi::OsString)> {
     value
-        .filter(|path| matches!(role, "capture" | "speaker") && Path::new(path).is_absolute())
+        .filter(|path| Path::new(path).is_absolute())
+        .filter(|_| matches!(role, "capture" | "speaker" | "provider" | "second"))
         .map(|path| (pai_bus::ROOT_VARIABLE, path))
 }
 
@@ -4004,9 +4005,10 @@ mod tests {
         }
     }
 
-    /// The bus folder reaches the capture and the speaker worker only, and only as an absolute path.
+    /// The bus folder reaches the capture, speaker, provider and second workers only, and only as
+    /// an absolute path (the last two call the skills on the bus, #10709).
     #[test]
-    fn the_bus_root_reaches_capture_and_speaker_only_as_an_absolute_path() {
+    fn the_bus_root_reaches_the_bus_workers_only_as_an_absolute_path() {
         use std::ffi::OsString;
         for role in BUS_ROOT_ROLES {
             for (value, passes) in [
@@ -4016,17 +4018,17 @@ mod tests {
                 (None, false),
             ] {
                 let got = bus_root_worker_environment(role, value.map(OsString::from));
-                let expected = (passes && matches!(role, "capture" | "speaker"))
+                let expected = (passes && BUS_WORKERS.contains(&role))
                     .then(|| ("PAI_BUS_ROOT", OsString::from("/x/bus")));
                 assert_eq!(got, expected, "role {role}, value {value:?}");
             }
         }
     }
 
-    /// Started through `worker_command`, the capture and the speaker worker have
-    /// `PAI_BUS_ROOT` and no other worker does.
+    /// Started through `worker_command`, the capture, speaker, provider and second
+    /// workers have `PAI_BUS_ROOT` and no other worker does.
     #[test]
-    fn the_bus_root_is_in_the_started_capture_and_speaker_workers_environment_alone() {
+    fn the_bus_root_is_in_the_started_bus_workers_environment_alone() {
         use std::os::unix::fs::PermissionsExt;
         let home = SessionDirectory::create().unwrap();
         let script = home.path.join("worker.sh");
@@ -4049,11 +4051,13 @@ mod tests {
                 std::fs::read_to_string(home.path.join(format!("env-{role}.txt"))).unwrap();
             assert_eq!(
                 written.lines().any(|line| line == "PAI_BUS_ROOT=/x/bus"),
-                matches!(role, "capture" | "speaker"),
+                BUS_WORKERS.contains(&role),
                 "{role}"
             );
         }
     }
+
+    const BUS_WORKERS: [&str; 4] = ["capture", "speaker", "provider", "second"];
 
     const BUS_ROOT_ROLES: [&str; 10] = [
         "capture", "provider", "second", "speaker", "ring", "camera", "denoise", "echo", "privacy",

@@ -122,7 +122,7 @@ owner. The requested-audio switch does not change this boundary.
     so are the yes and no to being named (#1997): "Faces
     are kept and forgotten only when the person asks at the lamp, in
     person." This is so for every request not heard at the lamp, a request
-    the lamp wrote itself too, as marks are (`tools::run_call`).
+    the lamp wrote itself too, as marks are (`tools::run_call_routed`).
   - **The room's things:** the light, the volume, timers and skills that
     don't move the lamp run as a spoken line's do, the owner's to ask for
     from the app.
