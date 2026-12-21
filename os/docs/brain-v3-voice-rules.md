@@ -193,4 +193,204 @@ What the lamp says unasked, and when. `pai-choice` decides this now.
 
 ## Around the turn
 
-<!-- Core Loop: tools and the *_asked tools, memory, reminders, setup, the *_told topic readers, apps, agents, service records, cameras and the day's files. -->
+What feeds the prompt or acts for it: memory and the people at the lamp, the tools and skills, the agents' work, reminders and the linked services, and the first-run walk with the topic readers. Taken by Reviewer 4 for the shared line, after no word from Core Loop by 07:00. Files and lines are at the same `13b33536bd`.
+
+### Memory, and the people at the lamp
+
+`pai-memory` keeps a person's data on that person's yes (R12), and the mind reads it by `memory/recall`. Whose a line is becomes the contract's `who`. That is stricter than today: `who` is null unless the eyes saw that person say the line, "never just the one face in view" (contract, line 18). So the first three rows' widenings go rather than move.
+
+| Hook | File:line | What it decides | Fate | # | Switch |
+|---|---|---|---|---|---|
+| `SessionPerson::line`, `ScopeLease::keeper_within` | `session_person.rs:139`, `memory_scope.rs:2055` | A known person's line stays theirs while a passer-by's face is in view; a room line's keep goes to the face named a moment later | Contract: `who` | — | `PAI_SESSION_PERSON=on` |
+| `gap_from_environment`, `sticky_on` | `memory_scope.rs:92`, `known_faces.rs:5321` | A known face lost from view for up to 2 min still counts as the line's person | Contract: `who` | — | `PAI_FACE_NO_FACE_HOLD=on`, `PAI_FACE_STICKY=on` |
+| `someone_elses`, `ScopeLease::narrow_to_room` | `speaking_faces.rs:1580`, `memory_scope.rs:1257` | Another face seen speaking sends the line to the room's memory | Contract: `who` | — | `PAI_SECOND_SPEAKING_FACE=on` |
+| `person::may_tell`, `known_faces::note` | `person.rs:223`, `known_faces.rs:5454` | The setup name is told only while the owner is alone in view; a known face's name and role go with the line | Contract: `who`; the mind words the name | — | `PAI_PERSON_NAME_OWNER_ONLY=on`, `PAI_PRIVATE_ROOM=on` |
+| `opened_note` | `remember.rs:8851` | A new session is told the room's and the person's kept things, and fixed rules for days, summary and habits | Mind | — | `PAI_MEMORY_DAYS=on`, `PAI_MEMORY_NOTE_RICH=on`, `PAI_MEMORY_PROFILE=on` |
+| `hits_note`, `turn_hits_told` | `remember.rs:10958`, `:11394` | Each spoken turn is told the kept things that share its words, if they come within 400 ms | Mind (`memory/recall`) | — | `PAI_SECOND_MEMORY_HITS=on`, `PAI_MEMORY_HITS_WITHIN_MS=400` |
+| `room_as_someone_s` | `remember.rs:3475` | A room-kept fact about a person is told as "someone in the room said", never as the asker's | Mind | — | `PAI_MEMORY_ROOM_NOT_ASKER=on` |
+| `about_me_told` | `remember.rs:11606` | "What do you know about me" gets the person's pages and a note to name concrete things | Mind | 48 | `PAI_MEMORY_ABOUT_ME_TOLD=on` |
+| `conversation_summary::told` | `conversation_summary.rs:621` | Each turn is told its scope's running summary, folded by a second model call | Mind | — | `PAI_CONVERSATION_SUMMARY=on` |
+| `rules::note`, `rules::admit` | `rules.rs:737`, `:705` | A person's taught rules (6 at most) are told, with `keep_rule`, `forget_rule` and `list_rules` | Mind | — | `PAI_MEMORY_RULES=on` |
+| `rules::facts` | `rules.rs:779` | A rule not to speak first (at all, mornings, hellos, news) becomes a fact on `memory/rules` | Choice | — | `PAI_MEMORY_RULES=on` |
+| `role::told`, `heard_sets` | `remember/role.rs:437`, `:373` | A person's role is told on their turns; `set_role` runs only for a name heard in the line | Mind | — | `PAI_MEMORY_ROLE=on` |
+| `keep_quietly::note_for`, `keep_quietly::offers` | `keep_quietly.rs:241`, `:498` | Keep plain facts by a call without asking; offer to keep at most once a talk | Mind | 46 | `PAI_KEEP_QUIETLY=on` |
+| `keep_quietly::unheard` | `keep_quietly.rs:320` | A quiet keep runs only if every key word was heard and the person was seen saying it | Mind; the one-face part dropped (47) | 46, 47 | `PAI_KEEP_QUIETLY_ONE_FACE=on` |
+| `owner_place::note_for` | `owner_place.rs:211` | The owner's rounded place is told only when the words need one | Mind | — | `PAI_OWNER_PLACE=on` |
+| `session_fact::FLAG`, `session_tools::not_ready` | `session_fact.rs:27`, `session_tools.rs:378` | A new session is told how the room stood, and that the light, volume or reminders aren't ready | Mind | — | `PAI_SESSION_FACT=on` |
+| `remember::tools_for`, `known_faces::tools_for` | `remember.rs:4256`, `known_faces.rs:2247` | Which memory and face functions the model gets | Mind (it offers remember and recall, no forget or face) | — | `PAI_MEMORY_DAYS=on`, `PAI_NAMES=checked` |
+| `asks_to_keep` | `remember/asked.rs:120` | A line that plainly asks to keep forces round 1 to call `remember` | Mind | 49 | `PAI_MEMORY_KEEP_ASKED=on` |
+| `heard_instead` | `remember/heard.rs:790` | A keep whose key words weren't heard is kept as the heard words | Mind | 50 | `PAI_MEMORY_KEEP_HEARD=on` |
+| `names_the_day` | `remember/on.rs:152` | A keep's day is kept only when the words name it; "Friday" gets its date | Mind | — | `PAI_MEMORY_EVENTS=on`, `PAI_TOLD_DATES=on` |
+| `doubts_what_was_heard` | `remember/doubted.rs:360` | A keep in a round that doubts the hearing doesn't run, and a doubt just after undoes it | Mind (51); its fixed "not caught" line dropped (52) | 51, 52 | `PAI_MEMORY_DOUBT_UNDOES=on`, `PAI_MEMORY_UNSURE_NOT_KEPT=on` |
+| `face_question_first` | `known_faces.rs:2997` | A face already known by the asked name gets no look and no save | Mind | 55 | `PAI_FACE_QUESTION_NOT_ASK=on` |
+| `gives_another_name`, `rename_asked` | `known_faces.rs:2108`, `:3527` | A different name from the one face asks "known as?" before any rename; a cut question is asked again | Mind | 54, 129 | `PAI_NAMES_RENAME_ASKED=on`, `PAI_NAME_LEARN_FIX=on` |
+| `keep_claim_of` | `remember.rs:1806` | A reply claiming a keep or face save with no call is held, then a fixed "not kept" line | Mind | 44, 80 | always |
+| `seen_yes::stop_instead` | `seen_yes.rs:943` | A call turning off remarks is redone as a stop of the noticing when the line names the looking | Mind | 35 | `PAI_NOTICING_BY_DEFAULT=on` |
+| `seen_yes::run_in` | `seen_yes.rs:1106` | Desk noticing turns on from anyone's spoken ask, and off from anyone's stop or any forget | Contract: consent, as today (line 156) | — | `PAI_NOTICING_BY_DEFAULT=on` |
+| `photo_faces::turn` | `photo_faces.rs:114` | A face from a photo is asked about once, in a fixed line | Choice for the ask; the yes kept: R12 (`pai-eyes`) | — | `PAI_PHOTO_FACES=on` |
+| `offers_a_keep` | `remember.rs:1983` | An offer to keep said beside a keep is cut | Dropped: it erased the rest of a useful answer | 45 | always |
+| `yes_alone` | `remember/heard.rs:362` | A bare second "yes" after a keep is told "already done" | Dropped: the mind has the talk | 53 | `PAI_MEMORY_DONE_YES_AGAIN=on` |
+| `forget_may_run` | `remember.rs:442` | A forget runs only on a spoken line that asks to forget; an unasked one waits for a known person's yes | Kept: R12 (`pai-memory`) | 145 | always |
+| `everything_asked` | `remember.rs:542` | Forget-everything runs only for words that ask for everything, said by a face seen saying them | Kept: R12 (`pai-memory`) | 131, 146 | always |
+| `HELD_FORGET_FOR`, `one_face_forget_target` | `remember.rs:118`, `:6120` | A held forget waits 60 s (30 s on a one-face line) for the asker's own yes, never reading the kept text out | Kept: R12 (`pai-memory`) | 131, 133 | always |
+| `ScopeLease::changes_refused` | `memory_scope.rs:1695` | A carried line runs no forget, correction, rule or yes | Kept: R12 (`pai-memory`) | 133 | `PAI_FACE_STICKY=on` |
+| `needs_face::withheld` | `remember/needs_face.rs:83` | With nobody known, nothing about a person is kept | Kept: R12 (`pai-memory`); its wording dropped (81) | 81, 132 | `PAI_MEMORY_PERSONAL_NEEDS_FACE=on` |
+| private and secret lines | `remember.rs:12195` | A past line about health or money is told back only to its own asker, and a secret never | Kept: R12 (`pai-memory`, recall's `person`) | — | `PAI_MEMORY_HITS_TOLD=on` |
+| `rename_agreed` | `known_faces.rs:549` | A held rename runs only on the known face's own yes | Kept: R12 (`pai-memory`) | 128 | `PAI_NAMES_RENAME_YES=on` |
+| `note_confirmed`, `held_save_verdict` | `known_faces.rs:1996`, `:683` | A name is confirmed, and a face saved, only on a plain yes with one near face in view | Kept: R12 (`pai-memory`, `pai-eyes`) | 130, 134 | `PAI_NAMES=checked` |
+| `guest::mark_line` | `remember/guest.rs:157` | A stranger's line beside the known person is filed as a guest's and expires in 30 days | Kept: R12 (`pai-memory`) | — | `PAI_MEMORY_GUEST_MARKED=on` |
+| `follows_face::theirs` | `follows_face.rs:329` | Room lines move to a person's scope only when it's their voice or their one face | Kept: R12 (`pai-memory`) | 132 | `PAI_MEMORY_FOLLOWS_FACE=on` |
+| `journalable` | `remember.rs:8225` | An exchange that kept or forgot something is never journalled | Kept: R12 (`pai-memory`, from `mind/thread`) | 147 | always |
+| `OBSERVE_PROMPT`, `named::kept` | `remember.rs:3774`, `remember/named.rs:202` | After a talk, a model call proposes facts to keep; a name only if the person introduced themself, seen | Kept: `pai-memory`'s side of the talk; the name rule R12 | — | `PAI_MEMORY_OBSERVE=on` |
+| `said_scope::owner_alone` | `said_scope.rs:57` | A reply goes on `voice/line` as the owner's only while the owner is alone in view | Kept: R12 (`pai-voice`) | — | always |
+
+Off in the product, and dropped: `owner_link::on` (`owner_link.rs:51`), `sole_owner::on` (`remember/sole_owner.rs:31`), `never_kept::on` (`remember/never_kept.rs:57`) and `unplaced_no_ask::on` (`remember/unplaced_no_ask.rs:27`) each return false outside tests. `scoped_session::refuses` (`scoped_session.rs:35`) is the Live route's, and `history_send`, `history_forget` are always off.
+
+### Tools and skills
+
+Design section 5 names skills made by voice as a family that goes, and the mind offers no make. So that family is marked dropped here, though the checklist marks rows 86, 87, 91, 95 and 98 as tests. That's for the PM to rule.
+
+| Hook | File:line | What it decides | Fate | # | Switch |
+|---|---|---|---|---|---|
+| `core_tools_within` (`not_for_me`, `the_time`, `fit_within`) | `tools.rs:1091` | Which functions the model gets this turn, among them a "not said to me" that silences the answer and a clock | Mind (its own asks; the time is in every prompt) | — | `PAI_TOOLS=on`, `PAI_CLOCK=on` |
+| `use_skill::section` | `use_skill.rs:212` | Installed skills are offered through one function with a "Your skills" list | Mind (`skills/run`) | 88 | `PAI_USE_SKILL=on` |
+| `skill_named::heard` | `skill_named.rs:949` | A line plainly naming a skill runs it as round 1; the model only words the result | Mind | 88 | `PAI_SKILL_NAMED=on` |
+| `schedule_asked::force`, `reminders_asked::force` | `tools/schedule_asked.rs:409`, `tools/reminders_asked.rs:217` | A plain timer, reminder or "what reminders" ask forces its function | Mind | 82, 83 | always |
+| `look_asked::force` | `look_asked.rs:848` | A plain visual question forces `take_a_look` | Mind | 61 | `PAI_LOOK_ASKED_FORCED=on` |
+| `skill_about::told_here` | `skill_about.rs:948` | "Is my water reminder on?" is answered from the skill's own files | Mind | 58 | `PAI_SKILL_STATE_TOLD=on` |
+| `app_tools::notes_for` | `app_tools.rs:562` | An app's tools only on the owner's turn; after its result the turn is narrowed to it | Mind | 142 | always |
+| `start_app_answer` | `app_triggers.rs:361` | The model may start an app by its trigger words; when the app takes the line, the model is told "say nothing" | Mind; the "say nothing" hand-over dropped (101) | 101 | always |
+| `made_run::asked`, `made_turn::asked` | `made_run.rs:614`, `made_turn.rs:220` | A made skill is run or turned on or off by voice only when the owner asked aloud | Mind (`skills/run`) | 89, 90 | `PAI_MADE_SKILL_SAID=on`, `PAI_MADE_SKILL_OFF_SAID=on` |
+| `answer_typed` | `tools.rs:1985` | A typed line from the app moves nothing, uses the room's memory, and refuses face calls | Mind for the moves; the faces kept: R12 (`pai-memory`, `pai-eyes`) | 130 | — |
+| `language_asked::answer` | `language_asked.rs:196` | The language or voice changes only for a heard line, at most 3 times in 10 min | Mind (the cap would move to `pai-setup`'s helper) | — | — |
+| `action_claim::claim`, `worded_limit`, `skill_claim` | `action_claim.rs:582`, `:1654`, `:1000` | A "done" line, a promised duration, or a made skill's on or off, with no act behind it, is held, then "Sorry, I didn't do that" | Mind (an act is done only on `robot/outcome`) | 35, 37, 39, 40, 42, 43 | always; `PAI_SKILL_CLAIM_CHECKED=on` |
+| `worded_claim` | `action_claim.rs:3198` | Paraphrased "done" claims matched against phrase tables | Dropped | 36, 38 | always |
+| `made_not_on::Guard` | `made_not_on.rs:133` | A second model judges words saying a code skill is on, and replaces them | Dropped | 41 | always |
+| `skill_recurring::tell` | `skill_recurring.rs:195` | "A recurring ask is a skill to make" is added to several functions' descriptions | Dropped: it only steered the model | 94 | `PAI_SKILL_RECURRING_TOLD=on` |
+| `skill_asked::force` | `tools/skill_asked.rs:270` | A plain light-scene or "who made you" line forces that skill | Dropped | 85 | always |
+| `make_skill_local::tool`, `made_change::tool` | `make_skill_local.rs:1705`, `made_change.rs:58` | `make_skill` and `change_skill` are offered | Dropped: skills made by voice go | 86, 95 | `PAI_MAKE_SKILL=on` |
+| `make_skill_asked::force` | `tools/make_skill_asked.rs:509` | A plain ask for a skill forces `make_skill` | Dropped: skills made by voice go | 86, 87 | always |
+| `made_remove::asked`, `made_list::listed`, `made_change::changed` | `made_remove.rs:507`, `made_list.rs:76`, `made_change.rs:168` | Remove, list or change the owner's made skills by voice | Dropped: skills made by voice go (the app keeps them) | — | `PAI_MAKE_SKILL=on` |
+| `make_core_offer::candidates` | `make_core_offer.rs:148` | A second model judges whether a built-in skill already does it | Dropped: skills made by voice go | 91 | `PAI_MAKE_CORE_OFFER=on` |
+| `MOST_REPAIRS`, `make_no_cannot` | `make_skill_local.rs:42`, `make_no_cannot.rs:947` | A refused draft is redone 3 times, handed to an agent after 2 | Dropped: skills made by voice go | 92, 93 | `PAI_MAKE_SKILL_AGENT=on`, `PAI_MAKE_NO_CANNOT=on` |
+| `made_clash::found`, `just_made::note` | `made_clash.rs:221`, `just_made.rs:292` | A new skill that clashes with one on the lamp is held for a fixed question | Dropped: skills made by voice go | — | `PAI_MAKE_SKILL=on` |
+| `takes_back` | `make_skill_local.rs:3346` | "No, cancel that" during a build is caught by a word list | Dropped: skills made by voice go | 97, 98 | `PAI_MAKE_SKILL=on` |
+| `made_claim` | `action_claim.rs:840` | "I made X" with no make is held | Dropped: skills made by voice go | 95 | `PAI_MAKE_SKILL=on` |
+| `made_skill::keep` | `made_skill.rs:10295` | A made skill is held to the voice's caps before it is packed | Dropped with the maker; the install check stays R12 (`pai-skills`) | 154 | `PAI_MAKE_SKILL=on` |
+| `skill_write_yes::wait_for_yes` | `skill_write_yes.rs:184` | A skill that sends, or has code, waits for the person's yes to an uncut read-back, by its SHA-256 | Kept: R12 (`pai-skills`) | 127, 154 | `PAI_SKILL_WRITES=on`, `PAI_MADE_SCRIPTS=on` |
+| `skill_task_yes::asked_aloud_here` | `skill_task_yes.rs:767` | A pushed skill's task and grants are read back; the yes is kept for that SHA only, with the owner seen alone | Kept: R12 (`pai-control`) | 127 | `PAI_AGENT_SERVICES=on` |
+| `tools.rs` one-face forget | `tools.rs:2725` | A bare "forget that" on a one-face line forgets only that person's just-kept fact | Kept: R12 (`pai-memory`) | 131, 133 | `PAI_ONE_FACE_REMINDERS=on` |
+| `schedule_whose::caller_among` | `tools/schedule_whose.rs:145` | Schedule calls carry the asker, so "my reminders" lists only theirs and the room's | Kept: R12 (`pai-schedule`; the asker is `mind/hear`'s `who`). Not in R12's list: for the PM | 132 | `PAI_ONE_FACE_REMINDERS=on` |
+| `run_write_yes::Waits::next` | `run_write_yes.rs:393` | A skill run's held send is read back as the lamp's own turn, at a pause, to the owner only | Choice for when; the yes kept: R12 | 126 | `PAI_PRIVATE_ROOM=on` |
+| `sleep_asked::told` | `sleep_asked.rs:89` | "Go to sleep" says one fixed line, then asks for the same sleep a hand gives | Kept: R9 | 123 | `PAI_SLEEP_ASKED=on` |
+| `requested_audio::asks_to_play` | `requested_audio.rs:257` | A recording plays only when the line asks to play one | Kept: the voice's speaking | 156 | `PAI_REQUESTED_AUDIO=on` |
+| `say::waits_out_talk` | `say.rs:2969` | An unasked say waits out talk plus 60 s, is held by the care hold, and a sound plays at most once in 30 s | Choice | — | `PAI_SAY=on`, `PAI_SKILL_SAY_WAITS=on` |
+| `say::moment_turn` | `say.rs:422` | The model decides whether a noticed moment or a due reminder fits now, or stays quiet | Choice (`mind/moment`; an owed reminder never goes to the mind, contract line 86) | — | `PAI_SAY=on` |
+| `say::agent_turn` | `say.rs:765` | An agent's answer is framed for the model as untrusted words, with no functions | Mind | — | `PAI_SAY=on` |
+| `say::quoted_turn`, `skill_words::fill` | `say.rs:751`, `skill_words.rs:107` | An authored line is said exactly as written | Kept: the voice's speaking | 157 | `PAI_SAY=on` |
+| `alone_guard::Monitor` | `say/alone_guard.rs:21` | An agent's answer to a read is said only while the owner is seen alone | Kept: R12 (`pai-voice`). Not in R12's list: for the PM | — | `PAI_SAY=on` |
+| `unplug_guard::deadline` | `say/unplug_guard.rs:137` | "You can unplug me" plays only on fresh proof from the body | Kept: the proof is `pai-body`'s; the voice checks it as it speaks | 42 | `PAI_UNPLUG=on` |
+| `ask::permitted` | `say/action/ask.rs:79` | Who may claim `person` on `voice/say`; a lower claim is `outranked`, a late one `too_late` | Contract ("An ask, a claim, an outcome") | — | `PAI_BUS=on` |
+| `BodyAsk::called` | `body_ask.rs:94` | The body's plea is said once per let-go, and again only when called by name | Contract (a warning in its skill's own words) | — | `PAI_BUS=on` |
+
+Off in the product, and dropped: `make_queue::on` (`make_queue.rs:89`), `long_make::on` (`long_make.rs:91`), `app_context::on` (`app_context.rs:64`), the walk's exercises (`tools/walk_runtime.rs:175`) and `devices_tools::tools` (`devices_tools.rs:101`).
+
+### The agents' work, reminders, and the linked services
+
+Design section 5 names the agents' work and news as a family that goes from the voice. A send to a service and a task handed to an agent wait for the person's yes at the tool (R12).
+
+| Hook | File:line | What it decides | Fate | # | Switch |
+|---|---|---|---|---|---|
+| `local_time::told_here`, `hello_told` | `local_time.rs:590`, `:766` | The session is told the clock, date and place, or that the clock isn't set; a hello names the part of the day | Mind | — | `PAI_CLOCK=on`, `PAI_TIME_PLACES=on`, `PAI_KERNEL_CLOCK=on` |
+| `staff_note::note` | `staff_note.rs:35` | Words naming an agent tell the model to hand it over, never do it itself | Mind | 99 | always |
+| `declared_on` | `agent_tasks.rs:2112` | Which task functions are offered, and what their descriptions say | Mind (it offers start and confirm only, #11875) | 99 | `PAI_TASKS_SIGN_IN=on`, `PAI_TASKS_HARNESS_STATUS=on` |
+| `open_work_note` | `agent_tasks.rs:7630` | A note while the last work handed over is still open, or lost after a restart | Mind (the world view and outcomes) | — | `PAI_TASKS_DIR` |
+| `whole_ask`, `refused_early` | `agent_tasks.rs:4984`, `:5631` | `start_agent_task` is refused once when it drops most of the ask; one fixed line per refusal code | Mind (the outcome's code) | 35 | `PAI_TASKS_DIR` |
+| `task_stop::choose` | `task_stop.rs:441` | Which work the words single out, or ask which; one fixed line per outcome | Mind | 35 | always |
+| `task_news::note` | `task_news.rs:2818` | What the model is told of an agent's news, up to 3 tasks in one turn | Mind | — | `PAI_TASK_NEWS_AT_PAUSE=on` |
+| `service_records::told::note_now`, `service_read_ids::note_for` | `service_records/told.rs:566`, `service_read_ids.rs:293` | The owner's recent service records and kept ids are told on each owner turn | Mind | — | `PAI_SERVICE_RECORDS_TOLD=on`, `PAI_SERVICE_READ_IDS_KEPT=on` |
+| `services::tools_told`, `services::waiting_note` | `services.rs:226`, `:947` | The services' functions, with their rules in the descriptions, and a note that a write waits | Mind (it offers no send or read today); the hold stays R12 | 57, 126 | `PAI_SERVICES=on` |
+| `redo::fill` | `service_records/redo.rs:306` | A write redone from a record is filled from it | Mind; the send stays R12 | — | `PAI_SERVICE_REDO=on` |
+| `reminders::cannot_ring`, `when_not_heard` | `reminders.rs:110`, `:263` | A timer is refused while the ledger can't ring, or when no length or time was heard ("For how long?") | Mind | 35, 84 | `PAI_TIMER_ASKS_HOW_LONG=on` |
+| `faq_now::add` | `faq_now.rs:56` | The lamp's agent and model are added to `lamp_help`'s answer | Mind | — | — |
+| `SearchPushed::holds` | `search_pushed.rs:153` | After a push on the body, looks are refused for 30 s unless asked in words | Mind; `pai-skills` ends the run | — | `PAI_BUS=on` |
+| `stop_scope::scoped` | `stop_scope.rs:256` | A wellbeing stop's kind is taken from the person's own words | Mind | — | `PAI_USE_SKILL=on` |
+| `read_back`, `pending_note` | `agent_tasks.rs:2072`, `:5181` | Read the task back from the call's answer and ask; each turn, a task waits for a yes for 120 s | Kept: R12 (`pai-tasks`, `pai-mind`'s `tasks.rs`) | 135, 155 | `PAI_TASKS_DIR` |
+| `yes_taken`, `declined`, `yes_may_start_now` | `agent_tasks.rs:4533`, `:5426`, `:6353` | A plain yes after a whole read-back, within 120 s, starts the task; a plain no drops it | Kept: R12 (`pai-tasks`, contract line 156) | 135, 165 | `PAI_TASKS_DIR` |
+| `default_agent`, `task_stop::run` | `agent_tasks.rs:2559`, `task_stop.rs:584` | The default agent changes only on the owner's own words; a stop sees only the speaker's own work | Kept: R12 (`pai-tasks`). Not in R12's list: for the PM | — | `PAI_TASKS_DIR` |
+| `services::gate` | `services.rs:1433` | A services call needs a line heard live from the owner, and a new write their face seen saying it | Kept: R12 | 126 | `PAI_SERVICES=on` |
+| `answers_the_read_back` | `services.rs:928` | A send counts only on the next line after an uncut read-back, within 120 s | Kept: R12 | 126 | `PAI_SERVICES=on` |
+| `gate`, its echo tail | `services.rs:1540` | A send begun in the lamp's echo tail needs the asker's voice | Kept: R12 and R2 | 10, 109 | `PAI_SAME_VOICE_FOR=services` |
+| `take_attempt` | `services.rs:1291` | A send cut midway is never repeated | Kept: R12 | 164 | `PAI_SERVICES=on` |
+| `services::answered` | `services.rs:1613` | A prepared write is read back word for word; a send gets a fixed "say only it was sent" | Kept: R12 for the read-back; the words are the mind's | 126 | `PAI_SERVICES=on` |
+| `run_declined` | `services.rs:1114` | A skill run's write waits for a plain yes | Kept: R12 | 127 | `PAI_SKILL_WRITES=on` |
+| `after_read` | `services.rs:546` | After a read, only another read or the waiting send runs in that request | Kept: R12 (the services' tool) | — | `PAI_SERVICES=on` |
+| `service_contacts::fill`, `service_read_ids::check_write` | `service_contacts.rs:252`, `service_read_ids.rs:340` | A bare name in "to" is filled from the owner's saved address; a write naming an expired read's id is refused | Kept: R12 | — | `PAI_SERVICE_CONTACTS=on` |
+| `reports_stop::run` | `reports_stop.rs:144` | Only a heard line stops the reports | Kept: R12 (`pai-cloud`) | 163 | `PAI_REPORTS=on` |
+| `told_when_asked::quiet_holds` | `told_when_asked.rs:56` | Quiet hours lift for 5 min for an answer the owner asked for aloud | Contract: no scope holds what a person asked (line 86) | — | `PAI_TOLD_WHEN_ASKED=on` |
+| `task_news::by_skill` | `task_news.rs:60` | News waits for a skill's `from: tasks` ask, is let go after 12 h, and is offered once more after a cut | Contract (lines 154, 155, 173) | — | `PAI_TASK_NEWS=skill` |
+| reminder retries | `reminders/consumer.rs:174` | A cut reminder is offered again (3 light cuts); one stopped over its ring is never offered again | Contract (line 173; the stop is R4) | — | `PAI_SCHEDULE_SPEAK=skill` |
+| `quiet_for_news`, `TaskNews::overdue` | `task_news.rs:190`, `:1678` | News waits for a pause and someone there; after 10 min, one fixed "excuse me" line | Choice | — | `PAI_TASK_NEWS_AT_PAUSE=on` |
+| `hand_wait::watch` | `hand_wait.rs:115` | 20 s after a hand-over still queued, one fixed "your computer is waking up" | Choice | — | `PAI_SAY=on` |
+| `Offer::may_begin` | `reminders.rs:588` | A reminder over an hour late is said only with someone there; a late one waits for a pause | Choice | — | `PAI_SCHEDULE_SPEAK=skill` |
+| `new_work_after_news` | `agent_tasks.rs:1760` | Word lists force a hand-over for new work asked just after news | Dropped: news must not force a hand-over | 100 | `PAI_TASKS_AFTER_NEWS=on` |
+
+Off in the product, and dropped: `policy_goals::on` (`policy_goals.rs:62`), `reminder_waits::on` and the day shed each return false, and the watches, app messages, attachments, marks and progress news (`watches.rs:464`) have no switch set. The memory's night pass (`nightly`, `tiers_night`) is its own model call, outside any turn: `pai-memory`'s, not a hook here.
+
+### The first-run walk, the topic readers, and the eyes
+
+The mind reads the world view itself, so the readers that tell the model state go to it. Design section 5 names the first-run walk as a family that goes from the voice.
+
+| Hook | File:line | What it decides | Fate | # | Switch |
+|---|---|---|---|---|---|
+| `MAX_UTTERANCE_BLOCKS` | `activity.rs:19` | A line that runs on unbroken is split every 120 s | Kept: the voice's hearing | 31 | — |
+| `CALL_SPEECH_BLOCKS` | `activity.rs:30` | A line that is only the name holds its end up to 3 s | Kept: the voice's hearing | 112, 138 | `--call-wait-ms` |
+| `first_words_kept` | `activity.rs:55` | A line said over the lamp reaches back 1.6 s for its first words | Kept: the voice's hearing | 136, 137 | `PAI_FIRST_WORDS=kept` |
+| `GapRide::rides` | `privacy_gap.rs:151` | When the slide's readings lapse, the turn in flight is cut; it goes on if the slide reads open within 1 s | Kept: R7 (`pai-gate`) | — | `PAI_PRIVACY_RIDES_STALL=on` |
+| `control_turn::refused` | `control_turn.rs:110` | A paired computer's turn is refused while muted, paused, in a talk or speaking | Kept: the voice's whose-turn | 17 | — |
+| `ControlTurns::admitted` | `control_turn.rs:247` | The next line inside a computer's turn is answered as said to the lamp | Contract: `called.why: computer` (lines 18, 41) | 17 | — |
+| `someone_turned_to_lamp` | `bus_out.rs:671` | Whether a face is turned to the lamp | Mind: the world view's `people[].facing` (line 23) | 3 | — |
+| `RoomTold::at` | `room_told.rs:693` | Busy or quiet from lines left unanswered; two lines left as talk end the conversation, so the name is needed again. Live in the product | Mind: the world view's busy room (line 23) | 2, 3 | `PAI_SPOKEN_TO=on` |
+| `world_told::line` | `world_told.rs:117` | A "what I know now" line from `world/state` in the system message, 120 words at most | Mind (it reads the world view) | — | `PAI_BUS=on` |
+| `light_told::line` | `light_told.rs:42` | The light's state is told | Mind | 56 | `PAI_LIGHT_TOLD=on` |
+| `AirTold::now_line` | `air_told.rs:122` | How the air is, beside every request | Mind: the world view's air | — | `PAI_AIR_FACTS=on` |
+| `HealthTold::seen` | `health_told.rs:70` | A part in error is told once a session, to say only if asked | Mind: the world view's health | — | `PAI_HEALTH_FACTS=on` |
+| `services_told::note_for` | `services_told.rs:80` | Only the owner's line is told which services are linked | Mind | 57 | `PAI_SERVICES_TOLD=on` |
+| `desk_time::told` | `desk_time.rs:104` | Sitting time is told only to a heard line with exactly one face in view | Mind; the one-face scope stays with the tool | — | `PAI_DESK_TIME=on` |
+| `with_character` | `chosen_voice.rs:76` | The owner's chosen character is added to the instruction | Mind | — | `PAI_CHOSEN_VOICE=on` |
+| `CALLED_NOTE` | `provider_worker.rs:6627` | A line that is only the name: say "Yes?" and wait | Mind | 110 | `PAI_SECOND_NAME_CARRIES=on` |
+| `STOPPED_NOTE` | `provider_worker.rs:6638` | After a touch stop, the next request is told what it was saying is over | Mind | 152, 161 | — |
+| `look_told::turn_text`, `cant_tell_note` | `look_told.rs:167`, `:85` | The look turn carries the asker's question and memory's hits; say "can't tell" rather than guess | Mind | 65, 66, 149 | `PAI_LOOK_SAYS_CANT_TELL=on` |
+| `Look::turn`, `look_outlasts_wordless_on` | `sight.rs:341`, `:100` | A look waits 2.6 s at most for its picture, and outlasts wordless sound | Mind | 61, 65, 68, 69, 148 | `PAI_LOOK_OUTLASTS_WORDLESS=on`, `PAI_LOOK_CARRIES_STILL=on` |
+| `reminder_policy::checked_note` | `provider_worker/reminder_policy.rs:79` | A due item is worded for the model: on time, late, overdue, "Again:" | Mind, at the choice's go (`mind/moment`) | — | — |
+| `reminder_policy::plain` | `provider_worker/reminder_policy.rs:119` | A lone, on-time item is said as written, with no model | Kept: the voice's speaking | 157 | — |
+| `AirTold::due` | `air_told.rs:88` | After 10 min of stuffy air, once in 3 h, the model may suggest a window | Choice: the stuffy-air skill's impulse | — | `PAI_AIR_FACTS=on` |
+| `skill_writes_told::untold` | `skill_writes_told.rs:54` | Each made skill's send is told once, to whoever speaks next | Choice: owed news (lines 154, 171) | — | `PAI_SKILL_WRITES=on` |
+| `agent_switch_told::ended_note` | `agent_switch_told.rs:36` | Work ended by an agent switch is said as the lamp's own line | Choice: owed news (line 154) | — | — |
+| `rings_offline` | `offline_rings.rs:185` | With the link down, a due timer rings from a ready-made clip | Choice (a go with the mind away, line 141); playing the clip stays the voice's | 159 | `PAI_OFFLINE_RINGS=on` |
+| `lamp_lines_owner::of`, `Desk::at` | `lamp_lines_owner.rs:78`, `at_desk.rs:173` | The lamp's own lines are kept in the owner's memory while the owner or nobody is at the desk | Kept: R12 (`pai-memory`, `eyes/who`) | 132 | `PAI_LAMP_LINES_OWNER=on` |
+| `sign_in::may_start` | `sign_in.rs:721` | `sign_in_computer` runs only if the person asked, or said yes to the offer in time | Contract: consent (line 156) | — | `PAI_TASKS_SIGN_IN=on` |
+| `sign_in::run`, its `heard` check | `sign_in.rs:1054` | Only a heard line starts or answers a sign-in, within 2 min of the question | Kept: R12 (`pai-tasks`) | — | `PAI_TASKS_SIGN_IN=on` |
+| `sign_in::scrub` | `sign_in.rs:213` | The sign-in code and email are cut from the thread, history and journal | Kept: R12 (the mind's thread, as 147) | — | — |
+| `AskAgain` | `sign_in.rs:65` | The sign-in question is asked unprompted, again after 30 s, 3 times at most | Choice: owed news (line 154) | — | `PAI_TASKS_SIGN_IN=on` |
+| `Onboarding::tick` | `onboarding.rs:4153` | The walk's steps start unprompted after 3 s of quiet with a face in front | Choice; the walk goes (design section 5) | 102 | `PAI_ONBOARDING=on` |
+| `Onboarding::heard` | `onboarding.rs:3654` | Walk steps end on the person's words, by fixed lists in seven languages | Mind; the walk goes | 102 | `PAI_ONBOARDING=on` |
+| `fixed_words`, `own_line` | `onboarding.rs:1727` | The walk's fixed lines, and the first update's wait line, are said as written | Mind; the walk goes | 102, 160 | `PAI_ONBOARDING=on`, `PAI_FIRST_UPDATE=on` |
+| `model_words`, `may_open_a_step` | `onboarding.rs:1831` | Step words are cut from the model's reply during the walk | Mind; the walk goes | 102 | `PAI_ONBOARDING=on` |
+| `yes_or_no` | `onboarding.rs:7318` | A consent (room sounds, expressions) or the face save is read from a short yes or no | Kept: R12, in setup (consent, line 156) | 134 | `PAI_ONBOARDING=on` |
+| `RoomTold::due_in_request` | `room_told.rs:772` | The model is told "the room has gone quiet" | Dropped: off by `unless_simple` (`:813`) | — | `PAI_ROOM_FACTS=on` |
+| `SecondLook::finished` | `second_look.rs:152` | A silent answer after the name was heard is asked again with "you were called" | Dropped: off by `unless_simple`; the name goes as `called.why: name` | — | `PAI_SECOND_LOOK=on` |
+| `about_on`, `odd_words_on` | `look_told.rs:36`, `:47` | The look tool's description steers the model to look, garbled questions too | Dropped: steering by a tool's text | 59, 60 | `PAI_LOOK_ASKED_ABOUT=on`, `PAI_LOOK_ODD_WORDS=on` |
+| `look_at_once::wanted`, `LookFirst::piece` | `look_at_once.rs:40`, `look_first.rs:84` | A fixed "Let me look." at once, and every word after it in the round held | Dropped | 62, 63 | `PAI_LOOK_SAYS_AT_ONCE=on`, `PAI_LOOK_BEFORE_WORDS=on` |
+| `look_answer_outlasts_on` | `sight.rs:149` | A look's cut answer is replayed within 30 s | Dropped | 64 | `PAI_LOOK_ANSWER_OUTLASTS=on` |
+
+Off in the product, and dropped: `paused_end` (`pause_join.rs:45`, `PAI_ENDPOINT_PAUSE_JOIN` unset), `quiet_by` (`name_bright.rs:211`, a shadow measure), `Desk::owner_away` (`at_desk.rs:200`), the walk's second version and `required_face`. The Live route's own copies of the readers (`provider_worker.rs:1679` and the notes beside it) don't run: the product runs the second route alone.
+
+Kept rules with no row, as they decide nothing around the call: `hand_controls` (R5, R6, R9), `control_mute` (R6), `privacy`, `privacy_bus`, `physical_privacy`, `slide_wiring`, `privacy_indicator` (R7), `slide_wake` (R7, R9), `ring_caps` (R11), `ring_asleep`, `ring_night` (R9's face), `look_topic` (R8), `eyes_bus::ask_fenced` (R12), `unstarted_frames` and `options` (the voice's hearing and R1), and `head_cue` (a reflex). The rest of the voice's files are its plumbing.
+
+### What this part found
+
+- **Making skills by voice.** Design section 5 says the family goes, and the mind offers no make, so its rows are dropped here. The checklist marks rows 86, 87, 91, 95 and 98 as tests for the mind. The PM rules which.
+- **Five rules kept for a person's data aren't in R12's list:** `schedule_whose` (whose reminders a line can see), `alone_guard` (an agent's answer said only to the owner alone), `default_agent` and `task_stop::run` (only the owner changes the agent; a stop sees only the speaker's work), and `said_scope::owner_alone`. Either R12 names them, or they go.
+- **`who` is stricter than today.** The contract's `who` is never "just the one face in view", so the session person's hold, the face gap and the sticky face go, not move.
+- **Not row by row:** `remember.rs` (about 57,000 lines), `agent_tasks.rs` (20,000), `made_skill.rs` and `make_skill_local.rs`, and `onboarding.rs` were read by their definitions, switches and notes, with the checks inside a family folded into its row.
