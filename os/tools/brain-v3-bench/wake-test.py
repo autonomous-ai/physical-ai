@@ -559,6 +559,99 @@ class WindowsRun(unittest.TestCase):
             self.assertEqual(win.take(d, rows, found, T0, T0 + 6 * s), [])
 
 
+inputs = load("wake_inputs", "wake_inputs.py")
+WHEAD = "start_ms\tend_ms\tlabel\tbegan_ms\tkind\tscore\trequest\thearings\tlost_ms\tfile\n"
+
+
+def windows_tsv(*rows):
+    """windows.tsv as wake_windows.py writes it: (began_ms, label, kind, request)."""
+    return WHEAD + "".join("%d\t%d\t%s\t%d\t%s\t0.700\t%s\tx\t0\tw-%d.wav\n" % (b - 1500, b + 3000, label, b, kind,
+                                                                                    "" if req is None else req, b)
+                           for b, label, kind, req in rows)
+
+
+def live_out(out, passes):
+    """The live test's live.tsv and live-N.json: (n, start, [request, ...], [(played start, end), ...] or None)."""
+    with open(os.path.join(out, "live.tsv"), "w") as f:
+        f.write("start\tpass\tarm\n")
+        for n, start, requests, played in passes:
+            f.write("%s\t%d\tB\n" % (datetime.datetime.fromtimestamp(start / 1000).strftime("%Y-%m-%d %H:%M:%S"), n))
+            d = {"lines": [{"id": "l%d" % r, "request": r} for r in requests]}
+            if played is not None:
+                d["played"] = [{"id": "x", "start_ms": a, "end_ms": z} for a, z in played]
+            with open(os.path.join(out, "live-%d.json" % n), "w") as j:
+                json.dump(d, j)
+
+
+class Inputs(unittest.TestCase):
+    def test_bench_calls_are_told_apart_by_request_and_people_s_sorted_by_the_voice(self):
+        m = 60_000
+        with tempfile.TemporaryDirectory() as out:
+            # Pass 1 at 0 min with lines 10, 12 and 15, no play times; pass 2 at 40 min with play times.
+            live_out(out, [(1, T0, [10, 12, 15], None), (2, T0 + 40 * m, [3, 4], [(T0 + 41 * m, T0 + 41 * m + 2_000)])])
+            live = inputs.passes([out])
+        rows = [(T0 + 1 * m, "not_called", "near", 10),       # a bench line the voice didn't call: still a positive
+                (T0 + 2 * m, "called", "heard", 11),          # between the pass's own lines: unsure
+                (T0 + 3 * m, "no_line", "near", None),        # no line, in a pass with no play times: unsure
+                (T0 + 20 * m, "called", "heard", 12),         # request 12 again after a restart, past the pass: a person
+                (T0 + 25 * m, "not_called", "near", 30),      # a person's miss, then their second try 20 s later
+                (T0 + 25 * m + 20_000, "called", "heard", 31),
+                (T0 + 30 * m, "no_words", "near", 40),        # the room
+                (T0 + 41 * m + 500, "not_called", "near", 7),  # within a played line: the bench's, by its time
+                (T0 + 45 * m, "no_line", "near", None)]       # in a timed pass, outside its plays: a person's
+        got = inputs.sort(inputs.read_windows(windows_tsv(*rows)), live)
+        self.assertEqual([(w["source"], w["list"]) for w in got],
+                         [("bench", "positives"), ("in_pass", "unsure"), ("in_pass", "unsure"), ("person", "positives"),
+                          ("person", "unsure"), ("person", "positives"), ("person", "negatives"), ("bench", "positives"),
+                          ("person", "negatives")])
+        c = inputs.counts(got)
+        self.assertEqual((c["windows"], c["lists"], c["positives_only_near_the_bar"]),
+                         (9, {"positives": 4, "negatives": 2, "unsure": 3}, 2))
+
+    def test_the_lists_are_written_only_to_a_private_folder_and_a_dry_run_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, live, dest = (os.path.join(d, x) for x in ("src", "live", "dest"))
+            os.mkdir(src)
+            os.mkdir(live)
+            with open(os.path.join(src, "windows.tsv"), "w") as f:
+                f.write(windows_tsv((T0, "called", "heard", 5), (T0 + 60_000, "no_line", "near", None)))
+            for b in (T0, T0 + 60_000):
+                open(os.path.join(src, "w-%d.wav" % b), "wb").close()
+            open(os.path.join(src, "notes.txt"), "w").close()
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                inputs.main(["--windows", src, "--live", live, "--dry-run"])
+            self.assertFalse(os.path.exists(dest))
+            self.assertEqual(json.loads(printed.getvalue())["lists"], {"positives": 1, "negatives": 1, "unsure": 0})
+            with contextlib.redirect_stdout(io.StringIO()):
+                inputs.main(["--windows", src, "--live", live, "--dest", dest])
+            self.assertEqual(sorted(os.listdir(dest)), sorted(["negatives.tsv", "positives.tsv", "unsure.tsv", "windows.tsv",
+                                                               "w-%d.wav" % T0, "w-%d.wav" % (T0 + 60_000)]))
+            self.assertEqual(os.stat(dest).st_mode & 0o777, 0o700)
+            self.assertTrue(all(os.stat(os.path.join(dest, f)).st_mode & 0o777 == 0o600 for f in os.listdir(dest)))
+            with open(os.path.join(dest, "positives.tsv")) as f:
+                self.assertEqual(f.read().splitlines()[1].split("\t")[:6],
+                                 ["w-%d.wav" % T0, str(T0), "heard", "0.700", "called", "person"])
+            os.chmod(dest, 0o770)
+            with self.assertRaises(SystemExit):
+                inputs.main(["--windows", src, "--live", live, "--dest", dest])
+
+    def test_a_tar_from_the_lamp_gives_only_the_window_files(self):
+        import tarfile
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            for name, data in (("windows.tsv", b"x"), ("w-1.wav", b"y"), ("../w-2.wav", b"z"), ("other.txt", b"q"),
+                               ("sub/w-3.wav", b"r")):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            link = tarfile.TarInfo("w-4.wav")
+            link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+            tar.addfile(link)
+        with tempfile.TemporaryDirectory() as d:
+            inputs.unpack(buf.getvalue(), d)
+            self.assertEqual(sorted(os.listdir(d)), ["w-1.wav", "windows.tsv"])
+
+
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=1).result
     sys.exit(0 if result.wasSuccessful() else 1)
