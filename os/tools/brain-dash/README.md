@@ -32,6 +32,8 @@ after the last one closes or hides. With nobody watching, nothing runs on the la
 
 - **Brain** (the first view): Brain v3's own diagram, live: which part of the brain is busy, and what flows
   between the parts. See [The Brain view](#the-brain-view).
+- **Programs**: every program in the design's table, in columns the contract's own links give, each with what it
+  sends, what it reads, at what rate and when it last spoke. See [The Programs view](#the-programs-view).
 - **Brain v3 links**: the design's programs in their lanes, every link the design draws, coloured by what the lamp does
   with it. See [The Brain v3 links view](#the-brain-v3-links-view).
 - **Turns**: one row per line the lamp heard, and one per start of its own. See [Turns](#turns).
@@ -104,6 +106,31 @@ asks whose sender and reader sit in the two boxes it joins.
 It needs nothing new on the lamp: it is made from the same SSH session and the same snapshot as the other views.
 Its rates are the listener's, which takes each message's length, time and sender from the kernel and never copies
 the message in.
+
+## The Programs view
+
+Every program in the design's table of programs, one card each, live on the lamp. Nobody draws it: the columns come
+from the contract's links (`programs.py`, run when `serve.py` reads the design). A program stands one column right of
+every program it reads a topic from, so senders sit on the left and the programs that take their decisions from
+others on the right. When the design gains, drops or renames a program, or a link moves, the view follows on the next
+start of `serve.py`.
+
+- The contract's links have loops (each act's outcome goes back to the world, for one). The usual greedy rule breaks
+  them: programs that only send come first, those that only read last, then the one that sends most more than it
+  reads; ties keep the table's order. The links that run back against the columns are counted under the cards.
+- Today's way, which the design replaces, places nothing; it is still listed on the program.
+- Each card: the program, whether its unit runs (green), restarts (orange), stopped (red) or is not on the lamp
+  (grey), its role from the table, when it last put anything on the bus, and up to four topics it sends with their
+  rates. Its border lights yellow while it publishes (within 2 s).
+- Click a card: the programs it sends to and reads from turn green where the link flows, red where nothing publishes
+  or serves it, grey where the link is quiet, not yet built or not listened to. Below, four tables: topics it sends
+  (to whom, rate, last seen; a topic it sends that the design names no reader for says so), topics it reads (from
+  whom, rate, last seen, state), asks it calls and asks it serves. Esc clears.
+- The sound family and the other topics the listener never listens to show as not listened, never as silent, and do
+  not count for "last spoke".
+
+Like the Brain view it needs nothing new on the lamp and reads no message: program and topic names, unit states,
+rates and times only.
 
 ## The Brain v3 links view
 

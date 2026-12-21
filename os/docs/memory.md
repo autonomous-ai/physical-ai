@@ -1716,8 +1716,10 @@ what is ahead and feelings from that person's own records of a day, each
 item checked alone, a bad one dropped and counted: Tiers' kinds and rules
 (memory-tiers, `tiers/recall-adapter`) without its all-or-nothing night.
 No health, money or other person's private matter is kept unless the
-person asked the lamp to remember it. Profile lines join the session
-note's preferences; the rest are found by `search` and `recall` with
+person asked the lamp to remember it; an episode of a task they handed to
+their agent may name it too (#10672, `nightly::own_task`; not their
+reply to its news), no other kind. Profile lines join the session note's
+preferences; the rest are found by `search` and `recall` with
 `nightly:true`. Episodes, feelings and patterns fade after 90 days
 unused (found by a search or recall, or a pattern seen again, is use), and
 at the 512-item cap the least used of them gives way to a new item, never
@@ -1756,7 +1758,7 @@ facts, profile lines, what is ahead; feelings only with
 (`summary_prepare`, `summary_apply`). It is checked as a chapter is (it
 cites the items it rests on, a third of its words are in them, no health,
 money or another person's private matter unless every cited item rests on
-a kept thing) and kept in place of the last one; one that fails is dropped
+a kept thing or is an episode of the person's own agent task) and kept in place of the last one; one that fails is dropped
 and counted, and the last one stays. The lamp's owner first: their days
 and summary lead the night's queue, the night's last call is held for
 their summary, and theirs may be 4,096 bytes, anyone else's 1,024 (1,024

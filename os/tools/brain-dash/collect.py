@@ -12,6 +12,7 @@ import re
 import time
 
 import boxes
+import programs
 import turns
 
 # Where this lamp's kept files go (serve.py's --state): the design as data and who was seen sending what.
@@ -1112,6 +1113,12 @@ class Brain:
                 {"error": d.get("diagram_error") or "the design has no diagram"}
         except Exception as e:
             out["boxes"] = {"error": "%s: %s" % (type(e).__name__, e)}
+        # the Programs view: every program of the design, live, laid out from the contract (programs.py)
+        try:
+            out["progs"] = programs.live(d, d.get("layout"), out, PRIVATE) if d.get("layout") else \
+                {"error": d.get("layout_error") or "the design has no layout"}
+        except Exception as e:
+            out["progs"] = {"error": "%s: %s" % (type(e).__name__, e)}
         return out
 
     # -- the newest heard line, step by step -----------------------------------------------------------
