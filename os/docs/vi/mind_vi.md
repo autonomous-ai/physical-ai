@@ -78,6 +78,11 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 ## Một câu, từng bước
 
 1. Câu đến từ một trong hai cửa. Câu mới hơn từ cửa nào cũng dừng câu trả lời cũ ở mảnh kế tiếp.
+   Câu trả lời mà lời của nó đã được nghe thì đọc nốt vòng của mô hình, tối đa 3 s
+   (`PROMISED_WITHIN`), và nhờ các hành động mô hình đã gọi, vì lời của nó đã hứa. Nó không nói
+   gì thêm và không hỏi vòng thứ hai. Nếu câu mới hơn rút lại câu trả lời thì các hành động đó
+   không được nhờ: bất kỳ từ không nào, hoặc "not", "wait", "actually", "instead" hay "hold"
+   (`repair::takes_back`, lỏng hơn lời không của một việc, nên "No, not that." cũng tính).
 2. Góc nhìn thế giới, điều bộ nhớ gợi lại và các cài đặt đang có được đọc cùng lúc.
 3. Mô hình được hỏi với nhân cách, khoảnh khắc, điều bộ nhớ gợi lại, và các hành động nó được nhờ.
 4. Chữ của nó được gửi đi ngay khi đến. Trước những lời đầu tiên, quyết định được phát
@@ -114,7 +119,9 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 ([mười hai luật](../brain-v3-rules-in-code.md)):
 
 - **Dừng là dừng cả hành động.** Khi câu trả lời bị cắt (giọng nói gác máy: người nói chen, bảo
-  dừng, chạm vào đèn) hoặc có câu mới hơn, không hành động nào được nhờ nữa.
+  dừng, chạm vào đèn), không hành động nào được nhờ nữa. Khi có câu mới hơn cũng vậy, trừ khi lời
+  của câu trả lời đã được nghe trước đó và câu mới hơn không rút lại nó: khi đó
+  các hành động mà lời ấy đã hứa vẫn được nhờ (bước 1).
 - **Lệnh giữ của cổng.** Mỗi hành động được hỏi cổng như hành động của một người (`GateHold::holds`
   với `person` và đầu ra của nó), đọc lại trước mỗi hành động. Mọi hành động trả lời một câu đều là
   của người đó, và không phạm vi nào giữ nó (hợp đồng 0.9, 0.10), nên lượt của một người không bao
@@ -125,8 +132,8 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   trong `/proc/net/tcp`, tiến trình giữ nó, cgroup của nó). Người gọi trong bất kỳ dịch vụ systemd
   nào khác nhận 403. Người gọi không thuộc dịch vụ nào (một phiên đăng nhập) cũng nhận 403 ở nơi
   systemd chạy máy, như trên đèn. Nó chỉ được nhận ở nơi không có systemd (container của trình mô
-  phỏng, máy của lập trình viên) hoặc với `--login-callers`, cờ mà một bài kiểm thử trên máy có
-  systemd truyền vào và unit của đèn không bao giờ truyền. `mind/hear` và `mind/moment` nhận unit theo danh sách người ghi của bus.
+  phỏng, máy của lập trình viên) hoặc với `--login-callers`, cờ mà trình mô phỏng và một bài kiểm thử
+  trên máy có systemd truyền vào và unit của đèn không bao giờ truyền. `mind/hear` và `mind/moment` nhận unit theo danh sách người ghi của bus.
 - **Không lời nào rời nó ngoài câu trả lời.** Quyết định, nhật ký và mọi topic chỉ mang id, mã, số
   đếm và thời gian. Lỗi của mô hình được ghi bằng mã ngắn của client.
 - **Mọi id đều mới qua các lần khởi động lại** (hợp đồng 0.2): `<kind>-<start tag>-<n>`, start tag

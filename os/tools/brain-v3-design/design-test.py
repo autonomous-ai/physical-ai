@@ -91,8 +91,48 @@ class SmallDesign(unittest.TestCase):
 
     def test_the_links_to_judge_leave_out_today_s(self):
         links = bd.links_to_judge(self.out)
-        self.assertIn(["world/state", "pai-world", "pai-mind", "design", True], links)
+        self.assertIn(["world/state", "pai-world", "pai-mind", "design", True, False], links)
         self.assertNotIn("name/heard", [x[0] for x in links])
+
+
+class NamedInCode(unittest.TestCase):
+    """A kept topic's reader whose own code names it: in quotes or by its pai-msgs type, not in a comment or a test."""
+
+    FILES = {
+        "os/crates/msgs/src/world.rs": 'pub struct WorldState;\nimpl WorldState {\n    pub const TOPIC: &str = "world/state";\n}\n'
+                                       'pub struct WorldView;\nimpl WorldView {\n    pub const TOPIC: &str = WorldState::TOPIC;\n}\n',
+        "os/crates/mind/Cargo.toml": '[package]\nname = "pai-mind"\n',
+        "os/crates/mind/src/lib.rs": '#[cfg(test)]\nmod tests;\nfn f() { let _ = WorldView::TOPIC; }\n',
+        "os/crates/mind/src/tests.rs": 'fn t() { let _ = "gate/hold"; }\n',
+        "os/crates/skills/Cargo.toml": '[package]\nname = "skills"\n\n[[bin]]\nname = "pai-skills"\n',
+        "os/crates/skills/src/main.rs": '// reads "world/state" when it can\nfn main() {}\n#[cfg(test)]\nmod t {\n    const X: &str = "gate/hold";\n}\n',
+        "os/crates/body/Cargo.toml": '[package]\nname = "pai-body"\n',
+        "os/crates/body/src/gate.rs": 'const HOLD: &str = "gate/hold";\n',
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in cls.FILES.items():
+                os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
+                with open(os.path.join(d, name), "w") as f:
+                    f.write(text)
+            cls.topics = {
+                "world/state": {"kind": "kept", "links": [{"w": "pai-world", "r": r} for r in ("pai-mind", "pai-skills", "pai-light")]},
+                "gate/hold": {"kind": "kept", "links": [{"w": "pai-gate", "r": r} for r in ("pai-mind", "pai-skills", "pai-body")]},
+                "hearing/line": {"kind": "event", "links": [{"w": "pai-voice", "r": "pai-mind"}]},
+            }
+            bd.mark_named(d, cls.topics)
+
+    def named(self, topic):
+        return {e["r"]: e.get("named") for e in self.topics[topic]["links"]}
+
+    def test_by_its_type_or_in_quotes(self):
+        self.assertEqual(self.named("world/state"), {"pai-mind": True, "pai-skills": False, "pai-light": None})
+        self.assertEqual(self.named("gate/hold"), {"pai-mind": False, "pai-skills": False, "pai-body": True})
+
+    def test_an_event_s_links_are_not_marked(self):
+        self.assertNotIn("named", self.topics["hearing/line"]["links"][0])
 
 
 class ThisCheckout(unittest.TestCase):
@@ -129,6 +169,12 @@ class ThisCheckout(unittest.TestCase):
     def test_no_link_to_judge_names_the_old_pai_policy(self):
         # Brain v3 has no pai-policy: the choice is pai-choice (#11980), so a lamp on B never runs it.
         self.assertEqual([x for x in bd.links_to_judge(bd.design()) if "pai-policy" in x[1:3]], [])
+
+    def test_the_mind_s_kept_topics_are_named_in_its_code(self):
+        out = bd.design()
+        marks = {(t, e["r"]): e.get("named") for t, x in out["topics"].items() if x["kind"] == "kept" for e in x["links"]}
+        self.assertTrue(marks[("world/state", "pai-mind")])
+        self.assertTrue(marks[("gate/hold", "pai-skills")])
 
 
 if __name__ == "__main__":

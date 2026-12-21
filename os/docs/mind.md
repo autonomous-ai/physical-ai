@@ -77,7 +77,11 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 ## A line, step by step
 
 1. The line comes on either door. A newer line from either door stops an older answer at its next
-   piece.
+   piece. One whose words were already heard reads the rest of its model's round, at most 3 s
+   (`PROMISED_WITHIN`), and asks the acts it called, since its words promised them. It says
+   nothing more and asks no second round. A newer line that takes it back leaves those acts unasked:
+   any no word, or "not", "wait", "actually", "instead" or "hold" (`repair::takes_back`, looser
+   than a task's plain no, so "No, not that." counts).
 2. The world view, memory's recall and the settings on offer are read together.
 3. The model is asked with the persona, the moment and what memory recalled, and the acts it may
    ask.
@@ -113,7 +117,9 @@ are taken, and any it took past it are stopped (`cancel`). The lamp never says a
 Checked in code, before any ask, never left to the prompt ([the twelve rules](brain-v3-rules-in-code.md)):
 
 - **A stop ends the acts too.** Once the answer is cut (the voice hung up: a person talked over the
-  lamp, said stop, touched it) or a newer line came, no act is asked.
+  lamp, said stop, touched it), no act is asked. Nor is one once a newer line came, unless the
+  answer's words were heard first and the newer line doesn't take it back: then the acts those
+  words promised are asked (step 1).
 - **The gate's hold.** Each act is asked of the gate as a person's (`GateHold::holds` with
   `person` and its output), read again before each act. Every act in answer to a line is the
   person's, and no scope holds one (contract 0.9, 0.10), so a person's turn is never held in part.
@@ -124,8 +130,8 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
   it (the socket in `/proc/net/tcp`, the process holding it, its cgroup). A caller inside any other
   systemd service gets a 403. So does a caller in no service (a login session) where systemd runs
   the host, as on a lamp. It is taken only where no systemd runs (the simulator's container, a
-  developer's machine) or with `--login-callers`, which a test on a systemd host passes and the
-  lamp's unit never does. `mind/hear` and `mind/moment` take their units by the bus's writer lists.
+  developer's machine) or with `--login-callers`, which the simulator and a test on a systemd
+  host pass and the lamp's unit never does. `mind/hear` and `mind/moment` take their units by the bus's writer lists.
 - **No words leave it but the answer.** The decision, the journal and every topic carry ids,
   codes, counts and times only. A model's failure is logged by the client's short code.
 - **Every id is new across restarts** (contract 0.2): `<kind>-<start tag>-<n>`, the start tag the

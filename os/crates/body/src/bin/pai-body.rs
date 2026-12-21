@@ -1771,9 +1771,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         })?
     };
     let simulated = pai_body::claims::simulated_port(arguments.unit_id.as_str(), &arguments.device);
-    // A scene's clock is the virtual lamp's alone: a real port refuses it.
+    // A scene's clock is the virtual lamp's alone (pai-sim's unit on a PTY, in a
+    // container or not): a real port refuses it.
     let scene = match &arguments.scene_clock {
-        Some(_) if !simulated => {
+        Some(_) if !pai_body::claims::scene_port(arguments.unit_id.as_str(), &arguments.device) => {
             return Err(
                 "--clock-file is for the virtual lamp's scene only: this is a real port".into(),
             );
