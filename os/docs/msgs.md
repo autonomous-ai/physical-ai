@@ -693,7 +693,7 @@ physical contact latency, capture closure or applied Sleep/Wake/Stop on a lamp.
 
 ## The Brain v3 contract
 
-The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.14), in
+The types of [brain-v3-contract.md](brain-v3-contract.md) (version 0.16), in
 `src/brain_v3.rs` (topics), `src/brain_world.rs` (the world view's
 additions, its events, the notes and the gate), `src/brain_asks.rs`
 (the asks) and `src/brain_vision.rs` (the vision split's names), re-exported at the crate root. `brain_v3_topics()` lists every
@@ -712,7 +712,7 @@ cannot pass for one. A person is a `PersonSlot`, a number, never a name.
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `BodyPosture` | `body/posture` | latest | 1 s / 3 s | Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `moving`, `at_us` |
-| `RobotOutcome` | `robot/outcome` | event | none / none | How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, `move.<move>`, an action's own such as `set_reminder`; `RobotOutcome::act` makes one, `verb()` and `acted_on()` split it, and neither part is empty), `outcome` (`did`, `dropped`, `failed`, `cut`), `why` (always for `failed`), `by` (the claim's source that cut or outranked it, never for `did`), `at_us`, `took_ms`. Beside `robot/did`, which stays as it is |
+| `RobotOutcome` | `robot/outcome` | event | none / none | How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, `move.<move>`, an action's own such as `set_reminder`; `RobotOutcome::act` makes one, `verb()` and `acted_on()` split it, and neither part is empty), `outcome` (`did`, `dropped`, `failed`, `cut`), `why` (always for `failed`), `by` (the claim's source that cut or outranked it, never for `did`), `at_us`, `took_ms`. It tells each run of `pai-skills` too, in place of `robot/did`, which is no longer said (contract 0.14) |
 | `HearingTurn` | `hearing/turn` | latest | none (every 100 ms while a line is open) / 500 ms | Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`. Lapses when not renewed, so a stopped voice leaves no line open |
 | `HearingLine` | `hearing/line` | event | none / none | A heard line without its words: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`. The words go only by `mind/hear` |
 | `CallVerdict` | `call/verdict` | kept | none / none | Whether a line was meant for the lamp, said by `pai-call` once for each line before its words are known: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, never `computer`), `score` (the best hearing of the name in the line's window, 0 to 1, or none), `waited_ms`, `at_us` |
