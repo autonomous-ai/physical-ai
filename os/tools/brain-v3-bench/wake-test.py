@@ -4,6 +4,7 @@
     python3 -I wake-test.py
 """
 import contextlib
+import datetime
 import importlib.util
 import io
 import json
@@ -205,6 +206,35 @@ class Judge(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out:
             ws = day.judge(reads, [out], T0, 2 ** 62, T0 + 3 * H)
         self.assertTrue(any("more than one model" in x for x in day.verdict(day.total(ws))["warnings"]))
+
+
+class Void(unittest.TestCase):
+    def test_a_voided_pass_s_time_is_left_out(self):
+        m = 60_000
+        # A pass voided after it played: its call at 30 min was kept nowhere, and woke the lamp.
+        rows = [wake(T0 + 30 * m + 1_000, 0.95), shadow(T0 + 30 * m + 4_000, 1, 0.95, "other")]
+        reads = [read_of(rows, T0, T0 + 70 * m, units_from=T0 - H)]
+        with tempfile.TemporaryDirectory() as out:
+            live(out, [("time", T0 + 10 * m, T0 + 10 * m + 2_000)])
+            ws = day.judge(reads, [out], T0, 2 ** 62, T0 + 60 * m, voids=[(T0 + 28 * m, T0 + 35 * m)])
+        self.assertEqual([(w["seen_from_ms"], w["seen_to_ms"]) for w in ws], [(T0, T0 + 28 * m), (T0 + 35 * m, T0 + 60 * m)])
+        v = day.verdict(day.total(ws))
+        self.assertEqual((v["hours_seen"], v["false_wakes"], v["calls_played"]), (round(53 / 60, 2), 0, 1))
+        self.assertIn("0.1 h of voided live passes were left out", v["warnings"])
+        self.assertFalse(any("not seen" in x for x in v["warnings"]))
+
+    def test_void_spans_from_live_tsv_and_the_json_s_time(self):
+        with tempfile.TemporaryDirectory() as out:
+            start = datetime.datetime(2026, 12, 21, 10, 18, 0)
+            with open(os.path.join(out, "live.tsv"), "w") as f:
+                f.write("start\tpass\n2026-12-21 10:18:00\t27\tB\tVOID\n2026-12-21 10:38:00\t28\tB\tPASS\n")
+            for n, result in ((27, {"void": "the pass failed: RuntimeError: the recorder stopped"}), (28, {"played": []})):
+                path = os.path.join(out, "live-%d.json" % n)
+                with open(path, "w") as f:
+                    json.dump(result, f)
+                os.utime(path, (start.timestamp() + 420 + (n - 27) * 1200,) * 2)
+            got = day.void_spans([out])
+        self.assertEqual(got, [(int(start.timestamp() * 1000), int((start.timestamp() + 420) * 1000))])
 
 
 class Tally(unittest.TestCase):

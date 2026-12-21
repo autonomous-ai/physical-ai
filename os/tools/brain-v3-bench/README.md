@@ -155,6 +155,8 @@ The PM's (c) on #11876 (21 Dec): a retrained name model goes in place of the ins
   - **Every 5 minutes, a run reads.** `wake_side.py rows FROM` returns what the two programs logged since the last read: each hearing's start and score, each shadow line's time, score and class, and `pai-name`'s starts. It also returns when both programs' rows begin in the journal (the later of their first rows; the system and user files rotate apart), the time read, and the running model's SHA-256. The read is added to the tally file.
   - **Then it judges.** The judged spans are those the reads cover with no gap. Each ends a minute before its last read, so a wake's shadow line has been written. It also ends at the newest saved live pass, because a pass still running hasn't saved its calls; they're judged on a later run.
   - **Gaps are said:** if a read's programs begin after the last read, the journal rotated past those hours. They're said, never counted as misses.
+  - **Voided passes are left out.** A pass that voids after it began playing keeps no `played`, so its calls can't be told from other wakes. Its time is left out, from its start in `live.tsv` to when its `live-N.json` was written, and the hours left out are said.
+  - **Other bench runs:** calls played by any other run on the lamp during the trial (an A/B in its own folder, a scene) wake it outside the `--live` folders, so their wakes count as false. Pass each such folder with `--live`, or run nothing else on that lamp during the trial.
   - **One tally per model.** If a span holds two models, the reader says so. `--no-read` judges a tally without the lamp.
 
 - **Calls played:** each live pass keeps the lines it played in `live-N.json` (`played`: ids and times on the lamp's clock, no words). A call is heard when `pai-name` said "heard its name" with its hearing beginning from 0.5 s before the line to 1.5 s after its end. A missed call is counted by its best near hearing (0.8–0.9, 0.65–0.8, 0.5–0.65, none).
@@ -174,6 +176,7 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - a shadow line matched by its score and used once;
 - a read's rows: times, scores and classes, from its FROM;
 - reads every 5 minutes judged up to the saved pass, a rotated journal leaving a gap rather than misses, nothing judged before a pass is saved, and two models said;
+- a voided pass's time left out, and its span read from `live.tsv` and its file;
 - windows summed, with gaps said;
 - a run reading on from the last read, and `--no-read`;
 - the verdict at each boundary and its bounds;
