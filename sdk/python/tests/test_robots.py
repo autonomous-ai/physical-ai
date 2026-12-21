@@ -254,12 +254,6 @@ def test_missing_environment_and_nested_sources_are_usage_errors(tmp_path, monke
     assert not (tmp_path / "environments").exists()
 
 
-def test_capabilities_are_discoverable_offline(capsys):
-    assert cli.main(["topic", "info", "body/capabilities", "--json"]) == 0
-    info = json.loads(capsys.readouterr().out)
-    assert info["kind"] == "latest" and info["example"]["light"]
-
-
 def test_replay_declines_a_mismatched_model_before_opening(monkeypatch, capsys):
     from pai import env_replay
     monkeypatch.setattr(env_replay, "recording", lambda _: ("dj-club", {"robot_kind": "reachy-mini"}))

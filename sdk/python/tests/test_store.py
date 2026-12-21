@@ -543,25 +543,3 @@ def test_store_token_is_not_reused_at_another_store(fake):
     other = stores.Endpoints(account=fake.where.account, store="https://other.invalid")
     assert stores.kept_token(other) == (None, None)
     assert stores.kept_token(fake.where)[0] == TOKEN
-
-
-def test_publish_refuses_secrets_in_sources_and_tar(tmp_path, capsys):
-    folder = make_app(tmp_path)
-    fake = "ghp_" + "x" * 36
-    for name in (".env", ".env.local"):
-        (folder / "src" / name).write_text(fake)
-    packed = apps.pack(folder).data
-    assert fake.encode() not in packed
-    path = folder / "src/gym_coach/app.py"
-    path.write_text("pass\n# " + fake)
-    assert main(["skill", "publish", str(folder)]) != 0
-    output = capsys.readouterr()
-    assert "src/gym_coach/app.py:2:" in output.out + output.err
-    assert fake not in output.out + output.err
-    tar = tmp_path / "test.tar"
-    path.write_text("pass\n# " + "z" * len(fake))
-    tar.write_bytes(apps.pack(folder).data.replace(b"z" * len(fake), fake.encode()))
-    assert main(["skill", "publish", str(tar)]) != 0
-    output = capsys.readouterr()
-    assert "src/gym_coach/app.py:2:" in output.out + output.err
-    assert fake not in output.out + output.err

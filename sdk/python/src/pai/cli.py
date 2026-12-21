@@ -321,7 +321,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     move = command("move", _move, "play a move: frames of degrees from standing, and say whether it played")
     move.add_argument(
         "frames",
-        help="JSON list of frames in degrees, ordered head pitch, head roll, yaw, then shoulder and elbow for a lamp or right and left antenna for Reachy Mini. Start and end with five zeros. Duration is (frame count - 1) × --step-ms and must be 1.5 to 10 seconds. The order differs from body/joint_states.",
+        help="JSON list of frames in degrees, ordered head pitch, head roll, base yaw, shoulder, elbow. Start and end with five zeros. Duration is (frame count - 1) × --step-ms and must be 1.5 to 10 seconds. The order differs from body/joint_states.",
     )
     move.add_argument("--step-ms", type=int, default=600, help="milliseconds between frames, 40 to 1000 (default 600)")
     move.add_argument(
@@ -1023,11 +1023,7 @@ def _sim(args: argparse.Namespace) -> int:
     if args.mirror and player is not None and not trust:
         from . import env_output
         env_output.install_actions(bridge, player, ring)
-        from .comedy_voice import Stage, local_voice
-        comedy = Stage(bridge, local_voice())
-    else:
-        comedy = None
-    browser = sim_browser.install(bridge, relay, comedy=comedy)
+    browser = sim_browser.install(bridge, relay)
     sim_senses.camera(bridge, card=not args.fast)
     if not args.fast:
         sim_senses.ears_and_light(bridge)
@@ -1626,7 +1622,7 @@ def _move(args: argparse.Namespace) -> int:
         raise _Usage(f"{error}") from None
     with _connect(args) as lamp:
         profile = robots.kind(lamp.server_info)
-        if profile not in ("lamp", "reachy-mini", "unknown") or "body/mood" not in lamp.services():
+        if profile not in ("lamp", "unknown") or "body/mood" not in lamp.services():
             raise _Usage("this robot does not offer the lamp's five-joint move; check pai service ls")
         # A frame past what a move may take a joint, where the robot says, is refused (ValueError:
         # exit 2) and nothing sent; one past a joint's least or most goes only as far as it reaches.

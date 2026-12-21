@@ -80,15 +80,7 @@ def _package_for_upload(path: str, as_json: bool) -> tuple[bytes, str] | None:
     if Path(path).is_dir():
         package = pack(path)
         return package.data, f"{package.name}-{package.version}.tar"
-    # Check the exact bytes returned for upload, including prepacked skills.
-    from .store.app import Report, read_tar
-    data = Path(path).read_bytes()
-    final = Report(Path(path))
-    read_tar(data, final)
-    if final.errors:
-        _report_lines(final)
-        return None
-    return data, Path(path).name
+    return Path(path).read_bytes(), Path(path).name
 
 
 def _submit(args: argparse.Namespace) -> int:
@@ -99,16 +91,7 @@ def _submit(args: argparse.Namespace) -> int:
     if upload is None:
         return cli.FAILED
     data, filename = upload
-    from .upload_guard import credential_error
-    art = {}
-    for key, value in (("icon", args.icon), ("cover", args.cover)):
-        if value:
-            image = Path(value)
-            if image.name.lower() == ".env" or image.name.lower().startswith(".env."):
-                raise cli._Usage("Choose an image file instead of an environment file.")
-            art[key] = image.read_bytes()
-            if error := credential_error(image.name, art[key]):
-                raise cli._Usage(error)
+    art = {key: Path(value).read_bytes() for key, value in (("icon", args.icon), ("cover", args.cover)) if value}
     from .store.client import kept_token
     where = _where(args)
     token, _ = kept_token(where)

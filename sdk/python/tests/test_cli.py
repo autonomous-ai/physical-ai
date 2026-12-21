@@ -429,9 +429,7 @@ def test_slow_says_a_failed_task_with_exit_1(capsys, bridge, at):
 LOOK = "[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]"
 
 
-@pytest.mark.parametrize("model", ["lamp", "reachy-mini"])
-def test_move_sends_degrees_as_the_bodys_counts_and_says_it_played(capsys, bridge, at, monkeypatch, model):
-    monkeypatch.setattr(cli.robots, "kind", lambda info: model)
+def test_move_sends_degrees_as_the_bodys_counts_and_says_it_played(capsys, bridge, at):
     body = FakeBody(bridge)
     code, out, err = run_cli(capsys, "move", LOOK, "--name", "look", "--robot", registered(at))
     assert (code, out, err) == (0, "played look\n", "")

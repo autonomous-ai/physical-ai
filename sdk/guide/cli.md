@@ -228,9 +228,8 @@ task starts (with `--json`, a `{"note": ...}` line).
 
 ## `move` · Play your own poses
 
-Each frame starts with head pitch, head roll and yaw in degrees from standing.
-The final two angles are shoulder and elbow for the lamp, or right and left antenna
-for Reachy Mini. A move starts and ends at zero and lasts 1.5 to 10 seconds; `--step-ms` is the
+Plays frames of degrees from standing: head pitch (up), head roll, base yaw (the robot's right),
+shoulder, elbow. A move starts and ends at zero and lasts 1.5 to 10 seconds; `--step-ms` is the
 time between frames. It waits for the body, then prints `played` and the name, or fails with why
 the body dropped it. `--no-wait` only sends it.
 
@@ -455,8 +454,8 @@ an emailed code on first use. Keep credentials out of the package.
 
 ## Submit an environment program
 
-In a scored working folder, run `pai env submit --dry-run` to check the robot,
-site, saved account name and files. Keep other projects outside this folder. Keep the upload within 60 files and 5,000,000 bytes before compression.
+In a scored working folder, run `pai env submit --dry-run` and inspect every
+file. Keep the upload within 60 files and 5,000,000 bytes before compression.
 Remove secrets. `pai login` signs in to robot.autonomous.ai with a browser code.
 Run `pai env submit` to send the program. Keep the run link to see the score,
 reasons and rank even if you interrupt the wait. Official runs play in real time.

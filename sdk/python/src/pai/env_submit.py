@@ -144,8 +144,6 @@ def sign_in(args, logout):
 
 
 def pack(root):
-    from .upload_guard import credential_error
-
     out = io.BytesIO()
     left, count = LIMIT, 0
     if not (root / "main.py").is_file():
@@ -175,10 +173,7 @@ def pack(root):
                 left -= len(data)
                 if left < 0 or count > 60:
                     raise ValueError("Move extra files out of this folder, then retry pai env submit with at most 60 files and 5 MB.")
-                relative = file.relative_to(root).as_posix()
-                if error := credential_error(relative, data):
-                    raise ValueError(error)
-                archive.writestr(relative, data)
+                archive.writestr(file.relative_to(root).as_posix(), data)
     return out.getvalue()
 
 
@@ -198,11 +193,9 @@ def run(args):
             raise ValueError
     except (OSError, ValueError, TypeError, KeyError):
         raise ValueError("Run pai env submit in the folder created by pai env open.") from None
-    robot_name = project.get("robot_name")
-    if getattr(args, "target", None) or project.get("robot_id"):
+    if getattr(args, "target", None):
         from . import robot_cli
-        selected = robot_cli.project_robot(project, getattr(args, "target", None))
-        robot_name = selected.name
+        selected = robot_cli.project_robot(project, args.target)
         if selected.model != project.get("kind", "lamp"):
             raise ValueError(f"Reopen {environment} with --robot {selected.name} before submitting.")
     kind = project.get("kind", "lamp")
@@ -227,15 +220,11 @@ def run(args):
         body = pack(root)
         with zipfile.ZipFile(io.BytesIO(body)) as archive:
             files = [{"path": f.filename, "bytes": f.file_size} for f in archive.infolist()]
-        _, identity = store.saved_token(site_account())
-        context = dict(environment=environment, robot=kind, kind=kind, robot_name=robot_name,
-                       site=site(), account=identity)
         if dry and getattr(args, "json", False):
-            print(json.dumps(dict(context, files=files)))
+            print(json.dumps({"environment": environment, "files": files}))
             return 0
         output = sys.stdout if dry else sys.stderr
         print("Dry run. Nothing sent." if dry else f"Uploading to {destination} for {environment}", file=output)
-        print(f"{environment} · {robot_name or kind} ({kind}) · {site()} · {identity or 'no saved account name'}", file=output)
         for item in files:
             print(f"  {json.dumps(item['path'])}  {item['bytes']} bytes", file=output)
         output.flush()
@@ -278,16 +267,12 @@ def run(args):
         return 130
     ok = answer.get("status") == "done" and answer.get("score") is not None
     if getattr(args, "json", False):
-        print(json.dumps({**context, **answer}))
+        print(json.dumps(answer))
     elif ok:
         print(f"Score {answer['score']}")
-        if answer.get("best_score") is not None:
-            print(f"Your best score on {kind} is {answer['best_score']}.")
         for reason in answer.get("reasons") or []:
             print(f"  {reason}")
         print(f"Rank {answer['rank'] if answer.get('rank') is not None else 'pending'}")
-        if answer.get("rank") is not None:
-            print(f"Score is for this run. Rank uses your best score on the {kind} leaderboard.")
     else:
         raise LampError(answer.get("error") or "The run ended without a score.")
     return 0 if ok else 1

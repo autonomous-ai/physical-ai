@@ -48,7 +48,7 @@ def test_submit(folder, monkeypatch, capsys, url):
             with zipfile.ZipFile(io.BytesIO(body)) as z:
                 assert sorted(z.namelist()) == ["facts.json", "main.py"]
             return dict(status="running", run_id="abc")
-        return dict(status="done", run_id="abc", score=0, best_score=16, reasons=["Try again"], rank=2)
+        return dict(status="done", run_id="abc", score=0, reasons=["Try again"], rank=2)
 
     monkeypatch.setattr(site, "request", request)
     monkeypatch.setattr(site.time, "sleep", lambda _: None)
@@ -62,7 +62,6 @@ def test_submit(folder, monkeypatch, capsys, url):
     assert cli.main(["env", "submit"]) == 0
     out, err = capsys.readouterr()
     assert "Score 0" in out and "Try again" in out and "Rank 2" in out
-    assert "Your best score on lamp is 16" in out and "@ada" in err
     assert f"{target}/photo-booth/abc" in err and token not in out + err
     assert calls[1:] == [("POST", "/api/submit?environment=photo-booth"), ("GET", "/api/submit/photo-booth/abc")]
     assert cli.main(["env", "submit", "--json"]) == 0
@@ -265,37 +264,26 @@ def test_login_reads_one_piped_code_without_console_or_browser(folder, monkeypat
     assert "x" * 20 not in out + err and "a" * 43 not in out + err
 
 
-def test_dry_run_identifies_destination_and_skips_nested_projects(folder, capsys):
-    site.store.save_token("x" * 43, site.site_account(), email="@ada")
-    assert cli.main(["env", "submit", "--dry-run", "--json"]) == 0
-    report = json.loads(capsys.readouterr().out)
-    assert report["kind"] == "lamp" and report["account"] == "@ada"
-    assert report["site"] == site.site()
+@pytest.mark.parametrize("dry", [True, False])
+def test_submit_after_removing_local_robot(folder, monkeypatch, dry):
+    marker = dict(name="photo-booth", kind="lamp", robot_name="former", robot_id="a" * 32)
+    (folder / ".pai-env.json").write_text(json.dumps(marker))
+    monkeypatch.setattr(site, "credential", lambda: "fake")
+    calls = []
+
+    def request(method, path, token, body=None):
+        calls.append(method)
+        return dict(status="done", run_id="abc", score=1, reasons=[], rank=1)
+
+    monkeypatch.setattr(site, "request", request)
+    assert cli.main(["env", "submit"] + (["--dry-run"] if dry else [])) == 0
+    assert bool(calls) != dry
+    assert cli.main(["env", "submit", "--robot", "former", "--dry-run"]) != 0
+
+
+def test_submit_rejects_nested_projects(folder):
     nested = folder / "other"
     nested.mkdir()
     (nested / ".pai-env.json").write_text("{}")
     with pytest.raises(ValueError, match="nested environment"):
         site.pack(folder)
-
-
-def test_upload_guard(folder):
-    fake = "sk-" + "x" * 36
-    (folder / ".env.local").write_text(fake)
-    (folder / ".env").write_text(fake)
-    with zipfile.ZipFile(io.BytesIO(site.pack(folder))) as archive:
-        assert not any(".env" in name for name in archive.namelist())
-    (folder / "code.py").write_text("pass\n# " + fake)
-    with pytest.raises(ValueError) as failure:
-        site.pack(folder)
-    assert "code.py:2:" in str(failure.value)
-    assert fake not in str(failure.value)
-
-
-def test_submit_refuses_before_request(folder, monkeypatch, capsys):
-    fake = "0123456789aBcDeFgHiJkLmN"
-    (folder / "main.py").write_text(f'pass\nMY_KEY = "{fake}"')
-    monkeypatch.setattr(site, "credential", lambda: "fake")
-    monkeypatch.setattr(site, "request", lambda *a, **kw: pytest.fail("attempted upload"))
-    assert cli.main(["env", "submit"]) != 0
-    output = capsys.readouterr()
-    assert "main.py:2:" in output.err and fake not in output.err + output.out

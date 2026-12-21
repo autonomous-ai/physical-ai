@@ -23,15 +23,7 @@ def _info(args: argparse.Namespace) -> int:
 
     name = current(args.name.strip("/"))
     topics, services = catalog()["topics"], catalog()["services"]
-    if name == "body/capabilities":
-        from .reachy_body import LAMP
-        entry = dict(group="Body", type="JSON", kind="latest",
-                     summary="The simulator reports the robot model and its available controls.",
-                     fields=[dict(name=k, type="string" if isinstance(v, str) else "boolean",
-                                  meaning="Robot model" if isinstance(v, str) else "Available when true")
-                             for k, v in LAMP.items()], example=LAMP)
-        kind, lines = "topic", _topic(name, entry)
-    elif name in topics:
+    if name in topics:
         kind, entry, lines = "topic", topics[name], _topic(name, topics[name])
     elif name in services:
         kind, entry, lines = "service", services[name], _service(name, services[name])
