@@ -459,7 +459,12 @@ fn an_ask_is_kept_as_what_it_is() {
     use pai_msgs::{GateMuteBy, MutedBy};
     let sleep = mute::Record::of_ask(&gate_mute(true, true, GateMuteBy::Head), 5);
     assert_eq!(
-        (sleep.muted, sleep.sleep, sleep.muted_by.as_deref(), sleep.by.as_str()),
+        (
+            sleep.muted,
+            sleep.sleep,
+            sleep.muted_by.as_deref(),
+            sleep.by.as_str()
+        ),
         (true, true, Some("sleep"), "head")
     );
     assert_eq!(sleep.mute(), Mute::PutToSleep);
@@ -507,7 +512,10 @@ fn a_mute_shuts_at_once_and_a_lift_opens_once_kept() {
     follow.keep_in(dir.path()).unwrap();
     assert_eq!(mute::read(dir.path()).unwrap().by, "button");
     // Restarted: still muted.
-    assert_eq!(mute::load(dir.path(), &dir.path().join("none")), Mute::Muted);
+    assert_eq!(
+        mute::load(dir.path(), &dir.path().join("none")),
+        Mute::Muted
+    );
     // A lift that can't be written keeps nothing: the mute stays.
     let gone = dir.path().join("gone");
     assert!(follow.asked(&gone, lift.clone()).is_err());

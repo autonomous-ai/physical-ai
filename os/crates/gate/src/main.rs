@@ -3,9 +3,9 @@
 //! `docs/brain-v3-contract.md`). It only closes: it has no camera,
 //! microphone, speaker or motor of its own. It runs until SIGTERM or
 //! SIGINT, and then says that it stops on purpose.
+use pai_bus::service::{Request, Server};
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_gate::Gate;
-use pai_bus::service::{Request, Server};
 use pai_msgs::{
     ControlsState, Diagnostic, GateHold, GateMute, GateMuteKept, GateSenses, Level, MoodState,
     VoiceMute,

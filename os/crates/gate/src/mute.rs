@@ -96,7 +96,9 @@ impl Record {
     /// sleep, `muted_by` as asked, and who asked.
     pub fn of_ask(ask: &pai_msgs::GateMute, at_ms: u64) -> Record {
         let name = |value: serde_json::Result<serde_json::Value>| {
-            value.ok().and_then(|value| value.as_str().map(str::to_owned))
+            value
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_owned))
         };
         Record {
             version: 1,
