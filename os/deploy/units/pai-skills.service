@@ -1,10 +1,7 @@
 # lampOS skills: physical skills, each a folder in /var/lib/pai/skills (os/docs/skills.md).
 # Template: replace every @NAME@ (README.md here). Off unless installed and enabled.
-# PAI_SKILLS_ASK=skip acts without asking the Policy, but for Welcome back's hello: a skill whose
-# [ask] is the Policy's hello is asked still, on skills/ask (pai-policy --hello --act hello --gate),
-# for its hard rules, one hello an hour to each person among them (the first builder, 30 Oct, on the
-# launch testers' findings); unanswered, it is not said. Without PAI_SKILLS_ASK every skill is asked
-# about and refused, and nothing is done.
+# What a skill starts by itself is raised as an impulse on skills/impulses, and the choice (pai-choice)
+# lets it through at a good moment, or not (docs/skills.md, "The ask"); nothing is done unweighed.
 # Type=simple until it calls the keeper's helper.
 [Unit]
 Description=lampOS skills (pai-skills)
@@ -20,7 +17,6 @@ User=@PAI_USER@
 Group=@PAI_USER@
 Slice=pai-parts.slice
 Nice=10
-Environment=PAI_SKILLS_ASK=skip
 # PAI_UTC_OFFSET_MINUTES: the lamp's zone, written by the install and by setup (os/docs/install.md);
 # a skill's quiet hours need it (#1021).
 EnvironmentFile=/etc/pai/zone.env
