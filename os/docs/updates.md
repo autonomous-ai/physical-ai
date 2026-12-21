@@ -235,6 +235,18 @@ account, with a comment saying why, and gets an empty `account` credential
 applies just those three edits (`CHANGED`). Returning to 21233 restores its
 unit, which again needs the account.
 
+`pai-skills-manage@.service` says the skills folder on the bus's
+`skills/folder` after each request (#10709, docs/skills.md, "The skills
+folder on the bus"). Its header's writable paths name the bus, its
+`ReadWritePaths` gains `-/run/pai-bus` with a comment, and it gets
+`SupplementaryGroups=pai` with a comment, so a topic folder it makes keeps
+the bus's set-group-ID bit and its kept value stays readable to
+`pai-skills`. The test applies just those three edits (`CHANGED`).
+Returning to 21233 restores its unit and that build's helper, which says
+nothing on the bus, and that build's `pai-skills` looks at its folder
+every 2 s, as it always did; a kept `skills/folder` left from the newer
+build is read by nothing.
+
 Codex's and Claude Code's namespace scripts and OpenClaw's wrapper read
 their engine's own forwarder token, `engine-token-<engine>`, before
 `hermes-token` (#10758 part 2, docs/cloud.md). The test prefixes just that
@@ -1706,8 +1718,8 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   switch is well. A switch cut short puts them back at the next start from
   the journal. A build that changes no part here but its product skills
   writes them without a quiet moment or a restart (pai-skills reloads its
-  folder by itself), putting back what it wrote if a file fails, and is the
-  lamp's build.
+  folder once the round says it on `skills/folder`, below), putting back
+  what it wrote if a file fails, and is the lamp's build.
 - **Said on the bus** (#10709): after each round that acts (`serve`,
   `once`), the folder as it is goes on the bus's kept `skills/folder`
   (`product_skills::say_folder`, the path and a fingerprint, never the

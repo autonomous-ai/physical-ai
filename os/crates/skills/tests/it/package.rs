@@ -1793,6 +1793,9 @@ fn the_daily_journal_opens_beside_the_apps_off_in_a_0700_state_folder() {
     // `.counts.lock` and delete `counts.json` under `ProtectSystem=strict`
     // (#7907, the Reviewer-lead's P2 on #7980): read-only, the no failed
     // with EROFS and pai-cloud asked again every 10 s.
+    // In the bus's group, so a topic folder it makes keeps the bus's
+    // set-group-ID bit and pai-skills can read skills/folder (#10709).
+    assert!(helper.contains("\nSupplementaryGroups=pai\n"));
     // And the bus, to say skills/folder after each request (#10709).
     assert!(
         helper.contains(

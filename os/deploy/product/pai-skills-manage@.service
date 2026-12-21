@@ -49,6 +49,10 @@ Environment=PAI_MADE_SKILL_SAID=on
 Environment=PAI_UPLOAD_TO_AGENT=on
 User=root
 Group=root
+# In the bus's group (skills/folder, #10709): a folder it makes on the bus keeps the parent's set-group-ID
+# bit (chmod clears it for a caller outside the folder's group without CAP_FSETID), so its kept value is
+# root:pai and pai-skills reads it. With CAP_DAC_OVERRIDE it reads nothing more than before.
+SupplementaryGroups=pai
 ExecStart=/opt/pai/skills/current/pai-skills asked --dir /var/lib/pai/skills --key-file /etc/pai/skills/store-key.pub
 StandardInput=socket
 StandardOutput=socket

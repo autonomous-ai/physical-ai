@@ -249,11 +249,15 @@ else
   s=1
 fi
 rm -rf "$in"
-# Said on the bus (skills/folder, #10709), so pai-skills reloads it; a pai-skills from before
-# say-folder, or none here, loads it at its next start.
+# Said on the bus (skills/folder, #10709), so pai-skills reloads it; otherwise it loads it at
+# the next round of lamp-update or at its next restart. One line on stdout says which.
 bin=/opt/pai/skills/current/pai-skills
-if [ $s = 0 ] && [ -x $bin ]; then
-  $bin say-folder --dir "$dir" || echo "sync-skills: the folder was not said on the bus: pai-skills loads it at its next restart" >&2
+if [ $s = 0 ]; then
+  if [ ! -x $bin ]; then
+    echo "not said on skills/folder: no $bin here"
+  elif ! $bin say-folder --dir "$dir"; then
+    echo "not said on skills/folder: pai-skills say-folder failed"
+  fi
 fi
 exit $s'
 # A Mac's bsdtar also packs extended attributes as pax headers the lamp's tar warns about.
@@ -267,11 +271,15 @@ if [[ -n $lamp ]]; then
   # The copy sent over is removed outside sudo, so a refused sudo leaves nothing behind.
   run="sh -c '$put' sh $dir $remote $parent; s=\$?; rm -f $remote; exit \$s"
   if [[ -n $sudo_password ]]; then
-    printf '%s\n' "$sudo_password" | on_lamp "sudo -S -p '' $run"
+    said=$(printf '%s\n' "$sudo_password" | on_lamp "sudo -S -p '' $run")
   else
-    on_lamp "sudo -n $run"
+    said=$(on_lamp "sudo -n $run")
   fi
 else
-  sh -c "$put" sh "$dir" "$work/write.tar" "$parent"
+  said=$(sh -c "$put" sh "$dir" "$work/write.tar" "$parent")
 fi
-echo "written: $((adds + changes)) files, said on skills/folder for pai-skills. Restart pai-voice and pai-expression, then check their journals for \"skill.toml: No such file\"."
+# What say-folder did: said, already said, or not said (and why).
+echo "written: $((adds + changes)) files; ${said:-not said on skills/folder}."
+[[ $said == "skills/folder said"* || $said == "skills/folder already said"* ]] \
+  || echo "pai-skills loads them at lamp-update's next round (at most 15 minutes) or its next restart."
+echo "Restart pai-voice and pai-expression, then check their journals for \"skill.toml: No such file\"."

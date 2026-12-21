@@ -708,8 +708,8 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 std::io::stdin(),
                 std::io::stdout(),
             );
-            // Whatever was asked: a request that changed nothing says the
-            // same fingerprint again, which no reader acts on.
+            // Whatever was asked: after a request that changed nothing the
+            // folder is what the bus keeps, and nothing is said.
             say_folder_or_journal(&dir);
             return match answered {
                 Ok(true) => ExitCode::SUCCESS,
@@ -789,8 +789,15 @@ fn folder_now(bus: &Bus, dir: &Path) -> String {
 /// (a developer's by hand) is said only on a bus `PAI_BUS_ROOT` names, a
 /// test's or a desktop lamp's, so it never stands for the lamp's folder.
 fn say_folder(dir: &Path) -> Result<String, String> {
-    let own_bus = pai_env::var_os(pai_bus::ROOT_VARIABLE)
-        .is_some_and(|root| !root.is_empty() && root != pai_bus::DEFAULT_ROOT);
+    // The lamp's bus by either name (`/run/lampos-bus`, the real folder
+    // `/run/pai-bus` links to), compared as paths, a trailing `/` aside.
+    let own_bus = pai_env::var_os(pai_bus::ROOT_VARIABLE).is_some_and(|root| {
+        let root = Path::new(&root);
+        !root.as_os_str().is_empty()
+            && ![pai_bus::DEFAULT_ROOT, "/run/lampos-bus"]
+                .iter()
+                .any(|lamp| root.components().eq(Path::new(lamp).components()))
+    });
     if dir != Path::new(SKILLS_DIR) && !own_bus {
         return Ok(format!(
             "skills/folder not said: {} is not the product's skills folder",

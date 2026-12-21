@@ -7551,7 +7551,12 @@ của bus (`SkillFolder`, [msgs.md](../msgs.md)): đường dẫn và một dấ
 của những gì trong đó (`pai_msgs::folder_fingerprint`: SHA-256 của đường dẫn
 từng tệp trong thư mục, kích thước và lúc ghi; bỏ qua tệp ẩn và thư mục
 `tests/` của kỹ năng, như lần tải lại vẫn bỏ qua). Chỉ báo khi giá trị khác với
-giá trị bus đang giữ (`pai_update::product_skills::say_folder`).
+giá trị bus đang giữ (`pai_update::product_skills::say_folder`). Bên ghi đọc
+lại thư mục sau khi báo và báo lại nếu nó đã đổi trong lúc đó (tối đa ba lần
+mỗi lần gọi), để bên ghi đã đọc trước khi bên kia ghi không để lại giá trị cũ.
+Helper ở trong nhóm của bus (`SupplementaryGroups=pai`): thiếu `CAP_FSETID`,
+thư mục topic do nó tạo sẽ mất bit set-group-ID của bus, giá trị được giữ
+thành `root:root` và `pai-skills` không đọc được.
 
 - **Bên ghi.** Manage helper sau mỗi `install`, `remove` và mỗi yêu cầu nó
   trả lời (`pai-skills-manage@.service` được ghi `/run/pai-bus` cho việc

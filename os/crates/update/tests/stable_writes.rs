@@ -197,6 +197,16 @@ const CHANGED: &[(&str, &str, &str)] = &[
         "# The bus, to say the skills folder after each request (skills/folder, #10709; docs/skills.md).\n\
          ReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills -/run/pai-bus\n",
     ),
+    (
+        "product/pai-skills-manage@.service",
+        "User=root\nGroup=root\n",
+        "User=root\n\
+         Group=root\n\
+         # In the bus's group (skills/folder, #10709): a folder it makes on the bus keeps the parent's set-group-ID\n\
+         # bit (chmod clears it for a caller outside the folder's group without CAP_FSETID), so its kept value is\n\
+         # root:pai and pai-skills reads it. With CAP_DAC_OVERRIDE it reads nothing more than before.\n\
+         SupplementaryGroups=pai\n",
+    ),
 ];
 
 // Replay the reviewed name map on the historical inputs only. The updater

@@ -245,6 +245,17 @@ khoản của bước cài đặt. Phép thử chỉ áp dụng đúng ba thay �
 (`CHANGED`). Khi quay về 21233, đèn khôi phục tệp của bản đó, tệp này lại
 cần tài khoản.
 
+`pai-skills-manage@.service` báo thư mục kỹ năng trên topic `skills/folder`
+của bus sau mỗi yêu cầu (#10709, docs/skills.md, "The skills folder on the
+bus"). Phần đầu tệp nêu thêm bus trong các đường dẫn được ghi,
+`ReadWritePaths` thêm `-/run/pai-bus` kèm chú thích, và tệp có thêm
+`SupplementaryGroups=pai` kèm chú thích, để thư mục topic do helper tạo giữ
+bit set-group-ID của bus và giá trị được giữ vẫn đọc được với `pai-skills`.
+Phép thử chỉ áp dụng đúng ba thay đổi này (`CHANGED`). Khi quay về 21233,
+đèn khôi phục tệp và helper của bản đó, helper này không báo gì trên bus, và
+`pai-skills` của bản đó nhìn vào thư mục mỗi 2 giây như trước; giá trị
+`skills/folder` còn giữ từ bản mới hơn không được ai đọc.
+
 Tập lệnh namespace của Codex và Claude Code cùng wrapper của OpenClaw đọc
 token forwarder riêng của engine mình, `engine-token-<engine>`, trước
 `hermes-token` (#10758 phần 2, docs/cloud.md). Phép thử chỉ thêm đúng lần

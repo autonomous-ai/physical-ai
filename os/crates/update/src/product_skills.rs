@@ -674,18 +674,34 @@ pub fn writable(root: &Path, folder: &str) -> io::Result<()> {
 /// each request and lamp-update after each round; `pai-skills` and the
 /// voice read it. Install, which writes onto a root with the services
 /// stopped, says nothing: `pai-skills` reads the whole folder as it starts.
+///
+/// The folder is read again after each say: a writer that read it before
+/// another's write, and said it after, would otherwise leave the older
+/// value kept. Said at most three times a call; a folder still changing
+/// then is said at its next writer's say.
 pub fn say_folder(bus: &pai_bus::Bus, folder: &str, at: &Path, source: &str) -> io::Result<bool> {
     use pai_msgs::SkillFolder;
-    let now = SkillFolder::now(folder, at);
-    let kept = bus
-        .latest(SkillFolder::TOPIC)?
-        .and_then(|message| message.parse::<SkillFolder>().ok());
-    if kept.as_ref() == Some(&now) {
-        return Ok(false);
+    let mut out = None;
+    for _ in 0..3 {
+        let now = SkillFolder::now(folder, at);
+        let kept = bus
+            .latest(SkillFolder::TOPIC)?
+            .and_then(|message| message.parse::<SkillFolder>().ok());
+        if kept.as_ref() == Some(&now) {
+            break;
+        }
+        if out.is_none() {
+            out = Some(bus.publisher_declared(
+                SkillFolder::TOPIC,
+                &SkillFolder::declaration(),
+                source,
+            )?);
+        }
+        if let Some(publisher) = &mut out {
+            publisher.publish_json(pai_bus::monotonic_us(), &now)?;
+        }
     }
-    bus.publisher_declared(SkillFolder::TOPIC, &SkillFolder::declaration(), source)?
-        .publish_json(pai_bus::monotonic_us(), &now)?;
-    Ok(true)
+    Ok(out.is_some())
 }
 
 #[cfg(test)]
