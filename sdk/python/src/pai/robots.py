@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from . import client
-from .errors import NotConnected
+from .errors import LampError, NotConnected
 
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", re.I | re.ASCII)
 
@@ -131,6 +131,9 @@ def registry():
                     temp.replace(path)
                 finally:
                     temp.unlink(missing_ok=True)
+    except LampError:
+        # Connection and gesture errors can also inherit OSError.
+        raise
     except (OSError, sim_background.SimFailed) as error:
         raise ValueError(f"Could not manage robots in {path.parent}: {error}") from error
 

@@ -213,3 +213,22 @@ def test_old_names_explain_without_running(old, replacement, capsys):
     assert e.value.code == 2
     assert replacement in capsys.readouterr().err
     assert not robots.read()
+
+
+def test_use_commits_before_nod_and_preserves_selection_on_connection_failure(command, monkeypatch):
+    from pai.errors import Timeout
+
+    def stuck(self, name, **options):
+        assert name == "nod"
+        assert robot_cli.resolve().name == "desk"  # registry lock already released
+        raise Timeout("gesture still pending")
+
+    with closing(lamp_bridge(metadata={"robot_kind": "lamp"})) as bridge:
+        command("add", "desk", f"127.0.0.1:{bridge.port}")
+        monkeypatch.setattr(client.Lamp, "gesture", stuck)
+        row = command("use", "desk")
+        assert row["current"] and "gesture still pending" in row["warning"]
+    with robots.registry() as db:
+        db["current"] = "lamp"
+    assert cli.main(["robot", "use", "desk"]) == cli.UNREACHABLE
+    assert robot_cli.resolve().name == "lamp"

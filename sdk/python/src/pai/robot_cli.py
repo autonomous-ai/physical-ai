@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 import json
 import os
 import sys
@@ -157,6 +158,29 @@ def _line(row):
     return f"{mark} {row['name']}  {row['model']}  {kind}  {row['address'] or 'stopped'}"
 
 
+def _use(name, as_json):
+    from .errors import LampError
+
+    with ExitStack() as stack:
+        with robots.registry() as db:
+            name, item = _lookup(db, name)
+            robot = _resolve(name, item, start=True)
+            connection = stack.enter_context(client.connect(robot.address, timeout=5))
+            db["current"] = name
+            row = _row(db, robot)
+        # The selection is saved and the registry unlocked before the nod.
+        try:
+            connection.gesture("nod", timeout=5)
+        except LampError as error:
+            warning = f"Selected {name}, but the nod did not finish: {error}"
+            if as_json:
+                row["warning"] = warning
+            else:
+                print(warning, file=sys.stderr)
+    print(json.dumps(row) if as_json else _line(row))
+    return 0
+
+
 def _run(args):
     from . import cli
     action = args.robot_action
@@ -169,6 +193,8 @@ def _run(args):
         name = args.target
     if action in ("use", "rm", "rename") and not name:
         raise ValueError(f"Name the robot. Run pai robot {action} NAME.")
+    if action == "use":
+        return _use(name, args.json)
     if action in ("forward", "doctor"):
         robot = resolve(name)
         if not robot.address:
@@ -202,11 +228,7 @@ def _run(args):
         if action in ("stop", "rm") and "id" in item:
             _scope(item)
             sim_background.stop()
-        robot = _resolve(name, item, start=action in ("new", "start", "use"))
-        if action == "use":
-            with client.connect(robot.address, timeout=5) as connection:
-                connection.gesture("nod", timeout=15)
-            db["current"] = name
+        robot = _resolve(name, item, start=action in ("new", "start"))
         row = _row(db, robot)
         if action == "rm":
             del items[name]
