@@ -196,7 +196,22 @@ impl Doors {
                     fields.entry("op").or_insert(json!(op));
                 }
                 let answer = reply(&asked, *trusted, store, |_, _| {});
-                let _ = server.reply(request, refused_as_code(answer));
+                let answer = refused_as_code(answer);
+                // Said for every ask that reaches a door: a prepare that never shows here was
+                // refused by the bus before it (no caller named, a build without `sim-paths`).
+                match &answer {
+                    Ok(_) => eprintln!(
+                        "pai-sim: --tasks: {} answered",
+                        request.header.topic.trim_end_matches("/request")
+                    ),
+                    Err(code) => {
+                        eprintln!(
+                            "pai-sim: --tasks: {} refused: {code}",
+                            request.header.topic.trim_end_matches("/request")
+                        )
+                    }
+                }
+                let _ = server.reply(request, answer);
             }
         }
         if let Some(door) = &mut self.runs {
