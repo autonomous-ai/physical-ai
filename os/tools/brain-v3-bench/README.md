@@ -144,6 +144,29 @@ The summary line counts the carried reminders that were said once. A carried rem
 - **The lamp keeps no copy of its words.** `voice/said` is an event, so it is read from the round's recording.
 - **Times run from the end of the played line** to the lamp's first sound.
 
+## The wake trial (`wake_day.py`)
+
+The PM's (c) on #11876 (21 Dec): a retrained name model goes in place of the installed one on the main test lamp, with `pai-name --name-model` and no new option. The live test keeps playing its calls. The go or no-go is two numbers against the targets: **at least 95% of calls heard, at most 1 false wake a day**.
+
+    wake_day.py --lamp lamp-XXXX --live OUT --from 2026-12-21T15:00+07:00 --to 2026-12-22T15:00+07:00
+
+- **Calls played:** each live pass keeps the lines it played in `live-N.json` (`played`: ids and times on the lamp's clock, no words). A call is heard when `pai-name` said "heard its name" with its hearing beginning from 0.5 s before the line to 1.5 s after its end. A missed call is counted by its best near hearing (0.8–0.9, 0.65–0.8, 0.5–0.65, none).
+- **Wakes outside a played call:** each is matched by its score to the voice's name-words shadow line, which says only how the line's words began.
+  - `greeting_lamp`, or a greeting then "Lam" or "Lamb", is a person's call (#9697).
+  - Anything else is a false wake, and so is a wake with no shadow line (`no_line`: no line was judged with it at its start).
+  - This needs `PAI_NAME_WORDS_SHADOW=on` for `pai-voice`, an existing switch that only writes counts to the journal. Without it, every such wake counts as false, and the reader says so.
+- **The verdict:** heard under 95% is a no-go. Within a day, a second false wake is a no-go. Over more than a day, the rate decides. Short of a day with neither, it's "not yet". The 95% bounds are printed beside each number (Wilson's for the share heard, Poisson's for false wakes a day).
+- **The comparison:** run it once for the installed model's hours before the swap and once for the candidate's. If `pai-name` restarted inside the window, the reader says so, and the window should be split at the swap.
+- **On the lamp:** `wake_side.py` runs as `lamp_side.py` does (`sudo -n python3 -I -`). It reads only the journal of `pai-name` and `pai-voice`, keeps nothing, and returns counts, scores, times and the running model's SHA-256.
+
+Its test, `wake-test.py`, uses made-up journal rows. It checks:
+- calls heard and missed by near band;
+- a person's call against each kind of false wake;
+- a shadow line matched by its score and used once;
+- the window;
+- the verdict at each boundary and its bounds;
+- that no words come back.
+
 ## Its test
 
 `bench-test.py` reads a recorded round: `fixtures/round`, a `record-all` file and the journal's JSON rows, in the lamp's own formats. It checks each line's verdict:
