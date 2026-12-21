@@ -218,6 +218,7 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - a run reading on from the last read, and `--no-read`;
 - the verdict at each boundary and its bounds;
 - the real calls: a line's start kept, each call's class at the bar, near or missed, a call well into a line at its own hearing and listed once, a request number used again after a restart, and a played call and a pass's call;
+- the recording day's windows: a recording's blocks cut at their own times with a gap as silence, overlapping segments' blocks taken once, each hearing's window and its label (`called`, `not_called`, `no_words`, `no_line`), and a window written with its row;
 - that no words come back.
 
 ### The real calls, as positives (`wake_positives.py`)
@@ -233,6 +234,24 @@ This prints each real call, in Unix ms on the lamp's clock, with its source and 
 - `pass`: a call inside a live pass that kept no play times, which is the bench's, not a person's.
 
 Each call is `bar`, `near` or `missed`, from its best hearing between 0.5 s before it and its end. A line whose start wasn't logged, as in reads from before this, or one whose older spans were dropped, is `no_start` and can't be cut. `--json` adds the counts. A call that both the model and the words missed isn't listed: nothing on the lamp knew it was one.
+
+### The recording day's windows (`wake_windows.py`)
+
+The PM's 17:12 on #12233 (21 Dec): real calls become candidate 3's positives through a recording day on the main test lamp, narrowly. Only the few seconds around each name event, heard or near, are kept, on the lamp's own machine in the wake data folder. Nothing is uploaded, posted or played aloud, and each window is labelled from what came of it. On the lamp, as root, with `wake_side.py` beside it:
+
+    python3 -I wake_windows.py --out WAKE_DATA_DIR --hours 8
+
+- **How it records:** `mic2/audio` in one-minute segments (`pai-bus record`), each running 30 s into the next, so no sound falls between them. A segment is cut once the next one has ended and the journal has logged its lines' verdicts.
+- **What it keeps:** for each `pai-name` hearing at the bar or near it, the sound from 1.5 s before it began to 3 s after, as `w-<began_ms>.wav` (16 kHz mono). Each window also gets a row in `windows.tsv`: its span, label, the hearing's kind and score, the voice's request, every hearing inside it, and the milliseconds the bus lost in it.
+- **What it deletes:** the segment before the one just cut. So at most three minutes of the room's sound are ever on the disk, and only the windows stay.
+
+The label comes from the voice's lines up to 20 s after the hearing began:
+- `called`: a line let out as a call, or a call found partway into a line;
+- `not_called`: a line held because it had no call word and no conversation was going on;
+- `no_words`: a line held because no words were heard in it;
+- `no_line`: none of these.
+
+The windows overlap the live test's calls. To tell a played call from a person's, join `windows.tsv` with `live-N.json`'s `played` times; both are on the lamp's clock. About 70 name events an hour came in the midday hours of 21 Dec, so about 10 MB an hour.
 
 ## Its test
 
