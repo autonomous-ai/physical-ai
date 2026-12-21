@@ -57,7 +57,7 @@ flowchart LR
 - **Deciding** happens in three places today:
   - reflexes, which never wait;
   - each program's own rules, the voice's call rules among them;
-  - **pai-policy**, which in the product decides the lamp's greeting (Welcome back) by hard rules and by the people's own rules about speaking first, and asks Jev in shadow. With `--gate-by-rule` (merged, off in the product) it would also answer the skill runs that triggers start (not a run a person asks for, an add-on, or the lamp's own sleep) and keep the person's goals.
+  - **pai-choice** (Brain v3, [choice.md](choice.md)), which lets through what the lamp would start by itself, the Welcome back hello among them, by hard rules and by the people's own rules about speaking first. It replaced `pai-policy`, whose old decision model (Jev, asked in shadow, and its questions) was removed on 20 Dec 2026 ([policy.md](policy.md)).
 - **Actors** do the work and report it. Feedback and goals come back in.
 
 The core loop would move deciding into the Policy step by step, each step with an off switch and a measurement ([core-loop.md](core-loop.md)). Its steps are paused: #9152 closed on 9 Dec, and [The core loop](#the-core-loop) says where each stands.
@@ -82,7 +82,7 @@ flowchart LR
     S --> WS["pai-world<br/>world/state"]
     WS -- "what I know now" --> V
     S --> K["pai-skills, pai-expression and others<br/>each with its own rules"]
-    S --> P["pai-policy<br/>the Welcome back hello, by rule"]
+    S --> P["pai-choice<br/>the Welcome back hello, by rule"]
     P -- "policy/decisions" --> K
     P -. "asked in shadow:<br/>attention, hello" .-> J(["Jev<br/>0.35 to 0.51 s a decision"])
     V -- "a long job, after a yes" --> T["Long tasks: pai-tasks<br/>an agent, for minutes"]
@@ -112,7 +112,7 @@ flowchart LR
 
 **Built on the branch `first/brain-v3`, in draft pull requests, as of 20 Dec 2026, 18:04. None of it is in the product, and it does not change `main`.** The design is [brain-v3.md](brain-v3.md), the shapes are [brain-v3-contract.md](brain-v3-contract.md) (version 0.6), and the first working loop, due tonight, is [brain-v3-mvp.md](brain-v3-mvp.md). This section says what exists on the branch. The rest of this page is the product as it runs.
 
-**The idea in one line:** there is no conductor. Many parts decide at once on the lamp, with no model. One choice, `pai-policy`, lets through what the lamp would start by itself. One mind, `pai-mind`, finds the words. Every actor reports how its act went.
+**The idea in one line:** there is no conductor. Many parts decide at once on the lamp, with no model. One choice, `pai-choice`, lets through what the lamp would start by itself. One mind, `pai-mind`, finds the words. Every actor reports how its act went.
 
 ```mermaid
 flowchart LR
@@ -121,7 +121,7 @@ flowchart LR
     T["today's actors<br/>voice/*, actions/done"] -- "outcomes built<br/>from today's topics" --> W
     B["pai-body<br/>its own robot/outcome"] --> W
     A["pai-attention<br/>attention/focus"] --> W
-    W --> C["pai-policy: the choice<br/>policy/decisions"]
+    W --> C["pai-choice: the choice<br/>policy/decisions"]
     SK["pai-skills<br/>skills/impulses"] --> C
     C -. "skills/run (ask)" .-> SK
     C -. "mind/moment (ask)" .-> M["pai-mind<br/>mind/decision"]
@@ -140,7 +140,7 @@ Solid boxes are merged on the branch; dashed boxes are in draft. Solid arrows ar
 | The contract in `pai_msgs` | Every type, topic and ask of the contract, with its check, chained into `declaration_of()` ([msgs.md](msgs.md#the-brain-v3-contract)). 0.3: an impulse's `plain` is a yes or no and people carry no `doing`. 0.5: `renews` on an actor's ask, `world/doing` (on the lamp only), `memory/ahead` (only for a known person). 0.6: a tasks act's setting is one code, and `cancel` is a tasks verb | merged #11811, #11837, #11855, #11872, #11887 |
 | `pai-posture` (new) | The lamp feels its body: `body/posture` (`folded`, `rising`, `standing`, `folding`, how far up, where the head points) from the joints and the body's own poses. Its unit is in `deploy/product`. On the virtual lamp it can read a scene's clock and keeps its last good reading | merged #11807, #11848, #11859 |
 | `pai-world` | `world/state` grows `people`, `open`, `self` (what the lamp is doing, its last 8 outcomes with their ids, its mood, needs, health and posture, what it waits on), `touch`, `air`, `hold` and `focus`, beside today's fields, all read with `pai_msgs`' contract types. It publishes `world/events`. Until the actors and the voice say them, it says `robot/outcome` (today's voice and actions) and `hearing/turn` and `hearing/line` (from today's voice topics). What a person is doing only makes `open` busy, while fresh and under the seen-activity yes, and its kind goes on `world/doing` for the mind alone. What the lamp felt stays out ([world.md](world.md#brain-v3-what-it-adds-firstbrain-v3-only)) | merged #11805, #11818, #11826, #11830, #11858, #11862, #11873, #11874 |
-| `pai-policy`: the choice | One function decides `go`, `wait` or `dropped` for each impulse at the opening `world/state` shows. A reminder that is owed is said in plain words when the mind is late | draft #11808 |
+| `pai-choice`: the choice ([choice.md](choice.md)) | One function decides `go`, `wait` or `dropped` for each impulse at the opening `world/state` shows. A reminder that is owed is said in plain words when the mind is late | merged (#11808 in Brain train 1), split out of `pai-policy` into its own program |
 | `pai-skills` | The reminder and welcome-back skills raise impulses (`skills/impulses`) and serve `skills/run`. With `pai-actions` and `pai-tasks`, each ends its acts with its own `robot/outcome` | in #11808; outcomes drafts #11829, #11888 |
 | `pai-mind` (new) | A line comes in by the voice's existing hand-over (taken from `pai-voice.service` alone) or the private `mind/hear` ask. It reads the world view and memory, makes one model call, streams the answer out clause by clause (first sound at a few words), acts through `body/move`, `skills/run` and the settings `pai-actions` offers, and publishes `mind/decision`. It serves `mind/moment`: the hello and the lamp's own line are worded in one call and said through `voice/say`. Its ids carry its start's tag, its side of the twelve rules is in code, and it reads the gate's holds before each act ([mind.md](mind.md)). Starting an agent's task only on a later yes is draft #11875; memory recalled ahead of the turn is draft #11841. Its eval cases are in, and the runner that scores them is draft #11892 | merged #11810, #11834, #11840, #11847, #11856, #11867, #11870, #11889, #11890 |
 | `pai-body` | Serves `body/move`: it checks the caller's unit, the claim's priority, cause, clock and lifetime, queues named moves, renews a live move on `renews`, and reports its moves and reflexes on `robot/outcome`, keeping a move's result through rest. Its socket and safety checks stay. It frees every claim slot in a pose wait and an unplug, and reports interrupted moves | merged #11816, #11824, #11842, #11846, #11863, #11873 |
@@ -149,7 +149,7 @@ Solid boxes are merged on the branch; dashed boxes are in draft. Solid arrows ar
 | `pai-expression` | The feeling shows in the head: `glad` lifts it a little, `low` lowers it, only while resting or listening. It reads the person's turn from `hearing/turn` as it reads `voice/activity` today, once the voice says it | merged #11819, #11823 |
 | `pai-mood` | The lamp's needs for company, rest and curiosity build and are met, and company raises the lamp's own lean, look and line as impulses on `mood/impulses`. An unknown slide holds them | merged #11821, #11849 |
 | `pai-learn` (new) | What a person did after each act (repeated, corrected, cut in, left, thanked, went on), on `learn/notes`. The virtual lamp running it is draft #11851 | merged #11836 |
-| `pai-voice` | Unchanged except tests. It hands its final line to `pai-mind` through the local-agent hand-over it already has. A whole-turn test runs a recorded turn and a cut-in through both workers | merged #11796 |
+| `pai-voice` | It hands its final line to `pai-mind` through the local-agent hand-over it already has, and takes `pai-mind.service` as a `voice/say` caller. A whole-turn test runs a recorded turn and a cut-in through both workers. A `voice/say` goal may carry an ask's `cause` and `claim`, checked as the body checks them, and each such ask ends with the voice's own `robot/outcome` ([speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); today's goals are told as before | merged #11796, #11870; outcomes draft #11909 |
 | The test rig and the views | `pai-sim` plays a desk on a clock the scene moves, runs the real `pai-world` and a scripted model, and plays scene words for talk, the lamp's pose, `--mind` and `remind AT TEXT`. `pai-bus record-all` keeps every topic in arrival order, `pai-world replay` feeds a recording back through the world view, and the why tool (`tools/brain-v3-why`) prints one act's chain by id from a recording. The first loop's acceptance scenes (six now) and their checker are in. The whole loop runs in one command, `pai-sim run DIR --brain`, with `pai-posture`, `pai-mind`, `pai-mood` and `pai-expression` beside the lamp. Mirror's Brain pane shows the view's `self`, the impulses held, the decisions with their reasons and the outcomes | merged #11795, #11797, #11798, #11799, #11801, #11802, #11804, #11806, #11809, #11813, #11831, #11838, #11860, #11866, #11869, #11877, #11883, #11891 |
 | The checks on every draft | The no-orphans check: each new topic has a reader and each new service a caller (`tools/no-orphans`), with the contract's promised ends in `awaited.tsv`. The lanes check: a draft names each other team whose programs it changes. The updater knows the brain's new units | merged #11800, #11814, #11833, #11868, #11881, #11884, #11885 |
 | `pai-light`, habits | Later than the first loop ([brain-v3.md](brain-v3.md), pieces 7 and 8) | not started |
@@ -180,8 +180,8 @@ flowchart TB
     subgraph LAMP["On the lamp"]
         senses["SENSES<br/>pai-name · pai-ears · pai-eyes<br/>pai-controls · pai-seen · pai-air<br/>pai-npu · pai-voice's capture half"]
         bus{{"THE BUS<br/>/run/pai-bus"}}
-        deciding["WORLD AND DECIDING<br/>pai-policy · pai-mood<br/>pai-world"]
-        acting["ACTING<br/>pai-voice · pai-phonon · pai-actions · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-addons · pai-tasks · pai-services"]
+        deciding["WORLD AND DECIDING<br/>pai-choice · pai-mood<br/>pai-world"]
+        acting["ACTING<br/>pai-voice · pai-phonon · pai-actions · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-tasks · pai-services"]
         memory["MEMORY AND IDENTITY<br/>pai-memory<br/>known faces, in pai-eyes<br/>voice prints, in pai-voice"]
         life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest · pai-records<br/>pai-control · pai-bridge · pai-peek<br/>systemd keeps them all: pai.target"]
     end
@@ -221,8 +221,8 @@ flowchart TB
 | Program | What it does | Doc |
 |---|---|---|
 | pai-world | one snapshot of the moment, `world/state`, from 17 topics, once a second and on change, each value good for 3 s. Counts and closed states only. Run by the product unit | [world.md](world.md) |
-| pai-policy | in the product: the lamp's hello (Welcome back), decided by hard rules (`--hello-by-rule`) and the people's rules about speaking first (`--rules`), as the answer to the one skill that asks (`skills/ask`). Jev, its judge, is asked only in shadow and never acted on. In the product, pai-skills runs with `PAI_SKILLS_ASK=skip`: a skill acts without asking the Policy, except Welcome back's hello. The core loop's trial that routed the other runs through it (#9160) was closed unmerged | [policy.md](policy.md) |
 | pai-mood | a small, deterministic inner state, published for others to read; it commands nothing | [mood.md](mood.md) |
+| pai-choice | Brain v3's choice: lets through, at its opening, what the lamp would start by itself (the skills' and the mood's impulses, the Welcome back hello among them), by hard rules and the people's rules about speaking first. No model. It replaced `pai-policy` (removed 20 Dec 2026, [policy.md](policy.md)) | [choice.md](choice.md) |
 
 **Acting**
 
@@ -238,7 +238,6 @@ flowchart TB
 | pai-schedule | reminders and timers: kept, made due, delivered | [schedule.md](schedule.md) |
 | pai-skills (+ manage helper) | runs installed skills: their triggers, their asks to the Policy, their steps | [skills.md](skills.md), [skill-format.md](skill-format.md) |
 | pai-apps (folders, start, manage, one unit per app) | apps: programs a developer writes with the SDK, published to the Skills Store and installed from the phone app; each runs as its own unprivileged unit (`pai-app@<name>`) with its grants | [apps.md](apps.md) |
-| pai-addons | the add-ons' judge | [addons.md](addons.md) |
 | pai-tasks | long tasks handed to an agent: OpenClaw, Hermes, Codex or Claude Code, through their gateways | [tasks.md](tasks.md) |
 | pai-services | the services a person links in the app (Gmail, Calendar, Drive, Slack, GitHub and others). In the product whoever speaks is taken as the owner (`PAI_PRIVATE_ROOM=on` in pai-voice and pai-skills, the lamp as a private room); the owner-only checks stay in the code, off | [services.md](services.md) |
 
@@ -519,8 +518,8 @@ flowchart LR
 ```
 
 - **World state reaches the voice, not the Policy.** The product publishes `world/state` after setup, and pai-voice reads it as each turn's message is made, never waiting on it. No switch turns that off.
-- **The Policy reads the senses directly, not the world:** `humans/faces/tracked`, `name/heard`, `room/state`, `voice/heard`, `voice/said`, `voice/state` and `attention/addressed`. With the product's options (`--hello --gate --rules`) it also reads `voice/arrival`, `skills/ask` and `memory/rules`; `tasks/status`, `voice/turn`, `addon/ask` and `goals/set` only with options the product doesn't pass.
-- **Its decisions reach few actors.** In the product only pai-skills acts on `policy/decisions`, for the Welcome back hello. pai-voice and pai-addons read them only behind switches that are off in the product. Jev's answers are shadow: nothing acts on them.
+- **The Policy reads the senses directly, not the world:** `humans/faces/tracked`, `name/heard`, `room/state`, `voice/heard`, `voice/said`, `voice/state` and `attention/addressed`. With the product's options (`--hello --gate --rules`) it also reads `voice/arrival`, `skills/ask` and `memory/rules`; `tasks/status`, `voice/turn` and `goals/set` only with options the product doesn't pass.
+- **Its decisions reach few actors.** In the product only pai-skills acts on `policy/decisions`, for the Welcome back hello. pai-voice reads them only behind a switch that is off in the product. Jev's answers are shadow: nothing acts on them.
 - **The voice decides for itself** whether to answer, by its own call rules (`PAI_SIMPLE_CALL`). A comparison with Jev's verdict (#9146) kept it that way, and its observer was removed on 13 Dec.
 - **The actors listen to the senses themselves:**
 
@@ -740,7 +739,7 @@ flowchart LR
 | **lease** | A publisher's sign of life on a topic, renewed about once a second. After 3 s without it, its readers hear "source gone". |
 | **reflex** | An instant reaction inside one program that never waits on the Policy: the look-up at "Hey Lamp", the privacy cut, the perk-up, the light following the voice. |
 | **world** | `world/state`, from pai-world: one picture of the moment, counts and closed states only. Enabled after setup (#9161). |
-| **Policy** | pai-policy: decides whether and when the lamp acts, never what it says. Rules first, Jev where it wins. |
+| **Policy** | pai-policy, removed on 20 Dec 2026: it decided whether and when the lamp acts, never what it says, rules first and Jev where it wins. Its choice is `pai-choice`'s now ([choice.md](choice.md)). |
 | **Jev** | A decision model (TypeSafe `jev-1.13`), not a language model. Given a situation and a small multiple-choice question, it returns a choice with a probability. The Policy asks it through the relay; today only in shadow. |
 | **shadow** | Run and logged beside the real decider, and never acted on. |
 | **actor** | A part that does the work: the voice, the body, expression, the ring, pai-actions, skills, an agent. |
@@ -837,7 +836,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `ears/level` | ears | onboarding | kept value |
 | `ears/sudden` | ears | expression, mood | events |
 | `expression/body` | expression | body | kept value |
-| `expression/light` | expression | — | kept value |
+| `expression/light` | — (Brain v3: no longer published) | — | kept value |
 | `expression/rest_request` | — | expression | events |
 | `expression/rest_state` | expression | — | kept value |
 | `expression/sleep_claim` | — | — | kept value |

@@ -1,0 +1,294 @@
+//! An actor's own `robot/outcome` (Brain v3, piece 1: "every actor reports
+//! how its act went", `docs/brain-v3-contract.md` "An ask, a claim, an
+//! outcome"): each act an actor takes ends with exactly one outcome, said
+//! by the actor itself.
+//!
+//! One teller per process, started once beside the actor's other
+//! publishers ([`start`], or [`start_on_bus_clock`] for a process on a
+//! scene's clock). Until it is started, and in a process that never
+//! starts it, [`begin`] and [`Act::end`] do nothing, so code shared with
+//! tests and tools stays as it was. As with the receipts
+//! (`actions_done`), the reply path only tries a bounded queue; one worker
+//! does the bus I/O, and a full queue drops the outcome and counts it.
+//!
+//! Only closed names and short codes go out: the act's name as the actor's
+//! fixed vocabulary has it, and a reason code, never a caller's words.
+use pai_bus::{Bus, monotonic_us};
+use pai_msgs::{Actor, RobotOutcome, Went, is_code, is_id, is_name};
+use std::{
+    io,
+    sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, SyncSender},
+    },
+};
+
+/// At most this many outcomes wait for the worker.
+pub const QUEUE_CAPACITY: usize = 64;
+
+struct Teller {
+    who: Actor,
+    /// The id's stem: the actor's name and this process's id.
+    stem: String,
+    send: SyncSender<RobotOutcome>,
+    next: AtomicU64,
+    dropped: AtomicU64,
+    /// Outcomes the contract's check refused: never sent.
+    refused: AtomicU64,
+    /// The monotonic clock an act's times are read on, in µs.
+    clock: Box<dyn Fn() -> u64 + Send + Sync>,
+}
+
+static TELLER: OnceLock<Teller> = OnceLock::new();
+
+/// Starts this process's teller: `robot/outcome` declared on `bus` as
+/// `source`, said for `who`. Once per process; a second start is refused.
+pub fn start(bus: &Bus, who: Actor, source: &str) -> io::Result<()> {
+    begin_telling(bus, who, source, false)
+}
+
+/// [`start`], on `bus`'s own clocks (`docs/brain-v3-contract.md`, "On a
+/// scene's clock"): an act's times are read on the bus's monotonic clock,
+/// and every outcome's header names the bus's boot, so a reader on that
+/// clock judges them by it. For a process whose bus follows a scene's
+/// clock; on a lamp, [`start`].
+pub fn start_on_bus_clock(bus: &Bus, who: Actor, source: &str) -> io::Result<()> {
+    begin_telling(bus, who, source, true)
+}
+
+fn begin_telling(bus: &Bus, who: Actor, source: &str, on_bus_clock: bool) -> io::Result<()> {
+    if TELLER.get().is_some() {
+        return Err(already());
+    }
+    let mut publisher =
+        bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), source)?;
+    let clock: Box<dyn Fn() -> u64 + Send + Sync> = if on_bus_clock {
+        if !publisher.stamp_monotonic_clock() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "robot/outcome on the bus's clock needs the bus's boot",
+            ));
+        }
+        let bus = bus.clone();
+        Box::new(move || bus.now().monotonic_us)
+    } else {
+        Box::new(monotonic_us)
+    };
+    let (send, receive) = mpsc::sync_channel::<RobotOutcome>(QUEUE_CAPACITY);
+    // The worker first: a teller is installed only with a worker behind its
+    // queue (Core Loop's P3 on #11829). If it is installed by another start
+    // meanwhile, this one's sender goes and its worker ends.
+    crate::spawn_without_signals("robot-outcome", move || {
+        while let Ok(outcome) = receive.recv() {
+            if let Err(error) = publisher.publish_json(outcome.at_us, &outcome) {
+                eprintln!("robot/outcome: not said: {error}");
+            }
+        }
+    })?;
+    let teller = Teller {
+        who,
+        stem: stem(who, std::process::id(), wall_ms()),
+        send,
+        next: AtomicU64::new(0),
+        dropped: AtomicU64::new(0),
+        refused: AtomicU64::new(0),
+        clock,
+    };
+    TELLER.set(teller).map_err(|_| already())
+}
+
+fn already() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "robot/outcome is told already",
+    )
+}
+
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0))
+}
+
+/// An id's stem: the actor, this process's id and when it started (the wall
+/// clock in ms, base 36), so a restarted actor that gets the same pid never
+/// gives an id twice (Core Loop's P1 on #11829; the contract wants ids
+/// unique across restarts). With the count after it, an id stays within the
+/// contract's 64 characters: at most 7 + 1 + 10 + 1 + 13 + 1 + 13.
+pub fn stem(who: Actor, pid: u32, started_ms: u64) -> String {
+    format!("{}.{pid}.{}", name_of(who), base36(started_ms))
+}
+
+fn base36(mut n: u64) -> String {
+    const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut out = Vec::new();
+    loop {
+        out.push(DIGITS[(n % 36) as usize]);
+        n /= 36;
+        if n == 0 {
+            break;
+        }
+    }
+    out.reverse();
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// Now on the teller's clock in µs: the host's monotonic clock until it
+/// is started, or when started with [`start`].
+pub fn now_us() -> u64 {
+    TELLER
+        .get()
+        .map_or_else(monotonic_us, |teller| (teller.clock)())
+}
+
+/// Whether this process tells its outcomes.
+pub fn started() -> bool {
+    TELLER.get().is_some()
+}
+
+/// Outcomes dropped because the queue was full.
+pub fn dropped() -> u64 {
+    TELLER
+        .get()
+        .map_or(0, |teller| teller.dropped.load(Ordering::Relaxed))
+}
+
+/// Outcomes the contract's check refused, never sent.
+pub fn refused() -> u64 {
+    TELLER
+        .get()
+        .map_or(0, |teller| teller.refused.load(Ordering::Relaxed))
+}
+
+/// Counts one outcome lost, and says so in the journal the first time
+/// (sim-2's P3 on #11829: each act ends with exactly one outcome, so a lost
+/// one is never silent).
+fn lost(count: &AtomicU64, why: &str) {
+    if count.fetch_add(1, Ordering::Relaxed) == 0 {
+        eprintln!("robot/outcome: an outcome was not said ({why}); counted from here");
+    }
+}
+
+fn name_of(who: Actor) -> &'static str {
+    match who {
+        Actor::Voice => "voice",
+        Actor::Body => "body",
+        Actor::Light => "light",
+        Actor::Actions => "actions",
+        Actor::Skills => "skills",
+        Actor::Tasks => "tasks",
+    }
+}
+
+/// One act under way. Ended once with [`Act::end`]; an act dropped without
+/// an end says nothing (it was not an act after all: a read).
+#[must_use]
+pub struct Act {
+    ask: String,
+    cause: Option<String>,
+    what: String,
+    began_us: u64,
+}
+
+/// An act begins: `what` by its fixed name, `ask` the ask's id when the
+/// ask carried one (else a new one of this actor's), `cause` as the ask
+/// carried it. A name, id or cause that is not one by the contract's rules
+/// is not used: a bad name makes the act unknown (`unknown`), a bad id a new
+/// one, a bad cause none.
+pub fn begin(what: &str, ask: Option<&str>, cause: Option<&str>) -> Act {
+    begin_at(what, ask, cause, now_us())
+}
+
+/// [`begin`], for an act that began at `began_us` on the teller's clock
+/// ([`now_us`]):
+/// for an actor that knows the act's name only once it has read the ask.
+pub fn begin_at(what: &str, ask: Option<&str>, cause: Option<&str>, began_us: u64) -> Act {
+    let ask = ask
+        .filter(|ask| is_id(ask))
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            TELLER.get().map_or_else(String::new, |teller| {
+                let n = teller.next.fetch_add(1, Ordering::Relaxed) + 1;
+                format!("{}.{n}", teller.stem)
+            })
+        });
+    Act {
+        ask,
+        cause: cause.filter(|cause| is_id(cause)).map(str::to_owned),
+        what: if is_name(what) {
+            what.to_owned()
+        } else {
+            "unknown".to_owned()
+        },
+        began_us,
+    }
+}
+
+impl Act {
+    /// The ask's id this act ends with.
+    pub fn ask(&self) -> &str {
+        &self.ask
+    }
+
+    /// Ends the act: `went`, with `why` (a short code; given for a failure)
+    /// and `by` (who cut or outranked it; never for one that was done).
+    pub fn end(self, went: Went, why: Option<&str>, by: Option<&str>) {
+        let Some(teller) = TELLER.get() else {
+            return;
+        };
+        let at_us = (teller.clock)().max(1);
+        let why = why
+            .filter(|why| is_code(why))
+            .map(str::to_owned)
+            .or_else(|| (went == Went::Failed).then(|| "uncertain".to_owned()));
+        let outcome = RobotOutcome {
+            ask: self.ask,
+            cause: self.cause,
+            who: teller.who,
+            what: self.what,
+            outcome: went,
+            why,
+            by: by
+                .filter(|by| went != Went::Did && is_code(by))
+                .map(str::to_owned),
+            at_us,
+            took_ms: at_us.saturating_sub(self.began_us) / 1_000,
+        };
+        if outcome.check().is_err() {
+            lost(&teller.refused, "the contract's check refused it");
+            return;
+        }
+        if teller.send.try_send(outcome).is_err() {
+            lost(&teller.dropped, "its queue was full");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_act_before_the_teller_starts_says_nothing_and_keeps_its_ids() {
+        // No teller in this test process: nothing to say, nothing breaks.
+        let act = begin("volume_up", Some("ask-1"), Some("line.7"));
+        assert_eq!(act.ask(), "ask-1");
+        act.end(Went::Did, None, None);
+        let unnamed = begin("Not A Name", Some("has spaces"), Some("x y"));
+        assert_eq!(unnamed.what, "unknown");
+        assert_eq!(unnamed.cause, None);
+        assert!(!started());
+    }
+
+    /// Core Loop's P1 on #11829: two starts with one pid give two stems, and
+    /// the longest id there can be is still an id.
+    #[test]
+    fn a_restart_with_the_same_pid_gives_other_ids_within_64_characters() {
+        let first = stem(Actor::Actions, 42, 1_797_760_000_000);
+        let again = stem(Actor::Actions, 42, 1_797_760_000_001);
+        assert_ne!(first, again);
+        let longest = format!("{}.{}", stem(Actor::Actions, u32::MAX, u64::MAX), u64::MAX);
+        assert!(is_id(&longest), "{longest} ({} characters)", longest.len());
+    }
+}

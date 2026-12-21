@@ -30,7 +30,7 @@ use crate::ring_wire::RingPhase;
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
     LineBy, LineSource, LinkFault, Room, RoomState, SaidLine, Speech, TurnVerdict, Voice,
-    VoiceDecision, VoiceLink, VoiceRemarked, VoiceState, VoiceTurn,
+    VoiceDecision, VoiceLink, VoiceState, VoiceTurn,
 };
 use std::{
     io,
@@ -276,35 +276,6 @@ fn keeping_hand_over(handed: &mut Option<VoiceDecision>, decision: VoiceDecision
             }
         }
         _ => decision,
-    }
-}
-
-/// A line held as a remark about the lamp (`voice/remarked`, #4175), for
-/// Expression's small glance: its request's number alone.
-pub struct RemarkOut {
-    remarked: Publisher,
-}
-
-impl RemarkOut {
-    pub fn on(root: &Path) -> io::Result<Self> {
-        let bus = Bus::new(root)?;
-        Ok(Self {
-            remarked: bus.publisher_declared(
-                VoiceRemarked::TOPIC,
-                &VoiceRemarked::declaration(),
-                SOURCE,
-            )?,
-        })
-    }
-
-    /// Says that `request` was held as a remark. A send that fails changes
-    /// nothing for the voice.
-    pub fn tell(&mut self, request: u64, now_us: u64) {
-        crate::bus_out::loud(
-            self.remarked
-                .publish_json(now_us, &VoiceRemarked { request }),
-            self.remarked.topic(),
-        );
     }
 }
 
@@ -1786,19 +1757,23 @@ impl BusOut {
             request: Some(request),
             cut,
             scope: self.reply_alone.then_some(pai_msgs::LineScope::Owner),
+            ask: None,
         };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
 
     /// A line played without the model: a computer's or a skill's exact
     /// words, a cached phrase, a recording (#4209). `app` is the computer's
-    /// or the skill's name. Told as it begins to play; an empty one is none.
+    /// or the skill's name, and `ask` the Brain v3 ask it says, if any
+    /// (`voice/say`'s call id). Told as it begins to play; an empty one is
+    /// none.
     pub fn line_played(
         &mut self,
         text: &str,
         by: LineBy,
         source: LineSource,
         app: Option<&str>,
+        ask: Option<&str>,
         now_us: u64,
     ) {
         self.flush_reply(true, now_us);
@@ -1814,6 +1789,7 @@ impl BusOut {
             request: None,
             cut: false,
             scope: None,
+            ask: ask.map(str::to_owned),
         };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
@@ -3172,6 +3148,7 @@ mod tests {
             LineBy::Computer,
             LineSource::Exact,
             Some("desk-wave"),
+            None,
             1,
         );
         out.line_played(
@@ -3179,6 +3156,8 @@ mod tests {
             LineBy::Skill,
             LineSource::Exact,
             Some("stand-up"),
+            // A Brain v3 ask's line names it (#11909, #11928).
+            Some("skills.3.say-2"),
             2,
         );
         out.line_played(
@@ -3186,9 +3165,10 @@ mod tests {
             LineBy::Lamp,
             LineSource::Cached,
             None,
+            None,
             3,
         );
-        out.line_played("", LineBy::Lamp, LineSource::Cached, None, 4);
+        out.line_played("", LineBy::Lamp, LineSource::Cached, None, None, 4);
         let mut got = Vec::new();
         while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
             let line: pai_msgs::SaidLine = message.parse().unwrap();
@@ -3199,6 +3179,7 @@ mod tests {
                 line.app,
                 line.request,
                 line.cut,
+                line.ask,
             ));
         }
         assert_eq!(
@@ -3210,7 +3191,8 @@ mod tests {
                     LineSource::Exact,
                     Some("desk-wave".to_owned()),
                     None,
-                    false
+                    false,
+                    None
                 ),
                 (
                     "Time to stand up.".to_owned(),
@@ -3218,7 +3200,8 @@ mod tests {
                     LineSource::Exact,
                     Some("stand-up".to_owned()),
                     None,
-                    false
+                    false,
+                    Some("skills.3.say-2".to_owned())
                 ),
                 (
                     "Going to sleep now.".to_owned(),
@@ -3226,7 +3209,8 @@ mod tests {
                     LineSource::Cached,
                     None,
                     None,
-                    false
+                    false,
+                    None
                 ),
             ],
             "an empty line is none"

@@ -1,0 +1,168 @@
+# The A/B bench
+
+Part of [Brain v3](../../docs/brain-v3.md)'s proof: the third proof, "the A/B bench on the main test lamp". It sets today's build (A) against Brain v3 (B) on a real lamp, with the real voice and lines played aloud. For each line it records:
+
+- the turn's end;
+- the first sound;
+- whether the answer was played, held or cut;
+- whether what was said holds what the line asks for;
+- the act the line asks for: a light change, a look, or a reminder that is set, comes due and is said once.
+
+The output is one table, A against B.
+
+    os/tools/lamp-lock.sh lamp-XXXX run <you> <session> "A/B bench" -- \
+      python3 -I os/tools/brain-v3-bench/bench.py run --lamp lamp-XXXX --trial /opt/pai-brain-trial \
+        --order A,B,A,B --out bench-out
+    python3 -I os/tools/brain-v3-bench/bench.py table bench-out
+    python3 -I os/tools/brain-v3-bench/bench-test.py
+
+`round --arm A|B --pai-bus PATH` plays one round on whichever arm the lamp is on now, with no switch.
+
+## The 20-minute live test
+
+`live` is Brain v3's continuous real-use test on the main test lamp. Every 20 minutes (`--every`) it plays one pass of `lines.json`'s `live` lines, on whichever arm the lamp runs, without switching:
+
+- the time;
+- the light, warmer and cooler in turn;
+- a reminder in two minutes, waited for and said once;
+- a look;
+- a Hermes task, with the person's "Yes, go ahead." played once the lamp has read it back and gone quiet. It is followed for 180 s: the offer, `tasks/run` and its outcome, or today's hand-over and news.
+
+    python3 -I os/tools/brain-v3-bench/bench.py live --lamp lamp-XXXX --out live-out
+
+Each pass is read by the same lamp-side reader as the bench, from `pai-bus record-all` on the lamp (by default the copy in `/opt/pai-brain-trial`). So Brain v3's acts count from the contract's `robot/outcome`, and today's from the voice's lines:
+
+| act | today's voice (A) | Brain v3 (B) |
+|---|---|---|
+| light | `light/state` changed | `light/state` changed |
+| reminder | `pai-actions`' "set_timer/set_reminder: done" | a `robot/outcome` with `did` for `set_reminder`/`set_timer` |
+| look | the voice called `take_a_look` | a `robot/outcome` from `body` with `did` for `move.look_left`, `look_right`, `look_up`, `look_down` or `look_at_face` (the mind's moves, named `move.<move>` by the contract). Its cause is this line's `hearing/line` id, or its ask is an act (`<decision>-a<n>`) of the mind's decision on this line. The voice's chat door gives the mind a line id that is not on `hearing/line`, so there the decision is this line's when it was published in the line's window; a decision of the line before that comes late would be taken for this line's. An idle look of the body's own stays in the counts but is not the line's look |
+| task | "asked for start_agent_task", "task N handed over", "task news told" | done on a `robot/outcome` from `tasks` with `did` for its `tasks/run` goal (`what: run`). It is this line's when its ask is an act (`<decision>-a<n>`) of one of the mind's decisions on the line or on the person's yes, or its cause is one of those two lines. The chat door's decisions are tied by time, as for a look. A `cancel`, or another task's outcome, isn't counted |
+
+One row a pass goes to `live-out/live.tsv`, with:
+
+- the start;
+- the pass;
+- the arm, from `state` on the lamp: B when `pai-mind` is active;
+- PASS, CHECK or VOID;
+- a short cell for each line, ending `(robot/outcome)` when B's actor did it;
+- the parts' restarts, health, and hearing: `open`, `muted` or `private`, from `voice/mute` and `voice/privacy`;
+- why a pass is void;
+- the design against the lamp, as five counts: `flowing`, `silent`, `no_publisher`, `no_reader` and `not_yet` (below).
+
+Each pass's verdicts are also kept as `live-N.json`. A live test started again in the same folder adds to it: the pass numbers go on, and an older `live.tsv` keeps its rows under the new header.
+
+**PASS** means every line was taken and answered aloud, said right where words are expected, and its act done, with the reminder said once. A held answer passes, as the voice may hold one. A turn heard and left silent (`no answer`) fails, and so does an answer with nothing on `voice/said` where words are expected.
+
+**`robot/outcome`'s writers move over one by one.** Each act is read from both columns whatever the arm, so until an actor writes its own outcomes, B's acts count from the same lines as A's: `pai-actions`' "done" lines and `light/state`.
+
+**A reminder comes due where `schedule/due`'s `pending` rises.** The topic is the schedule's state, said every second (kind latest), so a message on it alone is not a reminder come due.
+
+**A task under B says how far it went**, from the mind's `tasks` acts on `mind/decision` and from `pai-tasks`' outcome:
+
+| cell | what happened |
+|---|---|
+| `task none` | the mind asked nothing of `pai-tasks` for this line |
+| `task prepare refused: CODE` | `pai-tasks` refused the offer, such as a `pai-tasks` that doesn't take `pai-mind` yet |
+| `task offered, not run` | it was read back, and no yes started it |
+| `task run refused: CODE` | the yes was taken, and `tasks/run` refused |
+| `task run, no outcome yet` | it was started, and its outcome didn't come within the 180 s |
+| `task did`, `task failed CODE`, `task dropped CODE`, `task cut` | its `robot/outcome` |
+
+Only `did` is done. `live-N.json` keeps the steps as `task_asks` and `task_ended`.
+
+**The design against the lamp.** Each pass compares every topic link the design expects (who writes, who reads) with the lamp. The design is read from this checkout's docs by [brain-v3-design](../brain-v3-design/README.md), so run the live test from the branch's tip. The lamp's side reads who sent on each topic from the pass's recording, and who listens and which programs run from `pai-bus info` and systemd when the pass ends.
+
+| count | a link where |
+|---|---|
+| `flowing` | the writer sent in this pass, and the reader listens |
+| `silent` | both are there, and the writer sent nothing in this pass |
+| `no_publisher` | the writer isn't running, a program the design doesn't name as a writer sends in its place, or the topic isn't on the bus |
+| `no_reader` | the reader has no listening socket on it. On a kept topic it may read the value when it needs it, which the bus doesn't show: `no_reader_maybe` in `live-N.json` says how many of these there are. A kept topic that the running reader's code names (the design's `named`) is read when needed: it counts as `flowing` or `silent`, marked `when_needed`, and `read_when_needed` in `live-N.json` says how many |
+| `not_yet` | the design itself says "not yet" or "later", and it isn't there |
+
+`live-N.json` has every link's state, the contract's version and the commit the design was read at, so a change in the counts can be traced to its links. If the docs' tables can't be read, the live test says so when it starts and its passes run without the counts. Links that only say how today's code does it aren't counted, nor are the asks. A count can move because the design did: compare `contract` and `commit` first.
+
+**The recording must outlast the pass.** `record-all` stops for good at its size limit, 64 MiB unless told otherwise. lamp-dbda writes about 0.3 MB a second, so a pass reached that limit after 212 s, before its look and its task, and the task read `none` with nothing recorded. The limit now follows the round's length (1 MB a second, at most 2 GB, and leaving 2 GB of the lamp's disk). A line whose window the recording didn't reach reads `not recorded`, its act isn't judged, and the pass is VOID with the lines named.
+
+**`NOT CALLED` is a missed call, not a quiet answer.** The voice heard the line's words and held its answer because it found no call word in them and no conversation going on (`PAI_SIMPLE_CALL`). The line never reached the mind, so its act says nothing about Brain v3: it is counted apart, in `live.tsv`'s last column `missed_wake` and named in `why`, and the pass's result is the called lines' alone. So is a task's yes held the same way (`yes NOT CALLED`, named as `task (its yes)`): the line is judged up to the yes, and its act isn't. A pass whose every line was missed, or that has no lines, is `NO CALL`, since there's nothing of the build's to judge. `yes NOT CALLED` is the same for the task's yes. `held` alone is any other reason, such as the lamp's own echo.
+
+**Restarts** are the change in the parts' `NRestarts` since the pass before (`total N` on the first pass), so a restart shows in the pass it happened in.
+
+**A pass takes the lamp's own lock** (`lamp-lock.sh try`), renews it every 4 minutes while it plays, and releases it. A live test stopped with `kill` removes the pass's recording and releases the lock first, as Ctrl-C does; `kill -9` leaves both. A pass whose lock was taken by someone else while it played is VOID, and so is one that failed in any way; the next pass runs as usual. When someone else holds the lock, such as the A/B bench, the pass is VOID: "the lamp's lock is held". The nap hour and a lamp that can't hear also void a pass. `lamp-lock.sh` reaches `<lamp>.local` with `PAI_SSH`. If the lamp's host key is kept under its address, add `-o HostKeyAlias=<address>` there.
+
+## How a run goes
+
+The bench runs on the Mac beside the lamp, and the lines are played from that Mac's speakers with `say`. Each round goes like this:
+
+0. **Before anything changes**, the bench checks that `barm-steps.sh` is in the trial folder (`--trial`, such as `/opt/pai-brain-trial`, holding the build's ten binaries and its script) and that `pai-bus` there can run. An artifact's copy may need `chmod 0755`. The trial folder stays between rounds, since `back` removes only `bin` under it, so remove it by hand after the bench.
+1. **The guards.** In the lamp's nap hour no line is played. Before each round the bench reads `voice/mute` and `voice/privacy` on the lamp. A lamp that is muted, or not permitted to listen, voids the round, and the table says why.
+2. **The switch.** To go to B, the bench runs the trial's own script, `barm-steps.sh on DIR`, then `barm-steps.sh check`. If the check fails, it runs `back`. To go back to A, it runs `barm-steps.sh back`, and a run that stops partway always ends on A. After a switch the bench waits 90 s before the first line: in the first rounds, the first line after a switch was not taken (#11876).
+3. **The recorder.** `pai-bus record-all` runs on the lamp for the round. By default it is the copy in the trial's folder, since the B build carries `pai-bus` as a tool. Its file is under `/var/lib/pai-bench`, which only root can read (0700).
+4. **The lines.** Each line in `lines.json` is played. The bench waits until the lamp has spoken and been quiet for 1.5 s. After the reminder line it waits until the reminder is due.
+5. **The reading.** `lamp_side.py` runs on the lamp as root and reads the round there:
+   - the recording;
+   - the voice's and `pai-actions`' journal lines for the round.
+
+   It prints only verdicts, times and counts. When the run ends, the round's recordings are removed from the lamp, unless `--keep` is given.
+
+**Nothing people said leaves the lamp.** What was heard is compared on the lamp with what was played, and only a share comes back (`heard_pct`). What was said is checked on the lamp against the line's `expect`, and only a verdict comes back (`said_ok`) with a count (`said_n`). The test checks that no words are in the output.
+
+## What each line reads, and where
+
+| field | read from |
+|---|---|
+| `request`, `turn_end_ms` | the voice's "request N heard W words, the last T ms after the line ended": the first such line within 1.5 s before to 8 s after the played line's end |
+| `first_sound_ms` | the turn's end plus "first answer audio N ms after the words were heard" |
+| `outcome` | "its answer is played", "its answer is held back", "K of its answer's W words were played, … before it was cut", `no answer` when the turn was heard and nothing was sounded, or `not taken` when no turn was heard |
+| `said_ok` | `voice/said`, finished: the request's own words, or, when they carry no request (the mind's words), every finished thing said before the next played line. The time must name the hour, by digits or by word; other lines must hold one of `said_any` |
+| light | `light/state` changed after the line |
+| look | A: the voice called `take_a_look`. B: the body's `did` for one of the mind's looks, tied to this line as above. `act_by` says which |
+| reminder | set: `pai-actions`' "set_timer/set_reminder: done", or a `robot/outcome` with `did` for one. Due: `schedule/due` within `due_within_s`. Said once: within 30 s of it coming due, every saying the lamp sounded is one event. The events are each "(local reminder)" audio line of the voice's fixed line, any "delivery N: said" beyond those, and `voice/said` words holding the reminder's words from any other request. A `did` say on `robot/outcome` caused by a reminders impulse is the same saying as an event within its act's time (from `at − took_ms` to `at`, give or take 2 s). With no such event, it's a saying of its own. So a double say by two routes counts 2, with or without outcomes. `said_by` gives each route's count, with the skill's "Done: say: spoken" alongside |
+| posture | `said_ok` is checked against `body/posture`'s `stand` when the line ended, if it was said in the 3 s it lasts: standing or rising wants "stand"/"upright", folded or folding wants "fold"/"tucked"/"lying"/"down", and the other stand's words must not be said. A word with "not" up to two words before it, and no stop between, doesn't count. B's `pai-posture` writes it and A has none, so under A `posture` is null and either word passes. The cell shows `body/posture: standing` or `none` |
+| `outcomes` | each `robot/outcome` in the line's window, counted by actor, act and how it went (the contract's topic: B's actors write it) |
+
+The voice is the same program in A and B, so its lines read the same way in both. B's acts are read from the contract's `robot/outcome` (`docs/brain-v3-contract.md`).
+
+## The due reminder said once, across the switch
+
+`lines.json`'s `carry` is a reminder set as the last line of each A round that a B round follows. It falls due five minutes later, during the B round. The B round's recorder is running by then, because the switch and its wait take about two and a half minutes. The B round waits for the reminder first: until 45 s after it is due, before its own lines. Its row, `carry-due`, gives:
+
+- `result`: said once, not said, said N times, or not due. Counted from the finished things said on `voice/said` that hold the reminder's words.
+- `impulses`: the `reminders` skill's impulses on `skills/impulses`.
+- `outcomes`: the `robot/outcome`s whose `cause` is one of those impulses, by actor, act and how it went.
+- `consumer_said`: the times the voice's own due-reminder route said it ("reminder id N delivery N: said"). With both routes on, a reminder said twice shows which said it.
+
+If the reminder would fall due less than 20 s after the B round's recorder started, the row is void.
+
+The summary line counts the carried reminders that were said once. A carried reminder that B never says stays on the lamp's list and may be said after the run, under A.
+
+## What the first rounds taught (#11876)
+
+- **Other lamps in the room answer "Hey Lamp" and cut the test lamp's answers.** A cut shows as `cut K/W` in the table. Play the lines out of the other lamps' hearing, and leave a person's mute alone: `--call` can't single one lamp out, since the voice takes only "Hey Lamp" or "Lamp ơi" as a call (`PAI_SIMPLE_CALL`, [name.md](../../docs/name.md)), and a line with any other name is held. Each round keeps the call it played, as `call`.
+- **The first line after a switch was not taken.** The bench waits after a switch, and a line nobody took shows as `not taken`, not as slow.
+- **The lamp keeps no copy of its words.** `voice/said` is an event, so it is read from the round's recording.
+- **Times run from the end of the played line** to the lamp's first sound.
+
+## Its test
+
+`bench-test.py` reads a recorded round: `fixtures/round`, a `record-all` file and the journal's JSON rows, in the lamp's own formats. It checks each line's verdict:
+
+- played, and naming the hour;
+- words with no request, taken by their window;
+- a light change;
+- a held answer, with its look done;
+- a wrong answer that was cut;
+- a reminder set, come due and said once;
+- a line nobody took.
+
+It also checks:
+
+- the posture answer against `body/posture`, including a posture too old to count and A with none;
+- the carried reminder: said once with its outcome, said twice by two routes, not due, void, the carry line in its own round, and a run that carries from each A into the B after it;
+- that the recordings are removed after a failed switch back or round;
+- B's acts by `robot/outcome`, and a task from its offer to its outcome, with each place it can stop;
+- the design's links judged on a lamp, and an older `live.tsv` carried on;
+- a line the recording ended before;
+- the table, A against B, with a void round;
+- that no words leave the lamp.

@@ -4,7 +4,8 @@
 //! chat-completions endpoint ([`http`], `docs/second-voice.md` "Local agent as the mind"), and the
 //! bus ask `mind/hear` ([`bus_door`]). For each line it reads the kept `world/state`, asks
 //! `memory/recall`, calls the fast model once ([`model`]), sends the answer out clause by clause
-//! and publishes `mind/decision`.
+//! and publishes `mind/decision`. Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
+//! prepared on the model's call, started only on the same person's later yes (R12).
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
 //! with the contract's names and shapes, until they are.
@@ -12,10 +13,15 @@ pub mod acts;
 pub mod bus_door;
 pub mod caller;
 pub mod clauses;
+pub mod clock;
 pub mod http;
 pub mod model;
 pub mod moment;
+pub mod outcomes;
+pub mod repair;
 pub mod rules;
+pub mod tasks;
+pub mod time;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
@@ -24,6 +30,7 @@ use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+use tasks::{Offer, TaskAsk, Tasks};
 use tokio::sync::mpsc;
 
 /// The topic each line's decision goes on.
@@ -162,10 +169,25 @@ pub trait Senses: Send + Sync + 'static {
     fn world(&self) -> Option<Value>;
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
-    fn recall(&self, words: &str) -> Vec<String>;
+    fn recall(&self, line: &str, words: &str) -> Vec<String>;
     /// The impulses standing now (`skills/impulses` and `mood/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
+    }
+    /// What the person at the desk is doing (`world/doing`, kept, contract 0.5): its kind's code
+    /// and how sure, when one is known. On the lamp only: it never goes into a prompt.
+    fn doing(&self) -> Option<(String, f32)> {
+        None
+    }
+    /// A skill's own line on how its impulses are to be worded (`skills/brief`, contract 0.7):
+    /// none when it has none, or `pai-skills` doesn't answer.
+    fn brief(&self, _skill: &str) -> Option<String> {
+        None
+    }
+    /// The lamp's local time and date as the model is told it ([`time`]), read as it is asked:
+    /// none by default, or where it can't be read.
+    fn time(&self) -> Option<String> {
+        None
     }
 }
 
@@ -178,12 +200,32 @@ pub trait Decisions: Send + Sync + 'static {
 pub struct Mind {
     model: Arc<dyn Model>,
     senses: Arc<dyn Senses>,
-    decisions: Arc<dyn Decisions>,
+    /// Decisions go out on a thread of their own, in order ([`Mind::publish_soon`],
+    /// [`Mind::publish`]): a bus publish can touch the disk and the journal can wait on its
+    /// reader, and neither may hold the first words or the model's stream (Brain Loop's score,
+    /// 20 Dec: first words at 3.6 to 8.1 s once the decision went before them on this thread).
+    publishing: std::sync::Mutex<std::sync::mpsc::Sender<Publish>>,
     actors: Arc<dyn Actors>,
+    /// Where long work goes; none, and the model is offered no task function.
+    tasks: Option<Arc<dyn Tasks>>,
+    /// The work prepared last, until it is started, declined, lapses or another is prepared.
+    offer: std::sync::Mutex<Option<Offer>>,
+    /// Bumped, under the offer's lock, by every task start and every plain no, whether or not an
+    /// offer was in the slot: a confirm whose run proved nothing ran puts its offer back only if
+    /// no line revoked it meanwhile, and `keep()` keeps a fresh offer only if no line revoked it
+    /// since its start.
+    revoked: AtomicU64,
     /// The newest line's turn: an older answer still running stops at its next piece.
     newest: AtomicU64,
     /// The newest moment: an older one still running says nothing more.
     moments: AtomicU64,
+    /// The newest line's turn whose words took back the answer before it ([`repair::takes_back`]:
+    /// a no, a stop, "not", "wait", "actually"): an older answer it superseded asks none of the
+    /// acts its words promised.
+    said_no: AtomicU64,
+    /// The decisions whose words went out lately: the next line is told of one the person cut
+    /// in on (`repair`).
+    spoken: repair::Spoken,
 }
 
 /// How the lamp is asked to speak. Short and plain: the voice says every word of it.
@@ -193,8 +235,9 @@ Speak in one to three short sentences of plain spoken words: no lists, markup, e
 directions. If you do not know, say so briefly. Never make up a live figure such as a price, a \
 score or the weather. Use the moment below to answer about yourself and the room truthfully.";
 
-/// The system message for one line: the persona, the moment and what memory recalled.
-pub fn prompt(world: Option<&Value>, recalled: &[String]) -> String {
+/// The system message for one line: the persona, the moment, the lamp's local time and date, and
+/// what memory recalled.
+pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) -> String {
     let mut text = String::from(PERSONA);
     match world {
         Some(world) => {
@@ -215,6 +258,9 @@ pub fn prompt(world: Option<&Value>, recalled: &[String]) -> String {
         }
         None => text.push_str("\n\nThe lamp's world view is not available now."),
     }
+    if let Some(time) = time {
+        text.push_str(time);
+    }
     if !recalled.is_empty() {
         text.push_str("\n\nWhat memory holds that may bear on this line, oldest first:");
         for line in recalled {
@@ -232,14 +278,79 @@ impl Mind {
         decisions: Arc<dyn Decisions>,
         actors: Arc<dyn Actors>,
     ) -> Arc<Self> {
+        Self::build(model, senses, decisions, actors, None)
+    }
+
+    /// [`Self::new`], with long work going to `tasks`.
+    pub fn with_tasks(
+        model: Arc<dyn Model>,
+        senses: Arc<dyn Senses>,
+        decisions: Arc<dyn Decisions>,
+        actors: Arc<dyn Actors>,
+        tasks: Arc<dyn Tasks>,
+    ) -> Arc<Self> {
+        Self::build(model, senses, decisions, actors, Some(tasks))
+    }
+
+    fn build(
+        model: Arc<dyn Model>,
+        senses: Arc<dyn Senses>,
+        decisions: Arc<dyn Decisions>,
+        actors: Arc<dyn Actors>,
+        tasks: Option<Arc<dyn Tasks>>,
+    ) -> Arc<Self> {
+        let (publishing, queue) = std::sync::mpsc::channel::<Publish>();
+        let _ = std::thread::Builder::new()
+            .name("mind-decisions".into())
+            .spawn(move || {
+                for (decision, said) in queue {
+                    if let Some(decision) = decision {
+                        decisions.publish(&decision);
+                    }
+                    if let Some(said) = said {
+                        let _ = said.send(());
+                    }
+                }
+            });
         Arc::new(Self {
             model,
             senses,
-            decisions,
+            publishing: std::sync::Mutex::new(publishing),
             actors,
+            tasks,
+            offer: std::sync::Mutex::new(None),
+            revoked: AtomicU64::new(0),
             newest: AtomicU64::new(0),
             moments: AtomicU64::new(0),
+            said_no: AtomicU64::new(0),
+            spoken: repair::Spoken::default(),
         })
+    }
+
+    /// A decision handed to the decisions' thread, not waited for.
+    fn publish_soon(&self, decision: Decision) {
+        if let Ok(publishing) = self.publishing.lock() {
+            let _ = publishing.send((Some(decision), None));
+        }
+    }
+
+    /// A decision handed to the decisions' thread, and awaited without holding this runtime:
+    /// once it returns, it and every decision before it have gone out.
+    async fn publish(&self, decision: Decision) {
+        self.published(Some(decision)).await;
+    }
+
+    /// Every decision handed over so far has gone out, awaited without holding this runtime.
+    async fn published(&self, decision: Option<Decision>) {
+        let (said, gone) = tokio::sync::oneshot::channel();
+        let sent = self
+            .publishing
+            .lock()
+            .map(|publishing| publishing.send((decision, Some(said))).is_ok())
+            .unwrap_or(false);
+        if sent {
+            let _ = gone.await;
+        }
     }
 
     /// One line: the moment and memory read, the model asked with the acts it may ask, each
@@ -248,6 +359,9 @@ impl Mind {
     /// line, from either door, stops this one at its next piece; a closed `out` stops it too.
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        if repair::takes_back(&line.words) {
+            self.said_no.fetch_max(turn, Ordering::SeqCst);
+        }
         let id = new_id("d");
         let asked = std::time::Instant::now();
         let mut answer = Answer {
@@ -260,7 +374,12 @@ impl Mind {
             cause_id: line.line.clone(),
             told_acts: None,
             first: None,
+            rounds: Vec::new(),
             started: asked,
+            fresh: None,
+            read_back: false,
+            heard: false,
+            stopped: None,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -269,15 +388,26 @@ impl Mind {
         };
         // Timing and how it ended, for the journal: never the words.
         eprintln!(
-            "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts",
+            "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}",
             line.line,
             answer.first.map_or("none".to_owned(), |first| format!(
                 "{} ms",
                 first.as_millis()
             )),
             asked.elapsed().as_millis(),
-            answer.acts.len()
+            answer.acts.len(),
+            told_rounds(&answer.rounds)
         );
+        // Work offered in this answer waits for a yes only if the answer ended whole and said
+        // something after the prepare returned, as the voice's `may_confirm` takes a heard line:
+        // a read-back cut, superseded or never said asked nothing (words before the call are no
+        // read-back). One not kept is let go: it lapses in pai-tasks.
+        if let Some(fresh) = answer.fresh.take()
+            && ended == ended::WHOLE
+            && answer.read_back
+        {
+            self.keep(fresh);
+        }
         let quiet = match ended {
             _ if answer.said => None,
             ended::WHOLE if answer.acts.is_empty() => Some(quiet::MODEL_EMPTY),
@@ -294,31 +424,70 @@ impl Mind {
         };
         // Said once its first words went: again, whole, only if it acted after them.
         if answer.told_acts != Some(decision.acts.len()) {
-            self.decisions.publish(&decision);
+            self.publish(decision.clone()).await;
+        } else {
+            // Said only at its first words: gone out before the line is done.
+            self.published(None).await;
         }
         Heard { decision, ended }
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let (world, recalled, offered) =
-            tokio::join!(self.world(), self.recall(&line.words), self.settings());
+        let (world, time, recalled, offered) = tokio::join!(
+            self.world(),
+            self.time(),
+            self.recall(&line.line, &line.words),
+            self.settings()
+        );
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let settings = rules::settings(&offered);
-        let system = prompt(world.as_ref(), &recalled);
-        let mut ask = Ask::line(&system, &line.words, acts::tools(&settings));
+        let reminders = settings
+            .iter()
+            .any(|setting| setting["name"] == "list_reminders");
+        let time = time.map(|time| crate::time::for_a_line(time, reminders));
+        let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        // The person cut in on the last words: this line is answered knowing it, once.
+        if let Some(cut) = self.actors.cut(&self.spoken.recent()) {
+            self.spoken.told(&cut);
+            system.push_str("\n\n");
+            system.push_str(repair::CUT_NOTE);
+        }
+        let mut tools = acts::tools(&settings);
+        if let Some(tasks) = &self.tasks {
+            let waiting = if self.declined(line, answer) {
+                system.push_str("\n\n");
+                system.push_str(tasks::DECLINED_NOTE);
+                false
+            } else if self.waiting(line) {
+                system.push_str("\n\n");
+                system.push_str(&tasks::pending_note(&tasks.target()));
+                true
+            } else {
+                false
+            };
+            tools.extend(tasks::tools(waiting));
+        }
+        let mut ask = Ask::line(&system, &line.words, tools);
         // The first round may ask acts; the second only words what they came to.
         for round in 0..2 {
             let calls = match self.round(turn, ask.clone(), answer).await {
                 Ok(calls) => calls,
                 Err(code) => return code,
             };
+            // Stopped with nothing called: it ends as it was stopped.
+            if let (true, Some(stopped)) = (calls.is_empty(), answer.stopped) {
+                return stopped;
+            }
             if calls.is_empty() || round == 1 {
                 break;
             }
             let calls: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
-            let results = self
-                .act(turn, id, &line.line, &settings, &calls, answer)
-                .await;
+            let results = self.act(turn, id, line, &settings, &calls, answer).await;
+            // Stopped once its words were heard: the acts they promised are asked, and nothing
+            // more is said.
+            if let Some(stopped) = answer.stopped {
+                return stopped;
+            }
             answer.after_acts = true;
             if self.newest.load(Ordering::SeqCst) != turn {
                 return quiet::SUPERSEDED;
@@ -353,13 +522,45 @@ impl Mind {
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
         let mut pieces = self.model.ask(ask);
+        answer.rounds.push(Round {
+            asked: answer.asked_at(),
+            came: None,
+            done: None,
+        });
         let mut calls = Vec::new();
+        let mut promised_by = None;
         loop {
-            let piece = pieces.recv().await;
-            if self.newest.load(Ordering::SeqCst) != turn {
-                return Err(quiet::SUPERSEDED);
+            let piece = if answer.stopped.is_some() {
+                let by = *promised_by
+                    .get_or_insert_with(|| tokio::time::Instant::now() + PROMISED_WITHIN);
+                tokio::time::timeout_at(by, pieces.recv())
+                    .await
+                    .unwrap_or(None)
+            } else {
+                pieces.recv().await
+            };
+            let now = answer.asked_at();
+            if let Some(round) = answer.rounds.last_mut() {
+                match piece {
+                    Some(Piece::Text(_) | Piece::Calls(_)) => {
+                        round.came.get_or_insert(now);
+                    }
+                    Some(Piece::Done) => round.done = Some(now),
+                    Some(Piece::Failed(_)) | None => {}
+                }
+            }
+            if answer.stopped.is_none() && self.newest.load(Ordering::SeqCst) != turn {
+                // Words heard promise the acts that follow them: the rest of the round is read
+                // for its calls. None heard: nothing was promised, and it ends here.
+                if !answer.heard {
+                    return Err(quiet::SUPERSEDED);
+                }
+                answer.stopped = Some(quiet::SUPERSEDED);
             }
             match piece {
+                Some(Piece::Text(_)) if answer.stopped.is_some() => {}
+                // Cut: the voice let it go, which a person's stop or touch does too, and it doesn't
+                // say which: a stop ends the acts too.
                 Some(Piece::Text(text)) => {
                     if !self.send(answer, text).await {
                         return Err(quiet::CUT);
@@ -374,9 +575,11 @@ impl Mind {
                         "pai-mind: line {}: the model failed: {why}",
                         answer.cause_id
                     );
-                    return Err(quiet::MODEL_FAILED);
+                    return Err(answer.stopped.unwrap_or(quiet::MODEL_FAILED));
                 }
-                None => return Err(quiet::MODEL_FAILED),
+                // A stopped answer keeps the calls that came before its round's end or its bound.
+                None if answer.stopped.is_some() && !calls.is_empty() => return Ok(calls),
+                None => return Err(answer.stopped.unwrap_or(quiet::MODEL_FAILED)),
             }
         }
     }
@@ -402,10 +605,16 @@ impl Mind {
         } else {
             text
         };
+        // Words after the prepare returned: the read-back the offer waits on.
+        if visible && answer.fresh.is_some() {
+            answer.read_back = true;
+        }
         if visible && !answer.said {
             answer.said = true;
+            self.spoken.said(&answer.id);
             answer.told_acts = Some(answer.acts.len());
-            self.decisions.publish(&Decision {
+            // Handed to the decisions' thread, never waited for here: the first words go now.
+            self.publish_soon(Decision {
                 id: answer.id.clone(),
                 cause: "line".to_owned(),
                 cause_id: answer.cause_id.clone(),
@@ -418,37 +627,54 @@ impl Mind {
             answer.first = Some(answer.asked_at());
         }
         answer.spaced = text.ends_with(char::is_whitespace);
-        answer.out.send(text).await.is_ok()
+        let sent = answer.out.send(text).await.is_ok();
+        answer.heard |= sent && visible;
+        sent
     }
 
     /// Each call asked of its actor, in order, off the answer's task: what the model is told of
     /// each. Before each ask the rules are checked again (`rules`): once the answer is cut or a
-    /// newer line has come, nothing more is asked, and an act whose scope the gate holds now is
-    /// not asked. The holds are read afresh before each act (a local read of the newest world
-    /// view), so a hold that began during the line's earlier acts (the lamp falling asleep, a
-    /// hand on its head) holds the acts after it.
+    /// newer line has come, nothing more is asked, and the gate is asked of each act as a person's
+    /// (`GateHold::holds`), which no scope holds (contract 0.9). The hold is read afresh before
+    /// each act (a local read of the newest world view), so the gate's own answer is the one at
+    /// that act.
     async fn act(
         &self,
         turn: u64,
         id: &str,
-        cause: &str,
+        line: &Line,
         settings: &[Value],
         calls: &[Call],
         answer: &mut Answer,
     ) -> Vec<Value> {
+        let cause = line.line.as_str();
         let mut results = Vec::new();
+        // Each act its actor took: where its result is, and its ask's id.
+        let mut awaited = Vec::new();
         for (at, call) in calls.iter().enumerate() {
-            let not_asked = if answer.out.is_closed() {
+            // A superseded answer's acts were promised by its words heard: asked, unless a newer
+            // line took them back.
+            let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
+            let not_asked = if !promised && answer.out.is_closed() {
                 Some(rules::why::CUT)
-            } else if self.newest.load(Ordering::SeqCst) != turn {
+            } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
                 Some(rules::why::SUPERSEDED)
-            } else if rules::is_held(&call.name, &rules::held(self.world().await.as_ref())) {
+            } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
                 Some(rules::why::HELD)
             } else {
                 None
             };
             if let Some(why) = not_asked {
                 results.push(serde_json::json!({"ok": false, "why": why}));
+                continue;
+            }
+            if let Some(tasks) = &self.tasks
+                && matches!(call.name.as_str(), tasks::START_TASK | tasks::CONFIRM_TASK)
+            {
+                let ask = format!("{id}-a{}", at + 1);
+                let (act, result) = self.task_call(tasks, call, ask, line, answer).await;
+                answer.acts.extend(act);
+                results.push(result);
                 continue;
             }
             let actors = self.actors.clone();
@@ -464,13 +690,213 @@ impl Mind {
             .await;
             match done {
                 Ok((act, result)) => {
+                    // An act its actor took ends with an outcome under the ask's id; one refused
+                    // has none, and neither has a read (`list_reminders`): it is told at once.
+                    if act.is_some()
+                        && result["ok"] == true
+                        && pai_actions::server::has_outcome(&calls[at].name)
+                    {
+                        awaited.push((results.len(), format!("{id}-a{}", at + 1)));
+                    }
                     answer.acts.extend(act);
                     results.push(result);
                 }
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
             }
         }
+        // The words after the acts say only what the outcomes say (checklist test 35): waited
+        // for together, so a round's acts wait no longer than one of them.
+        // No words follow a stopped answer's acts: nothing waits for their outcomes.
+        if answer.stopped.is_some() {
+            return results;
+        }
+        let until = std::time::Instant::now() + outcomes::OUTCOME_WAIT;
+        for (at, ask) in awaited {
+            let actors = self.actors.clone();
+            let outcome = tokio::task::spawn_blocking(move || actors.outcome(&ask, until))
+                .await
+                .ok()
+                .flatten();
+            results[at] = outcomes::told(results[at].take(), outcome.as_ref());
+        }
         results
+    }
+
+    /// The person's plain no ([`tasks::plain_no`]) to the work waiting, on a line that could
+    /// have said yes to it: dropped at once, as the voice's `declined` does, so a later yes
+    /// starts nothing (R12, row 135); it lapses in pai-tasks. The model is told with
+    /// [`tasks::DECLINED_NOTE`], and the decision has the mind's `cancel`, `accepted`.
+    fn declined(&self, line: &Line, answer: &mut Answer) -> bool {
+        if !tasks::plain_no(&line.words) {
+            return false;
+        }
+        let dropped = self.offer.lock().ok().and_then(|mut offer| {
+            // A no revokes the offer even while a confirm has it out: bumped under the lock, so
+            // a confirm's put-back sees it.
+            self.revoked.fetch_add(1, Ordering::SeqCst);
+            offer
+                .as_ref()
+                .is_some_and(|held| {
+                    tasks::unconfirmable(held, &line.line, Duration::ZERO).is_none()
+                })
+                .then(|| offer.take())
+                .flatten()
+        });
+        if dropped.is_none() {
+            return false;
+        }
+        answer
+            .acts
+            .push(Act::new("tasks", "cancel", Some("accepted".to_owned())));
+        true
+    }
+
+    /// Whether a yes on this line could start the prepared work waiting
+    /// ([`tasks::unconfirmable`]), with time left for the model's answer
+    /// ([`tasks::ANSWER_MARGIN`]): only then is the model told of it and offered
+    /// [`tasks::CONFIRM_TASK`]. A lapsed offer is let go here.
+    fn waiting(&self, line: &Line) -> bool {
+        let Ok(mut offer) = self.offer.lock() else {
+            return false;
+        };
+        match offer.as_ref() {
+            None => false,
+            Some(held) if held.at.elapsed() <= tasks::CONFIRM_WITHIN => {
+                tasks::unconfirmable(held, &line.line, tasks::ANSWER_MARGIN).is_none()
+            }
+            Some(_) => {
+                *offer = None;
+                false
+            }
+        }
+    }
+
+    /// `fresh` kept as the offer waiting; one a line overlapping put there meanwhile is let go.
+    /// Not kept if a plain no or another start came after its prepare (the revocation counter
+    /// moved): that line revoked it. Work let go is never asked of pai-tasks again: pai-mind is
+    /// no caller of `tasks/cancel` (contract 0.6), so it lapses there after `CONFIRM_MS`.
+    fn keep(&self, fresh: Offer) {
+        if let Ok(mut offer) = self.offer.lock()
+            && self.revoked.load(Ordering::SeqCst) == fresh.generation
+        {
+            *offer = Some(fresh);
+        }
+    }
+
+    /// A task function the model called: its act for the decision (the answer's code as its
+    /// setting) and what the model is told. [`tasks::START_TASK`] with its work is prepared by
+    /// pai-tasks; any offer before it is let go first, whatever the prepare's answer, and the new
+    /// one waits for a yes once this answer ends whole. [`tasks::CONFIRM_TASK`] takes the offer
+    /// out, so no overlapping line can start or let it go while it runs, only on a later line than the
+    /// offer's, within [`tasks::CONFIRM_WITHIN`], with no check of who said it (R12, as the
+    /// voice's `may_confirm` and contract 0.6's consent); otherwise nothing is asked. A run refused with a code that proves nothing ran
+    /// ([`tasks::NOTHING_RAN`]) puts the offer back for the next yes, unless a start or a no
+    /// revoked it meanwhile (then it is let go); any other end forgets it, since the work may
+    /// run. Work let go is never cancelled in pai-tasks (pai-mind is no caller of
+    /// `tasks/cancel`): it lapses there. Each ask carries its id, its cause (this line) and a claim at the
+    /// person's priority, as the other acts' do.
+    async fn task_call(
+        &self,
+        tasks: &Arc<dyn Tasks>,
+        call: &Call,
+        id: String,
+        line: &Line,
+        answer: &mut Answer,
+    ) -> (Option<Act>, Value) {
+        let (now, clock_id) = self.actors.clock();
+        let ask = TaskAsk {
+            id,
+            cause: Some(line.line.clone()),
+            claim: pai_msgs::Claim {
+                source: "pai-mind".to_owned(),
+                priority: pai_msgs::Priority::Person,
+                clock_id,
+                until_us: now.saturating_add(acts::CLAIM_US),
+            },
+        };
+        let tasks = tasks.clone();
+        let (verb, outcome) = if call.name == tasks::START_TASK {
+            let Some(task) = call.args["task"]
+                .as_str()
+                .map(str::trim)
+                .filter(|task| !task.is_empty())
+                .map(str::to_owned)
+            else {
+                return (None, serde_json::json!({"ok": false, "why": "no_task"}));
+            };
+            // Any offer before it is let go.
+            let mut generation = 0;
+            if let Ok(mut offer) = self.offer.lock() {
+                generation = self.revoked.fetch_add(1, Ordering::SeqCst) + 1;
+                *offer = None;
+            }
+            answer.fresh = None;
+            answer.read_back = false;
+            let prepared = blocking(move || tasks.prepare(&ask, &task)).await;
+            if let Ok(prepared) = &prepared {
+                answer.fresh = Some(Offer {
+                    line: line.line.clone(),
+                    who: line.who,
+                    prepared: prepared.clone(),
+                    at: std::time::Instant::now(),
+                    generation,
+                });
+            }
+            ("prepare", prepared.map(drop))
+        } else {
+            let refused = |why: &str| {
+                let act = Act::new("tasks", "run", Some(why.to_owned()));
+                (Some(act), serde_json::json!({"ok": false, "why": why}))
+            };
+            if answer.fresh.is_some() {
+                // Offered in this very answer: no yes has come yet.
+                return refused(tasks::confirm_refused::SAME_LINE);
+            }
+            let mut generation = 0;
+            let taken = self.offer.lock().ok().map(|mut offer| {
+                // Read under the lock every revocation is bumped under.
+                generation = self.revoked.load(Ordering::SeqCst);
+                let why = match offer.as_ref() {
+                    None => Some(tasks::confirm_refused::NO_OFFER),
+                    Some(held) => tasks::unconfirmable(held, &line.line, Duration::ZERO),
+                };
+                match why {
+                    None => offer.take().ok_or(tasks::confirm_refused::NO_OFFER),
+                    Some(why) => Err(why),
+                }
+            });
+            let offer = match taken.unwrap_or(Err(tasks::confirm_refused::NO_OFFER)) {
+                Ok(offer) => offer,
+                Err(why) => return refused(why),
+            };
+            let prepared = offer.prepared.clone();
+            // Who offered and who said yes, by slot, for the record: consent checks neither
+            // (contract 0.6).
+            eprintln!(
+                "pai-mind: tasks: line {}: a yes from slot {:?} starts the work offered by slot {:?}",
+                line.line, line.who, offer.who
+            );
+            let ran = blocking(move || tasks.run(&ask, &prepared)).await;
+            if let Err(code) = &ran
+                && tasks::NOTHING_RAN.contains(&code.as_str())
+            {
+                // Revoked meanwhile, or replaced: let go.
+                if let Ok(mut held) = self.offer.lock() {
+                    let revoked = self.revoked.load(Ordering::SeqCst) != generation;
+                    if held.is_none() && !revoked {
+                        *held = Some(offer);
+                    }
+                }
+            }
+            ("run", ran)
+        };
+        let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
+        let setting = code.clone().unwrap_or_else(|| "accepted".to_owned());
+        let told = match code {
+            None => serde_json::json!({"ok": true}),
+            Some(why) => serde_json::json!({"ok": false, "why": why}),
+        };
+        (Some(Act::new("tasks", verb, Some(setting))), told)
     }
 
     async fn settings(&self) -> Vec<Value> {
@@ -488,16 +914,27 @@ impl Mind {
             .flatten()
     }
 
-    async fn recall(&self, words: &str) -> Vec<String> {
+    async fn time(&self) -> Option<String> {
         let senses = self.senses.clone();
-        let words = words.to_owned();
-        let asked = tokio::task::spawn_blocking(move || senses.recall(&words));
+        tokio::task::spawn_blocking(move || senses.time())
+            .await
+            .ok()
+            .flatten()
+    }
+
+    async fn recall(&self, line: &str, words: &str) -> Vec<String> {
+        let senses = self.senses.clone();
+        let (line, words) = (line.to_owned(), words.to_owned());
+        let asked = tokio::task::spawn_blocking(move || senses.recall(&line, &words));
         match tokio::time::timeout(RECALL_WITHIN, asked).await {
             Ok(Ok(lines)) => lines,
             _ => Vec::new(),
         }
     }
 }
+
+/// A decision for the decisions' thread, and who waits for it to have gone out.
+type Publish = (Option<Decision>, Option<tokio::sync::oneshot::Sender<()>>);
 
 /// One answer as it is made: where its clauses go, what is still to be cut, and what it did.
 struct Answer {
@@ -512,9 +949,69 @@ struct Answer {
     cause_id: String,
     /// How many acts the decision held when it was said at the first words.
     told_acts: Option<usize>,
+    /// Each ask of the model, in order.
+    rounds: Vec<Round>,
     /// How long after the line came its first words went.
     first: Option<std::time::Duration>,
     started: std::time::Instant,
+    /// Work offered in this answer, kept as the offer once the answer ends whole.
+    fresh: Option<Offer>,
+    /// Visible words went out after `fresh` was prepared: its read-back.
+    read_back: bool,
+    /// Visible words reached the door: the person heard what the answer was doing.
+    heard: bool,
+    /// Superseded once its words were heard: it reads the model's round to its end and asks the
+    /// acts it called, which its words promised ([`PROMISED_WITHIN`]), unless a newer line took
+    /// it back ([`repair::takes_back`]); and it says no more.
+    stopped: Option<&'static str>,
+}
+
+/// The most a stopped answer waits for the rest of its model's round: what its words promised
+/// is asked within this, or not at all.
+pub const PROMISED_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// A blocking ask of pai-tasks, off the answer's task.
+async fn blocking<T: Send + 'static>(
+    ask: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tokio::task::spawn_blocking(ask)
+        .await
+        .unwrap_or_else(|_| Err("failed".to_owned()))
+}
+
+/// One ask of the model, timed from when the line came.
+#[derive(Debug, Clone, Copy)]
+struct Round {
+    asked: Duration,
+    /// Its first words, or its acts when it said none before them.
+    came: Option<Duration>,
+    /// Its end. Its acts are asked only now, so words said before them never make the model's
+    /// time read as the acts'.
+    done: Option<Duration>,
+}
+
+/// Each ask of the model for the journal, so a slow answer says where its time went: before the
+/// first ask (the world, memory and the settings read), in the model, or in the acts between two
+/// asks. Times only.
+fn told_rounds(rounds: &[Round]) -> String {
+    let at = |name: &str, time: Option<Duration>| {
+        time.map_or(format!("not {name}"), |time| {
+            format!("{name} at {} ms", time.as_millis())
+        })
+    };
+    rounds
+        .iter()
+        .enumerate()
+        .map(|(n, round)| {
+            format!(
+                "; model {}: {}, {}, {}",
+                n + 1,
+                at("asked", Some(round.asked)),
+                at("begun", round.came),
+                at("done", round.done)
+            )
+        })
+        .collect()
 }
 
 impl Answer {

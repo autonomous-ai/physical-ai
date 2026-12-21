@@ -8,8 +8,8 @@ use pai_mood::{
 };
 use pai_msgs::{
     AirFeel, AirState, ClockStamp, ControlGesture, ControlIntent, ControlSource, ControlsState,
-    Face, Faces, Gesture, HoldTier, MoodNudge, NameHeard, ScheduleDue, ScheduleNotice, Speech,
-    SuddenSound, Voice, VoiceState, VoiceTone,
+    Face, Faces, Gesture, HoldTier, NameHeard, ScheduleDue, ScheduleNotice, Speech, SuddenSound,
+    Voice, VoiceState, VoiceTone,
 };
 
 const NOW: u64 = 10_000_000;
@@ -1187,88 +1187,26 @@ fn with_both_face_readers_only_blendshapes_is_taken() {
     assert_eq!(events[0].kind, EventKind::Seems(Some(SeemsKind::Positive)));
 }
 
-/// A kept add-on's nudge (#2530): taken only from the add-ons' judge, on
-/// this boot's clock, in its bounds; held until its own end, not the
-/// message's.
+/// `voice/tone` is not one of Mood's inputs: beside a message that is, in
+/// either order, it is ignored and counted as nothing.
 #[test]
-fn a_nudge_is_taken_only_from_the_add_ons_judge_and_in_bounds() {
-    let index = INPUTS
-        .iter()
-        .position(|spec| spec.topic == MoodNudge::TOPIC)
-        .unwrap();
-    let nudge = MoodNudge {
-        stamp: stamp(),
-        addon: "music-mood".into(),
-        energy: 0.05,
-        warmth: 0.1,
-        until_us: NOW + 600_000_000,
-    };
-    let events = adapter()
-        .ingest(&message(index, &nudge), NOW, WALL)
-        .unwrap();
-    assert_eq!(
-        events.iter().map(|event| &event.kind).collect::<Vec<_>>(),
-        [&EventKind::Nudge {
-            energy_milli: 50,
-            warmth_milli: 100,
-            until_us: NOW + 600_000_000,
-        }]
-    );
-    let mut skill = message(index, &nudge);
-    skill.header.source = "skills".into();
-    assert_eq!(
-        adapter().ingest(&skill, NOW, WALL),
-        Err(InputError::InvalidHeader)
-    );
-    let too_much = MoodNudge {
-        energy: 0.2,
-        ..nudge.clone()
-    };
-    assert_eq!(
-        adapter().ingest(&message(index, &too_much), NOW, WALL),
-        Err(InputError::InvalidPayload)
-    );
-    let other_boot = MoodNudge {
-        stamp: ClockStamp {
-            clock_id: "another-boot".into(),
-            ..stamp()
-        },
-        ..nudge
-    };
-    assert_eq!(
-        adapter().ingest(&message(index, &other_boot), NOW, WALL),
-        Err(InputError::WrongClock)
-    );
-}
-
-#[test]
-fn a_voice_tone_is_ignored_alongside_a_nudge() {
+fn a_voice_tone_is_ignored_alongside_a_heard_name() {
     let index = |topic| INPUTS.iter().position(|spec| spec.topic == topic).unwrap();
-    let nudge = message(
-        index(MoodNudge::TOPIC),
-        &MoodNudge {
-            stamp: stamp(),
-            addon: "music-mood".into(),
-            energy: 0.05,
-            warmth: 0.1,
-            until_us: NOW + 600_000_000,
-        },
-    );
-    let mut tone = nudge.clone();
+    let heard = message(index(NameHeard::TOPIC), &name());
+    let mut tone = heard.clone();
     tone.header.topic = VoiceTone::TOPIC.into();
-    for messages in [[&nudge, &tone], [&tone, &nudge]] {
+    let mut states = Vec::new();
+    for messages in [[&heard, &tone], [&tone, &heard]] {
         let mut input = adapter();
         let mut mood = Engine::new(CLOCK.into(), NOW, Some(12 * 60)).unwrap();
         for message in messages {
             for event in input.ingest(message, NOW, WALL).unwrap() {
-                assert_eq!(event.observed_us, NOW);
                 mood.apply(NOW, event).unwrap();
             }
         }
-        let state = mood.snapshot(NOW, 1, BOOT).unwrap();
-        let (energy, warmth) = (0.35, 0.70);
-        assert!((state.energy - energy).abs() < 0.000_002, "{state:?}");
-        assert!((state.warmth - warmth).abs() < 0.000_002, "{state:?}");
         assert_eq!(input.counts().accepted, 1);
+        let state = mood.snapshot(NOW, 1, BOOT).unwrap();
+        states.push((state.energy, state.warmth));
     }
+    assert_eq!(states[0], states[1]);
 }

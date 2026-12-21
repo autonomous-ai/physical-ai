@@ -117,6 +117,9 @@ pub struct Server {
     calls: Option<ServiceCalls>,
     /// The app's narrow socket, its path and its role.
     narrows: Vec<(UnixListener, PathBuf, Door)>,
+    /// A line's recall kept ahead of the turn (`crate::ahead`) and the clock
+    /// it is kept by, with `--bus-root`.
+    ahead: Option<(crate::ahead::Shared, crate::ahead::Clock)>,
 }
 
 /// Ends a running server from another thread.
@@ -253,7 +256,25 @@ impl Server {
             forgot: None,
             calls: None,
             narrows: Vec::new(),
+            ahead: None,
         })
+    }
+
+    /// Recall ahead of the turn (`crate::ahead`): a watcher on the bus at
+    /// `root` recalls on this server's own socket when a person's line opens
+    /// and keeps the answer for `memory/recall`'s `ahead`, on `clock`. It ends
+    /// with the server.
+    pub fn recalling_ahead(&mut self, root: &Path, clock: crate::ahead::Clock) -> io::Result<()> {
+        let kept = crate::ahead::Shared::default();
+        crate::ahead::watch(
+            root,
+            self.socket.clone(),
+            kept.clone(),
+            Arc::clone(&self.stop),
+            clock.clone(),
+        )?;
+        self.ahead = Some((kept, clock));
+        Ok(())
     }
 
     /// Optional numeric reporting for the group socket only.
@@ -528,6 +549,17 @@ impl Server {
         clock: &mut dyn FnMut() -> u64,
         health: Option<&crate::health::State>,
     ) -> protocol::Answer {
+        // Recall ahead (`crate::ahead`): a forget may remove what was
+        // recalled, so what was kept goes.
+        if let Some((kept, _)) = self.ahead.as_ref()
+            && let Ok(request) = serde_json::from_slice::<serde_json::Value>(line)
+            && request["op"]
+                .as_str()
+                .is_some_and(|op| op.starts_with("forget"))
+            && let Ok(mut kept) = kept.lock()
+        {
+            kept.forget();
+        }
         if let Some(health) = health {
             let ticket = health.begin(line);
             let answer = store.answer(line, clock());

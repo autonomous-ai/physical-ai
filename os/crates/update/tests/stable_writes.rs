@@ -269,10 +269,13 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("3920801e59fe6ef57b0692e16dfcdba1bd0e0c807d727051f540b1d14913958f")
         }
         "product/pai-attention.service" => {
-            Some("11c4614b77f2e90fb023ade85ceaa1e4bfdd2ce4946d4c42b583be8b486efad6")
+            Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")
         }
         "product/pai-learn.service" => {
             Some("be1d5c3ac12860f4e817fc6fc65dc9b6ded5f6f0456510ff86c82c6a70ad3f36")
+        }
+        "product/pai-choice.service" => {
+            Some("514ef1995e96cd75a89694dfb3bbedae11c0f6f1c86eb3b7150740d5954a7b97")
         }
         _ => None,
     }
@@ -297,9 +300,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // day-lines switches from the product unit; the lamp-4ace unit is
         // unchanged. #10529 group 5 (#11513) drops `PAI_MEMORY_OVERALL_SPAN`,
         // product only.
+        // #10152's last units step sets PAI_EYES_WHO_SOCKET to `eyes/who`, the
+        // service it names, no path, with its comment, product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "b23b145500b8f348c795afabe67ea014484875e8e2d754b6e20a80410d506b0a",
+            "4ae0a29307cbb6a14c137f8be7d88a5f9452747a3bc4f7dd79fc631430d5e949",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -309,9 +314,13 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
             "f2b2caa3376108ac0199ad15c2eaa39bb7e7691743f7dee1ff2b49dca4300ec7",
         )),
+        // #10152's last units step sets lamp-4ace's PAI_EYES_WHO_SOCKET to
+        // `eyes/who`, as the product's, with its comment: that lamp runs the
+        // product's units from the feed, so its own are the October
+        // prototype's record (the PM's #11258 c7879222928).
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
-            "b03988188812be499a15aa9f1a9be0d7f4b876db1b19e5338d04356559aca0f0",
+            "5ec0d4a3e90bbdf9763da2bec6a59c969768d1d073f12b61bbca915b89d17a43",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
@@ -323,16 +332,19 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // comment is no longer in the bundle: light-out is one of the five.)
         // Pin both bundles so another edit, even in a comment, still fails.
         // #11312: faq's knowledge names Ask Grok under Linked accounts.
+        // #12018 (Brain v3) adds two core skills, company-lean (with its move)
+        // and company-look, which the choice starts for Mood's want.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "e4f15d987b14b676d1ad2987090698c169aa841155814dc003236a75d67d767f",
+            "aac4662375cd4cca2da7417aecf89dc4ea190e095d15b5a49e6bc3f3daa6e75d",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
         // #11606: comments only; the gone app-tools switch is no longer named.
+        // #11854: keep_connected(app=True) reconnects an installed app through pai-control's restart.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "cde7e851158f6bfe337dd658ee8fa3abcf27035e3fd93af28f013d2045e6ed74",
+            "8f15b2d0597abdd5e80b259ce5aa9ed5b5daf4597934a6451a6d442a892c7692",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
@@ -351,17 +363,20 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         // #10971 synchronized the title across the three schema copies, and #11606
         // names the settings its descriptions give by their new names, with the
-        // gone summary and sooner switches no longer named. Text only.
+        // gone summary and sooner switches no longer named. Text only. Brain v3
+        // (#11922, contract 0.7) adds `brief`, a skill's line for the mind.
+        // #12018 adds `own_move` to the core permissions' names.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "88c0426492d8bd7aada7c8b818d952b17d5164cab3baae064290f3551b887ef3",
+            "1471379546afd25873433c7783516fea7b1647c6402b562f0a083073dd2b9a91",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
         // #11606: comments only; pai-control and pai_msgs named, the gone app-tools switch not.
+        // #11854: FakeLamp.restart_app_socket() restarts the fake's app socket for reconnect tests.
         "sdk-python/lampos/testing.py" => Some((
             "d31cc3e84643974a284de97934d808750bb3f50ac0fd1709f894cddc23b4d04f",
-            "d5bdc9138616053fd1a1bc07b2ed7e270c78c6b52dee14f46295555ba1048a3a",
+            "ecfc84c360cdf30615d49caa8f07925a57a0cd8ac8b1a3d09fc8855b139dbe10",
         )),
         // Prefer PAI account, store and token settings.
         "sdk-python/lampos/store.py" => Some((
@@ -477,18 +492,19 @@ const EDITED: &[(&str, &str, &str)] = &[
         "# One memory id per person, kept in people.json through a rename and given in the eyes' answer of who is known\n\
          # (`id`, #2176 row 3);",
     ),
+    // lamp-4ace's pai-skills loses the known file's line and its comment, and,
+    // since the who socket went too, nothing in their place: pai-skills reads
+    // neither (the PM's #11258 c7879222928).
     (
         "lamp-4ace/pai-skills.service",
         "# PAI_SKILLS_KNOWN_FILE: the eyes' known file, for the person a hello is asked for (one an hour\n\
          # each), as the product unit; an older binary ignores it.\n",
-        "# PAI_EYES_WHO_SOCKET: as the product unit gave it (#10686); pai-skills no longer reads it, as it asks the eyes\n\
-         # on the bus (#10152), and the binary pinned below never did. The eyes answer pai-skills.service run as\n\
-         # pai alone, so here, as orangepi, they would refuse it and nobody is known.\n",
+        "",
     ),
     (
         "lamp-4ace/pai-skills.service",
         "Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known\n",
-        "Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
+        "",
     ),
     // #10152, the app's photo of a person comes to the eyes in parts on the bus's
     // eyes/photo, held in their memory only: the folder pai-cloud and the eyes
@@ -582,6 +598,36 @@ const EDITED: &[(&str, &str, &str)] = &[
          Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
         "",
     ),
+    // A build later, once the eyes that take and ignore it are in a promoted
+    // build (docs/updates.md, "one build apart"): pai-eyes' --who-socket goes
+    // too. The voice's PAI_EYES_WHO_SOCKET becomes `eyes/who`, the service it
+    // names, no path; the voice's unit is pinned by its digest above.
+    (
+        "product/pai-eyes.service",
+        " --who-socket /run/pai-eyes/who.sock",
+        "",
+    ),
+    // lamp-4ace's eyes drop --who-socket too, with a comment that its pinned
+    // eyes would not start so: that lamp runs the product's units from the
+    // feed, and this unit is the October prototype's record (the PM's #11258
+    // c7879222928).
+    (
+        "lamp-4ace/pai-eyes.service",
+        " --who-socket /run/pai-eyes/who.sock",
+        "",
+    ),
+    (
+        "lamp-4ace/pai-eyes.service",
+        "# 1280x960 returns alone with an eyes binary that takes it so (camera/image's frame, take a look's picture).\n",
+        "# 1280x960 returns alone with an eyes binary that takes it so (camera/image's frame, take a look's picture).\n\
+         # --who-socket is gone too (#10152): the eyes are asked on the bus's eyes/who and eyes/known. The pinned bee4cb54\n\
+         # eyes (19 Oct, before #11256) refuse to start with --recogniser and without it, but this lamp runs the product's\n\
+         # units from the feed (the PM's #11258 c7879222928): this file is the October prototype's record.\n",
+    ),
+    // The old decision model removed (the owner's split, 20 Dec 2026): health
+    // no longer expects the `policy` part, which no build has now (Builder 4
+    // on #11999).
+    ("product/pai-health.service", " --expect policy", ""),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.
@@ -1051,8 +1097,9 @@ fn compare(name: &str, actual: &[u8]) {
 #[test]
 fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Both original updater slices survive alongside the renamed product ones.
-    // Brain v3's four new parts on `first/brain-v3` (`added_digest`).
-    assert_eq!(install::PRODUCT.len(), 70);
+    // Brain v3's five new parts on `first/brain-v3` (`added_digest`), and
+    // `pai-addons.service` and `pai-policy.service` gone (#11935, #11999).
+    assert_eq!(install::PRODUCT.len(), 69);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1085,8 +1132,10 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
             &fs::read(out.path().join(unit.file_name())).unwrap(),
         );
     }
-    // With Brain v3's four new parts on `first/brain-v3` (`added_digest`).
-    assert_eq!(build.units.len(), 86);
+    // With Brain v3's five new parts on `first/brain-v3` (`added_digest`),
+    // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
+    // the product's and lamp-4ace's record's.
+    assert_eq!(build.units.len(), 84);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

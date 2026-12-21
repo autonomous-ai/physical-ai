@@ -21,7 +21,6 @@ mod privacy_pipeline;
 mod privacy_state;
 mod privacy_worker;
 mod process;
-mod progress_news;
 mod provider_config;
 mod reference_link;
 mod reference_prime;

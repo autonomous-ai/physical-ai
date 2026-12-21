@@ -31,15 +31,16 @@ macro_rules! eprintln {
     };
 }
 
-pub mod addon;
 pub mod app_package;
 pub mod app_views;
 pub mod clock;
 pub mod core_agent;
 pub mod daily;
 pub mod did;
+pub mod gate;
 pub mod glow;
 pub mod holds;
+pub mod impulses;
 pub mod journal;
 pub mod knowledge;
 pub mod known;
@@ -74,9 +75,9 @@ pub fn clip_us(name: &str) -> Option<u64> {
 /// body's mood socket says who asks (#940).
 pub const BODY_REQUESTS_ENVIRONMENT: &str = "PAI_BODY_REQUESTS";
 
-/// `PAI_ADDONS=on`: skills of kind `addon` run and write their proposals
-/// on `addon/proposal` (`docs/addons.md`). Off unless set: without it they
-/// are not loaded, and nothing new is published.
+/// `PAI_ADDONS`: no longer read by `pai-skills`. Add-ons don't run on any
+/// lamp since their judge, pai-addons, was removed (Brain v3, 20 Dec 2026).
+/// The cloud's skills page still reads it to say an add-on is off.
 pub const ADDONS_ENVIRONMENT: &str = "PAI_ADDONS";
 
 /// `pai-cloud`'s switch for the app's "needs a part" mark (#9668).
@@ -151,7 +152,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// the same reason: what the person at the desk is doing, as the lamp's own
 /// eyes read it, stays on the lamp. `world/doing` is the seventeenth, the same
 /// kind as Brain v3's world passes it to the mind alone (contract 0.5).
-pub const NEVER_READ: [&str; 17] = [
+/// `robot/outcome` is the eighteenth, for `robot/did`'s reason: each run ends
+/// with one, so a skill triggered by it would be triggered by its own runs.
+pub const NEVER_READ: [&str; 18] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -169,6 +172,7 @@ pub const NEVER_READ: [&str; 17] = [
     "humans/seems",
     "humans/doing_now",
     pai_msgs::WorldDoing::TOPIC,
+    pai_msgs::RobotOutcome::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
@@ -342,6 +346,10 @@ struct SkillFile {
     /// What the model is told of a call while the tool's run, which holds
     /// no pose, is under way.
     still: Option<String>,
+    /// The skill's own line on how its impulses are worded (Brain v3,
+    /// contract 0.7): what `skills/brief` gives the mind, one line of at
+    /// most 300 bytes.
+    brief: Option<String>,
     /// What a skill granted `prepare_unplug` says at each outcome
     /// ([`UnplugLines`]).
     unplug: Option<UnplugLines>,
@@ -2037,10 +2045,9 @@ pub enum SkillKind {
     #[default]
     Installable,
     /// A partner's add-on (`docs/addons.md`): installed and removed as an
-    /// installable skill, but it only proposes. It reads the add-on topics
-    /// alone ([`pai_msgs::ADDON_TOPICS`]), its steps are proposals that
-    /// `pai-skills` writes on `addon/proposal` for a judge, and it runs
-    /// only with `PAI_ADDONS=on` ([`ADDONS_ENVIRONMENT`]).
+    /// installable skill, and its steps may only propose
+    /// ([`pai_msgs::ADDON_TOPICS`]). It is never loaded: its judge,
+    /// pai-addons, was removed (Brain v3, 20 Dec 2026).
     Addon,
 }
 
@@ -2172,6 +2179,9 @@ pub struct Permissions {
 /// The core-only grants a `kind = "core"` skill may list in `[permissions]
 /// core`: `onboarding`, a say from the voice's onboarding invitations
 /// (`say = { from = "onboarding" }`) and their first snapshot; and
+/// `own_move`, a small move the lamp's own need asks for (Brain v3, Mood's
+/// lean and look for company): the choice alone starts it, by name on
+/// `skills/run`, so it has no trigger and no tool, and it only moves; and
 /// `prepare_unplug`, the composite unplug operation (`body = {
 /// prepare_unplug = true }`), its reads and the reserved never-mind tool;
 /// and `sleep`, the night's sleep (#940, Night sleep): the creature's own,
@@ -2179,7 +2189,13 @@ pub struct Permissions {
 /// are its rest alone, no light, sound or words; and `startle`, the glance
 /// at a sudden sound (#2822): its `[startle]` is the move Expression plays
 /// as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 4] = ["onboarding", "prepare_unplug", "sleep", "startle"];
+pub const CORE_GRANTS: [&str; 5] = [
+    "onboarding",
+    "own_move",
+    "prepare_unplug",
+    "sleep",
+    "startle",
+];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -2720,6 +2736,8 @@ pub struct Skill {
     flag: Option<FlagFile>,
     again: Option<Again>,
     still: String,
+    /// Its brief for the mind (`skills/brief`), if it has one.
+    brief: Option<String>,
     /// A search a person asked for (#1685): its calls are one run's looks.
     pub search: Option<Search>,
     /// With `[history]`: how far back a call is told who was at the lamp
@@ -3470,8 +3488,9 @@ pub struct Rise {
 
 /// Whether reading `paths` of `topic` reads what stays on the lamp (#1671): a
 /// topic of `pai_msgs::STAYS_ON_THE_LAMP`, or a field of
-/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP` or one inside it (`mood/state`'s
-/// `felt.kind`).
+/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`mood/state`'s
+/// `felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
+/// Reviewer 4's P3 on #11811).
 fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -> bool {
     if pai_msgs::STAYS_ON_THE_LAMP.contains(&topic) {
         return true;
@@ -3483,7 +3502,7 @@ fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -
     paths.any(|path| {
         pai_msgs::FIELDS_STAY_ON_THE_LAMP
             .iter()
-            .any(|(of, field)| *of == topic && inside(path, field))
+            .any(|(of, field)| *of == topic && (inside(path, field) || inside(field, path)))
     })
 }
 
@@ -4953,6 +4972,33 @@ fn manifest(
         }
     } else if file.startle.is_some() {
         return Err("[startle] belongs only to a skill granted core = [\"startle\"]".into());
+    } else if file.permissions.grants("own_move") {
+        // The lamp's own small move (Brain v3): the choice let it through
+        // and starts it by name on `skills/run`, so nothing here may start
+        // it or hold it again, and it only moves.
+        if !triggers.is_empty()
+            || file.tool.is_some()
+            || !file.asks.is_empty()
+            || file.ask.is_some()
+            || !file.conditions.is_empty()
+        {
+            return Err(
+                "a skill granted core = [\"own_move\"] is started by the choice alone: no trigger, tool, asks, [ask] or [[while]]"
+                    .into(),
+            );
+        }
+        if file.steps.is_empty() || file.steps.iter().any(|step| step.body.is_none()) {
+            return Err(
+                "a skill granted core = [\"own_move\"] only moves: at least one [[do]], each with a body step"
+                    .into(),
+            );
+        }
+        if file.permissions.speak || file.permissions.light {
+            return Err(
+                "a skill granted core = [\"own_move\"] only moves: no speak or light in [permissions]"
+                    .into(),
+            );
+        }
     } else if file.limits.is_some()
         && kind == SkillKind::Core
         && triggers.is_empty()
@@ -5117,6 +5163,22 @@ fn manifest(
             return Err("still is what the model is told, in at most 256 bytes".into());
         }
         Some(still) => still,
+    };
+    let brief = match file.brief {
+        // The reply's own check: one line of 1 to 300 bytes.
+        Some(brief)
+            if pai_msgs::SkillsBriefReply {
+                brief: Some(brief.clone()),
+            }
+            .check()
+            .is_err() =>
+        {
+            return Err(format!(
+                "brief is one line of 1 to {} bytes, what the mind is told of how to word the skill's impulses",
+                pai_msgs::SkillsBriefReply::BRIEF_MOST
+            ));
+        }
+        brief => brief,
     };
     let mut conditions = Vec::new();
     for condition in file.conditions {
@@ -6522,6 +6584,7 @@ fn manifest(
         flag: file.flag,
         again,
         still,
+        brief,
         search,
         history,
         knowledge,
@@ -9642,6 +9705,15 @@ impl Engine {
         }
     }
 
+    /// `skill`'s brief for the mind (`skills/brief`, contract 0.7): its
+    /// manifest's `brief`, if the skill is loaded and has one.
+    pub fn brief(&self, skill: &str) -> Option<&str> {
+        self.skills
+            .iter()
+            .find(|known| known.name == skill)
+            .and_then(|known| known.brief.as_deref())
+    }
+
     /// A run asked of the Policy was made at `now_us`, its answer `say_now`
     /// and its trigger still holding: with `[rest]`, whether it is noticed
     /// is watched for from now (#1685). Without the Policy asked, a run is
@@ -10520,6 +10592,12 @@ impl Engine {
                 }
                 wanted
             })
+    }
+
+    /// The newest value of `topic` the engine holds, if any (Brain v3's
+    /// impulses read `schedule/due` from it).
+    pub fn newest(&self, topic: &str) -> Option<&Value> {
+        self.latest.get(topic).map(|(value, _, _)| value)
     }
 
     /// A run asked of the Policy, when its answer comes: its calls made
@@ -13805,6 +13883,26 @@ pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
 mod tests {
     use super::*;
 
+    /// A path that holds a field that stays reads it too (Reviewer 4's P3
+    /// on #11811): `self.mood` or `self` on `world/state` reads
+    /// `self.mood.felt`, as `felt.kind` inside `mood/state`'s `felt` does.
+    /// A field beside it, or a name that only starts the same, does not.
+    #[test]
+    fn a_path_that_holds_what_stays_reads_it() {
+        let reads = |topic: &str, path: &str| reads_what_stays(topic, std::iter::once(path));
+        for path in ["self", "self.mood", "self.mood.felt", "self.mood.felt.kind"] {
+            assert!(reads("world/state", path), "{path}");
+        }
+        for path in ["felt", "felt.kind"] {
+            assert!(reads("mood/state", path), "{path}");
+        }
+        for path in ["self.mood.energy", "self.moods", "sel", "people", "open"] {
+            assert!(!reads("world/state", path), "{path}");
+        }
+        assert!(!reads("mood/state", "energy"));
+        assert!(!reads("voice/state", "self.mood"));
+    }
+
     /// A names file is read as a regular file within its bound: no file is
     /// none, and a link, a FIFO (at once) and one over the bound are each an
     /// error, with no name read.
@@ -14652,7 +14750,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 51);
+        assert_eq!(all.len(), 53);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14699,7 +14797,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 51);
+        assert_eq!(skills.len(), 53);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

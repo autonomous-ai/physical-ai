@@ -153,6 +153,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `needs` | list of strings | what the skill needs of the lamp (for the Store's listing) |
 | `tool` | `[a-z][a-z0-9_]{0,47}` | a function the model may call to run the steps. Its description is `SKILL.md`'s, at most 1024 bytes |
 | `still` | 1 to 256 bytes | with `tool`: what the model is told while a run that holds no pose is under way |
+| `brief` | one line of 1 to 300 bytes | Brain v3 (contract 0.7): how the mind words this skill's impulses; `pai-skills` gives it to `pai-mind` alone on the private `skills/brief` (the four seen reactions have one) |
 | `asks` | list of at most 8 strings | with a `tool` that has no `[choice]` and no `[flag]`: the phrases that ask for the skill, each 2 to 8 words of letters, digits and apostrophes with one space between, none listed twice whatever its case, and none whose shape is ordinary speech: a negation or a question, a stop, the lamp's own words or its first-round rules' phrases, or only words said around an ask (`pai_voice::skill_named::ask_refused`); one that holds another skill's name is left out of the tools file. A made skill never gives it, unless `PAI_MADE_SKILL_ASKS=on`: then a skill made here (`made: here`, never one from the Store, pushed or added from a file) may give at most 3, with no tool and with or without a trigger, the words the person named to start it (each with two words of its own past a greeting or a "please", never another skill's ask or holding another skill's name, `made_skill::made_asks`, `made_skill::asks_taken`); pai-skills lists them in its tools file as `made_asks`, by the skill's name, and a heard line that is one runs the skill now through the voice's run now (`pai_voice::made_run`). An uploaded `SKILL.md`'s trigger phrases are its tool's asks with the same switch. A heard line that is one of them, said plainly ("take a photo", "Lamp, can you take a photo?"), calls the tool in code with `PAI_SKILL_NAMED=on`, as its name said does ([skills.md](skills.md), #6772) |
 | `most_a_day` | 1 to 24 | the most runs it starts itself in a local day |
 | `[permissions]` | table | what it may read and do: see "Permissions" |
@@ -172,7 +173,8 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[watch]` | `{ every, asked_within, if_heard, most, mark, words }` | a watch the skill's tool turns on and off, with a faint `mark` light while on (guard-mode). Needs `light`, `messages` and `known_faces`; no trigger and no steps |
 | `[[do]]` | list | the steps |
 
-A skill needs a trigger or a tool, and at least one step. It says, sounds
+A skill needs a trigger or a tool, and at least one step (a core `own_move` skill has
+neither: the lamp's choice starts it). It says, sounds
 or cues at most once a run. Its `[[do]]` steps all start together, never one
 after another: a light's `for` holds that light and does not wait. Colours in
 turn are a light show (`show`), or a `task` step's code.
@@ -441,7 +443,7 @@ Format 1 also has, beyond the protocol's six:
 - `say = "quoted"`: an add-on's grant only, with `propose` naming `say`, for a proposed say's words;
 - `propose`: an add-on's acts;
 - `services`: a read step's linked service, as `"read"` ("Reading a linked service", above);
-- `core`: `onboarding`, `prepare_unplug`, `sleep` and `startle`, for core skills only.
+- `core`: `onboarding`, `own_move`, `prepare_unplug`, `sleep` and `startle`, for core skills only.
 
 ### The gaps
 

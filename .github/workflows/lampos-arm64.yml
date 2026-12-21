@@ -119,6 +119,7 @@ on:
   # Docs Markdown skips builds. Embedded docs still require a reader
   # (READ_DOCS) and force full coverage in a mixed change. Skills still build.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     # Brain v3's draft pull requests are built, linted and tested too, on
     # GitHub's own ARM64 machines, as voice-cascade-gemini's are (PM, 20 Dec:
     # taken out at 15:40 on a wrong reading of a stalled train, back at 16:25).
@@ -133,6 +134,10 @@ on:
       - '!os/tools/virtual-lamp/robot/**'
       - '!os/tools/virtual-lamp/smoke.sh'
       - '!os/tools/fleet-health/okr.js'
+      # Brain v3's Python tools: no build has them in it. Their own checks run them, and the
+      # clippy job runs the crates' tests that read every tool (below its clippy).
+      - '!os/tools/no-orphans/**'
+      - '!os/tools/brain-v3-*/**'
       - 'skills/**'
       - 'models/**'
       - 'sdk/bridge/**'
@@ -321,7 +326,8 @@ jobs:
     needs: [route, reuse, ask]
     # Also when route was skipped (not asked) or failed: then GitHub-hosted.
     # Not when lamp-voice's push reuses the train's tested build (#6556).
-    if: ${{ !cancelled() && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3')
+      && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
       && (needs.ask.result == 'skipped' || (needs.ask.result == 'success' && needs.ask.outputs.ready == 'yes')) }}
     # lampos-promote and merge-when-green.sh read these jobs by this name's start.
     name: lampOS — build and test on Linux ARM64 (build)
@@ -356,6 +362,7 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets eight minutes, five of them for the lock.
           # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
           # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
           # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
@@ -364,7 +371,7 @@ jobs:
             [ "${s##*/}" = ubuntu.sources ] && continue
             grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
           done
-          if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
+          if ! sudo timeout -k 10 480 apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
             if [ "$(dpkg --print-architecture)" = amd64 ]; then
@@ -544,12 +551,45 @@ jobs:
           # The cold full run skipped restore, so it has no cache outputs.
           key: ${{ steps.cache.outputs.cache-primary-key || format('lampos-arm64-u2204-{0}-{1}', hashFiles('os/Cargo.lock'), github.sha) }}
 
+  # A draft into Brain v3's branch builds the release only when its change can break what that job
+  # alone checks (the PM, 21 Dec: it was a quarter of each draft's runner time). The test job compiles
+  # every crate in release too. A build by hand on the branch, such as the test lamp's, always has it.
+  release-due:
+    if: github.event_name == 'pull_request' && github.base_ref == 'first/brain-v3'
+    # "paths" is in the name for the PM's merge loop, which waits for the checks so named.
+    name: lampOS — do the changed paths need a release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - name: what changed
+        id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          # Cargo and packaging; a program of its own; the crates whose own-harness tests run there; CI.
+          DUE: >-
+            (^|/)(Cargo\.(toml|lock)|build\.rs)$|^os/(deploy|\.cargo)/|^os/tools/(unit-smoke/|package-binaries)|^os/crates/[^/]+/src/bin/|^os/crates/(ipc|turn-end-wire)/|^\.github/(workflows/lampos-arm64\.yml$|scripts/)
+        run: |
+          # A list that can't be read builds it.
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)') || files=
+          due=no
+          if [ -z "$files" ] || grep -qE "$DUE" <<<"$files"; then due=yes; fi
+          echo "a release build is due: $due" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "due=$due" >> "$GITHUB_OUTPUT"
+
   # The lamps' release, its examples and every check the archive's shards don't
   # run, beside the archive's build (#6556). Publish and the merge checks need it.
   arm64-release:
-    needs: [route, reuse, ask]
+    needs: [route, reuse, ask, release-due]
     # Not when lamp-voice's push reuses the train's tested build, as the build job.
-    if: ${{ !cancelled() && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3')
+      && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
+      && needs.release-due.outputs.due != 'no'
       && (needs.ask.result == 'skipped' || (needs.ask.result == 'success' && needs.ask.outputs.ready == 'yes')) }}
     # lampos-promote and merge-when-green.sh read these jobs by this name's start.
     name: lampOS — build and test on Linux ARM64 (release)
@@ -566,6 +606,7 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets eight minutes, five of them for the lock.
           # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
           # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
           # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
@@ -574,7 +615,7 @@ jobs:
             [ "${s##*/}" = ubuntu.sources ] && continue
             grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
           done
-          if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
+          if ! sudo timeout -k 10 480 apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
             if [ "$(dpkg --print-architecture)" = amd64 ]; then
@@ -754,7 +795,8 @@ jobs:
   # Runs the build job's nextest archive, its share of it on each runner: no compile here.
   arm64-test:
     needs: [route, reuse, arm64]
-    if: ${{ !cancelled() && !inputs.promote_sequence && needs.arm64.result == 'success' && needs.reuse.outputs.run_id == '' }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3')
+      && !inputs.promote_sequence && needs.arm64.result == 'success' && needs.reuse.outputs.run_id == '' }}
     name: lampOS — build and test on Linux ARM64 (${{ matrix.shard }}/${{ strategy.job-total }})
     # As the build job: the route's runner on the first attempt, GitHub-hosted after.
     runs-on: ${{ github.run_attempt == '1' && fromJSON(needs.route.outputs.runner || '"ubuntu-22.04-arm"') || 'ubuntu-22.04-arm' }}
@@ -776,6 +818,7 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets eight minutes, five of them for the lock.
           # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
           # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
           # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
@@ -784,7 +827,7 @@ jobs:
             [ "${s##*/}" = ubuntu.sources ] && continue
             grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
           done
-          if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
+          if ! sudo timeout -k 10 480 apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
             if [ "$(dpkg --print-architecture)" = amd64 ]; then
@@ -871,6 +914,7 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets eight minutes, five of them for the lock.
           # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
           # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
           # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
@@ -879,7 +923,7 @@ jobs:
             [ "${s##*/}" = ubuntu.sources ] && continue
             grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
           done
-          if ! sudo apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
+          if ! sudo timeout -k 10 480 apt-get -o DPkg::Lock::Timeout=300 --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
             if [ "$(dpkg --print-architecture)" = amd64 ]; then

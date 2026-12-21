@@ -2457,6 +2457,10 @@ order is kept. A written turn is the same from the chat on.
     (2 minutes; 12 minutes 30 s with the lamp's agent's make,
     `PAI_MAKE_SKILL_AGENT`) after its call (`Shared::quiet_for_a_make`, lamp-9adf, 11
     Nov; skills.md, "A cut while it is made"). Then the lamp stays quiet.
+    Before the wordless question, a line with no words that cut the answer
+    after some of it played has the rest of the answer said instead, once,
+    from the start of the piece it was cut in (#11514, not-speech.md, "A stop
+    always gets one line"; `Marks::rest_of_cut`, `say_rest_of_cut`).
     With `PAI_SAID_TO_ME` the
     question is asked only when a face was seen speaking through the cut;
     otherwise the lamp stays quiet and the cut is not counted against its
@@ -3993,31 +3997,10 @@ after a take-over, but now for every turn:
   people talking to each other after a reminder: about 40 to 60 tokens more
   in each turn's request. With no bus the message is as before,
   byte for byte.
-- **Goals set by voice** (`PAI_VOICE_GOALS=on`, off unless set;
-  `policy_goals`, the core loop's step 6, #9152): the model gets one
-  function more, `lamp_goal`, for what the person wants of the lamp from
-  now on: quiet hours ("be quiet after 10 pm"), a focus window ("help me
-  focus from 9 to 12") or fewer nudges ("fewer reminders": one an hour and
-  three a day when no number is said). The voice sends it as a `GoalSet` on
-  `goals/set` by `person`. The policy writes the goals to its file, only
-  then puts them on `goals/state`, and holds what the lamp would start
-  itself by them (`pai-policy --gate --gate-by-rule`,
-  [policy.md](policy.md)); a reminder the person set still comes. A goal
-  is kept only when `goals/state` holds it, and only goals a live policy
-  is saying count (`live_goals`): there, readable, not expired, and said
-  by a publisher still alive on the bus, the same instance. Missing,
-  unreadable, expired, or from a publisher gone or restarted, they are
-  never "already". A goal live goals hold already is said so and asked of
-  nobody. Otherwise the voice asks and waits at most 500 ms
-  (`CONFIRM_WITHIN`) for live goals said after the ask that hold it, and
-  the model is told it is kept, with the goals as they are. With none (no
-  policy, a refusal, no word in time) it is told it asked but can't
-  confirm it, and promises nothing. Only a key left out is none: a budget
-  there but no whole number from 0 to 255, or a window's end there but no
-  time (a number, null, empty), is refused, so a malformed clear never
-  becomes "clear every focus window". Times and counts only. Off,
-  the model is offered nothing more, and the name `lamp_goal` is any
-  skill's.
+- **Goals set by voice** (`PAI_VOICE_GOALS`, #9152): removed with `pai-policy` (the owner's split, 20 Dec
+  2026). The goals lived in the policy's file and on its `goals/state`, so with the policy gone the
+  voice no longer offers `lamp_goal` or writes `goals/set`, and `PAI_VOICE_GOALS` does nothing. It was
+  never on in the product.
 - **A line let out only as the conversation going on** (with
   `PAI_SPOKEN_TO` and `not_for_me` offered, `PAI_TOOLS=on`): no name,
   nobody turned to the lamp, not said close to it, no answer to its own
@@ -5124,14 +5107,19 @@ after a take-over, but now for every turn:
   line in the same session that
   the coordinator says continues it, or that begins within 1.5 s of its end
   when it was not answered (`CARRY_AFTER_END`), takes that piece's time,
-  so a name pai-name heard in it counts for the line. Its sound is sent
-  again only when pai-name heard no name there (`Engine::knowing_the_name_heard`,
-  `worker::Heeding::name_heard_since`, read from the bus's last hearing):
-  sent again, 1.5 s of it still held the words back about 2 s (the first
-  builder at 19:21). With the name heard, `request N goes on from request
-  M: the name heard in it counts; its sound is not sent again`; without,
-  that sound goes into the line's stream first:
-  `request N goes on from request M: its <ms> ms of sound go first`. Its
+  so a name pai-name heard in it counts for the line
+  (`Engine::knowing_the_name_heard`, `wordless_call::Hearings::named_since`,
+  from the hearings this route reads off `name/heard` as they come; until
+  21 Dec it asked the bus for the last one, and the bus keeps none of an
+  event's, so no name heard in a piece ever counted). Its sound is not sent
+  again when the name was heard and the piece came back with no words: sent
+  again, 1.5 s of it still held the words back about 2 s (the first builder
+  at 19:21). The journal says `request N goes on from request M: the name
+  heard in it counts; its sound is not sent again`. Otherwise, and so also
+  when the piece's words are not back yet ("Hey Lamp, what" has more in it
+  than the name), that sound goes into the line's stream first:
+  `request N goes on from request M: its <ms> ms of sound go first`, with
+  `, and the name heard in it counts` when it was. With no name heard, its
   window then begins at its own first sound, not where the first piece's
   did (#4226): that piece's time is when its line began, not its last 1.5 s,
   so on lamp-c0a4 on 29 Oct "Lamp, I want to cook something new this
@@ -6013,7 +6001,9 @@ after a take-over, but now for every turn:
         the `End`'s last slot), the speech to text's confidence is noted at
         the line's end (`same_caller::heard_with`, from Nova's finals), and
         `body/joint_states` and `voice/sound` are read every 100 ms
-        (`same_caller::Gate::read_own_acts`). A bare stop can
+        (`same_caller::Gate::read_own_acts`; the sound by a subscription,
+        since the bus keeps no last value of an event: journals from before
+        21 Dec say `sounding 0 ms` whatever the lamp played). A bare stop can
         still stop active playback or a running skill. **The
         gate's own prints** (the PM's ruling of 12 Dec, #9697 c7648286688;
         the owner's of 29 Nov: two people at the desk are told apart by
