@@ -40,6 +40,7 @@ import subprocess
 import sys
 import tarfile
 import io
+import shlex
 
 PASS_S = 15 * 60
 LEAD_MS = 1000  # a played line's call can begin a little before the play's start is stamped
@@ -152,9 +153,11 @@ def write_lists(dest, sorted_windows):
 
 
 def unpack(data, dest):
-    """A tar of the lamp's folder into dest: only windows.tsv and w-*.wav files, never a link or a path."""
-    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
-        for m in tar.getmembers():
+    """A tar of the lamp's folder into dest, read as a stream (bytes, or a file such as a pipe): only
+    windows.tsv and w-*.wav files, never a link or a path."""
+    stream = io.BytesIO(data) if isinstance(data, bytes) else data
+    with tarfile.open(fileobj=stream, mode="r|*") as tar:
+        for m in tar:
             name = os.path.basename(m.name)
             if not m.isfile() or m.name not in (name, "./" + name) or not (name == "windows.tsv" or
                                                                      (name.startswith("w-") and name.endswith(".wav"))):
@@ -193,12 +196,18 @@ def main(argv=None):
                         with os.fdopen(fd, "wb") as b:
                             b.write(a.read())
     elif args.dry_run:
-        text = subprocess.run([args.lamp_ssh, "sudo -n cat %s/windows.tsv" % args.remote_dir],
+        text = subprocess.run([args.lamp_ssh, "sudo -n cat %s" % shlex.quote(args.remote_dir + "/windows.tsv")],
                               capture_output=True, text=True, check=True, timeout=120).stdout
     else:
-        data = subprocess.run([args.lamp_ssh, "sudo -n tar -C %s -cf - windows.tsv $(sudo -n ls %s | grep '^w-.*\\.wav$')"
-                               % (args.remote_dir, args.remote_dir)], capture_output=True, check=True, timeout=1800).stdout
-        unpack(data, dest)
+        # Streamed, so the night's windows are never all in memory (Reviewers 1 and 4 on #12246).
+        inner = "cd %s && tar -cf - windows.tsv $(ls | grep '^w-.*\\.wav$')" % shlex.quote(args.remote_dir)
+        proc = subprocess.Popen([args.lamp_ssh, "sudo -n sh -c %s" % shlex.quote(inner)], stdout=subprocess.PIPE)
+        try:
+            unpack(proc.stdout, dest)
+        finally:
+            proc.stdout.close()
+            if proc.wait(timeout=1800):
+                raise SystemExit("wake_inputs: the copy from the lamp failed (exit %d)" % proc.returncode)
         text = open(os.path.join(dest, "windows.tsv")).read()
     found = sort(read_windows(text), passes(args.live, tz))
     if dest:
