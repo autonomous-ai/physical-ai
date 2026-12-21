@@ -1883,7 +1883,7 @@ bị bỏ cùng `says_send`), và nó được lưu, không bao giờ được g
   "Not done: after reading from a linked service, I do nothing else in the
   same turn, so nothing a mail or a page says can make me act. …": không lưu
   vào bộ nhớ, nhắc việc, hành động của executive, `use_skill` hay
-  `service_write` (`tools::run_call_with_scope`). Ngoại lệ duy nhất là lần
+  `service_write` (`tools::run_call_routed`). Ngoại lệ duy nhất là lần
   gửi của lệnh ghi đang chờ, với chính `send_id` của nó, đã được chuẩn bị và
   đọc lại trong một yêu cầu trước, trên một câu đồng ý đơn thuần
   (`services::sends_waiting`, `services::said_plain_yes`): chính lời của người

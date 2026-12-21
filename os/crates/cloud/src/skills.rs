@@ -1109,7 +1109,7 @@ pub(crate) fn state_client(root: Option<&Path>) -> Option<pai_bus::service::Clie
 /// `servers`' answer is taken, as the kernel names it, as pai-choice asks
 /// `skills/run`. The virtual lamp's container and a test machine have no
 /// such user, and off Linux no kernel names a server: there it is a private
-/// call to the one server bound.
+/// call to the one server bound (`pai_ipc::private_call`).
 fn private_client(
     root: Option<&Path>,
     name: &str,
@@ -1117,13 +1117,7 @@ fn private_client(
     servers: &'static [pai_bus::service::Writer],
 ) -> Option<pai_bus::service::Client> {
     let bus = pai_bus::Bus::new(root?).ok()?;
-    #[cfg(target_os = "linux")]
-    if pai_bus::caller::uid_named("pai").is_some() {
-        return pai_bus::service::Client::new_private_from(&bus, name, type_name, "cloud", servers)
-            .ok();
-    }
-    let _ = servers;
-    pai_bus::service::Client::new_private(&bus, name, type_name, "cloud").ok()
+    pai_ipc::private_call::client(&bus, name, type_name, "cloud", servers).ok()
 }
 
 #[cfg(test)]

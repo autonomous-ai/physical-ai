@@ -950,7 +950,7 @@ const SENTENCE_PACKETS: usize = crate::provider_flow::MAX_REPLY_SAMPLES / PACKET
 /// Runs one tool call: `(request, heard, name, arguments)` to the result the
 /// model reads. `heard` is false for a request the lamp wrote itself (a
 /// `Written` turn): nothing anyone said can confirm work in it, as on the
-/// Live route (`tools::run_call`).
+/// Live route (`tools::run_call_routed`).
 pub type ToolRunner =
     Arc<dyn Fn(u64, bool, String, Value) -> BoxFuture<'static, Value> + Send + Sync>;
 /// A tool runner carrying the admitted request's immutable memory authority.

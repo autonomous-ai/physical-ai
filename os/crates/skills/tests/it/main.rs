@@ -30,6 +30,7 @@ mod routine_service;
 mod seen;
 mod shared;
 mod skills;
+mod skills_call;
 mod stands_in;
 mod store;
 mod stuffy_unknown;
