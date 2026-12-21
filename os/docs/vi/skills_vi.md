@@ -6207,22 +6207,22 @@ bằng lời nói:
   `tell = "once_while_holding"` báo người dùng một lần mỗi khi điều task
   kiểm tra trở nên đúng; nên "tell me if" hay "tell me when" là yêu cầu một
   việc theo dõi. Từ #10680 nó còn được dạy cách đọc phần còn lại của kỹ năng
-  được tạo, mỗi phần từng bị đọc sai thành "no" trên 23756 (Alex, 21/12: 14
-  trong 19 FAIL): `asks` liệt kê các cụm từ khởi động nó, nên kỹ năng có
+  được tạo, mỗi phần từng bị đọc sai thành "no" trên 23756 (lượt chạy ở
+  `~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-4ace-live-1221-170416`): `asks` liệt kê các cụm từ khởi động nó, nên kỹ năng có
   `asks` mà không có trigger làm đúng "when I say ..." và cụm từ phải đúng
   lời người dùng ("study time" cho "study hour" là không đúng yêu cầu); màu
   của bước đèn phải đúng màu người dùng nêu, hoặc mã của nó, và không màu
-  nào khác thay cho một màu trắng; trigger `room/presence`
+  nào khác thay cho một màu trắng, và ghi chú `# written "..."` cạnh một
+  màu là tên mà bên tạo đã viết; trigger `room/presence`
   hay `humans/faces/tracked` chạy khi có người ở bàn ("when I sit down");
   `level` của bước đèn là 1 đến 5, `dim` giảm nó, `out = true` tắt đèn và
   `for` là thời gian giữ, không bao giờ là lúc chạy; `cue = "hum"` là ngân
   nga. Cụm hai từ mà chính đèn viết cho một từ của người dùng ("party time"
   cho "party", `one_word_asks_kept`) được cho judge thấy là đúng từ của họ,
-  và màu mà đèn đổi tên (`colour_named`: "warm white" giữ thành `white`,
-  màu trắng ấm của chính đèn) được cho thấy như lúc viết, nên không phép
-  đổi tên nào bị tính là sai (w02 của 23756). Tám ca đối chứng sai một
-  chỗ (sai màu, cụm từ, giờ, kiểu mờ dần hay có mặt) vẫn là "no" (pre-review
-  P2-2). Judge không định tuyến lần tạo: bản nháp có trigger, không
+  chỉ trên dòng `asks`, và màu mà đèn đổi tên (`colour_named`: "warm white"
+  giữ thành `white`, màu trắng ấm của chính đèn) được cho thấy như đã giữ,
+  kèm tên lúc viết bên cạnh, nên không phép đổi tên nào bị tính là sai.
+  Judge không định tuyến lần tạo: bản nháp có trigger, không
   `net`, không script ("no watch on the web" của #8079) mà bước task không
   có code, hoặc câu nói có con số, bị các bước kiểm tra của đèn từ chối và
   đi sửa, và bản sửa là việc theo dõi trên web thành việc theo dõi trên đồng
@@ -6271,7 +6271,8 @@ bằng lời nói:
   `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`,
   `a_first_no_is_asked_once_more_and_the_second_answer_decides`,
   `the_judge_sees_the_persons_one_word_never_the_lamps_added_one`,
-  `the_judge_sees_a_colour_as_written_never_the_lamps_rename`).
+  `the_judge_sees_a_renamed_colour_beside_the_name_written`,
+  `keep_asked_shows_the_judge_the_colour_written_on_both_paths`).
 - Bước nhanh đối chiếu từ (giữ ngay kỹ năng chung một từ nội dung với câu,
   chỉ xét kỹ năng không chung từ nào và chỉ với tên và lời các bước, bỏ qua
   câu ít hơn ba từ nội dung) đã bị gỡ (#10680, luật của nhóm không thêm luật

@@ -5081,7 +5081,7 @@ fn made_and_journaled_by(
     // linked now for their own address.
     // The judge of a voice make (#7621): the
     // person's own line ([`OwnLine`], or the line given for a make called
-    // here directly), asked of the make's own chat in one short call.
+    // here directly), asked of the make's own chat, once more on a no.
     let own_line = OWN_LINE
         .with(std::cell::RefCell::take)
         .unwrap_or_else(|| heard.map(str::to_owned));
@@ -6511,30 +6511,26 @@ const JUDGE_MOST_BYTES: usize = 1_200;
 
 /// The judge's system prompt: how to read a skill.toml (#11340's watch;
 /// #10680's `asks`, presence and light steps), never ruling on grants.
-const JUDGE_SYSTEM: &str = "You check whether a voice assistant made the skill a person asked for. \
-                            The made skill is its name and its skill.toml: judge what it does and \
-                            when it runs, however its words differ from the ask. asks lists \
-                            phrases that start it: it runs each time the person says one, so a \
-                            skill with asks and no trigger does \"when I say ...\" asks. Its \
-                            phrase must be the very words the person named: \"study time\" for \
-                            \"study hour\" is not what was asked. A trigger on room/presence or \
-                            humans/faces/tracked runs when someone is at the desk (\"when I sit \
-                            down\"). A trigger on clock/local with field known runs on the lamp's \
-                            clock: with a cooldown and no during, every cooldown (\"1h\" is \
-                            hourly); with a one-minute during, once at that time each day, or only \
-                            on its days when it names them. A light step's colour must be the one \
-                            the person named, or a code for it: no other colour stands for a \
-                            white. A colour may be a code. Its level is its brightness from 1 to \
-                            5, dim lowers it, out = true turns it off, and for is how long the \
-                            step holds, never when it runs; light steps in a row flash, fade or \
-                            flicker. cue = \"hum\" hums. A [[do]] task step is the lamp's agent \
-                            doing the task's words each time the skill runs. tell = \
-                            \"once_while_holding\" tells the person once each time what the task \
-                            checks comes to hold, so \"tell me if\" or \"tell me when\" something \
-                            happens asks for a watch: a skill that checks it on the clock or on an \
-                            event and tells when it holds does what was asked. Do not rule on its \
-                            grants or on whether the lamp can reach the data it needs: the lamp's \
-                            own checks do that. Answer yes or no, one word.";
+const JUDGE_SYSTEM: &str = "\
+    You check whether a voice assistant made the skill a person asked for. The made skill is its \
+    name and its skill.toml: judge what it does and when it runs, however its words differ from \
+    the ask. asks lists phrases that start it: it runs each time the person says one, so a skill \
+    with asks and no trigger does \"when I say ...\" asks. Its phrase must be the very words the \
+    person named: \"study time\" for \"study hour\" is not what was asked. A trigger on \
+    room/presence or humans/faces/tracked runs when someone is at the desk (\"when I sit down\"). \
+    A trigger on clock/local with field known runs on the lamp's clock: with a cooldown and no \
+    during, every cooldown (\"1h\" is hourly); with a one-minute during, once at that time each \
+    day, or only on its days when it names them. A light step's colour must be the one the person \
+    named, or a code for it: no other colour stands for a white. A note # written \"...\" beside \
+    a colour is the name the maker wrote, which the lamp keeps as its nearest colour: judge the \
+    two together. A colour may be a code. Its level is its brightness from 1 to 5, dim lowers it, \
+    out = true turns it off, and for is how long the step holds, never when it runs; light steps \
+    in a row flash, fade or flicker. cue = \"hum\" hums. A [[do]] task step is the lamp's agent \
+    doing the task's words each time the skill runs. tell = \"once_while_holding\" tells the \
+    person once each time what the task checks comes to hold, so \"tell me if\" or \"tell me \
+    when\" something happens asks for a watch: a skill that checks it on the clock or on an event \
+    and tells when it holds does what was asked. Do not rule on its grants or on whether the lamp \
+    can reach the data it needs: the lamp's own checks do that. Answer yes or no, one word.";
 
 /// The judge's answer to `question` ([`made_skill::judge_ask`]) from the
 /// make's own chat, on a thread of its own, within [`JUDGE_WITHIN`]: yes,
@@ -8349,7 +8345,7 @@ light = { dim = 1 }
     }
 
     /// #7621: what the judge adds to a make, printed: an answer at once
-    /// costs one short call; one that never comes is cut at
+    /// costs one short call (two on a first no); one that never comes is cut at
     /// [`JUDGE_WITHIN`] and read as a timeout. Every English voice make
     /// that reaches `made_skill::keep_asked`'s keep waits on it since #10680.
     #[test]

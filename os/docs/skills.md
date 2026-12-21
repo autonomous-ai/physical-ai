@@ -10431,22 +10431,22 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   `tell = "once_while_holding"` tells the person once each time what the
   task checks comes to hold; so "tell me if" or "tell me when" something
   happens asks for a watch. Since #10680 it is also told how to read the
-  rest of a made skill, each misread into a no on 23756 (Alex, 21 Dec: 14
-  of 19 FAILs): `asks` lists phrases that start it, so a skill with `asks`
+  rest of a made skill, each misread into a no on 23756 (the run in
+  `~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-4ace-live-1221-170416`): `asks` lists phrases that start it, so a skill with `asks`
   and no trigger does "when I say ..." and its phrase must be the person's
   own words ("study time" for "study hour" is not what was asked); a light
   step's colour must be the one named, or a code for it, and no other
-  colour stands for a white; a `room/presence` or
+  colour stands for a white, and a `# written "..."` note beside a colour
+  is the name the maker wrote; a `room/presence` or
   `humans/faces/tracked` trigger runs when someone is at the desk ("when I
   sit down"); a light step's `level` is 1 to 5, `dim` lowers it, `out =
   true` turns it off and `for` is how long it holds, never when it runs;
   `cue = "hum"` hums. The lamp's own two-word phrase for the person's one
   word ("party time" for "party", `one_word_asks_kept`) is shown to the
-  judge as their word, and a colour the lamp renamed (`colour_named`:
-  "warm white" kept as `white`, the lamp's own warm white) as it was
-  written, so neither rename is held against the make (23756's w02).
-  Eight single-fault controls (a wrong colour, phrase, time, fade or
-  presence) stay no (pre-review P2-2). The judge does not route a make: a draft with a
+  judge as their word, on the `asks` line alone, and a colour the lamp
+  renamed (`colour_named`: "warm white" kept as `white`, the lamp's own
+  warm white) is shown as kept with its written name beside it, so neither
+  rename is held against the make. The judge does not route a make: a draft with a
   trigger, no `net` and no script (#8079's "no watch on the web") whose
   task step has no code, or whose say has a number, is refused by the
   lamp's checks and repaired, and a repair that is a web watch becomes the
@@ -10495,7 +10495,8 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`,
   `a_first_no_is_asked_once_more_and_the_second_answer_decides`,
   `the_judge_sees_the_persons_one_word_never_the_lamps_added_one`,
-  `the_judge_sees_a_colour_as_written_never_the_lamps_rename`).
+  `the_judge_sees_a_renamed_colour_beside_the_name_written`,
+  `keep_asked_shows_the_judge_the_colour_written_on_both_paths`).
 - The word-overlap fast pass that once kept a skill sharing a content word
   with the line uncalled, judged only one sharing none (and only its name
   and step words), and skipped lines of fewer than three content words, was

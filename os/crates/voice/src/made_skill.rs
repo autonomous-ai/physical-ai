@@ -572,11 +572,8 @@ impl Judged {
 
 impl Judged {
     /// Whether this answer refuses the skill: a clear no alone (asked once
-    /// more on a no, [`judged_unrelated_as`]). A lost
-    /// judge (a timeout or an error) keeps it and its say-back tells what
-    /// was made (Leo's ruling (b), 17 Dec, #10680, replacing the 18 Nov
-    /// rule that asked again of a skill that runs on its own or moves the
-    /// body).
+    /// more on a no, [`judged_unrelated_as`]); a lost judge keeps it (Leo's
+    /// ruling (b), 17 Dec, #10680).
     pub fn refuses(self) -> bool {
         self == Self::No
     }
@@ -612,25 +609,31 @@ fn judged_unrelated(files: &Files, request: &Asked<'_>) -> bool {
 
 /// Whether a made skill is refused as unrelated to what was asked (#7621):
 /// a clear no of `judge` ([`made_for_judge`]) of the `skill.toml` that
-/// would be kept, `toml`, under `card`'s name, twice; none without a judge.
-/// Asked only in the keep ([`packed_and_kept`], #11340); a first no is
-/// asked once more, the second deciding (#10680: s08, f09 flipped on 23756).
+/// would be kept, `toml`, under `card`'s name, twice (#10680: one flipped);
+/// none without a judge. Asked only in the keep ([`packed_and_kept`]).
 fn judged_unrelated_as(card: &str, toml: &str, request: &Asked<'_>, renamed: &Renamed) -> bool {
     let Some(judge) = request.judge else {
         return false;
     };
-    // The lamp's own renames shown undone: its phrase for their one word
-    // ([`one_word_asks_kept`]) and a colour's name ([`colour_renamed`]).
-    let mut shown = toml.to_owned();
-    for ask in one_word_asks(judge.line) {
-        let word = ask.split(' ').next().unwrap_or_default();
-        shown = shown.replace(&format!("\"{ask}\""), &format!("\"{word}\""));
-    }
-    for (was, meant) in renamed {
-        shown = shown.replace(
-            &format!("colour = \"{meant}\""),
-            &format!("colour = \"{was}\""),
-        );
+    // The lamp's own renames ([`one_word_asks_kept`], [`colour_renamed`]) shown.
+    // ponytail: by line, so a step written in the kept colour is noted too.
+    let asks = one_word_asks(judge.line);
+    let mut shown = String::new();
+    for line in toml.lines() {
+        let mut line = line.to_owned();
+        if line.starts_with("asks") {
+            for ask in &asks {
+                let word = ask.split(' ').next().unwrap_or_default();
+                line = line.replace(&format!("\"{ask}\""), &format!("\"{word}\""));
+            }
+        }
+        let note = renamed
+            .iter()
+            .find(|(_, kept)| line.contains(&format!("colour = \"{kept}\"")));
+        let note = note
+            .map(|(was, _)| format!("  # written {was:?}"))
+            .unwrap_or_default();
+        shown += &format!("{line}{note}\n");
     }
     let Some(made) = made_for_judge(card, &shown) else {
         return false;
@@ -22749,27 +22752,30 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
                 seen.replace(question.to_owned());
                 Judged::Yes
             };
-            let toml = format!("asks = [\"{made}\"]\n[[do]]\nlight = {{ out = true }}\n");
+            let toml = format!("asks = [\"{made}\"]\n[[do]]\nsay = {{ text = \"{made}\" }}\n");
             let asked = judged_by(line, line, &ask);
             assert!(!judged_unrelated(&made_files("made", &toml), &asked));
             assert!(seen.borrow().contains(shown), "{line}: {}", seen.borrow());
+            // Only the asks line: the say's words stay as kept.
+            let say = format!("text = \"{made}\"");
+            assert!(seen.borrow().contains(&say), "{line}: {}", seen.borrow());
         }
         set_english_here(None);
     }
 
     /// #10680 (23756 w02): a colour the lamp renamed ("warm white" kept as
-    /// `white`, its own warm white) is shown to the judge as written; the
-    /// skill kept still reads `white`, and a colour never renamed is shown
-    /// as it is.
+    /// `white`, its own warm white) is shown to the judge as kept, its name
+    /// as written beside it; a colour never renamed has no note.
     #[test]
-    fn the_judge_sees_a_colour_as_written_never_the_lamps_rename() {
+    fn the_judge_sees_a_renamed_colour_beside_the_name_written() {
         set_english_here(Some(true));
         let line = "every morning at seven, turn the light warm white";
         let written = "[[do]]\nlight = { colour = \"warm white\" }\n";
         let (kept, renamed) = colour_renamed(written);
         assert_eq!(kept, "[[do]]\nlight = { colour = \"white\" }\n");
         assert_eq!(renamed, vec![("warm white".to_owned(), "white")]);
-        for (renamed, shown) in [(renamed, "\"warm white\""), (Vec::new(), "\"white\"")] {
+        let noted = "colour = \"white\" }  # written \"warm white\"";
+        for (renamed, noted_too) in [(renamed, true), (Vec::new(), false)] {
             let seen = std::cell::RefCell::new(String::new());
             let ask = |question: &str| {
                 seen.replace(question.to_owned());
@@ -22777,9 +22783,63 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             };
             let asked = judged_by(line, line, &ask);
             assert!(!judged_unrelated_as("", &kept, &asked, &renamed));
-            assert!(seen.borrow().contains(shown), "{}", seen.borrow());
+            assert_eq!(
+                seen.borrow().contains(noted),
+                noted_too,
+                "{}",
+                seen.borrow()
+            );
+            assert!(seen.borrow().contains("colour = \"white\""));
         }
         set_english_here(None);
+    }
+
+    /// #10680, the pre-review's P3-2: [`keep_asked`] gives the judge the
+    /// colours it renamed on both its paths, a said start's
+    /// (`keep_said`) and every other make's.
+    #[test]
+    fn keep_asked_shows_the_judge_the_colour_written_on_both_paths() {
+        set_english_here(Some(true));
+        set_asks_here(Some(true));
+        let (root, keeping) = crate::make_skill_local::tests::keeping("renamed-judged");
+        let asks = "asks = [\"glow up\"]\nkind = \"installable\"\nversion = \"1.0.0\"\n\n\
+                    [permissions]\nlight = true\n\n[[do]]\nlight = { colour = \"red\" }\n";
+        let card = "---\nname: glow-up\ndescription: Glows.\n---\n\n# Glow up\n";
+        for (said, toml, card, line) in [
+            (true, BUSY, BUSY_CARD, BUSY_ASK),
+            (
+                false,
+                asks,
+                card,
+                "when I say glow up, turn the light warm white",
+            ),
+        ] {
+            set_said_here(Some(said));
+            let seen = std::cell::RefCell::new(String::new());
+            let ask = |question: &str| {
+                seen.replace(question.to_owned());
+                Judged::Yes
+            };
+            let toml = toml.replace("\"red\"", "\"warm white\"");
+            let id = format!("local:s1:renamed-{said}:1");
+            let made = keep_asked(
+                &answer(&toml, card),
+                false,
+                &id,
+                &keeping,
+                &judged_by(line, line, &ask),
+            );
+            assert!(made.is_ok(), "{said}: {made:?}");
+            assert!(
+                seen.borrow().contains("# written \"warm white\""),
+                "{said}: {}",
+                seen.borrow()
+            );
+        }
+        set_said_here(None);
+        set_asks_here(None);
+        set_english_here(None);
+        let _ = fs::remove_dir_all(&root);
     }
 
     /// #10680 (23756: s08 and f09 judged no, then yes, on the same make): a
