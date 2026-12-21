@@ -1716,9 +1716,8 @@ what is ahead and feelings from that person's own records of a day, each
 item checked alone, a bad one dropped and counted: Tiers' kinds and rules
 (memory-tiers, `tiers/recall-adapter`) without its all-or-nothing night.
 No health, money or other person's private matter is kept unless the
-person asked the lamp to remember it or handed it to their agent as a
-task (#10672: its news and the exchange it was handed over in count as
-asked, `nightly::asked_for`). Profile lines join the session
+person asked the lamp to remember it; an episode of a task they handed to
+their agent may name it too (#10672, `nightly::agent_task`), no other kind. Profile lines join the session
 note's preferences; the rest are found by `search` and `recall` with
 `nightly:true`. Episodes, feelings and patterns fade after 90 days
 unused (found by a search or recall, or a pattern seen again, is use), and
@@ -1758,7 +1757,7 @@ facts, profile lines, what is ahead; feelings only with
 (`summary_prepare`, `summary_apply`). It is checked as a chapter is (it
 cites the items it rests on, a third of its words are in them, no health,
 money or another person's private matter unless every cited item rests on
-a kept thing or the person's own agent task) and kept in place of the last one; one that fails is dropped
+a kept thing or is an episode of the person's own agent task) and kept in place of the last one; one that fails is dropped
 and counted, and the last one stays. The lamp's owner first: their days
 and summary lead the night's queue, the night's last call is held for
 their summary, and theirs may be 4,096 bytes, anyone else's 1,024 (1,024
@@ -1802,9 +1801,8 @@ the person's that this job's `existing` listed; every other cite is one of
 the job's own records (that day's, still there, not forget marked) said or
 kept as the person, not a guest's line in their record (`lamp_words`); and
 the pattern's own text, re-checked at each grow, names no health,
-medicine or money (`nightly::private`, unless every record is one the
-person asked for, `nightly::asked_for`: a kept thing or their own agent
-task) and no other person (`sensitive::sensitive_text`), else
+medicine or money (`nightly::private`, unless every record is a kept
+thing) and no other person (`sensitive::sensitive_text`), else
 `private_kind`; two live patterns cited in one item is `shape`, and with
 patterns off every item is `off`. Then every cited record becomes the
 pattern's source (`INSERT OR IGNORE`), always, with no cap, so a forget of
@@ -1870,8 +1868,7 @@ line filed in their record); otherwise the item is added and the kept
 thing stays. A superseded row is hidden from recall, search and the
 note as any replaced one is, and still listed by a `history` search. Only
 the person's own rows, never the room's, a rules scope's or a guest's; a
-health or money row changes only from words the person asked to keep or
-handed to their agent as a task. A
+health or money row changes only from words the person asked to keep. A
 forget of what the new item rests on takes it and restores nothing. Off,
 the night runs as before.
 

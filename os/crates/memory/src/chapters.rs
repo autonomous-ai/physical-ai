@@ -21,7 +21,7 @@
 //! chapters".
 use crate::{
     days::{Days, Error, Result, ensure_person, next_id},
-    nightly::{DAY_MS, MAX_ITEMS, asked_for, bad, known, private},
+    nightly::{DAY_MS, MAX_ITEMS, agent_task, bad, known, private},
     search,
     store::{Day, Person},
 };
@@ -154,8 +154,9 @@ fn has_chapter(db: &rusqlite::Connection, person: &Person, monday: &str) -> Resu
 /// items of the kinds `from`: its shape (text of at most `most_bytes`, 1 to
 /// `most_cites` distinct cites), cites of the job's items only, every given
 /// item still there, [`grounded`] in what it cites, and no private matter
-/// unless every cited item rests on a row the person asked for
-/// ([`asked_for`]: a kept thing or their own agent task). `Err("none")` when nothing
+/// unless every cited item rests on a kept thing, or is an episode resting
+/// only on kept things and the person's own agent tasks ([`agent_task`],
+/// #10672). `Err("none")` when nothing
 /// is proposed.
 pub(crate) fn check(
     tx: &rusqlite::Connection,
@@ -202,9 +203,8 @@ pub(crate) fn check(
     let mut words = String::new();
     let mut explicit = true;
     let query = format!(
-        "SELECT e.rid,e.at_unix_ms,e.text,n.detail,EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND ({} OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND {}))) FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {from}",
-        asked_for("p"),
-        asked_for("q")
+        "SELECT e.rid,e.at_unix_ms,e.text,n.detail,EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND q.kind='kept'))) OR (n.kind='episode' AND EXISTS (SELECT 1 FROM sources s WHERE s.child=e.rid) AND NOT EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND NOT (p.kind='kept' OR {}))) FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {from}",
+        agent_task("p")
     );
     for id in &cites {
         let found: Option<(i64, u64, String, String, bool)> = tx
