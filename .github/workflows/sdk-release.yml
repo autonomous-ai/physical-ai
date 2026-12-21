@@ -103,6 +103,15 @@ jobs:
         with:
           ref: ${{ inputs.commit || github.sha }}
           fetch-depth: 0
+      # Only a commit on main is released: the guards below check the branch this run is on, and
+      # inputs.commit can name any commit (first-hey's HOLD on #12222).
+      - name: the commit is on main
+        env:
+          COMMIT: ${{ inputs.commit || github.sha }}
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: |
+          git fetch -q origin "$MAIN"
+          git merge-base --is-ancestor "$COMMIT" FETCH_HEAD || { echo "::error::$COMMIT is not on $MAIN"; exit 1; }
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
