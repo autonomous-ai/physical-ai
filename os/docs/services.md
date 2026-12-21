@@ -1841,9 +1841,9 @@ it is saved, never sent, whatever words agreed to it.
   from its record) goes on as before. This rule is unchanged: a write in the
   read's own request is still refused with `AFTER_READ`, switch on or off.
 
-One waiting write is shared by both voice routes. A services call is held
-for the Policy's decision as the executive's are, with
-`PAI_POLICY_HOLDS_ACTIONS=on` (`policy_holds::holds`). With
+One waiting write is shared by both voice routes. (A services call was held
+for the old Policy's decision with `PAI_POLICY_HOLDS_ACTIONS=on`; that went
+with the old Policy.) With
 `PAI_SKILL_READS` off (the default; the product sets it on), made skills reach no
 service at all: a made skill's step that names a services function is never
 said plainly, and a made skill's own function of that name is refused

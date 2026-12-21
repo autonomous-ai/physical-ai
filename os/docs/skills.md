@@ -1609,9 +1609,8 @@ camera, so I can't take photos…" with `calls=none`.
   `use_skill` with `skill` its function when `PAI_USE_SKILL` is on, else
   its function, with no arguments, given the id
   `skill_named::CALL_ID`. It goes through the round's own call path, as a
-  model's round-1 call does: the rule's hold; the **Policy's**
-  (`PAI_POLICY_HOLDS_ACTIONS`) for the spoken turn, which, when it holds,
-  ends the turn held with nothing run and no chat asked; the pause's grace
+  model's round-1 call does: the rule's hold (the old **Policy's**,
+  `PAI_POLICY_HOLDS_ACTIONS`, went with the old Policy); the pause's grace
   (`PAI_ENDPOINT_PAUSE_JOIN`); the turn's runner, with the recording a
   skill offers checked as any; and what the skill's **answer asks for**: a
   look (`"look": true` with `PAI_SECOND_SKILL_LOOK`) is asked of the
@@ -9971,7 +9970,7 @@ made skill is refused at install.
    `use_skill` (`tools::starts_said`, by its card's `SAID_TO_YOU`; never a
    question about a skill), is then held as a call the rule holds
    (`Engine::holding_said_starts`): not run, and the model is told it was
-   not done (`policy_holds::HELD`); it may still answer in words. A line
+   not done (`schedule_holds::HELD`); it may still answer in words. A line
    let out for its own sign (its name, a face turned to the lamp, a reply
    to its news) is not held, so "Lamp,
    I'm busy." from across the room still starts it. Structural only: no

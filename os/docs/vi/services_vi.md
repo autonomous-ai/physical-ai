@@ -1937,7 +1937,7 @@ bị bỏ cùng `says_send`), và nó được lưu, không bao giờ được g
 
 Một lần ghi đang chờ được dùng chung cho cả hai tuyến giọng nói. Một lệnh gọi
 dịch vụ được giữ chờ quyết định của Policy như các lệnh của executive, với
-`PAI_POLICY_HOLDS_ACTIONS=on` (`policy_holds::holds`). Khi `PAI_SKILL_READS`
+`PAI_POLICY_HOLDS_ACTIONS=on` (đã bỏ cùng Policy cũ). Khi `PAI_SKILL_READS`
 tắt (mặc định; sản phẩm bật nó), kỹ năng tự tạo không chạm đến dịch vụ nào cả: một bước của kỹ năng tự tạo nêu một hàm dịch vụ
 không bao giờ được nói thẳng ra, và một hàm riêng cùng tên của kỹ năng tự tạo
 bị từ chối (`made_skill::plainly`, `made_skill::capped`). Không danh sách từ nào trong `pai-voice` quyết định một yêu cầu tạo kỹ năng
