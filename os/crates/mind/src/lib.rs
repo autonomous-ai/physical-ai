@@ -189,6 +189,43 @@ pub trait Senses: Send + Sync + 'static {
     fn time(&self) -> Option<String> {
         None
     }
+    /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
+    /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        None
+    }
+}
+
+/// After a newer line of the voice's ends, how long an answer's acts still wait for its words to
+/// reach the mind as a line of their own: the voice's words come about 300 ms after a line's end,
+/// and its verdict and ask just after (the main test lamp, 21 Dec).
+pub const NEWER_LINE_WORDS_WITHIN: Duration = Duration::from_millis(1_500);
+/// The longest an answer's acts wait on newer lines of the voice's.
+pub const NEWER_LINE_WAIT_MOST: Duration = Duration::from_secs(15);
+/// How often the wait reads the voice's line again.
+const NEWER_LINE_LOOK_EVERY: Duration = Duration::from_millis(50);
+
+/// Whether the voice has a line newer than `own`, handed over at `heard_us`, that may yet turn
+/// out to have words, at `now_us`: one open now (renewed, not ended), or one that ended after
+/// `heard_us` less than [`NEWER_LINE_WORDS_WITHIN`] ago. The line handed over is never it: by
+/// its id when the voice handed it over under the line's own (the bus door), and by its end
+/// otherwise, which came before it was handed over.
+pub fn newer_line_pending(
+    line: Option<&(pai_msgs::HearingTurn, bool)>,
+    own: &str,
+    heard_us: u64,
+    now_us: u64,
+) -> bool {
+    let Some((turn, lapsed)) = line.filter(|(turn, _)| turn.line != own) else {
+        return false;
+    };
+    match turn.state {
+        pai_msgs::TurnState::Ended => {
+            turn.since_us > heard_us
+                && now_us.saturating_sub(turn.since_us) < NEWER_LINE_WORDS_WITHIN.as_micros() as u64
+        }
+        _ => !lapsed,
+    }
 }
 
 /// Where decisions go: `mind/decision` on the bus, or a test's list.
@@ -632,6 +669,46 @@ impl Mind {
         sent
     }
 
+    /// Waits while the voice has a line newer than `line` that may yet have words
+    /// ([`newer_line_pending`]), and not once a newer line reached the mind or the voice let this
+    /// answer go. True when one is still under way after [`NEWER_LINE_WAIT_MOST`]: its acts are
+    /// then not asked, as a cut, since nothing says the person didn't speak over them.
+    async fn wait_on_newer_lines(&self, turn: u64, line: &Line, answer: &Answer) -> bool {
+        let began = std::time::Instant::now();
+        let mut said = false;
+        while newer_line_pending(
+            self.senses.voice_line().as_ref(),
+            &line.line,
+            line.start_us,
+            clock::now_us(),
+        ) && self.newest.load(Ordering::SeqCst) == turn
+            && !answer.out.is_closed()
+            && began.elapsed() < NEWER_LINE_WAIT_MOST
+        {
+            if !std::mem::replace(&mut said, true) {
+                eprintln!(
+                    "pai-mind: line {}: its acts wait: a newer line of the voice's is under way",
+                    line.line
+                );
+            }
+            tokio::time::sleep(NEWER_LINE_LOOK_EVERY).await;
+        }
+        let still = began.elapsed() >= NEWER_LINE_WAIT_MOST;
+        if said {
+            eprintln!(
+                "pai-mind: line {}: its acts waited {} ms on a newer line{}",
+                line.line,
+                began.elapsed().as_millis(),
+                if still {
+                    ", still under way: not asked"
+                } else {
+                    ""
+                }
+            );
+        }
+        still
+    }
+
     /// Each call asked of its actor, in order, off the answer's task: what the model is told of
     /// each. Before each ask the rules are checked again (`rules`): once the answer is cut or a
     /// newer line has come, nothing more is asked, and the gate is asked of each act as a person's
@@ -648,6 +725,12 @@ impl Mind {
         answer: &mut Answer,
     ) -> Vec<Value> {
         let cause = line.line.as_str();
+        // A newer line of the voice's under way: its acts wait until it is known to have words.
+        // With words it reaches the mind and supersedes this answer, or the voice lets this one go
+        // (closed: cut); with none it never does, and they are asked. Before, the voice closed
+        // this answer at the newer line's start; now it reads on, so a line of room sound costs
+        // the answer nothing, and a person's repeat ("set a timer" twice) still sets one.
+        let still_newer = self.wait_on_newer_lines(turn, line, answer).await;
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
@@ -655,7 +738,7 @@ impl Mind {
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
             // line took them back.
             let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
-            let not_asked = if !promised && answer.out.is_closed() {
+            let not_asked = if !promised && (answer.out.is_closed() || still_newer) {
                 Some(rules::why::CUT)
             } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
                 Some(rules::why::SUPERSEDED)

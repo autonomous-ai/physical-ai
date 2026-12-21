@@ -4271,6 +4271,169 @@ async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
     }
 }
 
+/// Senses as [`acting`]'s, with the voice's newest line as `hearing/turn` keeps it, set by the test.
+struct Hearing(Mutex<Option<(pai_msgs::HearingTurn, bool)>>);
+
+impl Hearing {
+    /// A newer line, `request` 2, in `state` since now.
+    fn newer(&self, state: pai_msgs::TurnState) {
+        *self.0.lock().unwrap() = Some((
+            pai_msgs::HearingTurn {
+                line: "world-line-2".to_owned(),
+                state,
+                since_us: clock::now_us(),
+                request: Some(2),
+            },
+            false,
+        ));
+    }
+}
+
+impl Senses for Hearing {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+/// [`acting`], with the voice's newest line in the test's hand.
+fn acting_hearing(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Hearing>, Arc<Stage>) {
+    let stage =
+        Arc::new(Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))));
+    let hearing = Arc::new(Hearing(Mutex::new(None)));
+    let mind = Mind::new(
+        Scripted::new(turns),
+        hearing.clone(),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    (mind, hearing, stage)
+}
+
+fn a_nod_then(next: &[&str]) -> Vec<Turn> {
+    vec![
+        Turn::says(&["Sure, a nod. ", " "])
+            .every(Duration::from_millis(100))
+            .calling("move", json!({"move": "nod"})),
+        Turn::says(next),
+    ]
+}
+
+/// Reviewer 1's HOLD on #12151: the voice now reads an answer on past a newer line's start, so a
+/// person who says it again ("set a timer", heard nothing, "set a timer") must not get the first
+/// answer's act asked while they speak. Its acts wait on the newer line; with words it reaches the
+/// mind and supersedes them, and the first answer asks none.
+#[tokio::test]
+async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_them() {
+    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["Sure, a nod."]));
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    let (tx, mut rx) = mpsc::channel(16);
+    let older = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-190", "give me a nod"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(stage.asked().is_empty(), "its acts wait on the newer line");
+    hearing.newer(pai_msgs::TurnState::Ended);
+    hear(&mind, line("world-line-2", "give me a nod")).await;
+    let older = tokio::time::timeout(Duration::from_secs(5), older)
+        .await
+        .expect("the older answer ends")
+        .unwrap();
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    assert!(older.decision.acts.is_empty());
+    // Nothing asked for the first: the newer line's own answer is the one that may act.
+    assert!(stage.asked().is_empty());
+}
+
+/// The voice let the answer go while its acts waited (a newer line with words it held, or a stop):
+/// they are not asked.
+#[tokio::test]
+async fn an_answers_acts_waiting_on_a_newer_line_are_not_asked_once_it_is_let_go() {
+    let (mind, hearing, stage) = acting_hearing(a_nod_then(&[]));
+    hearing.newer(pai_msgs::TurnState::Pausing);
+    let (tx, mut rx) = mpsc::channel(16);
+    let hearing_it = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-192", "give me a nod"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    drop(rx);
+    let heard = tokio::time::timeout(Duration::from_secs(5), hearing_it)
+        .await
+        .expect("the answer ends")
+        .unwrap();
+    assert_eq!(heard.ended, quiet::CUT);
+    assert!(heard.decision.acts.is_empty());
+    assert!(stage.asked().is_empty());
+}
+
+/// A newer line that ends with no words never reaches the mind (room sound): the acts wait
+/// `NEWER_LINE_WORDS_WITHIN` past its end for words that don't come, then are asked, and the
+/// answer goes on to its end.
+#[tokio::test]
+async fn an_answers_acts_are_asked_once_a_newer_line_ends_with_no_words() {
+    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["There you go."]));
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    let (tx, mut rx) = mpsc::channel(16);
+    let hearing_it = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-193", "give me a nod"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(stage.asked().is_empty());
+    hearing.newer(pai_msgs::TurnState::Ended);
+    let ended = std::time::Instant::now();
+    let mut rest = Vec::new();
+    while let Some(piece) = rx.recv().await {
+        rest.push(piece);
+    }
+    let heard = hearing_it.await.unwrap();
+    assert!(ended.elapsed() >= NEWER_LINE_WORDS_WITHIN - Duration::from_millis(100));
+    assert_eq!(heard.ended, ended::WHOLE);
+    assert_eq!(
+        heard.decision.acts,
+        [Act::new("body", "move", Some("nod".into()))]
+    );
+    assert_eq!(stage.asked().len(), 1);
+    assert!(rest.concat().contains("There you go."), "{rest:?}");
+}
+
+/// What counts as a newer line: one open and renewed, or one ended after the line was handed over
+/// and within `NEWER_LINE_WORDS_WITHIN`; never the line itself, nor one lapsed or ended before.
+#[test]
+fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
+    use pai_msgs::{HearingTurn, TurnState};
+    let at = |line: &str, state, since_us| HearingTurn {
+        line: line.to_owned(),
+        state,
+        since_us,
+        request: Some(2),
+    };
+    let within = NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
+    let (heard, now) = (10_000_000, 12_000_000);
+    let open = (at("n", TurnState::Pausing, 11_000_000), false);
+    assert!(newer_line_pending(Some(&open), "l", heard, now));
+    assert!(!newer_line_pending(Some(&open), "n", heard, now), "itself");
+    let lapsed = (at("n", TurnState::Speaking, 11_000_000), true);
+    assert!(!newer_line_pending(Some(&lapsed), "l", heard, now));
+    let just = (at("n", TurnState::Ended, now - within + 1), true);
+    assert!(newer_line_pending(Some(&just), "l", heard, now));
+    let long_ago = (at("n", TurnState::Ended, now - within), true);
+    assert!(!newer_line_pending(Some(&long_ago), "l", heard, now));
+    let before = (at("n", TurnState::Ended, heard - 1), false);
+    assert!(!newer_line_pending(Some(&before), "l", heard, now + 1));
+    assert!(!newer_line_pending(None, "l", heard, now));
+}
+
 /// Superseded before any words were heard: nothing was promised, and nothing is asked.
 #[tokio::test]
 async fn an_answer_superseded_before_its_words_asks_nothing() {

@@ -200,6 +200,11 @@ impl Senses for BusSenses {
     fn time(&self) -> Option<String> {
         crate::time::told_now()
     }
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        let message = self.bus.latest(pai_msgs::HearingTurn::TOPIC).ok()??;
+        let turn = message.parse::<pai_msgs::HearingTurn>().ok()?;
+        turn.check().is_ok().then_some((turn, message.expired))
+    }
     fn world(&self) -> Option<Value> {
         let message = self.bus.latest(WORLD_TOPIC).ok()??;
         if message.expired {

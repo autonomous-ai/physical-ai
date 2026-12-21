@@ -654,7 +654,11 @@ one is chosen) and kept in the thread as the lamp's:
   heeded, that line says the answer in its place, piece by piece as it
   comes, within 20 s of its asking, and the agent is never asked again (it
   already did what its answer says: a timer it set is not set twice). A
-  line with words lets it go and is answered as before. So does a stop, a
+  line with words lets it go, once its words are known, and is answered as
+  before; the mind asks none of the old answer's acts meanwhile, as it waits
+  on any newer line still under way (`hearing/turn`, contract 0.19,
+  [mind.md](mind.md) "A newer line under way holds the acts"), so a person
+  who says it again gets one timer, not two. So does a stop, a
   forget, or any of the answer having been heard: then the agent hears its
   answer cut at the newer line's start, as before
   (`kept_round::KeptAnswer`, `agent_reply::say_kept`; the journal: "a line
