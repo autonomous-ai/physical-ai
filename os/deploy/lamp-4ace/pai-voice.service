@@ -101,6 +101,9 @@ Environment=PAI_TASKS_TARGET=office-claude
 # A bare call ("Hey Lamp," and a pause) waits up to 2 s for the rest, on pai-name's early name/rising, and the name
 # carries across a cut (#782, #853; lamp-4ace 2026-10-16 00:27: busy room 3 of 3, from 0 of 3). With --call-wait-ms 2000 above.
 Environment=PAI_CUT_KEEPS_NAME=on
+# News of a task while it runs (#752/#793), from the policy's progress decisions (pai-policy --act progress), under the voice's
+# own gates (lampOS/docs/tasks.md, "The voice's side of progress news"). On since 2026-10-15 20:07 on lamp-4ace.
+Environment=PAI_PROGRESS_NEWS=on
 # The second route (#778, #1712, lampOS/docs/second-voice.md): from 2026-10-15 21:00 the backup voice standing by, and
 # since 19 Oct the lamp's only voice, as lamp-4ace runs it from its deploy copy (the first builder, #1712 20:01).
 # Speech to text, DeepSeek's text model and search, and the configured voice (second.json's ElevenLabs,
