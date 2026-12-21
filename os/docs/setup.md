@@ -1043,10 +1043,11 @@ empty at boot (`pai-setup language --config FILE --bus-root /run/pai-bus
 
 The value has no lifespan and nothing renews it, since setup has no resident
 program. It stays until the next publish. `pai-skills` reads it for the
-turn-off's spoken yes, which is heard in English words only, and `pai-control`
-reads it for the welcome's and the hello's `lamp.language`. With no value both
-take English, as they did when there was no file. The voice, the first stand
-and cloud still read the language file. Each moves to this topic in its
+turn-off's spoken yes, which is heard in English words only, `pai-control`
+for the welcome's and the hello's `lamp.language`, and `pai-cloud` for
+`system.info`'s `host.language`. With no value each takes English, as it did
+when there was no file. The voice and the first stand still read the language
+file. Each moves to this topic in its
 own pull request (the PM's ruling on #10709).
 
 **The app's restart and shutdown** (#2193, #3697) are asked on the same
