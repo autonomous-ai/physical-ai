@@ -9,6 +9,7 @@ mod app_package;
 mod asks;
 mod brain_calls;
 mod call_wait;
+mod choice_standin;
 mod daily_engine;
 mod faq;
 mod felt_unsaid;

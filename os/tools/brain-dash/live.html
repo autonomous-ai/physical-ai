@@ -260,6 +260,22 @@ svg.focus .port:not(.hl){opacity:.1}
 .parts .legend{font:12px var(--sans);color:var(--grey);margin:4px 0 0} .parts .legend b{font-weight:600}
 .parts .s-flowing,.parts .s-called{color:var(--green)} .parts .s-silent,.parts .s-idle,.parts .s-socket,.parts .s-unseen,.parts .s-awaited{color:var(--grey)}
 .parts .s-nopub,.parts .s-notserved,.parts .s-refused{color:var(--red)} .parts .s-noreader,.parts .s-nocaller,.parts .s-mixed{color:var(--orange)}
+.progs .cols{display:grid;gap:10px;align-items:start;overflow-x:auto;padding:2px 2px 10px}
+.progs .col{display:flex;flex-direction:column;gap:9px;min-width:0}
+.progs .pc{min-width:0;overflow:hidden;background:var(--card);border:1px solid var(--sep2);border-radius:10px;padding:7px 9px 8px;cursor:pointer;transition:border-color .3s,opacity .2s,background .3s}
+.progs .pc.lit{border-color:#ffd60a;background:#26241a}
+.progs .pc.sel{border-color:#0a84ff;box-shadow:0 0 0 1px #0a84ff}
+.progs .pc.rel-ok{border-color:var(--green)} .progs .pc.rel-bad{border-color:var(--red)} .progs .pc.rel-quiet{border-color:var(--grey)}
+.progs.picking .pc:not(.sel):not(.rel-ok):not(.rel-bad):not(.rel-quiet){opacity:.35}
+.progs .pc .h{display:flex;align-items:center;gap:6px;font:600 12.5px var(--mono)}
+.progs .pc .h .ag{margin-left:auto;font:11px var(--sans);color:var(--grey);font-variant-numeric:tabular-nums}
+.progs .pc .dot{width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:var(--faint)}
+.progs .pc .dot.running{background:var(--green)} .progs .pc .dot.stopped{background:var(--red)} .progs .pc .dot.restarting{background:var(--orange)}
+.progs .pc .rl{font:11px var(--sans);color:var(--grey);margin:2px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.progs .pc .tp{display:flex;font:11px var(--mono);color:var(--muted);gap:6px} .progs .pc .tp span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.progs .pc .tp .rt{margin-left:auto;color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.progs .pc .tp.quiet{color:var(--faint)}
+.parts.progs .pdet{position:static;width:auto;max-height:none;margin-top:12px;box-shadow:none} .progs .pc .more{font:11px var(--sans);color:var(--faint)}
 .tbl td{padding:6px 10px;border-bottom:.5px solid var(--sep);vertical-align:top;color:var(--text2)}
 .tbl td.mono{font-family:var(--mono);font-size:12px;color:var(--text)}
 .tbl tr:hover td{background:rgba(255,255,255,.03)}
@@ -435,7 +451,7 @@ svg.focus .port:not(.hl){opacity:.1}
   <div id="body">
     <section id="mainpane">
       <nav id="viewbar">
-        <div class="seg" id="views"><button data-view="parts" title="The design's diagram, live">Brain</button><button data-view="brain" title="Every link of the design, program by program">Brain v3 links</button><button data-view="turns">Turns</button><button data-view="machine">Machine</button><button data-view="loop">The loop</button><button data-view="who">Who talks to whom</button><button data-view="table">Table</button></div>
+        <div class="seg" id="views"><button data-view="parts" title="The design's diagram, live">Brain</button><button data-view="progs" title="Every program of the design, laid out from the contract's links">Programs</button><button data-view="brain" title="Every link of the design, program by program">Brain v3 links</button><button data-view="turns">Turns</button><button data-view="machine">Machine</button><button data-view="loop">The loop</button><button data-view="who">Who talks to whom</button><button data-view="table">Table</button></div>
         <span class="counts" id="counts"></span>
         <span class="bopts" id="bopts"><span class="seg small"><button data-bo="awaited" title="Links the design itself says are not built yet">Not yet</button><button data-bo="extra" title="Links on the lamp that the design does not have (today's code)">Not in the design</button></span></span>
         <span class="streams">Steady streams <span class="seg small" id="streams"><button data-s="faint">faint</button><button data-s="full">full</button></span></span>
@@ -1233,7 +1249,7 @@ function select(f){
 }
 svg.addEventListener("click", () => { if (locked){ locked = null; update(); } });
 document.addEventListener("keydown", ev => {
-  if (ev.key === "Escape"){ locked = null; hover = null; bsel = null; bhover = null; query = ""; $("search").value = ""; $("search").blur(); if (model) update(); if (view === "brain") updateBrain(); }
+  if (ev.key === "Escape"){ locked = null; hover = null; bsel = null; bhover = null; query = ""; $("search").value = ""; $("search").blur(); if (model) update(); if (view === "brain") updateBrain(); if (view === "progs"){ gSel = null; updateProgs(); } if (view === "parts"){ pSel = null; updateParts(); } }
   else if (ev.key === "/" && document.activeElement !== $("search")){ ev.preventDefault(); $("search").focus(); }
 });
 $("search").addEventListener("input", ev => { query = ev.target.value.trim(); locked = null; if (model) applyFocus(); });
@@ -1513,7 +1529,7 @@ const plain = id => PLAIN[id] || label(id);
 
 // the last view watched; the first time, the Brain view (?view=NAME opens another, below)
 let view = (() => { try { return localStorage.getItem("lampdash.view.v3") || "parts"; } catch (e) { return "parts"; } })();
-if (!["parts", "brain", "turns", "machine", "loop", "who", "table"].includes(view)) view = "parts";
+if (!["parts", "progs", "brain", "turns", "machine", "loop", "who", "table"].includes(view)) view = "parts";
 let alt = null, altKey = "", earlierOpen = true;
 function setView(v){
   view = v;
@@ -1537,6 +1553,7 @@ function renderAlt(){
   if (view === "machine" || !model) return;
   if (view === "brain") renderBrain();
   else if (view === "parts") renderParts();
+  else if (view === "progs") renderProgs();
   else if (view === "turns") renderTurns();
   else if (view === "table") renderTable();
   else if (view === "who") renderWho();
@@ -1691,6 +1708,85 @@ function pDetail(d, most = 27){
 function pAgo(ms){ const a = fmtAge(ms); return a === "now" ? a : a + " ago"; }
 function pWidth(rate){ return 1.6 + Math.min(5, Math.log10(1 + (rate || 0)) * 2.6); }
 function pDur(rate){ return rate > 0 ? Math.max(0.6, Math.min(8, 6 / rate)) : 0; }
+// The Programs view (programs.py): every program of the design, in columns the contract's own links give.
+let gSel = null, gKey = "";
+function gState(states){
+  if (states.some(s => s === "flowing" || s === "called")) return "ok";
+  if (states.some(s => ["nopub", "notserved", "refused", "nocaller"].includes(s))) return "bad";
+  return "quiet";
+}
+function renderProgs(){
+  const b = (lastFull && lastFull.brain) || {}, pg = b.progs;
+  const box = $("altview");
+  if (!pg || pg.error){
+    const why = !lastFull ? "Waiting for the lamp's first picture…" : b.error ? b.error : pg && pg.error ? "No layout: " + pg.error : "Loading the design…";
+    const html = `<p class="mtx-head">${esc(why)}</p>`;
+    if (box.dataset.html !== html){ box.innerHTML = html; box.dataset.html = html; gKey = ""; }
+    return;
+  }
+  const key = "progs|" + pg.programs.map(p => p.p + ":" + p.col).join(",");
+  if (gKey !== key || !box.querySelector(".progs")){
+    gKey = key;
+    const cols = Array.from({length: pg.cols}, (_, c) => pg.programs.filter(p => p.col === c).sort((a, z) => a.row - z.row));
+    box.innerHTML = `<div class="parts progs"><p class="mtx-head">Every program in the design's table, live on the lamp. Each stands right of the programs it reads from, by the contract's links, so the layout follows the design. Click one for what it sends and reads.</p>` +
+      `<div class="cols" style="grid-template-columns:repeat(${pg.cols},minmax(128px,1fr))">${cols.map(c => `<div class="col">${c.map(p => `<div class="pc" data-p="${esc(p.p)}"></div>`).join("")}</div>`).join("")}</div>` +
+      `<div class="legend"></div><div class="pdet"></div></div>`;
+    box.dataset.html = "";
+    box.querySelector(".cols").addEventListener("click", ev => { const c = ev.target.closest(".pc"); gSel = c && c.dataset.p !== gSel ? c.dataset.p : null; updateProgs(); });
+    box.querySelector(".pdet").addEventListener("click", ev => { if (ev.target.closest(".close")){ gSel = null; updateProgs(); } });
+  }
+  updateProgs();
+}
+function updateProgs(){
+  const pg = lastFull && lastFull.brain && lastFull.brain.progs, root = $("altview").querySelector(".progs");
+  if (!pg || pg.error || !root) return;
+  const by = Object.fromEntries(pg.programs.map(p => [p.p, p]));
+  // who the picked program sends to and hears from, coloured by how that link does
+  const rel = {};
+  const sel = gSel && by[gSel];
+  if (sel){
+    const add = (p, st) => { if (p && p !== sel.p && by[p]) (rel[p] = rel[p] || []).push(st); };
+    sel.in.forEach(i => add(i.from, i.state));
+    sel.out.forEach(o => o.to.forEach(t => add(t.p, t.state)));
+    sel.calls.forEach(a => add(a.to, a.state));
+    sel.serves.forEach(a => add(a.by, a.state));
+  }
+  root.classList.toggle("picking", !!sel);
+  for (const el of root.querySelectorAll(".pc")){
+    const p = by[el.dataset.p]; if (!p) continue;
+    el.className = "pc" + (p.lit ? " lit" : "") + (gSel === p.p ? " sel" : "") + (rel[p.p] ? " rel-" + gState(rel[p.p]) : "");
+    const shown = p.out.filter(o => !o.unseen).slice(0, 4);
+    const more = p.out.length - shown.length;
+    el.innerHTML = `<div class="h"><span class="dot ${esc(p.run)}"></span>${esc(p.p.replace(/^pai-/, ""))}<span class="ag">${p.age != null ? esc(fmtAge(p.age)) : ""}</span></div>` +
+      `<div class="rl">${esc(p.role)}</div>` +
+      shown.map(o => `<div class="tp${o.rate ? "" : " quiet"}"><span>${esc(o.n)}</span><span class="rt">${o.rate ? esc(fmtRate(o.rate)) : o.age != null ? esc(fmtAge(o.age)) : "—"}</span></div>`).join("") +
+      (more > 0 ? `<div class="more">+${more} more</div>` : "") +
+      (p.serves.length ? `<div class="more">serves ${p.serves.length} ask${p.serves.length > 1 ? "s" : ""}</div>` : "");
+    el.title = `${p.p}: ${p.status}; ${p.run}` + (p.age != null ? `; last on the bus ${pAgo(p.age)}` : "; nothing on the bus since this page started");
+  }
+  const lit = pg.programs.filter(p => p.lit).length, run = pg.programs.filter(p => p.run === "running").length;
+  root.querySelector(".legend").innerHTML = `${lit} of ${pg.programs.length} programs put something on the bus in the last ${pg.lit_ms / 1000} s; ${run} running. ` +
+    `A border lights yellow when a program publishes. Picked, its senders and readers turn <b style="color:${P_COL.green}">green</b> where the link flows, ` +
+    `<b style="color:${P_COL.red}">red</b> where nothing publishes or serves it, grey where it is quiet, not yet or not listened to. ` +
+    `${pg.back.length} links run back against the columns (a loop, such as how each act went).`;
+  const det = root.querySelector(".pdet");
+  if (!sel){ det.classList.remove("show"); return; }
+  const st = s => `<td class="s-${esc(s)}">${esc(P_STATE[s] || s)}</td>`;
+  const ago = (a) => `<td class="r mono">${a != null ? esc(pAgo(a)) : "—"}</td>`;
+  const rate = (r) => `<td class="r mono">${r ? esc(fmtRate(r)) : "—"}</td>`;
+  const table = (head, rows) => rows.length ? `<table><tr class="q">${head.map(h => `<td>${h}</td>`).join("")}</tr>${rows.join("")}</table>` : `<p class="q">None.</p>`;
+  det.innerHTML = `<button class="close" title="Close">✕</button><h2 class="mono">${esc(sel.p)}</h2><div class="q">${esc(sel.role)} · ${esc(sel.status)} · ${esc(sel.run)}</div>` +
+    `<h3>Sends (${sel.out.length})</h3>` + table(["Topic", "To", "Rate", "Last seen"], sel.out.map(o =>
+      `<tr><td class="mono">${esc(o.n)}${o.extra ? ` <span class="q">(not in the design)</span>` : ""}</td><td>${o.to.map(t => `<span class="s-${esc(t.state)}">${esc(t.p)}</span>${t.today ? ` <span class="q">(today's way)</span>` : ""}`).join(", ") || "—"}</td>` +
+      (o.unseen ? `<td colspan="2" class="q">not listened</td>` : rate(o.rate) + ago(o.age)) + `</tr>`)) +
+    `<h3>Reads (${sel.in.length})</h3>` + table(["Topic", "From", "Rate", "Last seen", "State"], sel.in.map(i =>
+      `<tr><td class="mono">${esc(i.n)}${i.today ? ` <span class="q">(today's way)</span>` : ""}</td><td class="mono">${esc(i.from)}</td>${rate(i.rate)}${ago(i.age)}${st(i.state)}</tr>`)) +
+    `<h3>Asks it calls (${sel.calls.length})</h3>` + table(["Ask", "Of", "Calls", "Last", "State"], sel.calls.map(a =>
+      `<tr><td class="mono">${esc(a.n)}</td><td class="mono">${esc(a.to || "—")}</td><td class="r mono">${a.calls}</td>${ago(a.age)}${st(a.state)}</tr>`)) +
+    `<h3>Asks it serves (${sel.serves.length})</h3>` + table(["Ask", "For", "Calls", "Last", "State"], sel.serves.map(a =>
+      `<tr><td class="mono">${esc(a.n)}</td><td class="mono">${esc(a.by || "—")}</td><td class="r mono">${a.calls}</td>${ago(a.age)}${st(a.state)}</tr>`));
+  det.classList.add("show");
+}
 function renderParts(){
   const b = (lastFull && lastFull.brain) || {}, bx = b.boxes;
   const box = $("altview");

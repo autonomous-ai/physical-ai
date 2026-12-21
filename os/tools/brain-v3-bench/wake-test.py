@@ -8,10 +8,13 @@ import datetime
 import importlib.util
 import io
 import json
+import base64
 import os
 import sys
 import tempfile
 import unittest
+import wave
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -306,6 +309,73 @@ class Exclude(unittest.TestCase):
         self.assertEqual(ex.called_lines(ev), [(T0 - 6_200 - 10_000, T0 + 40_000)])
 
 
+pos = load("wake_positives", "wake_positives.py")
+
+
+def speech(at_ms, request, first_ms, dropped=0):
+    return row(at_ms, "pai-voice.service",
+               "pai-voice: request %d: its line's speech at the confirming moment: spans_ms_before=%d-%d,900-300 "
+               "speech_ms=2100 dropped=%d end_sent_early=false at_us=99 (shadow, #9697)"
+               % (request, first_ms, first_ms - 800, dropped))
+
+
+class Positives(unittest.TestCase):
+    def test_a_line_s_start_is_kept(self):
+        r = read_of([speech(T0 + 10_000, 7, 4_200)], T0, T0 + 60_000)
+        self.assertEqual(r["line_starts"], [[T0 + 5_800, 7, 2100, 0]])
+
+    def test_real_calls_by_how_the_name_model_heard_them(self):
+        m = 60_000
+        rows = []
+        # Request 1: began at 1 min, heard at the bar. Request 2: began at 3 min, only near. Request 3: missed.
+        for req, began, hearing in ((1, 1 * m, wake(T0 + 1 * m + 900, 0.95, ago=0)),
+                                    (2, 3 * m, near(T0 + 3 * m + 1_200, 0.56, ago=0)), (3, 5 * m, None)):
+            rows.append(speech(T0 + began + 4_000, req, 4_000))
+            rows += line(T0 + began + 6_000, req, True)
+            if hearing:
+                rows.append(hearing)
+        # A hearing 3 s into request 3's line is past the call's first 2.5 s: request 3 is still missed.
+        rows.append(wake(T0 + 5 * m + 3_000, 0.97, ago=0))
+        # Request 4 was called, but its line's start was never logged; request 5 a call found 1.5 s into its line.
+        rows += line(T0 + 7 * m, 4, True)
+        rows.append(row(T0 + 9 * m, "pai-voice.service",
+                        "pai-voice: request 5: a call came 1500 ms into the line: said on voice/state (PAI_SIMPLE_CALL, #8875)"))
+        rows += line(T0 + 9 * m + 2_000, 5, True)  # the same call, listed once
+        reads = [read_of(rows, T0, T0 + 10 * m, units_from=T0 - H)]
+        with tempfile.TemporaryDirectory() as out:
+            found = pos.calls(reads, [out], T0, T0 + 10 * m)
+        got = [(c["source"], c["class"], c["start_ms"] and c["start_ms"] - T0, c["score"]) for c in found]
+        self.assertEqual(got, [("person", "bar", 1 * m, 0.95), ("person", "near", 3 * m, 0.56), ("person", "missed", 5 * m, None),
+                               ("person", "no_start", None, None), ("partway", "missed", 9 * m - 2_500, None)])
+        self.assertEqual(pos.counts(found), {"person": {"bar": 1, "near": 1, "missed": 1, "no_start": 1}, "partway": {"missed": 1}})
+
+    def test_a_call_well_into_a_line_is_its_own_hearing_and_restarts_keep_requests_apart(self):
+        m = 60_000
+        call = "pai-voice: request %d: a call came %d ms into the line: said on voice/state (PAI_SIMPLE_CALL, #8875)"
+        # Request 4: the call came 6 s into a line; its hearing at the bar began 5.2 s into it.
+        rows = [wake(T0 + 1 * m + 5_200, 0.96, ago=0), row(T0 + 1 * m + 6_000, "pai-voice.service", call % (4, 6_000))]
+        rows += line(T0 + 1 * m + 8_000, 4, True)
+        # The voice restarts, and a person's later request 4 is a call of its own, at the bar.
+        rows += [speech(T0 + 8 * m + 3_000, 4, 3_000), wake(T0 + 8 * m + 600, 0.93, ago=0)] + line(T0 + 8 * m + 5_000, 4, True)
+        reads = [read_of(rows, T0, T0 + 10 * m, units_from=T0 - H)]
+        with tempfile.TemporaryDirectory() as out:
+            found = pos.calls(reads, [out], T0, T0 + 10 * m)
+        got = [(c["source"], c["class"], c["start_ms"] - T0, c["score"]) for c in found]
+        self.assertEqual(got, [("partway", "bar", 1 * m + 5_200, 0.96), ("person", "bar", 8 * m, 0.93)])
+        self.assertEqual(found[0]["line_start_ms"] - T0, 1 * m)
+
+    def test_a_played_call_is_listed_once_and_a_pass_s_calls_are_the_bench_s(self):
+        m = 60_000
+        rows = [speech(T0 + 1 * m + 4_000, 1, 4_000)] + line(T0 + 1 * m + 6_000, 1, True)
+        rows += [speech(T0 + 5 * m + 4_000, 2, 4_000)] + line(T0 + 5 * m + 6_000, 2, True)
+        reads = [read_of(rows, T0, T0 + 10 * m, units_from=T0 - H)]
+        with tempfile.TemporaryDirectory() as out:
+            live(out, [("time", T0 + 1 * m, T0 + 1 * m + 2_000)])
+            with mock.patch.object(pos.wake_day, "void_spans", return_value=[(T0 + 4 * m, T0 + 6 * m)]):
+                found = pos.calls(reads, [out], T0, T0 + 10 * m)
+        self.assertEqual([(c["source"], c["start_ms"] - T0) for c in found], [("played", 1 * m), ("pass", 5 * m)])
+
+
 class Tally(unittest.TestCase):
     def test_each_run_reads_on_from_the_last_read(self):
         asked = []
@@ -342,6 +412,151 @@ class Played(unittest.TestCase):
         self.assertEqual(day.when("1797840000"), 1797840000000)
         with self.assertRaises(ValueError):
             day.when("2026-12-21T15:00")
+
+
+win = load("wake_windows", "wake_windows.py")
+
+
+def block(at_ms, seq, samples, rate=16_000):
+    """One `pai-bus record` row of mic2/audio: its header's time, and a payload of a JSON head and samples."""
+    head = json.dumps({"sample_rate": rate, "channels": 1, "sample_format": "S16LE", "sequence": seq}).encode()
+    payload = head + b"\n" + b"".join(int(v).to_bytes(2, "little", signed=True) for v in samples)
+    return json.dumps({"header": {"at_unix_ms": at_ms}, "payload_b64": base64.b64encode(payload).decode()})
+
+
+class Windows(unittest.TestCase):
+    def test_a_recording_s_blocks_are_cut_at_their_own_times_and_a_gap_is_silence(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "mic2_audio.jsonl")
+            with open(path, "w") as f:
+                # 10 ms blocks (160 samples) stamped at their end: 1000-1010 ms of 1s, 1010-1020 of 2s,
+                # 1020-1030 lost, 1030-1040 of 3s; a header line and a block at 8 kHz are skipped.
+                f.write(json.dumps({"topic": "mic2/audio"}) + "\n")
+                for at, seq, v in ((T0 + 1010, 1, 1), (T0 + 1020, 2, 2), (T0 + 1040, 4, 3)):
+                    f.write(block(at, seq, [v] * 160) + "\n")
+                f.write(block(T0 + 1050, 5, [9] * 80, rate=8_000) + "\n")
+            found = win.blocks(path)
+        self.assertEqual([seq for _, seq, _ in found], [1, 2, 4])
+        data, lost = win.cut(found, T0 + 1005, T0 + 1035)
+        values = [int.from_bytes(data[i:i + 2], "little", signed=True) for i in range(0, len(data), 2)]
+        self.assertEqual(len(values), 480)
+        self.assertEqual((values[0], values[79], values[80], values[239], values[240], values[399], values[400]),
+                         (1, 1, 2, 2, 0, 0, 3))
+        self.assertEqual(lost, 10)
+        # Two overlapping segments hold the same blocks: each is placed once, and lost time isn't counted short.
+        twice = win.merged(found, found[1:])
+        self.assertEqual([seq for _, seq, _ in twice], [1, 2, 4])
+        self.assertEqual(win.cut(twice, T0 + 1005, T0 + 1035)[1], 10)
+        self.assertEqual(win.cut(found + found, T0 + 1005, T0 + 1035)[1], 10)
+
+    def test_each_hearing_s_window_is_labelled_by_the_voice_s_line(self):
+        s = 1000
+        rows = [wake(T0 + 10 * s, 0.95, ago=0), near(T0 + 11 * s, 0.6, ago=0),       # one window, two hearings
+                near(T0 + 60 * s, 0.55, ago=0), wake(T0 + 120 * s, 0.93, ago=0), near(T0 + 200 * s, 0.7, ago=0),
+                near(T0 + 400 * s, 0.8, ago=0)]                                      # outside the span asked for
+        rows += line(T0 + 14 * s, 7, True)                                           # the first: let out as a call
+        rows.append(row(T0 + 64 * s, "pai-voice.service",
+                        'pai-voice second: request 8: its answer is held back: not "Hey Lamp", and no conversation '
+                        'going on (PAI_SIMPLE_CALL)'))                               # the second: not called
+        rows.append(row(T0 + 126 * s, "pai-voice.service",
+                        "pai-voice: request 9: a call came 4000 ms into the line: said on voice/state (PAI_SIMPLE_CALL, #8875)"))
+        rows += line(T0 + 230 * s, 10, True)                                         # 30 s after: too late for 200 s
+        rows.append(near(T0 + 250 * s, 0.52, ago=0))
+        rows.append(row(T0 + 252 * s, "pai-voice.service",
+                        "pai-voice second: request 11: its answer is held back: no words heard in it (PAI_SIMPLE_CALL)"))
+        parsed = side.read_journal(rows)
+        ev = win.not_called(parsed, side.events(parsed))
+        got = win.windows(ev, T0, T0 + 300 * s)
+        self.assertEqual([(w["began_ms"] - T0, w["label"], w["request"], w["hearings"]) for w in got],
+                         [(10 * s, "called", 7, ["heard:0.950", "near:0.600"]), (60 * s, "not_called", 8, ["near:0.550"]),
+                          (120 * s, "called", 9, ["heard:0.930"]), (200 * s, "no_line", None, ["near:0.700"]),
+                          (250 * s, "no_words", 11, ["near:0.520"])])
+        self.assertEqual((got[0]["start_ms"] - T0, got[0]["end_ms"] - T0), (8_500, 14_000))
+
+    def test_take_writes_each_window_and_its_row_and_no_words(self):
+        s = 1000
+        rows = [wake(T0 + 2 * s, 0.97, ago=0)] + line(T0 + 5 * s, 3, True)
+        found = [(T0 + k * 10.0, k, (100).to_bytes(2, "little", signed=True) * 160) for k in range(1, 801)]
+        with tempfile.TemporaryDirectory() as d:
+            got = win.take(d, rows, found, T0, T0 + 6 * s)
+            with wave.open(os.path.join(d, got[0][-1])) as f:
+                frames = (f.getnframes(), f.getframerate(), f.getnchannels())
+        self.assertEqual(got, [[str(T0 + 500), str(T0 + 5_000), "called", str(T0 + 2_000), "heard", "0.970", "3",
+                                "heard:0.970", "0", "w-%d.wav" % (T0 + 2_000)]])
+        self.assertEqual(frames, (72_000, 16_000, 1))
+        self.assertEqual(len(got[0]), len(win.HEAD))
+
+
+FAKE_BUS = """#!/usr/bin/env python3
+import os, sys, time
+d = sys.argv[2]
+os.makedirs(d, exist_ok=True)
+open(os.path.join(d, "mic2_audio.jsonl"), "w").close()
+time.sleep(float(sys.argv[sys.argv.index("--seconds") + 1]))
+"""
+
+
+class WindowsRun(unittest.TestCase):
+    """main() with a stand-in pai-bus that records nothing and a journal with nothing in it."""
+
+    def run_main(self, out, take=None):
+        self.procs = procs = []
+        real_popen = win.subprocess.Popen
+
+        def popen(*a, **k):
+            procs.append(real_popen(*a, **k))
+            return procs[-1]
+        bus = os.path.join(os.path.dirname(out), "bus")
+        with open(bus, "w") as f:
+            f.write(FAKE_BUS)
+        os.chmod(bus, 0o755)
+        saved = (win.LINE_AFTER_S, win.JOURNAL_LAG_S, win.OVERLAP_S)
+        win.LINE_AFTER_S, win.JOURNAL_LAG_S, win.OVERLAP_S = 0.1, 0.1, 1
+        try:
+            with mock.patch.object(win.subprocess, "Popen", popen), mock.patch.object(win, "journal", lambda a, b: []), \
+                    mock.patch.object(win, "take", take or (lambda *a: [])):
+                win.main(["--out", out, "--hours", str(2.5 / 3600), "--segment-s", "1", "--pai-bus", bus])
+        finally:
+            win.LINE_AFTER_S, win.JOURNAL_LAG_S, win.OVERLAP_S = saved
+            self.stopped = all(p.poll() is not None for p in procs)
+            for p in procs:
+                if p.poll() is None:
+                    p.kill()
+                    p.wait()
+        return procs
+
+    def test_a_stop_part_way_stops_the_recorders_and_leaves_no_sound_behind(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+
+            def fail(*a):
+                raise RuntimeError("an unreadable row")
+            with self.assertRaises(RuntimeError):
+                self.run_main(out, take=fail)
+            self.assertTrue(self.procs and self.stopped)  # every recorder it started had ended when main returned
+            self.assertFalse(os.path.exists(os.path.join(out, ".segments")))
+
+    def test_a_run_s_files_are_its_own_and_a_leftover_is_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+            os.makedirs(os.path.join(out, ".segments", "s000003"))
+            self.run_main(out)
+            self.assertTrue(self.procs and self.stopped)
+            self.assertEqual(sorted(os.listdir(out)), ["windows.tsv"])
+            self.assertEqual(os.stat(out).st_mode & 0o777, 0o700)
+            self.assertEqual(os.stat(os.path.join(out, "windows.tsv")).st_mode & 0o777, 0o600)
+            os.chmod(out, 0o770)
+            with self.assertRaises(SystemExit):
+                win.main(["--out", out, "--hours", "0"])
+
+    def test_a_window_already_there_is_kept_and_not_listed_twice(self):
+        s = 1000
+        rows = [wake(T0 + 2 * s, 0.97, ago=0)]
+        found = [(T0 + k * 10.0, k, b"\x00\x00" * 160) for k in range(1, 801)]
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(len(win.take(d, rows, found, T0, T0 + 6 * s)), 1)
+            self.assertEqual(os.stat(os.path.join(d, "w-%d.wav" % (T0 + 2 * s))).st_mode & 0o777, 0o600)
+            self.assertEqual(win.take(d, rows, found, T0, T0 + 6 * s), [])
 
 
 if __name__ == "__main__":

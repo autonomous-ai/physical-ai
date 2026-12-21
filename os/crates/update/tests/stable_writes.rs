@@ -277,6 +277,12 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-choice.service" => {
             Some("514ef1995e96cd75a89694dfb3bbedae11c0f6f1c86eb3b7150740d5954a7b97")
         }
+        // #10709's A41: setup's one-shot that publishes the owner's
+        // language on the bus at each start of the lamp, added as Brain
+        // v3's parts are.
+        "product/pai-setup-language.service" => {
+            Some("1a5f297bd51485a5dcd142fa63f0436bc30c354124965ca7950352a65975cfd3")
+        }
         _ => None,
     }
 }
@@ -336,9 +342,14 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11312: faq's knowledge names Ask Grok under Linked accounts.
         // #12018 (Brain v3) adds two core skills, company-lean (with its move)
         // and company-look, which the choice starts for Mood's want.
+        // The PM's 11:49 on #11876 (Brain v3): with `PAI_SKILLS_ASK` gone,
+        // welcome-back's SKILL.md and the comments of welcome-back,
+        // watch-you-leave and smoky-air's skill.toml say the choice weighs
+        // what a skill starts by itself. Text and comments only: no key or
+        // value changes, so an update or a rollback runs every skill as before.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "aac4662375cd4cca2da7417aecf89dc4ea190e095d15b5a49e6bc3f3daa6e75d",
+            "da1b52a56b213a255231cc08bdaf5fdf0a74baeb3641c4d5fd9a60ba1c19687a",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -463,6 +474,18 @@ const EDITED: &[(&str, &str, &str)] = &[
          # pai-skills' state folder: the page and the reports ask pai-skills on `skills/state` for the skills\n\
          # turned off, the owner's camera and seen_more yeses and the runs counted (#10709), never read it here.\n\
          InaccessiblePaths=-/var/lib/pai-skills-state\n",
+    ),
+    // #10709, E3: the skills page, its remove and files checks, Share and
+    // the reports ask pai-skills on `skills/catalog` for the skills there
+    // are, and load none in pai-cloud; the four switches stay for Share's
+    // packer, which still loads the skill it packs.
+    (
+        "product/pai-cloud.service",
+        "# So the skills page loads skills as pai-skills does: its list loads each skill in this process\n\
+         # (lamp_skills::load_each), and these four of pai-skills' switches change what loads. A connector's\n",
+        "# So Share packs a skill as pai-skills loads it: its packer loads the skill in this process\n\
+         # (pai_skills::package::pack), and these four of pai-skills' switches change what loads (the skills\n\
+         # page loads none here: it asks pai-skills on `skills/catalog`, #10709). A connector's\n",
     ),
     // #10152, the eyes' known files retired (#10686): who is known is asked on
     // the who socket. pai-eyes takes an old line's --known-file once and
@@ -650,6 +673,47 @@ const EDITED: &[(&str, &str, &str)] = &[
     // no longer expects the `policy` part, which no build has now (Builder 4
     // on #11999).
     ("product/pai-health.service", " --expect policy", ""),
+    // #10709's A41: pai-skills reads the owner's language from setup's kept
+    // `setup/language`, so its unit no longer names the language file.
+    (
+        "product/pai-skills.service",
+        "# The owner's language, as the voice reads it (#4473): the turn-off's spoken yes is heard by English words only, so\n\
+         # an owner who speaks another language is never asked for one, and the lamp stays (#5777, unplug.md step 7).\n\
+         Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language\n",
+        "",
+    ),
+    // #10709's A41 (Mobile's P3 on #12150): pai-cloud reads the language from
+    // `setup/language`, so it starts after the one-shot that publishes it at
+    // boot, and a `system.info` as the lamp starts never says `en` before it.
+    (
+        "product/pai-cloud.service",
+        "After=network-online.target pai-actions.service\n",
+        "# After the owner's language is on the bus (setup/language, published at boot by pai-setup-language, #10709's\n\
+         # A41), so the app's first system.info as the lamp starts never says `en` for want of it.\n\
+         After=network-online.target pai-actions.service pai-setup-language.service\n",
+    ),
+    // Brain v3, the PM's 11:49 on #11876: what a skill starts by itself is
+    // raised as an impulse for the choice (pai-choice), so `PAI_SKILLS_ASK`
+    // and its comment go. A pai-skills from before reads the switch: under
+    // this unit, without it, such an older binary asks the old Policy of
+    // every skill it starts by itself, nothing answers `skills/ask`, and so
+    // it starts nothing by itself until updated again. A rollback is silent,
+    // never unweighed; a person's own asks (tools, the app) are unchanged.
+    (
+        "product/pai-skills.service",
+        "# PAI_SKILLS_ASK=skip acts without asking the Policy, but for Welcome back's hello: a skill whose\n\
+         # [ask] is the Policy's hello is asked still, on skills/ask (pai-policy --hello --act hello --gate),\n\
+         # for its hard rules, one hello an hour to each person among them (the first builder, 30 Oct, on the\n\
+         # launch testers' findings); unanswered, it is not said. Without PAI_SKILLS_ASK every skill is asked\n\
+         # about and refused, and nothing is done.\n",
+        "# What a skill starts by itself is raised as an impulse on skills/impulses, and the choice (pai-choice)\n\
+         # lets it through at a good moment, or not (docs/skills.md, \"The ask\"); nothing is done unweighed.\n",
+    ),
+    (
+        "product/pai-skills.service",
+        "Environment=PAI_SKILLS_ASK=skip\n",
+        "",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.
@@ -1121,7 +1185,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Both original updater slices survive alongside the renamed product ones.
     // Brain v3's five new parts on `first/brain-v3` (`added_digest`), and
     // `pai-addons.service` and `pai-policy.service` gone (#11935, #11999).
-    assert_eq!(install::PRODUCT.len(), 69);
+    // #10709's A41: `pai-setup-language.service` (`added_digest`).
+    assert_eq!(install::PRODUCT.len(), 70);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1156,8 +1221,9 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     }
     // With Brain v3's five new parts on `first/brain-v3` (`added_digest`),
     // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
-    // the product's and lamp-4ace's record's.
-    assert_eq!(build.units.len(), 84);
+    // the product's and lamp-4ace's record's; and the owner's language one-shot
+    // (`pai-setup-language.service`, #10709's A41).
+    assert_eq!(build.units.len(), 85);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

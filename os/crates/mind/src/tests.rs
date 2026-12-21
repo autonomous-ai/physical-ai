@@ -3867,6 +3867,98 @@ async fn pai_tasks_unsure_is_asked_again_and_a_lapsed_offer_let_go() {
     assert!(seen.cancels.is_empty(), "no cancel reaches pai-tasks");
 }
 
+/// On a lamp with no computer paired, pai-tasks has no `office` and refuses it `target` (the main
+/// test lamp, 21 Dec): with no target set, the work is prepared once on the lamp's own, under a
+/// call id of its own and a fresh guard, and the note names where it went. A refusal of the lamp
+/// too comes back as it is.
+#[test]
+fn work_refused_for_no_office_is_prepared_on_the_lamps_own_target() {
+    use pai_bus::service::{Server, Writer};
+    use tasks::Tasks;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let callers = [Writer::same_user()];
+    let bind = |op: &str, stem: &str| {
+        Server::bind_private(&bus, &format!("tasks/{op}"), stem, "tasks", &callers).unwrap()
+    };
+    let mut status = bind("status", "pai_msgs/TasksStatus");
+    let mut prepare = bind("prepare", "pai_msgs/TasksPrepare");
+    let seen = Arc::new(Mutex::new(Vec::<(String, Value)>::new()));
+    let lamp_too = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let serving = std::thread::spawn({
+        let (seen, lamp_too, stop) = (seen.clone(), lamp_too.clone(), stop.clone());
+        move || {
+            while !stop.load(Ordering::SeqCst) {
+                let tick = Duration::from_millis(2);
+                if let Some(request) = status.recv(tick).unwrap() {
+                    let answer = json!({"ok": true, "store_id": "s", "revision": 1,
+                        "summary": {"session_id": "sess"}});
+                    status.reply(request, Ok(answer)).unwrap();
+                }
+                if let Some(request) = prepare.recv(tick).unwrap() {
+                    let target = request.body["target"].as_str().unwrap_or("").to_owned();
+                    seen.lock()
+                        .unwrap()
+                        .push((request.call_id.clone(), request.body.clone()));
+                    let answer = if target == tasks::OWN_TARGET && !lamp_too.load(Ordering::SeqCst)
+                    {
+                        Ok(json!({"ok": true, "id": 5, "prepared_digest": "d"}))
+                    } else {
+                        Err("target".to_owned())
+                    };
+                    prepare.reply(request, answer).unwrap();
+                }
+            }
+        }
+    });
+    let ask = |id: &str| TaskAsk {
+        id: id.into(),
+        cause: Some("l-1".into()),
+        claim: pai_msgs::Claim {
+            source: "pai-mind".into(),
+            priority: pai_msgs::Priority::Person,
+            clock_id: "b".into(),
+            until_us: 1,
+        },
+    };
+    let bus_tasks = tasks::BusTasks::named_for_test(bus.clone());
+    assert_eq!(bus_tasks.target(), tasks::DEFAULT_TARGET);
+    let prepared = bus_tasks
+        .prepare(&ask("d-1-a1"), "Build me a weather app")
+        .unwrap();
+    assert_eq!(prepared.id, 5);
+    assert_eq!(
+        bus_tasks.target(),
+        tasks::OWN_TARGET,
+        "the note names the lamp"
+    );
+    {
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert_eq!(seen[0].0, "d-1-a1");
+        assert_eq!(seen[0].1["target"], tasks::DEFAULT_TARGET);
+        assert_eq!(seen[1].0, "d-1-a1-lamp");
+        assert_eq!(seen[1].1["target"], tasks::OWN_TARGET);
+        assert_eq!(seen[1].1["cause"], "l-1");
+        assert_ne!(
+            seen[0].1["guard"]["request_id"], seen[1].1["guard"]["request_id"],
+            "a fresh request id"
+        );
+    }
+    // The lamp is asked first now, and a refusal of it comes back as it is.
+    lamp_too.store(true, Ordering::SeqCst);
+    assert_eq!(
+        bus_tasks.prepare(&ask("d-2-a1"), "Build me a weather app"),
+        Err("target".to_owned())
+    );
+    stop.store(true, Ordering::SeqCst);
+    serving.join().unwrap();
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    assert_eq!(seen[2].1["target"], tasks::OWN_TARGET);
+}
+
 /// A refusal's code reaches the decision and the model only as a short code: free text, or one
 /// past a setting's 32 bytes, is `refused`.
 #[tokio::test]
@@ -4356,6 +4448,274 @@ async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
     }
 }
 
+/// Senses as [`acting`]'s, with the voice's newest line as `hearing/turn` keeps it, and its
+/// verdict on that line, set by the test.
+#[derive(Default)]
+struct Hearing {
+    line: Mutex<Option<(pai_msgs::HearingTurn, bool)>>,
+    verdict: Mutex<Option<pai_msgs::TurnVerdict>>,
+}
+
+impl Hearing {
+    /// A newer line, `request` 2, in `state` since now.
+    fn newer(&self, state: pai_msgs::TurnState) {
+        *self.line.lock().unwrap() = Some((
+            pai_msgs::HearingTurn {
+                line: "world-line-2".to_owned(),
+                state,
+                since_us: clock::now_us(),
+                request: Some(2),
+            },
+            false,
+        ));
+    }
+    /// The voice's verdict on request 2.
+    fn judged(&self, verdict: pai_msgs::TurnVerdict) {
+        *self.verdict.lock().unwrap() = Some(verdict);
+    }
+}
+
+impl Senses for Hearing {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        self.line.lock().unwrap().clone()
+    }
+    fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
+        (request == 2)
+            .then(|| *self.verdict.lock().unwrap())
+            .flatten()
+    }
+}
+
+/// [`acting`], with the voice's newest line in the test's hand.
+fn acting_hearing(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Hearing>, Arc<Stage>) {
+    let stage =
+        Arc::new(Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))));
+    let hearing = Arc::new(Hearing::default());
+    let mind = Mind::new(
+        Scripted::new(turns),
+        hearing.clone(),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    (mind, hearing, stage)
+}
+
+fn a_nod_then(next: &[&str]) -> Vec<Turn> {
+    vec![
+        Turn::says(&["Sure, a nod. ", " "])
+            .every(Duration::from_millis(100))
+            .calling("move", json!({"move": "nod"})),
+        Turn::says(next),
+    ]
+}
+
+/// Hears "give me a nod" as `id` while a newer line is under way, until its first words are out.
+async fn nod_asked(
+    mind: &Arc<Mind>,
+    id: &str,
+) -> (tokio::task::JoinHandle<Heard>, mpsc::Receiver<String>) {
+    let (tx, mut rx) = mpsc::channel(16);
+    let hearing = tokio::spawn({
+        let mind = mind.clone();
+        let line = line(id, "give me a nod");
+        async move { mind.hear(line, tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    (hearing, rx)
+}
+
+/// Reviewer 1's HOLD on #12151: the voice now reads an answer on past a newer line's start, so a
+/// person who says it again ("set a timer", heard nothing, "set a timer") must not get the first
+/// answer's act asked while they speak. Its acts wait on the newer line: judged answered, it
+/// reaches the mind and supersedes them, and the first answer asks none, however long the voice
+/// waited for a name before letting it out.
+#[tokio::test]
+async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_them() {
+    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["Sure, a nod."]));
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    let (older, _rx) = nod_asked(&mind, "l-190").await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(stage.asked().is_empty(), "its acts wait on the newer line");
+    hearing.newer(pai_msgs::TurnState::Ended);
+    hearing.judged(pai_msgs::TurnVerdict::Answered);
+    // Past the time a line with no verdict waits: an answered one still holds them.
+    tokio::time::sleep(NEWER_LINE_WORDS_WITHIN + Duration::from_millis(200)).await;
+    assert!(
+        stage.asked().is_empty(),
+        "judged answered, it still holds them"
+    );
+    hear(&mind, line("world-line-2", "give me a nod")).await;
+    let older = tokio::time::timeout(Duration::from_secs(5), older)
+        .await
+        .expect("the older answer ends")
+        .unwrap();
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    assert!(older.decision.acts.is_empty());
+    // Nothing asked for the first: the newer line's own answer is the one that may act.
+    assert!(stage.asked().is_empty());
+}
+
+/// The voice let the answer go while its acts waited (a stop, or a line it answered): they are not
+/// asked.
+#[tokio::test]
+async fn an_answers_acts_waiting_on_a_newer_line_are_not_asked_once_it_is_let_go() {
+    let (mind, hearing, stage) = acting_hearing(a_nod_then(&[]));
+    hearing.newer(pai_msgs::TurnState::Pausing);
+    let (hearing_it, rx) = nod_asked(&mind, "l-192").await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    drop(rx);
+    let heard = tokio::time::timeout(Duration::from_secs(5), hearing_it)
+        .await
+        .expect("the answer ends")
+        .unwrap();
+    assert_eq!(heard.ended, quiet::CUT);
+    assert!(heard.decision.acts.is_empty());
+    assert!(stage.asked().is_empty());
+}
+
+/// Waits out the answer, gathering the rest of its words.
+async fn rest_of(
+    hearing: tokio::task::JoinHandle<Heard>,
+    mut rx: mpsc::Receiver<String>,
+) -> (Heard, String) {
+    let mut rest = Vec::new();
+    while let Some(piece) = rx.recv().await {
+        rest.push(piece);
+    }
+    (hearing.await.unwrap(), rest.concat())
+}
+
+/// A newer line that ends with no words never reaches the mind and gets no verdict (room sound):
+/// the acts wait `NEWER_LINE_WORDS_WITHIN` past its end, then are asked, and the answer goes on to
+/// its end.
+#[tokio::test]
+async fn an_answers_acts_are_asked_once_a_newer_line_ends_with_no_words() {
+    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["There you go."]));
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    let (hearing_it, rx) = nod_asked(&mind, "l-193").await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(stage.asked().is_empty());
+    hearing.newer(pai_msgs::TurnState::Ended);
+    let ended = std::time::Instant::now();
+    let (heard, rest) = rest_of(hearing_it, rx).await;
+    assert!(ended.elapsed() >= NEWER_LINE_WORDS_WITHIN - Duration::from_millis(100));
+    assert_eq!(heard.ended, ended::WHOLE);
+    assert_eq!(
+        heard.decision.acts,
+        [Act::new("body", "move", Some("nod".into()))]
+    );
+    assert_eq!(stage.asked().len(), 1);
+    assert!(rest.contains("There you go."), "{rest:?}");
+}
+
+/// Scholes's P2-a on #12151: a newer line with words judged held back (not said to the lamp) says
+/// the kept answer in its place, so the answer's acts are asked as soon as the verdict is out, not
+/// after a wait.
+#[tokio::test]
+async fn an_answers_acts_are_asked_as_soon_as_a_newer_line_is_judged_held_back() {
+    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["There you go."]));
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    let (hearing_it, rx) = nod_asked(&mind, "l-194").await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(stage.asked().is_empty());
+    hearing.judged(pai_msgs::TurnVerdict::HeldBack);
+    let judged = std::time::Instant::now();
+    let (heard, rest) = rest_of(hearing_it, rx).await;
+    assert!(
+        judged.elapsed() < NEWER_LINE_WORDS_WITHIN / 2,
+        "{:?}",
+        judged.elapsed()
+    );
+    assert_eq!(heard.ended, ended::WHOLE);
+    assert_eq!(stage.asked().len(), 1);
+    assert!(rest.contains("There you go."), "{rest:?}");
+}
+
+/// Brain Mind's ask on #12151: a newer line that stays open (a television, a fan) holds the acts
+/// only up to `NEWER_LINE_WAIT_MOST`; then they are asked, never dropped as a cut.
+#[tokio::test]
+async fn an_answers_acts_are_asked_when_a_newer_line_stays_open_past_the_most_wait() {
+    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["There you go."]));
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    let asked = std::time::Instant::now();
+    let (hearing_it, rx) = nod_asked(&mind, "l-195").await;
+    let (heard, rest) = rest_of(hearing_it, rx).await;
+    assert!(
+        asked.elapsed() >= NEWER_LINE_WAIT_MOST,
+        "{:?}",
+        asked.elapsed()
+    );
+    assert_eq!(heard.ended, ended::WHOLE);
+    assert_eq!(
+        heard.decision.acts,
+        [Act::new("body", "move", Some("nod".into()))]
+    );
+    assert_eq!(stage.asked().len(), 1);
+    assert!(rest.contains("There you go."), "{rest:?}");
+}
+
+/// What counts as a newer line: judged held back, never; judged answered, always; else one open
+/// and renewed, or one ended after the line was handed over and within `NEWER_LINE_WORDS_WITHIN`;
+/// never the line itself, nor one lapsed or ended before.
+#[test]
+fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
+    use pai_msgs::{HearingTurn, TurnState, TurnVerdict};
+    let at = |line: &str, state, since_us| HearingTurn {
+        line: line.to_owned(),
+        state,
+        since_us,
+        request: Some(2),
+    };
+    let within = NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
+    let (heard, now) = (10_000_000, 12_000_000);
+    let open = (at("n", TurnState::Pausing, 11_000_000), false);
+    assert!(newer_line_pending(Some(&open), None, "l", heard, now));
+    assert!(
+        !newer_line_pending(Some(&open), None, "n", heard, now),
+        "itself"
+    );
+    let held = Some(TurnVerdict::HeldBack);
+    assert!(!newer_line_pending(Some(&open), held, "l", heard, now));
+    let lapsed = (at("n", TurnState::Speaking, 11_000_000), true);
+    assert!(!newer_line_pending(Some(&lapsed), None, "l", heard, now));
+    // Ended after this line was heard, and less than `within` ago.
+    let just = (at("n", TurnState::Ended, 11_000_000), true);
+    let soon = 11_000_000 + within - 1;
+    assert!(newer_line_pending(Some(&just), None, "l", heard, soon));
+    assert!(!newer_line_pending(Some(&just), held, "l", heard, soon));
+    let long_ago = (at("n", TurnState::Ended, 10_500_000), true);
+    let (later, answered) = (10_500_000 + within, Some(TurnVerdict::Answered));
+    assert!(!newer_line_pending(
+        Some(&long_ago),
+        None,
+        "l",
+        heard,
+        later
+    ));
+    assert!(newer_line_pending(
+        Some(&long_ago),
+        answered,
+        "l",
+        heard,
+        later
+    ));
+    let before = (at("n", TurnState::Ended, heard - 1), false);
+    assert!(!newer_line_pending(
+        Some(&before),
+        answered,
+        "l",
+        heard,
+        now
+    ));
+    assert!(!newer_line_pending(None, answered, "l", heard, now));
+}
+
 /// Superseded before any words were heard: nothing was promised, and nothing is asked.
 #[tokio::test]
 async fn an_answer_superseded_before_its_words_asks_nothing() {
@@ -4507,4 +4867,231 @@ fn a_search_answer_is_told_in_three_or_says_why() {
         search::ask_of("weather in Hanoi"),
         json!({"query": "weather in Hanoi"})
     );
+}
+
+/// One impulse, at most one said decision (the main test lamp's double hello, 21 Dec 14:20): the
+/// choice asking again for a hello the mind already said gets it back as taken, so its skill never
+/// says it plain, and nothing more is said or asked of the model.
+#[tokio::test]
+async fn an_impulse_the_mind_said_is_never_said_again() {
+    let (mind, model, kept, stage) = welcome_desk(
+        vec![
+            Turn::says(&["Welcome back. "]),
+            Turn::says(&["Welcome back again. "]),
+        ],
+        Stage::default(),
+    );
+    let first = mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    assert!(first.said);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let again = mind
+        .moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
+            tx.send(taken).unwrap();
+        })
+        .await;
+    assert_eq!(
+        rx.recv().unwrap(),
+        moment::Taken {
+            taken: vec!["welcome-1".into()],
+            said: false
+        }
+    );
+    assert!(!again.said);
+    assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
+    assert_eq!(again.cause_id, "welcome-1");
+    assert_eq!(stage.said.lock().unwrap().len(), 1, "said once");
+    assert_eq!(model.asked().len(), 1, "worded once");
+    let said: Vec<_> = kept.all().into_iter().filter(|d| d.said).collect();
+    assert_eq!(said.len(), 1, "one said decision for the impulse");
+    let reply = pai_msgs::MindMomentReply {
+        taken: vec!["welcome-1".into()],
+        said: false,
+    };
+    reply
+        .check_answers(&moment_ask(&["welcome-1"], 2_000))
+        .unwrap();
+}
+
+/// A moment with one impulse said and one new: only the new one is worded, and both come back
+/// taken.
+#[tokio::test]
+async fn a_moment_words_only_the_impulses_not_said_yet() {
+    use pai_msgs::ImpulseKind::Moment;
+    let model = Scripted::new(vec![
+        Turn::says(&["Welcome back. "]),
+        Turn::says(&["Time for some water? "]),
+    ]);
+    let desk = Desk(
+        vec![
+            impulse("welcome-1", "welcome-back", Moment, true),
+            impulse("water-1", "water", Moment, true),
+        ],
+        None,
+    );
+    let stage = Arc::new(Stage::default());
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(desk),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let both = mind
+        .moment(moment_ask(&["welcome-1", "water-1"], 2_000), move |taken| {
+            tx.send(taken).unwrap();
+        })
+        .await;
+    assert_eq!(
+        rx.recv().unwrap(),
+        moment::Taken {
+            taken: vec!["water-1".into(), "welcome-1".into()],
+            said: true
+        }
+    );
+    assert_eq!(both.cause_id, "water-1");
+    let words = &model.asked()[1].words;
+    assert!(
+        words.contains("water") && !words.contains("welcome-back"),
+        "{words}"
+    );
+}
+
+/// The mind speaks a line of its own only when the choice hands it over (`mind/moment`): impulses
+/// standing on `skills/impulses` are read only to word the ids a moment asks, so a line's answer
+/// never mentions them and nothing is said through the voice without a moment.
+#[tokio::test]
+async fn standing_impulses_are_never_said_without_a_moment() {
+    let (mind, model, kept, stage) =
+        welcome_desk(vec![Turn::says(&["Yes, I'm here."])], Stage::default());
+    let (decision, _) = hear(&mind, line("l-imp", "are you there?")).await;
+    assert_eq!(decision.cause, "line");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        stage.said.lock().unwrap().is_empty(),
+        "nothing said by voice/say"
+    );
+    assert!(kept.all().iter().all(|decision| decision.cause != "moment"));
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1);
+    assert!(
+        !asked[0].system.contains("welcome-back") && !asked[0].words.contains("welcome-back"),
+        "{}",
+        asked[0].system
+    );
+}
+
+/// A moment that starts while another is still saying one of its impulses never says it again:
+/// the impulse is reserved before it is said, so the second words only the other and answers both
+/// taken (Reviewer 4's P3 on #12205).
+#[tokio::test]
+async fn a_moment_overlapping_one_still_saying_its_impulse_never_says_it_again() {
+    use pai_msgs::ImpulseKind::Moment;
+    let model = Scripted::new(vec![
+        Turn::says(&["Welcome back. "]),
+        Turn::says(&["Some water? "]),
+    ]);
+    let desk = Desk(
+        vec![
+            impulse("welcome-1", "welcome-back", Moment, true),
+            impulse("water-1", "water", Moment, true),
+        ],
+        None,
+    );
+    // The voice takes 400 ms to take words: the first moment is still saying when the second
+    // reaches its own.
+    let stage = Arc::new(Stage {
+        voice_takes: Duration::from_millis(400),
+        ..Stage::default()
+    });
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(desk),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let first = {
+        let mind = mind.clone();
+        tokio::spawn(async move { mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await })
+    };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let second = mind
+        .moment(moment_ask(&["welcome-1", "water-1"], 2_000), move |taken| {
+            tx.send(taken).unwrap();
+        })
+        .await;
+    assert_eq!(
+        rx.recv().unwrap(),
+        moment::Taken {
+            taken: vec!["water-1".into(), "welcome-1".into()],
+            said: true
+        }
+    );
+    assert_eq!(second.cause_id, "water-1");
+    assert!(first.await.unwrap().said);
+    let words = &model.asked()[1].words;
+    assert!(
+        words.contains("water") && !words.contains("welcome-back"),
+        "{words}"
+    );
+}
+
+/// The reservation itself: all or none, under one lock. A set with one already reserved reserves
+/// none and gives that one back; let go, they can be reserved again.
+#[test]
+fn impulses_are_reserved_all_or_none() {
+    let (mind, _, _, _) = welcome_desk(vec![], Stage::default());
+    let ids = |list: &[&str]| list.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+    assert_eq!(mind.reserve(&ids(&["a", "b"])), Ok(()));
+    assert_eq!(mind.reserve(&ids(&["b", "c"])), Err(ids(&["b"])));
+    assert_eq!(
+        mind.reserve(&ids(&["c"])),
+        Ok(()),
+        "c was not reserved by the refused set"
+    );
+    mind.let_go(&ids(&["a", "b"]));
+    assert_eq!(mind.reserve(&ids(&["b"])), Ok(()));
+}
+
+/// Words the voice doesn't take leave the impulse free: a later moment asks the voice again, and
+/// is never told it was said already.
+#[tokio::test]
+async fn an_impulse_the_voice_refused_is_not_counted_as_said() {
+    let (mind, _model, _kept, _stage) = welcome_desk(
+        vec![
+            Turn::says(&["Welcome back. "]),
+            Turn::says(&["Welcome back. "]),
+        ],
+        Stage {
+            voice_refuses: Some("busy"),
+            ..Stage::default()
+        },
+    );
+    for _ in 0..2 {
+        let decision = mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::VOICE));
+    }
+}
+
+/// No answer from the voice: whether it took the words isn't known, so the impulse stays reserved
+/// and a later moment never says it (at most a hello not said, never two; Reviewer 4's P3 on
+/// #12215).
+#[tokio::test]
+async fn an_impulse_the_voice_never_answered_for_is_not_said_again() {
+    let (mind, _model, _kept, stage) = welcome_desk(
+        vec![
+            Turn::says(&["Welcome back. "]),
+            Turn::says(&["Welcome back. "]),
+        ],
+        Stage {
+            voice_takes: Duration::from_secs(5),
+            ..Stage::default()
+        },
+    );
+    let first = mind.moment(moment_ask(&["welcome-1"], 500), |_| {}).await;
+    assert_eq!(first.quiet.as_deref(), Some(moment::quiet::LATE));
+    let again = mind.moment(moment_ask(&["welcome-1"], 500), |_| {}).await;
+    assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
+    assert!(stage.said.lock().unwrap().is_empty());
 }

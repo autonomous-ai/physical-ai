@@ -4,10 +4,10 @@
 //! that it stops on purpose.
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
-use pai_msgs::{Diagnostic, HearingLine, HearingTurn, Level, WorldDoing, WorldState};
+use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
 use pai_world::contract::{RobotOutcome, WorldEvent};
 use pai_world::read::{Counts, Input, look_on, unix_ms};
-use pai_world::{DoingCadence, HEARING, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World};
+use pai_world::{DoingCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -131,12 +131,6 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         bus.publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
-    // The turn and the heard line from today's voice topics, until the voice
-    // says them itself (Brain v3, `hearing.rs`).
-    let mut turns =
-        bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), HEARING)?;
-    let mut lines =
-        bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), HEARING)?;
     // On the desk's clock, every message says so (`clock`, its boot id), so
     // readers on that clock judge pai-world's stamps by it, as they judge
     // the desk's own (the acceptance check's one clock). On a lamp, the
@@ -148,14 +142,11 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             &mut doing_out,
             &mut events,
             &mut diagnostics,
-            &mut turns,
-            &mut lines,
         ] {
             publisher.stamp_monotonic_clock();
         }
     }
     let mut world = World::new();
-    world.hearing_tag(turns.boot());
     let mut cadence = ViewCadence::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
@@ -176,15 +167,6 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         let any = look_on(&mut world, &mut ears, boot, &mut counts, &*now);
         let (now, wall) = now();
         let quiet = quiet_hours(zone.minute_of_day(wall));
-        // The turn and the heard line first: what the person is doing
-        // comes before what the lamp makes of it.
-        let (said_turns, said_lines) = world.take_hearing(now);
-        for turn in said_turns {
-            let _ = turns.publish_json(now, &turn);
-        }
-        for line in said_lines {
-            let _ = lines.publish_json(now, &line);
-        }
         // How each act went, then the news, then the moment that holds
         // both: a reader of the news finds it in the next state.
         for outcome in world.take_outcomes() {

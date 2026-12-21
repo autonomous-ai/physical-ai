@@ -153,6 +153,9 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // set up (#806, #811).
     embedded!("pai-setup.service"),
     embedded!("pai-setup-reset.service"),
+    // The owner's language on the bus at each start of the lamp (#10709's
+    // A41): a one-shot in the target, setup/language kept for pai-skills.
+    embedded!("pai-setup-language.service"),
     embedded!("pai-setup-done.path"),
     // Root's helpers for what the app changes after setup, without a reset
     // (#1959, #2853): the names' and zone's, and the Wi-Fi's with its boot
@@ -236,6 +239,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-services.service",
     "pai-setup-change@.service",
     "pai-setup-keys@.service",
+    "pai-setup-language.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
     "pai-setup-wifi-restore.service",
@@ -4256,8 +4260,9 @@ mod tests {
             assert!(part(text).is_some(), "{name} starts through a current link");
         }
         // Setup, its reset, the waking face, its recovery (#3020) and
-        // setup's four helpers (the names', the Wi-Fi's and its boot
-        // restore, and the own keys', #8367) share one binary, and so do the air and its bus clock,
+        // setup's five helpers (the names', the Wi-Fi's and its boot
+        // restore, the own keys', #8367, and the owner's language at boot,
+        // #10709's A41) share one binary, and so do the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
         // helper (#2892), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
         // and its region one-shot (#6256) and the body's port one-shot (#8594);
@@ -4265,7 +4270,7 @@ mod tests {
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 16,
+            services - 17,
             "every product service is a part"
         );
         for part in &parts {

@@ -93,6 +93,20 @@ Only `did` is done. `live-N.json` keeps the steps as `task_asks` and `task_ended
 
 **A pass takes the lamp's own lock** (`lamp-lock.sh try`), renews it every 4 minutes while it plays, and releases it. A live test stopped with `kill` removes the pass's recording and releases the lock first, as Ctrl-C does; `kill -9` leaves both. A pass whose lock was taken by someone else while it played is VOID, and so is one that failed in any way; the next pass runs as usual. When someone else holds the lock, such as the A/B bench, the pass is VOID: "the lamp's lock is held". The nap hour and a lamp that can't hear also void a pass. `lamp-lock.sh` reaches `<lamp>.local` with `PAI_SSH`. If the lamp's host key is kept under its address, add `-o HostKeyAlias=<address>` there.
 
+### A line played as a case (`room_sound.py`)
+
+The PM's c7907629237 (#11876, 21 Dec): the live test plays some lines as the hard cases a person's day holds, since the product owner no longer runs test sessions. `room_sound.Player(voice, rate).play(case, text, clip=None)` plays one line on the iMac and gives its start and end:
+- `plain`: the `say` voice, as always.
+- `busy`: four other `say` voices talking about everyday things underneath, never the lamp's name. They start 1 s before the line and stop 1 s after it, each 16 dB under the line, so about 10 dB under it together: a conversation one desk away. The office is one room for sound, so `busy_due` lets a pass play it at most once an hour.
+- `far`: the line played 11 dB lower, a call from 2.5 m against the desk's 0.7 m. On 1 Dec the product owner put calls from across the room out of the wake model's scope ([name.md](../../docs/name.md)), so these rows are measured, not held to the 95%.
+- `heldout`: a "Hey Lamp" clip in one of the kept set's voices that training never saw, then the rest of the line in the `say` voice. The clips are taken in turn from `~/heldout-calls` on the iMac (or `PAI_HELDOUT_CALLS`). No person's own voice is played in the office (the PM's 17:12 on #12233), so its rows say "held-out voice", never "real".
+
+The levels come from `say`'s own output, not from a measurement at the lamp: the pass's `room_db` says what the lamp heard. To hear a case on the iMac:
+
+    python3 -I os/tools/brain-v3-bench/room_sound.py try busy "Hey Lamp, what time is it?"
+
+Its test, `room-sound-test.py`, checks each case's commands in order, without playing anything. It checks that the room stops even when the line fails, the held-out clips taken in turn, that the room's talk never holds the name, the levels, and the hour between busy rooms.
+
 ## How a run goes
 
 The bench runs on the Mac beside the lamp, and the lines are played from that Mac's speakers with `say`. Each round goes like this:
@@ -203,7 +217,42 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - windows summed, with gaps said;
 - a run reading on from the last read, and `--no-read`;
 - the verdict at each boundary and its bounds;
+- the real calls: a line's start kept, each call's class at the bar, near or missed, a call well into a line at its own hearing and listed once, a request number used again after a restart, and a played call and a pass's call;
+- the recording day's windows: a recording's blocks cut at their own times with a gap as silence, overlapping segments' blocks taken once, each hearing's window and its label (`called`, `not_called`, `no_words`, `no_line`), a window written with its row and not written twice, and a run stopped part way stopping its recorders and leaving no segments;
 - that no words come back.
+
+### The real calls, as positives (`wake_positives.py`)
+
+The PM's 16:12 backlog (#11258, 21 Dec): the next wake candidate needs real calls as positives. On the main test lamp, 2 of 11 real calls that afternoon scored 0.53 and 0.57 against 0.95 to 0.99 for the rest, and played sets don't show that miss. The same tally keeps where each line's speech began: the voice tells a line's speech at its confirming moment (`its line's speech at the confirming moment: spans_ms_before=…`, `line_speech.rs`, always on), and the line began its oldest span's start before that. Then:
+
+    wake_positives.py --tally negatives.jsonl --live OUT --from 2026-12-21T11:05+07:00 --to 2026-12-21T14:05+07:00
+
+This prints each real call, in Unix ms on the lamp's clock, with its source and how the installed `pai-name` heard it:
+- `person`: a line the voice let out as a call or took as the name alone, from where its speech began, for 2.5 s;
+- `partway`: a call found partway into a line. It begins at the best hearing in the line up to when the voice knew it, or 2.5 s before then if there was none. Its line isn't listed again (by request number and time, since numbers start again when the voice restarts);
+- `played`: a call the live test played;
+- `pass`: a call inside a live pass that kept no play times, which is the bench's, not a person's.
+
+Each call is `bar`, `near` or `missed`, from its best hearing between 0.5 s before it and its end. A line whose start wasn't logged, as in reads from before this, or one whose older spans were dropped, is `no_start` and can't be cut. `--json` adds the counts. A call that both the model and the words missed isn't listed: nothing on the lamp knew it was one.
+
+### The recording day's windows (`wake_windows.py`)
+
+The PM's 17:12 on #12233 (21 Dec): real calls become candidate 3's positives through a recording day on the main test lamp, narrowly. Only the few seconds around each name event, heard or near, are kept, on the lamp's own machine in the wake data folder. Nothing is uploaded, posted or played aloud, and each window is labelled from what came of it. On the lamp, as root, with `wake_side.py` beside it:
+
+    python3 -I wake_windows.py --out WAKE_DATA_DIR --hours 8
+
+- **How it records:** `mic2/audio` in one-minute segments (`pai-bus record`), each running 30 s into the next, so no sound falls between them. A segment is cut once the next one has ended and the journal has logged its lines' verdicts.
+- **What it keeps:** for each `pai-name` hearing at the bar or near it, the sound from 1.5 s before it began to 3 s after, as `w-<began_ms>.wav` (16 kHz mono). Each window also gets a row in `windows.tsv`: its span, label, the hearing's kind and score, the voice's request, every hearing inside it, and the milliseconds the bus lost in it.
+- **What it deletes:** each segment as soon as it's cut, keeping its last 1.5 s in memory for the next one's first window. So at most three minutes of the room's sound are ever on the disk (three segments, and the one just begun), and only the windows stay.
+- **On any stop** (the hours done, an error, Ctrl-C or `SIGTERM`), it stops its recorders and removes `.segments`. A `.segments` left by a run killed outright is removed when the next run starts, and it says so.
+
+The label comes from the voice's lines up to 20 s after the hearing began:
+- `called`: a line let out as a call, or a call found partway into a line;
+- `not_called`: a line held because it had no call word and no conversation was going on;
+- `no_words`: a line held because no words were heard in it;
+- `no_line`: none of these.
+
+The windows overlap the live test's calls. To tell a played call from a person's, join `windows.tsv` with `live-N.json`'s `played` times; both are on the lamp's clock. About 70 name events an hour came in the midday hours of 21 Dec, so about 10 MB an hour.
 
 ## Its test
 

@@ -1,7 +1,9 @@
-//! `hearing/turn` and `hearing/line` from what the voice already says, with
-//! the voice unchanged (Brain v3, `docs/brain-v3-contract.md`; beside the
-//! outcome bridge, `outcome.rs`). When the voice comes to say them itself,
-//! this part goes quiet ([`Hearing::voice_says_it`]) and is then deleted.
+//! `hearing/turn` and `hearing/line`, said by the voice (Brain v3,
+//! `docs/brain-v3.md`: "`hearing/turn` (new) from `pai-voice`"), made from
+//! what the voice already tells: its activity, state, words heard and verdict,
+//! with the name heard and a touch. It was `pai-world`'s bridge until the
+//! voice said them itself (the PM's "features" arrow); `pai-world` now only
+//! reads `hearing/turn`. [`start`] runs it on a thread of the voice's own.
 //!
 //! - **The turn** comes from `voice/activity`, whether the person is
 //!   speaking in the voice's listening turn (`PAI_EXPRESSION_OUT=on` on
@@ -72,7 +74,6 @@ pub struct Hearing {
     waiting: VecDeque<Waiting>,
     name_at: Option<u64>,
     touch_at: Option<u64>,
-    quiet: bool,
     turns: Vec<HearingTurn>,
     lines: Vec<HearingLine>,
 }
@@ -88,22 +89,9 @@ impl Hearing {
             .collect::<String>()
             .to_ascii_lowercase();
         Self {
-            tag: if tag.is_empty() { "world".into() } else { tag },
+            tag: if tag.is_empty() { "voice".into() } else { tag },
             ..Self::default()
         }
-    }
-
-    /// The voice says the turn itself: from now on this bridge says nothing.
-    pub fn voice_says_it(&mut self) {
-        self.quiet = true;
-        self.open = None;
-        self.waiting.clear();
-        self.turns.clear();
-        self.lines.clear();
-    }
-
-    pub fn quiet(&self) -> bool {
-        self.quiet
     }
 
     /// The turns and lines to say, oldest first.
@@ -116,9 +104,6 @@ impl Hearing {
 
     /// The person's activity in the voice's listening turn (`voice/activity`).
     pub fn activity(&mut self, activity: &PersonActivity, at_us: u64) {
-        if self.quiet {
-            return;
-        }
         let same = self.open.as_ref().is_some_and(|open| {
             open.session == activity.session_id && open.request == activity.request
         });
@@ -211,9 +196,6 @@ impl Hearing {
     }
 
     fn called_now(&mut self, why: CalledWhy) {
-        if self.quiet {
-            return;
-        }
         let Some(open) = &mut self.open else {
             return;
         };
@@ -232,9 +214,6 @@ impl Hearing {
     /// voice went quiet ends, and a line that waited long enough for its
     /// verdict is said as not called.
     pub fn tick(&mut self, now_us: u64) {
-        if self.quiet {
-            return;
-        }
         if self
             .open
             .as_ref()
@@ -357,6 +336,114 @@ fn not_called() -> Called {
         open: false,
         why: None,
     }
+}
+
+/// The voice's own topics and the two calls it reads, under this name.
+pub const SUBSCRIBER: &str = "voice_hearing";
+/// How often the thread looks: well inside the turn's 100 ms.
+pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
+
+/// Says `hearing/turn` and `hearing/line` on `bus_root`, on a thread of the
+/// voice's own, once per process. A bus that can't be opened leaves them
+/// unsaid, with one journal line; the voice goes on.
+pub fn start(bus_root: &std::path::Path) {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    let root = bus_root.to_owned();
+    STARTED.call_once(move || {
+        let started = std::thread::Builder::new()
+            .name("pai-voice-hearing".into())
+            .spawn(move || match pai_bus::Bus::new(&root) {
+                Ok(bus) => {
+                    if let Err(error) = run(&bus, &std::sync::atomic::AtomicBool::new(false)) {
+                        eprintln!("pai-voice: hearing/turn is not said: {error}");
+                    }
+                }
+                Err(error) => eprintln!("pai-voice: hearing/turn is not said: {error}"),
+            });
+        if let Err(error) = started {
+            eprintln!("pai-voice: hearing/turn is not said: {error}");
+        }
+    });
+}
+
+/// The thread's work on `bus` until `stop`: reads what the voice tells, and
+/// says the turn and the line as [`Hearing`] makes them, under the voice's
+/// name (`bus_out::SOURCE`).
+pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io::Result<()> {
+    use pai_msgs::{NameHeard, TouchEvent};
+    let source = crate::bus_out::SOURCE;
+    let mut turns =
+        bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), source)?;
+    let mut lines =
+        bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), source)?;
+    let topics = [
+        (PersonActivity::TOPIC, PersonActivity::TYPE),
+        (VoiceState::TOPIC, VoiceState::TYPE),
+        (Speech::TOPICS[0], Speech::TYPE),
+        (VoiceTurn::TOPIC, VoiceTurn::TYPE),
+        (NameHeard::TOPIC, NameHeard::TYPE),
+        (TouchEvent::TOPIC, TouchEvent::TYPE),
+    ];
+    let mut ears = topics
+        .iter()
+        .map(|(topic, kind)| bus.subscribe_typed(topic, SUBSCRIBER, kind))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    let mut hearing = Hearing::new(turns.boot());
+    eprintln!("pai-voice: hearing/turn and hearing/line said by the voice");
+    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+        for (at, ear) in ears.iter_mut().enumerate() {
+            while let Ok(Some(message)) = ear.recv(std::time::Duration::ZERO) {
+                if message.expired {
+                    continue;
+                }
+                let now = pai_bus::monotonic_us();
+                match topics[at].0 {
+                    PersonActivity::TOPIC => {
+                        if let Ok(value) = message.parse::<PersonActivity>() {
+                            hearing.activity(&value, now);
+                        }
+                    }
+                    VoiceState::TOPIC => {
+                        if let Ok(value) = message.parse::<VoiceState>() {
+                            hearing.voice_state(&value, now);
+                        }
+                    }
+                    VoiceTurn::TOPIC => {
+                        if let Ok(value) = message.parse::<VoiceTurn>() {
+                            hearing.verdict(&value, now);
+                        }
+                    }
+                    NameHeard::TOPIC => hearing.name_heard(now),
+                    // As pai-world took it: one with touch controls off is
+                    // not a call.
+                    TouchEvent::TOPIC => {
+                        if message
+                            .parse::<TouchEvent>()
+                            .is_ok_and(|touch| touch.enabled)
+                        {
+                            hearing.touch(now);
+                        }
+                    }
+                    _ => {
+                        if let Ok(value) = message.parse::<Speech>() {
+                            hearing.heard(&value, now);
+                        }
+                    }
+                }
+            }
+        }
+        let now = pai_bus::monotonic_us();
+        hearing.tick(now);
+        let (said_turns, said_lines) = hearing.take();
+        for turn in said_turns {
+            let _ = turns.publish_json(now, &turn);
+        }
+        for line in said_lines {
+            let _ = lines.publish_json(now, &line);
+        }
+        std::thread::sleep(LOOK_EVERY);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

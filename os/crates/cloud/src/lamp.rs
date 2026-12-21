@@ -616,10 +616,17 @@ impl Real {
         read(&self.places.etc.join("timezone"))
     }
 
-    /// The owner's language (#4473), always said: `en` with no file, so the
-    /// app tells English from a lamp too old to say (Mobile on #4473).
+    /// The owner's language (#4473), always said: `en` with none kept, so
+    /// the app tells English from a lamp too old to say (Mobile on #4473).
+    /// From setup's kept `setup/language` (#10709's A41), which the change
+    /// helper publishes before it answers a `language.set`, so the app reads
+    /// the new one at once. Read without a writer list: setup's writers are
+    /// one-shots, so its kept value is the one there is.
     pub fn language(&self) -> &'static str {
-        crate::settings::language(&read(&self.places.etc.join("pai/setup/language")))
+        let kept = self
+            .latest(pai_msgs::SetupLanguage::TOPIC)
+            .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok());
+        crate::settings::language(kept.as_ref())
     }
 
     /// The default route's own address, for `local_ip`.
@@ -698,6 +705,8 @@ impl Real {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            id: None,
+            cause: None,
         };
         out.publish_json(pai_ipc::monotonic_us(), &request)
             .map(|_| ())
@@ -1707,14 +1716,19 @@ mod tests {
             .unwrap();
         assert_eq!(info["host"]["language"], "en");
         assert_eq!(info["host"]["timezone"], "Asia/Ho_Chi_Minh");
+        // Setup's kept `setup/language` (#10709's A41), not the file: a
+        // file alone says nothing.
         let file = root.join(pai_setup::keys::LANGUAGE_FILE.trim_start_matches('/'));
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, "ja\n").unwrap();
+        assert_eq!(lamp.host()["language"], "en");
+        pai_setup::language_topic::publish(lamp.bus.as_ref().unwrap(), &file).unwrap();
         let info = crate::answer::answer(&mut lamp, "system.info", &Value::Null)
             .unwrap()
             .unwrap();
         assert_eq!(info["host"]["language"], "ja");
         std::fs::write(&file, "de\n").unwrap();
+        pai_setup::language_topic::publish(lamp.bus.as_ref().unwrap(), &file).unwrap();
         assert_eq!(lamp.host()["language"], "en");
         assert_eq!(
             crate::answer::answer(&mut lamp, "mic.get", &Value::Null),
