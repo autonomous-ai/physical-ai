@@ -266,7 +266,7 @@ fn voice_mute(muted: bool, sleep: bool, control: bool) -> pai_msgs::VoiceMute {
     }
 }
 
-/// Contract 0.22 (Scholes's conditions on #11876): the gate keeps a change
+/// Contract 0.27 (Scholes's conditions on #11876): the gate keeps a change
 /// of `voice/mute`, never the second's republish; a restarted voice saying
 /// its mute again is no change, so no lift is ever kept; a paired computer's
 /// hold is a person's mute; a sleep is a sleep; a lift opens.
@@ -359,6 +359,19 @@ fn the_voices_record_is_carried_over_once() {
         (record.muted, record.muted_by.as_deref()),
         (true, Some("unreadable"))
     );
+    // An empty credential (the voice has no record): no mute.
+    let empty = gate("empty");
+    std::fs::write(&voice, "").unwrap();
+    mute::carry_over(&empty, &voice).unwrap();
+    assert!(mute::read(&empty).is_none());
+    assert_eq!(mute::load(&empty, &voice), Mute::Open);
+    // A mark that is a dangling link counts as done, and nothing is made
+    // through it: the carry-over never writes where a link points.
+    let linked = gate("linked");
+    let target = dir.path().join("target-of-link");
+    std::os::unix::fs::symlink(&target, linked.join(mute::CARRIED)).unwrap();
+    assert!(!mute::carry_over(&linked, &voice).unwrap());
+    assert!(!target.exists());
     let none = gate("none");
     mute::carry_over(&none, &dir.path().join("absent.json")).unwrap();
     assert!(none.join(mute::CARRIED).exists());
@@ -366,7 +379,7 @@ fn the_voices_record_is_carried_over_once() {
     assert_eq!(mute::load(&none, &voice), Mute::Open);
 }
 
-/// Contract 0.22 on the bus: a gate that starts after the mute was said
+/// Contract 0.27 on the bus: a gate that starts after the mute was said
 /// (killed, muted on the button, started) is muted by the voice's next
 /// once-a-second republish, live and writer-checked: a writer-checked
 /// subscriber never reads the kept file, which any group member may write.

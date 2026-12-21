@@ -147,13 +147,25 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     // A person's mute, read before the gate first says anything (contract
     // 0.19). With no state folder (the virtual lamp), none: its stand-in
     // voice keeps no mute. With one, the gate follows `voice/mute` until the
-    // controls move out of the voice (0.22): each change, never the second's
+    // controls move out of the voice (0.27): each change, never the second's
     // republish, shuts the senses at once and is then kept on disk.
     let mut following = None;
     let mut follow = pai_gate::mute::Follow::from(None);
     match &state {
         Some(dir) => {
-            let mute = pai_gate::mute::load(dir, Path::new(pai_gate::mute::VOICE_RECORD));
+            // The voice's record as systemd hands it over (`LoadCredential`), else
+            // where it lies (a developer's machine): carried into the gate's
+            // folder once, as the gate's own user, then read with it until then.
+            let voice = std::env::var_os("CREDENTIALS_DIRECTORY")
+                .map(|dir| PathBuf::from(dir).join(pai_gate::mute::VOICE_CREDENTIAL))
+                .unwrap_or_else(|| PathBuf::from(pai_gate::mute::VOICE_RECORD));
+            match pai_gate::mute::carry_over(dir, &voice) {
+                Ok(true) => eprintln!("pai-gate: the voice's mute record carried over"),
+                Ok(false) => {}
+                // Read from the voice's record itself, then: never open.
+                Err(error) => eprintln!("pai-gate: the carry-over failed: {error}"),
+            }
+            let mute = pai_gate::mute::load(dir, &voice);
             eprintln!("pai-gate: a person's mute, as kept: {mute:?}");
             gate.muted(mute);
             follow = pai_gate::mute::Follow::from(pai_gate::mute::read(dir));
@@ -282,49 +294,12 @@ fn wall_ms() -> u64 {
         .map_or(0, |since| since.as_millis() as u64)
 }
 
-/// `pai-gate carry-over --state-dir DIR [--voice-record FILE]`: the root
-/// step at the gate's start (contract 0.19), once.
-fn carry_over(mut args: impl Iterator<Item = String>) -> ExitCode {
-    let (mut dir, mut voice) = (None, PathBuf::from(pai_gate::mute::VOICE_RECORD));
-    while let Some(arg) = args.next() {
-        match (arg.as_str(), args.next()) {
-            ("--state-dir", Some(value)) => dir = Some(PathBuf::from(value)),
-            ("--voice-record", Some(value)) => voice = PathBuf::from(value),
-            _ => {
-                eprintln!("usage: pai-gate carry-over --state-dir DIR [--voice-record FILE]");
-                return ExitCode::from(2);
-            }
-        }
-    }
-    let Some(dir) = dir.filter(|dir| dir.is_absolute()) else {
-        eprintln!("pai-gate: carry-over needs an absolute --state-dir");
-        return ExitCode::from(2);
-    };
-    match pai_gate::mute::carry_over(&dir, &voice) {
-        Ok(true) => {
-            eprintln!("pai-gate: the voice's mute record carried over");
-            ExitCode::SUCCESS
-        }
-        Ok(false) => ExitCode::SUCCESS,
-        Err(error) => {
-            // The gate then reads the voice's record itself, and a record
-            // it can't read is a mute: never open.
-            eprintln!("pai-gate: the carry-over failed: {error}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
 fn main() -> ExitCode {
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
     let (mut clock_file, mut boot, mut state) = (None, None, None);
-    let mut args = std::env::args().skip(1).peekable();
-    if args.peek().map(String::as_str) == Some("carry-over") {
-        args.next();
-        return carry_over(args);
-    }
+    let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),

@@ -20,11 +20,12 @@ Slice=pai-parts.slice
 Nice=10
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-# A person's mute is kept here (contract 0.19, 0.22): the voice's root-owned record carried over once, as root,
-# before the gate reads anything; a failed carry-over leaves the gate reading the voice's record, never open.
+# A person's mute is kept here (contract 0.19, 0.27). The voice's root-owned record comes as a credential, an
+# empty one when it has none: the gate carries it over once as its own user, and reads it until then, never open.
 StateDirectory=pai-gate
 StateDirectoryMode=0700
-ExecStartPre=+/opt/pai/gate/current/pai-gate carry-over --state-dir /var/lib/pai-gate
+LoadCredential=voice-mute:/var/lib/pai/voice/mute/record.json
+SetCredential=voice-mute:
 ExecStart=/opt/pai/gate/current/pai-gate --bus-root /run/pai-bus --state-dir /var/lib/pai-gate
 Restart=on-failure
 RestartSec=10s

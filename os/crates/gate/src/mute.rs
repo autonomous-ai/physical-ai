@@ -19,6 +19,8 @@ pub const FILE: &str = "mute.json";
 pub const CARRIED: &str = "carried-over";
 /// The voice's record of today's builds (root's), read until [`CARRIED`].
 pub const VOICE_RECORD: &str = "/var/lib/pai/voice/mute/record.json";
+/// The credential systemd hands the gate a copy of it under.
+pub const VOICE_CREDENTIAL: &str = "voice-mute";
 /// The most bytes of a record read.
 const MOST_BYTES: u64 = 4096;
 
@@ -71,7 +73,7 @@ pub struct Record {
 }
 
 impl Record {
-    /// What `voice/mute` says, as a record (contract 0.22, the transition
+    /// What `voice/mute` says, as a record (contract 0.27, the transition
     /// until the controls move out of the voice): a paired computer's hold
     /// counts as a person's mute, and a sleep is a sleep.
     pub fn of_voice(said: &pai_msgs::VoiceMute, at_ms: u64) -> Record {
@@ -177,18 +179,21 @@ pub fn read(dir: &Path) -> Option<Record> {
 }
 
 /// The voice's record carried over into the gate's folder `dir`, once
-/// (contract 0.19): run as root at the gate's start, before it reads
-/// anything. Nothing once [`CARRIED`] is there. A muted voice record
-/// becomes the gate's, a sleep a sleep; one that can't be read becomes a
-/// mute (`muted_by: unreadable`); none leaves the gate with none. The files
-/// are given to the folder's owner, the gate's user. `Ok(true)` when it
-/// carried over now.
+/// (contract 0.19): by the gate itself, as its own user, at its start, from
+/// the copy systemd hands it as a credential (`LoadCredential=voice-mute`,
+/// the voice's root-owned record; an empty one when the voice has none).
+/// No root step writes in the gate's folder. Nothing once [`CARRIED`] is
+/// there in any form, a link included. A muted voice record becomes the
+/// gate's, a sleep a sleep; one that can't be read becomes a mute (`muted_by:
+/// unreadable`); none, or an empty one, leaves the gate with none. The mark
+/// is made new, never through a link. `Ok(true)` when it carried over now.
 pub fn carry_over(dir: &Path, voice_record: &Path) -> io::Result<bool> {
-    if dir.join(CARRIED).exists() {
+    if fs::symlink_metadata(dir.join(CARRIED)).is_ok() {
         return Ok(false);
     }
     let record = match bytes_of(voice_record) {
         Ok(None) => None,
+        Ok(Some(bytes)) if bytes.iter().all(u8::is_ascii_whitespace) => None,
         Ok(Some(bytes)) => Some(
             serde_json::from_slice::<serde_json::Value>(&bytes)
                 .ok()
@@ -208,16 +213,15 @@ pub fn carry_over(dir: &Path, voice_record: &Path) -> io::Result<bool> {
         ),
         Err(_) => Some(unreadable()),
     };
-    let owner = fs::metadata(dir)?;
-    use std::os::unix::fs::MetadataExt;
-    let give = |path: &Path| std::os::unix::fs::chown(path, Some(owner.uid()), Some(owner.gid()));
     if let Some(record) = record {
         keep(dir, &record)?;
-        give(&dir.join(FILE))?;
     }
-    let mark = dir.join(CARRIED);
-    fs::write(&mark, b"")?;
-    give(&mark)?;
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .mode(0o600)
+        .open(dir.join(CARRIED))?;
     fs::File::open(dir)?.sync_all()?;
     Ok(true)
 }
@@ -267,10 +271,10 @@ pub fn keep(dir: &Path, record: &Record) -> io::Result<()> {
     fs::File::open(dir)?.sync_all()
 }
 
-/// `voice/mute`'s one writer (contract 0.22): any other is passed over.
+/// `voice/mute`'s one writer (contract 0.27): any other is passed over.
 pub const VOICE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
 
-/// Following `voice/mute` (contract 0.22, until the controls move out of the
+/// Following `voice/mute` (contract 0.27, until the controls move out of the
 /// voice): the mute as kept, and a change said but not yet kept.
 #[derive(Debug)]
 pub struct Follow {
