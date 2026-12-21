@@ -8,8 +8,14 @@ from pai import cli, env_submit as site
 
 
 @pytest.fixture
-def folder(tmp_path, monkeypatch):
+def folder(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    catalog = tmp_path_factory.mktemp("catalog")
+    booth = catalog / "photo-booth"
+    booth.mkdir(parents=True, exist_ok=True)
+    (booth / "environment.json").write_text('{"name":"photo-booth","scored_by":"judge"}')
+    monkeypatch.setenv("PAI_ENVIRONMENTS", str(catalog))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / ".state"))
     monkeypatch.setenv("PAI_SITE_URL", "http://127.0.0.1:8800")
     monkeypatch.setenv("PAI_HOME", str(tmp_path / ".config"))
     (tmp_path / ".pai-env.json").write_text('{"name":"photo-booth"}')
@@ -146,6 +152,26 @@ def test_practice_only_stops_before_login(folder, monkeypatch, capsys):
     (folder / ".pai-env.json").write_text('{"name":"desk"}')
     assert cli.main(["env", "submit"]) != 0
     assert capsys.readouterr().err.splitlines() == ["pai: desk is practice only and does not accept submissions."]
+
+
+@pytest.mark.parametrize("moved", [True, False])
+def test_unknown_or_moved_fork_stops_before_credentials_and_pack(folder, monkeypatch, capsys, moved):
+    from pai import environments
+
+    if moved:
+        source = folder / ".sources" / "my-fork"
+        source.mkdir(parents=True)
+        (source / "environment.json").write_text('{"name":"my-fork","scored_by":"goals"}')
+        environments.remember(source)
+        assert environments.created("my-fork") == source.resolve()
+        source.rename(source.with_name("renamed"))
+    assert environments.created("my-fork") is None
+    (folder / ".pai-env.json").write_text('{"name":"my-fork"}')
+    for function in ("credential", "pack", "request"):
+        monkeypatch.setattr(site, function, lambda *args: pytest.fail("must refuse locally"))
+    assert cli.main(["env", "submit"]) != 0
+    assert capsys.readouterr().err.splitlines() == [
+        "pai: my-fork is practice only and does not accept submissions."]
 
 
 def test_local_problem_guide_stays_out_of_submission(tmp_path):

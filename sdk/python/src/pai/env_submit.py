@@ -194,7 +194,7 @@ def run(args):
             folder = f"../environments/{environment}/"
         raise LampError(f"{environment} is practice only. To share it, send the source folder {folder}")
     entry = environments.catalog()["entries"].get(environment)
-    if entry and environments.listing(entry).get("scored") is False:
+    if not entry or not environments.listing(entry).get("scored"):
         raise LampError(f"{environment} is practice only and does not accept submissions.")
     try:
         dry = getattr(args, "dry_run", False)
