@@ -15,12 +15,13 @@ Use a separate environment if you already have another package named `pai`.
 pip install physical-ai-sdk==0.1.113rc8
 ```
 
-Use a trusted network. The bridge starts automatically after setup, so anyone on that network can control the robot. Replace the example below with your robot’s name.
+For the named-robot CLI in this checkout, run `python -m pip install -e sdk/python` from the repository root. Run `hash -r` in zsh and verify with `pai robot ls`.
+
+Use a trusted network. The bridge starts automatically after setup, so anyone on that network can control the robot. Run `pai robot ls` and select your robot with `pai robot use NAME` before listing its topics. Selection asks the robot to nod.
 
 <!-- checked: read-only -->
 ```sh
-export ROBOT=lamp-1a2b.local
-pai find
+pai topic ls
 ```
 
 ## Build with the kit
