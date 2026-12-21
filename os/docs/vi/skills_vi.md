@@ -6210,15 +6210,17 @@ bằng lời nói:
   được tạo, mỗi phần từng bị đọc sai thành "no" trên 23756 (Alex, 21/12: 14
   trong 19 FAIL): `asks` liệt kê các cụm từ khởi động nó, nên kỹ năng có
   `asks` mà không có trigger làm đúng "when I say ..." và cụm từ phải đúng
-  lời người dùng ("study time" cho "study hour" là không đúng yêu cầu); đèn
-  có "warm" nhưng không có "warm white" hay "cool white", hai màu này được
-  viết thành `white`; trigger `room/presence`
+  lời người dùng ("study time" cho "study hour" là không đúng yêu cầu); màu
+  của bước đèn phải đúng màu người dùng nêu, hoặc mã của nó, và không màu
+  nào khác thay cho một màu trắng; trigger `room/presence`
   hay `humans/faces/tracked` chạy khi có người ở bàn ("when I sit down");
   `level` của bước đèn là 1 đến 5, `dim` giảm nó, `out = true` tắt đèn và
   `for` là thời gian giữ, không bao giờ là lúc chạy; `cue = "hum"` là ngân
   nga. Cụm hai từ mà chính đèn viết cho một từ của người dùng ("party time"
   cho "party", `one_word_asks_kept`) được cho judge thấy là đúng từ của họ,
-  nên từ đèn thêm vào không bao giờ bị tính là sai. Tám ca đối chứng sai một
+  và màu mà đèn đổi tên (`colour_named`: "warm white" giữ thành `white`,
+  màu trắng ấm của chính đèn) được cho thấy như lúc viết, nên không phép
+  đổi tên nào bị tính là sai (w02 của 23756). Tám ca đối chứng sai một
   chỗ (sai màu, cụm từ, giờ, kiểu mờ dần hay có mặt) vẫn là "no" (pre-review
   P2-2). Judge không định tuyến lần tạo: bản nháp có trigger, không
   `net`, không script ("no watch on the web" của #8079) mà bước task không
@@ -6268,7 +6270,8 @@ bằng lời nói:
   `the_judges_prompt_says_what_a_watch_means`;
   `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`,
   `a_first_no_is_asked_once_more_and_the_second_answer_decides`,
-  `the_judge_sees_the_persons_one_word_never_the_lamps_added_one`).
+  `the_judge_sees_the_persons_one_word_never_the_lamps_added_one`,
+  `the_judge_sees_a_colour_as_written_never_the_lamps_rename`).
 - Bước nhanh đối chiếu từ (giữ ngay kỹ năng chung một từ nội dung với câu,
   chỉ xét kỹ năng không chung từ nào và chỉ với tên và lời các bước, bỏ qua
   câu ít hơn ba từ nội dung) đã bị gỡ (#10680, luật của nhóm không thêm luật

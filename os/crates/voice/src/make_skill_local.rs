@@ -6501,15 +6501,9 @@ fn kept_line(made: &Result<Made, Refused>, models_cannot: bool, ms: u128) -> Str
     }
 }
 
-/// The longest the judge of a voice make is waited for (#7621): every
-/// English voice make that reaches `made_skill::packed_and_kept`'s keep
-/// waits on it since #10680 removed the word-overlap pass that spared most
-/// makes the call. The 1.5 s it was copied the
-/// voice's Live-era tool deadline and cut the very times the judge is to
-/// be measured by; [`crate::make_core_offer::JUDGE_WITHIN`] already allows
-/// 2 s, and a make already says it is making, so the person waits.
-/// Measuring bound for #10680's ROW; set to p90 + room from the judge
-/// journal line's ms (kit-10046j ARM=art).
+/// The longest the judge of a voice make is waited for (#7621, each of its
+/// answers): a measuring bound for #10680's ROW, to be set to p90 + room
+/// from the judge journal line's ms (why 6 s: docs/skills.md).
 pub const JUDGE_WITHIN: Duration = Duration::from_millis(6_000);
 
 /// The most bytes of the judge's answer read, about 300 tokens.
@@ -6528,14 +6522,14 @@ const JUDGE_SYSTEM: &str = "You check whether a voice assistant made the skill a
                             down\"). A trigger on clock/local with field known runs on the lamp's \
                             clock: with a cooldown and no during, every cooldown (\"1h\" is \
                             hourly); with a one-minute during, once at that time each day, or only \
-                            on its days when it names them. The lamp has \"warm\" but no \"warm \
-                            white\" or \"cool white\": a light step asked for either is written \
-                            colour = \"white\". A colour may be a code. Its level is its \
-                            brightness from 1 to 5, dim lowers it, out = true turns it off, and \
-                            for is how long the step holds, never when it runs; light steps in a \
-                            row flash, fade or flicker. cue = \"hum\" hums. A [[do]] task step is \
-                            the lamp's agent doing the task's words each time the skill runs. tell \
-                            = \"once_while_holding\" tells the person once each time what the task \
+                            on its days when it names them. A light step's colour must be the one \
+                            the person named, or a code for it: no other colour stands for a \
+                            white. A colour may be a code. Its level is its brightness from 1 to \
+                            5, dim lowers it, out = true turns it off, and for is how long the \
+                            step holds, never when it runs; light steps in a row flash, fade or \
+                            flicker. cue = \"hum\" hums. A [[do]] task step is the lamp's agent \
+                            doing the task's words each time the skill runs. tell = \
+                            \"once_while_holding\" tells the person once each time what the task \
                             checks comes to hold, so \"tell me if\" or \"tell me when\" something \
                             happens asks for a watch: a skill that checks it on the clock or on an \
                             event and tells when it holds does what was asked. Do not rule on its \
@@ -8330,12 +8324,12 @@ light = { dim = 1 }
             "\"tell me if\"",
             "watch",
             // #10680 (23756): a spoken phrase's start held to the person's
-            // words, presence, white for warm white and an off light.
+            // words, presence, a colour held to the one named and an off light.
             "asks lists phrases that start it",
             "\"study time\" for \"study hour\" is not what was asked",
             "room/presence",
             "\"when I sit down\"",
-            "no \"warm white\"",
+            "no other colour stands for a white",
             "out = true turns it off",
             "never when it runs",
         ] {
