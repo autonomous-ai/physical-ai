@@ -40,14 +40,16 @@ PROGRAM = re.compile(r"\bpai-[a-z0-9-]+")
 # passed over. Any other line is an error, so a drawing this cannot read fails dash-test.py, never the page.
 _SHAPES = [("[[", "]]"), ("[(", ")]"), ("([", "])"), ("((", "))"), ("{{", "}}"), ("[/", "/]"), ("[\\", "\\]"),
            ("[", "]"), ("(", ")"), ("{", "}"), (">", "]")]
-_NODE_ID = re.compile(r"\s*([A-Za-z_][\w-]*)")
+# an id may hold a dash, but never the start of an arrow (`A-->B`, `A-.->B`, `A---B`, `A==>B`)
+_NODE_ID = re.compile(r"\s*([A-Za-z_](?:[\w]|-(?![-.>])(?<!=))*)")
 _LINK = re.compile(r"""\s*(?:
-      (?P<plain>-->|---|==>|===|-\.->|-\.-)(?:\s*\|(?P<pw>[^|]*)\|)?
+      (?P<plain>-{2,}>|-{3,}|={2,}>|={3,}|-\.+->|-\.+-)(?:\s*\|(?P<pw>[^|]*)\|)?
     | --\s+(?P<sw>[^>]*?)\s*(?P<sa>-->|---)
     | -\.\s+(?P<dw>.*?)\s*(?P<da>\.->|\.-)
     | ==\s+(?P<tw>.*?)\s*(?P<ta>==>|===)
     )\s*""", re.X)
-_SKIP = ("flowchart", "graph", "direction", "classDef", "class ", "style ", "linkStyle", "click ", "%%")
+# styling and layout lines, each a whole word: a box called `graphs` or `directions` is still a box
+_SKIP = re.compile(r"(?:flowchart|graph|direction|classDef|class|style|linkStyle|click)(?:\s|$)|%%")
 
 
 def _label(raw):
@@ -111,12 +113,10 @@ def parse(text):
                           "group": groups[-1] if groups else None}
         else:
             boxes.setdefault(nid, None)
-            if boxes[nid] is None and groups:
-                boxes[nid] = None
 
     for line in m.group(1).splitlines():
         line = line.strip().rstrip(";").strip()
-        if not line or line.startswith(_SKIP):
+        if not line or _SKIP.match(line):
             continue
         if line == "end":
             if not groups:

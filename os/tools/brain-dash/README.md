@@ -77,7 +77,7 @@ rows are made of ids, codes, numbers and times, because nothing else reaches thi
 ## The Brain view
 
 The boxes and arrows are the diagram in [brain-v3.md](../../docs/brain-v3.md) ("How the parts work together"),
-read from the doc each time the server starts (`boxes.py`), so the view follows the design as it changes. It reads mermaid's usual ways of writing a flowchart: any box shape, words in or beside an arrow, thick and plain lines, chains and `&`, and subgraphs, whose boxes are drawn as boxes. A line it can't read fails `dash-test.py` on the design's own PR, so a redrawn diagram never reaches the page unread. Solid
+read from the doc each time the server starts (`boxes.py`), so the view follows the design as it changes. It reads mermaid's usual ways of writing a flowchart: any box shape, words in or beside an arrow, arrows with or without spaces and of any length, thick and plain lines, chains and `&`, and subgraphs, whose boxes are drawn as boxes. A line it can't read fails `dash-test.py` on the design's own PR, so a redrawn diagram never reaches the page unread. Solid
 arrows are topics, dashed arrows asks, as the diagram draws them. Each arrow carries the contract's topics and
 asks whose sender and reader sit in the two boxes it joins.
 

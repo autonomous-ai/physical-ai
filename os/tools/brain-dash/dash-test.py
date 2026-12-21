@@ -387,6 +387,18 @@ flowchart TB
                           ("X", "W", "", False), ("Y", "W", "", False)])
         self.assertEqual(boxes.parse(SMALL)["edges"], boxes.parse(SMALL.replace("\n    X", ";\n    X"))["edges"])
 
+    def test_a_box_named_like_a_styling_word_and_arrows_without_spaces_are_read(self):
+        # Reviewer 4 on #12225: `graphs` and `directions` were dropped as styling lines; `A-->B` was one id
+        head = "## 2. How the parts work together\n\n```mermaid\nflowchart LR\n%s\n```\n"
+        for line, edge in [('graphs["g"] --> B["b"]', ("graphs", "B", False)),
+                           ('directions["d"] -.-> B["b"]', ("directions", "B", True)),
+                           ('A["a"]-->B["b"]', ("A", "B", False)), ('A["a"]-.->B["b"]', ("A", "B", True)),
+                           ('A["a"]---B["b"]', ("A", "B", False)), ('A["a"]==>B["b"]', ("A", "B", False)),
+                           ('A["a"] ----> B["b"]', ("A", "B", False)), ('my-box["a"] --> B["b"]', ("my-box", "B", False)),
+                           ('A["a"]\n    B["b"]\n    A-->B', ("A", "B", False))]:
+            d = boxes.parse(head % line)
+            self.assertEqual([(e["from"], e["to"], e["dashed"]) for e in d["edges"]], [edge], line)
+
 
 class LiveBoxes(unittest.TestCase):
     def setUp(self):
