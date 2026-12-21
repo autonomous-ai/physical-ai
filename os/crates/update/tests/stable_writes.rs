@@ -316,11 +316,13 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
-        // trust the eyes' who.sock once gave, as that socket is gone. Pin the
-        // mapped 21233 unit and its replacement.
+        // trust the eyes' who.sock once gave, as that socket is gone. #10709's
+        // A42 gives it the owner's name credential, pai-skills' until then, and
+        // `--owner-file %d/owner` for `memory/person`. Pin the mapped 21233
+        // unit and its replacement.
         "product/pai-memory.service" => Some((
             "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
-            "f2b2caa3376108ac0199ad15c2eaa39bb7e7691743f7dee1ff2b49dca4300ec7",
+            "a5b3ad5c2067dfdd4196a2039afe8fb5717708115634e4c00d3cff14ec066a48",
         )),
         // #10152's last units step sets lamp-4ace's PAI_EYES_WHO_SOCKET to
         // `eyes/who`, as the product's, with its comment: that lamp runs the
@@ -534,10 +536,22 @@ const EDITED: &[(&str, &str, &str)] = &[
          # line, as an older pai-skills ignores it.\n\
          Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
     ),
+    // #10709's A42: the owner's name is memory's private `memory/person`, so
+    // pai-skills' credential, its switch and their comment go; the credential
+    // is pai-memory's now (pinned below).
     (
         "product/pai-skills.service",
-        "# leaves the old name, which fails closed: the eyes' known file no longer shows that name, so the read stops at\n",
-        "# leaves the old name, which fails closed: the eyes no longer name that person, so the read stops at\n",
+        "# The owner's typed setup name, for a made skill's read (#5288). A blank fallback when there is none, so the read\n\
+         # is skipped (\"no owner's face enrolled\"), never the unit refused (SetCredential= is LoadCredential='s default,\n\
+         # systemd 252). One newline, never empty: an empty SetCredential= in a unit file fails the start at CREDENTIALS\n\
+         # (\"Protocol error\", status 243) with the name file or its folder missing (lamp-75c9 and lamp-9adf, 5 Nov); the\n\
+         # name is read trimmed, so a newline is no name. Read at the unit's start, so a later rename or a forget-everything\n\
+         # leaves the old name, which fails closed: the eyes' known file no longer shows that name, so the read stops at\n\
+         # \"not the owner\".\n\
+         SetCredential=owner:\\n\n\
+         LoadCredential=owner:/etc/pai/person/name\n\
+         Environment=PAI_SKILLS_OWNER_FILE=%d/owner\n",
+        "",
     ),
     (
         "product/pai-eyes.service",

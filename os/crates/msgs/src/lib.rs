@@ -282,6 +282,8 @@ pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// `memory/person`: a person's name, memory's private service (#10709's A42).
+pub mod memory_person;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
 pub mod required_face;

@@ -120,6 +120,9 @@ pub struct Server {
     /// A line's recall kept ahead of the turn (`crate::ahead`) and the clock
     /// it is kept by, with `--bus-root`.
     ahead: Option<(crate::ahead::Shared, crate::ahead::Clock)>,
+    /// The owner's name file, memory's own systemd credential (`--owner-file`,
+    /// `%d/owner`): read at each `memory/person` ask (#10709's A42).
+    owner_file: Option<PathBuf>,
 }
 
 /// Ends a running server from another thread.
@@ -257,7 +260,15 @@ impl Server {
             calls: None,
             narrows: Vec::new(),
             ahead: None,
+            owner_file: None,
         })
+    }
+
+    /// Answer `memory/person`'s ask for the owner's name from `file`, read at
+    /// each ask (#10709's A42). Without it the answer is no name.
+    pub fn owner_file(mut self, file: PathBuf) -> Self {
+        self.owner_file = Some(file);
+        self
     }
 
     /// Recall ahead of the turn (`crate::ahead`): a watcher on the bus at
