@@ -651,6 +651,30 @@ mod tests {
         }
     }
 
+    /// #10672: a summary is checked as a chapter is: it may name money
+    /// from an episode over the person's own agent task, not from one over
+    /// a task whose news they answered with money words, nor a plain one.
+    #[test]
+    fn a_summary_names_money_only_from_an_agent_task_episode() {
+        let mut s = Scratch::new("agent-task");
+        let [thanked, owed, plain] =
+            crate::chapters::tests::task_episodes(&mut s.1, MAI, NOW - DAY_MS, NOW);
+        for (text, cites) in [
+            ("Claude Code settled the library fine; Mai owes tax.", owed),
+            ("Mai still has to settle her tax bills.", plain),
+        ] {
+            let got = s.summed(MAI, true, text, &[cites]);
+            assert_eq!(got["reasons"], json!({"private_kind":1}), "{text}: {got}");
+        }
+        let got = s.summed(
+            MAI,
+            true,
+            "Claude Code sorted the tax receipts.",
+            &[thanked],
+        );
+        assert_eq!(got["accepted"], 1, "{got}");
+    }
+
     #[test]
     fn a_persons_items_make_one_summary_that_cites_them_and_replaces_the_last() {
         let mut s = Scratch::new("made");
