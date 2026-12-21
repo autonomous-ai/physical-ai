@@ -75,14 +75,14 @@ pub struct BusSenses {
     /// `skills/brief`'s client, and each skill's brief as it answered, with when.
     briefs: Mutex<(Option<Client>, Briefs)>,
     /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
-    verdicts: Mutex<(
-        Option<pai_bus::Subscriber>,
-        VecDeque<(u64, pai_msgs::TurnVerdict)>,
-    )>,
+    verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
 }
 
 /// The voice's verdicts kept, newest last.
 const VERDICTS_KEPT: usize = 16;
+
+/// The voice's verdicts read, by request, newest last.
+type Verdicts = VecDeque<(u64, pai_msgs::TurnVerdict)>;
 
 impl BusSenses {
     /// Topics on `bus`, and asks on the same bus.
