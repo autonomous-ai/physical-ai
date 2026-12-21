@@ -15,8 +15,7 @@ use std::{
 pub const FOLDER: &str = "builtin-skills";
 /// The switches the container's entrypoint gives pai-skills: a subset of those the product's
 /// `pai-skills.service` sets, so this is not the product's skills switch for switch.
-pub const SWITCHES: [&str; 8] = [
-    "PAI_SKILLS_ASK=skip",
+pub const SWITCHES: [&str; 7] = [
     "PAI_SKILL_ROUTINES=on",
     "PAI_OUTPUT_CAPS=on",
     "PAI_LIGHT_REQUESTS=on",

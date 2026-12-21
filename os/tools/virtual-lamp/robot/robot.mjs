@@ -148,7 +148,7 @@ async function main() {
   const log = openSync('skills.log', 'w');
   start('pai-skills', ['--dir', '/opt/skills', '--bus-root', root + '/bus', '--say-socket', root + '/say.sock',
     '--tools-dir', root + '/tools', '--state-dir', root + '/state', '--utc-offset-minutes', '0'],
-    { PAI_SKILLS_ASK: 'skip' }, log);
+    {}, log);
   closeSync(log);
   const files = ['tools/tools.json', 'tools/call.sock', 'think.sock', 'say.sock', 'manifests.json'];
   await waitFor('skills and voice sockets', () => files.every(path => existsSync(path)));
