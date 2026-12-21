@@ -109,13 +109,10 @@ excluding its end.
 | Morning | 06:00–11:00; a nearby person for three seconds and nothing heard on `voice/heard` since 06:00 | Ask Say for a hum. The lamp's wake is Expression's, at the first face (Night sleep, #940). |
 
 Evening and morning each have one daily chance and require Voice to
-have reported resting for 30 seconds. They retain the process's existing
-`PAI_SKILLS_ASK` mode. The product unit currently sets `skip`, so it does not
-ask Policy. With `policy`, their `nudge` declaration becomes an `unprompted`
-request: Policy may refuse it, including silent rest, because its existing
-question judges speaking up and its fallback refuses known absence and
-hours outside 08:00–22:00. There is no reminder exception or relaxed Policy
-rule for this skill. With neither mode, no automatic presentation starts.
+have reported resting for 30 seconds. On Brain v3 each run their triggers
+start is raised as an impulse on `skills/impulses`, and `pai-choice` decides
+the moment, or drops it ([skills.md](skills.md), "The ask"). With no
+`skills/impulses` to raise it on, no automatic presentation starts.
 Record the ask mode in the lamp comparison; the policy-mode night path is
 not qualified by the host tests.
 

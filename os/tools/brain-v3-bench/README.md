@@ -93,6 +93,20 @@ Only `did` is done. `live-N.json` keeps the steps as `task_asks` and `task_ended
 
 **A pass takes the lamp's own lock** (`lamp-lock.sh try`), renews it every 4 minutes while it plays, and releases it. A live test stopped with `kill` removes the pass's recording and releases the lock first, as Ctrl-C does; `kill -9` leaves both. A pass whose lock was taken by someone else while it played is VOID, and so is one that failed in any way; the next pass runs as usual. When someone else holds the lock, such as the A/B bench, the pass is VOID: "the lamp's lock is held". The nap hour and a lamp that can't hear also void a pass. `lamp-lock.sh` reaches `<lamp>.local` with `PAI_SSH`. If the lamp's host key is kept under its address, add `-o HostKeyAlias=<address>` there.
 
+### A line played as a case (`room_sound.py`)
+
+The PM's c7907629237 (#11876, 21 Dec): the live test plays some lines as the hard cases a person's day holds, since the product owner no longer runs test sessions. `room_sound.Player(voice, rate).play(case, text, clip=None)` plays one line on the iMac and gives its start and end:
+- `plain`: the `say` voice, as always.
+- `busy`: four other `say` voices talking about everyday things underneath, never the lamp's name. They start 1 s before the line and stop 1 s after it, each 16 dB under the line, so about 10 dB under it together: a conversation one desk away. The office is one room for sound, so `busy_due` lets a pass play it at most once an hour.
+- `far`: the line played 11 dB lower, a call from 2.5 m against the desk's 0.7 m. On 1 Dec the product owner put calls from across the room out of the wake model's scope ([name.md](../../docs/name.md)), so these rows are measured, not held to the 95%.
+- `real`: a person's own "Hey Lamp" clip, then the rest of the line in the `say` voice.
+
+The levels come from `say`'s own output, not from a measurement at the lamp: the pass's `room_db` says what the lamp heard. To hear a case on the iMac:
+
+    python3 -I os/tools/brain-v3-bench/room_sound.py try busy "Hey Lamp, what time is it?"
+
+Its test, `room-sound-test.py`, checks each case's commands in order, without playing anything. It checks that the room stops even when the line fails, that the room's talk never holds the name, the levels, and the hour between busy rooms.
+
 ## How a run goes
 
 The bench runs on the Mac beside the lamp, and the lines are played from that Mac's speakers with `say`. Each round goes like this:
@@ -203,7 +217,22 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - windows summed, with gaps said;
 - a run reading on from the last read, and `--no-read`;
 - the verdict at each boundary and its bounds;
+- the real calls: a line's start kept, each call's class at the bar, near or missed, a call well into a line at its own hearing and listed once, a request number used again after a restart, and a played call and a pass's call;
 - that no words come back.
+
+### The real calls, as positives (`wake_positives.py`)
+
+The PM's 16:12 backlog (#11258, 21 Dec): the next wake candidate needs real calls as positives. On the main test lamp, 2 of 11 real calls that afternoon scored 0.53 and 0.57 against 0.95 to 0.99 for the rest, and played sets don't show that miss. The same tally keeps where each line's speech began: the voice tells a line's speech at its confirming moment (`its line's speech at the confirming moment: spans_ms_before=…`, `line_speech.rs`, always on), and the line began its oldest span's start before that. Then:
+
+    wake_positives.py --tally negatives.jsonl --live OUT --from 2026-12-21T11:05+07:00 --to 2026-12-21T14:05+07:00
+
+This prints each real call, in Unix ms on the lamp's clock, with its source and how the installed `pai-name` heard it:
+- `person`: a line the voice let out as a call or took as the name alone, from where its speech began, for 2.5 s;
+- `partway`: a call found partway into a line. It begins at the best hearing in the line up to when the voice knew it, or 2.5 s before then if there was none. Its line isn't listed again (by request number and time, since numbers start again when the voice restarts);
+- `played`: a call the live test played;
+- `pass`: a call inside a live pass that kept no play times, which is the bench's, not a person's.
+
+Each call is `bar`, `near` or `missed`, from its best hearing between 0.5 s before it and its end. A line whose start wasn't logged, as in reads from before this, or one whose older spans were dropped, is `no_start` and can't be cut. `--json` adds the counts. A call that both the model and the words missed isn't listed: nothing on the lamp knew it was one.
 
 ## Its test
 
