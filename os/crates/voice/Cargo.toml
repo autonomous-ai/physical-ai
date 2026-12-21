@@ -15,6 +15,7 @@ sha2.workspace = true
 hound.workspace = true
 pai-turn-owner = { path = "../turn-owner" }
 pai-ipc = { path = "../ipc" }
+pai-light = { path = "../light" }
 pai-audio = { path = "../audio" }
 pai-camera = { path = "../camera" }
 pai-ring = { path = "../ring" }

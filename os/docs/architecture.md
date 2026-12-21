@@ -152,7 +152,8 @@ Solid boxes are merged on the branch; dashed boxes are in draft. Solid arrows ar
 | `pai-voice` | It hands its final line to `pai-mind` through the local-agent hand-over it already has, and takes `pai-mind.service` as a `voice/say` caller. A whole-turn test runs a recorded turn and a cut-in through both workers. A `voice/say` goal may carry an ask's `cause` and `claim`, checked as the body checks them, and each such ask ends with the voice's own `robot/outcome` ([speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); today's goals are told as before | merged #11796, #11870; outcomes draft #11909 |
 | The test rig and the views | `pai-sim` plays a desk on a clock the scene moves, runs the real `pai-world` and a scripted model, and plays scene words for talk, the lamp's pose, `--mind` and `remind AT TEXT`. `pai-bus record-all` keeps every topic in arrival order, `pai-world replay` feeds a recording back through the world view, and the why tool (`tools/brain-v3-why`) prints one act's chain by id from a recording. The first loop's acceptance scenes (six now) and their checker are in. The whole loop runs in one command, `pai-sim run DIR --brain`, with `pai-posture`, `pai-mind`, `pai-mood` and `pai-expression` beside the lamp. Mirror's Brain pane shows the view's `self`, the impulses held, the decisions with their reasons and the outcomes | merged #11795, #11797, #11798, #11799, #11801, #11802, #11804, #11806, #11809, #11813, #11831, #11838, #11860, #11866, #11869, #11877, #11883, #11891 |
 | The checks on every draft | The no-orphans check: each new topic has a reader and each new service a caller (`tools/no-orphans`), with the contract's promised ends in `awaited.tsv`. The lanes check: a draft names each other team whose programs it changes. The updater knows the brain's new units | merged #11800, #11814, #11833, #11868, #11881, #11884, #11885 |
-| `pai-light`, habits | Later than the first loop ([brain-v3.md](brain-v3.md), pieces 7 and 8) | not started |
+| `pai-light` (new) | It takes `light/command` and `light/request`, settles which light the ring shows at rest, and says it on `light/show`. The voice draws it, and takes `light/command` itself while `pai-light` is down ([light.md](light.md)) | the ring itself moves later |
+| Habits | Later than the first loop ([brain-v3.md](brain-v3.md), piece 8) | not started |
 
 **What Brain v3 adds on the bus.** Topics: `body/posture`, `robot/outcome`, `hearing/turn`, `hearing/line`, `skills/impulses`, `mind/decision`, `world/events`, `attention/focus`, `learn/notes`, `gate/senses`, `gate/hold`, and with 0.5 `world/doing` (kept for the mind alone, never off the lamp) and `memory/ahead`. Two existing topics grow: `world/state` and `policy/decisions`, each keeping its type name and kind. Asks: `mind/hear` (private, the only ask with a person's words), `mind/words` (private, the answer to it), `mind/moment` (served), `skills/run` and `body/move` (served). Each ask to an actor carries an id, its cause and today's `Claim`, and ends with exactly one `robot/outcome`; a renewal names the ask it extends (`renews`) and has no outcome of its own. An id is never made twice, across its maker's restarts too, because a bus server answers a repeated call id from what it kept. Every actor takes `pai-mind.service` as a caller (0.4). Every type is listed in [msgs.md](msgs.md#the-brain-v3-contract), and how they travel in [bus.md](bus.md#brain-v3-two-kinds-on-the-bus).
 
@@ -264,7 +265,7 @@ flowchart TB
 | pai-bridge | the developer bridge for the PhysicalAI SDK, on after setup unless the owner turns the developer setting off in the app or CLI | [control.md](control.md) |
 | pai-peek | the owner's development monitor | [peek.md](peek.md) |
 
-The code has 64 folders under `crates/`. Besides these programs it holds libraries: `msgs` (every bus message, defined once), `bus`, `ipc`, `audio`, `ring`, `camera`, `gemini` (the first route's link), `turn-end` (Smart Turn) with `turn-end-wire`, `turn-owner`, `agent-gateway`, `local-time`, `environment`, `checked-replace`, `pai-env` (settings read under their new and old names), `robot-file` (robot.toml and ROBOT.md), `lean` (the balance arithmetic), `near-call`, `same-voice`, `voice-processes`, `weather-skill`. There are also tools that no lamp runs as a service: `voice-eval`, `vision-eval`, `sim` (the virtual lamp), `sound-fixtures`, `observer`, `memory-bench`, `memory-tiers`, `station`, `settings`, `surround`, and `test-support`.
+The code has 72 folders under `crates/`. Besides these programs it holds libraries: `msgs` (every bus message, defined once), `bus`, `ipc`, `audio`, `ring`, `camera`, `gemini` (the first route's link), `turn-end` (Smart Turn) with `turn-end-wire`, `turn-owner`, `agent-gateway`, `local-time`, `environment`, `checked-replace`, `pai-env` (settings read under their new and old names), `robot-file` (robot.toml and ROBOT.md), `lean` (the balance arithmetic), `near-call`, `same-voice`, `voice-processes`, `weather-skill`. There are also tools that no lamp runs as a service: `voice-eval`, `vision-eval`, `sim` (the virtual lamp), `sound-fixtures`, `observer`, `memory-bench`, `memory-tiers`, `station`, `settings`, `surround`, and `test-support`.
 
 ## How the parts talk
 
@@ -551,7 +552,7 @@ Reflexes stay direct by design: the look-up at "Hey Lamp", the privacy cut, the 
 
 ## Skills, apps, tasks and the developer platform
 
-- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). pai-skills runs them. In the product (`PAI_SKILLS_ASK=skip`) a skill acts on its own triggers without asking, except the Welcome back hello, which still asks the Policy (`skills/ask`) and acts only on its yes. With `PAI_SKILLS_ASK=policy` (off in the product; the trial it was for is paused) every run a trigger starts asks. A run a person asks for never asks, and neither do add-ons (their judge decides) nor the lamp's own sleep. A skill is data and steps. A script step (a task's script, or a `run` step) runs under the skill's own grants in either format; format 2 changes only how `look` and `camera` are read ([skills.md](skills.md), [skill-format.md](skill-format.md)).
+- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). pai-skills runs them. On Brain v3 every run a skill's trigger starts by itself is raised as an impulse on `skills/impulses`, and the choice (`pai-choice`, [choice.md](choice.md)) decides the moment and lets it through on `skills/run`; four (Laugh glance, Watch you leave, Light out, Smoky air) still ask their actor directly. A run a person asks for is never weighed, and neither are add-ons (their judge decides) nor the lamp's own sleep. A skill is data and steps. A script step (a task's script, or a `run` step) runs under the skill's own grants in either format; format 2 changes only how `look` and `camera` are read ([skills.md](skills.md), [skill-format.md](skill-format.md)).
 - **Apps** ([apps.md](apps.md)): programs written with the SDK, from the Skills Store, each running as its own unprivileged unit (`pai-app@<name>`, or `pai-app-net@<name>` when it asks for the network) with the grants the owner gave it.
 - **Tasks** ([tasks.md](tasks.md)): the voice hands a long job to an agent through pai-tasks, and the lamp says the result when it's done. On the lamp that is OpenClaw or Hermes, and Codex or Claude Code once the app installs them; on the person's computer through Harness, Codex, Claude Code, OpenCode, Devin or Hermes.
 - **The developer platform** ([develop.md](develop.md), [control.md](control.md), [cheat-sheet.md](cheat-sheet.md)):
@@ -569,19 +570,19 @@ sequenceDiagram
     participant C as pai-cloud
     participant M as pai-skills-manage
     participant S as pai-skills
-    participant P as pai-policy
+    participant P as pai-choice
     participant V as pai-voice
     App->>C: install a skill (skills.install)
     C->>M: the package, on the manage socket
     Note over M: fetch it, check its SHA-256 and signature,<br/>put it in the skills folder
     Note over S: loads it, and subscribes to the topics its triggers name
     Note over S: a trigger fires, for example someone sits at the desk
-    opt the run asks: Welcome back in the product (every triggered run only with PAI_SKILLS_ASK=policy, off)
-        S->>P: skills/ask
-        P-->>S: policy/decisions: yes or hold
+    opt a trigger starts the run: every triggered run but the four that ask their actor directly
+        S->>P: skills/impulses: the run, raised as an impulse
+        P-->>S: skills/run: go, at a good moment (or wait or dropped, on policy/decisions)
     end
     S->>V: its steps call services, for example the voice's voice/say
-    Note over S,V: a run a person asks for (the model's use_skill) never asks the Policy
+    Note over S,V: a run a person asks for (the model's use_skill) is never weighed by the choice
 ```
 
 **Work handed to an app or an agent:**
@@ -862,13 +863,14 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `lamp/pause` | — | control | — |
 | `lamp/selftest` | — | health | kept value |
 | `lamp/shutdown_request` | — | setup | events |
-| `light/command` | — | expression, ring | kept value |
+| `light/command` | — | expression, light, ring | kept value |
 | `light/drawn` | ring | control | kept value |
 | `light/mark` | — | voice_ring_mark | events |
 | `light/mark_drawn` | — | control, lamp_seen | events |
-| `light/outranked` | — | — | events |
+| `light/outranked` | light | — | events |
 | `light/reached` | — | — | events |
-| `light/request` | — | ring | events |
+| `light/request` | — | light | events |
+| `light/show` | light | ring | kept value |
 | `light/state` | ring | control | kept value |
 | `light/test` | — | ring | — |
 | `memory/forgot` | — | lamp_seen, voice | — |

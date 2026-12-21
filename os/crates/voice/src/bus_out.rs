@@ -925,6 +925,10 @@ pub enum Waiting {
     /// An audio device went mid-run (#8269): a session waits up to 10 s
     /// for it to come back (`GONE_AT_START`), the microphone closed.
     DeviceGone,
+    /// The voice's own reading says open, and `gate/senses` doesn't: shut
+    /// for a reason the voice doesn't hold itself, unheard, stale or not
+    /// `pai-gate`'s ([`crate::gate_senses`]). A mute nobody chose.
+    Gate,
 }
 
 /// A switch unread for this long while the voice waits is said to be
@@ -941,7 +945,12 @@ impl Waiting {
     /// case is named, so a new one must be placed here (Fifth on #1565).
     pub fn closed(self) -> bool {
         match self {
-            Self::Switch | Self::Muted | Self::Asleep | Self::Unreadable | Self::DeviceGone => true,
+            Self::Switch
+            | Self::Muted
+            | Self::Asleep
+            | Self::Unreadable
+            | Self::DeviceGone
+            | Self::Gate => true,
             Self::Reading | Self::Opening => false,
         }
     }
@@ -985,6 +994,7 @@ pub fn waiting_health(waiting: Waiting, owed: bool) -> pai_msgs::Diagnostic {
         Waiting::Unreadable => (Level::Warn, "until the privacy switch can be read"),
         Waiting::Reading => (Level::Ok, "(reading the privacy switch)"),
         Waiting::DeviceGone => (Level::Warn, DEVICE_GONE_WAITING),
+        Waiting::Gate => (Level::Warn, GATE_WAITING),
         Waiting::Opening => {
             let opening = Diagnostic::ok(SOURCE).with("link", "connecting");
             return if owed {
@@ -1002,6 +1012,10 @@ pub fn waiting_health(waiting: Waiting, owed: bool) -> pai_msgs::Diagnostic {
     };
     report.with("link", "closed")
 }
+
+/// What the voice's health says while its own reading is open and
+/// `gate/senses` is not ([`Waiting::Gate`]).
+pub const GATE_WAITING: &str = "(until pai-gate says the senses may open)";
 
 /// What the voice's health says while it waits for a device gone mid-run
 /// (#8269), and once it is not back in time.
@@ -1627,9 +1641,8 @@ impl BusOut {
     /// it was heard in: the one whose input began last
     /// ([`Self::input_started`]), if one has. The service does not say which
     /// turn its text of what was heard is of; a piece it writes only after
-    /// the next turn's input began is taken as that next turn's. The
-    /// Policy's decision about the words carries the number, and the lamp's
-    /// actions are paired with it (`crate::policy_holds`).
+    /// the next turn's input began is taken as that next turn's, and its
+    /// readers pair what they decide of the words with it by that number.
     pub fn heard(&mut self, text: &str, finished: bool, now_us: u64) {
         crate::bus_out::loud(
             self.heard
@@ -2207,6 +2220,7 @@ mod tests {
             Waiting::Muted,
             Waiting::Asleep,
             Waiting::Unreadable,
+            Waiting::Gate,
         ] {
             assert!(closed.closed(), "{closed:?}");
         }

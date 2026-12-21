@@ -152,6 +152,41 @@ file. A newer pai-cloud with an older pai-skills, which serves no
 report counts no runs and no skill on or off for that reading. Returning to
 21233 restores the unit without the line.
 
+pai-cloud asks pai-skills on the bus's private `skills/catalog` for every
+skill folder as pai-skills loads it (#10709, E3), and loads none itself for
+the skills page or the report, so the product's `pai-cloud.service`
+rewords the first two lines of the comment over its four copied loading
+switches: they stay, for Share's packer, which still loads the skill it
+packs (`stable_writes.rs`, `EDITED`). The unit's settings are unchanged, so
+an older pai-cloud on the newer unit loads the folder as it did. A newer
+pai-cloud with an older pai-skills, which serves no `skills/catalog`, is
+told at once that nothing serves it (no server bound): the page, a remove,
+a file read and Share say "the lamp's skills can't be read now", and the
+report counts no skill on or off for that reading. A newer pai-skills'
+entries are read leniently by this pai-cloud: a grant it doesn't know is
+left out of a row's `may_use`, a field it doesn't know is passed over, and
+a group it doesn't know is listed as `unknown`, not removable from the app,
+so one skill never makes the whole page unreadable. Returning to 21233
+restores the comment's old words.
+
+pai-voice asks pai-skills on the bus's private `skills/call` for its skill
+calls, made runs and stops (#10709 F4 F5), where it dialled
+`/run/pai-skills/call.sock` before; no unit line changes. The two ship in
+one build, but a put-back that fails half way, or `deploy.sh` with the voice
+alone, can pair them across the move:
+
+- **A newer pai-voice with an older pai-skills**, which serves no
+  `skills/call`: every skill call, made run and stop fails at once (no
+  server) and the person hears that the skills are unavailable, as with
+  pai-skills down. Nothing waits; the next start of a newer pai-skills
+  answers them. The voice's `audio_authorize` and `audio_finish` still go
+  on the socket, which an older pai-skills serves.
+- **An older pai-voice with a newer pai-skills**: the older voice dials
+  `call.sock` as it did, and the newer pai-skills still answers the voice
+  there with the same handler (`answer_call`), so nothing changes for it.
+
+Returning both to one build ends the pairing; no data moves.
+
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
 to the historical units before comparing them. While the Store lacks the

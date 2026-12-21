@@ -379,6 +379,44 @@ pub struct BodyMoveRequest {
     pub renews: Option<String>,
     /// The move, by name (`nod`, `look_left`).
     pub r#move: String,
+    /// The move itself, when the asker drew it (contract 0.30, from
+    /// `pai-skills` only): `move` then only names it, and is never one of
+    /// the body's own names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<DrawnMove>,
+}
+
+/// A move sent whole on [`BodyMoveRequest`]: how far each joint is from the
+/// lamp's pose at each step, in servo counts (pitch, roll, yaw, shoulder,
+/// elbow), beginning and ending at nothing. The body holds it to its own
+/// reach and speeds, and refuses one it cannot play.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DrawnMove {
+    /// Between two frames.
+    pub step_ms: u16,
+    pub frames: Vec<[i16; 5]>,
+    /// From here on, in ms, the move is on its way home and a newer one may
+    /// take over. Absent, only at its end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand_over_at_ms: Option<u32>,
+}
+
+impl DrawnMove {
+    /// Ten seconds of the shortest steps, 40 ms, and the first frame.
+    pub const MOST_FRAMES: usize = 251;
+
+    /// Shape only: what a joint may do is the body's to judge.
+    pub fn check(&self) -> Result<(), Invalid> {
+        if (2..=Self::MOST_FRAMES).contains(&self.frames.len()) {
+            Ok(())
+        } else {
+            invalid(format!(
+                "a drawn move has {} frames, not 2 to {}",
+                self.frames.len(),
+                Self::MOST_FRAMES
+            ))
+        }
+    }
 }
 
 impl BodyMoveRequest {
@@ -413,7 +451,8 @@ impl BodyMoveRequest {
             &self.claim,
             self.renews.as_deref(),
         )?;
-        check_name("move", &self.r#move)
+        check_name("move", &self.r#move)?;
+        self.drawn.as_ref().map_or(Ok(()), DrawnMove::check)
     }
 }
 

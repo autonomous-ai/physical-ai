@@ -366,7 +366,6 @@ fn the_program(on: bool) -> (Vec<AddonProposal>, Vec<SkillEvent>, bool) {
         command.arg(flag).arg(path);
     }
     command
-        .env_remove("PAI_SKILLS_ASK")
         .env_remove(pai_skills::ADDONS_ENVIRONMENT)
         .stderr(std::fs::File::create(root.join("stderr")).unwrap());
     if on {

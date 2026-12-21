@@ -84,7 +84,6 @@ pub mod name_ruler;
 pub mod name_words;
 pub mod net;
 mod own_echo;
-pub mod policy;
 pub mod probe;
 pub mod same_caller;
 mod services;
@@ -951,7 +950,7 @@ const SENTENCE_PACKETS: usize = crate::provider_flow::MAX_REPLY_SAMPLES / PACKET
 /// Runs one tool call: `(request, heard, name, arguments)` to the result the
 /// model reads. `heard` is false for a request the lamp wrote itself (a
 /// `Written` turn): nothing anyone said can confirm work in it, as on the
-/// Live route (`tools::run_call`).
+/// Live route (`tools::run_call_routed`).
 pub type ToolRunner =
     Arc<dyn Fn(u64, bool, String, Value) -> BoxFuture<'static, Value> + Send + Sync>;
 /// A tool runner carrying the admitted request's immutable memory authority.
@@ -1703,13 +1702,6 @@ pub type Decisions = Arc<dyn Fn(pai_msgs::VoiceDecision) + Send + Sync>;
 /// #9211): the exchange, its words in it when they were kept, and whether
 /// the lamp answered the turn, the only turn whose words may go anywhere.
 pub type Exchanges = Arc<dyn Fn(pai_msgs::VoiceExchange, bool) + Send + Sync>;
-/// Told that `request` ended as a cut-in over the lamp's answer
-/// (`ProviderInput::End { cut_in: true }`), before the rule judges it.
-pub type CutIn = Arc<dyn Fn(u64) + Send + Sync>;
-/// After the rule held `request`: why it was held as unclear, if it was, and
-/// whether the lamp hums for it (a misheard cut-in, `PAI_MISHEARD_HUM`), as
-/// the Live worker tells the coordinator (`ProviderOutput::Unclear`, #926).
-pub type AskAgain = Arc<dyn Fn(u64) -> Option<(&'static str, bool)> + Send + Sync>;
 /// A spoken line's sound as this route takes it, for the same-voice check
 /// (`PAI_SAME_VOICE_MODEL`, `worker::Heeding::hear`): its start, said over
 /// the lamp's voice or not, its samples, and its end.
@@ -1883,19 +1875,6 @@ pub type SaidHold = Arc<dyn Fn(u64, &str, &Value) -> bool + Send + Sync>;
 /// Whether a call of this name goes to the skills, whose answer alone can
 /// ask for a look ([`Engine::looking_for_skills`]).
 pub type SkillCall = Arc<dyn Fn(&str) -> bool + Send + Sync>;
-/// What the Policy makes of a call in a spoken turn
-/// ([`Engine::holding_for_the_policy`], `crate::policy_holds`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Policed {
-    /// Run it, as without the switch.
-    Run,
-    /// Not run: the Policy judged the turn not for the lamp.
-    Held,
-}
-/// The Policy's gate for a call, by its request and name: it waits for the
-/// turn's decision, at most `crate::policy_holds::WAIT`.
-pub type PolicyGate = Arc<dyn Fn(u64, String) -> BoxFuture<'static, Policed> + Send + Sync>;
-
 /// Told as a spoken line begins, with the scope its turn is told in
 /// ([`NoteAhead::begin`]).
 pub type NoteBegin = Arc<dyn Fn(Option<&crate::memory_scope::ScopeLease>) + Send + Sync>;
@@ -1978,12 +1957,6 @@ struct Shared {
     /// chained after it, and that earlier request: `(request, host)`, for
     /// its decision's `host_request`.
     hosted: Mutex<Option<(u64, u64)>>,
-    /// [`Engine::asking_again`]: told of cut-ins, and asked after a hold.
-    ask_again: Option<(CutIn, AskAgain)>,
-    /// When a cut-in was last held as misheard with the lamp's hum: the
-    /// first request asked within `misheard_hum::NOTE_WITHIN_US` of it is
-    /// told so ([`crate::misheard_hum::NOTE`]), once.
-    misheard_at_us: Mutex<Option<u64>>,
     /// [`Engine::holding_answers`]: a spoken turn answered only with a
     /// holding phrase sends `HoldingAnswer`.
     holding_answer: bool,
@@ -2265,8 +2238,6 @@ struct Shared {
     /// Said starts held as not said to the lamp
     /// ([`Engine::holding_said_starts`]).
     said_hold: Option<SaidHold>,
-    /// Calls that wait for the Policy's decision ([`Engine::holding_for_the_policy`]).
-    policy: Option<PolicyGate>,
     /// Told a spoken request's words before its chat ([`Engine::hearing_words`]).
     words_heard: Option<WordsHeard>,
     /// The model looks by calling [`LOOK_CALL`] ([`Engine::looking_by_call`]).
@@ -2495,6 +2466,10 @@ struct Shared {
     /// words in their place takes it, not a round of its own (#9697,
     /// [`kept_round`]).
     kept_round: Mutex<Option<kept_round::KeptRound>>,
+    /// The agent's answer to a spoken line, read on past a newer line's
+    /// start, so a line with no words that cut it before it was heard says
+    /// it in its place ([`kept_round::KeptAnswer`]).
+    kept_answer: Mutex<Option<kept_round::KeptAnswer>>,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -5037,6 +5012,23 @@ fn greeted_name_alone(text: &str) -> bool {
         && crate::attention::begins_with_the_name(text)
 }
 
+/// Whether a line is only a call, so it confirms no pending write (a made
+/// skill's remove, `skill_write_yes`; a clash's replace, `made_clash`):
+/// `called`; no words; the name alone, as this route or the coordinator
+/// reads it; or, with the coordinator's call mark (`marked`), a line with no
+/// words past the lamp's name and no plain no, even one whole as it is, so
+/// not `called` (#10854 on first/rebuild-voice, ported alone: a name heard
+/// as stray words must not answer a read-back). Words past the name ("Lamp,
+/// yes.", "Lamp, no.") and a plain no are judged as before.
+fn name_only_line(text: &str, marked: bool, called: bool) -> bool {
+    let call_only = name_call_rest(text).is_none() && !crate::services::plain_no(text);
+    (marked && call_only)
+        || called
+        || text.trim().is_empty()
+        || name_alone(text)
+        || crate::attention::only_the_name(text)
+}
+
 /// Whether a line the coordinator ended as only the lamp's name (`Called`)
 /// is still only a call by its heard words (`PAI_CALL_WORDS_OVER_WAIT`,
 /// #8073): none came back; they are the name alone ([`name_alone`], "Hey
@@ -5271,8 +5263,6 @@ impl Engine {
                 decisions: None,
                 exchanges: None,
                 hosted: Mutex::new(None),
-                ask_again: None,
-                misheard_at_us: Mutex::new(None),
                 holding_answer: false,
                 said_once: false,
                 declines_in_words: false,
@@ -5374,7 +5364,6 @@ impl Engine {
                 did: None,
                 hold: None,
                 said_hold: None,
-                policy: None,
                 words_heard: None,
                 look_by_call: false,
                 look_before_words: false,
@@ -5438,6 +5427,7 @@ impl Engine {
                 look_cant_tell: false,
                 in_flight: Mutex::new(None),
                 kept_round: Mutex::new(None),
+                kept_answer: Mutex::new(None),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
@@ -7629,13 +7619,6 @@ impl Engine {
         self
     }
 
-    /// A line the rule held as unclear (another script, a number alone, a
-    /// cut-in with no English word) is told to the coordinator as
-    /// `ProviderOutput::Unclear`, before its `TurnComplete`, as the Live
-    /// worker tells it (#926, `PAI_OTHER_LANGUAGE=sorry`): the coordinator
-    /// asks again, or hums for a cut-in (`PAI_MISHEARD_HUM`). A
-    /// misheard cut-in hummed for has the next request told so
-    /// ([`crate::misheard_hum::NOTE`]). Before any turn only.
     /// A stop said over the lamp's answer ([`crate::spoken_stop`]) is
     /// answered with its one line and kept in the thread, the model not
     /// asked (`PAI_SPOKEN_STOP_ENDS`, #3985). Before any turn only.
@@ -7689,13 +7672,6 @@ impl Engine {
     ) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.wordless_eyes = eyes;
-        }
-        self
-    }
-
-    pub fn asking_again(mut self, cut_in: CutIn, ask: AskAgain) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.ask_again = Some((cut_in, ask));
         }
         self
     }
@@ -8225,11 +8201,11 @@ impl Engine {
     }
 
     /// A call `hold` says is not the lamp's is not run: the model is told
-    /// it was not done ([`crate::policy_holds::HELD`]), as the Live route
+    /// it was not done ([`crate::schedule_holds::HELD`]), as the Live route
     /// tells it of a call the Policy holds (#1712: on lamp-4ace on 19 Oct
     /// "Yes, give me five minutes", said to someone else, set a timer).
     /// A request's change of the schedule is kept whole across its rounds
-    /// ([`crate::policy_holds::Change`]): a set `hold` holds runs once a
+    /// ([`crate::schedule_holds::Change`]): a set `hold` holds runs once a
     /// cancel or a move of the same request took its one away, still put to
     /// the Policy's gate, and a cancel or a move it lets run is held once a
     /// set of the request was held. A schedule call held so ends the request
@@ -8252,21 +8228,6 @@ impl Engine {
     pub fn holding_said_starts(mut self, hold: SaidHold) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.said_hold = Some(hold);
-        }
-        self
-    }
-
-    /// With `PAI_POLICY_HOLDS_ACTIONS=on` (#800, #1712): each call of a
-    /// spoken turn is put to `gate` before it runs, which waits for the
-    /// Policy's decision about the turn; a round's calls together, so the
-    /// round waits `policy_holds::WAIT` at most. One it holds is not run: the model
-    /// is told it was not done ([`crate::policy_holds::HELD`]), the round's
-    /// other calls run as they would, and the turn ends there in silence,
-    /// as `not_for_me` ends it: nothing more is said, and the model is not
-    /// asked again. Before any turn only.
-    pub fn holding_for_the_policy(mut self, gate: PolicyGate) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.policy = Some(gate);
         }
         self
     }
@@ -8941,6 +8902,13 @@ impl Engine {
                         *hosted = Some((request, of));
                     }
                     self.chain_heard(request, (of, words, before_began), before_link);
+                    kept_round::answer_goes_on(&self.shared, of, request);
+                }
+                // Going on from the line before's sound or its name: an
+                // agent's answer that line cut, never heard, is said by this
+                // one in its place, as that line would have said it.
+                if let Some(from) = carried.as_ref().or(calls_sound.as_ref()) {
+                    kept_round::answer_goes_on(&self.shared, from.request, request);
                 }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
                 let sound = Arc::new(AtomicBool::new(false));
@@ -9374,17 +9342,7 @@ impl Engine {
                     turn.marks.step_call.store(true, Ordering::Release);
                 }
             }
-            ProviderInput::End {
-                request,
-                sound,
-                cut_in,
-                ..
-            } => {
-                // Before the rule judges the line: a cut-in over the lamp's
-                // answer is judged as one (#828).
-                if cut_in && let Some((told, _)) = &self.shared.ask_again {
-                    told(request);
-                }
+            ProviderInput::End { request, sound, .. } => {
                 if let Some(kept) = self.kept.as_mut().filter(|kept| kept.request == request) {
                     kept.ended = Some((self.shared.clock)());
                 }
@@ -10352,6 +10310,9 @@ impl Engine {
     /// race result were searched, then ended by the next line, which was
     /// held, and were never said).
     fn cut_short(&self, through: u64) {
+        // The agent's answer, asked already, is read on past the turn's end:
+        // its words are no longer in flight, so this comes first.
+        kept_round::answer_cut(&self.shared, through);
         // The words move from `in_flight` to `cut` under both locks, `cut`
         // first as everywhere: a turn marking its call ([`mark_called`])
         // finds them in one or the other, never between.
@@ -13400,6 +13361,36 @@ async fn spoken(
             }
             room.unanswered(request, monotonic_us());
         });
+        // A line not answered (no words, or words held back as not said to
+        // the lamp) that began before the agent's answer to the line just
+        // before it was heard: the answer, read on past this line's start,
+        // is said in its place once this line is judged, never asked again
+        // (the main test lamp, 21 Dec: 11 of 74 answers dropped for a line
+        // of room sound; pass 29's "look", 250 dropping 249, held with
+        // words: Scholes's P2-a on #12151). Only a line the voice answers
+        // replaces it, and a stop or a never mind lets it go. A line with no
+        // words that has words on the way, or words heard before its final,
+        // is answered from them, and lets it go too.
+        let says_kept = if empty {
+            heeded.is_none() && on_the_way.is_none() && line_words.is_none()
+        } else {
+            !says_stop(&text)
+        };
+        if says_kept {
+            match kept_round::take_answer(&shared, request) {
+                Ok((of, answer)) => {
+                    if agent_reply::say_kept(&shared, (request, of), answer).await {
+                        return;
+                    }
+                }
+                Err(why) if why != kept_round::NONE_KEPT => eprintln!(
+                    "pai-voice second: request {request}: no kept answer of the agent's is said for it: {why}"
+                ),
+                Err(_) => {}
+            }
+        } else if let Ok(mut kept) = shared.kept_answer.lock() {
+            kept.take_if(|kept| kept.request() < request);
+        }
         // A held agent turn neither runs a local tool nor replays a
         // previous request. Replaying could perform the same action twice.
         if agent {
@@ -13624,33 +13615,6 @@ async fn spoken(
             return;
         }
         though_held.await;
-        // Held as unclear: the coordinator asks again, or hums, as for the
-        // Live route (#926, #828). Told once, before the turn completes.
-        if heeded.is_some()
-            && !echoed
-            && let Some((_, ask)) = &shared.ask_again
-            && let Some((why, cut_in)) = ask(request)
-        {
-            eprintln!(
-                "pai-voice second: request {request} was held as unclear ({why}): {}",
-                if cut_in {
-                    "the lamp hums, and the next request is told it was not caught"
-                } else {
-                    "the coordinator asks again"
-                }
-            );
-            if cut_in && let Ok(mut at) = shared.misheard_at_us.lock() {
-                *at = Some(monotonic_us());
-            }
-            let unclear = ProviderOutput::Unclear {
-                request,
-                why: why.to_owned(),
-                cut_in,
-            };
-            if !shared.emit(unclear).await {
-                return;
-            }
-        }
         // A line with no words that cut the lamp's answer mid-play: no one
         // is shown to have wanted it to stop, so the rest of it is said,
         // from the start of the piece it was cut in, in this line's place
@@ -13931,16 +13895,6 @@ async fn spoken(
             "pai-voice second: request {request}: the chat begun on its early words is dropped: it was told as the person's"
         );
     }
-    // The first request answered after a misheard cut-in was hummed for,
-    // within `NOTE_WITHIN_US`: the model is told it did not catch it, as the
-    // Live worker tells it (`PAI_MISHEARD_HUM`, #828). Once.
-    let misheard = shared
-        .misheard_at_us
-        .lock()
-        .ok()
-        .and_then(|mut at| at.take())
-        .filter(|held| crate::misheard_hum::answers_the_hum(*held, monotonic_us()))
-        .map(|_| crate::misheard_hum::NOTE.to_owned());
     // The first request asked after a hand or the head stopped the lamp: the
     // model is told so, as Gemini is (`STOPPED_NOTE`, #1148), so the story
     // that was stopped is not begun again.
@@ -14272,10 +14226,9 @@ async fn spoken(
     // Its words too: only a plain yes the code reads confirms a made
     // skill's remove (`skill_write_yes::plain_answer`, #7683), and only a
     // plain replace a clash's replace (`made_clash::line_heard`).
-    let name_only = called
-        || text.trim().is_empty()
-        || name_alone(&text)
-        || crate::attention::only_the_name(&text);
+    // The coordinator's call mark vetoes a write too ([`name_only_line`],
+    // #10854 on first/rebuild-voice, ported).
+    let name_only = name_only_line(&text, marks.called.load(Ordering::Acquire), called);
     crate::skill_write_yes::line_heard(request, name_only, &text);
     crate::made_clash::line_heard(request, name_only, &text);
     // A remove on the line right after one that found nothing is asked
@@ -14314,7 +14267,6 @@ async fn spoken(
         .chain(earlier)
         .chain(split)
         .chain(pushed)
-        .chain(misheard)
         .chain(staff)
         .chain(place)
         .chain(linked)
@@ -19730,8 +19682,8 @@ fn hold_forget(
 
 /// What [`run_held_call`] did with a held call.
 enum HeldRun {
-    /// Not run: the line is held, by the rule or (`policy`) by the Policy.
-    LineHeld { policy: bool },
+    /// Not run: the line is held by the rule.
+    LineHeld,
     /// Not run: a memory write was already tried for these words
     /// ([`WriteOwner`]).
     WriteTaken,
@@ -19758,21 +19710,15 @@ async fn run_held_call(
         .hold
         .as_ref()
         .is_some_and(|hold| hold(request, &call.name));
-    let policed = match &shared.policy {
-        Some(gate) if !by_rule => gate(request, call.name.clone()).await,
-        _ => Policed::Run,
-    };
     if scope.is_some_and(|scope| !scope.is_current()) {
         return HeldRun::Gone;
     }
-    if by_rule || policed == Policed::Held {
+    if by_rule {
         eprintln!(
             "pai-voice second: request {request}: dropped a held forget ({}): the line is held",
             call.name
         );
-        return HeldRun::LineHeld {
-            policy: policed == Policed::Held,
-        };
+        return HeldRun::LineHeld;
     }
     if writes_memory(&call.name)
         && reaches_memory(shared, &call.name, scope)
@@ -21509,8 +21455,7 @@ async fn answer(
             .await
             {
                 HeldRun::Gone => return Err(Stop::Gone),
-                HeldRun::LineHeld { policy: true } => return Err(Stop::Held),
-                HeldRun::LineHeld { policy: false } | HeldRun::WriteTaken => {}
+                HeldRun::LineHeld | HeldRun::WriteTaken => {}
                 HeldRun::Ran(result) => {
                     call_statuses.push(after_forget::status(&call.name, &result));
                     if crate::remember::is_forget(&call.name) {
@@ -22024,10 +21969,10 @@ async fn answer(
         let mut action_claim_asked = false;
         let mut action_claim_note: Option<String> = None;
         // The request's change of the schedule, kept whole across all its
-        // rounds against the hearing rule's holds (`policy_holds::Change`,
+        // rounds against the hearing rule's holds (`schedule_holds::Change`,
         // Fifth's gate on lamp-52e6 at 16714: a cancel ran, its set was held
         // a round later, and no timer was left).
-        let mut change = crate::policy_holds::Change::default();
+        let mut change = crate::schedule_holds::Change::default();
         // The lamp's own make lines, in English and the owner's language
         // ([`crate::make_skill_agent::BEGUN_LINES`]): a reply that says one
         // with no make_skill call in the turn copied it from the history
@@ -24372,7 +24317,7 @@ async fn answer(
             let mut claim_waits: Option<(String, crate::action_claim::Claim)> = None;
             if let Some(words) = action_held.as_deref().filter(|held| !held.is_empty())
                 && calls.iter().any(|call| {
-                    crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str())
+                    crate::schedule_holds::SCHEDULE_HELD.contains(&call.name.as_str())
                         && shared
                             .hold
                             .as_ref()
@@ -25255,44 +25200,9 @@ async fn answer(
                                 .is_some_and(|hold| hold(request, &call.name, &call.args))
                 })
                 .collect();
-            // The Policy's decisions about a spoken turn's calls (#800,
-            // #1712), waited for together: one `policy_holds::WAIT` for the
-            // round, as the Live route parks a round's calls at once, never
-            // one wait after another (the peer read on #1984: three actions
-            // with the Policy down took 6 s). The lamp's own turns, and calls
-            // the rule holds, are never put to it; a set the rule holds that
-            // the request's change may yet free is (`Change::may_run`,
-            // Reviewer-three's HOLD on #9003), so it runs only as the Policy
-            // lets it.
-            let may_run = change.may_run(
-                &calls
-                    .iter()
-                    .zip(&held_by_rule)
-                    .map(|(call, held)| (call.name.as_str(), *held))
-                    .collect::<Vec<_>>(),
-            );
-            let policed: Vec<Policed> = match &shared.policy {
-                Some(gate) if heard => {
-                    let waits = calls.iter().zip(&may_run).map(|(call, may_run)| {
-                        if !*may_run {
-                            Box::pin(async { Policed::Run }) as BoxFuture<'static, Policed>
-                        } else {
-                            gate(request, call.name.clone())
-                        }
-                    });
-                    let policed = futures_util::future::join_all(waits).await;
-                    if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
-                        return Err(Stop::Gone);
-                    }
-                    policed
-                }
-                _ => vec![Policed::Run; calls.len()],
-            };
-            // A held call still ends the turn even if a forget stops the batch.
-            let policy_held = policed.contains(&Policed::Held);
             // A schedule call the hearing rule held in this round, which ends
             // the request after the round, and a set held in it by the rule
-            // or the Policy (#9003).
+            // (#9003).
             let mut hearing_held = false;
             let mut set_held = false;
             // An app the model started in this round took the line
@@ -25306,9 +25216,7 @@ async fn answer(
             // (a glance) run, and the turn ends after them.
             let mut stayed_quiet = false;
             let mut reached = 0;
-            for (call_index, ((call, held), policed)) in
-                calls.iter().zip(held_by_rule).zip(policed).enumerate()
-            {
+            for (call_index, (call, held)) in calls.iter().zip(held_by_rule).enumerate() {
                 reached = call_index + 1;
                 if moment::quiet_call(moment, &call.name) {
                     stayed_quiet = true;
@@ -25340,42 +25248,35 @@ async fn answer(
                     continue;
                 }
                 // The request's change of the schedule runs whole or not at
-                // all, across its rounds (`policy_holds::Change`): a set the
+                // all, across its rounds (`schedule_holds::Change`): a set the
                 // rule holds runs once a cancel or a move of the request took
                 // its one away, as the Policy lets it; a cancel or a move it
                 // lets run is held once a set of the request was held.
                 let judged = change.judge(&call.name, held);
-                if judged == crate::policy_holds::Judged::Whole {
+                if judged == crate::schedule_holds::Judged::Whole {
                     eprintln!(
                         "pai-voice second: request {request} asked for {}: not held by the hearing rule, as a cancel or a move of the same request took its one away: the change runs whole",
                         call.name
                     );
                 }
-                let schedule_set = crate::policy_holds::SETS_TO_COME.contains(&call.name.as_str());
+                let schedule_set =
+                    crate::schedule_holds::SETS_TO_COME.contains(&call.name.as_str());
                 if judged.held() {
                     eprintln!(
                         "pai-voice second: request {request} asked for {}: held, {}",
                         call.name,
-                        if judged == crate::policy_holds::Judged::Unchanged {
+                        if judged == crate::schedule_holds::Judged::Unchanged {
                             "as a set of the same request was held: nothing changes"
                         } else {
                             "nothing shows it was said to the lamp"
                         }
                     );
                     hearing_held |=
-                        crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str());
+                        crate::schedule_holds::SCHEDULE_HELD.contains(&call.name.as_str());
                     set_held |= schedule_set;
                     messages.push(Message::tool(
                         call.id.clone(),
-                        crate::policy_holds::held().to_string(),
-                    ));
-                    continue;
-                }
-                if policed == Policed::Held {
-                    set_held |= schedule_set;
-                    messages.push(Message::tool(
-                        call.id.clone(),
-                        crate::policy_holds::held().to_string(),
+                        crate::schedule_holds::held().to_string(),
                     ));
                     continue;
                 }
@@ -25882,7 +25783,7 @@ async fn answer(
                     return Err(Stop::Gone);
                 }
                 // A cancel or a move that took its one away lets the
-                // request's sets after it run ([`crate::policy_holds::Change`]).
+                // request's sets after it run ([`crate::schedule_holds::Change`]).
                 change.ran(&call.name, &answer.told);
                 // An app the model started (`start_app`, #7415) took the
                 // line and speaks for itself: the request ends after this
@@ -26377,7 +26278,7 @@ async fn answer(
             // claim beside other calls is.
             if let Some((words, kind)) = claim_waits.take() {
                 let called = turn_called.iter().map(|(name, args)| (name.as_str(), args));
-                if hearing_held || policy_held {
+                if hearing_held {
                     eprintln!(
                         "pai-voice second: request {request} chat round {round}: its reply's {} claim is not said: a schedule call beside it was held (PAI_ACTION_CLAIM_CHECKED)",
                         kind.label()
@@ -26440,17 +26341,6 @@ async fn answer(
             if hearing_held {
                 eprintln!(
                     "pai-voice second: request {request}: {} words were let out before a schedule call the hearing rule held; the turn ends here, and nothing more is said",
-                    words_out.load(Ordering::Relaxed)
-                );
-                return Err(Stop::Held);
-            }
-            // Held: nothing more of the turn is said, as on the Live route,
-            // where none of a held turn's sound is let out. What the model
-            // said before its call may have gone out already: counted, for
-            // the battery (the first builder on #1712, 20:46).
-            if policy_held {
-                eprintln!(
-                    "pai-voice second: request {request}: {} words were let out before a held call; the turn ends here, and nothing more is said",
                     words_out.load(Ordering::Relaxed)
                 );
                 return Err(Stop::Held);

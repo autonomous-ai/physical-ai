@@ -104,6 +104,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // The hard stops: the privacy slide and sleep, said as gate/senses and gate/hold (Brain v3,
     // docs/brain-v3.md). Nothing obeys them yet.
     embedded!("pai-gate.service"),
+    // Which light the ring shows at rest, which the voice draws (Brain v3, docs/light.md).
+    embedded!("pai-light.service"),
     // What a person did after each act, for the choice and the mood (Brain v3, docs/learn.md).
     embedded!("pai-learn.service"),
     // Brain v3's choice: which impulse goes, when, and how (docs/brain-v3.md), split out of pai-policy.
@@ -153,6 +155,9 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // set up (#806, #811).
     embedded!("pai-setup.service"),
     embedded!("pai-setup-reset.service"),
+    // The owner's language on the bus at each start of the lamp (#10709's
+    // A41): a one-shot in the target, setup/language kept for pai-skills.
+    embedded!("pai-setup-language.service"),
     embedded!("pai-setup-done.path"),
     // Root's helpers for what the app changes after setup, without a reset
     // (#1959, #2853): the names' and zone's, and the Wi-Fi's with its boot
@@ -220,6 +225,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-health.service",
     "pai-keeper-restart@.service",
     "pai-learn.service",
+    "pai-light.service",
     "pai-memory.service",
     "pai-mood.service",
     "pai-name.service",
@@ -236,6 +242,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-services.service",
     "pai-setup-change@.service",
     "pai-setup-keys@.service",
+    "pai-setup-language.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
     "pai-setup-wifi-restore.service",
@@ -605,6 +612,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "7791b1ec131bbfc1a34dec3b047fb3d004a5fb6c4d5e5ed72063cbefadabd643", // contract 0.19: a person's mute kept by the gate, /var/lib/pai-gate, wiped as the voice's
     "e58b9d1e819132883b31b43cd2c7a2ed4c28ae0882972de1122b577bdf3f8b78", // #10758: the reasoning agents' own model key, /etc/pai/voice/agents
     "709ce2c6200ed65c16f4d76355aa00d2a6be81991de0a0535c095d7a40b9c578",
     "c601cfee399fdb338d145cea3d296cb2cbdfa56c367fee6ca74dcf951e72e333", // #10966 renamed product
@@ -4256,8 +4264,9 @@ mod tests {
             assert!(part(text).is_some(), "{name} starts through a current link");
         }
         // Setup, its reset, the waking face, its recovery (#3020) and
-        // setup's four helpers (the names', the Wi-Fi's and its boot
-        // restore, and the own keys', #8367) share one binary, and so do the air and its bus clock,
+        // setup's five helpers (the names', the Wi-Fi's and its boot
+        // restore, the own keys', #8367, and the owner's language at boot,
+        // #10709's A41) share one binary, and so do the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
         // helper (#2892), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
         // and its region one-shot (#6256) and the body's port one-shot (#8594);
@@ -4265,7 +4274,7 @@ mod tests {
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 16,
+            services - 17,
             "every product service is a part"
         );
         for part in &parts {

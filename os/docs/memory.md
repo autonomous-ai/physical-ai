@@ -38,7 +38,7 @@ See [the client contract and played scenes](memory-days.md#opt-in-voice-client-t
 
 ## Memory services
 
-With `--bus-root`, pai-memory serves three bus names alongside the existing
+With `--bus-root`, pai-memory serves four bus names alongside the existing
 sockets. The same loop owns the store, health counters and `memory/forgot`
 notifications. Callers that still use sockets need no changes.
 
@@ -50,8 +50,9 @@ notifications. Callers that still use sockets need no changes.
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
+| `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
 
-Use the socket request fields inside the service body. All three services
+Use the socket request fields inside the service body. All four services
 are private, forget too (the PM's 14 Dec ruling, a deletion request is
 private): only the server receives these requests
 and replies go directly to the caller, so a caller that names memory's user
@@ -69,13 +70,45 @@ server. Socket requests and bus writes invalidate retained recall replies so
 a retry cannot recover text that was forgotten. A failed call returns an
 error code. The caller's unit and UID come from the kernel.
 
+### The owner's name
+
+A person's name passes between programs only as a private service (the PM's
+ruling on A42, #10709, 21 Dec; the 15 Dec rule for identity), and memory,
+which already holds who people are, serves it: `memory/person`
+(`pai_msgs::memory_person`, contract 0.24). Its one caller is
+`pai-skills.service` as `pai`, for a made skill's read gate (is the owner's
+face the one in view, #5288). The ask is exactly `{"who": "owner"}`; the
+answer is `{"name": "…"}` or `{"name": null}`. Any other caller or ask is
+refused. The name is never logged and never on a topic.
+
+The name comes from `--owner-file`, an absolute path that the product unit
+gives as `%d/owner`: memory's own copy of `/etc/pai/person/name`
+(`LoadCredential=owner:/etc/pai/person/name`, with `SetCredential=owner:\n`
+as its blank fallback, so a lamp with no name answers none and still starts
+the unit). The file is read at each ask and taken as the voice takes it: one
+line, trimmed, 1 to 64 characters, no control character, line separator or
+direction mark; anything else is no name. Without `--owner-file`, or with no
+file there, the answer is no name. systemd copies the credential at the
+unit's start, so a rename or a forget-everything holds from memory's next
+start; meanwhile the old name fails closed, as the eyes no longer name that
+person.
+
+`pai-skills` asks the first time a read's gate is judged (once for that
+read; a task step that judges none asks nothing), with a fresh call id, and
+waits up to 2 s. Memory down, slow, or with no name means no owner is known, and the read
+stops at "no owner's face enrolled". `pai-skills` takes the answer only from
+`pai-memory.service` as `pai-memory` (`new_private_from`). Until this moved,
+`pai-skills` read the same file through its own credential
+(`PAI_SKILLS_OWNER_FILE`), which is gone. The voice moves to this service
+later, in its own pull request.
+
 ## The process
 
 Its own process, so that the lamp talks on, without recalling earlier days,
 when this one has stopped, hung or crashed. Others ask over a Unix stream
 socket and never read its files.
 
-    pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR]
+    pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--owner-file ABSOLUTE_FILE]
 
 `--dir` is made with mode 0700 if missing, `--socket` with mode 0600, and a
 socket file nobody answers on is replaced. A relative path, an unknown option
@@ -554,7 +587,7 @@ With `PAI_OWNER_LINK=on` (off unless set, in no product unit; the second
 route only) the owner links the two by their own words. Their "I'm <the
 typed name>", which a known face giving another name already sends as
 `remember_my_face` (`PAI_NAMES_RENAME_ASKED`), is taken as the link in
-place of a rename (`owner_link::taken`, `tools::run_call_with_scope`'s
+place of a rename (`owner_link::taken`, `tools::run_call_routed`'s
 face route): the face name is posted as the owner
 (`onboarding::owner_linked`), and from the next owner refresh (within
 `OWNER_EVERY`, 10 s) `owner_ids` holds both ids. The name is then given, the
@@ -1101,7 +1134,7 @@ deleting while an open mouth is not detected) holds only with that switch
 off, and then with no exception: a forget on such a
 line, theirs by their face alone in view or named late on a line admitted
 as the room's (`ScopeLease::reached_by_one_face`), is asked of no memory,
-theirs or the room's (`tools::run_call_with_scope`), with only
+theirs or the room's (`tools::run_call_routed`), with only
 `PAI_PERSON_SCOPE_ONE_FACE` on. A forget naming what (`about`) or which
 (`source_id`) is told `ONE_FACE_NAMED_FORGET`, so the lamp says it will
 forget that when it sees them say it and asks them to look at it and say it
@@ -1716,8 +1749,10 @@ what is ahead and feelings from that person's own records of a day, each
 item checked alone, a bad one dropped and counted: Tiers' kinds and rules
 (memory-tiers, `tiers/recall-adapter`) without its all-or-nothing night.
 No health, money or other person's private matter is kept unless the
-person asked the lamp to remember it. Profile lines join the session
-note's preferences; the rest are found by `search` and `recall` with
+person asked the lamp to remember it; an episode of a task they handed to
+their agent may name it too (#10672, `nightly::own_task`; not their
+reply to its news), no other kind. Profile lines join the session note's
+preferences; the rest are found by `search` and `recall` with
 `nightly:true`. Episodes, feelings and patterns fade after 90 days
 unused (found by a search or recall, or a pattern seen again, is use), and
 at the 512-item cap the least used of them gives way to a new item, never
@@ -1756,7 +1791,7 @@ facts, profile lines, what is ahead; feelings only with
 (`summary_prepare`, `summary_apply`). It is checked as a chapter is (it
 cites the items it rests on, a third of its words are in them, no health,
 money or another person's private matter unless every cited item rests on
-a kept thing) and kept in place of the last one; one that fails is dropped
+a kept thing or is an episode of the person's own agent task) and kept in place of the last one; one that fails is dropped
 and counted, and the last one stays. The lamp's owner first: their days
 and summary lead the night's queue, the night's last call is held for
 their summary, and theirs may be 4,096 bytes, anyone else's 1,024 (1,024
@@ -2561,7 +2596,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `remember`'s own description is unchanged. A keep they asked for is
     still said back, so a mishearing can be put right (N5's rule is kept).
   - **A quiet keep is their heard words** (`keep_quietly::unheard`, in
-    `tools::run_call_with_scope`). A quiet keep is never said back, so the
+    `tools::run_call_routed`). A quiet keep is never said back, so the
     person can't catch a word the model put in (20 Oct: "my favourite tea is
     jasmine" kept as "My favorite food is jasmine"). A `remember` the line
     didn't ask for (`remember::asked::asks_to_keep`), that is no yes to the
@@ -3070,7 +3105,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     take the just kept thing. A guessed `source_id` on such a line runs
     only when the last kept thing, or the follow-up just asked about, has
     those words. The guard (`remember::named_forget`, run in
-    `tools::run_call_with_scope` for spoken turns and in `messages` for
+    `tools::run_call_routed` for spoken turns and in `messages` for
     texts) sends a `Named` pick as `forget {about, heard_named}`.
   - **What names a thing** (`remember::named_subject`): the last sentence
     that asks to forget, its words after the first forget word ("forget",
@@ -3184,7 +3219,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     than forgetting it by id (the Reviewer-lead's P2 on #6692). A
     held forget run on that yes and the Live route's
     (`PAI_VOICE_ROUTE=gemini`) go through the same guard in
-    `tools::run_call_with_scope`, in their scope or the room's. Tests:
+    `tools::run_call_routed`, in their scope or the room's. Tests:
     `remember::tests`
     `a_plain_yes_to_the_which_question_asks_again_never_takes_their_newest_keep`,
     `a_plain_yes_on_the_rooms_line_never_takes_the_rooms_newest_keep`,

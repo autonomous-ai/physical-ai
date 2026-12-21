@@ -1292,7 +1292,8 @@ sau:
    tiêu giờ của nhóm, và một kỹ năng đã được đồng ý cùng nhóm bị bỏ qua,
    `its wellbeing group's hour is spent`). `pai-skills` không đọc được
    lời đồng ý trước khi chạy (chỉ giọng nói hỏi `skill_writes_approved`),
-   nên trigger vẫn kích hoạt, Policy vẫn được hỏi như trước, và lần ghi
+   nên trigger vẫn kích hoạt, lần chạy vẫn được nêu thành xung lực để
+   `pai-choice` cân nhắc như mọi lần chạy tự khởi động, và lần ghi
    tới `pai-services`; khi kết quả đúng là "not sent: waiting for the
    owner's yes" (`service_write::waiting`), những gì lần khởi động đã tiêu
    được trả lại (`Engine::unwritten`): chỗ trong giờ của nhóm `[budget]`
@@ -1302,7 +1303,7 @@ sau:
    nhóm cho `[stop]`. Chỉ lần giữ hiện tại của trigger vẫn được tính là đã
    có cơ hội: kỹ năng chạy lại ở lần trigger giữ kế tiếp, không bao giờ ở
    tin nhắn kế tiếp của trigger, nên một trigger `present` không có
-   `rearm` không hỏi Policy ở mỗi tin nhắn. Không có gì được thấy hay nghe
+   `rearm` không nêu xung lực ở mỗi tin nhắn. Không có gì được thấy hay nghe
    (lần ghi là bước duy nhất của kỹ năng), và không gì được trả lại cho
    lời từ chối khác hay một lần gửi. Ngày của trigger một lần mỗi ngày vẫn
    được giữ là đã nhận. Journal ghi `SKILL sent nothing: its group's hour,
@@ -2182,7 +2183,7 @@ sau:
     replace them all, keep them all (they may take turns), or cancel?".
     "Giữ"
     không hứa cái nào thắng (P2 của Heron trên #6614): vòng đèn hiện yêu
-    cầu mới nhất trong cùng mức ưu tiên (`ring_requests`), và pai-skills
+    cầu mới nhất trong cùng mức ưu tiên ([light.md](../light.md)), và pai-skills
     chạy các lượt của một sự kiện theo thứ tự tên thư mục, mỗi lượt một
     luồng riêng, nên không có gì bảo đảm yêu cầu của cái mới đến sau cùng.
     An interrupted voice make stays silent. A queued make can use
@@ -3197,7 +3198,9 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   their yes to what it uses"; không biết được cái "có" nào thì "I can't
   tell now whether …". Không gì chạy, và không việc chờ nào bắt đầu: cái
   "có" vẫn được cho như trước, bằng cách hỏi nó gửi gì hay dùng gì. Nếu
-  không, pai-skills được hỏi trên socket call của nó, một dòng, tối đa
+  không, pai-skills được hỏi trên dịch vụ riêng tư `skills/call` của các
+  kỹ năng (`call.sock` vẫn giữ cho thao tác âm thanh, pai-tasks và
+  Hermes), một dòng, tối đa
   1,5 s (`{"op":"run","skill":NAME}`, `made_run::OP`; mọi peer không phải
   unit của giọng nói bị từ chối, `made_run::NOT_THE_VOICE`, và một `call`
   không gọi được tên nội bộ của việc chạy). pai-skills chỉ chạy kỹ năng
@@ -3221,7 +3224,7 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   được thì bắt đầu như một lần trigger (`start`): việc giao task kiểm tra
   cái "có" của chủ đèn và đếm lần chạy trong `task-runs.json`, read chờ
   phòng của nó, và các dịch vụ dùng token riêng của chúng. Như lần chạy
-  của một tool, Policy không được hỏi và `[[while]]`, giờ yên tĩnh,
+  của một tool, nó không được nêu cho lựa chọn (choice) và `[[while]]`, giờ yên tĩnh,
   cooldown, số lần tối đa mỗi ngày và giờ của nhóm của trigger không được
   hỏi cũng không bị tiêu: người dùng đã xin. Lời của chính nó (của một
   bước say), khi bật `PAI_MADE_SKILL_ASKS` (tắt thì giữ mức riêng như trước), xin mức ưu tiên 8 của dịch vụ say
@@ -3319,9 +3322,10 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   nghe được khi đèn đang nói (`PAI_STOP_WORDS`), và câu trả lời dừng của
   tuyến thứ hai (`StopAnswered`, cả cho một lời dừng nói với đèn khi nó
   đang im lặng: not-speech.md, "A stop always gets one line") coi nó là đã
-  dừng, một lần, và hỏi pai-skills trên socket call của nó, trên một luồng
-  riêng sau khi cắt câu trả lời, không bao giờ chờ nó, trong
-  `PAI_SKILLS_DIR` của giọng nói: `{"op":"cancel","skill":"<name>"}`, kỹ
+  dừng, một lần, và hỏi pai-skills trên dịch vụ riêng tư `skills/call` của
+  các kỹ năng (`call.sock` vẫn giữ cho thao tác âm thanh, pai-tasks và
+  Hermes), trên một luồng riêng sau khi cắt câu trả lời, không bao giờ chờ
+  nó: `{"op":"cancel","skill":"<name>"}`, kỹ
   năng mà nó đã xin chạy (`made_run::CANCEL_OP`, `task::CANCEL_OP` của
   pai-skills), tối đa 1,5 s (`tools::ASK_DEADLINE`). Chỉ unit của giọng
   nói được hỏi; peer khác được trả lời
@@ -3428,9 +3432,10 @@ từ chối; và `the_read_steps_are_the_catalogues_readable_services`),
 Yêu cầu của chủ, 12/11; bật trong cả năm unit sản phẩm từ 13/11. Với
 `PAI_AGENT_SERVICES=on` trong `pai-voice`
 (đặt giống nhau trong pai-tasks, pai-skills, pai-skills-manage@ và
-pai-control, và trong pai-cloud, nơi trang kỹ năng nạp kỹ năng với chính
-các công tắc của pai-skills để một kỹ năng connector không bị liệt kê là
-không nạp được, [cloud.md](../cloud.md), "Where it reads";
+pai-control, và trong pai-cloud, nơi Share đóng gói kỹ năng với chính các
+công tắc của pai-skills để một kỹ năng connector được đóng gói như khi nó
+nạp (trang kỹ năng hỏi pai-skills trên `skills/catalog`, #10709),
+[cloud.md](../cloud.md), "Where it reads";
 [services_vi.md](services_vi.md); đúng `on`; `made_skill::AGENT_SERVICES_ENVIRONMENT`) và
 `PAI_MADE_SCRIPTS=on` bên cạnh (bước `task` của skill tự làm chịu giới hạn
 đó), một skill làm bằng giọng nói mà đọc hoặc ghi một dịch vụ đã liên kết
@@ -3552,7 +3557,8 @@ nói giữ lời trong giờ yên lặng. Trên lamp-9adf lúc 02:28 ngày 16/11
 lần chạy ngay được trả lời "Running … now", rồi câu trả lời của agent chờ
 sau giờ yên lặng, không nói gì, đến khi bị bỏ qua sau một giờ. Chỉ lần chạy
 do chính chủ đèn nhờ bằng lời: lần chạy ngay (`made_run`, chỉ của giọng
-nói trên call socket, đã hỏi câu đó là của ai) của một kỹ năng có tác vụ
+nói trên dịch vụ riêng tư `skills/call` của các kỹ năng, đã hỏi câu đó là của
+ai) của một kỹ năng có tác vụ
 đánh dấu kỹ năng đó
 (`task::asked_by_voice`), lần giao việc của chính lần chạy đó lấy dấu một
 lần (`task::take_asked_by_voice`), nên lần chạy sau đó do trigger, app hay
@@ -5766,7 +5772,7 @@ chối khi cài.
    (`tools::starts_said`, theo `SAID_TO_YOU` trong thẻ của nó; không bao
    giờ là câu hỏi về một kỹ năng), bị giữ như một lời gọi mà quy tắc giữ
    (`Engine::holding_said_starts`): không chạy, và mô hình được báo là chưa
-   làm (`policy_holds::HELD`); nó vẫn có thể trả lời bằng lời. Một câu được
+   làm (`schedule_holds::HELD`); nó vẫn có thể trả lời bằng lời. Một câu được
    cho qua vì dấu hiệu riêng của nó (tên của đèn, khuôn mặt quay về đèn,
    trả lời tin của đèn) không bị giữ, nên "Lamp, I'm
    busy." từ bên kia phòng vẫn bắt đầu nó. Chỉ dựa trên cấu trúc: không từ
@@ -6160,8 +6166,8 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    giữ nguyên vẹn hoặc không giữ gì.
 
 Đặt giống nhau trong `pai-voice` (truyền đúng `on` cho worker `provider`
-và `second`), `pai-skills`, `pai-skills-manage@`, `pai-cloud` (nạp trong
-tiến trình, `load_each`) và `pai-control` (task yes của nó nạp kỹ năng):
+và `second`), `pai-skills`, `pai-skills-manage@`, `pai-cloud` (bộ đóng gói
+của Share nạp trong tiến trình, `package::pack`) và `pai-control` (task yes của nó nạp kỹ năng):
 nếu không, kỹ năng tự tạo có asks bị từ chối khi cài, không được nạp, hoặc
 hiện là chưa nạp. Tắt: `asks` của kỹ năng tự tạo bị dọn đi hoặc từ chối
 (`made_skill::MADE_ASKS`), prompt, brief, `skill.toml` của file tải lên và
@@ -6181,8 +6187,11 @@ không bao giờ lấy lời mới nhất nghe được), trong
 bằng lời nói:
 
 - Lần tạo tới được bước giữ, sau khi mọi bước kiểm tra của đèn và của
-  pai-skills đã qua, được xét bằng một lần gọi ngắn tới chính chat
-  DeepSeek của lần tạo, giới hạn 6 giây và khoảng 300 token
+  pai-skills đã qua, được xét bằng một lần gọi ngắn tới chính chat của
+  lần tạo (`llm_model` của đèn, gpt-4.1-mini trên unit sản phẩm, ở nhiệt
+  độ mặc định; model riêng của người dùng, #8362, đổi chat của giọng nói,
+  không đổi chat này: `make_skill_local::own_chat` chỉ đọc `llm_*`), giới
+  hạn 6 giây và khoảng 300 token
   (`make_skill_local::JUDGE_WITHIN`, giới hạn để đo cho ROW của #10680, sẽ
   đặt bằng p90 của judge cộng khoảng dư, lấy từ dòng nhật ký bên dưới; mức
   1,5 s cũ chép từ hạn chót tool thời Live và cắt mất chính các thời gian
@@ -6201,14 +6210,32 @@ bằng lời nói:
   vào các ngày `days` nếu nó ghi các ngày;
   `tell = "once_while_holding"` báo người dùng một lần mỗi khi điều task
   kiểm tra trở nên đúng; nên "tell me if" hay "tell me when" là yêu cầu một
-  việc theo dõi. Judge không định tuyến lần tạo: bản nháp có trigger, không
+  việc theo dõi. Từ #10680 nó còn được dạy cách đọc phần còn lại của kỹ năng
+  được tạo, mỗi phần từng bị đọc sai thành "no" trên 23756 (lượt chạy ở
+  `~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-4ace-live-1221-170416`): `asks` liệt kê các cụm từ khởi động nó, nên kỹ năng có
+  `asks` mà không có trigger làm đúng "when I say ..." và cụm từ phải đúng
+  lời người dùng ("study time" cho "study hour" là không đúng yêu cầu); màu
+  của bước đèn phải đúng màu người dùng nêu, hoặc mã của nó, và không màu
+  nào khác thay cho một màu trắng, và ghi chú `# written "..."` cạnh một
+  màu là tên mà bên tạo đã viết; trigger `room/presence`
+  hay `humans/faces/tracked` chạy khi có người ở bàn ("when I sit down");
+  `level` của bước đèn là 1 đến 5, `dim` giảm nó, `out = true` tắt đèn và
+  `for` là thời gian giữ, không bao giờ là lúc chạy; `cue = "hum"` là ngân
+  nga. Cụm hai từ mà chính đèn viết cho một từ của người dùng ("party time"
+  cho "party", `one_word_asks_kept`) được cho judge thấy là đúng từ của họ,
+  chỉ trên dòng `asks`, và màu mà đèn đổi tên (`colour_named`: "warm white"
+  giữ thành `white`, màu trắng ấm của chính đèn) được cho thấy như đã giữ,
+  kèm tên lúc viết bên cạnh, nên không phép đổi tên nào bị tính là sai.
+  Judge không định tuyến lần tạo: bản nháp có trigger, không
   `net`, không script ("no watch on the web" của #8079) mà bước task không
   có code, hoặc câu nói có con số, bị các bước kiểm tra của đèn từ chối và
   đi sửa, và bản sửa là việc theo dõi trên web thành việc theo dõi trên đồng
   hồ có `net` của dạng giữa; câu nói cố định ("Time to check the Bitcoin
   price.") qua mọi bước kiểm tra và được giữ như đã tạo khi judge nói yes
   (`make_skill_local::tests::a_no_net_watch_draft_judged_yes_goes_where_the_lamps_checks_send_it`).
-  Một câu "no" rõ ràng thì từ chối; yes
+  Một câu "no" rõ ràng được hỏi lại một lần, đúng câu hỏi đó, và câu trả
+  lời thứ hai quyết định (#10680: trên 23756 s08 và f09 bị xét no rồi yes
+  với cùng một lần tạo), nên hai lần "no" mới từ chối; yes
   hay câu khác thì giữ; hết giờ hay lỗi cũng giữ, dù kỹ năng làm gì (phán
   quyết (b) của Leo, 17/12, #10680, thay luật 18/11 hỏi lại khi kỹ năng tự
   chạy hoặc cử động thân): câu nói lại (`made_skill::on_line`, như mọi kỹ
@@ -6216,7 +6243,8 @@ bằng lời nói:
   on its own …", "its head and arm"), để người dùng gỡ nó bằng một câu nói
   thường. Ghi nhật ký một dòng cho mỗi câu trả lời được xét, kèm thời gian của lời gọi
   tính bằng ms, có trả lời hay mất (`pai-voice: a made skill judged in <ms> ms: judge=yes|no|unclear|timeout|error: kept`,
-  hoặc, với câu "no", `: asked again, nothing kept or put on`), chỉ số đếm,
+  câu "no" đầu là `: judged once more`, câu "no" thứ hai là `: asked again,
+  nothing kept or put on`), chỉ số đếm,
   không ghi lời; ROW báo p50/p90 của judge và tỉ lệ mất (timeout, error) từ
   dòng này. Vì vậy kỹ năng diễn đạt lại ("remind me to drink water" thành
   `hydration-nudge`) vẫn được giữ. Lần gọi này gửi chính câu của người dùng
@@ -6227,7 +6255,8 @@ bằng lời nói:
   chối sẽ đi sửa, đi đường cannot của model hay một task internet trước, và
   chỉ thẻ sẽ được giữ mới được xét, và chỉ khi câu nói lại của nó nói được
   bằng lời thường (một `[[while]]` không nói được sẽ đi sửa trước): mỗi lần
-  một dòng nhật ký và tối đa khoảng 6 giây (giới hạn, cộng 0,1 giây dư);
+  một dòng nhật ký và tối đa khoảng 6 giây (giới hạn, cộng 0,1 giây dư) cho
+  mỗi câu trả lời, hai câu khi câu đầu là "no";
   thẻ chạy thử hỏng sẽ được xét lại sau khi sửa. Lần tạo được giữ theo
   đường khác (cannot của model thành một task chỉ khi được hỏi,
   `keep_agent_asked`) không được xét. Trước #11340 mọi câu trả lời tới
@@ -6243,7 +6272,11 @@ bằng lời nói:
   `a_kept_watch_judged_no_is_refused_and_nothing_kept`,
   `a_repair_judged_no_is_asked_again_and_never_handed_to_the_agent`,
   `the_judges_prompt_says_what_a_watch_means`;
-  `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`).
+  `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`,
+  `a_first_no_is_asked_once_more_and_the_second_answer_decides`,
+  `the_judge_sees_the_persons_one_word_never_the_lamps_added_one`,
+  `the_judge_sees_a_renamed_colour_beside_the_name_written`,
+  `keep_asked_shows_the_judge_the_colour_written_on_both_paths`).
 - Bước nhanh đối chiếu từ (giữ ngay kỹ năng chung một từ nội dung với câu,
   chỉ xét kỹ năng không chung từ nào và chỉ với tên và lời các bước, bỏ qua
   câu ít hơn ba từ nội dung) đã bị gỡ (#10680, luật của nhóm không thêm luật
@@ -6662,6 +6695,51 @@ có số và SHA-256, không bao giờ có tên, lời hay tệp của một k�
   `skills::tests::what_pai_skills_keeps_is_read_from_its_answer_never_its_folder`
   cùng `reports::skills::tests::a_reading_with_pai_skills_not_answering_counts_no_skill_on`
   của pai-cloud.
+- **Mọi thư mục kỹ năng, đọc cho `pai-cloud`** (#10709, E3,
+  `pai_skills::catalog`). pai-cloud không còn tự nạp thư mục kỹ năng nào:
+  nó hỏi dịch vụ riêng tư `skills/catalog` (`pai_msgs/SkillsCatalog`), chỉ
+  phục vụ `pai-cloud.service` chạy dưới `pai` (cả người dùng của
+  `with_own_user`, như `skills/state`), và ở nơi có người dùng `pai` thì chỉ
+  nhận câu trả lời từ `pai-skills.service` chạy dưới `pai`
+  (`catalog::SKILLS_CATALOG_SERVER`). `{"op": "list"}` trả `{"skills": N}`
+  và N mục thành một mảng JSON trong tệp đính kèm của câu trả lời
+  (`bus.md`, "Attachments"), nên đèn có nhiều kỹ năng cũng không bao giờ
+  vượt 60.000 byte của một tin: các thư mục của `--dir` theo tên, rồi các
+  thư mục của `--dev-dir`, mỗi thư mục là thư mục thật có `.pushed.json`,
+  nạp cùng nhau như chương trình này chạy chúng (`load_each_with`, với các
+  công tắc của chính unit nó: kỹ năng được đẩy chịu các lời từ chối của
+  nó, không bao giờ mang tên hay nhóm của kỹ năng trên đèn, và tắt cho tới
+  khi chủ đèn nói "có" cho ảnh). Câu trả lời vượt 4 MiB của một tệp đính
+  kèm bị từ chối ngay, `too_large`. Mỗi mục là một thư mục như khi nó nạp, hoặc như
+  chính nó tự nói khi không nạp được: tên, tiêu đề, mô tả (cắt ở 80, 1.024
+  và 300 byte như trang hiển thị), nhóm (`core`, `installed`, `made_here`,
+  `pushed`), có phải add-on không, phiên bản, SHA-256 của gói
+  (`package::installed_from`, không có với kỹ năng được đẩy), có nạp và
+  không bị tắt từ khi giao (`enabled`), lý do không nạp, các bộ phận nó
+  `needs`, `[permissions]` và định dạng, `uploaded` và `written`, máy đã
+  đẩy nó và cái "có" của chủ đèn cho ảnh với kỹ năng được đẩy, và nguồn của
+  nó cho báo cáo sức khỏe (`usage::source_of`). `--dir` không đọc được thì
+  bị từ chối, `unreadable`; mọi lời hỏi khác bị từ chối `bad_request`. Nạp
+  trên một luồng riêng ở mỗi lần hỏi. Trang kỹ năng, phần kiểm tra khi gỡ và
+  khi đọc tệp, Share và trường skills của báo cáo hỏi dịch vụ này
+  (`cloud.md`, "The skills page" và "Skills, counted"); `pai-skills` không
+  trả lời trong 3 giây (`catalog::WAIT`) thì nói đúng như vậy: trang và lệnh
+  gỡ nói "the lamp's skills can't be read now", đọc tệp và Share cũng thế,
+  và lần đọc của báo cáo không đếm kỹ năng nào là bật hay tắt. pai-cloud vẫn
+  đọc các tệp của chính kỹ năng trong thư mục của nó cho `skills.files` và
+  gói của Share, trong thư mục của đèn hoặc thư mục kỹ năng được đẩy tùy
+  theo nhóm của mục (pai-cloud tự ghép tên; không gửi đường dẫn nào), nên
+  unit của nó vẫn
+  thấy thư mục kỹ năng; các công tắc nạp của nó vẫn giữ cho bộ đóng gói của
+  Share (`package::pack` nạp kỹ năng nó đóng gói). Kiểm thử:
+  `catalog::tests`, `skills::tests::a_skills_folder_that_cannot_be_read_is_said_plainly`
+  và `tests/it/skills_contract.rs` của pai-cloud (chính các kỹ năng của
+  lampOS); câu trả lời vượt một tin là
+  `catalog::tests::a_catalog_past_one_message_comes_back_whole`. Mục từ một
+  `pai-skills` mới hơn được đọc dễ dãi: quyền mà bản này chưa biết bị bỏ
+  qua, nhóm chưa biết là `unknown` (vẫn liệt kê, không gỡ được từ ứng
+  dụng), nên một mục không bao giờ làm hỏng cả danh sách
+  (`catalog::tests::a_newer_entry_is_read_never_refused`).
 - **Người tạo nằm trên thẻ** (`made_skill::Maker`). Khi đóng gói, giọng nói
   ghi `made_by: voice` hoặc `made_by: app` (lời nhờ từ ứng dụng có `from` là
   `local:app:…`) cạnh `made: here` trong `SKILL.md`, bên trong gói, nên
@@ -7111,7 +7189,7 @@ camera, so I can't take photos…" với `calls=none`.
   `use_skill` với `skill` là hàm của nó khi `PAI_USE_SKILL` bật, nếu
   không thì chính hàm đó, không đối số, mang id `skill_named::CALL_ID`.
   Nó đi qua đúng đường gọi của vòng, như lệnh gọi vòng 1 của model: lệnh
-  giữ của quy tắc; lệnh giữ của **Policy** (`PAI_POLICY_HOLDS_ACTIONS`)
+  giữ của quy tắc; lệnh giữ của **Policy** cũ (`PAI_POLICY_HOLDS_ACTIONS`, đã bỏ)
   cho lượt nói, khi giữ thì lượt kết thúc ở trạng thái giữ, không chạy gì
   và không hỏi chat nào; thời gian ân hạn của quãng ngừng
   (`PAI_ENDPOINT_PAUSE_JOIN`); bộ chạy của lượt, bản ghi âm kỹ năng đưa
@@ -7237,8 +7315,10 @@ camera, so I can't take photos…" với `calls=none`.
 
 ## Socket gọi kỹ năng phân biệt bên gọi (#6128)
 
-`/run/pai-skills/call.sock` là đường của giọng nói tới các kỹ năng, nhưng
-chương trình nào tới được thư mục đó cũng có thể kết nối: `skill call NAME`
+`/run/pai-skills/call.sock` từng là đường của giọng nói tới các kỹ năng; giờ
+giọng nói hỏi dịch vụ riêng tư `skills/call` của các kỹ năng, và chỉ còn dùng
+socket cho âm thanh được yêu cầu (`audio_authorize`, `audio_finish`) (xem bên
+dưới). Chương trình nào tới được thư mục đó cũng có thể kết nối: `skill call NAME`
 của pai-tasks, và Hermes trên đèn khi lamp-update cho nó thấy thư mục này
 (`LAMP_HERMES_SKILLS`, bật mặc định trên đèn sản phẩm, xem `docs/install.md`,
 "Hermes on the lamp"). Các quy tắc dưới đây là điều làm cho mặc định bật đó an toàn.
@@ -7274,6 +7354,45 @@ của lệnh gọi: hàng đợi đầy thì bỏ biên nhận, không bao giờ
 Danh tính bên gọi chỉ đọc được trên Linux; ở nơi khác không bên nào là giọng
 nói. `PAI_SKILLS_ANY_ASKER=on` trong môi trường của chính pai-skills (không
 unit nào đặt nó) coi mọi bên là giọng nói, chỉ dùng cho các bài kiểm thử.
+
+**Lệnh gọi của giọng nói đi trên bus (#10709 F4 F5).** pai-voice không còn
+gọi `call.sock` cho lệnh gọi công cụ, lần chạy kỹ năng tự tạo (`run`) hay lệnh
+dừng (`cancel`): nó gửi đúng dòng đó trên dịch vụ riêng tư `skills/call`
+(`pai_ipc::skills_call`), do `pai-skills` phục vụ bằng cùng một hàm xử lý với
+socket (`answer_call`), và nhận dòng trả lời làm câu trả lời: cùng từng byte,
+cùng lời từ chối.
+
+- **Ai được gọi.** Dịch vụ chỉ nhận lệnh gọi từ `pai-voice.service` chạy bằng
+  root, nên mọi lệnh gọi là của giọng nói. Ngoài Linux và trong container của
+  đèn ảo (`LAMPOS_CONTAINER=1`), nơi không kernel nào gọi tên unit, nó nhận cả
+  người dùng của chính `pai-skills`, và mỗi lệnh gọi như vậy được coi là của
+  giọng nói, như một bên kết nối socket khi `PAI_SKILLS_ANY_ASKER=on`; không
+  unit sản phẩm nào chạy như vậy. Giọng nói chỉ nhận câu trả lời từ
+  `pai-skills.service` chạy bằng `pai` (`pai_ipc::private_call`, một quy tắc
+  ghim chung).
+- **Không chờ thêm.** Giọng nói tạo bên gọi của nó một lần, trên một luồng
+  riêng, khi lần đầu đọc công cụ của các kỹ năng
+  (`pai_ipc::skills_call::make_soon`): tạo một bên gọi mất vài mili giây, và
+  không lượt nói nào phải chờ việc đó. Không có `pai-skills` phục vụ thì lệnh
+  gọi thất bại ngay, như khi không có socket, và bên gọi được giữ cho lần sau.
+  Worker provider và second, nơi các lệnh gọi được gửi, được nhận thư mục bus
+  (`PAI_BUS_ROOT`) như worker capture và speaker.
+- **Cùng giới hạn.** Lệnh gọi dài quá dòng 8.192 byte của socket, kể cả dài
+  quá gói 60.000 byte của bus, được gửi như dòng bị cắt của socket và được trả
+  lời bằng đúng lời của nó ("My skills did not answer in time."); câu trả lời
+  dài quá 8.192 byte mà giọng nói đọc là không có, như trên socket.
+- **Vì sao không dùng `skills/run`.** Nó nhận yêu cầu của choice và mind cho
+  một xung lực và chỉ trả lời nhận hay từ chối, không có kết quả của công cụ.
+- **Những gì còn trên `call.sock`.** `skill call` của pai-tasks (của một bộ
+  não), Hermes trên đèn, và `audio_authorize`, `audio_finish` của giọng nói
+  (một ranh giới bảo mật, nằm ngoài số đếm), mà `skills/call` từ chối.
+- **Không phải `skills/call` của SDK.** Bridge của bộ công cụ cho nhà phát
+  triển có một dịch vụ cùng tên cho ứng dụng (`sdk/reference/services.md`),
+  là một socket trong bộ công cụ; dịch vụ này là dịch vụ bus riêng tư của
+  pai-skills chỉ dành cho giọng nói.
+
+`tests/it/skills_call.rs` so câu trả lời từng byte; bài `skills_call_timing`
+(bị bỏ qua mặc định) cho thời gian chờ.
 
 ## Giữ một lần giữ dài qua lần khởi động lại
 
@@ -8600,7 +8719,7 @@ hẹn giờ nói lời cố định, còn câu hỏi cho Grok cần mô hình.
 
 ## Brain v3: xung lực (Reminders, Welcome back, Music sway và bốn phản ứng khi thấy)
 
-Reminders, Welcome back, Music sway và bốn phản ứng khi thấy (Seen drink, eat, tired, celebrate) không còn tự chạy khi điều kiện kích hoạt của chúng đúng. Lần chạy được giữ lại, và một xung lực được nêu thay vào đó trên `skills/impulses` (`pai_msgs/Impulses`; `impulses.rs`). Bộ chọn, `pai-choice`, cho nó đi vào lúc thích hợp (`skills/run`), giữ lại hoặc bỏ đi. Trên chủ đề chỉ có id, tên, con số và trạng thái, không có lời nào.
+Reminders, Welcome back, Music sway và bốn phản ứng khi thấy (Seen drink, eat, tired, celebrate) không còn tự chạy khi điều kiện kích hoạt của chúng đúng. Lần chạy được giữ lại, và một xung lực được nêu thay vào đó trên `skills/impulses` (`pai_msgs/Impulses`; `impulses.rs`). Bộ chọn, `pai-choice`, cho nó đi vào lúc thích hợp (`skills/run`), giữ lại hoặc bỏ đi. Mọi lần chạy khác do điều kiện kích hoạt của một kỹ năng tự khởi động cũng vậy (Sit back, Posture, Stand up, Stretch break, các lời nhắc về không khí, Feelings, Head pat, Task news, Onboarding, các kỹ năng buổi sáng), trừ bốn kỹ năng dưới đây hỏi thẳng bộ phận thực hiện: không gì kỹ năng tự khởi động được làm mà chưa được cân nhắc. Trên chủ đề chỉ có id, tên, con số và trạng thái, không có lời nào.
 
 - Một lời nhắc đến hạn là **owed** (giữ tới hai giờ, có lời thường của chính kỹ năng khi mind chậm). Lời chào của Welcome back là **moment** (một phút).
 - **Music sway** là ý **own** của đèn: không có lời và không có lời thường, nên bộ chọn giao thẳng cho kỹ năng (`skills/run`), không bao giờ cho mind, và chỉ khi có người vừa đến hoặc đang ngồi ở bàn, không bao giờ chen vào lúc nói chuyện. Nó sống một phút (`SWAY_FOR_US`, đúng `wait = "1m"` của kỹ năng), không kèm dữ kiện nào. Được cho đi một lần là xong; nếu engine nói nó không còn đúng nữa (nhạc đã tắt, có tay đặt lên đèn, một lượt nói đã bắt đầu) thì bị từ chối `no_longer_holds`.
@@ -8608,6 +8727,7 @@ Reminders, Welcome back, Music sway và bốn phản ứng khi thấy (Seen drin
 - **Seen eat** (`seen-eat`) được nêu giống như Seen drink, với dữ kiện `seen: eat` (`impulses::seen_of`, một bảng chung cho các phản ứng khi thấy). **Seen tired** (`seen-tired`) cũng vậy, với dữ kiện là điều kiện kích hoạt đã xảy ra: `seen: yawn` hoặc `seen: stretch` (`tired` chỉ khi không biết), để mind nói đúng điều đã thấy. Và **Seen celebrate** (`seen-celebrate`), với dữ kiện `seen: celebrate`.
 - **`skills/brief`** (riêng tư, chỉ `pai-mind` hỏi; contract 0.7): `{skill}` trả về `{brief}`, dòng `brief` trong manifest của kỹ năng như đang nạp, hoặc `{"brief": null}` nếu kỹ năng không có. Mỗi `brief` là một dòng từ 1 đến 300 byte, không ký tự điều khiển; dài hơn thì kỹ năng không nạp được. Bốn phản ứng khi thấy có `brief`, cùng quy tắc với `say` của chúng. Nhật ký chỉ ghi tên kỹ năng, không bao giờ ghi nội dung `brief`.
 - **Bốn kỹ năng không bao giờ nêu xung lực mà hỏi thẳng bộ phận thực hiện** (contract 0.7, `impulses::direct`): Laugh glance (phản xạ, `look`), Watch you leave (`move`) và Light out (`light`), những việc làm khi không có ai, và Smoky air, một lời cảnh báo (`say`, mức ưu tiên `safety`, đúng nguyên văn của nó). Mỗi lần chạy do điều kiện kích hoạt tạo ra có id riêng và kết thúc bằng một `robot/outcome` mà `ask` và `cause` là id đó. `gate/hold` được đọc một lần, ở nơi mọi lần chạy của đèn bắt đầu (`start()`, `pai_skills::gate::holds`, quy tắc duy nhất của gate trong pai-skills): nó giữ bốn việc này như mọi lần chạy của đèn, lời cảnh báo thì không bao giờ. Việc bị giữ được báo một lần, `dropped`, `held`, `by` `pai-gate`, dưới id riêng của nó. Id của nó chờ cho tới khi lần chạy bắt đầu, lúc đó mới mở: lần chạy Policy giữ lại hay không bao giờ bắt đầu thì không để lại gì. Mỗi lần một việc: nếu một trong bốn kích hoạt khi lần chạy trước còn mở thì không chạy, `dropped`, `under_way`. **Mỗi việc một kết quả:** lần chạy mà phía xung lực đã báo (một `skills/run` được cho đi, hoặc một trong bốn) không báo thêm `robot/outcome` riêng cho các việc của nó; một việc trực tiếp bị từ chối lúc bắt đầu thì được kết thúc ở đó, `dropped`. Lần chạy bị giữ thì không làm và kết thúc ngay, `dropped`, `gate_holds`. **Mỗi yêu cầu `skills/run` một kết quả:** yêu cầu bị từ chối, vì bất cứ lý do gì, được báo ngay trên `robot/outcome`, `dropped`, dưới id và `cause` của chính yêu cầu (không có `cause` thì là xung lực nó thuộc về), `what` là `run`, `why` là mã từ chối (`refused` nếu không phải mã) và `by` là `pai-gate` khi gate giữ nó (`ImpulseSide::told_refused`; hợp đồng: "an ask that cannot be taken reports `dropped`").
+- **Mọi kỹ năng khác** được định hình theo điều lần chạy của nó sẽ nói (`impulses::speech`), không bao giờ theo một danh sách tên. Không có lời (một cử động, ánh sáng, âm thanh): **own**, `words: false`, nên bộ chọn hỏi chính kỹ năng. Một ghi chú để giọng nói diễn đạt (`do.say` là một chuỗi, hoặc `note` của một bảng say): **own**, `words: true`, không có lời thường, nên mind nói nó thành lời vào lúc thích hợp; ghi chú đó là brief của kỹ năng cho mind (`skills/brief`) khi manifest không có `brief` và ghi chú là một dòng tối đa 300 byte. Lời chỉ kỹ năng có (`text` của một bảng say, lời từ một nguồn như Schedule, Tasks hay onboarding, một lần đọc dịch vụ, tin tức của một task agent): **owed**, `words: true`, `plain: true`, nên mind không bao giờ diễn đạt lại chúng và bộ chọn chạy kỹ năng bằng lời thường vào bất kỳ lúc yên lặng nào, không bao giờ chen khi có người đang nói với đèn. Nó sống bằng `expires` của bảng say, nếu không có thì ba phút với own (`OWN_FOR_US`) và hai giờ với owed.
 - Lời chào đi mỗi giờ một lần cho mỗi người, giữ ở đây theo id của bộ nhớ cho khuôn mặt trước đèn (không bao giờ trên một topic). Mọi khuôn mặt mà bộ nhớ không biết dùng chung một người (`SOMEONE`, như cổng cũ), nên lời chào cho người lạ cũng chỉ mỗi giờ một lần, không phải mỗi lần có người đến.
 
 **Trên đồng hồ của một cảnh** (`--clock-file FILE --clock-boot-id ID`, `pai-sim scene-clock` của đèn ảo; `docs/brain-v3-contract.md`, "On a scene's clock"): đồng hồ riêng của chương trình (`clock.rs`) là đồng hồ của tệp đó, nên `for`, `absent_for` và `wait` của một trigger đếm theo thời gian của cảnh, và các chủ đề của nó nhận tin nhắn của cảnh như của lần khởi động này. `skills/impulses` và mọi `robot/outcome` mà chương trình nói (một lần chạy mà `skills/run` cho đi, do phía xung lực kể một lần, và của bộ kể chung cho mọi lần chạy khác và hành động bị giữ, `robot_outcome::start_on_bus_clock`) được đóng dấu theo đồng hồ và boot của cảnh, và `until_us` của một xung lực được tính từ lúc này của cảnh. Độ mới của điều người khác nói (`voice/state` trong vòng 3 s) và giờ trong ngày (giờ yên tĩnh, khung giờ hằng ngày, phút của một watch, ngày của một lần đọc) được đọc theo đồng hồ treo tường của cảnh (`clock::wall_ms`), vì các bên phát đóng dấu giờ của họ theo đó. Bản thân `skills/run` vẫn theo đồng hồ của máy, cả bên gọi lẫn bên phục vụ, và claim của đèn cũng vậy (`--boot-id` là boot của claim, không phải của cảnh), cùng các thời hạn socket. Hai cờ đi cùng nhau; trên đèn không có tệp nào và không gì thay đổi. Bài test chương trình `impulses::on_a_scene_clock_the_impulse_and_its_outcome_are_the_scenes_and_the_ask_the_hosts` chạy một cảnh chậm hơn đồng hồ của máy năm phút và kiểm tra mọi `robot/outcome` mà lần chạy cho ra, cho đến khi im một giây; `tests/robot_outcome_clock.rs` của `pai-ipc` kiểm tra bộ kể chung trên đồng hồ của bus.

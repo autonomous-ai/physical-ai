@@ -198,6 +198,43 @@ và không có "có" nào, Share nói lúc này không kiểm tra được, còn
 không đếm lần chạy nào và không đếm kỹ năng nào là bật hay tắt ở lần đọc
 đó. Khi quay về 21233, đèn khôi phục unit không có dòng này.
 
+pai-cloud hỏi pai-skills trên dịch vụ riêng tư `skills/catalog` của bus về
+mọi thư mục kỹ năng như pai-skills nạp chúng (#10709, E3), và tự nó không
+nạp thư mục nào cho trang kỹ năng hay báo cáo, nên `pai-cloud.service` của
+sản phẩm viết lại hai dòng đầu của chú thích phía trên bốn công tắc nạp
+được chép sang: các công tắc vẫn giữ, cho bộ đóng gói của Share, vẫn nạp kỹ
+năng mà nó đóng gói (`stable_writes.rs`, `EDITED`). Thiết lập của unit
+không đổi, nên pai-cloud cũ chạy với unit mới vẫn nạp thư mục như trước.
+pai-cloud mới với pai-skills cũ, không phục vụ `skills/catalog`, được báo
+ngay rằng không ai phục vụ dịch vụ đó (không có server nào bind): trang,
+lệnh gỡ, đọc tệp và Share nói "the lamp's skills can't be read now", còn
+báo cáo không đếm kỹ năng nào là bật hay tắt ở lần đọc đó. Các mục của
+pai-skills mới hơn được pai-cloud này đọc dễ dãi: quyền nó chưa biết bị bỏ
+khỏi `may_use` của dòng, trường nó chưa biết bị bỏ qua, và nhóm nó chưa
+biết được liệt kê là `unknown`, không gỡ được từ ứng dụng, nên một kỹ năng
+không bao giờ làm cả trang thành không đọc được. Khi quay về 21233, đèn khôi phục lời cũ của chú
+thích.
+
+pai-voice hỏi pai-skills trên dịch vụ riêng tư `skills/call` của bus cho
+lệnh gọi kỹ năng, lần chạy kỹ năng tự tạo và lệnh dừng (#10709 F4 F5), thay
+cho `/run/pai-skills/call.sock` trước đây; không dòng unit nào đổi. Hai
+chương trình đi cùng một bản dựng, nhưng một lần trả lại (put-back) hỏng giữa
+chừng, hoặc `deploy.sh` chỉ với giọng nói, có thể ghép chúng qua hai phía của
+thay đổi:
+
+- **pai-voice mới với pai-skills cũ**, không phục vụ `skills/call`: mọi lệnh
+  gọi kỹ năng, lần chạy tự tạo và lệnh dừng thất bại ngay (không có server)
+  và người dùng nghe rằng các kỹ năng không dùng được, như khi pai-skills
+  không chạy. Không có gì phải chờ; lần khởi động tiếp theo của pai-skills
+  mới sẽ trả lời. `audio_authorize` và `audio_finish` của giọng nói vẫn đi
+  trên socket, mà pai-skills cũ vẫn phục vụ.
+- **pai-voice cũ với pai-skills mới**: giọng nói cũ vẫn gọi `call.sock` như
+  trước, và pai-skills mới vẫn trả lời giọng nói ở đó bằng cùng một hàm xử lý
+  (`answer_call`), nên với nó không có gì thay đổi.
+
+Đưa cả hai về cùng một bản dựng là hết ghép lệch; không có dữ liệu nào phải
+chuyển.
+
 `pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt
 (#11536, #10751: robot được cài trên mạng nó đang dùng sẽ chỉ chạy bộ
 chuyển tiếp cho các agent, bằng khóa của giọng nói). Tệp bỏ dòng

@@ -24,13 +24,26 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 
 ## Chuyển động trong Brain v3
 
-Khi bật bus, `body/move` nhận tên động tác song song với socket hiện có.
+Khi bật bus, `body/move` nhận tên động tác, hoặc cả một động tác do skill tự
+soạn, song song với socket hiện có.
 Bảy tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
 `look_up`, `look_down` và `look_at_face`. Trên dịch vụ này, động tác nhìn được ưu tiên
 hơn bản ghi cùng tên. Khi nhìn theo hướng, đế xoay tối đa 60 đơn vị hoặc đầu ngẩng hay cúi
 tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầu trong tổng cộng
 1,2 giây ở tốc độ chuẩn. Động tác `look_up` theo yêu cầu tách biệt với
 động tác lúc nghỉ. Danh sách cử chỉ qua socket không thay đổi.
+
+Động tác do skill tự soạn được gửi trọn vẹn trong `drawn` của yêu cầu
+(`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
+`pai-skills` được gửi loại này. Body kiểm tra nó như khi nhận qua socket: tầm với
+của chính đèn này, giới hạn tốc độ của các động tác có sẵn, dài từ 1,5 đến 10
+giây, bắt đầu và kết thúc ở độ lệch bằng 0. Body từ chối tên trùng với động tác
+của chính nó, kể cả bảy tên ở trên. Động tác Body không chơi được thì trả lời
+`unplayable` và ghi lý do vào nhật ký. Mọi trường hợp từ chối khác trả lời
+`refused`. Khi gia hạn phải gửi lại đúng các khung cũ. Yêu cầu bị từ chối vì đã
+đủ tám yêu cầu hoặc vì gia hạn sai thì Body không lưu động tác. `body/move` lưu
+các động tác nhận được riêng với socket, mỗi bên có giới hạn riêng (`MOST_MOVES`
+tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
 
 Với `look_at_face`, Body dùng khuôn mặt đã được chọn trong luồng điều khiển
 hướng nhìn, với cùng hiệu chuẩn camera và giới hạn sáu giây như khi giữ
@@ -51,7 +64,11 @@ Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi so với yêu cầu
 Body giới hạn mức ưu tiên chưa xác minh từ socket ở `skill`. Hai cử chỉ từ
 socket vẫn dùng quy tắc cũ. Nếu phải dừng, gập lại hoặc ngồi xuống để bảo vệ
 khớp giữa chừng, Body báo `cut`. Chỉ khi chạy hết các khung mới có thể báo
-`did`. Khi hết hạn, động tác đang chờ
+`did`, và đèn phải thật sự làm được động tác. Nếu mọi khớp được yêu cầu đi từ 20
+đơn vị trở lên đều đi chưa tới một nửa, Body báo `failed` với `why` là `servo` và
+ghi tên khớp vào nhật ký (`travel.rs`). Vì vậy `look_up` khi đầu đèn đã ở mức cao
+nhất là `failed`, còn `nod` lúc đó vẫn cúi xuống được nên là `did`. Phần Body tự
+cắt bớt khi đế đã xoay tới giới hạn của chính nó thì không tính là được yêu cầu. Khi hết hạn, động tác đang chờ
 bị bỏ, còn động tác đang chạy thì dừng dần. Các kiểm tra khi có tay giữ,
 tạm dừng, giới hạn tầm với và chống lật vẫn áp dụng.
 Khi đợi người đặt lại tư thế hoặc tạm dừng để rút điện, Body báo

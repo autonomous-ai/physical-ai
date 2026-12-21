@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the dashboard's parts that run without a lamp: the Turns rows (turns.py), the Brain view
-(boxes.py), the journal rules (journal_filter.py), the lamp side's field lists (lamp_loop.py), how the lamp is reached (serve.py), and that
+(boxes.py), the Programs view (programs.py), the journal rules (journal_filter.py), the lamp side's field lists (lamp_loop.py), how the lamp is reached (serve.py), and that
 no word can reach the page.
 
     python3 -B -I dash-test.py
@@ -16,6 +16,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import boxes  # noqa: E402
+import programs as progview  # noqa: E402
 import journal_filter  # noqa: E402
 import lamp_loop  # noqa: E402
 import serve  # noqa: E402
@@ -419,6 +420,97 @@ class LiveBoxes(unittest.TestCase):
         allowed = {b["title"] for b in self.d["boxes"]} | {b["detail"] for b in self.d["boxes"]} | \
                   {e["words"] for e in self.d["edges"]} | {"not on this lamp", "not running"}
         self.assertEqual([s for s in words if s not in allowed], [])
+
+
+def a_design():
+    """Three programs: eyes send faces to the world, the world sends its state to the body, and the body's
+    outcome goes back to the world (a loop); the world also asks memory."""
+    link = lambda w, r, flag="design": {"w": w, "r": r, "flag": flag}
+    return {"programs": {"pai-eyes": {"role": "sees", "status": "built"}, "pai-world": {"role": "one picture", "status": "new"},
+                         "pai-body": {"role": "moves", "status": "built"}, "pai-memory": {"role": "keeps", "status": "built"}},
+            "topics": {"faces": {"links": [link("pai-eyes", "pai-world")]},
+                       "world/state": {"links": [link("pai-world", "pai-body")]},
+                       "robot/outcome": {"links": [link("pai-body", "pai-world")]},
+                       "old/way": {"links": [link("pai-body", "pai-eyes", "today")]}},
+            "services": {}}
+
+
+class ProgramsView(unittest.TestCase):
+    def test_columns_come_from_the_links_and_a_loop_goes_back(self):
+        lay = progview.layout(a_design())
+        self.assertEqual(lay["col"], {"pai-eyes": 0, "pai-world": 1, "pai-body": 2, "pai-memory": 0})
+        self.assertEqual(lay["back"], [["pai-body", "pai-world"]], "today's way is left out; the outcome goes back")
+        self.assertEqual((lay["cols"], lay["row"]["pai-memory"]), (3, 1))
+
+    def test_every_program_of_the_real_design_has_a_column(self):
+        repo = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+        sys.path.insert(0, os.path.join(repo, "os", "tools", "brain-v3-design"))
+        try:
+            import brain_design
+            d = brain_design.design(repo)
+        finally:
+            sys.path.pop(0)
+        lay = progview.layout(d)
+        self.assertEqual(set(lay["col"]), set(d["programs"]))
+        self.assertLess(lay["cols"], len(d["programs"]), "loops are broken, so the columns are fewer than the programs")
+        self.assertEqual(progview.layout(d), lay, "the same design lays out the same way")
+
+    def snap(self):
+        return {"programs": {"pai-eyes": {"unit": "pai-eyes.service", "a": "active", "s": "running"},
+                             "pai-world": {"unit": "pai-world.service", "a": "failed", "s": "failed"}},
+                "links": [{"t": "faces", "w": "pai-eyes", "r": "pai-world", "flag": "design", "state": "flowing"},
+                          {"t": "world/state", "w": "pai-world", "r": "pai-body", "flag": "design", "state": "nopub"},
+                          {"t": "robot/outcome", "w": "pai-body", "r": "pai-world", "flag": "design", "state": "silent"},
+                          {"t": "mic2/audio", "w": "pai-eyes", "r": "pai-world", "flag": "design", "state": "silent"}],
+                "asks": [{"s": "memory/recall", "c": "pai-world", "p": "pai-memory", "flag": "design", "state": "called",
+                          "n": 4, "age": 3_000}],
+                "topics": {"faces": {"senders": {"pai-eyes": {"rate": 5.0, "age": 1_500, "n": 90}}},
+                           "eyes/extra": {"senders": {"pai-eyes": {"rate": 0.5, "age": 9_000, "n": 3}}},
+                           "mic2/audio": {"senders": {"pai-eyes": {"rate": 50.0, "age": 10, "n": 900}}}}}
+
+    def test_each_program_live_with_its_ends_rates_and_last_word(self):
+        d = a_design()
+        live = progview.live(d, progview.layout(d), self.snap(), ["mic2/"])
+        p = {x["p"]: x for x in live["programs"]}
+        self.assertEqual([x["p"] for x in live["programs"]], list(d["programs"]), "in the table's order")
+        self.assertEqual({k: v["run"] for k, v in p.items()},
+                         {"pai-eyes": "running", "pai-world": "stopped", "pai-body": "absent", "pai-memory": "absent"})
+        self.assertEqual((p["pai-eyes"]["age"], p["pai-eyes"]["lit"]), (1_500, True), "the sound family is never counted")
+        self.assertEqual([(o["n"], o["rate"], [t["p"] for t in o["to"]], o.get("extra", False), o["unseen"]) for o in p["pai-eyes"]["out"]],
+                         [("faces", 5.0, ["pai-world"], False, False), ("mic2/audio", None, ["pai-world"], False, True),
+                          ("eyes/extra", 0.5, [], True, False)])
+        self.assertEqual([(i["n"], i["from"], i["state"], i["rate"]) for i in p["pai-world"]["in"]],
+                         [("faces", "pai-eyes", "flowing", 5.0), ("mic2/audio", "pai-eyes", "unseen", None),
+                          ("robot/outcome", "pai-body", "silent", None)])
+        self.assertEqual([(a["n"], a["to"], a["flowing"]) for a in p["pai-world"]["calls"]], [("memory/recall", "pai-memory", True)])
+        self.assertEqual([(a["n"], a["by"], a["calls"]) for a in p["pai-memory"]["serves"]], [("memory/recall", "pai-world", 4)])
+        snap = self.snap()
+        snap["topics"]["faces"]["senders"]["pai-eyes"]["age"] = 2_500
+        self.assertFalse({x["p"]: x for x in progview.live(d, progview.layout(d), snap, ["mic2/"])["programs"]}["pai-eyes"]["lit"])
+
+    def test_a_role_shows_without_its_markdown_link(self):
+        d = a_design()
+        d["programs"]["pai-world"]["role"] = "one picture ([world.md](world.md))"
+        d["programs"]["pai-eyes"]["role"] = "sees, as [the eyes](eyes.md) say"
+        p = {x["p"]: x for x in progview.live(d, progview.layout(d), self.snap())["programs"]}
+        self.assertEqual((p["pai-world"]["role"], p["pai-eyes"]["role"]), ("one picture", "sees, as the eyes say"))
+
+    def test_nothing_but_names_states_and_the_designs_words_reaches_the_view(self):
+        d = a_design()
+        allowed = set(d["programs"]) | {"faces", "world/state", "robot/outcome", "mic2/audio", "eyes/extra", "memory/recall",
+                                        "running", "stopped", "absent", "flowing", "nopub", "silent", "unseen", "called"}
+        allowed |= {v[k] for v in d["programs"].values() for k in ("role", "status")}
+        strings = []
+
+        def walk(x):
+            if isinstance(x, dict):
+                [walk(v) for v in x.values()]
+            elif isinstance(x, list):
+                [walk(v) for v in x]
+            elif isinstance(x, str):
+                strings.append(x)
+        walk(progview.live(d, progview.layout(d), self.snap(), ["mic2/"]))
+        self.assertEqual(sorted(set(strings) - allowed), [])
 
 
 if __name__ == "__main__":

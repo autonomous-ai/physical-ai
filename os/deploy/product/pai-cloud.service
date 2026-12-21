@@ -18,7 +18,9 @@ PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 ConditionPathExists=/etc/pai/voice/credential
 ConditionPathExists=/var/lib/lampos-update/state.json
-After=network-online.target pai-actions.service
+# After the owner's language is on the bus (setup/language, published at boot by pai-setup-language, #10709's
+# A41), so the app's first system.info as the lamp starts never says `en` for want of it.
+After=network-online.target pai-actions.service pai-setup-language.service
 Wants=network-online.target
 StartLimitIntervalSec=600
 StartLimitBurst=5
@@ -44,8 +46,9 @@ Environment=PAI_SETTINGS_CHANGE=on
 # 16 Nov (the backend's timezone.set answered and acked over 8883).
 Environment=PAI_CLOUD_TLS=on
 Environment=PAI_SETTINGS_WIFI=on
-# So the skills page loads skills as pai-skills does: its list loads each skill in this process
-# (lamp_skills::load_each), and these four of pai-skills' switches change what loads. A connector's
+# So Share packs a skill as pai-skills loads it: its packer loads the skill in this process
+# (pai_skills::package::pack), and these four of pai-skills' switches change what loads (the skills
+# page loads none here: it asks pai-skills on `skills/catalog`, #10709). A connector's
 # grants (`gmail-read`, PAI_AGENT_SERVICES, task::grants_of), a made skill's own code (PAI_MADE_SCRIPTS,
 # task::origin_refuses), a write step (PAI_SKILL_WRITES) and a made skill's lamp-written limits left out
 # (PAI_MADE_SKILL_LOOSE): without them the page said "Doesn't load" of a skill pai-skills runs (16 Nov,

@@ -157,8 +157,9 @@ stamp's monotonic clock. `check()` takes it only when `until_us` is after the
 stamp and no more than two minutes after it (`MOOD_FELT_MOST_US`). A state
 without it felt nothing to name. Mood publishes a state at once, within its
 20 ms floor, when a feeling begins, changes or ends. An older reader ignores
-the field, and Expression and the ring read the state as before. Its first
-reader is to be the `feelings` skill. A face read starts some of it (a smile,
+the field, and Expression and the ring read the state as before. `pai-expression`
+shows it in the head and the ring ([alive.md](alive.md#the-feeling-in-the-head-and-the-ring)),
+and the `feelings` skill reads it. A face read starts some of it (a smile,
 someone low), so it never leaves the lamp: the developer kit's bridge takes
 `felt` out of every state it sends (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`), and
 a skill sees it only with the face-expressions yes (`MoodState::for_skills`,

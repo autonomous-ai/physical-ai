@@ -361,6 +361,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     service = service.with_energy(&bus);
     // Keep the plain breath when the shared mood is stale.
     service = service.with_mood_breath(&bus);
+    service = service.with_feeling_light(&bus);
     eprintln!(
         "pai-expression: started mode={} clock_id={} root={}{}{}",
         if args.enabled { "enabled" } else { "shadow" },

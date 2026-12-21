@@ -1436,6 +1436,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         eprintln!("pai-sim: Brain v3: the gate keeps the senses shut: {line}");
         brain_controls = false;
     }
+    // The real voice opens its microphones only on the real pai-gate's open: refused in words without it.
+    if real_voice.is_some() {
+        pai_sim::kit_parts::gate_for_real_voice(&bin).map_err(std::io::Error::other)?;
+    }
     let mut controls: Option<Child> =
         if pai_sim::controls::wanted(args) || real_voice.is_some() || brain_controls {
             let launch = pai_sim::controls::launch(&bin, &bus_root, &boot_id)
@@ -1572,12 +1576,30 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Err(line) => eprintln!("pai-sim: {line}"),
     }
     // The real pai-gate, as every lamp runs it: it reads the slide on `controls/state` and the sleep on `mood/state` and
-    // says `gate/senses` and `gate/hold`, which the choice obeys (kit_parts.rs `gate`).
-    match pai_sim::kit_parts::gate(&bin, &bus_root) {
+    // says `gate/senses` and `gate/hold`, which the choice obeys (kit_parts.rs `gate`). A person's mute is kept in the
+    // lamp's own folder, as `/var/lib/pai-gate` (0700) is on a lamp.
+    let gate_state = dir.join("gate");
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&gate_state)?;
+    }
+    match pai_sim::kit_parts::gate(&bin, &bus_root, &gate_state) {
         Ok(part) => {
             let mut args = part.args;
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
             let child = watched_group(part.program).args(args).spawn_part()?;
+            extras.push((part.name, child));
+        }
+        Err(line) => eprintln!("pai-sim: {line}"),
+    }
+    // The real pai-light, as every lamp runs it: it settles the person's light and the lights asked for on `light/show`, which
+    // the stand-in ring draws (kit_parts.rs `light`). On the host's clock in a scene too, as the claims are.
+    match pai_sim::kit_parts::light(&bin, &bus_root) {
+        Ok(part) => {
+            let child = watched_group(part.program).args(part.args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -2169,7 +2191,7 @@ fn why_in(text: &str) -> String {
     let last = text.lines().rev().find(|line| !line.trim().is_empty());
     let stop = last.and_then(|line| {
         let report: serde_json::Value = serde_json::from_str(line).ok()?;
-        report["body"]["stop"].as_str().map(str::to_owned)
+        stop_said(&report["body"]["stop"])
     });
     match (stop, last) {
         (Some(stop), _) => stop,
@@ -2183,6 +2205,22 @@ fn why_in(text: &str) -> String {
             }
         }
         (None, None) => "no exit report".to_owned(),
+    }
+}
+
+/// A body's `stop`, said: its text, or for a stop given as an object (`{"kind":"bus","detail":"a reply did not come in time"}`,
+/// the servos gone quiet) its kind and detail, else the object itself. None when there is no stop.
+fn stop_said(stop: &serde_json::Value) -> Option<String> {
+    match stop {
+        serde_json::Value::Null => None,
+        serde_json::Value::String(text) => Some(text.clone()),
+        serde_json::Value::Object(_) => {
+            Some(match (stop["kind"].as_str(), stop["detail"].as_str()) {
+                (Some(kind), Some(detail)) => format!("{kind}: {detail}"),
+                _ => stop.to_string(),
+            })
+        }
+        other => Some(other.to_string()),
     }
 }
 
@@ -2554,5 +2592,15 @@ mod tests {
         );
         let long = "x".repeat(500);
         assert!(why_in(&long).ends_with("...") && why_in(&long).len() < 410);
+        // A stop given as an object (the servos gone quiet, the actors' owner on #11876): its kind and detail, never cut away.
+        let port = format!(
+            "{{\"port\":\"{}\",\"body\":{{\"stop\":{{\"kind\":\"bus\",\"detail\":\"a reply did not come in time\"}}}}}}\n",
+            "p".repeat(500)
+        );
+        assert_eq!(why_in(&port), "bus: a reply did not come in time");
+        assert_eq!(
+            why_in("{\"body\":{\"stop\":{\"code\":3}}}\n"),
+            "{\"code\":3}"
+        );
     }
 }

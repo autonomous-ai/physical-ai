@@ -46,7 +46,7 @@ fn dropped_note(test: &str, condition: &str) -> String {
             "[trigger]\nname = \"low\"\ntopic = \"mood/state\"\n{test}\nrearm = \"ends\"\nwait = \"2s\"\n\n[[while]]\n{condition}\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\nlight = {{ dim = 1 }}\n"
         ),
     );
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     assert!(
         engine
             .observe("voice/state", 0, br#"{"state":"listening"}"#, Some(10_000))
@@ -145,8 +145,8 @@ fn a_daily_watch_on_what_mood_felt_says_no_why_when_reset() {
         dir.path(),
         "[[trigger]]\nname = \"low\"\ntopic = \"mood/state\"\nfield = \"felt.kind\"\nequals = \"low\"\nfor = \"15m\"\nrearm = \"ends\"\nonce_per_day = true\nduring = { from = \"23:00\", to = \"06:00\" }\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\non = \"low\"\nlight = { dim = 1 }\n",
     );
-    let mut engine = Engine::new(vec![skill], true)
-        .with_daily_journal(crate::journal(dir.path().join("daily.json")));
+    let mut engine =
+        Engine::new(vec![skill]).with_daily_journal(crate::journal(dir.path().join("daily.json")));
     let mut lines = Vec::new();
     let mut seen = |engine: &mut Engine, second: u64, kind: &str| {
         let now = second * S;
@@ -193,9 +193,9 @@ fn the_feelings_skill_reads_what_stays_on_the_lamp_and_its_runs_name_their_moves
     // What each feeling's own run makes, as its recorded case replays it:
     // a named move, which the program sends as `pai_skills::UNNAMED`.
     for (case, named) in [
-        ("glad-lifts-and-breathes-warm", "glad-lift"),
-        ("lively-perks-and-breathes-quicker", "perk"),
-        ("low-droops-and-dims", "low-droop"),
+        ("glad-lifts", "glad-lift"),
+        ("lively-perks", "perk"),
+        ("low-droops", "low-droop"),
     ] {
         let calls = replayed_calls(&feelings_dir(), case).unwrap();
         assert!(
