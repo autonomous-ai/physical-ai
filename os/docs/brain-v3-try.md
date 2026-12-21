@@ -19,7 +19,7 @@ Without Docker, on a computer with Rust (Linux or macOS):
 ```sh
 cd os
 cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-controls -p pai-skills -p pai-actions -p pai-expression \
-  -p pai-world -p pai-posture -p pai-gate -p pai-attention -p pai-mind -p pai-mood -p pai-choice -p pai-policy -p pai-memory -p lamp-bridge
+  -p pai-world -p pai-posture -p pai-gate -p pai-attention -p pai-mind -p pai-mood -p pai-choice -p pai-memory -p lamp-bridge
 mkdir -p -m 700 ~/.lampsim
 target/debug/pai-sim run ~/.lampsim/brain --kit --full --brain
 ```
@@ -30,7 +30,7 @@ target/debug/pai-sim run ~/.lampsim/brain --kit --full --brain
 |---|---|---|
 | `pai-world` | The world view. It now holds the lamp itself: its posture, what it is doing and how its last act went | On every virtual lamp, `--brain` or not |
 | `pai-posture` | Turns the body's joint angles into folded or standing (`body/posture`) | On every virtual lamp, as its unit does |
-| `pai-choice`, the choice | Lets an impulse (a due reminder, the hello, the lamp's own needs from `pai-mood`) through at an opening | On every virtual lamp, as its unit does: `--zone system --bus-root BUS` |
+| `pai-choice`, the choice | Lets an impulse (a due reminder, the hello, the lamp's own needs from `pai-mood`) through at an opening | With `--full` (or in the container), as its unit does: `--zone system --bus-root BUS`, on the scene's clock on a scene. `--brain` without `--full` has no choice, so nothing the lamp would start by itself goes |
 | `pai-gate` | The hard stops: `gate/senses` shuts for a closed slide (or one it can't read), and `gate/hold` holds the lamp's own acts while it sleeps | On every virtual lamp, as its unit does |
 | `pai-attention` | One focus, where the lamp looks: `attention/focus`, from the faces, its name heard and the world view | On every virtual lamp, as its unit does |
 | `pai-mind` | Takes a heard line, reads the world view and memory, makes one model call and streams the answer back. Its rules are checked in code before each act: a stop or a newer line ends the acts, `gate/hold` holds them, and only the lamp's own settings are offered | Only with `--brain`: `--bus-root BUS --listen ADDR --second-config FILE`, as its unit does, plus `--login-callers`, so a Linux computer that systemd runs takes the hand-over too. ADDR is a free loopback port of this lamp's own, printed at start (or `--mind-listen`) |

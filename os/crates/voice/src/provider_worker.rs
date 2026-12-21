@@ -2359,15 +2359,6 @@ async fn serve_with_visual<C: Connect>(
     // The request judged last, judged once: as its sound ended or, if its
     // answer began first, then.
     let mut addressed_said: Option<pai_msgs::Addressed> = None;
-    let mut addressed_out = BUS_ROOT.get().filter(|_| addressed).and_then(|root| {
-        crate::addressed::AddressedOut::on(root)
-            .map_err(|error| {
-                eprintln!(
-                    "pai-voice provider: whether a request was said to the lamp is not published on the bus: {error}"
-                )
-            })
-            .ok()
-    });
     let mut called = crate::called::Called::default();
     // What was heard of the newest request, for the staff's note.
     let mut staff_heard = crate::staff_note::Heard::default();
@@ -2558,11 +2549,6 @@ async fn serve_with_visual<C: Connect>(
                         crate::thread::THREAD.lock().is_ok_and(|thread| thread.going_on(Instant::now())),
                     );
                     attention.set_addressed(said.addressed);
-                    if let Some(out) = addressed_out.as_mut()
-                        && let Err(error) = out.tell(&said, now)
-                    {
-                        eprintln!("pai-voice provider: request {}: whether it was said to the lamp was not published: {error}", said.request);
-                    }
                     addressed_said = Some(said);
                 }
                 if let Some(names) = name_in.as_mut()
@@ -3411,11 +3397,6 @@ async fn serve_with_visual<C: Connect>(
                                     crate::thread::THREAD.lock().is_ok_and(|thread| thread.going_on(Instant::now())),
                                 );
                                 attention.set_addressed(said.addressed);
-                                if let Some(out) = addressed_out.as_mut()
-                                    && let Err(error) = out.tell(&said, now)
-                                {
-                                    eprintln!("pai-voice provider: request {}: whether it was said to the lamp was not published: {error}", said.request);
-                                }
                                 addressed_said = Some(said);
                             }
                             let lamp_asked = crate::thread::THREAD
@@ -4182,30 +4163,6 @@ impl ToolDesk {
                         "the sitting"
                     } else {
                         "it is not known"
-                    }
-                );
-            }
-            Route::Goals => {
-                // A goal set or cleared with the policy on `goals/set`
-                // (`PAI_VOICE_GOALS`, #9152): answered at once, as the
-                // second route answers it.
-                let told = crate::policy_goals::answer(&call);
-                let (sent, sent_us) = tell(&told);
-                self.line(
-                    lineage.session,
-                    request,
-                    &call.name,
-                    called_us,
-                    sent_us,
-                    true,
-                    sent,
-                );
-                eprintln!(
-                    "pai-voice provider: request {request}: the model asked for a goal; {}",
-                    if told.get("kept").is_some() {
-                        "the policy took it"
-                    } else {
-                        "not kept"
                     }
                 );
             }
