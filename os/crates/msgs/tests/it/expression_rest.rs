@@ -70,7 +70,7 @@ fn new_topics_have_distinct_types_and_original_contracts_are_unchanged() {
     assert_ne!(VoiceSound::TYPE, VoicePlayout::TYPE);
 }
 
-/// Contract 0.22: the ring's face rides flat on the heartbeat, each field
+/// Contract 0.23: the ring's face rides flat on the heartbeat, each field
 /// only when there is something to say, so a voice that shows no face writes
 /// the message as before and an older voice's reads as no face.
 #[test]
@@ -154,7 +154,7 @@ fn the_rings_face_rides_on_the_heartbeat_and_is_absent_when_none_shows() {
     }
 }
 
-/// Contract 0.22: a number and its time, for the ring alone.
+/// Contract 0.23: a number and its time, for the ring alone.
 #[test]
 fn the_voices_level_is_a_number_that_lapses_and_never_leaves_the_lamp() {
     let level = VoiceLevel {

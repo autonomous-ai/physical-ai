@@ -273,6 +273,14 @@ class Exclude(unittest.TestCase):
         s = ex.summary(merged, counts, T0, T0 + 60 * m)
         self.assertEqual((s["stretches"], s["minutes_left_out"]), (4, round((28_700 + 50_800 + 22_000 + 20 * m) / m, 1)))
 
+    def test_near_hearings_padded_less_or_left_in(self):
+        rows = [wake(T0 + 60_000, 0.95, ago=0), near(T0 + 120_000, 0.6, ago=0)]
+        reads = [read_of(rows, T0, T0 + 600_000, units_from=T0 - H)]
+        merged, _ = ex.stretches(reads, [], T0, T0 + 300_000, voids=[], near_pad_s=3)
+        self.assertEqual([(a - T0, b - T0) for a, b, _ in merged], [(50_000, 70_000), (117_000, 123_000)])
+        merged, counts = ex.stretches(reads, [], T0, T0 + 300_000, voids=[], near_pad_s=None)
+        self.assertEqual(([(a - T0, b - T0) for a, b, _ in merged], counts), ([(50_000, 70_000)], {"heard": 1}))
+
     def test_a_call_pairs_with_its_own_line_after_a_restart(self):
         m = 60_000
         rows = line(T0, 3, False) + line(T0 + 10 * m, 3, True)  # request 3 again, after a restart

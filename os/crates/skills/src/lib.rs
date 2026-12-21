@@ -181,7 +181,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// kind as Brain v3's world passes it to the mind alone (contract 0.5).
 /// `robot/outcome` is the eighteenth, for `robot/did`'s reason: each run ends
 /// with one, so a skill triggered by it would be triggered by its own runs.
-/// `voice/level` is the nineteenth (contract 0.22): how loud the person is,
+/// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
 /// drawn from their microphone, for the ring of light alone.
 pub const NEVER_READ: [&str; 19] = [
     "tasks/step",

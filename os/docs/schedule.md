@@ -14,9 +14,11 @@ that way. On a lamp it takes the three units only.
 On a bus retry keep the same `call_id` and the original guarded request.
 A queued change must start before both the call and store deadlines.
 Only the receipt on `schedule/call/done` is public. Actions' reminder tools
-call `schedule/call` whenever pai-actions has `--bus-root` (#10152), taking
-answers only from `pai-schedule.service`. Voice and cloud still use the
-socket, which goes one build after its last caller.
+call `schedule/call` whenever pai-actions has `--bus-root`, the app's timers
+page in pai-cloud whenever pai-cloud has a bus, and Voice's reminder consumer
+always (it needs the bus for `schedule/due` anyway), each taking answers only
+from `pai-schedule.service` (#10152). With those, no part dials the socket;
+it goes one build after them.
 
 ## Evaluation request observation
 

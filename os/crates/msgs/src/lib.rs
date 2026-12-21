@@ -104,7 +104,7 @@ pub use brain_vision::*;
 /// mind (`world/doing`, contract 0.5), and the faces' marks, mouths and
 /// gazes as the vision programs pass them to each other (contract 0.13:
 /// landmarks and where a face looks are for the lamp's own parts), and how
-/// loud the voice in play is (`voice/level`, contract 0.22: drawn from the
+/// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
 /// person's microphone, for the ring alone).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
