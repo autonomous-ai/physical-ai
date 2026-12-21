@@ -20,6 +20,7 @@ pub mod moment;
 pub mod outcomes;
 pub mod repair;
 pub mod rules;
+pub mod search;
 pub mod tasks;
 pub mod time;
 
@@ -183,6 +184,11 @@ pub trait Senses: Send + Sync + 'static {
     /// none when it has none, or `pai-skills` doesn't answer.
     fn brief(&self, _skill: &str) -> Option<String> {
         None
+    }
+    /// What a web search finds for `query` (`web_search`, [`search`]), as the model is told it,
+    /// or why it found nothing: pai-cloud's search on the lamp; none by default.
+    fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
+        Err(search::why::UNAVAILABLE)
     }
     /// The lamp's local time and date as the model is told it ([`time`]), read as it is asked:
     /// none by default, or where it can't be read.
@@ -510,6 +516,9 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&settings);
+        // What the lamp can't know itself (the weather, the news) is looked up in this answer,
+        // through pai-cloud's search, and worded in the next round: never an agent's task.
+        tools.push(search::tool());
         if let Some(tasks) = &self.tasks {
             let waiting = if self.declined(line, answer) {
                 system.push_str("\n\n");
@@ -775,6 +784,10 @@ impl Mind {
                 results.push(serde_json::json!({"ok": false, "why": why}));
                 continue;
             }
+            if call.name == search::NAME {
+                results.push(self.web_search(line, call).await);
+                continue;
+            }
             if let Some(tasks) = &self.tasks
                 && matches!(call.name.as_str(), tasks::START_TASK | tasks::CONFIRM_TASK)
             {
@@ -1027,6 +1040,31 @@ impl Mind {
             .await
             .ok()
             .flatten()
+    }
+
+    /// A `web_search` the model called: what the search found, as the model is told it, or why
+    /// nothing, inside [`search::WITHIN`]. A read, not an act: nothing joins the decision's acts.
+    async fn web_search(&self, line: &Line, call: &Call) -> Value {
+        let Some(query) = search::query_of(&call.args) else {
+            return serde_json::json!({"ok": false, "why": search::why::NO_QUERY});
+        };
+        let senses = self.senses.clone();
+        let asked = tokio::task::spawn_blocking(move || senses.web_search(&query));
+        // A little past the search's own wait, so its own late is the one told.
+        let told =
+            match tokio::time::timeout(search::WITHIN + Duration::from_millis(250), asked).await {
+                Ok(Ok(Ok(told))) => told,
+                Ok(Ok(Err(why))) => serde_json::json!({"ok": false, "why": why}),
+                Ok(Err(_)) => serde_json::json!({"ok": false, "why": search::why::FAILED}),
+                Err(_) => serde_json::json!({"ok": false, "why": search::why::LATE}),
+            };
+        // The query is never logged: only how it went.
+        eprintln!(
+            "pai-mind: line {}: web_search: {}",
+            line.line,
+            told["why"].as_str().unwrap_or("found")
+        );
+        told
     }
 
     async fn recall(&self, line: &str, words: &str) -> Vec<String> {

@@ -71,6 +71,8 @@ pub struct BusSenses {
     /// time on their own.
     asks: Bus,
     recall: Mutex<Option<Client>>,
+    /// `search/ask`'s client, made at the first search.
+    search: Mutex<Option<Client>>,
     calls: AtomicU64,
     /// `skills/brief`'s client, and each skill's brief as it answered, with when.
     briefs: Mutex<(Option<Client>, Briefs)>,
@@ -106,6 +108,7 @@ impl BusSenses {
             bus,
             asks,
             recall: Mutex::new(None),
+            search: Mutex::new(None),
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, std::collections::HashMap::new())),
             verdicts: Mutex::new((verdicts, VecDeque::new())),
@@ -125,6 +128,21 @@ impl BusSenses {
         #[cfg(not(target_os = "linux"))]
         let client =
             Client::new_private(&self.asks, "skills/brief", "pai_msgs/SkillsBrief", SOURCE);
+        client
+    }
+
+    /// `search/ask`'s client, on the host's clock as `recall`'s: replies taken only from
+    /// `pai-search`'s unit.
+    fn search_client(&self) -> io::Result<Client> {
+        use crate::search::{SERVER, SERVICE, TYPE};
+        #[cfg(target_os = "linux")]
+        let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, &[SERVER]);
+        // Off Linux no reply's sender is named, and a named server's reply is never taken.
+        #[cfg(not(target_os = "linux"))]
+        let client = {
+            let _ = SERVER;
+            Client::new_private(&self.asks, SERVICE, TYPE, SOURCE)
+        };
         client
     }
 
@@ -275,6 +293,20 @@ impl Senses for BusSenses {
             .then_some((doing.kind, doing.sure))
     }
 
+    fn web_search(&self, query: &str) -> Result<Value, &'static str> {
+        use crate::search;
+        let mut held = self.search.lock().map_err(|_| search::why::FAILED)?;
+        if held.is_none() {
+            *held = self.search_client().ok();
+        }
+        let client = held.as_mut().ok_or(search::why::UNAVAILABLE)?;
+        let id = crate::new_id("search");
+        match client.call(&id, &search::ask_of(query), search::WITHIN) {
+            Ok(reply) => Ok(search::told(&reply)),
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(search::why::LATE),
+            Err(_) => Err(search::why::UNAVAILABLE),
+        }
+    }
     fn brief(&self, skill: &str) -> Option<String> {
         let Ok(mut held) = self.briefs.lock() else {
             return None;

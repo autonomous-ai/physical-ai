@@ -183,3 +183,13 @@ There is no separate hearing, mouth or sound program. Splitting them can be look
 8. **Two kinds on the bus:** topics and services. An action is something the lamp does.
 9. **The voice stays one program that hears and speaks.** Only the thinking moves out. Its safety net is built before anything in it changes.
 
+
+## 7. Future work, once Brain v3 is stable
+
+These come from comparing the design with how a human brain works (21 Dec 2026). None of them starts before every arrow in §2 flows on a real lamp and v3 is stable. Each one starts as a design note here and contract rows, like the rest.
+
+1. **A focus in the world view.** In the Global Workspace Theory (Baars; Dehaene's brain-wide version), many specialists work at once and one item wins the competition for attention. That item is broadcast to all of them: a spotlight. `pai-world` holds the whole situation, which makes it a blackboard rather than a spotlight. The next step is one field, the focus right now, chosen by `pai-attention` and read first by every part. For example, "someone just said its name" beats "the room got quieter", so the reflexes, mood, Proactive and the mind agree on what matters this second.
+2. **A part that notices its own mistakes.** This is the anterior cingulate, part 9 in §1, still missing. It watches decisions and outcomes as they happen: an answer dropped before a sound, a called line that never reached the mind, an act that failed. It lets the lamp recover at once ("sorry, say that again?") instead of the team finding the fault in the logs afterwards. It reads `mind/decision`, `robot/outcome` and the voice's turns, and raises an impulse for the repair.
+3. **Prediction.** A brain is wired mostly backwards: what it expects shapes what it perceives. The lamp could get ready before it's asked, waking the mind and opening listening when a person turns to it, or guess where a sentence ends. It could also expect the next step of a routine, and let an expected voice or name tune its hearing.
+4. **Learning everywhere, and at night.** Today the lamp learns in a few places (`pai-learn`'s notes, memory), and its models are trained elsewhere. Each part could tune itself from its own outcomes. A nightly pass, like sleep, would retrain the name model on the day's real calls and sort memory.
+5. **A mood shaped by the body and the day.** A person's feelings ride on the body: tiredness, hours awake, how the day's talks went. The lamp's mood is a few numbers. It could take in time awake, how much it moved and spoke, and how its last acts went.
