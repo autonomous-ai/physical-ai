@@ -87,6 +87,8 @@ Only `did` is done. `live-N.json` keeps the steps as `task_asks` and `task_ended
 
 **`NOT CALLED` is a missed call, not a quiet answer.** The voice heard the line's words and held its answer because it found no call word in them and no conversation going on (`PAI_SIMPLE_CALL`). The line never reached the mind, so its act says nothing about Brain v3: it is counted apart, in `live.tsv`'s last column `missed_wake` and named in `why`, and the pass's result is the called lines' alone. So is a task's yes held the same way (`yes NOT CALLED`, named as `task (its yes)`): the line is judged up to the yes, and its act isn't. A pass whose every line was missed, or that has no lines, is `NO CALL`, since there's nothing of the build's to judge. `yes NOT CALLED` is the same for the task's yes. `held` alone is any other reason, such as the lamp's own echo.
 
+**The room each pass played in is marked beside its result.** `live.tsv`'s last two columns, `room_db` and `frames_lost`, and the round's JSON `room`, come from `pai-name`'s own minute lines over the pass. They give the median of each minute's median loudness in dB full scale, the loudest minute's 99th percentile, and the frames `pai-name` lost. Under the owner's rule (15 Dec), the quiet-room number decides and a noisy one is reported beside it. So a pass in a loud room is never read as a quiet-room result. On the main test lamp on 21 Dec, the room was about −64 dB in the morning and −12 to −26 dB from 11:00, with the 99th percentile at full scale.
+
 **Restarts** are the change in the parts' `NRestarts` since the pass before (`total N` on the first pass), so a restart shows in the pass it happened in.
 
 **A pass takes the lamp's own lock** (`lamp-lock.sh try`), renews it every 4 minutes while it plays, and releases it. A live test stopped with `kill` removes the pass's recording and releases the lock first, as Ctrl-C does; `kill -9` leaves both. A pass whose lock was taken by someone else while it played is VOID, and so is one that failed in any way; the next pass runs as usual. When someone else holds the lock, such as the A/B bench, the pass is VOID: "the lamp's lock is held". The nap hour and a lamp that can't hear also void a pass. `lamp-lock.sh` reaches `<lamp>.local` with `PAI_SSH`. If the lamp's host key is kept under its address, add `-o HostKeyAlias=<address>` there.
@@ -182,7 +184,7 @@ This prints, in Unix ms on the lamp's clock (the recording's own), the merged st
   - let out as a call, or the name alone: from 40 s before its words came back to 10 s after;
   - a call found partway into a line: from 10 s before the line began to 10 s after its words came back.
 - each line the live test played, 10 s each side;
-- a live pass voided after it began playing, whole;
+- a live pass whose calls aren't known, whole: one voided after it began playing, or one from a `bench.py` before #12142, which kept no play times (pass 29's reminder call scored 0.24, so no hearing covered it);
 - any hour no read covered, whole.
 
 It also prints the counts of each kind, and the minutes left out and kept.

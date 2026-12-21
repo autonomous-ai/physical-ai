@@ -282,6 +282,9 @@ DESIGN_HEAD = ["flowing", "silent", "no_publisher", "no_reader", "not_yet"]
 LIVE_HEAD += DESIGN_HEAD
 # The lines the voice took as not said to the lamp (a missed wake), counted apart from the build's own result; last again.
 LIVE_HEAD += ["missed_wake"]
+# The room it played in, from pai-name's minute lines (lamp_side.room): median loudness in dB full scale, and the
+# frames pai-name lost. A busy room's pass is reported beside a quiet room's, never read as one; last again.
+LIVE_HEAD += ["room_db", "frames_lost"]
 
 
 def task_cell(r):
@@ -360,7 +363,9 @@ def live_row(start, n, state, result):
     row += [live_cell(by[i]) if i in by else "" for i in ("time", "light", "reminder", "look", "task")]
     row += [str(state.get(k)) for k in ("restarts", "health", "hearing")] + [why]
     counts = (result.get("design") or {}).get("counts") or {}
-    return row + [str(counts.get(k, "")) for k in DESIGN_HEAD] + [str(len(missed)) if by else ""]
+    rm = result.get("room") or {}
+    return row + [str(counts.get(k, "")) for k in DESIGN_HEAD] + [str(len(missed)) if by else ""] + \
+        [str(rm.get("loud_p50_db", "")), str(rm.get("frames_lost", ""))]
 
 
 def live_table(path):

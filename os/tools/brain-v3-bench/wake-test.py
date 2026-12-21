@@ -228,13 +228,17 @@ class Void(unittest.TestCase):
             start = datetime.datetime(2026, 12, 21, 10, 18, 0)
             with open(os.path.join(out, "live.tsv"), "w") as f:
                 f.write("start\tpass\n2026-12-21 10:18:00\t27\tB\tVOID\n2026-12-21 10:38:00\t28\tB\tPASS\n")
-            for n, result in ((27, {"void": "the pass failed: RuntimeError: the recorder stopped"}), (28, {"played": []})):
+            with open(os.path.join(out, "live.tsv"), "a") as f:
+                f.write("2026-12-21 10:58:00\t29\tB\tCHECK\n")
+            for n, result in ((27, {"void": "the pass failed: RuntimeError: the recorder stopped"}), (28, {"played": []}),
+                              (29, {"lines": []})):  # 29: a bench from before #12142, no play times kept
                 path = os.path.join(out, "live-%d.json" % n)
                 with open(path, "w") as f:
                     json.dump(result, f)
                 os.utime(path, (start.timestamp() + 420 + (n - 27) * 1200,) * 2)
             got = day.void_spans([out])
-        self.assertEqual(got, [(int(start.timestamp() * 1000), int((start.timestamp() + 420) * 1000))])
+        self.assertEqual(got, [(int(start.timestamp() * 1000), int((start.timestamp() + 420) * 1000)),
+                               (int((start.timestamp() + 2400) * 1000), int((start.timestamp() + 420 + 2 * 1200) * 1000))])
 
 
 ex = load("wake_exclude", "wake_exclude.py")

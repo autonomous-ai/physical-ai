@@ -200,6 +200,29 @@ fn main() -> ExitCode {
     {
         eprintln!("pai-cloud: model call receipts off: {error}");
     }
+    // The relay's day used, as the forwarder keeps it, answered to pai-skills
+    // on the private `cloud/day_used` (#10709 A43): pai-skills no longer
+    // opens the forwarder's file. Its own thread, for the process's life.
+    if let (Some(bus), Some(state)) = (&bus, &hermes_state) {
+        use pai_skills::relay_share::{CALLERS, SERVICE, TYPE, serve};
+        match pai_bus::service::Server::bind_private(bus, SERVICE, TYPE, "cloud", CALLERS) {
+            Ok(server) => {
+                let state = state.clone();
+                let spawned =
+                    std::thread::Builder::new()
+                        .name("day-used".into())
+                        .spawn(move || {
+                            static NEVER: std::sync::atomic::AtomicBool =
+                                std::sync::atomic::AtomicBool::new(false);
+                            serve(server, &state, &NEVER);
+                        });
+                if let Err(error) = spawned {
+                    eprintln!("pai-cloud: {SERVICE} off: {error}");
+                }
+            }
+            Err(error) => eprintln!("pai-cloud: {SERVICE} off: {error}"),
+        }
+    }
     // The build the lamp runs now, for the ping, the app and the reports
     // alike (#8874, #8884): lamp-update's word on the bus, the credential's
     // until it says one.

@@ -363,15 +363,22 @@ def aims_the_focus(messages, report, speed=1.0):
         return (before.boot == after.boot and isinstance(before.seq, int) and isinstance(after.seq, int)
                 and after.seq - before.seq - 1)
 
-    # Each number skipped excuses one look of its gap, the earliest first: one lost aim never covers a part that then
-    # stopped aiming.
+    # Each number skipped excuses what one aim could cover of its gap, the earliest first: its time isn't known, so it
+    # is put as late as it could be for the first look not yet excused, the bound after it, and covers that look and
+    # those after it within the bound, as an aim recorded there would. One lost aim never covers a part that then
+    # stopped aiming. At ten times the bound is ten looks of the scene's clock, and pai-attention aims about two looks
+    # in three, so one lost aim may stand for several looks.
     missing = sum(max(skipped(i), 0) for i in range(1, len(by_time)))
-    late = [look for look in looks if look.at_us + within_us <= end and not aimed(look)]
-    unaimed, unknown, excused = [], [], {}
+    late = sorted((look for look in looks if look.at_us + within_us <= end and not aimed(look)),
+                  key=lambda m: (m.at_us, m.n or 0))
+    unaimed, unknown, excused, covers = [], [], {}, {}
     for look in late:
         i = bisect.bisect_left(aim_times, look.at_us)
-        if 0 < i < len(by_time) and excused.get(i, 0) < max(skipped(i), 0):
+        if 0 < i < len(by_time) and look.at_us <= covers.get(i, -1):
+            unknown.append(look)
+        elif 0 < i < len(by_time) and excused.get(i, 0) < max(skipped(i), 0):
             excused[i] = excused.get(i, 0) + 1
+            covers[i] = look.at_us + within_us
             unknown.append(look)
         else:
             unaimed.append(look)
