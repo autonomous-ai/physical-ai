@@ -123,7 +123,8 @@ speaker not yet free); `listening_not_ready`; `reply_owed`; and
 ring read taps from the bus itself, and showed the face on every tap at
 rest.
 
-A misheard cut-in with `PAI_MISHEARD_HUM=on` uses the same hum.
+A misheard cut-in with `PAI_MISHEARD_HUM=on` used the same hum (removed
+in Brain v3: no worker sends one now).
 Its turn (`SpeechOrigin::UnclearHum`) is
 stamped listening from the pass that admits it, so it opens the same 8 s
 window (`TAP_LISTENS_US`) and settles the same. It isn't held to

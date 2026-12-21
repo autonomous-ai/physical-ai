@@ -80,11 +80,9 @@ impl Desk {
             },
             attention: None,
             sounds_checked: false,
-            ask_unclear: false,
             name_in_passing_ignored: false,
             cut_in_told: false,
             scoped_session: false,
-            misheard_hum: false,
             policy_holds: holds.then(|| self.bus.clone()),
             follows_run: false,
             wait_for_room: false,
@@ -938,13 +936,12 @@ fn provider_patience_is_read_after_the_staff_note() {
 }
 
 /// The worker reads `--transcription-language` and its tag where the
-/// coordinator puts them, after `--ask-unclear` and before
-/// `--policy-holds-actions`, on both routes (#926, the reviewer on #1367).
+/// coordinator puts them, before `--policy-holds-actions`, on both routes
+/// (#926, the reviewer on #1367).
 #[test]
-fn the_transcription_language_is_read_after_ask_unclear() {
+fn the_transcription_language_is_read_before_the_policy_holds() {
     let dir = std::path::Path::new("/run/test");
     let flags: Vec<String> = [
-        crate::not_speech::UNCLEAR_FLAG,
         crate::not_speech::TRANSCRIPTION_FLAG,
         "en-US",
         crate::policy_holds::FLAG,
@@ -952,17 +949,17 @@ fn the_transcription_language_is_read_after_ask_unclear() {
     .map(String::from)
     .into();
     let (_, files, _) = parse_flags(dir, &flags).unwrap();
-    assert!(files.ask_unclear && files.policy_holds);
+    assert!(files.policy_holds);
     assert_eq!(files.transcription_language.as_deref(), Some("en-US"));
     let (_, files, _) = crate::second_provider::worker::parse_flags(dir, &flags).unwrap();
     assert_eq!(files.transcription_language.as_deref(), Some("en-US"));
-    let (_, files, _) = parse_flags(dir, &flags[..1]).unwrap();
+    let (_, files, _) = parse_flags(dir, &flags[2..]).unwrap();
     assert_eq!(files.transcription_language, None);
     // Out of its place it is refused.
     let wrong: Vec<String> = [
+        crate::policy_holds::FLAG,
         crate::not_speech::TRANSCRIPTION_FLAG,
         "en-US",
-        crate::not_speech::UNCLEAR_FLAG,
     ]
     .map(String::from)
     .into();
