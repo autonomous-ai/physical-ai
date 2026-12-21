@@ -155,17 +155,16 @@ fn run(root: PathBuf) -> std::io::Result<()> {
             } else {
                 counts.not_called += 1;
             }
+            let judged = match verdict.called.why {
+                Some(why) => format!("called by {why:?}"),
+                None => "not called".to_owned(),
+            };
+            let best = verdict
+                .score
+                .map_or_else(|| "none".to_owned(), |score| format!("{score:.3}"));
             eprintln!(
-                "pai-call: line {} {} after {} ms (best hearing {})",
-                verdict.line,
-                match verdict.called.why {
-                    Some(why) => format!("called by {why:?}"),
-                    None => "not called".to_owned(),
-                },
-                verdict.waited_ms,
-                verdict
-                    .score
-                    .map_or_else(|| "none".to_owned(), |score| format!("{score:.3}")),
+                "pai-call: line {} {judged} after {} ms (best hearing {best})",
+                verdict.line, verdict.waited_ms
             );
             let _ = out.publish_json(now_us, &verdict);
         }

@@ -153,11 +153,14 @@ impl Call {
     /// lines began.
     pub fn take(&mut self, now_us: u64) -> Vec<CallVerdict> {
         let mut verdicts = Vec::new();
-        for index in 0..self.lines.len() {
-            if self.lines[index].judged {
-                continue;
-            }
-            let start_us = self.lines[index].start_us;
+        let waiting: Vec<(usize, u64)> = self
+            .lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| !line.judged)
+            .map(|(index, line)| (index, line.start_us))
+            .collect();
+        for (index, start_us) in waiting {
             let Some((called, score)) = self.judge(start_us, now_us) else {
                 continue;
             };
