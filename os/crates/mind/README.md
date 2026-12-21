@@ -16,7 +16,7 @@ One handler, `Mind::hear`, serves two doors:
   a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
   cgroup), because the mind acts at the person's priority. A caller in no service (a login
   session) is refused too where systemd runs the host, as on a lamp; it is taken only where no
-  systemd runs (the simulator's container, off Linux) or with `--login-callers` (a test's).
+  systemd runs (the simulator's container, off Linux) or with `--login-callers` (the simulator's and a test's).
 - **The bus ask `mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. In
   this version the reply comes once, when the answer has ended: `{accepted, clauses: [..],
   decision, said, ended}` (read as `MindHearReply`). Streaming back over the bus waits for the voice
@@ -99,6 +99,10 @@ An act its actor took is told as done only when its `robot/outcome` says `did` (
 checklist test 35). A round's acts wait for their outcomes together, at most `OUTCOME_WAIT`
 (1.5 s); each result then carries `state`: `done`, `failed`/`dropped`/`cut` (with `ok: false` and
 the actor's `why`), or `started` when none has come yet.
+
+The line after a cut-in is told of it (`src/repair.rs`, checklist test 161): the voice's
+`robot/outcome` ending the mind's own words `cut` by the person (a say, `by: person`, or pai-world's
+`reply`) marks that decision, and the next line within `CUT_HEARD` (20 s) gets `CUT_NOTE`, once.
 
 ## The twelve rules
 
