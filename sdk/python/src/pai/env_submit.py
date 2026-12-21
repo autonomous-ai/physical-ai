@@ -177,6 +177,10 @@ def pack(root):
     return out.getvalue()
 
 
+# `pai env submit` exits 4 when the run is kept without a score (1 is a failed run, 130 a Ctrl-C; cli.KEPT).
+KEPT = 4
+
+
 def raise_error(error):
     raise error
 
@@ -242,6 +246,8 @@ def run(args):
         raise LampError("No run ID received. Check your runs on the site before submitting again.")
     link = f"{site()}/{environment}/{run_id}"
     print(link, file=sys.stderr, flush=True)
+    if not getattr(args, "json", False):
+        print("The run plays on the site and takes a few minutes.", file=sys.stderr, flush=True)
     started = time.monotonic()
     next_notice = 30
     previous = None
@@ -266,6 +272,8 @@ def run(args):
         print(f"Stopped waiting. Find the result at {link}", file=sys.stderr)
         return 130
     ok = answer.get("status") == "done" and answer.get("score") is not None
+    # The site says so when the program played and is kept but the judge gave no score: not a failed run.
+    kept = not ok and answer.get("kept") is True
     if getattr(args, "json", False):
         print(json.dumps(answer))
     elif ok:
@@ -273,6 +281,10 @@ def run(args):
         for reason in answer.get("reasons") or []:
             print(f"  {reason}")
         print(f"Rank {answer['rank'] if answer.get('rank') is not None else 'pending'}")
+    elif kept:
+        print(f"Your run is kept. Open {link} to ask the judge again.", file=sys.stderr)
     else:
-        raise LampError(answer.get("error") or "The run ended without a score.")
-    return 0 if ok else 1
+        # True whether the program failed or only played unscored, so it guesses nothing.
+        raise LampError(f"{answer.get('error') or 'The run ended without a score.'}\n"
+                        f"Open {link} to see what happened. If it played but has no score, press Score it again there.")
+    return 0 if ok else KEPT if kept else 1

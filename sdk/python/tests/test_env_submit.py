@@ -287,3 +287,49 @@ def test_submit_rejects_nested_projects(folder):
     (nested / ".pai-env.json").write_text("{}")
     with pytest.raises(ValueError, match="nested environment"):
         site.pack(folder)
+
+def test_kept_run_without_a_score_is_not_a_failed_run(folder, monkeypatch, capsys):
+    monkeypatch.setattr(site, "credential", lambda: "t" * 43)
+    monkeypatch.setattr(site.time, "sleep", lambda _: None)
+    answers = iter([dict(status="running", run_id="run9"),
+                    dict(status="failed", run_id="run9", kept=True, error="The judge could not be reached, so this run has no score yet.")])
+    monkeypatch.setattr(site, "request", lambda *args: next(answers))
+    assert cli.main(["env", "submit"]) == site.KEPT == cli.KEPT == 4
+    assert cli.UNREACHABLE == 3          # 3 stays "the robot can't be reached"
+    out, err = capsys.readouterr()
+    assert not out
+    assert "The run plays on the site and takes a few minutes." in err
+    assert "Your run is kept. Open http://127.0.0.1:8800/photo-booth/run9 to ask the judge again." in err
+    assert "pai: " not in err
+
+
+def test_kept_run_in_json_prints_the_answer_and_exits_4(folder, monkeypatch, capsys):
+    monkeypatch.setattr(site, "credential", lambda: "t" * 43)
+    kept = dict(status="failed", run_id="run9", kept=True, error="no score yet")
+    monkeypatch.setattr(site, "request", lambda *args: kept)
+    assert cli.main(["env", "submit", "--json"]) == 4
+    out, err = capsys.readouterr()
+    assert json.loads(out) == kept and "takes a few minutes" not in err
+
+
+def test_failed_run_without_the_kept_field_exits_1_and_points_to_the_page(folder, monkeypatch, capsys):
+    monkeypatch.setattr(site, "credential", lambda: "t" * 43)
+    monkeypatch.setattr(site.time, "sleep", lambda _: None)
+    # A site that does not say "kept" (or says anything but true) is a failed run, whatever its words.
+    for flag in ({}, dict(kept=False), dict(kept="yes")):
+        answers = iter([dict(status="running", run_id="run9"),
+                        dict(status="failed", run_id="run9", error="The judge could not be reached, so this run has no score yet.", **flag)])
+        monkeypatch.setattr(site, "request", lambda *args, answers=answers: next(answers))
+        assert cli.main(["env", "submit"]) == 1
+        err = capsys.readouterr().err
+        assert "The judge could not be reached" in err
+        assert "Open http://127.0.0.1:8800/photo-booth/run9 to see what happened. If it played but has no score, press Score it again there." in err
+        assert "Your run is kept" not in err
+
+
+def test_failed_run_with_no_run_id_has_no_link_to_point_to(folder, monkeypatch, capsys):
+    monkeypatch.setattr(site, "credential", lambda: "t" * 43)
+    monkeypatch.setattr(site, "request", lambda *args: dict(status="failed", error="The site is busy."))
+    assert cli.main(["env", "submit"]) == 1
+    err = capsys.readouterr().err
+    assert "No run ID received" in err and "Open " not in err
