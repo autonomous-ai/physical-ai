@@ -26,6 +26,8 @@ const TYPE: &str = BodyMoveRequest::STEM;
 pub(crate) const CALLERS: &[Writer] = &[
     Writer::new("pai-mind.service", "root"),
     Writer::new("pai-skills.service", "pai"),
+    // A go without words that names its move (contract 0.25).
+    Writer::new("pai-choice.service", "pai"),
 ];
 
 fn tag(source: Option<Source>) -> Option<MoveTag> {

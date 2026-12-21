@@ -131,6 +131,29 @@ pub struct Impulse {
     pub until_us: u64,
     #[serde(default)]
     pub facts: Map<String, Value>,
+    /// Without words, the one act its run makes (contract 0.25): a body move
+    /// by name, which the go asks of `body/move` itself. None: the go goes
+    /// to its skill on `skills/run`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act: Option<ImpulseAct>,
+}
+
+/// An impulse's one act (contract 0.25, `act`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImpulseAct {
+    /// A body move by name, for `body/move`.
+    #[serde(rename = "move", default, skip_serializing_if = "Option::is_none")]
+    pub body_move: Option<String>,
+}
+
+impl Impulse {
+    /// The body move a go without words asks of `body/move` itself, if any.
+    pub fn body_move(&self) -> Option<&str> {
+        if self.words {
+            return None;
+        }
+        self.act.as_ref()?.body_move.as_deref()
+    }
 }
 
 /// `plain` as a bool (contract 0.3), or as the string the first draft
@@ -523,6 +546,9 @@ pub enum Act {
         skill: String,
         impulse: String,
         plain: bool,
+        /// Without words, the body move it names: asked of `body/move`
+        /// itself, not of its skill (contract 0.25).
+        body_move: Option<String>,
     },
 }
 
@@ -941,6 +967,7 @@ impl Choice {
             skill: track.impulse.skill.clone(),
             impulse: track.impulse.id.clone(),
             plain,
+            body_move: None,
         }]
     }
 
@@ -1096,6 +1123,7 @@ impl Choice {
                             skill: track.impulse.skill.clone(),
                             impulse: id.clone(),
                             plain,
+                            body_move: track.impulse.body_move().map(str::to_owned),
                         });
                     }
                 }

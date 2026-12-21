@@ -159,6 +159,11 @@ pub struct Impulse {
     pub since_us: u64,
     pub until_us: u64,
     pub facts: Map<String, Value>,
+    /// Without words, the one act its run makes, for the choice to ask the
+    /// actor itself (contract 0.25). None today: no run without words is
+    /// one move the body plays by name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub act: Option<pai_msgs::ImpulseAct>,
 }
 
 /// The reminder an owed impulse is for, as Schedule names it.
@@ -372,6 +377,7 @@ impl Impulses {
                     since_us: now_us,
                     until_us,
                     facts,
+                    act: None,
                 },
                 run: Some(run),
                 due,

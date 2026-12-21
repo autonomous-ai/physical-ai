@@ -564,6 +564,17 @@ pub struct Impulse {
     /// Numbers and states only.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub facts: BTreeMap<String, Fact>,
+    /// Without words, the one act its run makes (contract 0.25): a body move
+    /// by name, which the choice's go asks of `body/move` itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act: Option<ImpulseAct>,
+}
+
+/// An impulse's one act (contract 0.25, `act`): a body move by name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImpulseAct {
+    #[serde(rename = "move")]
+    pub body_move: String,
 }
 
 /// A yes or no that a writer may also leave null.
@@ -586,6 +597,12 @@ impl Impulse {
                 "impulse {}: since_us set and until_us not before it",
                 self.id
             ));
+        }
+        if let Some(act) = &self.act {
+            if self.words {
+                return invalid(format!("impulse {}: an act only without words", self.id));
+            }
+            check_id("impulse act move", &act.body_move)?;
         }
         check_facts(&self.facts)
     }

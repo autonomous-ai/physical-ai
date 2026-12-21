@@ -14,6 +14,7 @@ fn impulse(id: &str, skill: &str, kind: Kind, words: bool, since_s: u64, until_s
         since_us: since_s * S,
         until_us: until_s * S,
         facts: Map::new(),
+        act: None,
     }
 }
 
@@ -258,6 +259,7 @@ fn a_reminder_the_mind_does_not_begin_in_time_is_said_plain_and_kept_until_said(
         skill: "reminders".into(),
         impulse: "reminders-1".into(),
         plain: true,
+        body_move: None,
     }));
     // Within 3 s of the go (the plain way goes on the answer, at 2 s).
     // Under way: renewed, it is not asked again.
@@ -309,6 +311,7 @@ fn a_mind_that_is_not_there_hands_the_reminder_to_its_skill_at_once() {
         skill: "reminders".into(),
         impulse: "reminders-1".into(),
         plain: true,
+        body_move: None,
     }));
 }
 
@@ -350,12 +353,43 @@ fn without_words_one_at_a_time_through_the_skill() {
         skill: "stretch-break".into(),
         impulse: "stretch-1".into(),
         plain: false,
+        body_move: None,
     }));
     choice.outcome(11 * S, &outcome("stretch-1", "did"));
     assert_eq!(
         verdicts(&choice.step(11 * S)),
         [("sip-1".into(), "go", "open".into())]
     );
+}
+
+/// Contract 0.25: a go without words that names its act asks the body
+/// itself (`body/move`); the body's outcome, its cause the impulse, ends it as
+/// a skill's run's does. With words, an act is never the go's way: the mind.
+#[test]
+fn without_words_a_named_move_goes_to_the_body_itself() {
+    let mut choice = gated();
+    choice.world(open(Open::Settled));
+    let mut look = impulse("look-1", "company-look", Kind::Own, false, 1, 100);
+    look.act = Some(ImpulseAct {
+        body_move: Some("look_at_face".into()),
+    });
+    shown(&mut choice, 10, &[look]);
+    let acts = choice.step(10 * S);
+    assert_eq!(verdicts(&acts), [("look-1".into(), "go", "open".into())]);
+    assert!(acts.contains(&Act::RunSkill {
+        skill: "company-look".into(),
+        impulse: "look-1".into(),
+        plain: false,
+        body_move: Some("look_at_face".into()),
+    }));
+    choice.outcome(11 * S, &outcome("look-1", "did"));
+    assert!(choice.step(11 * S).is_empty());
+    // With words, the act is no way of its own.
+    let mut worded = impulse("x-1", "x", Kind::Own, true, 1, 100);
+    worded.act = Some(ImpulseAct {
+        body_move: Some("nod".into()),
+    });
+    assert_eq!(worded.body_move(), None);
 }
 
 #[test]
@@ -731,6 +765,7 @@ fn with_no_mind_two_fallbacks_go_one_at_a_time() {
         skill: "reminders".into(),
         impulse: "reminders-1".into(),
         plain: true,
+        body_move: None,
     }));
 }
 
@@ -833,6 +868,7 @@ fn a_reminder_the_mind_left_waits_for_the_hello_it_took() {
         skill: "reminders".into(),
         impulse: "reminders-1".into(),
         plain: true,
+        body_move: None,
     }));
 }
 
@@ -873,6 +909,7 @@ fn with_no_world_view_a_reminder_goes_to_its_skill_not_the_mind() {
         skill: "reminders".into(),
         impulse: "reminders-1".into(),
         plain: true,
+        body_move: None,
     }));
 }
 

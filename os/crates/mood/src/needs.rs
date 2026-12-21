@@ -470,6 +470,7 @@ impl NeedsState {
                 since_us,
                 until_us: since_us + lasts,
                 facts,
+                act: None,
             }],
         }
     }

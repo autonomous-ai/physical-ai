@@ -24,6 +24,10 @@ pub const SKILLS_RUN_SERVICE: &str = "skills/run";
 pub const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
 pub const MIND_MOMENT: (&str, &str) = (MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE);
 pub const SKILLS_RUN: (&str, &str) = (SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE);
+/// `body/move`, asked by a go without words that names its move (contract
+/// 0.25): `pai-body` takes it from `pai-choice.service` as `pai`.
+pub const BODY_MOVE_SERVICE: &str = "body/move";
+pub const BODY_MOVE_TYPE: &str = pai_msgs::BodyMoveRequest::STEM;
 /// The lamp's own needs' impulses (pai-mood), beside the skills'.
 pub const MOOD_IMPULSES: &str = "mood/impulses";
 /// How this part names itself on the bus.
@@ -72,6 +76,9 @@ enum Ask {
         skill: String,
         impulse: String,
         plain: bool,
+        /// Without words, the body move it names: asked of `body/move`
+        /// itself, not of the skill (contract 0.25).
+        body_move: Option<String>,
     },
 }
 
@@ -314,11 +321,13 @@ pub fn run_on(
                     skill,
                     impulse,
                     plain,
+                    body_move,
                 } => {
                     let _ = skills.send(Ask::Skill {
                         skill,
                         impulse,
                         plain,
+                        body_move,
                     });
                 }
             }
@@ -355,6 +364,7 @@ fn caller(bus: Bus, answers: Sender<Answer>) -> Sender<Ask> {
 fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
     let mut mind = None::<Client>;
     let mut skills = None::<Client>;
+    let mut body_client = None::<Client>;
     for ask in asks {
         let call_id = call_id();
         let answer = match ask {
@@ -377,6 +387,7 @@ fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
                 skill,
                 impulse,
                 plain,
+                body_move,
             } => {
                 // An ask to an actor (the contract's "an ask, a claim, an
                 // outcome"): its id, its cause (the impulse) and today's
@@ -390,15 +401,28 @@ fn call_each(bus: &Bus, asks: Receiver<Ask>, answers: &Sender<Answer>) {
                     clock_id: pai_bus::kernel_boot_id().unwrap_or("host").to_owned(),
                     until_us: now + pai_msgs::Claim::MOST_US,
                 };
-                let body = json!({"id": call_id, "cause": impulse, "claim": claim,
-                    "skill": skill, "impulse": impulse, "args": {"plain": plain}});
-                let reply = held(&mut skills, || skills_client(bus))
-                    .and_then(|client| client.call(&call_id, &body, SKILL_WAIT));
+                // Without words and naming its move, the go asks the body
+                // itself (contract 0.25): the body's outcome for it, its
+                // cause the impulse, is the act's end, as a skill's run's is.
+                let reply = if let Some(name) = body_move {
+                    let body = json!({"id": call_id, "cause": impulse, "claim": claim,
+                        "move": name});
+                    held(&mut body_client, || {
+                        Client::new(bus, BODY_MOVE_SERVICE, BODY_MOVE_TYPE, SOURCE)
+                    })
+                    .and_then(|client| client.call(&call_id, &body, SKILL_WAIT))
+                } else {
+                    let body = json!({"id": call_id, "cause": impulse, "claim": claim,
+                        "skill": skill, "impulse": impulse, "args": {"plain": plain}});
+                    held(&mut skills, || skills_client(bus))
+                        .and_then(|client| client.call(&call_id, &body, SKILL_WAIT))
+                };
                 let (accepted, why) = match reply {
                     Ok(reply) if reply["accepted"] == true => (true, String::new()),
                     Ok(reply) => (false, reply["why"].as_str().unwrap_or("refused").to_owned()),
                     Err(error) => {
                         skills = None;
+                        body_client = None;
                         (false, error.to_string())
                     }
                 };

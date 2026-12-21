@@ -1694,6 +1694,30 @@ fn the_lamps_own_needs_are_impulses_on_moods_own_topic() {
     assert_eq!(company.check(), Ok(()));
 }
 
+/// Contract 0.25: an impulse may name its one act only without words.
+#[test]
+fn an_impulse_names_its_act_only_without_words() {
+    let mut impulse = Impulse {
+        id: "look-1".into(),
+        skill: "company-look".into(),
+        kind: ImpulseKind::Own,
+        words: false,
+        plain: false,
+        person: None,
+        since_us: 1,
+        until_us: 2,
+        facts: Default::default(),
+        act: Some(ImpulseAct {
+            body_move: "look_at_face".into(),
+        }),
+    };
+    impulse.check().unwrap();
+    let said = serde_json::to_value(&impulse).unwrap();
+    assert_eq!(said["act"], serde_json::json!({"move": "look_at_face"}));
+    impulse.words = true;
+    assert!(impulse.check().is_err());
+}
+
 #[test]
 fn the_choice_gives_a_go_by_kind_and_opening_as_the_contract_tables_it() {
     use ImpulseKind::{Moment, Owed, Own};
@@ -1709,6 +1733,7 @@ fn the_choice_gives_a_go_by_kind_and_opening_as_the_contract_tables_it() {
         since_us: 1_000_000,
         until_us: 900_000_000,
         facts: BTreeMap::new(),
+        act: None,
     };
     // "When the choice gives a go", row by row: moment, owed, own.
     let table = [

@@ -2169,6 +2169,7 @@ fn impulse(id: &str, skill: &str, kind: pai_msgs::ImpulseKind, words: bool) -> p
         since_us: 1,
         until_us: 2,
         facts: [("away_min".to_owned(), pai_msgs::Fact::Number(45.0))].into(),
+        act: None,
     }
 }
 
