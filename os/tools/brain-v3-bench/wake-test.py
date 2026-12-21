@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Tests of wake_side.py's counts and wake_day.py's verdict, on made-up journal rows: no lamp, no ssh.
+
+    python3 -I wake-test.py
+"""
+import contextlib
+import datetime
+import importlib.util
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, file))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+side = load("wake_side", "wake_side.py")
+day = load("wake_day", "wake_day.py")
+T0 = 1_766_300_000_000  # a Unix ms on the lamp's clock
+H = 3_600_000
+
+
+def row(at_ms, unit, msg):
+    return json.dumps({"__REALTIME_TIMESTAMP": str(int(at_ms * 1000)), "_SYSTEMD_UNIT": unit, "MESSAGE": msg})
+
+
+def wake(at_ms, score, ago=300):
+    return row(at_ms, "pai-name.service", "pai-name: heard its name: score=%.3f began_ms_ago=%d" % (score, ago))
+
+
+def near(at_ms, score, ago=300):
+    return row(at_ms, "pai-name.service", "pai-name: near its name: score=%.3f began_ms_ago=%d" % (score, ago))
+
+
+def shadow(at_ms, request, score, began, band="bar"):
+    return row(at_ms, "pai-voice.service",
+               "pai-voice second: request %d: name words shadow: band=%s score=%.3f began=%s answered=yes "
+               "(PAI_NAME_WORDS_SHADOW)" % (request, band, score, began))
+
+
+def window(from_ms, hours, played, heard, false, person=0, shadow=1):
+    """One window as wake_side.count returns it."""
+    return {"seen_from_ms": from_ms, "seen_to_ms": from_ms + int(hours * H), "played_calls": played,
+            "played_heard": heard, "wakes": heard + false + person,
+            "wakes_by": {"played": heard, "person": person, "refused": 0, "false": false},
+            "shadow_lines": shadow, "pai_name_starts": 0, "false_by_began": {}, "played_missed_near": {},
+            "model_sha256_now": "a" * 64}
+
+
+def counts(rows, played, hours=2):
+    return side.count(side.events(side.read_journal(rows)), T0, T0 + hours * H, played)
+
+
+def read_of(rows, from_ms, read_ms, units_from=None, model="a" * 64):
+    """One read as wake_side.py rows prints it."""
+    r = side.events([e for e in side.read_journal(rows) if e[0] < read_ms], from_ms)
+    r.update({"from_ms": from_ms, "read_ms": read_ms, "units_from_ms": units_from, "model_sha256_now": model})
+    return json.loads(json.dumps(r))
+
+
+class Counts(unittest.TestCase):
+    def test_played_calls_heard_and_missed(self):
+        played = [{"id": "time", "start_ms": T0 + 60_000, "end_ms": T0 + 62_000},
+                  {"id": "look", "start_ms": T0 + 120_000, "end_ms": T0 + 121_500},
+                  {"id": "fact", "start_ms": T0 + 180_000, "end_ms": T0 + 182_000}]
+        rows = [wake(T0 + 61_000, 0.93),          # began 60.7 s: the time call's
+                near(T0 + 121_000, 0.82),         # the look call: near only, 0.82
+                shadow(T0 + 66_000, 1, 0.930, "greeting_lamp")]
+        c = counts(rows, played)
+        self.assertEqual((c["played_calls"], c["played_heard"]), (3, 1))
+        self.assertEqual(c["played_missed_near"], {"0.8-0.9": 1, "0.65-0.8": 0, "0.5-0.65": 0, "none": 1})
+        self.assertEqual(c["wakes_by"], {"played": 1, "person": 0, "refused": 0, "false": 0})
+
+    def test_a_wake_outside_the_played_calls_is_a_person_or_false_by_its_shadow(self):
+        rows = [wake(T0 + 600_000, 0.951), shadow(T0 + 604_000, 7, 0.951, "greeting_lamp"),
+                wake(T0 + 900_000, 0.912), shadow(T0 + 903_000, 9, 0.912, "greeting_lam_or_lamb"),
+                wake(T0 + 1_200_000, 0.904), shadow(T0 + 1_202_000, 11, 0.904, "other"),
+                wake(T0 + 1_500_000, 0.921), shadow(T0 + 1_501_000, 12, 0.921, "ok_lamp"),
+                wake(T0 + 1_800_000, 0.977)]  # no line was judged with it
+        c = counts(rows, [])
+        # "OK Lamp" holds the name, refused by the rule: counted apart, no false wake of the model.
+        self.assertEqual(c["wakes_by"], {"played": 0, "person": 2, "refused": 1, "false": 2})
+        self.assertEqual(c["false_by_began"], {"other": 1, "no_line": 1})
+        self.assertEqual(c["false_scores"], [0.904, 0.977])
+        self.assertEqual(c["shadow_lines"], 4)
+
+    def test_a_shadow_is_matched_by_its_score_and_used_once(self):
+        # Two wakes 20 s apart; the only shadow line carries the second's score.
+        rows = [wake(T0 + 100_000, 0.931), wake(T0 + 120_000, 0.962),
+                shadow(T0 + 125_000, 3, 0.962, "greeting_lamp"),
+                shadow(T0 + 126_000, 4, 0.931, "other", band="near")]  # a near band is no wake's
+        c = counts(rows, [])
+        self.assertEqual(c["wakes_by"], {"played": 0, "person": 1, "refused": 0, "false": 1})
+        self.assertEqual(c["false_by_began"], {"no_line": 1})
+
+    def test_only_the_window(self):
+        rows = [wake(T0 - 5_000, 0.95), wake(T0 + 2 * H + 1_000, 0.95), wake(T0 + 10_000, 0.95),
+                row(T0 + 30_000, "pai-name.service", "Started pai-name.service - the lamp's name.")]
+        c = counts(rows, [{"id": "x", "start_ms": T0 - 3_000, "end_ms": T0 - 1_000}])
+        self.assertEqual((c["wakes"], c["played_calls"], c["pai_name_starts"]), (1, 0, 1))
+
+    def test_rows_are_only_times_scores_and_classes(self):
+        rows = [wake(T0 + 1_000, 0.95), near(T0 + 2_000, 0.7), shadow(T0 + 3_000, 1, 0.95, "greeting_lamp"),
+                row(T0 + 500, "pai-name.service", "pai-name: heard its name: score=0.990 began_ms_ago=100"),
+                row(T0 + 4_000, "pai-voice.service", "pai-voice second: request 1: secret words")]
+        r = read_of(rows, T0 + 900, T0 + 5_000)
+        self.assertEqual(r["wakes"], [[T0 + 700, 0.95]])  # the row logged before FROM is left out
+        self.assertEqual(r["nears"], [[T0 + 1_700, 0.7]])
+        self.assertEqual(r["shadows"], [[T0 + 3_000, "bar", 0.95, "greeting_lamp"]])
+        self.assertNotIn("secret", json.dumps(r))
+
+    def test_words_never_come_back(self):
+        rows = [wake(T0 + 1_000, 0.95), row(T0 + 2_000, "pai-voice.service", "pai-voice second: request 1: secret words")]
+        self.assertNotIn("secret", json.dumps(counts(rows, [])))
+
+
+class Verdict(unittest.TestCase):
+    def c(self, hours, played, heard, false, person=0, shadow=1):
+        return day.total([window(T0, hours, played, heard, false, person, shadow)])
+
+    def test_go_after_a_day(self):
+        v = day.verdict(self.c(25, 400, 390, 1))
+        self.assertEqual(v["verdict"], "go")
+        self.assertEqual((v["heard_share"], v["false_a_day"]), (0.975, 0.96))
+
+    def test_not_yet_inside_a_day(self):
+        self.assertTrue(day.verdict(self.c(5, 90, 88, 1))["verdict"].startswith("not yet: 5.0 h seen of 24"))
+
+    def test_no_go_on_misses_or_a_second_false_wake_inside_the_day(self):
+        self.assertIn("heard 80 of 90, under 95%", day.verdict(self.c(5, 90, 80, 0))["verdict"])
+        self.assertIn("2 false wakes in 5.0 h seen", day.verdict(self.c(5, 90, 88, 2))["verdict"])
+        self.assertIn("a day", day.verdict(self.c(48, 700, 690, 3))["verdict"])  # 1.5 a day over two days
+        self.assertEqual(day.verdict(self.c(48, 700, 690, 2))["verdict"], "go")
+
+    def test_bounds(self):
+        v = day.verdict(self.c(24, 100, 100, 0))
+        self.assertEqual(v["heard_share_95_low"], 0.963)
+        self.assertEqual(v["false_a_day_95_high"], 3.0)  # 0 seen in a day: up to 3.0 a day at 95%
+
+    def test_warns_without_the_shadow(self):
+        self.assertIn("PAI_NAME_WORDS_SHADOW=on", day.verdict(self.c(5, 90, 88, 1, shadow=0))["warnings"][0])
+
+    def test_windows_sum_and_gaps_are_said(self):
+        t = day.total([window(T0, 10, 150, 147, 0), window(T0 + 12 * H, 13, 200, 196, 1)])
+        v = day.verdict(t)
+        self.assertEqual((v["hours_seen"], v["calls_played"], v["calls_heard"], v["false_wakes"]), (23.0, 350, 343, 1))
+        self.assertTrue(v["verdict"].startswith("not yet: 23.0 h seen"))
+        self.assertTrue(any("2.0 h between" in w for w in v["warnings"]))
+
+    def test_two_models_in_one_tally_are_said(self):
+        t = day.total([window(T0, 1, 3, 3, 0), dict(window(T0 + H, 1, 3, 3, 0), model_sha256_now="b" * 64)])
+        self.assertTrue(any("more than one model" in w for w in day.verdict(t)["warnings"]))
+
+
+def live(out, *passes):
+    """The live test's saved passes, each a list of (id, start_ms, end_ms)."""
+    for n, calls in enumerate(passes, 1):
+        with open(os.path.join(out, "live-%d.json" % n), "w") as f:
+            json.dump({"played": [{"id": i, "start_ms": a, "end_ms": b} for i, a, b in calls]}, f)
+
+
+class Judge(unittest.TestCase):
+    def test_reads_every_5_minutes_cover_the_hours_and_judge_up_to_the_saved_pass(self):
+        m = 60_000
+        call = lambda t: ("time", T0 + t * m, T0 + t * m + 2_000)
+        rows = [wake(T0 + 10 * m + 1_000, 0.95), wake(T0 + 50 * m + 1_000, 0.93),
+                wake(T0 + 70 * m, 0.96), shadow(T0 + 70 * m + 4_000, 3, 0.96, "other")]
+        reads = [read_of(rows, T0 + i * 5 * m, T0 + (i + 1) * 5 * m, units_from=T0 - H) for i in range(20)]
+        with tempfile.TemporaryDirectory() as out:
+            live(out, [call(10), call(30)], [call(50)], [call(90)])
+            # The pass with the call at 90 min isn't saved yet: judged to 80 min.
+            ws = day.judge(reads, [out], T0, 2 ** 62, T0 + 80 * m)
+        self.assertEqual([(w["seen_from_ms"], w["seen_to_ms"]) for w in ws], [(T0, T0 + 80 * m)])
+        w = ws[0]
+        self.assertEqual((w["played_calls"], w["played_heard"], w["wakes_by"]["false"]), (3, 2, 1))
+
+    def test_a_read_after_the_journal_rotated_leaves_a_gap_not_misses(self):
+        m = 60_000
+        reads = [read_of([], T0, T0 + 30 * m, units_from=T0 - H),
+                 # The next read asks from 30 min, but the units' rows now begin at 70 min.
+                 read_of([], T0 + 30 * m, T0 + 100 * m, units_from=T0 + 70 * m)]
+        with tempfile.TemporaryDirectory() as out:
+            live(out, [("time", T0 + 50 * m, T0 + 50 * m + 2_000)])
+            ws = day.judge(reads, [out], T0, 2 ** 62, T0 + 200 * m)
+        self.assertEqual([(w["seen_from_ms"], w["seen_to_ms"]) for w in ws],
+                         [(T0, T0 + 29 * m), (T0 + 70 * m, T0 + 99 * m)])
+        self.assertEqual(sum(w["played_calls"] for w in ws), 0)  # the call at 50 min wasn't seen
+        v = day.verdict(day.total(ws))
+        self.assertTrue(any("not seen" in x for x in v["warnings"]))
+
+    def test_nothing_is_judged_before_a_pass_is_saved(self):
+        reads = [read_of([], T0, T0 + H)]
+        self.assertEqual(day.judge(reads, [], T0, 2 ** 62, None), [])
+
+    def test_a_model_change_inside_a_span_is_said(self):
+        reads = [read_of([], T0, T0 + H), read_of([], T0 + H, T0 + 2 * H, model="b" * 64)]
+        with tempfile.TemporaryDirectory() as out:
+            ws = day.judge(reads, [out], T0, 2 ** 62, T0 + 3 * H)
+        self.assertTrue(any("more than one model" in x for x in day.verdict(day.total(ws))["warnings"]))
+
+
+class Void(unittest.TestCase):
+    def test_a_voided_pass_s_time_is_left_out(self):
+        m = 60_000
+        # A pass voided after it played: its call at 30 min was kept nowhere, and woke the lamp.
+        rows = [wake(T0 + 30 * m + 1_000, 0.95), shadow(T0 + 30 * m + 4_000, 1, 0.95, "other")]
+        reads = [read_of(rows, T0, T0 + 70 * m, units_from=T0 - H)]
+        with tempfile.TemporaryDirectory() as out:
+            live(out, [("time", T0 + 10 * m, T0 + 10 * m + 2_000)])
+            ws = day.judge(reads, [out], T0, 2 ** 62, T0 + 60 * m, voids=[(T0 + 28 * m, T0 + 35 * m)])
+        self.assertEqual([(w["seen_from_ms"], w["seen_to_ms"]) for w in ws], [(T0, T0 + 28 * m), (T0 + 35 * m, T0 + 60 * m)])
+        v = day.verdict(day.total(ws))
+        self.assertEqual((v["hours_seen"], v["false_wakes"], v["calls_played"]), (round(53 / 60, 2), 0, 1))
+        self.assertIn("0.1 h of voided live passes were left out", v["warnings"])
+        self.assertFalse(any("not seen" in x for x in v["warnings"]))
+
+    def test_void_spans_from_live_tsv_and_the_json_s_time(self):
+        with tempfile.TemporaryDirectory() as out:
+            start = datetime.datetime(2026, 12, 21, 10, 18, 0)
+            with open(os.path.join(out, "live.tsv"), "w") as f:
+                f.write("start\tpass\n2026-12-21 10:18:00\t27\tB\tVOID\n2026-12-21 10:38:00\t28\tB\tPASS\n")
+            for n, result in ((27, {"void": "the pass failed: RuntimeError: the recorder stopped"}), (28, {"played": []})):
+                path = os.path.join(out, "live-%d.json" % n)
+                with open(path, "w") as f:
+                    json.dump(result, f)
+                os.utime(path, (start.timestamp() + 420 + (n - 27) * 1200,) * 2)
+            got = day.void_spans([out])
+        self.assertEqual(got, [(int(start.timestamp() * 1000), int((start.timestamp() + 420) * 1000))])
+
+
+class Tally(unittest.TestCase):
+    def test_each_run_reads_on_from_the_last_read(self):
+        asked = []
+
+        def read(args, from_ms):
+            asked.append(from_ms)
+            return read_of([], from_ms, from_ms + 5 * 60_000)
+
+        with tempfile.TemporaryDirectory() as out:
+            tally = os.path.join(out, "tally.jsonl")
+            argv = ["--lamp", "x", "--live", out, "--from", str(T0 // 1000), "--tally", tally, "--json"]
+            with contextlib.redirect_stdout(io.StringIO()):
+                for _ in range(3):
+                    self.assertEqual(day.main(argv, read=read, saved=lambda f: T0 + H), 0)
+                self.assertEqual(day.main(argv + ["--no-read"], read=read, saved=lambda f: T0 + H), 0)
+            self.assertEqual(asked, [T0, T0 + 5 * 60_000, T0 + 10 * 60_000])
+            self.assertEqual(len(day.read_tally(tally)), 3)
+
+
+class Played(unittest.TestCase):
+    def test_from_the_live_passes(self):
+        with tempfile.TemporaryDirectory() as out:
+            with open(os.path.join(out, "live-1.json"), "w") as f:
+                json.dump({"played": [{"id": "time", "start_ms": T0 + 1_000, "end_ms": T0 + 3_000, "said": "x"},
+                                      {"id": "carry-due", "kind": "due", "start_ms": T0 + 5_000, "end_ms": T0 + 9_000},
+                                      {"id": "late", "start_ms": T0 + 3 * H, "end_ms": T0 + 3 * H + 1}]}, f)
+            with open(os.path.join(out, "live-2.json"), "w") as f:
+                json.dump({"void": "the lamp's lock is held"}, f)
+            got = day.played_calls([out], T0, T0 + 2 * H)
+        self.assertEqual(got, [{"id": "time", "start_ms": T0 + 1_000, "end_ms": T0 + 3_000}])
+
+    def test_when(self):
+        self.assertEqual(day.when("2026-12-21T15:00+07:00"), 1797840000000)
+        self.assertEqual(day.when("1797840000"), 1797840000000)
+        with self.assertRaises(ValueError):
+            day.when("2026-12-21T15:00")
+
+
+if __name__ == "__main__":
+    result = unittest.main(exit=False, verbosity=1).result
+    sys.exit(0 if result.wasSuccessful() else 1)

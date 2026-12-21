@@ -933,11 +933,55 @@ pub fn clock_path(dir: &Path) -> PathBuf {
 /// recorder (`pai-bus record-all --clock-file DIR/scene-clock --boot-id
 /// pai-sim-scene`) attach to it before a scene plays on it.
 pub fn make_clock(dir: &Path) -> io::Result<Clock> {
+    make_clock_at(dir, None)
+}
+
+/// `pai-sim scene-clock DIR --at HH:MM`: the scene clock as [`make_clock`]
+/// makes it, but its wall time at `at` of today in `zone`, a minute of the
+/// day ([`minute_of_day`]): the hour the scene plays at, for every part
+/// attached to it that reads the time of day (a lamp asleep at night builds
+/// no need). Only the wall time moves: the monotonic time is the real time
+/// now, as a stamp's age is judged by it.
+pub fn make_clock_at(
+    dir: &Path,
+    at: Option<(u16, &pai_local_time::LocalTime)>,
+) -> io::Result<Clock> {
     fs::create_dir_all(dir)?;
-    let wall_ms = std::time::SystemTime::now()
+    let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |now| now.as_millis() as u64);
+    let wall_ms = match at {
+        Some((minute, zone)) => wall_at(now_ms, minute, zone),
+        None => now_ms,
+    };
     Clock::create(&clock_path(dir), pai_ipc::monotonic_us(), wall_ms)
+}
+
+/// `HH:MM` as a minute of the day (0 to 1439), or `None`.
+pub fn minute_of_day(text: &str) -> Option<u16> {
+    let (hours, minutes) = text.split_once(':')?;
+    let two = |part: &str| {
+        (part.len() == 2 && part.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| part.parse::<u16>().ok())
+            .flatten()
+    };
+    let (hours, minutes) = (two(hours)?, two(minutes)?);
+    (hours < 24 && minutes < 60).then_some(hours * 60 + minutes)
+}
+
+/// The moment of today, the local day of `now_ms` in `zone`, at `minute` of
+/// the day, on the minute. Where a change of offset falls between the two,
+/// the offset at that moment is taken.
+pub fn wall_at(now_ms: u64, minute: u16, zone: &pai_local_time::LocalTime) -> u64 {
+    const MINUTE_MS: i64 = 60_000;
+    let local = |ms: i64| ms + i64::from(zone.offset_minutes_at(ms.max(0) as u64)) * MINUTE_MS;
+    let now = now_ms as i64;
+    let midnight = local(now).div_euclid(1_440 * MINUTE_MS) * 1_440 * MINUTE_MS;
+    let goal = midnight + i64::from(minute) * MINUTE_MS;
+    // From local to UTC with the offset there: twice, so a goal past a change of offset takes the offset it falls in.
+    let mut at = goal - (local(now) - now);
+    at = goal - (local(at) - at);
+    at.max(0) as u64
 }
 
 /// `pai-sim scene FILE DIR`: plays the scene in `file` on the bus of the lamp
@@ -1428,6 +1472,50 @@ mod tests {
     /// The rig's part 1 is done when one scenario file plays ten minutes of
     /// a desk in a few seconds: the repo's `desk-10min.scene`, read back by a
     /// second bus on the same clock at each step.
+    #[test]
+    fn an_hour_of_the_day_is_hh_mm_and_nothing_else() {
+        assert_eq!(minute_of_day("10:00"), Some(600));
+        assert_eq!(minute_of_day("00:00"), Some(0));
+        assert_eq!(minute_of_day("23:59"), Some(1_439));
+        for bad in [
+            "24:00", "9:00", "10:60", "10-00", "", "10:0a", "+1:00", "10:00:00",
+        ] {
+            assert_eq!(minute_of_day(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_scene_hour_is_today_at_that_minute_in_the_zone() {
+        // 23:05:30 on 20 Dec in Vietnam (UTC+7): 10:00 that day is 03:00 UTC.
+        let vietnam = pai_local_time::LocalTime::Offset(420);
+        assert_eq!(wall_at(1_797_782_730_000, 600, &vietnam), 1_797_735_600_000);
+        // New York on the day summer time starts (2 a.m., 8 Mar 2026), at 20:00 EDT: 01:30 is
+        // before the change (EST, 06:30 UTC) and 10:00 after it (EDT, 14:00 UTC).
+        let new_york = pai_local_time::LocalTime::zone("America/New_York").unwrap();
+        let evening = 1_773_014_400_000;
+        assert_eq!(wall_at(evening, 90, &new_york), 1_772_951_400_000);
+        assert_eq!(wall_at(evening, 600, &new_york), 1_772_978_400_000);
+        for minute in [0, 90, 600, 1_439] {
+            let at = wall_at(evening, minute, &new_york);
+            assert_eq!(new_york.minute_of_day(at), minute);
+            assert_eq!(new_york.day(at), new_york.day(evening));
+        }
+    }
+
+    #[test]
+    fn a_clock_made_at_an_hour_moves_only_its_wall_time() {
+        let dir = folder("clock-at");
+        let vietnam = pai_local_time::LocalTime::Offset(420);
+        let before = pai_ipc::monotonic_us();
+        let clock = make_clock_at(&dir, Some((600, &vietnam))).unwrap();
+        let reading = Clock::attach(&clock_path(&dir)).unwrap().read().unwrap();
+        assert_eq!(reading, clock.read().unwrap());
+        assert_eq!(vietnam.minute_of_day(reading.wall_ms), 600);
+        assert_eq!(reading.wall_ms % 60_000, 0);
+        assert!(reading.monotonic_us >= before && reading.monotonic_us <= pai_ipc::monotonic_us());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn ten_minutes_of_a_desk_play_in_a_few_seconds() {
         let dir = folder("desk");

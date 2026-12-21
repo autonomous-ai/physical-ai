@@ -48,12 +48,20 @@ macro_rules! embedded {
     };
 }
 
-/// Units the product no longer carries, each with its program's folder: an
+/// Units the product no longer carries, each with its program's folders: an
 /// install takes them off a lamp that has them, stopped and disabled, then
-/// the unit, its drop-ins and the folder removed. `pai-addons`, the add-ons'
+/// the unit, its drop-ins and the folders removed. `pai-addons`, the add-ons'
 /// judge, decided nothing and is gone (Brain v3, 20 Dec 2026); no lamp ever
-/// turned add-ons on.
-pub const RETIRED: &[(&str, &str)] = &[("pai-addons.service", "/opt/pai/addons")];
+/// turned add-ons on. `pai-policy`, the old decision model, is gone with it
+/// (the owner's split, 20 Dec 2026): its choice is `pai-choice`'s now, and
+/// its state folder (the decisions it logged) goes with its program.
+pub const RETIRED: &[(&str, &[&str])] = &[
+    ("pai-addons.service", &["/opt/pai/addons"]),
+    (
+        "pai-policy.service",
+        &["/opt/pai/policy", "/var/lib/pai-policy"],
+    ),
+];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
 /// commit this program was built from.
@@ -71,7 +79,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-expression.service"),
     embedded!("pai-actions.service"),
     embedded!("pai-memory.service"),
-    embedded!("pai-policy.service"),
     // The lamp on the company broker, for the Autonomous app (#1396); off
     // unless set.
     embedded!("pai-cloud.service"),
@@ -220,7 +227,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-peek.service",
     "pai-phonon.service",
     "pai-play.service",
-    "pai-policy.service",
     "pai-posture.service",
     "pai-records.service",
     "pai-region.service",
@@ -2159,13 +2165,15 @@ pub fn install_with_robot(
 
     // The units the product no longer carries ([`RETIRED`]): on a lamp that
     // has one, systemd is owed a reload first, as for a unit written; it is
-    // stopped and disabled, and its file, its drop-ins and its program's
-    // folder go. A disable that fails is said and the rest goes on: a
-    // stopped-or-not old part never holds up an install. A file that can't be
-    // removed fails the install as a unit that can't be written does (the
-    // same folder); the next install finds the unit still there and retires
-    // it again.
-    for (unit, folder) in RETIRED {
+    // stopped and disabled, and its drop-ins, its program's folders and last
+    // its file go. A disable that fails is said and the rest goes on: a
+    // stopped-or-not old part never holds up an install. A folder or file
+    // that can't be removed fails the install as a unit that can't be written
+    // does (the same folder). The unit's file is the mark that a retirement
+    // is owed, so it goes last: a run cut short anywhere before (a power cut,
+    // a folder in the way) leaves it, and the next install retires the unit
+    // again and finishes (Core Loop on #11999).
+    for (unit, folders) in RETIRED {
         let file = config.on(&format!("{UNITS}{unit}"));
         if !file.exists() {
             continue;
@@ -2179,18 +2187,20 @@ pub fn install_with_robot(
                 "{unit}: not stopped and disabled ({why}); its files go anyway"
             ));
         }
-        fs::remove_file(&file).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {unit}: {why}"))?;
-        for gone in [format!("{UNITS}{unit}.d"), (*folder).to_owned()] {
-            match fs::remove_dir_all(config.on(&gone)) {
+        let drop_ins = format!("{UNITS}{unit}.d");
+        for gone in std::iter::once(drop_ins.as_str()).chain(folders.iter().copied()) {
+            match fs::remove_dir_all(config.on(gone)) {
                 Err(why) if why.kind() != std::io::ErrorKind::NotFound => {
                     return Err(format!("{UNITS_NOT_WRITTEN}: {gone}: {why}"));
                 }
                 _ => {}
             }
         }
+        fs::remove_file(&file).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {unit}: {why}"))?;
         changed.push(format!("{UNITS}{unit}"));
         say(&format!(
-            "{unit} retired: stopped, disabled, and removed with {folder}"
+            "{unit} retired: stopped, disabled, and removed with {}",
+            folders.join(" and ")
         ));
     }
 

@@ -104,6 +104,12 @@ const PARTS: &[(&str, &str)] = &[
         "pai-learn",
         include_str!("../../../deploy/product/pai-learn.service"),
     ),
+    // The choice asks `skills/run` and `mind/moment` privately: named, or
+    // refused (#11999, as `pai-policy` was before it).
+    (
+        "pai-choice",
+        include_str!("../../../deploy/product/pai-choice.service"),
+    ),
     // Brain v3's mind keeps its unit beside its crate until it ships in the
     // product list; the virtual lamp starts it with `--brain`.
     ("pai-mind", include_str!("../../mind/pai-mind.service")),
@@ -341,7 +347,7 @@ mod tests {
         {
             let (folder, bus) = (dir.join("tasks"), bus.clone());
             std::thread::spawn(move || {
-                let _ = crate::tasks::serve(&folder, &bus);
+                let _ = crate::tasks::serve(&folder, &bus, &bus);
             });
         }
         let served = root.join("tasks/status/request/subs/service.sock");

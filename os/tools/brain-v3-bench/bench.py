@@ -189,6 +189,8 @@ def round_(lamp, args, arm, number, spec, run_dir, carry=None, carried=None, des
     if design and out.get("design"):
         out["design"].update({k: design[k] for k in ("contract", "commit")})
     out.update({"arm": arm, "round": number, "call": args.call or "Hey Lamp"})
+    # When each line played, on the lamp's clock, ids and times only: wake_day.py counts calls heard from them.
+    out["played"] = [{k: p[k] for k in ("id", "kind", "start_ms", "end_ms") if k in p} for p in played]
     if carry and any(x["id"] == carry["id"] and x.get("reminder_set") for x in out["lines"]):
         out["carry_due_ms"], out["carry_words"] = carry_due_ms, carry["expect"]["reminder_words"]
     return out
@@ -278,6 +280,8 @@ LIVE_HEAD = ["start", "pass", "arm", "result", "time", "light", "reminder", "loo
 # The design against the lamp in the pass (lamp_side.judge_links), last so an older live.tsv's rows still fit.
 DESIGN_HEAD = ["flowing", "silent", "no_publisher", "no_reader", "not_yet"]
 LIVE_HEAD += DESIGN_HEAD
+# The lines the voice took as not said to the lamp (a missed wake), counted apart from the build's own result; last again.
+LIVE_HEAD += ["missed_wake"]
 
 
 def task_cell(r):
@@ -331,21 +335,32 @@ def live_ok(r):
 
 
 def live_row(start, n, state, result):
-    """The pass's row: PASS when every line was taken, said right and its act done; VOID when it didn't run,
-    or when the recording ended before its lines did, so they can't be judged."""
+    """The pass's row: PASS when every line the lamp took as called was taken, said right and its act done; VOID
+    when it didn't run, or when the recording ended before its lines did, so they can't be judged.
+
+    A missed wake (a line the voice took as not said to the lamp, `not_called`) is the hearing's, not the build's:
+    it is counted in `missed_wake` and named in `why`, and the result is the called lines' alone. So is a task's yes
+    taken as not called (`yes_not_called`): the line is judged up to the yes, its act isn't. With every line missed,
+    or no line at all, there is nothing of the build's to judge: NO CALL."""
     by = {x["id"]: x for x in result.get("lines", [])}
     unseen = [i for i, x in by.items() if x.get("recorded") is False]
+    # A task's yes the voice took as not called is a missed wake too: the line before it still counts, its act doesn't.
+    missed = [i if x.get("not_called") else i + " (its yes)" for i, x in by.items() if x.get("not_called") or x.get("yes_not_called")]
+    called = [x if not x.get("yes_not_called") else dict(x, act=None) for x in by.values() if not x.get("not_called")]
     if result.get("void"):
         verdict, why = "VOID", result["void"]
     elif unseen:
         verdict, why = "VOID", "the recording ended before: " + ", ".join(unseen)
+    elif not called:
+        verdict, why = "NO CALL", "every line a missed wake" if missed else "no line judged"
     else:
-        verdict, why = ("PASS" if all(live_ok(x) for x in by.values()) else "CHECK"), ""
+        verdict = "PASS" if all(live_ok(x) for x in called) else "CHECK"
+        why = "missed wake, not the build's: " + ", ".join(missed) if missed else ""
     row = [start, str(n), state.get("arm", "?"), verdict]
     row += [live_cell(by[i]) if i in by else "" for i in ("time", "light", "reminder", "look", "task")]
     row += [str(state.get(k)) for k in ("restarts", "health", "hearing")] + [why]
     counts = (result.get("design") or {}).get("counts") or {}
-    return row + [str(counts.get(k, "")) for k in DESIGN_HEAD]
+    return row + [str(counts.get(k, "")) for k in DESIGN_HEAD] + [str(len(missed)) if by else ""]
 
 
 def live_table(path):

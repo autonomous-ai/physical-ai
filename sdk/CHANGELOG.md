@@ -40,6 +40,10 @@ The Store sign-in and the simulator's background mode are set by `PAI_STORE_TOKE
   - `voice/remarked`: no lamp program publishes it.
   - `voice/turn_accounting`: off in every unit.
   - `expression/light`: no lamp sends it since #12043. What the ring shows is `light/drawn`.
+  - `attention/addressed`: the voice stopped publishing it when `pai-policy`, its one reader, was removed (#11999). The simulator's rooms no longer say it either.
+  - `goals/set` and `goals/state`: `pai-policy` kept the goals and was removed (#11999). A set is no longer read.
+  - `addon/proposal`, `addon/decision`, `addon/ask` and `mood/nudge`: `pai-addons` was removed and add-ons don't run (#11935); `pai-mood` no longer reads a nudge (#11957).
+  - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
 
 - `pai hello` on a robot with no body (an Intern) says it connected and cannot nod, `"moved": false`, instead of failing with "body/mood failed: no such socket". On a lamp, or a robot that doesn't say its kind, that answer means its body program isn't answering, and `pai hello` still fails and says so.
 

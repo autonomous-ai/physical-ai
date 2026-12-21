@@ -5507,7 +5507,7 @@ pub fn serve(
         }
         // Before the levels' sampling begins, which reads the eyes beside
         // them for it. Only as the lamp's only voice, so a standby beside
-        // Live adds no second `attention/addressed` publisher.
+        // Live doesn't sample the levels twice.
         if files.addressed
             && route.only_voice
             && let (Ok(mut heeding), Some(root)) = (heeding.lock(), files.bus_root.as_deref())
@@ -6982,8 +6982,7 @@ pub(crate) fn health_fact(
 /// it. With `--addressed` (addressed), whether the line was said
 /// to the lamp from close to it ([`crate::addressed`]): the room
 /// microphone's rise and the eyes' close faces turned to the lamp over the
-/// line's sound, judged once for each request and published on
-/// `attention/addressed`, as on the Live route. With `--head-touch` and a
+/// line's sound, judged once for each request, as on the Live route. With `--head-touch` and a
 /// bus, a tap on the head, taken from the bus as the Live worker takes it
 /// ([`Self::hearing_taps`], #9641). With `PAI_SAME_VOICE_MODEL`, the line's voice
 /// against the conversation's, as on Live ([`Self::checking_the_voice`]).
@@ -7015,9 +7014,8 @@ pub(crate) struct Heeding {
     /// (`PAI_FIRST_SECONDS_QUIET`), it still reads the eyes once they are
     /// (the reviewer-lead's P3 on #3801).
     levels_looks: Arc<std::sync::OnceLock<std::sync::Weak<Mutex<crate::addressed::Looks>>>>,
-    /// With `--addressed`: the eyes' looks, sampled beside the levels, and
-    /// where each request's judgement is published, if the bus can be used.
-    addressed: Option<(Looked, Option<crate::addressed::AddressedOut>)>,
+    /// With `--addressed`: the eyes' looks, sampled beside the levels.
+    addressed: Option<Looked>,
     /// The request the rule judged last, the session it is judged in, which
     /// a request going on from it keeps, the words it was judged with,
     /// which are stripped from the front of that request's, and the whole
@@ -10106,20 +10104,14 @@ impl Heeding {
     }
 
     /// Judge whether each spoken line was said to the lamp from close to it
-    /// (`--addressed`, [`crate::addressed`]), as the Live worker does, and
-    /// publish it on `attention/addressed` under the bus at `root`. In a
-    /// busy room it lets a line out ([`crate::attention::ADDRESSED`]).
+    /// (`--addressed`, [`crate::addressed`]), as the Live worker does. In a
+    /// busy room it lets a line out ([`crate::attention::ADDRESSED`]). It was
+    /// published on `attention/addressed` too, for the old decision model,
+    /// which nothing reads since `pai-policy` was removed (20 Dec 2026).
     pub(crate) fn judging_addressed(&mut self, root: &Path) {
-        let out = crate::addressed::AddressedOut::on(root)
-            .inspect_err(|error| {
-                eprintln!(
-                    "pai-voice second: whether a request was said to the lamp is not published on the bus: {error}"
-                );
-            })
-            .ok();
         let looks = Looked::default();
         let _ = self.levels_looks.set(Arc::downgrade(&looks));
-        self.addressed = Some((looks, out));
+        self.addressed = Some(looks);
         self.hear_levels(root, false);
     }
 
@@ -10974,7 +10966,7 @@ impl Heeding {
         }
         // Said to the lamp from close to it, over the line's sound, judged
         // once as the Live worker judges it as the sound ends.
-        if let Some((looks, out)) = self.addressed.as_mut()
+        if let Some(looks) = self.addressed.as_mut()
             && let Some(in_hand) = attention.in_hand()
         {
             let now = monotonic_us();
@@ -11000,13 +10992,6 @@ impl Heeding {
             attention.set_addressed(said.addressed);
             if said.addressed {
                 eprintln!("pai-voice second: request {request}: said to the lamp from close to it");
-            }
-            if let Some(out) = out.as_mut()
-                && let Err(error) = out.tell(&said, now)
-            {
-                eprintln!(
-                    "pai-voice second: request {request}: whether it was said to the lamp was not published: {error}"
-                );
             }
         }
         // The night's bars, as the Live worker reads them before each
@@ -21582,10 +21567,10 @@ mod tests {
     /// route. In a busy room a line with no name, no conversation going on
     /// and nobody seen turned to the lamp is held; with `--addressed`, the
     /// same line said loud at the desk while a close face was turned to the
-    /// lamp is let out as said to it, and the judgement is published once on
-    /// `attention/addressed`, as on the Live route. Said from close with the
-    /// face turned away, it is still held. On the real clock, about two
-    /// seconds.
+    /// lamp is let out as said to it. Said from close with the face turned
+    /// away, it is still held. Nothing publishes the judgement any more: its
+    /// one reader, `pai-policy`, is gone (#11999). On the real clock, about
+    /// two seconds.
     #[test]
     fn with_addressed_a_line_said_close_and_facing_is_let_out_in_a_busy_room() {
         // A short root: a Unix socket's address holds 103 bytes.
@@ -21605,13 +21590,6 @@ mod tests {
                 pai_msgs::Faces::TOPIC,
                 &pai_msgs::Faces::declaration(),
                 "eyes",
-            )
-            .unwrap();
-        let mut told = bus
-            .subscribe_typed(
-                pai_msgs::Addressed::TOPIC,
-                "test",
-                pai_msgs::Addressed::TYPE,
             )
             .unwrap();
         let face = |facing: bool| pai_msgs::Faces {
@@ -21677,18 +21655,6 @@ mod tests {
             None,
             "said close, facing: let out"
         );
-        let published: Vec<pai_msgs::Addressed> = std::iter::from_fn(|| {
-            told.recv(Duration::from_millis(200))
-                .ok()
-                .flatten()
-                .and_then(|message| message.parse().ok())
-        })
-        .collect();
-        let judged: Vec<(u64, bool)> = published
-            .iter()
-            .map(|said| (said.request, said.addressed))
-            .collect();
-        assert_eq!(judged, [(1, false), (2, true)], "each published once");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -27204,7 +27170,7 @@ mod tests {
                 std::thread::sleep(LEVEL_EVERY);
             }
             std::thread::sleep(LEVEL_EVERY * 2);
-            let (looks, _) = heeding.addressed.as_ref().unwrap();
+            let looks = heeding.addressed.as_ref().unwrap();
             looks.lock().unwrap().between(began, monotonic_us()).looks
         };
         assert!(looked(true) > 0, "the levels started first");

@@ -32,6 +32,11 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 webpki-roots = "1"
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
+[features]
+# `BusTasks::named_for_test` for another crate's test (pai-sim's tasks stand-in, played against the
+# mind's own client): pai-bus's seam, which names a reply's sender in the kernel's place.
+test-seam = ["pai-bus/test-seam"]
+
 [dev-dependencies]
 tempfile = "3"
 # `Server::bind_for_test`: a test names the caller the kernel would (off Linux none does); and a

@@ -174,6 +174,22 @@ def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=
     return r
 
 
+def slide_scene(why="slide", verdict="wait", code="senses_shut", done=None, opens=False, privacy="closed", gate_until=411):
+    """Scene 5's return with the slide closed: the hello is raised and waits, and nothing is said."""
+    r = Recording()
+    r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
+    for t in range(399, gate_until):
+        now_open = opens and t >= 405
+        r.add(t, "gate/senses", {"open": now_open, "why": None if now_open else why})
+    r.add(400.5, "world/state", {"open": "arrived", "privacy": privacy})
+    r.add(401, "skills/impulses", {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment", "words": True, "plain": True}]})
+    r.add(401.5, "policy/decisions", {"impulse": "h1", "verdict": verdict, "why": code, "to": None, "opening": "arrived"})
+    r.add(410.5, "world/state", {"open": "settled", "privacy": privacy})
+    if done:
+        r.outcome(403, "a9", "h1", who="skills", what=done)
+    return r
+
+
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
                   opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
                   said_times=1, moments=1, pieces=1):
@@ -238,6 +254,29 @@ def company_scene(looked_back=False, line=False, second_lean=False, renewed_afte
 
 
 FAILED = []
+
+
+def task_scene(offered="accepted", ran="accepted", ended="did", cause="l2", ask="d2-a1", run_early=False, twice=False,
+               told_early=False, yes="Yes, go ahead.", yes_line="l2", run_of_the_ask=False):
+    """Scene 11: the ask at 1 s is offered, the yes at 10 s runs it, and the tasks end the run at 14 s."""
+    r = Recording().world(0.5).add(1.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes.",
+                                                        "finished": True})
+    r.add(1.4, "mind/decision", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True, "quiet": None,
+                                 "acts": [{"actor": "tasks", "verb": "prepare", "setting": offered}]
+                                 + ([{"actor": "tasks", "verb": "run", "setting": "accepted"}] if run_early else [])})
+    if told_early:
+        r.outcome(5.0, "d1-a1", "l1", took_ms=100, who="tasks", what="run")
+    r.add(10.0, "voice/heard", {"text": yes, "finished": True})
+    acts = [{"actor": "tasks", "verb": "run", "setting": ran}]
+    r.add(10.4, "mind/decision", {"id": "d2", "cause": "line", "cause_id": yes_line, "acts": acts, "said": True,
+                                  "quiet": None})
+    if ended:
+        r.outcome(14.0, ask, cause, took_ms=3500, who="tasks", what="run", outcome=ended)
+        if twice:
+            r.outcome(14.5, "d2-a2", cause, took_ms=4000, who="tasks", what="run", outcome=ended)
+    if run_of_the_ask:
+        r.outcome(15.0, "d1-a1", "l1", took_ms=14000, who="tasks", what="run")
+    return r
 
 
 def expect(name, got, status, needle=None):
@@ -353,9 +392,41 @@ def unrecorded_test():
            .run("line"), 1, "FAIL aim-each-look: 2 of 8")
 
 
+def step_test():
+    """The scene's clock moves a look's 200 ms at a time. A focus held by pai-attention's least gap is said a step
+    after the aim that names its face, and at ten times an aim from a look read a step late bears the next step's
+    stamp: both pass, and an aim no look in its bound has fails."""
+    def focus_at(at_s, clock=None):
+        r = aimed_scene()
+        for row in r.rows:
+            if row.get("header", {}).get("topic") == "attention/focus":
+                row["recv_us"] = row["header"]["at_us"] = int(at_s * S)
+            if clock and row.get("header", {}).get("clock") == "pai-sim-scene":
+                row["header"]["clock"] = clock
+        return r
+    expect("step: the focus said a step after the first aim passes", focus_at(0.8).run("line"), 0,
+           "PASS aims-the-focus")
+    expect("step: the focus said a step and a half after it fails", focus_at(0.95).run("line"), 1,
+           "FAIL aims-the-focus: 1 aims")
+    expect("step: on a real clock, with no steps, the focus a step after fails", focus_at(0.8, "9f0c-kernel-boot")
+           .run("line"), 1, "FAIL aims-the-focus: 1 aims")
+
+    def left_at_look(k):
+        """The look at `k` has nobody in it, and the aim after it is still at f1, from the look before."""
+        r = aimed_scene()
+        looks = [row for row in r.rows if row.get("header", {}).get("topic") == "humans/faces/tracked"]
+        looks[k]["payload_b64"] = base64.b64encode(json.dumps({"faces": []}).encode()).decode()
+        return r
+    expect("step: an aim from the look before, read late, passes at ten times", left_at_look(4).run(
+        "line", "--speed", "10"), 0, "PASS aims-the-focus")
+    expect("step: the same at one fails, the look before being 250 ms back", left_at_look(4).run("line"), 1,
+           "FAIL aims-the-focus: 1 aims")
+
+
 def main():
     by_time_test()
     speed_test()
+    step_test()
     unrecorded_test()
     expect("line: passes", line_scene().run("line"), 0)
     expect("line: words nobody saw begin are no answer", line_scene().without("voice/state").run("line"), 1, "FAIL spoken")
@@ -444,7 +515,7 @@ def main():
             row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
     expect("reminder: a go over others' talk once it has waited 120 s fits", r.run("reminder"), 0,
            "PASS go-fits-the-opening")
-    expect("reminder: a go with no world view (unknown) fits", reminder_scene(go_open="unknown").run("reminder"), 0,
+    expect("reminder: a go with no world view (the choice says away) fits", reminder_scene(go_open="away").run("reminder"), 0,
            "PASS go-fits-the-opening")
     expect("reminder: a go with no opening fails", reminder_scene(go_open=None).run("reminder"), 1,
            "FAIL go-fits-the-opening")
@@ -481,7 +552,7 @@ def main():
     expect("hello: passes", hello_scene().run("hello"), 0)
     expect("hello: at the wrong opening fails", hello_scene(go_open="busy").run("hello"), 1, "FAIL hello-opening")
     expect("hello: while they speak fails", hello_scene(speaking_at_go=True).run("hello"), 1, "FAIL go-at-an-opening")
-    expect("hello: a go with no world view (unknown) fails", hello_scene(choice_saw="unknown").run("hello"), 1,
+    expect("hello: a go with no world view (the choice says away) fails", hello_scene(choice_saw="away").run("hello"), 1,
            "FAIL go-fits-the-opening")
     expect("hello: a go the choice made at paused fails", hello_scene(choice_saw="paused").run("hello"), 1,
            "FAIL go-fits-the-opening")
@@ -505,6 +576,16 @@ def main():
            stalled_hello(quiet="model_failed").run("hello-stalled", *asked), 1, "FAIL mind-was-late")
     expect("hello-stalled: no word from the mind fails", stalled_hello(quiet="none").run("hello-stalled", *asked), 1, "FAIL mind-was-late")
     expect("hello-stalled: a model never asked fails", stalled_hello(asked=False).run("hello-stalled", *asked), 1, "FAIL mind-was-asked")
+
+    expect("hello-slide-closed: passes", slide_scene().run("hello-slide-closed"), 0)
+    expect("hello-slide-closed: senses shut by a silent controls is not the slide",
+           slide_scene(why="controls_gone").run("hello-slide-closed"), 1, "FAIL slide-closed")
+    expect("hello-slide-closed: a slide opened again fails the scene", slide_scene(opens=True).run("hello-slide-closed"), 1, "FAIL slide-closed")
+    expect("hello-slide-closed: a gate gone silent fails the scene", slide_scene(gate_until=403).run("hello-slide-closed"), 1, "FAIL slide-closed")
+    expect("hello-slide-closed: a world view that reads open fails", slide_scene(privacy="open").run("hello-slide-closed"), 1, "FAIL world-agrees")
+    expect("hello-slide-closed: a go fails", slide_scene(verdict="go").run("hello-slide-closed"), 1, "FAIL no-go")
+    expect("hello-slide-closed: a wait for talk is not the slide's", slide_scene(code="talking").run("hello-slide-closed"), 1, "FAIL held")
+    expect("hello-slide-closed: a word said fails", slide_scene(done="say.welcome-back").run("hello-slide-closed"), 1, "FAIL nothing-done")
 
     expect("hello-asleep: passes", asleep_scene().run("hello-asleep"), 0)
     expect("hello-asleep: `all` holds it too", asleep_scene(scopes=("all",)).run("hello-asleep"), 0)
@@ -565,6 +646,42 @@ def main():
     expect("company-unanswered: the same answered recording fails there",
            answered().run("company-unanswered"), 1, "FAIL nobody-looked-back")
     expect("company-unanswered: no want at all fails", Recording().world(1.0).run("company-unanswered"), 1, "FAIL want")
+
+    expect("task: passes", task_scene().run("task"), 0)
+    expect("task: a refused offer fails", task_scene(offered="untrusted").run("task"), 1, "FAIL offered")
+    expect("task: a run on the ask itself fails", task_scene(run_early=True).run("task"), 1,
+           "FAIL nothing-before-the-yes")
+    expect("task: a run refused on the yes fails", task_scene(ran="stale_confirmation").run("task"), 1,
+           "FAIL run-on-the-yes")
+    expect("task: no outcome from the tasks fails", task_scene(ended=None).run("task"), 1, "FAIL task-did")
+    expect("task: a run that failed fails", task_scene(ended="failed").run("task"), 1, "FAIL task-did")
+    expect("task: an outcome for another decision's act fails", task_scene(ask="d9-a1").run("task"), 1,
+           "FAIL task-did")
+    expect("task: an outcome not caused by the yes fails", task_scene(cause="l1").run("task"), 1, "FAIL task-did")
+    expect("task: the run told twice fails", task_scene(twice=True).run("task"), 1, "FAIL task-did")
+    expect("task: a tasks outcome before the yes fails", task_scene(told_early=True).run("task"), 1,
+           "FAIL nothing-before-the-yes")
+    # Core Loop's three negatives (c7895689098 on #12071).
+    expect("task: a no after the ask is no yes", task_scene(yes="No, cancel it.").run("task"), 1, "FAIL the-yes")
+    expect("task: a run caused by the ask's line, not the yes, fails",
+           task_scene(cause="l1", yes_line="l1").run("task"), 1, "FAIL two-lines")
+    expect("task: a second run, of the ask's decision, ended after the yes, fails",
+           task_scene(run_of_the_ask=True).run("task"), 1, "FAIL task-did")
+    expect("task: the yes in other words given by --yes passes",
+           task_scene(yes="Sure, do it.").run("task", "--yes", "sure, do it"), 0, "PASS the-yes")
+    # Reviewer 1's HOLD (c7895936124 on #12071): the yes is compared whole, never as a substring.
+    expect("task: 'Do not go ahead.' is no yes", task_scene(yes="Do not go ahead.").run("task"), 1, "FAIL the-yes")
+    expect("task: 'Should I go ahead?' is no yes", task_scene(yes="Should I go ahead?").run("task"), 1,
+           "FAIL the-yes")
+    expect("task: the yes in another case and spacing passes", task_scene(yes="YES,  go ahead!").run("task"), 0,
+           "PASS the-yes")
+    r = task_scene()
+    for row in r.rows:
+        if row.get("header", {}).get("topic") == "mind/decision":
+            row["header"]["clock"], row["header"]["at_us"] = None, row["header"]["at_us"] + 20 * S
+    code, printed = r.run("task")
+    expect("task: decisions on another clock are still placed by the recording's order",
+           (0 if "PASS run-on-the-yes" in printed and "PASS offered" in printed else 1, printed), 0)
 
     print(f"{len(FAILED)} failed")
     return 1 if FAILED else 0

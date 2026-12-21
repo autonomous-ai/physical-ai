@@ -16,6 +16,11 @@ and where it was read ("contract", "table"). Nothing is typed in by hand here: e
 link comes from those two tables. A cell this script cannot read is listed under "warnings", so a change
 to the docs it does not understand is seen, not dropped.
 
+A kept topic's value may be read when it's needed, so the bus shows no reader. For each link of a kept
+topic, `named` says whether the reader's own code names the topic: its name in quotes, or a pai-msgs
+type whose `TOPIC` it is, on a line that is neither a comment nor a test (os/crates/*, the crate whose
+Cargo.toml names the program). It is None when the checkout has no crate for the reader.
+
   python3 -I os/tools/brain-v3-design/brain_design.py            # this checkout's design, as a list
   python3 -I os/tools/brain-v3-design/brain_design.py --json     # as JSON
   python3 -I os/tools/brain-v3-design/brain_design.py --repo DIR # another checkout's
@@ -31,6 +36,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 CONTRACT = "os/docs/brain-v3-contract.md"
+CRATES = "os/crates"
+MSGS = "os/crates/msgs/src"
 DESIGN = "os/docs/brain-v3.md"
 
 TICK = re.compile(r"`([^`]+)`")
@@ -245,8 +252,8 @@ class Design:
             self.contract_version, self.contract_date = m.group(1), m.group(2).strip()
         rows = table_after(lines, "| Name | Kind |")
         for r in rows:                                   # "every actor: `pai-voice`, ...": the group, named once
-            for c in r[2:4]:
-                g = re.match(r"every actor:\s*(.*)$", c)
+            for c in r[2:4]:                             # up to the first ";": a writer after it is no actor
+                g = re.match(r"every actor:\s*([^;]*)", c)
                 if g:
                     self.groups["every actor"] = [p for p in TICK.findall(g.group(1)) if PROG.match(p)]
         for r in rows:
@@ -538,6 +545,50 @@ def git(repo, *args):
         return ""
 
 
+# The allow lists in code: a reader that takes a topic only from named units
+# (`subscribe_from`). Each must be the list the contract's row gives that reader,
+# "`reader` (only from the units it names: ...)", and every unit on it the topic's
+# writer by the contract. A new allow list gets a line here.
+ALLOW_LISTS = [
+    ("robot/outcome", "pai-mind", "os/crates/mind/src/outcomes.rs", "ACTORS"),
+    ("body/gaze_command", "pai-body", "os/crates/body/src/targets.rs", "GAZE"),
+]
+
+
+def allow_list_drift(repo=REPO, lists=None):
+    """Each way an allow list in code differs from the contract's rows, as text; [] when none."""
+    with open(os.path.join(repo, CONTRACT), encoding="utf-8") as fh:
+        rows = table_after(fh.read().splitlines(), "| Name | Kind |")
+    out = []
+    for topic, reader, path, const in ALLOW_LISTS if lists is None else lists:
+        row = next((r for r in rows if len(r) >= 4 and topic in TICK.findall(r[0])), None)
+        if row is None:
+            out.append("%s: no row in the contract" % topic)
+            continue
+        writers = {p for p in TICK.findall(row[2]) if PROG.match(p)}
+        m = re.search(r"`%s` \(only from the units it names: ([^)]*)\)" % re.escape(reader), row[3])
+        named = {p for p in TICK.findall(m.group(1)) if PROG.match(p)} if m else None
+        with open(os.path.join(repo, path), encoding="utf-8") as fh:
+            code = fh.read()
+        block = re.search(r"const %s: &\[[^\]]*Writer\] = &\[(.*?)\];" % re.escape(const), code, re.S)
+        if block is None:
+            out.append("%s: %s has no allow list %s" % (topic, path, const))
+            continue
+        # a unit by name, or a `const NAME: Writer = Writer::new("pai-x.service", ..)` named in the list
+        alone = dict(re.findall(r'const ([A-Z_]+): Writer = Writer::new\("(pai-[a-z]+)\.service"', code))
+        units = set(re.findall(r'Writer::new\("(pai-[a-z]+)\.service"', block.group(1)))
+        units |= {alone[n] for n in re.findall(r"\b([A-Z_]+)\b", block.group(1)) if n in alone}
+        if named is None:
+            out.append("%s: the contract's row doesn't say %s takes it only from named units" % (topic, reader))
+        elif units != named:
+            out.append("%s: %s's %s takes it from %s, the contract's row from %s"
+                       % (topic, reader, const, sorted(units), sorted(named)))
+        for u in sorted(units - writers):
+            out.append("%s: %s's %s takes it from %s, which the contract doesn't name as a writer"
+                       % (topic, reader, const, u))
+    return out
+
+
 def design(repo=REPO):
     """The design of the checkout at `repo`."""
     del warnings[:]
@@ -553,6 +604,7 @@ def design(repo=REPO):
     for t in d.topics.values():
         del t["writers_only"], t["readers_only"]
         t["links"].sort(key=lambda e: (e["w"], e["r"]))
+    mark_named(repo, d.topics)
     return {
         "source": {"commit": git(repo, "rev-parse", "HEAD"), "commit_date": git(repo, "log", "-1", "--format=%cI"),
                    "contract_version": d.contract_version, "contract_date": d.contract_date,
@@ -565,10 +617,99 @@ def design(repo=REPO):
     }
 
 
+IMPL = re.compile(r"^\s*impl(?:<[^>]*>)?\s+([A-Z][A-Za-z0-9_]*)\b")
+TOPIC_CONST = re.compile(r'const\s+TOPIC\s*:\s*&(?:\'static\s+)?str\s*=\s*(?:"([^"]+)"|([A-Z][A-Za-z0-9_]*)::TOPIC)')
+CRATE_NAME = re.compile(r'^name\s*=\s*"(pai-[a-z0-9-]+)"\s*$', re.M)
+
+
+def rust_files(folder):
+    for top, dirs, files in os.walk(folder):
+        dirs[:] = sorted(x for x in dirs if x != "tests")
+        for f in sorted(files):
+            if f.endswith(".rs") and f != "tests.rs" and not f.endswith("_test.rs"):
+                yield os.path.join(top, f)
+
+
+def code_lines(folder):
+    """A crate's code: its lines that are neither comments nor tests. After `#[cfg(test)]`, an item on one
+    line (`mod tests;`) is passed over, and an item with a body ends the file's code."""
+    lines = []
+    for f in rust_files(folder):
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            test = False
+            for line in fh:
+                s = line.strip()
+                if s.startswith("#[cfg(test)]"):
+                    test = True
+                    continue
+                if test and s.endswith(";"):
+                    test = False
+                    continue
+                if test and not s.startswith("#[") and not s.startswith("//"):
+                    break
+                if not s.startswith("//"):
+                    lines.append(line)
+    return lines
+
+
+def topic_types(repo):
+    """{topic: pai-msgs types}: each type whose `TOPIC` is the topic, or another type's `TOPIC` that is."""
+    types, aliases = {}, []
+    for f in rust_files(os.path.join(repo, MSGS)):
+        named = None
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if m := IMPL.match(line):
+                    named = m.group(1)
+                if named and (m := TOPIC_CONST.search(line)):
+                    if m.group(1):
+                        types.setdefault(m.group(1), set()).add(named)
+                    else:
+                        aliases.append((named, m.group(2)))
+    for named, of in aliases:
+        for kinds in types.values():
+            if of in kinds:
+                kinds.add(named)
+    return types
+
+
+def crates(repo):
+    """{program: its crate's src folder}, from each crate's Cargo.toml (its package or one of its binaries)."""
+    found = {}
+    root = os.path.join(repo, CRATES)
+    for c in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        try:
+            with open(os.path.join(root, c, "Cargo.toml"), encoding="utf-8") as fh:
+                names = CRATE_NAME.findall(fh.read())
+        except OSError:
+            continue
+        for name in names:
+            found.setdefault(name, os.path.join(root, c, "src"))
+    return found
+
+
+def mark_named(repo, topics):
+    """Each kept topic's links get `named`: whether the reader's own code names the topic (None: no crate)."""
+    kept = {name: t for name, t in topics.items() if t["kind"] == "kept"}
+    if not kept:
+        return
+    types, where, read = topic_types(repo), crates(repo), {}
+    for name, t in kept.items():
+        words = [re.compile(r'"%s"' % re.escape(name))] + [re.compile(r"\b%s\b" % x) for x in sorted(types.get(name, ()))]
+        for e in t["links"]:
+            if e["r"] not in where:
+                e["named"] = None
+                continue
+            if e["r"] not in read:
+                read[e["r"]] = code_lines(where[e["r"]])
+            e["named"] = any(w.search(line) for line in read[e["r"]] for w in words)
+
+
 def links_to_judge(out):
     """The topics' links the design expects of a lamp, for a check on one: [[topic, writer, reader, flag,
-    kept]...], without those that only say how today's code does it."""
-    return [[name, e["w"], e["r"], e["flag"], t["kind"] == "kept"]
+    kept, named]...], without those that only say how today's code does it. `named`: a kept topic's
+    reader's code names it (see the top)."""
+    return [[name, e["w"], e["r"], e["flag"], t["kind"] == "kept", e.get("named") is True]
             for name, t in out["topics"].items() for e in t["links"] if e["flag"] != "today"]
 
 

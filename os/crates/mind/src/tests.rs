@@ -479,7 +479,8 @@ async fn a_newer_line_stops_the_answer_still_running() {
     let (newer, out) = hear(&mind, line("l-9", "no, the time")).await;
     assert_eq!(out, ["Sure, here it is now."]);
     assert!(newer.quiet.is_none() && newer.said);
-    let older = tokio::time::timeout(Duration::from_secs(2), older)
+    // Its words were heard, so it reads its hung round up to `PROMISED_WITHIN` for calls first.
+    let older = tokio::time::timeout(PROMISED_WITHIN + Duration::from_secs(2), older)
         .await
         .expect("the older answer stops")
         .unwrap();
@@ -1302,7 +1303,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     assert_eq!(asked.len(), 2, "one round to act, one to word it");
     assert_eq!(
         asked[0].tools,
-        ["move", "run_skill", "remember", "volume_down"]
+        ["move", "run_skill", "set_pose", "remember", "volume_down"]
     );
     assert!(
         asked[1].tools.is_empty(),
@@ -1547,7 +1548,10 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             .map(|t| t["function"]["name"].as_str().unwrap().to_owned())
             .collect()
     };
-    assert_eq!(names(acts::tools(&[])), ["move", "run_skill", "remember"]);
+    assert_eq!(
+        names(acts::tools(&[])),
+        ["move", "run_skill", "set_pose", "remember"]
+    );
     let settings = [
         volume_down(),
         json!({"name": "move"}),
@@ -1555,7 +1559,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
     ];
     assert_eq!(
         names(acts::tools(&settings)),
-        ["move", "run_skill", "remember", "volume_down"]
+        ["move", "run_skill", "set_pose", "remember", "volume_down"]
     );
     assert_eq!(
         acts::tools(&[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
@@ -1820,6 +1824,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
         [
             "move",
             "run_skill",
+            "set_pose",
             "remember",
             "volume_down",
             "light_off",
@@ -1966,6 +1971,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         started: std::time::Instant::now(),
         fresh: None,
         read_back: false,
+        heard: false,
+        stopped: None,
     };
     let ended = mind
         .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
@@ -2343,6 +2350,31 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
     assert_eq!(kept.all()[0].quiet.as_deref(), Some(moment::quiet::LATE));
     // The voice never had the words in time: nothing was said (Scholes' P1 on #11867).
     assert!(slow.said.lock().unwrap().is_empty());
+}
+
+/// `mind/moment` takes the choice by its unit, and its own user only where no unit names one:
+/// off Linux, and in the virtual lamp's container (`LAMPOS_CONTAINER=1` exactly), as pai-skills
+/// takes the choice's `skills/run`. On a lamp (no such variable) the choice's unit alone.
+#[test]
+fn the_moment_takes_the_choice_and_its_own_user_only_where_no_unit_names_one() {
+    use pai_bus::service::Writer;
+    use std::ffi::OsStr;
+    let off_linux = cfg!(not(target_os = "linux"));
+    for (container, own_user) in [
+        (None, off_linux),
+        (Some("0"), off_linux),
+        (Some("yes"), off_linux),
+        (Some("1"), true),
+    ] {
+        let callers = moment::callers_in(container.map(OsStr::new));
+        assert_eq!(callers[0], moment::CHOICE, "{container:?}");
+        assert_eq!(
+            callers.contains(&Writer::same_user()),
+            own_user,
+            "{container:?}"
+        );
+        assert_eq!(callers.len(), 1 + usize::from(own_user), "{container:?}");
+    }
 }
 
 /// `mind/moment` on the bus, as the choice asks it: the answer comes once the first words are taken.
@@ -3926,6 +3958,89 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
     assert!(mind.offer.lock().unwrap().is_none());
 }
 
+/// The PM's item 2 (#11876, 05:39): a person's stand goes to the Pose skill by `skills/run`
+/// (contract 0.15), its height as the function's argument, and the decision names it as a run of
+/// `pose`.
+#[tokio::test]
+async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
+    for (words, pose) in [
+        ("stand up tall", "normal"),
+        ("back to normal", "normal"),
+        ("get a bit lower", "lower"),
+        ("sit down", "sit"),
+    ] {
+        let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+        let (mind, model, _, stage) = acting(
+            vec![
+                Turn::says(&[]).calling(acts::SET_POSE, json!({"pose": pose})),
+                Turn::says(&["Okay."]),
+            ],
+            stage,
+        );
+        let (decision, _) = hear(&mind, line("l-170", words)).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), 1, "{words}");
+        let (service, ask, body) = &asked[0];
+        assert_eq!(*service, "skills/run", "{words}");
+        assert_eq!(*ask, format!("{}-a1", decision.id));
+        assert_eq!(body["skill"], "pose", "{words}");
+        assert_eq!(body["args"], json!({"pose": pose}), "{words}");
+        assert_eq!(body["cause"], "l-170");
+        assert!(body["impulse"].is_null(), "a person asked: no impulse");
+        assert_eq!(
+            decision.acts,
+            [Act::new("skills", "run", Some("pose".into()))]
+        );
+        assert!(model.asked()[0].tools.iter().any(|n| n == acts::SET_POSE));
+    }
+}
+
+/// A height the Pose skill doesn't have is refused before any ask.
+#[tokio::test]
+async fn a_height_pose_does_not_have_asks_nothing() {
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling(acts::SET_POSE, json!({"pose": "taller"})),
+            Turn::says(&["This is as tall as I stand."]),
+        ],
+        Stage::default(),
+    );
+    let (decision, _) = hear(&mind, line("l-171", "stand taller")).await;
+    assert!(stage.asked().is_empty());
+    assert!(decision.acts.is_empty());
+    assert_eq!(
+        told_of_acts(&model),
+        [json!({"ok": false, "why": "unknown_pose"})]
+    );
+}
+
+/// The mind's `set_pose` is the Pose skill's own function: its name and its heights, as
+/// `skills/pose/skill.toml` says them, and the gate holds it as a move.
+#[test]
+fn set_pose_is_the_pose_skills_function() {
+    let manifest = include_str!("../../../../skills/pose/skill.toml");
+    assert!(manifest.contains(&format!("tool = \"{}\"", acts::SET_POSE)));
+    let heights = acts::POSES
+        .iter()
+        .map(|pose| format!("\"{pose}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    assert!(
+        manifest.contains(&format!("one_of = [{heights}]")),
+        "{heights}"
+    );
+    assert_eq!(rules::output(acts::SET_POSE), rules::output("move"));
+    let tools = acts::tools(&[json!({"name": acts::SET_POSE, "description": "a copy"})]);
+    assert_eq!(
+        tools
+            .iter()
+            .filter(|t| t["function"]["name"] == acts::SET_POSE)
+            .count(),
+        1,
+        "a setting of the same name is not offered twice"
+    );
+}
+
 /// The voice's end of words a decision caused: `what` (`reply` for a line's answer, pai-world's)
 /// as `went`, `by` whom.
 fn words_ended(decision: &str, what: &str, went: Went, by: Option<&str>) -> RobotOutcome {
@@ -4055,4 +4170,131 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     );
     let id = voice.accept(goal).unwrap();
     assert_eq!(asked.join().unwrap(), Ok(id));
+}
+
+/// The PM's 06:44 item on #11876: a newer line came while the model was still in the round whose
+/// words were already heard ("Sure, a nod."). The act those words promised is still asked, and
+/// nothing more is said: no second round.
+#[tokio::test]
+async fn a_superseded_answer_still_does_what_its_heard_words_promised() {
+    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&["Sure, a nod. ", " "])
+                .every(Duration::from_millis(300))
+                .calling("move", json!({"move": "nod"})),
+            Turn::says(&["Two minutes, then."]),
+        ],
+        stage,
+    );
+    let (tx, mut rx) = mpsc::channel(16);
+    let older = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-180", "give me a nod"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    let (newer, _) = hear(&mind, line("l-181", "remind me in two minutes")).await;
+    assert!(newer.said);
+    let older = tokio::time::timeout(Duration::from_secs(5), older)
+        .await
+        .expect("the older answer ends")
+        .unwrap();
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    assert_eq!(
+        older.decision.acts,
+        [Act::new("body", "move", Some("nod".into()))]
+    );
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].1, format!("{}-a1", older.decision.id));
+    assert_eq!(model.asked().len(), 2, "no second round for the older line");
+}
+
+/// The voice let the answer go after its words were heard, which a person's stop or touch does
+/// too: a stop ends the acts too, so nothing more is asked.
+#[tokio::test]
+async fn a_cut_answer_asks_no_act_after_it() {
+    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, _, _, stage) = acting(
+        vec![
+            Turn::says(&["Sure, a nod. ", "Here it comes. "])
+                .every(Duration::from_millis(100))
+                .calling("move", json!({"move": "nod"})),
+        ],
+        stage,
+    );
+    let (tx, mut rx) = mpsc::channel(1);
+    let hearing = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-182", "give me a nod"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    drop(rx);
+    let heard = tokio::time::timeout(Duration::from_secs(5), hearing)
+        .await
+        .expect("the answer ends")
+        .unwrap();
+    assert_eq!(heard.ended, quiet::CUT);
+    assert!(heard.decision.acts.is_empty());
+    assert!(stage.asked().is_empty());
+}
+
+/// A newer line that takes the answer back supersedes it: what its words promised is not asked.
+/// A plain no, and the corrections `tasks::plain_no` doesn't count as one (Reviewer 1's P2).
+#[tokio::test]
+async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
+    for correction in ["no, stop", "No, not that.", "Wait, no.", "Not now."] {
+        assert!(!tasks::plain_no(correction) || correction == "no, stop");
+        let (mind, _, _, stage) = acting(
+            vec![
+                Turn::says(&["Sure, a nod. ", " "])
+                    .every(Duration::from_millis(300))
+                    .calling("move", json!({"move": "nod"})),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))),
+        );
+        let (tx, mut rx) = mpsc::channel(16);
+        let older = tokio::spawn({
+            let mind = mind.clone();
+            async move { mind.hear(line("l-185", "give me a nod"), tx).await }
+        });
+        assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+        hear(&mind, line("l-186", correction)).await;
+        let older = tokio::time::timeout(Duration::from_secs(5), older)
+            .await
+            .expect("the older answer ends")
+            .unwrap();
+        assert_eq!(older.ended, quiet::SUPERSEDED, "{correction}");
+        assert!(older.decision.acts.is_empty(), "{correction}");
+        assert!(stage.asked().is_empty(), "{correction}");
+    }
+}
+
+/// Superseded before any words were heard: nothing was promised, and nothing is asked.
+#[tokio::test]
+async fn an_answer_superseded_before_its_words_asks_nothing() {
+    let (mind, _, _, stage) = acting(
+        vec![
+            Turn::says(&[" "])
+                .every(Duration::from_millis(300))
+                .calling("move", json!({"move": "nod"})),
+            Turn::says(&["The time is ten."]),
+        ],
+        Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))),
+    );
+    let (tx, _rx) = mpsc::channel(16);
+    let older = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-183", "give me a nod"), tx).await }
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    hear(&mind, line("l-184", "what time is it")).await;
+    let older = tokio::time::timeout(Duration::from_secs(5), older)
+        .await
+        .expect("the older answer ends")
+        .unwrap();
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    assert!(older.decision.acts.is_empty());
+    assert!(stage.asked().is_empty());
 }

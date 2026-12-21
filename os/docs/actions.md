@@ -46,7 +46,10 @@ The reply body is the same object, including `ok: false` on refusal. Both
 paths take turns on one executive, with one mixer and the same output caps.
 Reuse the same `call_id` when retrying a bus call. Only the receipt on
 `actions/call/done` is public. `pai-cloud`'s and `pai-control`'s volume
-calls use it; the voice and `pai-skills` still use the socket.
+calls use it, and so do `pai-skills`' light and level steps, reminders and
+output caps where it runs as `pai-skills.service` as `pai` (#10709; elsewhere, the
+simulator, the virtual lamp or a Mac, it keeps the socket). The voice
+still uses the socket.
 
 The units keep its folder, `/run/pai-actions`, across a restart: a
 crash's, an update's or `systemctl restart`
@@ -82,8 +85,11 @@ With the exact environment value `PAI_SCHEDULE_TOOLS=on`, Actions appends
 seven Schedule tools to its ordinary catalog. Other values, including `ON`,
 leave its original catalog and dispatch unchanged. Voice separately gates
 the same declarations and routing; enabling Actions alone is insufficient.
-`PAI_SCHEDULE_SOCKET` selects the absolute Schedule socket, defaulting to
-`/run/pai-schedule/call.sock` only when enabled. A disabled configuration
+With `--bus-root`, the tools call Schedule's private bus service
+`schedule/call` and take answers only from `pai-schedule.service` (#10152);
+a bus root that cannot be used leaves them on the socket, said once.
+Without one, `PAI_SCHEDULE_SOCKET` selects the absolute Schedule socket,
+defaulting to `/run/pai-schedule/call.sock` only when enabled. A disabled configuration
 does not inspect that setting or connect to Schedule. The product's
 `pai-actions.service` and `pai-voice.service` both set
 `PAI_SCHEDULE_TOOLS=on`.

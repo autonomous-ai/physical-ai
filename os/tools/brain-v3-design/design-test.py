@@ -18,7 +18,7 @@ CONTRACT = """**Version 0.9, 20 December 2026**
 | Name | Kind | Writer | Readers | Shape |
 |---|---|---|---|---|
 | `world/state` | kept; every second | `pai-world` | `pai-mind`, `pai-skills` (later) | `WorldState` |
-| `robot/outcome` | event | every actor: `pai-voice`, `pai-body` | `pai-world` | `RobotOutcome` |
+| `robot/outcome` | event | every actor: `pai-voice`, `pai-body`; and `pai-world` (until each tells its own, as `world_outcomes`, from `voice/state`) | `pai-world`, `pai-mind` | `RobotOutcome` |
 | `skills/impulses` | kept | `pai-skills` | the choice | `SkillImpulses` |
 
 | Name | Provided by | Called by | Shape |
@@ -55,7 +55,14 @@ class SmallDesign(unittest.TestCase):
         self.assertEqual(self.flags("name/heard"), {("pai-voice", "pai-world"): "today"})
 
     def test_every_actor_is_each_actor(self):
-        self.assertEqual(set(self.flags("robot/outcome")), {("pai-voice", "pai-world"), ("pai-body", "pai-world")})
+        self.assertEqual(set(self.flags("robot/outcome")), {
+            ("pai-voice", "pai-world"), ("pai-body", "pai-world"),
+            ("pai-voice", "pai-mind"), ("pai-body", "pai-mind"), ("pai-world", "pai-mind")})
+
+    def test_a_writer_after_the_actors_is_not_one(self):
+        d = bd.Design()
+        d.read_contract(CONTRACT)
+        self.assertEqual(d.groups["every actor"], ["pai-voice", "pai-body"])
 
     def test_the_choice_in_the_contract_is_the_program_whose_role_it_is(self):
         self.assertEqual(self.flags("skills/impulses"), {("pai-skills", "pai-choice"): "design"})
@@ -84,8 +91,48 @@ class SmallDesign(unittest.TestCase):
 
     def test_the_links_to_judge_leave_out_today_s(self):
         links = bd.links_to_judge(self.out)
-        self.assertIn(["world/state", "pai-world", "pai-mind", "design", True], links)
+        self.assertIn(["world/state", "pai-world", "pai-mind", "design", True, False], links)
         self.assertNotIn("name/heard", [x[0] for x in links])
+
+
+class NamedInCode(unittest.TestCase):
+    """A kept topic's reader whose own code names it: in quotes or by its pai-msgs type, not in a comment or a test."""
+
+    FILES = {
+        "os/crates/msgs/src/world.rs": 'pub struct WorldState;\nimpl WorldState {\n    pub const TOPIC: &str = "world/state";\n}\n'
+                                       'pub struct WorldView;\nimpl WorldView {\n    pub const TOPIC: &str = WorldState::TOPIC;\n}\n',
+        "os/crates/mind/Cargo.toml": '[package]\nname = "pai-mind"\n',
+        "os/crates/mind/src/lib.rs": '#[cfg(test)]\nmod tests;\nfn f() { let _ = WorldView::TOPIC; }\n',
+        "os/crates/mind/src/tests.rs": 'fn t() { let _ = "gate/hold"; }\n',
+        "os/crates/skills/Cargo.toml": '[package]\nname = "skills"\n\n[[bin]]\nname = "pai-skills"\n',
+        "os/crates/skills/src/main.rs": '// reads "world/state" when it can\nfn main() {}\n#[cfg(test)]\nmod t {\n    const X: &str = "gate/hold";\n}\n',
+        "os/crates/body/Cargo.toml": '[package]\nname = "pai-body"\n',
+        "os/crates/body/src/gate.rs": 'const HOLD: &str = "gate/hold";\n',
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in cls.FILES.items():
+                os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
+                with open(os.path.join(d, name), "w") as f:
+                    f.write(text)
+            cls.topics = {
+                "world/state": {"kind": "kept", "links": [{"w": "pai-world", "r": r} for r in ("pai-mind", "pai-skills", "pai-light")]},
+                "gate/hold": {"kind": "kept", "links": [{"w": "pai-gate", "r": r} for r in ("pai-mind", "pai-skills", "pai-body")]},
+                "hearing/line": {"kind": "event", "links": [{"w": "pai-voice", "r": "pai-mind"}]},
+            }
+            bd.mark_named(d, cls.topics)
+
+    def named(self, topic):
+        return {e["r"]: e.get("named") for e in self.topics[topic]["links"]}
+
+    def test_by_its_type_or_in_quotes(self):
+        self.assertEqual(self.named("world/state"), {"pai-mind": True, "pai-skills": False, "pai-light": None})
+        self.assertEqual(self.named("gate/hold"), {"pai-mind": False, "pai-skills": False, "pai-body": True})
+
+    def test_an_event_s_links_are_not_marked(self):
+        self.assertNotIn("named", self.topics["hearing/line"]["links"][0])
 
 
 class ThisCheckout(unittest.TestCase):
@@ -96,9 +143,38 @@ class ThisCheckout(unittest.TestCase):
         self.assertTrue(out["source"]["contract_version"])
         self.assertIn("links", bd.listed(out)[-1])
 
+    def test_every_allow_list_in_code_is_the_contract_s(self):
+        self.assertEqual(bd.allow_list_drift(), [])
+
+    def test_each_allow_list_s_file_runs_the_check(self):
+        with open(os.path.join(bd.REPO, ".github", "workflows", "lampos-brain-v3-tools.yml")) as f:
+            workflow = f.read()
+        for _, _, path, _ in bd.ALLOW_LISTS:
+            self.assertIn("- '%s'" % path, workflow)
+
+    def test_an_allow_list_that_drifts_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "os", "docs"))
+            with open(os.path.join(d, bd.CONTRACT), "w") as f:
+                f.write("| Name | Kind | Written by | Read by | Shape |\n|---|---|---|---|---|\n"
+                        "| `robot/outcome` | event | every actor: `pai-body`, `pai-skills` | "
+                        "`pai-mind` (only from the units it names: `pai-body`, `pai-skills`) | x |\n")
+            with open(os.path.join(d, "a.rs"), "w") as f:
+                f.write('const ACTORS: &[pai_bus::Writer] = &[\n    pai_bus::Writer::new("pai-body.service", "pai"),\n'
+                        '    pai_bus::Writer::new("pai-world.service", "pai"),\n];\n')
+            drift = bd.allow_list_drift(d, [("robot/outcome", "pai-mind", "a.rs", "ACTORS")])
+        self.assertEqual(len(drift), 2, drift)
+        self.assertIn("pai-world, which the contract doesn't name as a writer", drift[1])
+
     def test_no_link_to_judge_names_the_old_pai_policy(self):
         # Brain v3 has no pai-policy: the choice is pai-choice (#11980), so a lamp on B never runs it.
         self.assertEqual([x for x in bd.links_to_judge(bd.design()) if "pai-policy" in x[1:3]], [])
+
+    def test_the_mind_s_kept_topics_are_named_in_its_code(self):
+        out = bd.design()
+        marks = {(t, e["r"]): e.get("named") for t, x in out["topics"].items() if x["kind"] == "kept" for e in x["links"]}
+        self.assertTrue(marks[("world/state", "pai-mind")])
+        self.assertTrue(marks[("gate/hold", "pai-skills")])
 
 
 if __name__ == "__main__":
