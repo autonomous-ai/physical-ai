@@ -108,6 +108,7 @@ pub mod hand_controls;
 pub mod hand_wait;
 pub mod head_qualification;
 pub mod health_told;
+pub mod hearing;
 pub mod history_send;
 pub(crate) mod holding_answer;
 pub mod just_made;

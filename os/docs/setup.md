@@ -1030,6 +1030,27 @@ refusal never holds the value asked, and the
 journal says what changed, never a name ("the person's name was changed (8
 characters)"); a zone is said.
 
+### The owner's language on the bus (#10709's A41)
+
+Setup publishes the owner's language as the kept `setup/language`
+(`pai_msgs::SetupLanguage`, `{"language": "vi"}`, or `null` when there is no
+language file or it names none of the 8 codes). The change helper publishes it
+after each new language, from the app or asked out loud, before it answers,
+so a reader asked right after `success` already has it, and before any
+restart waits. `pai-setup-language.service`, a one-shot in `pai.target`,
+publishes it again at each start of the lamp, because `/run/pai-bus` starts
+empty at boot (`pai-setup language --config FILE --bus-root /run/pai-bus
+--enable`; without `--enable` it only prints the value).
+
+The value has no lifespan and nothing renews it, since setup has no resident
+program. It stays until the next publish. `pai-skills` reads it for the
+turn-off's spoken yes, which is heard in English words only, `pai-control`
+for the welcome's and the hello's `lamp.language`, and `pai-cloud` for
+`system.info`'s `host.language`. With no value each takes English, as it did
+when there was no file. The voice and the first stand still read the language
+file. Each moves to this topic in its
+own pull request (the PM's ruling on #10709).
+
 **The app's restart and shutdown** (#2193, #3697) are asked on the same
 helper, as the lines `{"restart":"lamp"}` and `{"shutdown":"lamp"}`
 (`pai_keeper::restart`'s requests, answers and update lock, one copy with
@@ -1764,7 +1785,9 @@ It never prints the name.
 keeper's release to carry; `BUILD` stands for the build's directory.
 `pai-setup.service` is started by the keeper alone, when the marker is
 missing, and is never part of `pai.target`. `pai-setup-reset.service` is
-part of `pai.target`: it watches for the reset while the lamp runs. Both run
+part of `pai.target`: it watches for the reset while the lamp runs. `pai-setup-language.service`
+(`deploy/product/`) is part of `pai.target` too: it publishes the owner's
+language on the bus at each start, and writes only under `/run/pai-bus`. Both run
 as root: the radio scripts, wpa_supplicant's file, `/etc/localtime` and nginx
 for the first; the person's stores, which belong to several parts, the keeper's
 stop and the reboot for the second.

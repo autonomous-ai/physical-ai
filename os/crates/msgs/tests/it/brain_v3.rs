@@ -1280,6 +1280,34 @@ fn a_renewal_names_the_ask_it_renews() {
     assert!(!serde_json::to_string(&first).unwrap().contains("renews"));
 }
 
+/// Contract 0.30: a skill may send the move itself, and an ask without one
+/// says nothing of it.
+#[test]
+fn a_move_may_be_sent_whole() {
+    let whole: BodyMoveRequest = contract(
+        json!({"id": "move-3", "claim": claim(), "move": "perk",
+               "drawn": {"step_ms": 120, "frames": [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]}}),
+        &["id", "claim", "move"],
+    );
+    assert_eq!(whole.check(), Ok(()));
+    for frames in [1, DrawnMove::MOST_FRAMES + 1] {
+        let drawn = DrawnMove {
+            step_ms: 40,
+            frames: vec![[0; 5]; frames],
+            hand_over_at_ms: None,
+        };
+        let ask = BodyMoveRequest {
+            drawn: Some(drawn),
+            ..whole.clone()
+        };
+        assert!(ask.check().is_err(), "{frames} frames");
+    }
+    let named: BodyMoveRequest =
+        serde_json::from_value(json!({"id": "move-4", "claim": claim(), "move": "nod"})).unwrap();
+    assert_eq!(named.drawn, None);
+    assert!(!serde_json::to_string(&named).unwrap().contains("drawn"));
+}
+
 /// Contract 0.5: memory says whether it holds a recall for the open line,
 /// with no words and no person's id, as `pai-memory` declares it.
 #[test]
