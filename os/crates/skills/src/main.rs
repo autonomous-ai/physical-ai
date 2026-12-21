@@ -6904,11 +6904,15 @@ thread_local! {
 const SERVICES_SOCKET: &str = "/run/pai-services/tools/call.sock";
 /// Where a test or a lamp may name another services socket.
 const SERVICES_SOCKET_ENVIRONMENT: &str = "PAI_SKILLS_SERVICES_SOCKET";
-/// The file with the owner's name as typed at setup, readable by this
-/// program: the product's `LoadCredential=owner:/etc/pai/person/name`
-/// gives it as `%d/owner` (#5288). Unset, no owner is known and no skill
-/// reads a service.
-const OWNER_FILE_ENVIRONMENT: &str = "PAI_SKILLS_OWNER_FILE";
+/// Memory, the only server of `memory/person` this program takes an answer
+/// from: the request folder is the bus group's, so another of the group
+/// could bind there first (#10709's A42).
+const MEMORY: &[pai_bus::service::Writer] = &[pai_bus::service::Writer::new(
+    "pai-memory.service",
+    "pai-memory",
+)];
+/// The longest the owner's name is waited for, the first time a room asks.
+const OWNER_WITHIN: Duration = Duration::from_secs(2);
 /// The longest a service's read is waited for: `pai-services`' own 20 s,
 /// and room for the line.
 const SERVICES_TIMEOUT: Duration = Duration::from_secs(30);
@@ -7043,10 +7047,6 @@ fn lamp_room(
     local_time: Option<Arc<pai_local_time::LocalTime>>,
     quiet: Option<(u16, u16)>,
 ) -> LampRoom {
-    let owner = pai_env::var_os(OWNER_FILE_ENVIRONMENT)
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .and_then(|path| pai_voice::person::read(&path).ok().flatten());
     let services = pai_env::var_os(SERVICES_SOCKET_ENVIRONMENT)
         .map_or_else(|| PathBuf::from(SERVICES_SOCKET), PathBuf::from);
     LampRoom {
@@ -7055,10 +7055,38 @@ fn lamp_room(
         services,
         bus,
         who_bus,
-        owner,
+        owner: None,
         local_time,
         quiet,
         quiet_lifted: None,
+    }
+}
+
+/// The owner's name as typed at setup, asked of memory's private
+/// `memory/person` the first time a room judges its gate (#5288; #10709's
+/// A42: a name passes between programs only as a private service). Memory
+/// down, slow, or with no name is none: no owner is known, and the read
+/// stops there. The name is never logged.
+fn owner_asked(bus: &Bus) -> Option<String> {
+    use pai_msgs::memory_person::{Person, SERVICE, TYPE, ask_owner};
+    // Never an earlier start's id: memory keeps its last answers by id, and
+    // a reused one would be given the old name.
+    let call = pai_ipc::actions_call::call_id("skills-person");
+    let answer = pai_bus::service::Client::new_private_from(bus, SERVICE, TYPE, "skills", MEMORY)
+        .and_then(|mut client| client.call(&call, &ask_owner(), OWNER_WITHIN));
+    match answer.map(serde_json::from_value::<Person>) {
+        Ok(Ok(person)) if person.check().is_ok() => person.name,
+        Ok(_) => {
+            eprintln!("pai-skills: memory's answer for the owner's name was not one");
+            None
+        }
+        Err(error) => {
+            eprintln!(
+                "pai-skills: the owner's name was not had from memory: {}",
+                error.kind()
+            );
+            None
+        }
     }
 }
 
@@ -8120,8 +8148,11 @@ struct LampRoom {
     /// The bus root the eyes are asked on (`eyes/who`), whether the owner
     /// is in view as the read's gate is judged (on the read's own thread).
     who_bus: Option<PathBuf>,
-    /// The owner's name as typed at setup, if known.
-    owner: Option<String>,
+    /// The owner's name as typed at setup, if known: `None` until the
+    /// room's gate is first judged, when memory is asked once
+    /// ([`owner_asked`]), so a room that never judges one (a task step's)
+    /// asks nothing (Builder 3's P3 on #12163).
+    owner: Option<Option<String>>,
     local_time: Option<Arc<pai_local_time::LocalTime>>,
     /// The skill's own `[quiet]`.
     quiet: Option<(u16, u16)>,
@@ -8149,7 +8180,16 @@ impl pai_skills::service_read::Room for LampRoom {
             .map(|faces| faces.faces.len());
         // The eyes' known face at the lamp, fresh, asked now: the owner's
         // own.
-        let owner_in_view = match (&self.owner, &self.who_bus) {
+        // The owner's name, asked of memory the first time, only with the
+        // eyes to ask: without them no owner is known anyway.
+        let owner = match &self.who_bus {
+            Some(_) => self
+                .owner
+                .get_or_insert_with(|| owner_asked(&self.bus))
+                .clone(),
+            None => None,
+        };
+        let owner_in_view = match (&owner, &self.who_bus) {
             (Some(owner), Some(socket)) => pai_skills::known::heard_now(socket)
                 .name(pai_skills::known::MARK_FRESH, Instant::now())
                 .is_some_and(|name| name.trim().to_lowercase() == owner.trim().to_lowercase()),
@@ -8191,7 +8231,7 @@ impl pai_skills::service_read::Room for LampRoom {
         );
         let quiet = pai_voice::told_when_asked::quiet_holds(quiet, self.quiet_lifted, now_ms);
         pai_skills::service_read::Seen {
-            owner_known: self.owner.is_some() && self.who_bus.is_some(),
+            owner_known: owner.is_some() && self.who_bus.is_some(),
             faces,
             owner_in_view,
             heard_ago,
@@ -8709,6 +8749,20 @@ fn moment_marked(mut ask: serde_json::Value, call: &Call, moment: bool) -> serde
 mod tests {
     use super::*;
 
+    /// #10709's A42: the owner's name is memory's `memory/person`; with no
+    /// memory on the bus, no owner is known, at once and with no name.
+    #[test]
+    fn no_memory_on_the_bus_is_no_owner() {
+        let dir = tempfile::Builder::new()
+            .prefix("mp")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let started = Instant::now();
+        assert_eq!(owner_asked(&bus), None);
+        assert!(started.elapsed() <= OWNER_WITHIN + Duration::from_secs(1));
+    }
+
     /// #10709's A41: the turn-off's spoken yes reads the owner's language
     /// from setup's kept `setup/language`, never the file. None kept, `en`,
     /// or a value not setup's is English, as no file was; any other of
@@ -9150,7 +9204,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: None,
             quiet: Some((22 * 60, 7 * 60)),
             quiet_lifted: None,
@@ -9206,7 +9260,7 @@ mod tests {
             // No owner's face enrolled: news is given up at once here (its
             // quiet-hours drop is `service_read`'s test), never answered.
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: None,
             quiet: None,
             quiet_lifted: None,
@@ -9331,7 +9385,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: Some(local),
             quiet: Some((minute, (minute + 2) % (24 * 60))),
             quiet_lifted: None,
@@ -9414,7 +9468,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: None,
             quiet: None,
             quiet_lifted: None,
@@ -9468,7 +9522,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: None,
             quiet: None,
             quiet_lifted: None,
@@ -9532,7 +9586,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: bus.clone(),
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: None,
             quiet: None,
             quiet_lifted: None,
@@ -13565,13 +13619,34 @@ mod tests {
         pai_skills::replayed_calls(&skills_dir().join("feelings"), case).unwrap()
     }
 
-    /// The feelings skill's three recorded cases: each one's clip, and the
-    /// period of its breath, if it breathes. Their runs last 12, 8 and 20 s.
-    const FEELINGS_RUNS: [(&str, &str, Option<u64>); 3] = [
-        ("glad-lifts-and-breathes-warm", "glad-lift", Some(6000)),
-        ("lively-perks-and-breathes-quicker", "perk", Some(4000)),
-        ("low-droops-and-dims", "low-droop", None),
+    /// The feelings skill's three recorded cases, each with its clip.
+    const FEELINGS_RUNS: [(&str, &str); 3] = [
+        ("glad-lifts", "glad-lift"),
+        ("lively-perks", "perk"),
+        ("low-droops", "low-droop"),
     ];
+
+    /// `case` with a short breathing light after its move. The skill asks for
+    /// none since pai-expression shows the feeling in the ring; a skill that
+    /// reads what stays on the lamp and does ask is hidden all the same.
+    fn with_a_light(case: &str) -> Vec<Call> {
+        let mut calls = feelings_case(case);
+        calls.push(Call::Relative {
+            warmer: 1,
+            dimmer: 1,
+            lasting: Some("1s".into()),
+            breathe_ms: Some(4000),
+            warm_at_dimmest: true,
+        });
+        calls
+    }
+
+    /// The feelings skill as it loads, let use the light too.
+    fn feelings_with_a_light() -> pai_skills::Skill {
+        let mut feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+        feelings.permissions.light = true;
+        feelings
+    }
 
     /// The feelings skill's runs as a trigger held them (#1671), each of its
     /// three recorded cases: the move goes to the body as `unnamed`, so
@@ -13587,13 +13662,12 @@ mod tests {
             hidden_skills(&[feelings, welcome]),
             HashSet::from(["feelings".to_owned()])
         );
-        // Each on its own bus and thread: the runs last 12, 8 and 20 s.
+        // Each on its own bus and thread: each run lasts a second or more.
         std::thread::scope(|scope| {
-            for (case, clip, breath) in FEELINGS_RUNS {
+            for (case, clip) in FEELINGS_RUNS {
                 scope.spawn(move || {
-                    let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
-                    let mut rig = HidingRig::new(&[feelings]);
-                    let calls = feelings_case(case);
+                    let mut rig = HidingRig::new(&[feelings_with_a_light()]);
+                    let calls = with_a_light(case);
                     assert!(
                         calls
                             .iter()
@@ -13607,10 +13681,7 @@ mod tests {
                         "{case}: {whole}"
                     );
                     assert!(!whole.contains(clip), "{case}: {whole}");
-                    if let Some(ms) = breath {
-                        let breathing = format!("breathing every {ms} ms");
-                        assert!(whole.contains(&breathing), "{case}: {whole}");
-                    }
+                    assert!(whole.contains("breathing every 4000 ms"), "{case}: {whole}");
                     assert_eq!(told.said, pai_skills::HIDDEN_DONE, "{case}");
                     assert_eq!(told.moves, ["unnamed"], "{case}");
                     assert_eq!(
@@ -13629,7 +13700,7 @@ mod tests {
     fn a_feelings_move_asked_by_voice_is_named_as_ever() {
         let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
         let mut rig = HidingRig::new(&[feelings]);
-        let perk: Vec<Call> = feelings_case("lively-perks-and-breathes-quicker")
+        let perk: Vec<Call> = feelings_case("lively-perks")
             .into_iter()
             .filter(|call| matches!(call, Call::Move(_)))
             .collect();
@@ -13652,12 +13723,12 @@ mod tests {
     fn a_hidden_run_whose_move_is_refused_names_no_clip() {
         // Each on its own bus and thread, as above.
         std::thread::scope(|scope| {
-            for (case, clip, _) in FEELINGS_RUNS {
+            for (case, clip) in FEELINGS_RUNS {
                 scope.spawn(move || {
-                    let mut feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+                    let mut feelings = feelings_with_a_light();
                     feelings.permissions.body = false;
                     let mut rig = HidingRig::new(&[feelings]);
-                    let told = rig.run("feelings", feelings_case(case), true);
+                    let told = rig.run("feelings", with_a_light(case), true);
                     let whole = &told.whole;
                     assert!(whole.contains("body.move: refused"), "{case}: {whole}");
                     assert!(!whole.contains(clip), "{case}: {whole}");

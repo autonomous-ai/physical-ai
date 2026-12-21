@@ -89,6 +89,13 @@ Only `did` is done. `live-N.json` keeps the steps as `task_asks` and `task_ended
 
 **The room each pass played in is marked beside its result.** `live.tsv`'s last two columns, `room_db` and `frames_lost`, and the round's JSON `room`, come from `pai-name`'s own minute lines over the pass. They give the median of each minute's median loudness in dB full scale, the loudest minute's 99th percentile, and the frames `pai-name` lost. Under the owner's rule (15 Dec), the quiet-room number decides and a noisy one is reported beside it. So a pass in a loud room is never read as a quiet-room result. On the main test lamp on 21 Dec, the room was about −64 dB in the morning and −12 to −26 dB from 11:00, with the 99th percentile at full scale.
 
+**Some lines in each pass are played as a case** (#11876, the PM's c7907629237), by `room_sound.py` beside the bench (hear-m2's) when it's there:
+- `far`: one line in every pass, played quieter, as a call from across the room.
+- `busy`: two lines over a bed of talk, once an hour by `room_sound.busy_due`, since the office is one room for sound.
+- `heldout`: a call in one of the kept Hey Lamp set's voices that training never saw, in place of the bench's own voice. No person's own voice is played in the office (the PM's 17:12 on #12233). It stays off until its clips are on the Mac that plays the passes.
+
+Each case turns with the pass number, so every line meets each in time, and no line carries two. `played` keeps each case's line with its own start and end, not the bed's, so the wake counts and the exclusion list read it like any played line. `live.tsv`'s last column, `cases`, gives each case's line: how the voice took it (`NOT CALLED`, `played`, `held`, `cut`), the cut, and the seconds from the line's end to the lamp's first sound. It holds no words. Without `room_sound.py`, every line plays plain and `cases` is empty.
+
 **Restarts** are the change in the parts' `NRestarts` since the pass before (`total N` on the first pass), so a restart shows in the pass it happened in.
 
 **A pass takes the lamp's own lock** (`lamp-lock.sh try`), renews it every 4 minutes while it plays, and releases it. A live test stopped with `kill` removes the pass's recording and releases the lock first, as Ctrl-C does; `kill -9` leaves both. A pass whose lock was taken by someone else while it played is VOID, and so is one that failed in any way; the next pass runs as usual. When someone else holds the lock, such as the A/B bench, the pass is VOID: "the lamp's lock is held". The nap hour and a lamp that can't hear also void a pass. `lamp-lock.sh` reaches `<lamp>.local` with `PAI_SSH`. If the lamp's host key is kept under its address, add `-o HostKeyAlias=<address>` there.
@@ -219,6 +226,8 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - the verdict at each boundary and its bounds;
 - the real calls: a line's start kept, each call's class at the bar, near or missed, a call well into a line at its own hearing and listed once, a request number used again after a restart, and a played call and a pass's call;
 - the recording day's windows: a recording's blocks cut at their own times with a gap as silence, overlapping segments' blocks taken once, each hearing's window and its label (`called`, `not_called`, `no_words`, `no_line`), a window written with its row and not written twice, and a run stopped part way stopping its recorders and leaving no segments;
+- candidate 3's inputs: bench windows told apart by request and by play time, a request used again after a restart, a second try, the lists written only to a private folder, a dry run writing nothing, and only window files taken from the lamp's tar;
+- the wake gate: two models through a stand-in `pai-name` on all three sets, the same file name in two sets, a call heard by its highest score, the verdict's three states, a bar not measured, and a table from output already run;
 - that no words come back.
 
 ### The real calls, as positives (`wake_positives.py`)
@@ -253,6 +262,44 @@ The label comes from the voice's lines up to 20 s after the hearing began:
 - `no_line`: none of these.
 
 The windows overlap the live test's calls. To tell a played call from a person's, join `windows.tsv` with `live-N.json`'s `played` times; both are on the lamp's clock. About 70 name events an hour came in the midday hours of 21 Dec, so about 10 MB an hour.
+
+### Candidate 3's inputs (`wake_inputs.py`)
+
+The PM's 19:04 on #12233 (21 Dec): this step brings the recording day's windows from the lamp into the wake data folder on the office machine. It tells the bench's calls apart from people's and writes the lists Hear 2 trains from. It's root-only on both ends, and nothing goes to any shared place. On the office machine, as root:
+
+    wake_inputs.py --lamp-ssh SSH --remote-dir /var/lib/pai-wake-windows --live LIVE_OUT --live-tz +07:00 --dest WAKE_DATA_DIR
+
+- **The copy:** the lamp's folder comes over as a tar read with `sudo -n`. Only `windows.tsv` and `w-*.wav` are unpacked, at 0600. `--dest` is made 0700 and is refused when it's another user's or writable by others.
+- **`--dry-run`:** reads `windows.tsv` alone and prints the counts. It copies and writes nothing.
+- **`--windows DIR`:** reads a folder already on this machine instead.
+
+Each window is joined to the live test's passes (`live.tsv`, `live-N.json`):
+- **`bench`:** it began within a line the bench played (with play times, #12142), or its request is one of a pass's lines. Every bench line opens with "Hey Lamp", so all of these are **positives**, the ones the voice didn't call included.
+- **`in_pass`:** in a pass with no play times, a line numbered between the pass's own lines, or a hearing no line followed. These go to **unsure**.
+- **`person`:**
+  - a `called` window is a **positive**;
+  - `not_called`, `no_words` and `no_line` are **negatives**;
+  - a `not_called` or `no_line` window followed within 30 s by a person's `called` one is **unsure**, a likely missed call and its second try.
+
+The lists are `positives.tsv`, `negatives.tsv` and `unsure.tsv`. Each row gives the file, when it began, the hearing's kind and score, the label, the source and why. The voice also calls on a tap or a computer's turn, so a person's `called` window can rarely be one of those.
+
+### The wake candidate's go or no-go (`wake_gate.py`)
+
+The PM's 20:04 on #12233 (21 Dec): one run scores each model on three sets at once and gives the verdict. It runs where the models and the sound are, with Hear 2's candidate and the installed model side by side:
+
+    wake_gate.py --pai-name BIN --models DIR --candidate installed=/abs/name.onnx --candidate c3=/abs/c3.onnx \
+        --heldout HELDOUT_DIR --people WAKE_DATA_DIR --office OFFICE_DIR --exclusions EX.json --busy FILE,FILE
+
+- **The sets:**
+  - `--heldout`: the held-out synthetic voices, one call a WAV.
+  - `--people`: the recording day's windows, as `wake_inputs.py` left them. People's calls, the bench's played calls and people's near-misses come from its lists.
+  - `--office`: the office's sound with no call in it. Its `starts.tsv` gives each file's first and last frame, less `wake_exclude.py`'s stretches. `--busy` names the busy room's files.
+- **Scoring:** each model runs as `pai-name check` set by set, at `--step-ms 10`, the product's. A call is heard when the model says the name was heard in it, or its highest score is at the bar. A hearing still going when its file ends is never said, so the office's files should be long.
+- **The verdict:**
+  - **no-go:** held-out voices or people's calls under 95%, or false wakes over 1 a day even at their 95% low;
+  - **not shown:** no held-out voices, no people's calls, no office sound, or too little office time. With no false wake, showing 1 a day at the 95% high takes 72 h of kept time;
+  - **go:** neither.
+- **A model already scored:** `--scored NAME:SET=FILE` reads its `pai-name check` output, and `--given NAME:SET=HEARD/OF` takes calls as numbers. Candidate 2's NO-GO (#11876 c7905422140) comes back this way.
 
 ## Its test
 

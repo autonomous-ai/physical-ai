@@ -61,8 +61,10 @@ pai-skills = { path = "../skills" }
 jpeg-encoder = "=0.7.1"
 # The end-to-end test's client: TLS pinned to the lamp's certificate.
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
-# `express`'s table is checked against the feelings skill's own `[[do]]` and
-# pai-skills' light rule (`glow::relative`, a dependency above).
+# `express`'s table is checked against the feelings skill's own `[[do]]`, the
+# lamp's own glow (`pai_expression::glow`) and pai-skills' light rule
+# (`glow::relative`, a dependency above).
+pai-expression = { path = "../expression" }
 # `sounds`' checks held to the voice's own (`pai_voice::say::decode_clip`).
 pai-voice = { path = "../voice" }
 # The services' grants (`protocol::SERVICE_CODES`) held to pai-services'

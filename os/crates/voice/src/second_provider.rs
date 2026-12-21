@@ -84,7 +84,6 @@ pub mod name_ruler;
 pub mod name_words;
 pub mod net;
 mod own_echo;
-pub mod policy;
 pub mod probe;
 pub mod same_caller;
 mod services;
@@ -1876,19 +1875,6 @@ pub type SaidHold = Arc<dyn Fn(u64, &str, &Value) -> bool + Send + Sync>;
 /// Whether a call of this name goes to the skills, whose answer alone can
 /// ask for a look ([`Engine::looking_for_skills`]).
 pub type SkillCall = Arc<dyn Fn(&str) -> bool + Send + Sync>;
-/// What the Policy makes of a call in a spoken turn
-/// ([`Engine::holding_for_the_policy`], `crate::policy_holds`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Policed {
-    /// Run it, as without the switch.
-    Run,
-    /// Not run: the Policy judged the turn not for the lamp.
-    Held,
-}
-/// The Policy's gate for a call, by its request and name: it waits for the
-/// turn's decision, at most `crate::policy_holds::WAIT`.
-pub type PolicyGate = Arc<dyn Fn(u64, String) -> BoxFuture<'static, Policed> + Send + Sync>;
-
 /// Told as a spoken line begins, with the scope its turn is told in
 /// ([`NoteAhead::begin`]).
 pub type NoteBegin = Arc<dyn Fn(Option<&crate::memory_scope::ScopeLease>) + Send + Sync>;
@@ -2252,8 +2238,6 @@ struct Shared {
     /// Said starts held as not said to the lamp
     /// ([`Engine::holding_said_starts`]).
     said_hold: Option<SaidHold>,
-    /// Calls that wait for the Policy's decision ([`Engine::holding_for_the_policy`]).
-    policy: Option<PolicyGate>,
     /// Told a spoken request's words before its chat ([`Engine::hearing_words`]).
     words_heard: Option<WordsHeard>,
     /// The model looks by calling [`LOOK_CALL`] ([`Engine::looking_by_call`]).
@@ -5380,7 +5364,6 @@ impl Engine {
                 did: None,
                 hold: None,
                 said_hold: None,
-                policy: None,
                 words_heard: None,
                 look_by_call: false,
                 look_before_words: false,
@@ -8218,11 +8201,11 @@ impl Engine {
     }
 
     /// A call `hold` says is not the lamp's is not run: the model is told
-    /// it was not done ([`crate::policy_holds::HELD`]), as the Live route
+    /// it was not done ([`crate::schedule_holds::HELD`]), as the Live route
     /// tells it of a call the Policy holds (#1712: on lamp-4ace on 19 Oct
     /// "Yes, give me five minutes", said to someone else, set a timer).
     /// A request's change of the schedule is kept whole across its rounds
-    /// ([`crate::policy_holds::Change`]): a set `hold` holds runs once a
+    /// ([`crate::schedule_holds::Change`]): a set `hold` holds runs once a
     /// cancel or a move of the same request took its one away, still put to
     /// the Policy's gate, and a cancel or a move it lets run is held once a
     /// set of the request was held. A schedule call held so ends the request
@@ -8245,21 +8228,6 @@ impl Engine {
     pub fn holding_said_starts(mut self, hold: SaidHold) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.said_hold = Some(hold);
-        }
-        self
-    }
-
-    /// With `PAI_POLICY_HOLDS_ACTIONS=on` (#800, #1712): each call of a
-    /// spoken turn is put to `gate` before it runs, which waits for the
-    /// Policy's decision about the turn; a round's calls together, so the
-    /// round waits `policy_holds::WAIT` at most. One it holds is not run: the model
-    /// is told it was not done ([`crate::policy_holds::HELD`]), the round's
-    /// other calls run as they would, and the turn ends there in silence,
-    /// as `not_for_me` ends it: nothing more is said, and the model is not
-    /// asked again. Before any turn only.
-    pub fn holding_for_the_policy(mut self, gate: PolicyGate) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.policy = Some(gate);
         }
         self
     }
@@ -19707,8 +19675,8 @@ fn hold_forget(
 
 /// What [`run_held_call`] did with a held call.
 enum HeldRun {
-    /// Not run: the line is held, by the rule or (`policy`) by the Policy.
-    LineHeld { policy: bool },
+    /// Not run: the line is held by the rule.
+    LineHeld,
     /// Not run: a memory write was already tried for these words
     /// ([`WriteOwner`]).
     WriteTaken,
@@ -19735,21 +19703,15 @@ async fn run_held_call(
         .hold
         .as_ref()
         .is_some_and(|hold| hold(request, &call.name));
-    let policed = match &shared.policy {
-        Some(gate) if !by_rule => gate(request, call.name.clone()).await,
-        _ => Policed::Run,
-    };
     if scope.is_some_and(|scope| !scope.is_current()) {
         return HeldRun::Gone;
     }
-    if by_rule || policed == Policed::Held {
+    if by_rule {
         eprintln!(
             "pai-voice second: request {request}: dropped a held forget ({}): the line is held",
             call.name
         );
-        return HeldRun::LineHeld {
-            policy: policed == Policed::Held,
-        };
+        return HeldRun::LineHeld;
     }
     if writes_memory(&call.name)
         && reaches_memory(shared, &call.name, scope)
@@ -21486,8 +21448,7 @@ async fn answer(
             .await
             {
                 HeldRun::Gone => return Err(Stop::Gone),
-                HeldRun::LineHeld { policy: true } => return Err(Stop::Held),
-                HeldRun::LineHeld { policy: false } | HeldRun::WriteTaken => {}
+                HeldRun::LineHeld | HeldRun::WriteTaken => {}
                 HeldRun::Ran(result) => {
                     call_statuses.push(after_forget::status(&call.name, &result));
                     if crate::remember::is_forget(&call.name) {
@@ -22001,10 +21962,10 @@ async fn answer(
         let mut action_claim_asked = false;
         let mut action_claim_note: Option<String> = None;
         // The request's change of the schedule, kept whole across all its
-        // rounds against the hearing rule's holds (`policy_holds::Change`,
+        // rounds against the hearing rule's holds (`schedule_holds::Change`,
         // Fifth's gate on lamp-52e6 at 16714: a cancel ran, its set was held
         // a round later, and no timer was left).
-        let mut change = crate::policy_holds::Change::default();
+        let mut change = crate::schedule_holds::Change::default();
         // The lamp's own make lines, in English and the owner's language
         // ([`crate::make_skill_agent::BEGUN_LINES`]): a reply that says one
         // with no make_skill call in the turn copied it from the history
@@ -24349,7 +24310,7 @@ async fn answer(
             let mut claim_waits: Option<(String, crate::action_claim::Claim)> = None;
             if let Some(words) = action_held.as_deref().filter(|held| !held.is_empty())
                 && calls.iter().any(|call| {
-                    crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str())
+                    crate::schedule_holds::SCHEDULE_HELD.contains(&call.name.as_str())
                         && shared
                             .hold
                             .as_ref()
@@ -25232,44 +25193,9 @@ async fn answer(
                                 .is_some_and(|hold| hold(request, &call.name, &call.args))
                 })
                 .collect();
-            // The Policy's decisions about a spoken turn's calls (#800,
-            // #1712), waited for together: one `policy_holds::WAIT` for the
-            // round, as the Live route parks a round's calls at once, never
-            // one wait after another (the peer read on #1984: three actions
-            // with the Policy down took 6 s). The lamp's own turns, and calls
-            // the rule holds, are never put to it; a set the rule holds that
-            // the request's change may yet free is (`Change::may_run`,
-            // Reviewer-three's HOLD on #9003), so it runs only as the Policy
-            // lets it.
-            let may_run = change.may_run(
-                &calls
-                    .iter()
-                    .zip(&held_by_rule)
-                    .map(|(call, held)| (call.name.as_str(), *held))
-                    .collect::<Vec<_>>(),
-            );
-            let policed: Vec<Policed> = match &shared.policy {
-                Some(gate) if heard => {
-                    let waits = calls.iter().zip(&may_run).map(|(call, may_run)| {
-                        if !*may_run {
-                            Box::pin(async { Policed::Run }) as BoxFuture<'static, Policed>
-                        } else {
-                            gate(request, call.name.clone())
-                        }
-                    });
-                    let policed = futures_util::future::join_all(waits).await;
-                    if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
-                        return Err(Stop::Gone);
-                    }
-                    policed
-                }
-                _ => vec![Policed::Run; calls.len()],
-            };
-            // A held call still ends the turn even if a forget stops the batch.
-            let policy_held = policed.contains(&Policed::Held);
             // A schedule call the hearing rule held in this round, which ends
             // the request after the round, and a set held in it by the rule
-            // or the Policy (#9003).
+            // (#9003).
             let mut hearing_held = false;
             let mut set_held = false;
             // An app the model started in this round took the line
@@ -25283,9 +25209,7 @@ async fn answer(
             // (a glance) run, and the turn ends after them.
             let mut stayed_quiet = false;
             let mut reached = 0;
-            for (call_index, ((call, held), policed)) in
-                calls.iter().zip(held_by_rule).zip(policed).enumerate()
-            {
+            for (call_index, (call, held)) in calls.iter().zip(held_by_rule).enumerate() {
                 reached = call_index + 1;
                 if moment::quiet_call(moment, &call.name) {
                     stayed_quiet = true;
@@ -25317,42 +25241,35 @@ async fn answer(
                     continue;
                 }
                 // The request's change of the schedule runs whole or not at
-                // all, across its rounds (`policy_holds::Change`): a set the
+                // all, across its rounds (`schedule_holds::Change`): a set the
                 // rule holds runs once a cancel or a move of the request took
                 // its one away, as the Policy lets it; a cancel or a move it
                 // lets run is held once a set of the request was held.
                 let judged = change.judge(&call.name, held);
-                if judged == crate::policy_holds::Judged::Whole {
+                if judged == crate::schedule_holds::Judged::Whole {
                     eprintln!(
                         "pai-voice second: request {request} asked for {}: not held by the hearing rule, as a cancel or a move of the same request took its one away: the change runs whole",
                         call.name
                     );
                 }
-                let schedule_set = crate::policy_holds::SETS_TO_COME.contains(&call.name.as_str());
+                let schedule_set =
+                    crate::schedule_holds::SETS_TO_COME.contains(&call.name.as_str());
                 if judged.held() {
                     eprintln!(
                         "pai-voice second: request {request} asked for {}: held, {}",
                         call.name,
-                        if judged == crate::policy_holds::Judged::Unchanged {
+                        if judged == crate::schedule_holds::Judged::Unchanged {
                             "as a set of the same request was held: nothing changes"
                         } else {
                             "nothing shows it was said to the lamp"
                         }
                     );
                     hearing_held |=
-                        crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str());
+                        crate::schedule_holds::SCHEDULE_HELD.contains(&call.name.as_str());
                     set_held |= schedule_set;
                     messages.push(Message::tool(
                         call.id.clone(),
-                        crate::policy_holds::held().to_string(),
-                    ));
-                    continue;
-                }
-                if policed == Policed::Held {
-                    set_held |= schedule_set;
-                    messages.push(Message::tool(
-                        call.id.clone(),
-                        crate::policy_holds::held().to_string(),
+                        crate::schedule_holds::held().to_string(),
                     ));
                     continue;
                 }
@@ -25859,7 +25776,7 @@ async fn answer(
                     return Err(Stop::Gone);
                 }
                 // A cancel or a move that took its one away lets the
-                // request's sets after it run ([`crate::policy_holds::Change`]).
+                // request's sets after it run ([`crate::schedule_holds::Change`]).
                 change.ran(&call.name, &answer.told);
                 // An app the model started (`start_app`, #7415) took the
                 // line and speaks for itself: the request ends after this
@@ -26354,7 +26271,7 @@ async fn answer(
             // claim beside other calls is.
             if let Some((words, kind)) = claim_waits.take() {
                 let called = turn_called.iter().map(|(name, args)| (name.as_str(), args));
-                if hearing_held || policy_held {
+                if hearing_held {
                     eprintln!(
                         "pai-voice second: request {request} chat round {round}: its reply's {} claim is not said: a schedule call beside it was held (PAI_ACTION_CLAIM_CHECKED)",
                         kind.label()
@@ -26417,17 +26334,6 @@ async fn answer(
             if hearing_held {
                 eprintln!(
                     "pai-voice second: request {request}: {} words were let out before a schedule call the hearing rule held; the turn ends here, and nothing more is said",
-                    words_out.load(Ordering::Relaxed)
-                );
-                return Err(Stop::Held);
-            }
-            // Held: nothing more of the turn is said, as on the Live route,
-            // where none of a held turn's sound is let out. What the model
-            // said before its call may have gone out already: counted, for
-            // the battery (the first builder on #1712, 20:46).
-            if policy_held {
-                eprintln!(
-                    "pai-voice second: request {request}: {} words were let out before a held call; the turn ends here, and nothing more is said",
                     words_out.load(Ordering::Relaxed)
                 );
                 return Err(Stop::Held);

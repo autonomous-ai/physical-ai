@@ -431,6 +431,15 @@ impl GateSenses {
     pub const TYPE: &str = "pai_msgs/GateSenses";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "gate/senses";
+    /// A value older than this means nothing: a sense that hears no fresh
+    /// `gate/senses` takes nothing in (contract, "A sense with no gate takes
+    /// nothing in").
+    pub const LASTS: Duration = GATE_LASTS;
+    /// The one unit a sense takes it from: `pai-gate.service`, run as `pai`
+    /// (`deploy/product/pai-gate.service`). Any other part, root in another
+    /// unit and a login shell are refused, so nothing but the gate can open
+    /// the senses (`pai_bus::Bus::subscribe_from`; bus.md, "Writers checked").
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-gate.service", "pai")];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)

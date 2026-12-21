@@ -1,0 +1,39 @@
+# lampOS light: which light the ring shows at rest. It takes the person's own light on light/command
+# and every light asked for that lapses on light/request, and says the one shown on light/show and
+# whose is not on light/outranked (docs/light.md, docs/brain-v3.md). The voice draws it. It reads two
+# topics and publishes two, with no ring, servo, camera, microphone or speaker of its own, and keeps
+# nothing on disk. While it is down the voice still takes the person's light, and no other.
+[Unit]
+Description=lampOS light (pai-light)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target
+StartLimitIntervalSec=600
+# With RestartSec=1s, five starts would be spent in seconds by a bus that is late at boot.
+StartLimitBurst=30
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+# No Nice, as pai-actions: a person asking for their light waits on this program, during a turn too.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/light/current/pai-light --bus-root /run/pai-bus
+Restart=on-failure
+# A skill's light is gone while this is down: back within seconds, not ten.
+RestartSec=1s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-light
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=pai.target
