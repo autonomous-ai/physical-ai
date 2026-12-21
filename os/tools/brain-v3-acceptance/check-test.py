@@ -117,9 +117,9 @@ def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", c
     return r.outcome(404, "a9", "m1", took_ms=1000)
 
 
-def aimed_scene(aim_at="f1", every=True, far=False, eyes_too=False):
+def aimed_scene(aim_at="f1", every=True, far=False, eyes_too=False, count=8, step=0.25):
     """A line scene with two faces in view, f1 the focus (speaking) and f2 the larger, and pai-attention's aim
-    after each look: at `aim_at`'s place, or none."""
+    after each of `count` looks `step` seconds apart: at `aim_at`'s place, or none."""
     r = line_scene()
     f1 = {"id": "f1", "xmin": 0.6, "ymin": 0.3, "xmax": 0.8, "ymax": 0.42 if far else 0.5, "confidence": 0.9}
     f2 = {"id": "f2", "xmin": 0.1, "ymin": 0.3, "xmax": 0.4, "ymax": 0.6, "confidence": 0.9}
@@ -127,8 +127,8 @@ def aimed_scene(aim_at="f1", every=True, far=False, eyes_too=False):
                                    "aim": {"x": 0.7, "y": 0.4}, "at_us": int(0.6 * S)}, source="attention")
     sights = {"f1": {"x": 0.4, "y": -0.2 if not far else -0.28, "size": 0.12 if far else 0.2, "turned": 0.0},
               "f2": {"x": -0.5, "y": -0.1, "size": 0.3, "turned": 0.0}, None: None}
-    for k in range(8):
-        t = 0.6 + k * 0.25
+    for k in range(count):
+        t = 0.6 + k * step
         r.add(t, "humans/faces/tracked", {"faces": [f1, f2]}, source="eyes")
         if every or k != 3:
             r.add(t + 0.01, "body/gaze_command", {"face": sights[aim_at]}, source="attention")
@@ -363,10 +363,10 @@ def unrecorded_test():
     """An aim said and not in the recording: the recorder passes over what expired before it read it, and
     pai-attention numbers its aims. A look with no aim recorded, where the aims either side skip a number, is a WARN
     and not judged; with no number skipped, or the numbers from a part started again, it fails."""
-    def numbered(after_boot="b1", renumber=False, gone=(3,), skips=None):
-        """Aims numbered 1 to 8, those at `gone` not in the recording; `skips` of their numbers skipped (all of
+    def numbered(after_boot="b1", renumber=False, gone=(3,), skips=None, **scene):
+        """Aims numbered from 1, those at `gone` not in the recording; `skips` of their numbers skipped (all of
         them unless said), the rest never said."""
-        r = aimed_scene()
+        r = aimed_scene(**scene)
         aims = [row for row in r.rows if row.get("header", {}).get("topic") == "body/gaze_command"]
         for k, row in enumerate(aims):
             row["header"].update(seq=k + 1, boot="b1" if k < 3 else after_boot)
@@ -390,6 +390,14 @@ def unrecorded_test():
            "WARN aim-each-look: 3 looks")
     expect("unrecorded: one number skipped excuses one look of three, not all", numbered(gone=(3, 4, 5), skips=1)
            .run("line"), 1, "FAIL aim-each-look: 2 of 8")
+    # At ten times the bound is 2 s: 22 looks 300 ms apart, the aims after looks 5 to 20 lost, leave looks 5 to 14
+    # with no aim recorded within it. One lost aim, put 2 s after look 5, would cover looks 5 to 11, and a second the
+    # rest: a lost aim stands for each look its bound reaches, not one.
+    gap = dict(gone=tuple(range(5, 21)), count=22, step=0.3)
+    expect("unrecorded: at ten times, one number skipped covers the 2 s after the first look, and no more",
+           numbered(skips=1, **gap).run("line", "--speed", "10"), 1, "FAIL aim-each-look: 3 of 22")
+    expect("unrecorded: at ten times, two numbers skipped cover ten looks", numbered(skips=2, **gap)
+           .run("line", "--speed", "10"), 0, "WARN aim-each-look: 10 looks")
 
 
 def step_test():

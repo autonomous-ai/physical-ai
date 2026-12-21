@@ -228,13 +228,74 @@ class Void(unittest.TestCase):
             start = datetime.datetime(2026, 12, 21, 10, 18, 0)
             with open(os.path.join(out, "live.tsv"), "w") as f:
                 f.write("start\tpass\n2026-12-21 10:18:00\t27\tB\tVOID\n2026-12-21 10:38:00\t28\tB\tPASS\n")
-            for n, result in ((27, {"void": "the pass failed: RuntimeError: the recorder stopped"}), (28, {"played": []})):
+            with open(os.path.join(out, "live.tsv"), "a") as f:
+                f.write("2026-12-21 10:58:00\t29\tB\tCHECK\n")
+            for n, result in ((27, {"void": "the pass failed: RuntimeError: the recorder stopped"}), (28, {"played": []}),
+                              (29, {"lines": []})):  # 29: a bench from before #12142, no play times kept
                 path = os.path.join(out, "live-%d.json" % n)
                 with open(path, "w") as f:
                     json.dump(result, f)
                 os.utime(path, (start.timestamp() + 420 + (n - 27) * 1200,) * 2)
             got = day.void_spans([out])
-        self.assertEqual(got, [(int(start.timestamp() * 1000), int((start.timestamp() + 420) * 1000))])
+        self.assertEqual(got, [(int(start.timestamp() * 1000), int((start.timestamp() + 420) * 1000)),
+                               (int((start.timestamp() + 2400) * 1000), int((start.timestamp() + 420 + 2 * 1200) * 1000))])
+
+
+ex = load("wake_exclude", "wake_exclude.py")
+
+
+def line(at_ms, request, called):
+    rows = [row(at_ms, "pai-voice.service",
+                "pai-voice second: request %d heard 6 words, the last 300 ms after the line ended" % request)]
+    if called:
+        rows.append(row(at_ms + 800, "pai-voice.service",
+                        "pai-voice second: request %d: its answer is played: a detector wake, direct greeting, "
+                        "tap or computer turn called the lamp" % request))
+    return rows
+
+
+class Exclude(unittest.TestCase):
+    def test_the_stretches_that_may_hold_a_call(self):
+        m = 60_000
+        rows = ([wake(T0 + 5 * m + 300, 0.95, ago=300), near(T0 + 5 * m + 9_000, 0.6, ago=300)]
+                + line(T0 + 20 * m, 7, True) + line(T0 + 25 * m, 8, False))
+        reads = [read_of(rows, T0, T0 + 40 * m, units_from=T0 - H)]
+        self.assertEqual(reads[0]["lines_called"], [[T0 + 20 * m + 800, 7]])
+        with tempfile.TemporaryDirectory() as out:
+            live(out, [("time", T0 + 30 * m, T0 + 30 * m + 2_000)])
+            merged, counts = ex.stretches(reads, [out], T0, T0 + 60 * m, voids=[])
+        self.assertEqual(counts, {"heard": 1, "near": 1, "called": 1, "played": 1, "not_read": 1})
+        self.assertEqual([(a - T0, b - T0) for a, b, _ in merged], [
+            (5 * m - 10_000, 5 * m + 8_700 + 10_000),         # the wake and the near, merged
+            (20 * m - 40_000, 20 * m + 800 + 10_000),         # the called line; the line not called isn't left out
+            (30 * m - 10_000, 30 * m + 2_000 + 10_000),       # the played call
+            (40 * m, 60 * m)])                                # no read covered it
+        s = ex.summary(merged, counts, T0, T0 + 60 * m)
+        self.assertEqual((s["stretches"], s["minutes_left_out"]), (4, round((28_700 + 50_800 + 22_000 + 20 * m) / m, 1)))
+
+    def test_a_call_pairs_with_its_own_line_after_a_restart(self):
+        m = 60_000
+        rows = line(T0, 3, False) + line(T0 + 10 * m, 3, True)  # request 3 again, after a restart
+        ev = side.events(side.read_journal(rows))
+        self.assertEqual(ex.called_lines(ev), [(T0 + 10 * m - 40_000, T0 + 10 * m + 800 + 10_000)])
+
+    def test_the_name_alone_is_a_call(self):
+        rows = line(T0, 4, False) + [row(T0 + 500, "pai-voice.service",
+                                         "pai-voice second: request 4: only the lamp's name: its answer waits 4700 ms "
+                                         "for the line after it (PAI_SECOND_NAME_CARRIES)")]
+        ev = side.events(side.read_journal(rows))
+        self.assertEqual(ex.called_lines(ev), [(T0 - 40_000, T0 + 500 + 10_000)])
+
+    def test_a_call_found_partway_into_a_line(self):
+        rows = [row(T0, "pai-voice.service",
+                    "pai-voice: request 9: a call came 6200 ms into the line: said on voice/state (PAI_SIMPLE_CALL, #8875)")]
+        rows += line(T0 + 9_000, 9, False)  # its words came back 9 s later
+        ev = side.events(side.read_journal(rows))
+        self.assertEqual(ev["calls_partway"], [[T0, 9, 6200]])
+        self.assertEqual(ex.called_lines(ev), [(T0 - 6_200 - 10_000, T0 + 9_000 + 10_000)])
+        # Words that never came back: LINE_BEFORE_S after the call.
+        ev = side.events(side.read_journal(rows[:1]))
+        self.assertEqual(ex.called_lines(ev), [(T0 - 6_200 - 10_000, T0 + 40_000)])
 
 
 class Tally(unittest.TestCase):

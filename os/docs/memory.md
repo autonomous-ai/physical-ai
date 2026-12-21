@@ -1668,9 +1668,12 @@ of their cited nightly patterns (each seen on at least 3 days spanning at least 
 bytes, never one naming health, money or another person, "they"/"their"
 or a capitalised name such as "Linh" included, even a place like
 "Saltmarsh": safety over recall) in its own
-`"habits"` field, and the voice tells them after the person's rules as a
-hint: used to fit answers and suggestions, never said as noticed, never an
-order. The voice sends `habits:true` only on the lamp owner's own open (Days itself answers any known person who asks); no other person, the room or a guest gets habits.
+`"habits"` field, and the voice tells them after the person's rules: the one
+that fits the part of the day the owner opens a talk at (waking, after work,
+evening, bedtime) is offered as one short question (once in a talk, never in the same reply as
+something else of theirs from before), a skill asked for is done
+first with at most one short hint, never said as noticed, never listed, never
+an order. The voice sends `habits:true` only on the lamp owner's own open (Days itself answers any known person who asks); no other person, the room or a guest gets habits.
 Profile lines are not repeated there (already told as preferences). A
 forget of any cite takes the pattern from the next note. Absent,
 the note is unchanged byte for byte; an older memory refuses it

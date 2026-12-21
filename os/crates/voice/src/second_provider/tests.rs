@@ -18745,6 +18745,40 @@ async fn an_empty_final_on_a_called_line_takes_its_words_on_the_way() {
     }
 }
 
+/// The same on the agent route (the main test lamp, 21 Dec 09:53:05, request
+/// 15: called at 0.977, its final words empty, its words on the way taken,
+/// and the mind never asked): the agent is asked with the words on the way.
+#[tokio::test]
+async fn an_empty_final_on_a_called_line_asks_the_agent_with_its_words_on_the_way() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new([Ok(String::new())].into()),
+        said: Mutex::new(
+            [vec![
+                "Hey Lamp, what".to_owned(),
+                "Hey Lamp, what time is it?".to_owned(),
+            ]]
+            .into(),
+        ),
+        chats: Mutex::new([vec![text("It's ten."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script.clone());
+    let mut engine = built
+        .telling_unfinished_words(true)
+        .knowing_the_name_in_a_line(Arc::new(|_| Some(0.977)));
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    let out = turn(&mut engine).await;
+    assert!(out.contains(&"said:It's ten.".to_owned()), "{out:?}");
+    assert_eq!(
+        *script.asked.lock().unwrap(),
+        [vec![Message::user("Hey Lamp, what time is it?".to_owned())]],
+        "{out:?}"
+    );
+}
+
 /// #9697 (lamp-dbda, 11 Dec: in an office of people talking, answers cut by
 /// wordless lines before they played): a line whose round 1 a wordless line
 /// cut is answered in that line's place from the round already under way,

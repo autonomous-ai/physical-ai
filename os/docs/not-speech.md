@@ -659,7 +659,7 @@ one is chosen) and kept in the thread as the lamp's:
   that says stop or never mind lets it go. A line the voice answers lets it
   go too, and is answered as before; the mind asks none of the old answer's
   acts meanwhile, as it waits on any newer line still under way and on the
-  voice's verdict on it (`hearing/turn`, `voice/turn`, contract 0.19,
+  voice's verdict on it (`hearing/turn`, `voice/turn`, contract 0.20,
   [mind.md](mind.md) "A newer line under way holds the acts"), so a person
   who says it again gets one timer, not two. So does a stop, a forget, or
   any of the answer having been heard: then the agent hears its answer cut
@@ -718,7 +718,11 @@ one is chosen) and kept in the thread as the lamp's:
   the journal counts all the line's words: "its final words came back
   empty; its N words on the way are thrown away (#6840)". For a line in the
   clear, the words on the way are read too (`unfinished_words`). The
-  cut-in's stop path over the lamp's voice is unchanged.
+  cut-in's stop path over the lamp's voice is unchanged. On the agent route
+  (the mind) the words taken are the ones the agent is asked: until 21 Dec
+  it was asked with the empty final, so such a line was let out, then held
+  as a line with no words, and nothing was said (the main test lamp,
+  09:53:05, request 15, called at 0.977; 4 such in 50 minutes).
 - **Known gaps** (#4938): the lamp's own echo can still cut its answer with
   no words. A playback gap admitted the story's tail in the clear, or a loud
   word of its own made a yield commit (06c1, 3 Nov 02:13 and 02:24); with
