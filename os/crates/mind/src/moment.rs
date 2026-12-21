@@ -310,17 +310,22 @@ impl Mind {
         }
         let within = by.saturating_duration_since(Instant::now());
         let said = self.say(&id, 1, first, within).await;
-        let why = match said {
+        // No answer from the voice: whether it took the words isn't known, and the answer may only
+        // have been lost, so the reservation is kept: at most a hello not said, never two
+        // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
+        let (why, unknown) = match said {
             Ok(goal) if Instant::now() > by => {
                 self.unsay(&id, 1, goal).await;
-                Some(quiet::LATE)
+                (Some(quiet::LATE), false)
             }
-            Ok(_) => None,
-            Err(why) if why == "no_answer" => Some(quiet::LATE),
-            Err(_) => Some(quiet::VOICE),
+            Ok(_) => (None, false),
+            Err(why) if why == "no_answer" => (Some(quiet::LATE), true),
+            Err(_) => (Some(quiet::VOICE), false),
         };
         if let Some(why) = why {
-            self.let_go(&ids);
+            if !unknown {
+                self.let_go(&ids);
+            }
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;

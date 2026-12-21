@@ -4713,3 +4713,25 @@ async fn an_impulse_the_voice_refused_is_not_counted_as_said() {
         assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::VOICE));
     }
 }
+
+/// No answer from the voice: whether it took the words isn't known, so the impulse stays reserved
+/// and a later moment never says it (at most a hello not said, never two; Reviewer 4's P3 on
+/// #12215).
+#[tokio::test]
+async fn an_impulse_the_voice_never_answered_for_is_not_said_again() {
+    let (mind, _model, _kept, stage) = welcome_desk(
+        vec![
+            Turn::says(&["Welcome back. "]),
+            Turn::says(&["Welcome back. "]),
+        ],
+        Stage {
+            voice_takes: Duration::from_secs(5),
+            ..Stage::default()
+        },
+    );
+    let first = mind.moment(moment_ask(&["welcome-1"], 500), |_| {}).await;
+    assert_eq!(first.quiet.as_deref(), Some(moment::quiet::LATE));
+    let again = mind.moment(moment_ask(&["welcome-1"], 500), |_| {}).await;
+    assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
+    assert!(stage.said.lock().unwrap().is_empty());
+}
