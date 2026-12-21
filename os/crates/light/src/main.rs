@@ -1,8 +1,8 @@
 //! pai-light: reads `light/command` and `light/request` and says which light
 //! the ring shows at rest on `light/show`, when it changes and once a second,
-//! and on `light/outranked` whose light is not shown (`docs/light.md`). It
-//! draws nothing. It runs until SIGTERM or SIGINT, and then says that it
-//! stops on purpose.
+//! on `light/outranked` whose light is not shown, and on `robot/outcome` how
+//! each ask with an `id` ended (`docs/light.md`). It draws nothing. It runs
+//! until SIGTERM or SIGINT, and then says that it stops on purpose.
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
 use pai_light::{Asks, SOURCE};
@@ -67,6 +67,7 @@ fn run(root: PathBuf) -> std::io::Result<()> {
             .map(|socket| PollFd::new(socket, PollFlags::POLLIN));
         let _ = poll(&mut sockets, PollTimeout::from(rest));
     }
+    asks.stop(monotonic_us());
     // Stopped on purpose: pai-health forgets the part rather than count its
     // silence as a part that stopped working.
     let _ = diagnostics.publish_json(monotonic_us(), &Diagnostic::stopping(HEALTH_NAME));

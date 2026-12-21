@@ -9,8 +9,10 @@ first step of the ring's move out of the voice ([brain-v3.md](brain-v3.md)):
 |---|---|---|
 | in | `light/command` | the person's own light, from `pai-actions` and `pai-cloud` |
 | in | `light/request` | a light asked for that lapses: a skill's, a paired computer's, the app's preview |
+| in | `light/reached` | the voice's word that the ring showed a request's light |
 | out | `light/show` | the person's light and the one request shown over it, for the ring |
 | out | `light/outranked` | a request held but not shown, and what is over it |
+| out | `robot/outcome` | how each request with an `id` ended, once |
 
 It has no ring, motor, camera, microphone or speaker of its own, and it keeps
 nothing on disk.
@@ -42,9 +44,37 @@ and each one holds 3 s:
 | `request` | the request shown over it, as it was asked, while its `claim` holds |
 | `taken_at_us` | when that request was last taken. A new time is a renewal. It always goes with `request` |
 
-**Not yet:** a `light/request` with an `id` gets no `robot/outcome` from here
+## How an ask ends
+
+A `light/request` with an `id` ends with exactly one `robot/outcome`
 ([brain-v3-contract.md](brain-v3-contract.md), "What the ring of light
-shows"). No program sends an `id` yet.
+shows"): `ask` is the `id`, `what` is `light.<colour>` (`light.off` for a light
+that is off), and `took_ms` runs from the first ask. No program sends an `id`
+yet. One without is told nothing here.
+
+| What happened | `outcome` | `why` | `by` |
+|---|---|---|---|
+| The ring showed it until it lapsed or was given back | `did` | | |
+| The person asked for their own light over it | `cut` | `outranked` | `person` |
+| Another request was over it when it lapsed | `cut` | `outranked` | that one's `source` |
+| Its asker asked with another `id` | `cut` | `replaced` | that same `source` |
+| Outranked in either way, and the ring never showed it | `dropped` | `outranked` | `person`, or that `source` |
+| It held, and the ring never showed it: a turn's face, the mute light or the slide's light was on all the while, or nothing drew | `dropped` | `not_shown` | |
+| It came after its own time | `dropped` | `expired` | |
+| It was no light there is, on another clock, or for more than 30 s | `dropped` | `refused` | |
+| 16 askers held a light already | `dropped` | `full` | |
+| `pai-light` stopped while it held | `cut`, or `dropped` if never shown | `stopped` | |
+
+- **Shown** is the voice's `light/reached`: 0.35 s of resting frames. A light
+  that held for less than that is `not_shown`.
+- **Under another request, an ask is not over.** It shows again once that one
+  lapses. Under the person's own light it is, at once: that claim never shows
+  again.
+- **An `id` that has ended is over.** Renewed after that, its light is still
+  settled as any other, and nothing more is told of it. Ask again with a new
+  `id`: that is a new claim, so the person's earlier light is not over it.
+- **A `pai-light` that is killed tells nothing** of what it held, and the next
+  one knows none of it: a renewal is then a new ask.
 
 ## What the voice still does
 
@@ -76,7 +106,7 @@ nothing changes on the ring. Requests come back as their askers renew them.
 
 ## Tests
 
-- `crates/light/src/requests.rs`: the order.
+- `crates/light/src/requests.rs`: the order, and how each ask ends.
 - `crates/light/tests/program.rs`: the real program on a bus, killed and
   started again.
 - `crates/voice/src/ring_light.rs`: the ring with `pai-light`, without it, and

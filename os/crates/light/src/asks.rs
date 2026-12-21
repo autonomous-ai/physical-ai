@@ -1,8 +1,14 @@
-//! What is asked of the light, and what is shown for it: `light/command` and
-//! `light/request` in, `light/show` and `light/outranked` out.
-use crate::{SOURCE, requests::Requests};
+//! What is asked of the light, and what is shown for it: `light/command`,
+//! `light/request` and what the ring drew (`light/reached`) in, `light/show`,
+//! `light/outranked` and each ask's `robot/outcome` out.
+use crate::{
+    SOURCE,
+    requests::{End, Requests},
+};
 use pai_bus::{Bus, Publisher, Subscriber};
-use pai_msgs::{Light, LightOutranked, LightRequest, LightShow};
+use pai_msgs::{
+    Actor, Light, LightOutranked, LightReached, LightRequest, LightShow, RobotOutcome, is_code,
+};
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
@@ -12,6 +18,9 @@ use std::{
 /// At most this many messages of a topic are taken in one look, so that a
 /// flood of one never holds the other back.
 const MOST_AT_ONCE: usize = 8;
+
+/// The verb of a light's act, as `light.<colour>`, or `light.off`.
+const LIT: &str = "light";
 
 /// What was read and what was not, for `diagnostics`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -28,8 +37,11 @@ pub struct Counts {
 pub struct Asks {
     commands: Subscriber,
     asked: Subscriber,
+    /// What the ring drew: whether an ask's light was ever shown.
+    reached: Subscriber,
     show: Publisher,
     outranked: Publisher,
+    outcomes: Publisher,
     requests: Requests,
     /// The person's own light and its wall-clock stamp, once asked for.
     person: Option<(Light, u64)>,
@@ -45,6 +57,7 @@ impl Asks {
     pub fn on(bus: &Bus, clock_id: &str) -> io::Result<Self> {
         let commands = bus.subscribe_typed(Light::TOPICS[0], SOURCE, Light::TYPE)?;
         let asked = bus.subscribe_typed(LightRequest::TOPIC, SOURCE, LightRequest::TYPE)?;
+        let reached = bus.subscribe_typed(LightReached::TOPIC, SOURCE, LightReached::TYPE)?;
         let mut show =
             bus.publisher_declared(LightShow::TOPIC, &LightShow::declaration(), SOURCE)?;
         show.expires_after(Some(Duration::from_millis(LightShow::LASTS_MS)));
@@ -53,6 +66,8 @@ impl Asks {
             &LightOutranked::declaration(),
             SOURCE,
         )?;
+        let outcomes =
+            bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), SOURCE)?;
         let last = bus.latest(Light::TOPICS[0]).ok().flatten();
         let person = last.and_then(|message| {
             let light = message.parse::<Light>().ok()?;
@@ -62,8 +77,10 @@ impl Asks {
         Ok(Self {
             commands,
             asked,
+            reached,
             show,
             outranked,
+            outcomes,
             requests: Requests::new(clock_id),
             person,
             said: None,
@@ -72,14 +89,28 @@ impl Asks {
     }
 
     /// The sockets to wait on for the next ask.
-    pub fn sockets(&self) -> [BorrowedFd<'_>; 2] {
-        [self.commands.as_fd(), self.asked.as_fd()]
+    pub fn sockets(&self) -> [BorrowedFd<'_>; 3] {
+        [
+            self.commands.as_fd(),
+            self.asked.as_fd(),
+            self.reached.as_fd(),
+        ]
     }
 
     /// Take what was asked since the last look, at `now_us` on the claims'
-    /// clock, tell each asker that lost, and say what is shown: when it
-    /// changes and once a second.
+    /// clock, tell each asker that lost and how each ask that is over went,
+    /// and say what is shown: when it changes and once a second.
     pub fn look(&mut self, now_us: u64) {
+        // First, for what the ring drew it drew before what is asked now.
+        for _ in 0..MOST_AT_ONCE {
+            let Ok(Some(message)) = self.reached.recv(Duration::ZERO) else {
+                break;
+            };
+            match message.parse::<LightReached>() {
+                Ok(shown) => self.requests.reached(&shown.source, &shown.light),
+                Err(_) => self.counts.unreadable += 1,
+            }
+        }
         // The newest wall-clock stamp of a person's light read in this look,
         // if one was: a light read is the person asking, whatever its stamp
         // says after the clock was set back.
@@ -115,11 +146,11 @@ impl Asks {
             if message.expired {
                 continue;
             }
-            if !self.requests.knows(&request) {
+            if self.requests.knows(&request) {
+                self.counts.requests += 1;
+            } else {
                 self.counts.unreadable += 1;
-                continue;
             }
-            self.counts.requests += 1;
             // Sent at or before a person's light read in this same look: a
             // tie goes to the person. Wall clocks order only what one look
             // reads, so a clock set back cannot hold a later request off;
@@ -127,7 +158,11 @@ impl Asks {
             let before_person = person_in_look.is_some_and(|at| message.header.at_unix_ms <= at);
             self.requests.take(request, now_us, before_person);
         }
-        let (outranked, unsaid) = (&mut self.outranked, &mut self.counts.unsaid);
+        let (outcomes, unsaid) = (&mut self.outcomes, &mut self.counts.unsaid);
+        self.requests.ends(now_us, |end| {
+            *unsaid += u64::from(!tell(outcomes, end, now_us))
+        });
+        let outranked = &mut self.outranked;
         self.requests.outranked(now_us, |source, by| {
             let told = LightOutranked {
                 source: source.to_owned(),
@@ -136,6 +171,14 @@ impl Asks {
             *unsaid += u64::from(outranked.publish_json(now_us, &told).is_err());
         });
         self.say(now_us);
+    }
+
+    /// Tell how each ask still held went, as the program stops.
+    pub fn stop(&mut self, now_us: u64) {
+        let (outcomes, unsaid) = (&mut self.outcomes, &mut self.counts.unsaid);
+        self.requests.stopped(now_us, |end| {
+            *unsaid += u64::from(!tell(outcomes, end, now_us))
+        });
     }
 
     fn say(&mut self, now_us: u64) {
@@ -170,6 +213,28 @@ impl Asks {
         let lapse = self.requests.next_lapse(now_us).unwrap_or(u64::MAX);
         Duration::from_micros(say.min(lapse).saturating_sub(now_us))
     }
+}
+
+/// An ask's one `robot/outcome`, and whether it was sent.
+fn tell(outcomes: &mut Publisher, end: End, now_us: u64) -> bool {
+    let colour = if end.light.on {
+        &end.light.colour
+    } else {
+        "off"
+    };
+    let outcome = RobotOutcome {
+        ask: end.id,
+        cause: end.cause,
+        who: Actor::Light,
+        // A light refused may name a colour there is not.
+        what: RobotOutcome::act(LIT, Some(colour)).unwrap_or_else(|| LIT.to_owned()),
+        outcome: end.went,
+        why: end.why.map(str::to_owned),
+        by: end.by.filter(|by| is_code(by)),
+        at_us: now_us.max(1),
+        took_ms: now_us.saturating_sub(end.asked_us) / 1_000,
+    };
+    outcome.check().is_ok() && outcomes.publish_json(now_us, &outcome).is_ok()
 }
 
 #[cfg(test)]

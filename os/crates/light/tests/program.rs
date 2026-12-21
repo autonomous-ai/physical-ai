@@ -1,8 +1,12 @@
 //! The real `pai-light` on a bus of its own: what is asked comes out on
-//! `light/show`, a loser is told, and killed and started again it goes on
-//! with the person's light (`docs/light.md`).
+//! `light/show`, a loser is told, an ask ends with one `robot/outcome`, and
+//! killed and started again it goes on with the person's light
+//! (`docs/light.md`).
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
-use pai_msgs::{Claim, Light, LightOutranked, LightRequest, LightShow, Priority};
+use pai_msgs::{
+    Actor, Claim, Light, LightOutranked, LightReached, LightRequest, LightShow, Priority,
+    RobotOutcome, Went,
+};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -126,4 +130,72 @@ fn what_is_asked_is_settled_and_a_killed_one_goes_on_with_the_persons_light() {
     person.publish_json(2, &off).unwrap();
     let show = shown(&bus, |show| show.person.as_ref() == Some(&off));
     assert_eq!(show.request, None);
+}
+
+/// An ask with an `id` ends with one `robot/outcome`: done once its light
+/// was drawn and lapsed, on time and unasked, and told as the program stops.
+#[test]
+fn an_ask_ends_with_one_outcome_that_says_how_it_went() {
+    let root = tempfile::Builder::new()
+        .prefix("lo-")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut asks = bus
+        .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+        .unwrap();
+    let mut ring = bus
+        .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
+        .unwrap();
+    let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "test").unwrap();
+    let mut program = Program::start(root.path());
+    shown(&bus, |_| true);
+    let mut next = || -> RobotOutcome {
+        let message = outcomes.recv(Duration::from_secs(5)).unwrap();
+        let outcome: RobotOutcome = message.expect("an outcome").parse().unwrap();
+        outcome.check().unwrap();
+        outcome
+    };
+
+    let mut glow = request("skill:glow", Priority::Skill, "red", 700_000);
+    glow.id = Some("glow.1".into());
+    glow.cause = Some("impulse.7".into());
+    asks.publish_json(1, &glow).unwrap();
+    shown(&bus, |show| colour(show) == Some("red"));
+    let drawn = LightReached {
+        source: "skill:glow".into(),
+        light: glow.light.clone(),
+    };
+    ring.publish_json(1, &drawn).unwrap();
+    let went = next();
+    assert_eq!((went.ask.as_str(), went.who), ("glow.1", Actor::Light));
+    assert_eq!(went.cause.as_deref(), Some("impulse.7"));
+    assert_eq!(went.what, "light.red");
+    assert_eq!((went.outcome, went.why, went.by), (Went::Did, None, None));
+    let late = went.at_us.saturating_sub(glow.claim.until_us);
+    assert!(late < 1_000_000, "told {late} us after the lapse");
+    assert!((500..5_000).contains(&went.took_ms), "{}", went.took_ms);
+
+    // A light that is off is named so. The ring never says it drew it, and
+    // the program stops while it holds.
+    let mut off = request("skill:glow", Priority::Skill, "red", 20_000_000);
+    off.light.on = false;
+    off.id = Some("glow.2".into());
+    asks.publish_json(2, &off).unwrap();
+    shown(&bus, |show| {
+        show.request.as_ref().is_some_and(|asked| !asked.light.on)
+    });
+    let pid = nix::unistd::Pid::from_raw(program.0.id().try_into().unwrap());
+    nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGTERM).unwrap();
+    assert!(program.0.wait().unwrap().success());
+    let went = next();
+    assert_eq!(
+        (went.ask.as_str(), went.what.as_str()),
+        ("glow.2", "light.off")
+    );
+    assert_eq!(
+        (went.outcome, went.why.as_deref()),
+        (Went::Dropped, Some("stopped"))
+    );
+    assert!(outcomes.recv(Duration::ZERO).unwrap().is_none(), "one each");
 }

@@ -24,11 +24,35 @@
 //! The loser is told (#940): a request held but not shown is said
 //! outranked, naming what is over it, once for each thing over it and
 //! again after each renewal while it stays hidden ([`Requests::outranked`]).
-use pai_msgs::{Light, LightOutranked, LightRequest, Priority};
+//!
+//! An ask with an `id` ends once, however it goes ([`Requests::ends`]): the
+//! contract's one `robot/outcome` for each (`docs/light.md`, "How an ask
+//! ends"). Another `id` from an asker is a new ask, and a new claim.
+use pai_msgs::{Light, LightOutranked, LightRequest, Priority, Went, is_id};
+use std::collections::VecDeque;
 
 /// At most this many askers are kept at once, given way or not; another is
 /// passed over until one's claim lapses or is given back.
 pub const MOST_SOURCES: usize = 16;
+
+/// This many ended ids are remembered, so an asker that is late to stop
+/// renewing one is never told of it twice.
+const MOST_ENDED: usize = 64;
+
+/// How an ask with an `id` ended, for its one `robot/outcome`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct End {
+    pub id: String,
+    pub cause: Option<String>,
+    pub light: Light,
+    pub went: Went,
+    pub why: Option<&'static str>,
+    /// The `claim.source` of what cut it or was over it, or
+    /// [`LightOutranked::PERSON`].
+    pub by: Option<String>,
+    /// When it was first asked, on the ring's clock.
+    pub asked_us: u64,
+}
 
 struct Held {
     request: LightRequest,
@@ -45,6 +69,13 @@ struct Held {
     /// What it was last said outranked by, since it was taken: none while
     /// it is shown, or before it is first said hidden.
     told: Option<String>,
+    /// When this ask was first taken: kept while its `id` is renewed.
+    asked_us: u64,
+    /// Whether the ring has said it showed this ask's light.
+    reached: bool,
+    /// Whether this ask's end has been told: only an ask with an `id` has
+    /// one to tell.
+    ended: bool,
 }
 
 pub struct Requests {
@@ -53,6 +84,9 @@ pub struct Requests {
     /// When the person last asked for their own light, on the ring's clock.
     person_at_us: Option<u64>,
     taken: u64,
+    /// Ends not yet told, and the ids that have ended, the newest last.
+    ends: Vec<End>,
+    ended: VecDeque<String>,
 }
 
 impl Requests {
@@ -63,6 +97,8 @@ impl Requests {
             held: Vec::new(),
             person_at_us: None,
             taken: 0,
+            ends: Vec::new(),
+            ended: VecDeque::new(),
         }
     }
 
@@ -76,41 +112,81 @@ impl Requests {
     /// same look, so it gives way as it would have had it come first.
     /// Whether it is now held: a request that is not a light there is, from
     /// another clock, or past [`MOST_SOURCES`] is not, nor is one that
-    /// gives the light back. A request held may still be given way.
+    /// gives the light back. A request held may still be given way. One
+    /// with an `id` that is not held ends there ([`Requests::ends`]).
     pub fn take(&mut self, request: LightRequest, now_us: u64, before_person: bool) -> bool {
         if !self.knows(&request) {
+            // A bad renewal leaves the ask it renews as it was.
+            if !self
+                .held
+                .iter()
+                .any(|held| held.request.id.is_some() && held.request.id == request.id)
+            {
+                self.refuse(&request, "refused", now_us);
+            }
             return false;
         }
-        let clock_id = &self.clock_id;
+        let holds = request.claim.holds_at(&self.clock_id, now_us);
         let at = self
             .held
             .iter()
             .position(|held| held.request.claim.source == request.claim.source);
-        // Renewed before its claim lapsed: the same claim, from when it began.
-        let renewed = at
-            .map(|at| &self.held[at])
-            .filter(|held| held.request.claim.holds_at(clock_id, now_us));
-        // A renewal keeps its claim's beginning and its place among equals
-        // (the reviewer on #993: two skills renewing in turn swapped the
-        // ring's colour at each renewal).
-        let (since_us, was_before, order) = renewed.map_or((now_us, before_person, None), |held| {
-            (held.since_us, held.before_person, Some(held.order))
-        });
-        if let Some(at) = at {
-            self.held.swap_remove(at);
-        }
-        if !request.claim.holds_at(&self.clock_id, now_us) {
+        let before = at.map(|at| self.held.swap_remove(at));
+        let (same_ask, before) = match before {
+            // Another id is another ask. A light given back without one ends
+            // the ask it gives back.
+            Some(mut held) if held.request.id != request.id => {
+                if holds || request.id.is_some() {
+                    self.replaced(&mut held, now_us);
+                } else {
+                    self.over(&mut held);
+                }
+                (None, None)
+            }
+            Some(mut held) if !holds => {
+                self.over(&mut held);
+                return false;
+            }
+            Some(held) => {
+                let clock_id = &self.clock_id;
+                let renewed = held.request.claim.holds_at(clock_id, now_us);
+                let ask = (held.asked_us, held.reached, held.ended);
+                (Some(ask), renewed.then_some(held))
+            }
+            None => (None, None),
+        };
+        if !holds {
+            let why = if request.claim.until_us <= now_us {
+                "expired"
+            } else {
+                "refused"
+            };
+            self.refuse(&request, why, now_us);
             return false;
         }
         let clock_id = &self.clock_id;
-        self.held
-            .retain(|held| held.request.claim.holds_at(clock_id, now_us));
-        if self.held.len() >= MOST_SOURCES {
+        let holding = self
+            .held
+            .iter()
+            .filter(|held| held.request.claim.holds_at(clock_id, now_us))
+            .count();
+        if holding >= MOST_SOURCES {
+            self.refuse(&request, "full", now_us);
             return false;
         }
+        // Renewed before its claim lapsed: the same claim, from when it
+        // began, in its place among equals (the reviewer on #993: two skills
+        // renewing in turn swapped the ring's colour at each renewal).
+        let (since_us, was_before, order) = before.map_or((now_us, before_person, None), |held| {
+            (held.since_us, held.before_person, Some(held.order))
+        });
         let order = order.unwrap_or_else(|| {
             self.taken += 1;
             self.taken
+        });
+        let (asked_us, reached, ended) = same_ask.unwrap_or_else(|| {
+            let id = request.id.as_ref();
+            (now_us, false, id.is_some_and(|id| self.ended.contains(id)))
         });
         self.held.push(Held {
             request,
@@ -119,8 +195,142 @@ impl Requests {
             since_us,
             before_person: was_before,
             told: None,
+            asked_us,
+            reached,
+            ended,
         });
         true
+    }
+
+    /// The ring said it showed `light` for `source` (`light/reached`).
+    pub fn reached(&mut self, source: &str, light: &Light) {
+        for held in &mut self.held {
+            held.reached |= held.request.claim.source == source && held.request.light == *light;
+        }
+    }
+
+    /// `tell`s the end of each ask with an `id` that is over at `now_us`,
+    /// once: one whose light was given back, lapsed or was replaced, one the
+    /// person's own light came over, for that claim never shows again, and
+    /// one never taken. A light only outranked by another request is not
+    /// over: it shows again once that one lapses. Claims that have lapsed
+    /// are let go of, so this belongs before [`Requests::outranked`] in
+    /// each look.
+    pub fn ends(&mut self, now_us: u64, tell: impl FnMut(End)) {
+        for mut held in std::mem::take(&mut self.held) {
+            let until_us = held.request.claim.until_us;
+            let holds = held.request.claim.holds_at(&self.clock_id, now_us);
+            let person_first = self.person_at_us.is_none_or(|at| at < until_us);
+            if self.given_way(&held) && person_first && !held.ended {
+                let by = Some(LightOutranked::PERSON.to_owned());
+                self.end(&mut held, by);
+            } else if !holds {
+                self.over(&mut held);
+            }
+            if holds {
+                self.held.push(held);
+            }
+        }
+        self.ends.drain(..).for_each(tell);
+    }
+
+    /// `tell`s the end of each ask still held, as the program stops.
+    pub fn stopped(&mut self, now_us: u64, mut tell: impl FnMut(End)) {
+        self.ends(now_us, &mut tell);
+        for mut held in std::mem::take(&mut self.held) {
+            let went = if held.reached {
+                Went::Cut
+            } else {
+                Went::Dropped
+            };
+            self.say(&mut held, went, Some("stopped"), None);
+        }
+        self.ends.drain(..).for_each(tell);
+    }
+
+    /// An ask whose light lapsed or was given back.
+    fn over(&mut self, held: &mut Held) {
+        let by = held.told.clone();
+        self.end(held, by);
+    }
+
+    /// An ask that ended with `by` over it, or with its own light the one
+    /// to show.
+    fn end(&mut self, held: &mut Held, by: Option<String>) {
+        let (went, why) = match (held.reached, &by) {
+            (true, None) => (Went::Did, None),
+            (true, Some(_)) => (Went::Cut, Some("outranked")),
+            (false, Some(_)) => (Went::Dropped, Some("outranked")),
+            // Something of the ring's own was drawn all the while: a turn's
+            // face, the mute light, the slide's light; or it draws nothing.
+            (false, None) => (Went::Dropped, Some("not_shown")),
+        };
+        self.say(held, went, why, by);
+    }
+
+    /// Its asker asked for another light in its place, unless it had lapsed
+    /// by then.
+    fn replaced(&mut self, held: &mut Held, now_us: u64) {
+        if held.request.claim.holds_at(&self.clock_id, now_us) {
+            let by = Some(held.request.claim.source.clone());
+            self.say(held, Went::Cut, Some("replaced"), by);
+        } else {
+            self.over(held);
+        }
+    }
+
+    /// An ask that was never taken.
+    fn refuse(&mut self, request: &LightRequest, why: &'static str, now_us: u64) {
+        // What it carries was not checked, or did not pass.
+        let id_of = |id: &Option<String>| id.clone().filter(|id| is_id(id));
+        let Some(id) = id_of(&request.id) else {
+            return;
+        };
+        self.push(End {
+            id,
+            cause: id_of(&request.cause),
+            light: request.light.clone(),
+            went: Went::Dropped,
+            why: Some(why),
+            by: None,
+            asked_us: now_us,
+        });
+    }
+
+    fn say(&mut self, held: &mut Held, went: Went, why: Option<&'static str>, by: Option<String>) {
+        let Some(id) = held.request.id.clone() else {
+            return;
+        };
+        if std::mem::replace(&mut held.ended, true) {
+            // Told already. Remembered again, for an asker that renews it
+            // after its claim lapses.
+            self.remember(id);
+            return;
+        }
+        self.push(End {
+            id,
+            cause: held.request.cause.clone(),
+            light: held.request.light.clone(),
+            went,
+            why,
+            by,
+            asked_us: held.asked_us,
+        });
+    }
+
+    fn push(&mut self, end: End) {
+        if !self.ended.contains(&end.id) {
+            self.remember(end.id.clone());
+            self.ends.push(end);
+        }
+    }
+
+    fn remember(&mut self, id: String) {
+        self.ended.retain(|ended| *ended != id);
+        self.ended.push_back(id);
+        if self.ended.len() > MOST_ENDED {
+            self.ended.pop_front();
+        }
     }
 
     /// The person asked for their own light at `now_us`: every request
@@ -526,5 +736,273 @@ mod tests {
         requests.person_asked(13 * S);
         assert!(requests.take(seventeenth(24 * S), 14 * S, false));
         assert_eq!(colour(&requests, 14 * S), None);
+    }
+
+    /// An ask with an `id`, for a skill's light.
+    fn ask(source: &str, id: &str, until_us: u64, colour: &str) -> LightRequest {
+        LightRequest {
+            id: Some(id.into()),
+            cause: Some("impulse-1".into()),
+            ..request(source, Priority::Skill, until_us, colour)
+        }
+    }
+
+    type Told = (String, Went, Option<&'static str>, Option<String>);
+
+    /// One look at `now_us`, after what was asked in it: the ends it tells.
+    fn look(requests: &mut Requests, now_us: u64) -> Vec<Told> {
+        let mut told = Vec::new();
+        requests.ends(now_us, |end| {
+            told.push((end.id, end.went, end.why, end.by));
+        });
+        requests.outranked(now_us, |_, _| {});
+        told
+    }
+
+    fn told(id: &str, went: Went, why: Option<&'static str>, by: Option<&str>) -> Vec<Told> {
+        vec![(id.into(), went, why, by.map(str::to_owned))]
+    }
+
+    fn drew(requests: &mut Requests, source: &str, colour: &str) {
+        requests.reached(source, &Light::new(true, colour, 3).unwrap());
+    }
+
+    /// Renewed under its `id`, it is one ask: nothing is told until its
+    /// light lapses, and it was done if the ring showed it.
+    #[test]
+    fn a_light_shown_and_lapsed_was_done_and_its_renewals_are_one_ask() {
+        let mut requests = Requests::new(BOOT);
+        requests.take(ask("skill:a", "a-1", 10 * S, "blue"), 0, false);
+        assert_eq!(look(&mut requests, 0), []);
+        drew(&mut requests, "skill:a", "blue");
+        requests.take(ask("skill:a", "a-1", 15 * S, "blue"), 5 * S, false);
+        assert_eq!(look(&mut requests, 14 * S), []);
+        let mut ends = Vec::new();
+        requests.ends(15 * S, |end| ends.push(end));
+        let blue = Light::new(true, "blue", 3).unwrap();
+        assert_eq!(
+            ends,
+            [End {
+                id: "a-1".into(),
+                cause: Some("impulse-1".into()),
+                light: blue,
+                went: Went::Did,
+                why: None,
+                by: None,
+                asked_us: 0,
+            }]
+        );
+        assert_eq!(look(&mut requests, 16 * S), [], "once");
+    }
+
+    /// A light given back early was done too. Without an `id` nothing is
+    /// ever told.
+    #[test]
+    fn a_light_given_back_was_done_and_one_without_an_id_is_told_nothing() {
+        let mut requests = Requests::new(BOOT);
+        requests.take(ask("skill:a", "a-1", 10 * S, "blue"), 0, false);
+        requests.take(request("skill:b", Priority::Idle, 10 * S, "red"), 0, false);
+        drew(&mut requests, "skill:a", "blue");
+        assert_eq!(look(&mut requests, S), []);
+        requests.take(ask("skill:a", "a-1", 0, "blue"), 2 * S, false);
+        assert_eq!(
+            look(&mut requests, 2 * S),
+            told("a-1", Went::Did, None, None)
+        );
+        assert_eq!(colour(&requests, 2 * S), Some("red"));
+        assert_eq!(look(&mut requests, 20 * S), []);
+    }
+
+    /// The ring drew something of its own over it all the while, or
+    /// nothing: the light was never seen, so it was not done.
+    #[test]
+    fn a_light_the_ring_never_showed_was_not_done() {
+        let mut requests = Requests::new(BOOT);
+        requests.take(ask("skill:a", "a-1", 10 * S, "blue"), 0, false);
+        // Another's light, and an earlier light of its own.
+        drew(&mut requests, "skill:b", "blue");
+        drew(&mut requests, "skill:a", "red");
+        assert_eq!(look(&mut requests, S), []);
+        assert_eq!(
+            look(&mut requests, 10 * S),
+            told("a-1", Went::Dropped, Some("not_shown"), None)
+        );
+    }
+
+    /// A light under another's is not over while it holds: it shows again
+    /// once that one lapses. It ends by what was over it when it lapsed.
+    #[test]
+    fn a_light_outranked_ends_when_it_lapses_by_what_was_over_it() {
+        let mut requests = Requests::new(BOOT);
+        for (id, shown) in [("a-1", true), ("a-2", false)] {
+            let start = if shown { 0 } else { 20 * S };
+            requests.take(ask("skill:a", id, start + 10 * S, "blue"), start, false);
+            if shown {
+                drew(&mut requests, "skill:a", "blue");
+            }
+            let over = request("control:c_1", Priority::Conversation, start + 12 * S, "red");
+            requests.take(over, start + S, false);
+            assert_eq!(look(&mut requests, start + S), []);
+            let went = if shown { Went::Cut } else { Went::Dropped };
+            assert_eq!(
+                look(&mut requests, start + 10 * S),
+                told(id, went, Some("outranked"), Some("control:c_1"))
+            );
+        }
+        // Over it for a while only: done.
+        requests.take(ask("skill:a", "a-3", 60 * S, "blue"), 40 * S, false);
+        drew(&mut requests, "skill:a", "blue");
+        let over = request("control:c_1", Priority::Conversation, 45 * S, "red");
+        requests.take(over, 41 * S, false);
+        assert_eq!(look(&mut requests, 41 * S), []);
+        assert_eq!(look(&mut requests, 45 * S), []);
+        assert_eq!(
+            look(&mut requests, 60 * S),
+            told("a-3", Went::Did, None, None)
+        );
+    }
+
+    /// The person's own light ends a claim for good, so its ask is told at
+    /// once, and never again however long its asker goes on renewing it.
+    #[test]
+    fn the_persons_light_ends_an_ask_at_once_and_only_once() {
+        let mut requests = Requests::new(BOOT);
+        requests.take(ask("skill:a", "a-1", 10 * S, "blue"), 0, false);
+        requests.take(ask("skill:b", "b-1", 10 * S, "green"), 0, false);
+        drew(&mut requests, "skill:b", "green");
+        assert_eq!(look(&mut requests, 0), []);
+        requests.person_asked(S);
+        let mut ends = look(&mut requests, S);
+        ends.sort_by(|a, b| a.0.cmp(&b.0));
+        let person = Some("person".to_owned());
+        assert_eq!(
+            ends,
+            [
+                (
+                    "a-1".into(),
+                    Went::Dropped,
+                    Some("outranked"),
+                    person.clone()
+                ),
+                ("b-1".into(), Went::Cut, Some("outranked"), person),
+            ]
+        );
+        // Renewed while given way, by an asker that has not heard; then
+        // lapsed; then asked again under the ended id: it shows, as today,
+        // and nothing more is told of it.
+        requests.take(ask("skill:a", "a-1", 20 * S, "blue"), 5 * S, false);
+        assert_eq!(look(&mut requests, 6 * S), []);
+        assert_eq!(colour(&requests, 6 * S), None);
+        // Others' ends meanwhile do not make it forgotten.
+        for n in 0..2 * MOST_ENDED as u64 {
+            let at = 7 * S + n;
+            requests.take(ask("skill:c", &format!("c-{n}"), 0, "red"), at, false);
+            assert_eq!(look(&mut requests, at).len(), 1);
+        }
+        assert_eq!(look(&mut requests, 20 * S), []);
+        requests.take(ask("skill:a", "a-1", 40 * S, "blue"), 30 * S, false);
+        assert_eq!(look(&mut requests, 30 * S), []);
+        assert_eq!(colour(&requests, 30 * S), Some("blue"));
+        assert_eq!(look(&mut requests, 40 * S), []);
+    }
+
+    /// Another `id` from the same asker is a new ask: the one before it was
+    /// cut by that asker, and the new one is a claim of its own, so the
+    /// person's earlier light is not over it.
+    #[test]
+    fn another_id_is_a_new_ask_and_cuts_the_one_before_it() {
+        let mut requests = Requests::new(BOOT);
+        requests.take(ask("skill:a", "a-1", 10 * S, "blue"), 0, false);
+        requests.take(ask("skill:a", "a-2", 10 * S, "green"), S, false);
+        assert_eq!(
+            look(&mut requests, S),
+            told("a-1", Went::Cut, Some("replaced"), Some("skill:a"))
+        );
+        requests.person_asked(2 * S);
+        assert_eq!(look(&mut requests, 2 * S).len(), 1);
+        assert_eq!(colour(&requests, 2 * S), None);
+        requests.take(ask("skill:a", "a-2", 12 * S, "green"), 3 * S, false);
+        assert_eq!(colour(&requests, 3 * S), None, "a renewal stays given way");
+        requests.take(ask("skill:a", "a-3", 12 * S, "red"), 4 * S, false);
+        assert_eq!(look(&mut requests, 4 * S), []);
+        assert_eq!(colour(&requests, 4 * S), Some("red"));
+        // One that had lapsed by then ended by itself.
+        drew(&mut requests, "skill:a", "red");
+        requests.take(ask("skill:a", "a-4", 20 * S, "blue"), 13 * S, false);
+        assert_eq!(
+            look(&mut requests, 13 * S),
+            told("a-3", Went::Did, None, None)
+        );
+    }
+
+    /// Whatever is not taken is told so, or its asker would wait for good.
+    #[test]
+    fn an_ask_never_taken_is_dropped_and_says_why() {
+        let mut requests = Requests::new(BOOT);
+        let dropped = |id, why| told(id, Went::Dropped, Some(why), None);
+        requests.take(ask("skill:a", "late", 5 * S, "blue"), 5 * S, false);
+        assert_eq!(look(&mut requests, 5 * S), dropped("late", "expired"));
+        requests.take(ask("skill:a", "far", 60 * S, "blue"), 5 * S, false);
+        assert_eq!(look(&mut requests, 5 * S), dropped("far", "refused"));
+        let mut bad = ask("skill:a", "bad", 10 * S, "blue");
+        bad.light.colour = "no colour".into();
+        requests.take(bad.clone(), 5 * S, false);
+        assert_eq!(look(&mut requests, 5 * S), dropped("bad", "refused"));
+        // No id there is: nobody to tell.
+        bad.id = Some("not an id".into());
+        requests.take(bad, 5 * S, false);
+        assert_eq!(look(&mut requests, 5 * S), []);
+        for n in 0..MOST_SOURCES {
+            let source = format!("skill:s{n}");
+            assert!(requests.take(ask(&source, &source, 10 * S, "red"), 5 * S, false));
+        }
+        assert!(!requests.take(ask("skill:a", "one-more", 10 * S, "blue"), 5 * S, false));
+        assert_eq!(look(&mut requests, 5 * S), dropped("one-more", "full"));
+    }
+
+    /// A renewal that is no light there is changes nothing of the ask it
+    /// renews. One read just after the claim lapsed still renews the ask.
+    #[test]
+    fn a_bad_or_late_renewal_does_not_end_the_ask() {
+        let mut requests = Requests::new(BOOT);
+        requests.take(ask("skill:a", "a-1", 10 * S, "blue"), 0, false);
+        drew(&mut requests, "skill:a", "blue");
+        let mut bad = ask("skill:a", "a-1", 20 * S, "blue");
+        bad.light.level = 9;
+        requests.take(bad, S, false);
+        assert_eq!(look(&mut requests, S), []);
+        assert_eq!(colour(&requests, S), Some("blue"));
+        // Another asker is read first in the look the renewal comes in.
+        let at = 10 * S + 1;
+        requests.take(ask("skill:b", "b-1", 5 * S, "red"), at, false);
+        requests.take(ask("skill:a", "a-1", 20 * S, "blue"), at, false);
+        assert_eq!(
+            look(&mut requests, at),
+            told("b-1", Went::Dropped, Some("expired"), None)
+        );
+        assert_eq!(
+            look(&mut requests, 20 * S),
+            told("a-1", Went::Did, None, None)
+        );
+    }
+
+    /// As the program stops, what is still held ends there.
+    #[test]
+    fn asks_still_held_end_as_the_program_stops() {
+        let mut requests = Requests::new(BOOT);
+        requests.take(ask("skill:a", "a-1", 10 * S, "blue"), 0, false);
+        requests.take(ask("skill:b", "b-1", 10 * S, "red"), 0, false);
+        drew(&mut requests, "skill:b", "red");
+        assert_eq!(look(&mut requests, 0), []);
+        let mut ends = Vec::new();
+        requests.stopped(S, |end| ends.push((end.id, end.went, end.why)));
+        ends.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            ends,
+            [
+                ("a-1".into(), Went::Dropped, Some("stopped")),
+                ("b-1".into(), Went::Cut, Some("stopped")),
+            ]
+        );
     }
 }
