@@ -64,10 +64,11 @@ kept routine, in its window, someone there ──> pai-skills raises a run (own,
   `settled`, wait through talk and pauses, and are held by a hold of their scope and by the
   person's kept rules ([choice.md](choice.md)). A routine runs for someone who said yes days
   ago, not for a live ask, so it is held like anything else the lamp starts by itself.
-- **Ids.** Each raise has a fresh id, as the impulse side makes them (`{skill}-{tag}-{count}`,
-  never made twice, contract 0.2): `routines-offer-<n>` for an offer and `routines-run-<n>` for a
-  run. Which habit or routine it is goes in its facts (`habit`, `routine`: short opaque ids that
-  pass `pai_msgs::is_id`, never a setting's words such as "warm white"). So an offer raised again
+- **Ids.** Each raise takes the impulse side's own id, `routines-<tag>-<count>` (`impulses.rs`:
+  the process's start tag and a count, so an id is never made twice, across restarts too,
+  contract 0.2). An offer and a run are told apart by their facts (`offer` or `run`), and which
+  habit or routine it is goes there too (`habit`, `routine`: short opaque ids that pass
+  `pai_msgs::is_id`, never a setting's words such as "warm white"). So an offer raised again
   on the habit's next day is a new impulse to the choice, not the one already decided.
 - **The offer:** `kind: own`, `words: true`, `plain: false`. Only the
   mind words it, from `skills/brief`'s line for `routines`. Its facts are the habit, the act and
@@ -141,7 +142,7 @@ nothing kept without a yes.
 | Name | Kind | Writer | Readers | Shape |
 |---|---|---|---|---|
 | `learn/notes` | event | `pai-learn` | `pai-choice`, `pai-mood`, **`pai-skills`** (added: a habit counts only an act its note says `went_on`) | unchanged |
-| `skills/impulses` | kept | `pai-skills` | `pai-choice` | unchanged. The `routines` skill raises offers (`own`, `words: true`, `plain: false`, facts `{habit, actor, verb, setting, at_min, days}`) and runs (`own`, `words: false`, facts `{routine}`), each with a fresh id (`routines-offer-<n>`, `routines-run-<n>`) |
+| `skills/impulses` | kept | `pai-skills` | `pai-choice` | unchanged. The `routines` skill raises offers (`own`, `words: true`, `plain: false`, facts `{offer, habit, actor, verb, setting, at_min, days}`) and runs (`own`, `words: false`, facts `{run, routine}`), each with the impulse side's own fresh id (`routines-<tag>-<count>`) |
 
 | Name | Provided by | Called by | Shape |
 |---|---|---|---|
