@@ -167,7 +167,7 @@ progress = "Progress on work you handed over for the person: {who} is still work
 progress_signs = " Signs of a step forward in it: {signs}."
 progress_a_minute = " It has been at it for about a minute."
 progress_minutes = " It has been at it for about {minutes} minutes."
-# The still-working beats, said as they are: the first, the second and third in turn, the last.
+# The still-working beats (PAI_PROGRESS_NEWS=still), said as they are: the first, the second and third in turn, the last.
 still_0 = "Still on it, I'll tell you when it's ready."
 still_1 = "Still working on that, hang on."
 still_2 = "Taking a bit longer, I'm still on it."
