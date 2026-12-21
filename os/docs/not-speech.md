@@ -661,8 +661,7 @@ one is chosen) and kept in the thread as the lamp's:
   with no words began before request N's answer from the agent was heard:
   that answer, read on past it, is said in its place"). It decides nothing
   about which lines are heard. A line cut before its ask reached the agent
-  at all has nothing kept (request 15 there, cut 98 ms after it was let
-  out): its words are carried, as above, only while they are in flight.
+  at all has nothing kept.
 - **Words on the way** (#4938, lamp-06c1, 3 Nov 02:34): a "Stop Lamp." over
   a story committed on 760 ms of speech, and speech to text's final came
   back with no words, so it was asked the wordless question (then "Did
