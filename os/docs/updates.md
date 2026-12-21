@@ -85,6 +85,19 @@ now have neither. An older binary on a newer unit, or a newer
 one on an older unit, takes the line it does not know or misses one it does
 not need, as updates.md's one-build-apart rule asks.
 
+**Units the product no longer carries** (`install::RETIRED`, Brain v3, 20 Dec
+2026: `pai-addons.service` with `/opt/pai/addons`, and `pai-policy.service`
+with `/opt/pai/policy` and its decision logs in `/var/lib/pai-policy`) are
+taken off a lamp only by `lamp-update install`: each is stopped and disabled,
+its drop-ins and folders go, and its unit file last, so an install cut short
+finishes at the next one. A round's `plan` skips an installed part whose
+binary the new build lacks, so **a lamp that only takes rounds keeps a
+retired unit running** until `install` runs once. Lamps moving from 21233 are
+not affected: the migration retires `lamp-addons.service` and
+`lamp-policy.service` itself (`catalog::RETIRED`). The development lamps on
+22896 need `lamp-update install` once after the build that removes them; a
+round doing it is a follow-up (Reviewer 4 on #11999).
+
 The app's photo of a person comes to the eyes in parts on the bus's
 `eyes/photo` (#10152): the folder pai-cloud and the eyes shared,
 `/run/pai-photos`, goes from `pai.conf` and from every unit that named
@@ -4013,7 +4026,8 @@ a new voice changes nothing for it; under a new unit, which hides the
 folder, it would read no, the safe side, but the update brings each unit
 with its build. A new reader beside an old voice hears
 no message and takes every yes for no (no face read, no room sounds
-classified, no desk picture, no gaze for skills) until the new voice says
+classified, no desk picture, no gaze for skills, the four seen reactions
+shown not allowed on the app's skills page, #10709) until the new voice says
 it, within a second of its start: the safe side. Root's helper no longer
 restarts pai-ears after the app's room sounds yes (pai-ears follows the
 topic); an old pai-ears beside a new helper, which read that yes only at

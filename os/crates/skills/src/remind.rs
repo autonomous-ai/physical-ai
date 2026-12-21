@@ -20,13 +20,12 @@
 //!   no memory and writes nothing beyond the schedule's entry.
 //! - Only in a skill a trigger starts: a person who asks for a reminder asks
 //!   the voice, which sets it and says its time back.
-use crate::Permissions;
+use crate::{Permissions, actions::Actions};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
-use std::path::Path;
 use std::time::Duration;
 
 /// The most a skill's reminders are set in any 24 hours.
@@ -297,16 +296,16 @@ impl Tally {
     }
 }
 
-/// One call on the actions part's socket: its answer, whole.
-fn call(socket: &Path, name: &str, args: Value) -> io::Result<Value> {
-    let mut stream = UnixStream::connect(socket)?;
+/// One call on the actions part ([`Actions`]): its answer, whole.
+fn call(actions: &Actions, name: &str, args: Value) -> io::Result<Value> {
+    let call = json!({"op": "call", "name": name, "args": args});
+    if let Some(answer) = actions.on_bus(&call, ACTIONS_TIMEOUT) {
+        return answer;
+    }
+    let mut stream = UnixStream::connect(&actions.socket)?;
     stream.set_read_timeout(Some(ACTIONS_TIMEOUT))?;
     stream.set_write_timeout(Some(ACTIONS_TIMEOUT))?;
-    writeln!(
-        stream,
-        "{}",
-        json!({"op": "call", "name": name, "args": args})
-    )?;
+    writeln!(stream, "{call}")?;
     let mut line = String::new();
     BufReader::new(stream.take(MOST_ANSWER_BYTES)).read_line(&mut line)?;
     serde_json::from_str(&line).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
@@ -319,10 +318,10 @@ fn refusal(answer: &Value) -> &str {
 
 /// What is set and not yet said with these words, as the schedule lists it
 /// for the room: its `clock`, if any is; or why that can't be known.
-fn already_set(socket: &Path, words: &str) -> Result<Option<String>, String> {
+fn already_set(actions: &Actions, words: &str) -> Result<Option<String>, String> {
     let mut after_id = 0;
     for _ in 0..MOST_PAGES {
-        let answer = call(socket, "list_reminders", json!({ "after_id": after_id }))
+        let answer = call(actions, "list_reminders", json!({ "after_id": after_id }))
             .map_err(|error| format!("the actions part was not reached ({error})"))?;
         if answer["ok"] != true {
             return Err(refusal(&answer).to_owned());
@@ -356,7 +355,7 @@ fn already_set(socket: &Path, words: &str) -> Result<Option<String>, String> {
 /// [`MOST_A_DAY`] (in `tally`, at `now_us`) and the schedule's list of
 /// what is set; the journal's words for how it went, never its words.
 pub fn set(
-    socket: &Path,
+    actions: &Actions,
     skill: &str,
     permissions: &Permissions,
     remind: &Remind,
@@ -371,7 +370,7 @@ pub fn set(
     if tally.count(skill, now_us) >= MOST_A_DAY {
         return format!("{what}: not set, {MOST_A_DAY} set within a day already");
     }
-    match already_set(socket, &remind.words) {
+    match already_set(actions, &remind.words) {
         Ok(Some(clock)) => {
             return format!("{what}: not set, the same words are set already, due {clock}");
         }
@@ -381,7 +380,7 @@ pub fn set(
     // Counted once asked, whatever the answer: an answer lost on the way
     // may still have set it.
     tally.mark(skill, now_us);
-    match call(socket, name, remind.args()) {
+    match call(actions, name, remind.args()) {
         Ok(answer) if answer["ok"] == true => match answer["result"]["status"].as_str() {
             Some("committed") => format!(
                 "{what}: set, due {}",

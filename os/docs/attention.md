@@ -874,7 +874,7 @@ looking at the robot went with speaking to it 65% of the time
 
 What it does:
 
-1. **On the bus.** Once for each request, `attention/addressed`
+1. **On the bus (until 20 Dec 2026).** Once for each request, `attention/addressed`
    (`pai_msgs::Addressed`, an event): the session and request, when its
    sound began and ended, the rise, whether near, how many looks, the
    tallest face turned to the lamp, the share of looks with a close one,
@@ -882,6 +882,9 @@ What it does:
    sign the ears or the eyes said nothing fresh about is `null`, not
    `false`. It is published when the request's sound ends, or when its
    answer begins if that comes first, for the Policy and anything else.
+   Since `pai-policy`, its only reader, was removed (the owner's split,
+   20 Dec 2026), the judgement is no longer published: it only lets an
+   answer out in a busy room (2. below).
    A turn the lamp wrote itself (a hello, a look) is not told, nor a
    request cancelled before either.
 

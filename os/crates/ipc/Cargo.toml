@@ -19,8 +19,9 @@ pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 
 [features]
-# A test's eyes on the bus (`eyes_who::fake_eyes`), for the parts that ask them.
-# Only tests turn it on; no part's build does.
+# A test's eyes on the bus (`eyes_who::fake_eyes`), and a test's pai-actions on
+# `actions/call` (`actions_call::fake_actions`, `actions_call::calls_for_test`),
+# for the parts that ask them. Only tests turn it on; no part's build does.
 test-seam = ["pai-bus/test-seam"]
 
 [dev-dependencies]
