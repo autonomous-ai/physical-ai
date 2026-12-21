@@ -11,11 +11,32 @@
 //! ways say the same words. pai-skills holds the same lines to the same
 //! check at load ([`checked_words`]), and refuses a skill whose words fail.
 use serde::Deserialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Where the lamp's skills are installed (`pai-skills --dir` in the
 /// product's unit), each in a folder of its name.
 pub const INSTALLED: &str = "/var/lib/pai/skills";
+
+/// The skills folder the voice reads, as the manage helper and lamp-update
+/// say it on `skills/folder` (#10709): [`INSTALLED`] when they say it, and
+/// a folder never there when they say another, so no other is ever read.
+/// With nothing said (neither has run since the lamp started), [`INSTALLED`]
+/// itself: the fallback, not counted on the bus. Read at each use.
+pub fn installed_folder() -> PathBuf {
+    installed_folder_on(pai_bus::Bus::from_environment().ok().as_ref())
+}
+
+/// [`installed_folder`] with the bus `bus`.
+pub fn installed_folder_on(bus: Option<&pai_bus::Bus>) -> PathBuf {
+    let said = bus
+        .and_then(|bus| bus.latest(pai_msgs::SkillFolder::TOPIC).ok().flatten())
+        .and_then(|message| message.parse::<pai_msgs::SkillFolder>().ok());
+    match said {
+        None => PathBuf::from(INSTALLED),
+        Some(said) if said.folder == INSTALLED => PathBuf::from(said.folder),
+        Some(_) => Path::new(INSTALLED).join(".not-the-said-folder"),
+    }
+}
 
 /// Each line of a skill's own words (`section`, #940) is words of 1 to
 /// [`crate::say::MOST_WORDS_BYTES`] bytes with no control characters, with
@@ -845,7 +866,7 @@ impl NewsWords {
 
     /// Task news' words as installed, or the built-in ones.
     pub fn installed() -> Self {
-        Self::in_dir(Path::new(INSTALLED))
+        Self::in_dir(&installed_folder())
     }
 
     /// Task news' words in the skills folder `dir`, or the built-in ones.
@@ -966,7 +987,7 @@ impl ReminderWords {
 
     /// Reminders' words as installed, or the built-in ones.
     pub fn installed() -> Self {
-        Self::in_dir(Path::new(INSTALLED))
+        Self::in_dir(&installed_folder())
     }
 
     /// Reminders' words in the skills folder `dir`, or the built-in ones.
@@ -982,6 +1003,42 @@ mod tests {
     /// The repository's skills folder.
     fn skills() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
+    }
+
+    /// #10709: the skills folder as `skills/folder` says it; the
+    /// product's with nothing said, and one never there when another
+    /// folder is said, so no other is read.
+    #[test]
+    fn the_skills_folder_is_the_one_skills_folder_says() {
+        let root = std::env::temp_dir().join(format!("skills-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        assert_eq!(installed_folder_on(None), Path::new(INSTALLED));
+        assert_eq!(installed_folder_on(Some(&bus)), Path::new(INSTALLED));
+        let say = |folder: &str| {
+            bus.publisher_declared(
+                pai_msgs::SkillFolder::TOPIC,
+                &pai_msgs::SkillFolder::declaration(),
+                "test",
+            )
+            .unwrap()
+            .publish_json(
+                pai_bus::monotonic_us(),
+                &pai_msgs::SkillFolder {
+                    folder: folder.into(),
+                    fingerprint: "f".into(),
+                },
+            )
+            .unwrap();
+        };
+        say("/home/someone/skills");
+        let elsewhere = installed_folder_on(Some(&bus));
+        assert_ne!(elsewhere, Path::new(INSTALLED));
+        assert_ne!(elsewhere, Path::new("/home/someone/skills"));
+        assert!(!elsewhere.exists());
+        say(INSTALLED);
+        assert_eq!(installed_folder_on(Some(&bus)), Path::new(INSTALLED));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// The skills' own words are read and pass; with none, or broken, the

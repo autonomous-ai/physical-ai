@@ -7544,6 +7544,43 @@ khi chưa có gì được báo (một `pai-skills` cũ hơn topic này, trong m
 phát hành), đọc `tools.json` của chính thư mục đó. Danh sách công cụ của
 executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
 
+### Thư mục kỹ năng trên bus (`skills/folder`, #10709)
+
+Hai bên ghi vào thư mục kỹ năng báo nó trên topic được giữ `skills/folder`
+của bus (`SkillFolder`, [msgs.md](../msgs.md)): đường dẫn và một dấu vân tay
+của những gì trong đó (`pai_msgs::folder_fingerprint`: SHA-256 của đường dẫn
+từng tệp trong thư mục, kích thước và lúc ghi; bỏ qua tệp ẩn và thư mục
+`tests/` của kỹ năng, như lần tải lại vẫn bỏ qua). Chỉ báo khi giá trị khác với
+giá trị bus đang giữ (`pai_update::product_skills::say_folder`).
+
+- **Bên ghi.** Manage helper sau mỗi `install`, `remove` và mỗi yêu cầu nó
+  trả lời (`pai-skills-manage@.service` được ghi `/run/pai-bus` cho việc
+  này), và lamp-update sau mỗi lượt cập nhật có thực hiện: các kỹ năng sản
+  phẩm nó đặt vào hoặc trả lại, và sau khi khởi động, thư mục như hiện có, vì
+  bus không giữ gì qua lần khởi động lại máy. Lệnh cài của lamp-update không
+  báo gì: nó ghi lên một thư mục gốc khi các dịch vụ đã dừng, thường là của
+  một ảnh đĩa, và `pai-skills` đọc cả thư mục khi khởi động.
+- **Bên đọc.** `pai-skills` đọc lại thư mục khi dấu vân tay được báo cho
+  `--dir` của nó thay đổi (`folder_now`), không tự nhìn vào thư mục. Giọng
+  nói lấy thư mục kỹ năng từ topic này (`skill_words::installed_folder`: lời
+  của kỹ năng, âm thanh, các bước làm quen, tên kỹ năng tự tạo hoặc thêm vào,
+  và thư mục kỹ năng đẩy từ máy tính bên cạnh): `/var/lib/pai/skills` khi
+  topic báo thư mục đó, một thư mục không tồn tại khi topic báo thư mục khác,
+  nên không bao giờ đọc thư mục nào khác.
+- **Chưa được báo** (chưa có gì từ lúc đèn khởi động, hoặc bản dựng trước
+  topic này): `pai-skills` nhìn vào thư mục mỗi 2 giây và giọng nói đọc
+  `/var/lib/pai/skills`, như trước. Đường dự phòng này không được tính là
+  đi qua bus. Thư mục khác được báo không phải của `pai-skills`: nó nhìn vào
+  thư mục của chính nó.
+- **Không bắt được.** Một tệp trong thư mục bị sửa tay, không qua bên ghi
+  nào, khi topic đã được báo, chỉ được tải ở lần báo sau hoặc khi khởi động
+  lại.
+- Kiểm thử: `crates/skills/tests/it/folder_topic.rs`,
+  `crates/update/src/product_skills.rs`
+  (`the_folder_is_said_when_it_changed_and_only_then`) và kiểm thử
+  `skill_words` của giọng nói. Bản đầy đủ ở [skills.md](../skills.md),
+  "The skills folder on the bus".
+
 ## Tác vụ của kỹ năng (`do.task`, #6305)
 
 Phần 2 của #6071 (theo các điều kiện của first builder ở đó): một kỹ năng

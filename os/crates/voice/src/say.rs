@@ -49,7 +49,8 @@
 //!   [`SKILL_WAITS_US`], and then says it itself.
 //! - **A skill's own sound** (#938, `sounds/`): in place of the words,
 //!   `sound` is the absolute path of a short WAV under the skills folder
-//!   ([`DEFAULT_SOUNDS`]), read and checked ([`read_sound`]) on the
+//!   ([`crate::skill_words::installed_folder`], as `skills/folder` says it
+//!   when the voice starts), read and checked ([`read_sound`]) on the
 //!   client's thread when the ask arrives, never on the voice's loop. Its
 //!   samples are taken at the voice's next pass and played at once as a
 //!   turn of the lamp's own, as the head tap's "hm?" is, through the same
@@ -215,9 +216,6 @@ pub const GROUP_ENVIRONMENT: &str = "PAI_SAY_GROUP";
 /// The voice runs as root and its own runtime directory is closed to
 /// others: the socket has a directory of its own.
 pub const DEFAULT_SOCKET: &str = "/run/pai-say/say.sock";
-/// The skills folder, absolute, `pai-skills`'s own: a sound is played
-/// only from under it.
-pub const DEFAULT_SOUNDS: &str = "/var/lib/pai/skills";
 /// At most one skill's sound this often: a living thing chimes rarely.
 pub const SOUND_EVERY_US: u64 = 30_000_000;
 /// pai-control's folder of paired computers' clips, absolute, its own
@@ -2285,7 +2283,7 @@ impl Says {
         match Self::serve_with_clips(
             &path,
             group,
-            Path::new(DEFAULT_SOUNDS),
+            &crate::skill_words::installed_folder(),
             Path::new(DEFAULT_CLIPS),
             recordings,
         ) {

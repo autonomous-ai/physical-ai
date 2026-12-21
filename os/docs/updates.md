@@ -1708,6 +1708,17 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   writes them without a quiet moment or a restart (pai-skills reloads its
   folder by itself), putting back what it wrote if a file fails, and is the
   lamp's build.
+- **Said on the bus** (#10709): after each round that acts (`serve`,
+  `once`), the folder as it is goes on the bus's kept `skills/folder`
+  (`product_skills::say_folder`, the path and a fingerprint, never the
+  files) when the bus does not keep it so already: what the round placed
+  or put back, and after a start, as the bus keeps nothing across a
+  reboot, the folder as it is. pai-skills reads the folder again when it
+  changes, and the voice takes the folder from it ([skills.md](skills.md),
+  "The skills folder on the bus"). A round's write in the middle of a
+  switch is said when the round ends; a restarted pai-skills reads the
+  whole folder as it starts. `lamp-update install` says nothing: it writes
+  onto a root with the services stopped, often an image's.
 - **The sandbox:** `lamp-update.service` has `-/var/lib/lampOS/skills` in
   `ReadWritePaths`. A round with files to write first makes and removes
   `.lamp-update-probe` there; one that can't (a unit from before) fails,

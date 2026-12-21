@@ -854,6 +854,7 @@ const BUS_TOPICS: &[&str] = &[
     "skills/brief/reply",
     "skills/brief/request",
     "skills/events",
+    "skills/folder",
     "skills/holds",
     "skills/impulses",
     "skills/run/reply",

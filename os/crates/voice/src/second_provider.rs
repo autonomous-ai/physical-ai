@@ -21868,10 +21868,10 @@ async fn answer(
                 // Under the function the call named and under its skill's
                 // own name, which pai-services looks a run's send up by
                 // (#8475, the first builder's P2 on #8550).
-                let folders = crate::told_when_asked::SKILLS_FOLDERS.map(std::path::Path::new);
+                let folders = crate::told_when_asked::skills_folders();
                 if let Err(error) = crate::told_when_asked::keep_asked(
                     std::path::Path::new(crate::told_when_asked::SPOKEN_ASKS_FILE),
-                    &folders,
+                    &folders.each_ref().map(std::path::PathBuf::as_path),
                     &skill,
                     now_ms,
                 ) {

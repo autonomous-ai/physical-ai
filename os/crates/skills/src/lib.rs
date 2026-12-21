@@ -13356,13 +13356,10 @@ struct Line {
     payload_b64: Option<String>,
 }
 
-/// Whether a file or folder is hidden: its name begins with a dot. A folder
-/// copied from a Mac carries `._NAME` AppleDouble files beside each file,
-/// binary and named like it (lamp-4ace, 2026-10-16); they are not the
-/// skill's.
+/// Whether a file or folder is hidden ([`pai_msgs::hidden`]: its name
+/// begins with a dot), the one rule `skills/folder`'s fingerprint keeps too.
 pub fn hidden(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+    pai_msgs::hidden(path)
 }
 
 /// Every message in the `.jsonl` files of `dir`, in the order of their

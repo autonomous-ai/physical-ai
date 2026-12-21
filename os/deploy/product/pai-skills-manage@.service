@@ -57,7 +57,8 @@ SyslogIdentifier=pai-skills
 RuntimeMaxSec=60
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills
+# The bus, to say the skills folder after each request (skills/folder, #10709; docs/skills.md).
+ReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills -/run/pai-bus
 ProtectHome=yes
 PrivateTmp=yes
 PrivateNetwork=yes

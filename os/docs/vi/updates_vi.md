@@ -1565,6 +1565,21 @@ chiếu mã băm của từng tệp và mở từng kho hai lần bằng mã đ�
 Bài này đổi tên thư mục cục bộ. Bài kiểm tra trên máy ảo cùng kiến trúc
 kiểm tra nhật ký cập nhật và việc khởi động các dịch vụ.
 
+## Kỹ năng sản phẩm được báo trên bus (#10709)
+
+Sau mỗi lượt cập nhật có thực hiện (`serve`, `once`), lamp-update báo thư mục
+kỹ năng như hiện có trên topic được giữ `skills/folder` của bus
+(`product_skills::say_folder`: đường dẫn và dấu vân tay, không bao giờ là các
+tệp), chỉ khi bus chưa giữ đúng giá trị đó: những gì lượt cập nhật đặt vào
+hoặc trả lại, và sau khi khởi động, thư mục như hiện có, vì bus không giữ gì
+qua lần khởi động lại máy. pai-skills đọc lại thư mục khi nó thay đổi, và
+giọng nói lấy thư mục từ topic này ([skills_vi.md](skills_vi.md), "Thư mục kỹ
+năng trên bus"). Phần ghi giữa một lần chuyển bản dựng được báo khi lượt kết
+thúc; pai-skills khởi động lại thì đọc cả thư mục. `lamp-update install`
+không báo gì: nó ghi lên một thư mục gốc khi các dịch vụ đã dừng, thường là
+của một ảnh đĩa. Bản đầy đủ ở [updates.md](../updates.md), "The product's
+skills".
+
 ## Nhật ký hệ thống (#7254)
 
 Quy trình phát hành không dùng `--image` hay `--journal-image`. Sau khi

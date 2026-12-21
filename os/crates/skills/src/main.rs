@@ -593,8 +593,16 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
         *flag = value.into();
     }
     let done = match (command, named.as_slice()) {
-        ("install", [from]) => package::install(&dir, Some(&state), Path::new(from)),
-        ("remove", [name]) => package::remove(&dir, Some(&state), name),
+        ("install", [from]) => {
+            let done = package::install(&dir, Some(&state), Path::new(from));
+            say_folder(&dir);
+            done
+        }
+        ("remove", [name]) => {
+            let done = package::remove(&dir, Some(&state), name);
+            say_folder(&dir);
+            done
+        }
         ("list", []) if refusals => package::refusals(&dir),
         ("list", []) => package::list(&dir).map(|listed| listed.trim_end().to_owned()),
         // The manage helper (#1722): one request on the standard input, its
@@ -680,7 +688,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 key_file,
                 channel: web,
             });
-            return match package::asked(
+            let answered = package::asked(
                 &dir,
                 Path::new(pai_voice::made_skill::DIRECTORY),
                 &state,
@@ -695,7 +703,11 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 }),
                 std::io::stdin(),
                 std::io::stdout(),
-            ) {
+            );
+            // Whatever was asked: a request that changed nothing says the
+            // same fingerprint again, which no reader acts on.
+            say_folder(&dir);
+            return match answered {
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::FAILURE,
                 Err(error) => {
@@ -747,30 +759,35 @@ fn asked_folders(push: Option<PathBuf>, dev: Option<PathBuf>) -> (PathBuf, PathB
     )
 }
 
-/// What the folder holds, to see that it changed: every file but the tests,
-/// with its size and when it was written.
-fn fingerprint(dir: &Path) -> Vec<(PathBuf, u64, Option<SystemTime>)> {
-    let mut found = Vec::new();
-    let mut folders = vec![dir.to_path_buf()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            // A Mac's `._NAME` files are not the skill's: no reload for them.
-            if pai_skills::hidden(&path) {
-                continue;
-            }
-            let Ok(meta) = entry.metadata() else { continue };
-            if meta.is_dir() {
-                if entry.file_name() != "tests" {
-                    folders.push(path);
-                }
-            } else {
-                found.push((path, meta.len(), meta.modified().ok()));
-            }
-        }
+/// What the skills folder `dir` holds, to see that it changed: as the
+/// manage helper and lamp-update say it on `skills/folder` (#10709) when
+/// they name `dir`, so the folder is read again when a writer says it
+/// changed. With nothing said (no writer since the lamp started), or another
+/// folder said, the folder looked at here, as before the topic: the
+/// fallback, not counted on the bus.
+fn folder_now(bus: &Bus, dir: &Path) -> String {
+    bus.latest(pai_msgs::SkillFolder::TOPIC)
+        .ok()
+        .flatten()
+        .and_then(|message| message.parse::<pai_msgs::SkillFolder>().ok())
+        .filter(|said| Path::new(&said.folder) == dir)
+        .map_or_else(
+            || pai_msgs::folder_fingerprint(dir),
+            |said| said.fingerprint,
+        )
+}
+
+/// The manage helper's `skills/folder` (#10709): `dir` as it is after an
+/// install, a remove or a request, said on the bus (`PAI_BUS_ROOT`, the
+/// lamp's by default) when it changed, so the running program and the
+/// voice learn it ([`pai_update::product_skills::say_folder`]). One not
+/// said is said in the journal.
+fn say_folder(dir: &Path) {
+    if let Err(error) = Bus::from_environment().and_then(|bus| {
+        pai_update::product_skills::say_folder(&bus, &dir.to_string_lossy(), dir, "skills_manage")
+    }) {
+        eprintln!("pai-skills: skills/folder not said: {error}");
     }
-    found.sort();
-    found
 }
 
 /// Each due chance a gate dropped, one line in the journal (#2602).
@@ -1766,9 +1783,9 @@ fn serve(
                 .lock()
                 .unwrap()
                 .scanned(&scan, unchanged, pai_ipc::monotonic_us());
-            let mut print = fingerprint(dir);
+            let mut print = vec![folder_now(&runner.bus, dir)];
             if let Some(dev) = &options.dev_dir {
-                print.extend(fingerprint(dev));
+                print.push(pai_msgs::folder_fingerprint(dev));
             }
             // The owner's yes to a pushed skill seeing the picture: the app's
             // on, kept for that computer and SHA-256 in the developer folder.
@@ -1777,13 +1794,11 @@ fn serve(
                 .as_deref()
                 .map(package::picture_yes)
                 .unwrap_or_default();
-            print.extend(picture_yes.iter().map(|name| {
-                (
-                    PathBuf::from(format!("{}:{name}", pai_skills::ON_FILE)),
-                    0,
-                    None,
-                )
-            }));
+            print.extend(
+                picture_yes
+                    .iter()
+                    .map(|name| format!("{}:{name}", pai_skills::ON_FILE)),
+            );
             // Reload on marker changes even when robot/health is absent or unchanged.
             let parts =
                 pai_skills::Parts::on_bus(Path::new(pai_skills::PARTS_DIR), Some(&runner.bus));

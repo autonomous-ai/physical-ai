@@ -36,7 +36,7 @@ pub(super) fn supervise(
         cues,
         termination,
         paths.as_ref(),
-        Path::new(crate::skill_words::INSTALLED),
+        &crate::skill_words::installed_folder(),
         wait,
         active,
     )

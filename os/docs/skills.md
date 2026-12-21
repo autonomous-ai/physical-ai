@@ -1571,6 +1571,42 @@ run. The look happens only on a voice given eyes
 killed stays until it starts again; a call then is answered as not
 running. The test uses a folder of Desk tutor's shape.
 
+### The skills folder on the bus (`skills/folder`, #10709)
+
+The folder's two writers say it on the bus's kept `skills/folder`
+(`SkillFolder`, [msgs.md](msgs.md)): its path and a fingerprint of what it
+holds (`pai_msgs::folder_fingerprint`: the SHA-256 of each file's path
+under the folder, size and time written; hidden files and a skill's
+`tests/` left out, as a reload always left them), said only when it is not
+what the bus keeps already (`pai_update::product_skills::say_folder`).
+
+- **Writers.** The manage helper after each `install`, `remove` and request
+  it answers (`pai-skills-manage@.service` may write `/run/pai-bus` for it),
+  and lamp-update after each round it acts on: the product skills it placed
+  or put back, and, after a start, the folder as it is, since the bus keeps
+  nothing across a reboot. lamp-update's install says nothing: it writes onto
+  a root with the services stopped, often an image's, and `pai-skills` reads
+  the whole folder as it starts.
+- **Readers.** `pai-skills` reads its folder again when the fingerprint said
+  for its `--dir` changes (`folder_now`), not by looking at the folder. The
+  voice takes the skills folder from it (`skill_words::installed_folder`:
+  a skill's words, its sounds, the onboarding steps, a made or added
+  skill's names, and the pushed folder beside it): `/var/lib/pai/skills`
+  when that is said, a folder never there when another is said, so no other
+  folder is ever read.
+- **Not said yet** (nothing since the lamp started, or a build before the
+  topic): `pai-skills` looks at the folder every 2 s and the voice reads
+  `/var/lib/pai/skills`, as before. That fallback is not counted as on the
+  bus. Another folder said is not `pai-skills`' own: it looks at its folder.
+- **Not caught.** A file changed in the folder by hand, by neither writer,
+  while the topic is said is loaded at the next say or restart.
+- Tests: `crates/skills/tests/it/folder_topic.rs`
+  (`the_folder_is_read_again_when_skills_folder_says_it_changed_and_only_then`,
+  `the_manage_helper_says_the_folder_after_an_install`),
+  `crates/update/src/product_skills.rs`
+  (`the_folder_is_said_when_it_changed_and_only_then`), and the voice's
+  `skill_words` tests.
+
 ### A skill asked for by its name runs in code (#6772)
 
 With `PAI_SKILL_NAMED=on` (off unless set to `on` exactly; passed to the
@@ -3431,8 +3467,11 @@ for it.
   `--key-file`, the Store's private key (in the form `lamp-update sign`
   takes a key), signed for the Skills Store.
 
-Nothing else is restarted. The running `pai-skills` looks at its folder
-every 2 s, loads every skill again when one changed (cooldowns kept), and
+Nothing else is restarted. `install`, `remove` and each request the
+manage helper answers say the folder on the bus's `skills/folder` when it
+changed (above, "The skills folder on the bus"). The running `pai-skills`
+looks every 2 s at what that topic says, or at the folder itself while
+nothing is said, loads every skill again when one changed (cooldowns kept), and
 writes the skills' functions for the voice again (`tools.json`): an
 installed skill's tool reaches the model at the voice's next session, and a
 removed skill's dim held `until = "ends"` is given back, as at any reload.
