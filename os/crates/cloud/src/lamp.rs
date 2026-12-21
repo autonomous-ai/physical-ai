@@ -698,6 +698,8 @@ impl Real {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            id: None,
+            cause: None,
         };
         out.publish_json(pai_ipc::monotonic_us(), &request)
             .map(|_| ())
