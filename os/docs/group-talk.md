@@ -149,6 +149,9 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
 
 **A line the lamp starts on its own isn't ended by the room's sound
 (`PAI_OWN_LINE_KEEPS=on`, #2220; off unless set).**
+- **Removed in Brain v3.** The coordinator had it wired off
+  (`own_line_keeps = false`), and `while_own_line_waits`, `OwnLineWait` and
+  `LetGoSound` are gone. What follows is how it worked.
 - **The fault:** on lamp-06c1 on 20 Oct (El, #806's step 7), two of three of
   Welcome back's hellos were dropped as `user_interrupted`. A sound the room
   made about 2 s in was admitted before any of the hello's audio
@@ -241,7 +244,7 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
   speaking turned to the lamp. They then say it again over the line or after
   it, and said over it, it stops it. So the first builder keeps the switch
   off until a lamp shows the person's own "not now" ends the hello.
-- **Tested** as functions:
+- **Tested** as functions (the first three went with the rule in Brain v3):
   - `a_line_the_lamp_starts_waits_out_the_rooms_sound_until_it_sounds`, with
     the person's case;
   - `a_sound_let_go_at_its_deadline_stays_that_sound_past_the_own_lines_first_audio`,
@@ -269,6 +272,10 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
 **Talk over the lamp's own line in a busy room isn't a cut-in
 (#2602's design; on in the product since #4933; always on since 11 Dec,
 with no switch, except under `PAI_SIMPLE_CALL`).**
+- **Removed in Brain v3.** Under `PAI_SIMPLE_CALL` (the product's) it was
+  off (`unless_simple`), and the rule, `own_line_busy` and the room-talk
+  setting the coordinator gave the playback mask are gone. What follows is
+  how it worked.
 - **The fault:** on lamp-a63e on 22 Oct a skill's say ended `dropped` as
   `user_interrupted` under office talk. `PAI_OWN_LINE_KEEPS` keeps an own
   line only until it sounds; once it is audible, talk over it is a cut-in.
@@ -333,7 +340,8 @@ with no switch, except under `PAI_SIMPLE_CALL`).**
 - **The busy window:** the 180 s is borrowed from room_told
   (`BUSY_ENDS_AFTER_US`), not measured for this rule; it is to be measured
   on lamp-52e6 in the lamp run.
-- **Tested:** `talk_over_the_lamps_own_line_in_a_busy_room_is_let_go` (the
+- **Tested** (all but the room's three-minute test went with the rule in
+  Brain v3, the mask's `room_talk` with them): `talk_over_the_lamps_own_line_in_a_busy_room_is_let_go` (the
   table: name, face, stop word, a room not busy, an answer to a person, not
   yet sounding, audio queued but never handed to the speaker, a line that
   sounded and paused, a block handed over and not yet accepted);

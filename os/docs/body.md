@@ -2704,12 +2704,11 @@ What the body does with the request:
   (`ended: paused`), and the lamp folds (the first builder, 29 Nov; it played
   to its end before).
 - The body has no idea of night, or of Expression's sleep: a gesture from
-  outside stands a folded lamp up at any hour. What keeps a sleeping lamp
-  down at night is only the Policy's unprompted question ("not late at
-  night or early in the morning", `crates/policy/src/moment.rs`), which a
-  skill such as Stretch break is asked under `PAI_SKILLS_ASK=policy` with
-  the hour known (`pai-policy --utc-offset-minutes` or `--zone`). With
-  `PAI_SKILLS_ASK=skip`, nothing does.
+  outside stands a folded lamp up at any hour. On Brain v3 a skill such as
+  Stretch break that starts by itself is raised as an impulse, and
+  `pai-choice` decides the moment ([skills.md](skills.md), "The ask"); the
+  old Policy's question ("not late at night or early in the morning") and
+  the ask switch went with `pai-policy` (#11999).
 - Each gesture asked, taken or dropped, is one journal line with why; one
   refused by the anti-tip rule is `dropped: it would tip`, besides its own
   line ("Not tipping over" below), and the gesture it was making when the

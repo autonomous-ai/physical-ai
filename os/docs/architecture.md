@@ -551,7 +551,7 @@ Reflexes stay direct by design: the look-up at "Hey Lamp", the privacy cut, the 
 
 ## Skills, apps, tasks and the developer platform
 
-- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). pai-skills runs them. In the product (`PAI_SKILLS_ASK=skip`) a skill acts on its own triggers without asking, except the Welcome back hello, which still asks the Policy (`skills/ask`) and acts only on its yes. With `PAI_SKILLS_ASK=policy` (off in the product; the trial it was for is paused) every run a trigger starts asks. A run a person asks for never asks, and neither do add-ons (their judge decides) nor the lamp's own sleep. A skill is data and steps. A script step (a task's script, or a `run` step) runs under the skill's own grants in either format; format 2 changes only how `look` and `camera` are read ([skills.md](skills.md), [skill-format.md](skill-format.md)).
+- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). pai-skills runs them. On Brain v3 every run a skill's trigger starts by itself is raised as an impulse on `skills/impulses`, and the choice (`pai-choice`, [choice.md](choice.md)) decides the moment and lets it through on `skills/run`; four (Laugh glance, Watch you leave, Light out, Smoky air) still ask their actor directly. A run a person asks for is never weighed, and neither are add-ons (their judge decides) nor the lamp's own sleep. A skill is data and steps. A script step (a task's script, or a `run` step) runs under the skill's own grants in either format; format 2 changes only how `look` and `camera` are read ([skills.md](skills.md), [skill-format.md](skill-format.md)).
 - **Apps** ([apps.md](apps.md)): programs written with the SDK, from the Skills Store, each running as its own unprivileged unit (`pai-app@<name>`, or `pai-app-net@<name>` when it asks for the network) with the grants the owner gave it.
 - **Tasks** ([tasks.md](tasks.md)): the voice hands a long job to an agent through pai-tasks, and the lamp says the result when it's done. On the lamp that is OpenClaw or Hermes, and Codex or Claude Code once the app installs them; on the person's computer through Harness, Codex, Claude Code, OpenCode, Devin or Hermes.
 - **The developer platform** ([develop.md](develop.md), [control.md](control.md), [cheat-sheet.md](cheat-sheet.md)):
@@ -569,19 +569,19 @@ sequenceDiagram
     participant C as pai-cloud
     participant M as pai-skills-manage
     participant S as pai-skills
-    participant P as pai-policy
+    participant P as pai-choice
     participant V as pai-voice
     App->>C: install a skill (skills.install)
     C->>M: the package, on the manage socket
     Note over M: fetch it, check its SHA-256 and signature,<br/>put it in the skills folder
     Note over S: loads it, and subscribes to the topics its triggers name
     Note over S: a trigger fires, for example someone sits at the desk
-    opt the run asks: Welcome back in the product (every triggered run only with PAI_SKILLS_ASK=policy, off)
-        S->>P: skills/ask
-        P-->>S: policy/decisions: yes or hold
+    opt a trigger starts the run: every triggered run but the four that ask their actor directly
+        S->>P: skills/impulses: the run, raised as an impulse
+        P-->>S: skills/run: go, at a good moment (or wait or dropped, on policy/decisions)
     end
     S->>V: its steps call services, for example the voice's voice/say
-    Note over S,V: a run a person asks for (the model's use_skill) never asks the Policy
+    Note over S,V: a run a person asks for (the model's use_skill) is never weighed by the choice
 ```
 
 **Work handed to an app or an agent:**

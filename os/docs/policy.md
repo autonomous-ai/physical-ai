@@ -746,8 +746,8 @@ the service its own copy (`LoadCredential`); the log is in
 **The hello on a home lamp** (the first builder, 30 Oct, on the launch
 testers' findings and on #4625): the product unit passes `--zone system
 --hello --act hello --gate --hello-by-rule --rules`, so Welcome back's hello, which
-pai-skills asks on `skills/ask` even with `PAI_SKILLS_ASK=skip`
-([skills.md](skills.md)), is decided here by the hard rules alone (talking,
+pai-skills asked on `skills/ask` (on Brain v3 that ask switch is gone and
+`pai-choice` weighs every triggered run, [skills.md](skills.md)), is decided here by the hard rules alone (talking,
 twenty minutes since the last hello, one an hour to each person, kept
 rules): a pass is `say_now` at once, with no wait for the model. The judge
 is still asked for each pass, in shadow, off the answer's path, and its
@@ -1255,8 +1255,9 @@ and test were not changed by this task.
 
 The core loop (#9152; its terms and target are `core-loop.md`, #9156) makes the
 policy the one chooser for everything the lamp starts itself. The skills already
-propose on `skills/ask` and wait for the decision that names their ask
-(`PAI_SKILLS_ASK=policy`, [skills.md](skills.md)). With `--gate-by-rule` the
+propose on `skills/ask` and wait for the decision that names their ask (on
+Brain v3 the ask switch is gone and `pai-choice` weighs every triggered
+run, [skills.md](skills.md)). With `--gate-by-rule` the
 moment question decides those asks by rules, in milliseconds, with no model asked.
 It reads the person's goals and keeps a budget of nudges, and the hello question
 holds a greeting by the same goals.

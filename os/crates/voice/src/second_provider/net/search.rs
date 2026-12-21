@@ -49,14 +49,8 @@ const OWN_REDIRECTS: usize = 2;
 const MOST_BYTES: usize = 512 * 1024;
 
 enum Backend {
-    /// DeepSeek's route: a search asked of `pai-search` on the bus ([`SERVICE`]), which reaches
-    /// DeepSeek's search through `pai-cloud`'s proxy, so the route lives in one place; a page
-    /// still read here by DeepSeek's fetch (`base`), and Autonomous's own pages for their price.
     DeepSeek {
         base: String,
-        /// The bus `search/ask` is asked on: none, and every search fails as one that couldn't
-        /// be made, said as today.
-        asks: Option<pai_bus::Bus>,
     },
     Exa {
         url: String,
@@ -104,17 +98,8 @@ impl Search {
             key: key.to_owned(),
             backend: Backend::DeepSeek {
                 base: base.trim_end_matches('/').to_owned(),
-                asks: None,
             },
         })
-    }
-
-    /// DeepSeek's route with its searches asked of `pai-search` on `asks` ([`SERVICE`]).
-    pub(crate) fn asking_on(mut self, bus: Option<pai_bus::Bus>) -> Self {
-        if let Backend::DeepSeek { asks, .. } = &mut self.backend {
-            *asks = bus;
-        }
-        self
     }
 
     /// The search service `second.json` names, in Exa's shape.
@@ -164,12 +149,10 @@ impl Search {
         self.declarations().iter().any(|tool| tool.name == name)
     }
 
-    /// The request for a search of `query`: where, and what. The voice's own searches ask
-    /// DeepSeek's of `pai-search` ([`SERVICE`]); its request here is only `provider-check`'s,
-    /// which times DeepSeek's search itself.
+    /// The request for a search of `query`: where, and what.
     pub(crate) fn search_request(&self, query: &str) -> (String, &'static str, Value) {
         match &self.backend {
-            Backend::DeepSeek { base, .. } => (
+            Backend::DeepSeek { base } => (
                 format!("{base}/v1/tools/search"),
                 "authorization",
                 json!({"query": query, "count": RESULTS}),
@@ -203,17 +186,9 @@ impl Search {
         else {
             return json!({"error": "a search needs a short query"});
         };
+        let (url, header, body) = self.search_request(query);
         let began = std::time::Instant::now();
-        let searched = match &self.backend {
-            Backend::DeepSeek { asks, .. } => {
-                tokio::time::timeout(WITHIN, search_ask(asks.clone(), query.to_owned())).await
-            }
-            Backend::Exa { .. } => {
-                let (url, header, body) = self.search_request(query);
-                tokio::time::timeout(WITHIN, self.ask(&url, header, &body)).await
-            }
-        };
-        match searched {
+        match tokio::time::timeout(WITHIN, self.ask(&url, header, &body)).await {
             Ok(Ok(answer)) => {
                 let searched = began.elapsed();
                 let told = results(&answer, query);
@@ -253,7 +228,7 @@ impl Search {
     }
 
     async fn fetched(&self, args: &Value) -> Value {
-        let Backend::DeepSeek { base, .. } = &self.backend else {
+        let Backend::DeepSeek { base } = &self.backend else {
             return json!({"error": "no page can be read here"});
         };
         let Some(page) = args["url"]
@@ -630,60 +605,6 @@ fn fetchable(url: &str) -> bool {
         })
 }
 
-/// `pai-search`'s service: a private one, as a query is a person's words, its answer taken only
-/// from [`SERVER`] on a lamp; the ask `{query}`, the answer `{results: [{title, url, text}]}`
-/// (the mind's, #12185). Neither the query nor the results are ever journaled here.
-pub const SERVICE: &str = "search/ask";
-pub const TYPE: &str = "pai_msgs/SearchAsk";
-/// The name the voice asks under.
-const SOURCE: &str = "voice";
-/// How much longer than [`WITHIN`] a bus ask may wait.
-const ASK_MARGIN: Duration = Duration::from_millis(200);
-/// The one server whose replies are taken on a lamp.
-#[cfg(all(target_os = "linux", not(test)))]
-const SERVER: &[pai_bus::service::Writer] =
-    &[pai_bus::service::Writer::new("pai-search.service", "pai")];
-
-/// Replies only from `pai-search`'s own unit, as the kernel names it.
-#[cfg(all(target_os = "linux", not(test)))]
-fn search_client(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::service::Client> {
-    pai_bus::service::Client::new_private_from(bus, SERVICE, TYPE, SOURCE, SERVER)
-}
-
-/// Off Linux, and in a test's one process, no kernel names the server.
-#[cfg(not(all(target_os = "linux", not(test))))]
-fn search_client(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::service::Client> {
-    pai_bus::service::Client::new_private(bus, SERVICE, TYPE, SOURCE)
-}
-
-/// One search asked of `pai-search` on `bus` within [`WITHIN`], its whole answer; on the
-/// blocking pool, as a bus call waits. No bus, no server, a refusal or no answer in time is an
-/// error with no words in it, told to the model as a failed search is.
-async fn search_ask(bus: Option<pai_bus::Bus>, query: String) -> Result<Value> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static MADE: AtomicU64 = AtomicU64::new(0);
-    let bus = bus.ok_or(Error::Transport("pai-search"))?;
-    // Unique across the voice's restarts (contract 0.2), as `mind_ask`'s ids are.
-    let ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis());
-    let id = format!(
-        "voice-search-{ms:x}.{:x}-{}",
-        std::process::id(),
-        MADE.fetch_add(1, Ordering::Relaxed)
-    );
-    let asked = tokio::task::spawn_blocking(move || {
-        // A little past the turn's own [`WITHIN`], so the turn's bound is the one told.
-        search_client(&bus)?.call(&id, &json!({"query": query}), WITHIN + ASK_MARGIN)
-    })
-    .await
-    .map_err(|_| Error::Transport("pai-search"))?;
-    asked.map_err(|error| match error.kind() {
-        std::io::ErrorKind::TimedOut => Error::Timeout("pai-search"),
-        _ => Error::Transport("pai-search"),
-    })
-}
-
 /// The first results' titles and text, cut short, for the model: DeepSeek's
 /// `summary` (written for models) or Exa's `text`, and the date either gives.
 /// An Autonomous page's address goes too, so `fetch_page` can read its
@@ -727,7 +648,6 @@ pub(crate) fn results(answer: &Value, query: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Arc, Mutex};
 
     /// #1712: news, results and prices are searched with the month and year.
     #[test]
@@ -1267,104 +1187,31 @@ mod tests {
 
     /// `PAI_SECOND_SEARCH=deepseek`: DeepSeek's search asked for three
     /// results with the key as a bearer token, and its page fetch.
-    /// A bus root of a test's own under `/tmp`, short enough for a socket's whole path on a
-    /// Mac, removed when dropped.
-    struct Root(std::path::PathBuf);
-
-    impl Root {
-        fn new() -> Self {
-            use std::sync::atomic::{AtomicU64, Ordering};
-            static MADE: AtomicU64 = AtomicU64::new(0);
-            let root = std::path::Path::new("/tmp").join(format!(
-                "vs{}_{}",
-                std::process::id(),
-                MADE.fetch_add(1, Ordering::Relaxed)
-            ));
-            let _ = std::fs::remove_dir_all(&root);
-            Self(root)
-        }
-    }
-
-    impl Drop for Root {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    /// A stand-in `pai-search` on a bus of its own: each ask's body kept, answered with
-    /// `answer`, or never answered when `None`.
-    fn pai_search(answer: Option<Value>) -> (Root, pai_bus::Bus, Arc<Mutex<Vec<Value>>>) {
-        use pai_bus::service::{Server, Writer};
-        let root = Root::new();
-        let bus = pai_bus::Bus::new(&root.0).unwrap();
-        let mut server =
-            Server::bind_private(&bus, SERVICE, TYPE, "search", &[Writer::same_user()]).unwrap();
-        let asked = Arc::new(Mutex::new(Vec::new()));
-        let kept = asked.clone();
-        std::thread::spawn(move || {
-            let mut held = Vec::new();
-            loop {
-                match server.recv(Duration::from_millis(5)) {
-                    Ok(Some(request)) => {
-                        kept.lock().unwrap().push(request.body.clone());
-                        match &answer {
-                            Some(answer) => {
-                                let _ = server.reply(request, Ok(answer.clone()));
-                            }
-                            None => held.push(request),
-                        }
-                    }
-                    Ok(None) => {}
-                    Err(_) => return,
-                }
-            }
-        });
-        (root, bus, asked)
-    }
-
-    /// DeepSeek's route asks its search of `pai-search` on the bus (`search/ask`, the query
-    /// alone), and tells its results as before; no bus, or no `pai-search`, is a failed search
-    /// told as today, never silence. A page is still read by DeepSeek's fetch, and
-    /// `provider-check`'s own request keeps DeepSeek's shape.
     #[tokio::test]
     async fn deepseek_searches_and_fetches_with_its_request_shapes() {
-        let (_root, bus, asked) = pai_search(Some(json!({"results": [
-            {"title": "Saigon weather", "url": "https://w.invalid", "text": "Rain later today."},
-        ]})));
-        let search = Search::deepseek_at("http://127.0.0.1:9", "ds-key")
-            .unwrap()
-            .asking_on(Some(bus));
+        let (base, server) = served(
+            r#"{"results":[{"rerank_score":2.1,"title":"Saigon weather","url":"https://w.invalid","snippet":"Rain.","summary":"Rain later today.","content":"","site_name":null,"site_icon":null,"date":null,"authority":2}]}"#,
+        )
+        .await;
+        let search = Search::deepseek_at(&base, "ds-key").unwrap();
         let told = search
-            .answer(NAME, &json!({"query": " weather in Saigon "}))
+            .answer(NAME, &json!({"query": "weather in Saigon"}))
             .await;
         assert_eq!(
             told,
             json!({"results": [{"title": "Saigon weather", "text": "Rain later today.", "published": null}]})
         );
-        assert_eq!(
-            *asked.lock().unwrap(),
-            [json!({"query": "weather in Saigon"})]
+        let request = server.await.unwrap();
+        let lower = request.to_lowercase();
+        assert!(
+            lower.starts_with("post /v1/tools/search http/1.1"),
+            "{request}"
         );
-        // No bus: the failure today's words say.
-        let unasked = Search::deepseek_at("http://127.0.0.1:9", "ds-key").unwrap();
+        assert!(lower.contains("authorization: bearer ds-key"));
         assert_eq!(
-            unasked.answer(NAME, &json!({"query": "weather"})).await,
-            json!({"error": "the search failed: pai-search failed"})
+            body_of(&request),
+            json!({"query": "weather in Saigon", "count": 3})
         );
-        // A bus with no `pai-search` on it: the same.
-        let root = Root::new();
-        let nobody = Search::deepseek_at("http://127.0.0.1:9", "ds-key")
-            .unwrap()
-            .asking_on(Some(pai_bus::Bus::new(&root.0).unwrap()));
-        assert_eq!(
-            nobody.answer(NAME, &json!({"query": "weather"})).await,
-            json!({"error": "the search failed: pai-search failed"})
-        );
-        // `provider-check` still times DeepSeek's own search in its shape.
-        let (url, header, body) = search.search_request("weather in Saigon");
-        assert_eq!(url, "http://127.0.0.1:9/v1/tools/search");
-        assert_eq!(header, "authorization");
-        assert_eq!(body, json!({"query": "weather in Saigon", "count": 3}));
 
         let (base, server) =
             served(r##"{"title":"Example","content":"# Example\n\nText."}"##).await;
@@ -1400,17 +1247,23 @@ mod tests {
     /// stepped to either side of the 3 s, so they aren't waited for (#1806).
     #[tokio::test]
     async fn a_search_that_does_not_answer_is_given_up_after_three_seconds() {
-        // A `pai-search` that takes the ask and never answers it.
-        let (_root, bus, asked_of) = pai_search(None);
-        let search = Search::deepseek_at("http://127.0.0.1:9", "ds-key")
-            .unwrap()
-            .asking_on(Some(bus));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        // Takes the request and never answers it; says once it has it.
+        let (has, request_in) = tokio::sync::oneshot::channel();
+        let _held = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut first = [0u8; 1];
+            socket.read_exact(&mut first).await.unwrap();
+            let _ = has.send(());
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            drop(socket);
+        });
+        let search = Search::deepseek_at(&base, "ds-key").unwrap();
         let began = tokio::time::Instant::now();
         let asked =
             tokio::spawn(async move { search.answer(NAME, &json!({"query": "weather"})).await });
-        while asked_of.lock().unwrap().is_empty() {
-            tokio::time::sleep(Duration::from_millis(2)).await;
-        }
+        request_in.await.unwrap();
         tokio::time::pause();
         // The 3 s itself, not `WITHIN`, so a changed bound fails here.
         let bound = Duration::from_secs(3);
