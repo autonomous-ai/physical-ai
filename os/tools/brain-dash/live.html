@@ -1757,7 +1757,7 @@ function updateParts(){
   const lit = bx.boxes.filter(x => x.lit).length;
   root.querySelector(".legend").innerHTML = `<b>${lit}</b> of ${bx.boxes.length} boxes published in the last ${bx.lit_ms / 1000} s. ` +
     `Arrows: <b style="color:${P_COL.green}">green</b> every topic and ask on it flows, <b style="color:${P_COL.amber}">amber</b> some do, ` +
-    `<b style="color:${P_COL.red}">red</b> none does, grey nothing to judge yet. Solid is a topic, dashed an ask; the width and the dot are the rate. ` +
+    `<b style="color:${P_COL.red}">red</b> none does, grey nothing to judge yet. Links the design marks as today's way, which it replaces, are listed and not judged. Solid is a topic, dashed an ask; the width and the dot are the rate. ` +
     `Topics that stay on the lamp or carry sound are never listened to, so they show as not listened.` +
     (bx.undrawn ? ` ${bx.undrawn} links of the design run between boxes the diagram draws no arrow for: each is in its boxes' inputs and outputs.` : "");
   const det = root.querySelector(".pdet");
@@ -1767,7 +1767,7 @@ function updateParts(){
     if (x){
       const row = (it, who, where) => `<tr><td class="mono">${it.kind === "ask" ? "(ask) " : ""}${esc(it.n)}</td><td class="mono">${esc(who)}</td><td class="q">${esc(where)}</td>` +
         `<td class="r mono">${it.rate ? esc(fmtRate(it.rate)) : it.calls ? esc(it.calls) + " calls" : "—"}</td><td class="r mono">${it.age != null ? esc(pAgo(it.age)) : "—"}</td>` +
-        `<td class="s-${esc(it.state)}">${esc(P_STATE[it.state] || it.state)}</td></tr>`;
+        `<td class="s-${esc(it.state)}">${esc(P_STATE[it.state] || it.state)}${it.today ? ` <span class="q">(today's way)</span>` : ""}</td></tr>`;
       const head = `<tr class="q"><td>Topic or ask</td><td>Program</td><td>Box</td><td class="r">Rate</td><td class="r">Last seen</td><td>State</td></tr>`;
       html = `<button class="close" title="Close">✕</button><h2>${esc(x.title)}</h2><div class="q">${esc(pDetail(x.detail, 200))}</div>` +
         `<div style="margin-top:6px">${x.chips.map(c => `<span class="tagpill" title="${esc(c.run)}">${esc(c.p)}${c.lit ? " ●" : ""}</span>`).join("")}</div>` +
@@ -1783,7 +1783,7 @@ function updateParts(){
         `<table style="margin-top:8px"><tr class="q"><td>Topic or ask</td><td>From</td><td>To</td><td class="r">Rate</td><td class="r">Last seen</td><td>State</td></tr>` +
         e.names.map(n => `<tr><td class="mono">${n.kind === "ask" ? "(ask) " : ""}${esc(n.n)}</td><td class="mono">${esc(n.from.join(", "))}</td><td class="mono">${esc(n.to.join(", "))}</td>` +
           `<td class="r mono">${n.rate ? esc(fmtRate(n.rate)) : n.calls ? esc(n.calls) + " calls" : "—"}</td><td class="r mono">${n.age != null ? esc(pAgo(n.age)) : "—"}</td>` +
-          `<td class="s-${esc(n.state)}">${esc(P_STATE[n.state] || n.state)}</td></tr>`).join("") + `</table>`;
+          `<td class="s-${esc(n.state)}">${esc(P_STATE[n.state] || n.state)}${n.today ? ` <span class="q">(today's way, not judged)</span>` : ""}</td></tr>`).join("") + `</table>`;
     }
   }
   if (det.dataset.html !== html){ det.innerHTML = html; det.dataset.html = html; }

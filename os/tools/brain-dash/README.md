@@ -91,7 +91,7 @@ asks whose sender and reader sit in the two boxes it joins.
   is faint.
 - **An arrow** is **green** when every topic and ask on it flows, **amber** when some do and **red** when none
   does. A topic flows when its sender sends within its window, or keeps a live value for a kept topic, as the
-  Brain v3 links view judges it. An ask flows when its server is there to answer. "Not yet" topics and asks, and
+  Brain v3 links view judges it. An ask flows when its server is there to answer. "Not yet" topics and asks, links the design marks as today's way (which it replaces), and
   those the listener never listens to (the topics that stay on the lamp, the mind's thread, the sound and the
   voice's families), are shown and never judged: an arrow with nothing to judge is grey. The width and the moving
   dot are the rate in messages a second.

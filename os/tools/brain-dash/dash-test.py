@@ -376,6 +376,11 @@ class LiveBoxes(unittest.TestCase):
         self.assertEqual(self.edge(boxes.live(self.d, a_snapshot(asks=asks)), "W", "X")["colour"], "red")
 
     def test_not_yet_and_not_listened_are_shown_and_never_judged(self):
+        today = [{"t": "faces", "w": "pai-eyes", "r": "pai-world", "state": "flowing", "rate": 1.0},
+                 {"t": "old", "w": "pai-eyes", "r": "pai-world", "state": "nopub", "flag": "today"}]
+        e = self.edge(boxes.live(self.d, a_snapshot(today)), "S", "W")
+        self.assertEqual((e["colour"], e["judged"]), ("green", 1), "today's way is listed, never judged")
+        self.assertTrue(next(n for n in e["names"] if n["n"] == "old")["today"])
         links = [{"t": "faces", "w": "pai-eyes", "r": "pai-world", "state": "awaited"},
                  {"t": "hidden/x", "w": "pai-eyes", "r": "pai-world", "state": "nopub", "rate": 3.0, "age": 5}]
         e = self.edge(boxes.live(self.d, a_snapshot(links), private=["hidden/"]), "S", "W")

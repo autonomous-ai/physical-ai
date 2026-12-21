@@ -155,21 +155,24 @@ def live(draw, brain, private=()):
     items = []
     for l in brain.get("links") or []:
         unseen = _private(l["t"], private)
-        items.append({"n": l["t"], "kind": "topic", "w": l["w"], "r": l["r"],
+        # "today": how today's code does it, which the design replaces: shown, never judged
+        today = l.get("flag") == "today"
+        items.append({"n": l["t"], "kind": "topic", "w": l["w"], "r": l["r"], "today": today,
                       "fb": box_of(draw, l["w"], l["t"]), "tb": box_of(draw, l["r"], l["t"]),
                       "state": "unseen" if unseen else ("awaited" if l["state"] == "awaited" else l["state"]),
-                      "ok": None if unseen or l["state"] == "awaited" else l["state"] == "flowing",
+                      "ok": None if unseen or today or l["state"] == "awaited" else l["state"] == "flowing",
                       "rate": None if unseen else l.get("rate"), "age": None if unseen else l.get("age")})
     for a in brain.get("asks") or []:
         if a.get("flag") == "extra" or not a.get("p"):
             continue
         unseen = _private(a["s"], private)
+        today = a.get("flag") == "today"
         flowing = a["state"] == "called" and a.get("age") is not None and a["age"] <= FLOW_MS
         ready = a["state"] in ("called", "idle", "socket")
-        items.append({"n": a["s"], "kind": "ask", "w": a["c"], "r": a["p"],
+        items.append({"n": a["s"], "kind": "ask", "w": a["c"], "r": a["p"], "today": today,
                       "fb": box_of(draw, a["c"], a["s"]), "tb": box_of(draw, a["p"], a["s"]),
                       "state": "unseen" if unseen else ("awaited" if a["state"] == "awaited" else a["state"]),
-                      "ok": None if unseen or a["state"] == "awaited" else ready,
+                      "ok": None if unseen or today or a["state"] == "awaited" else ready,
                       "flowing": flowing, "calls": a.get("n"), "rate": None, "age": None if unseen else a.get("age")})
 
     # the arrows: their items, by name, and a colour from the names that can be judged
@@ -189,7 +192,7 @@ def live(draw, brain, private=()):
                 if x["kind"] == "topic" and x["rate"] and (n, x["w"]) not in seen:
                     seen[(n, x["w"])] = x["rate"]
             ages = [x["age"] for x in xs if x["age"] is not None]
-            names.append({"n": n, "kind": kind, "ok": ok,
+            names.append({"n": n, "kind": kind, "ok": ok, "today": all(x["today"] for x in xs),
                           "state": "flowing" if any(x["state"] in ("flowing",) or x.get("flowing") for x in xs)
                           else (xs[0]["state"] if len({x["state"] for x in xs}) == 1 else "mixed"),
                           "from": sorted({x["w"] for x in xs}), "to": sorted({x["r"] for x in xs}),
@@ -230,7 +233,7 @@ def live(draw, brain, private=()):
 
 
 def _io(x, other, titles):
-    return {"n": x["n"], "kind": x["kind"], "from": x["w"], "to": x["r"], "box": titles.get(other) or "—",
+    return {"n": x["n"], "kind": x["kind"], "from": x["w"], "to": x["r"], "box": titles.get(other) or "—", "today": x["today"],
             "state": x["state"], "rate": x["rate"], "calls": x.get("calls"), "age": x["age"]}
 
 
