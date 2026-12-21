@@ -203,7 +203,22 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - windows summed, with gaps said;
 - a run reading on from the last read, and `--no-read`;
 - the verdict at each boundary and its bounds;
+- the real calls: a line's start kept, each call's class at the bar, near or missed, a call well into a line at its own hearing and listed once, a request number used again after a restart, and a played call and a pass's call;
 - that no words come back.
+
+### The real calls, as positives (`wake_positives.py`)
+
+The PM's 16:12 backlog (#11258, 21 Dec): the next wake candidate needs real calls as positives. On the main test lamp, 2 of 11 real calls that afternoon scored 0.53 and 0.57 against 0.95 to 0.99 for the rest, and played sets don't show that miss. The same tally keeps where each line's speech began: the voice tells a line's speech at its confirming moment (`its line's speech at the confirming moment: spans_ms_before=…`, `line_speech.rs`, always on), and the line began its oldest span's start before that. Then:
+
+    wake_positives.py --tally negatives.jsonl --live OUT --from 2026-12-21T11:05+07:00 --to 2026-12-21T14:05+07:00
+
+This prints each real call, in Unix ms on the lamp's clock, with its source and how the installed `pai-name` heard it:
+- `person`: a line the voice let out as a call or took as the name alone, from where its speech began, for 2.5 s;
+- `partway`: a call found partway into a line. It begins at the best hearing in the line up to when the voice knew it, or 2.5 s before then if there was none. Its line isn't listed again (by request number and time, since numbers start again when the voice restarts);
+- `played`: a call the live test played;
+- `pass`: a call inside a live pass that kept no play times, which is the bench's, not a person's.
+
+Each call is `bar`, `near` or `missed`, from its best hearing between 0.5 s before it and its end. A line whose start wasn't logged, as in reads from before this, or one whose older spans were dropped, is `no_start` and can't be cut. `--json` adds the counts. A call that both the model and the words missed isn't listed: nothing on the lamp knew it was one.
 
 ## Its test
 
