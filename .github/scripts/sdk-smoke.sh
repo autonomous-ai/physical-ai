@@ -3,7 +3,8 @@
 # sdk-smoke.sh WHAT VERSION [rooms]: installs WHAT (a wheel's path, or physical-ai-sdk==VERSION from PyPI)
 # into a new virtual environment from binary wheels only, with an empty home and no environments folder
 # named, as an outside developer has; then pip check, pai --help, pai env --help, and pai's version is
-# VERSION. With rooms: pai env ls shows 15, dj-club opens, and a fork of it renders and passes its check.
+# VERSION, and the package carries Mirror's viewer with the editable dj-club. With rooms: pai env ls shows 15,
+# dj-club opens, and a fork of it draws in 3D (Chrome) and passes its check.
 set -euo pipefail
 what=$1 version=$2 rooms=${3:-}
 work=$(mktemp -d)
@@ -19,6 +20,19 @@ pai --help >/dev/null
 pai env --help >/dev/null
 got=$(python -c 'import pai; print(pai.__version__)')
 [ "$got" = "$version" ] || { echo "::error::pai is $got, not $version"; exit 1; }
+# The wheel carries Mirror's built viewer and the editable dj-club, which a plain source install
+# lacks (the Mirror PM's outside-developer check on d0bade6afd): pai sim serves them from pai/mirror.
+python - <<'PYCHECK'
+import pai
+from pathlib import Path
+from pai import testing
+pages = testing.mirror_pages()
+inside = Path(pai.__file__).resolve().parent / "mirror"
+assert pages is not None and pages.resolve() == inside, f"no viewer in the installed package: {pages}"
+for name in ("index.html", "editable-club.json", "mirror-build.json"):
+    assert (pages / name).is_file(), f"the installed viewer has no {name}"
+print("viewer:", pages)
+PYCHECK
 echo "installed $got on $(python -V)"
 [ "$rooms" = rooms ] || exit 0
 
@@ -29,6 +43,8 @@ pai env ls
 timeout 300 pai env open dj-club --no-open
 [ -f dj-club/.pai-env.json ] && [ -f dj-club/main.py ] || { echo "::error::dj-club did not open a working folder"; exit 1; }
 
+# The fork starts from the wheel's editable dj-club; --require-render draws its room in 3D with the
+# installed viewer in Chrome, so dj-club's room and the viewer are both proven here.
 pai env new my-club --from dj-club --directory "$work/dev"
 timeout 900 pai env check "$work/dev/my-club" --require-render
 echo "smoke passed: 15 environments, dj-club opened, the fork rendered"
