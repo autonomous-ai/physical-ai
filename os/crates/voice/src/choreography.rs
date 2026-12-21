@@ -5,6 +5,7 @@
 //! authority transition independently, even while a frame is pending, and send
 //! each returned frame's snapshot on priority control before its data message.
 use crate::ring_wire::{RingFeedback, RingFrame, RingPhase, RingRejection};
+use pai_msgs::{RingAccent, RingAccentKind, RingFace, RingTurn};
 use pai_ring::ChannelCeiling;
 use pai_turn_owner::{
     BoundaryGuard, Controller, Error as AuthorityError, MonoTime, OutputKind, Snapshot,
@@ -26,6 +27,20 @@ pub const RESYNC_WINDOW_US: u64 = 600_000_000;
 /// asked for is a hung ring, not a held-up one: a fault no resync forgives.
 pub const HOLD_MOST_US: u64 = 2_000_000;
 
+/// The accent whose code is [`crate::ring_face::accent_code`]'s.
+fn accent_of(code: u8) -> Option<RingAccentKind> {
+    Some(match code {
+        1 => RingAccentKind::Happy,
+        2 => RingAccentKind::Caring,
+        3 => RingAccentKind::Surprised,
+        4 => RingAccentKind::Confused,
+        5 => RingAccentKind::Curious,
+        6 => RingAccentKind::Acknowledge,
+        7 => RingAccentKind::Sleepy,
+        _ => return None,
+    })
+}
+
 /// Fixed-size policy state. `last_frame` is renewal metadata, never queued work.
 /// A returned error latches failure; the supervisor owns worker stop/revocation.
 /// Successful feedback is historical evidence, not a claim about optical output.
@@ -45,6 +60,8 @@ pub struct RingChoreographer {
     /// Stamped into the next frame; see [`RingFrame::listening`].
     listening: bool,
     unshown: bool,
+    /// It is not shown because no one called the lamp for it (#8875).
+    uncalled: bool,
     /// Stamped into the next frame; see [`RingFrame::offline`].
     offline: bool,
     /// Stamped into the next frames; see [`RingFrame::accent`].
@@ -78,6 +95,7 @@ impl RingChoreographer {
             attending: false,
             listening: false,
             unshown: false,
+            uncalled: false,
             offline: false,
             accent: 0,
             accent_at_us: 0,
@@ -212,6 +230,53 @@ impl RingChoreographer {
     /// sound (`crate::say`). No frame is asked for while it is.
     pub fn set_unshown(&mut self, unshown: bool) {
         self.unshown = unshown;
+    }
+
+    /// Whether the line in hand waits for a call (`PAI_SIMPLE_CALL`, #8875).
+    /// Only [`Self::shown`] says it; what is drawn is [`Self::set_unshown`]'s.
+    pub fn set_uncalled(&mut self, uncalled: bool) {
+        self.uncalled = uncalled;
+    }
+
+    /// The face the next frame would be drawn with in `current`, for
+    /// `voice/progress` (contract 0.23), as [`RingFrame::mood`] picks it.
+    /// None whenever no frame is asked for: no turn, a line or a sound the
+    /// ring does not show, and the walk's hold.
+    pub fn shown(&self, current: Snapshot, now_us: u64) -> RingTurn {
+        let dark = self
+            .capture_hold
+            .is_some_and(|(_, held)| held || !self.capture_hold_acked);
+        let Some(phase) = RingPhase::from_snapshot(current).filter(|_| !dark) else {
+            return RingTurn::default();
+        };
+        if self.unshown {
+            return RingTurn {
+                hidden: self.uncalled,
+                ..RingTurn::default()
+            };
+        }
+        let attending = self.attending && phase == RingPhase::Speaking;
+        let face = match phase {
+            _ if self.listening || attending => RingFace::Listening,
+            RingPhase::Listening => RingFace::Listening,
+            RingPhase::Waiting => RingFace::Thinking,
+            RingPhase::Speaking => RingFace::Speaking,
+        };
+        RingTurn {
+            face: Some(face),
+            offline: self.offline && !self.listening && phase == RingPhase::Listening,
+            hidden: false,
+            tapped: self.listening,
+            accent: accent_of(self.accent)
+                .filter(|_| {
+                    self.accent_at_us != 0
+                        && now_us.saturating_sub(self.accent_at_us) < crate::ring_face::ACCENT_US
+                })
+                .map(|gesture| RingAccent {
+                    gesture,
+                    at_us: self.accent_at_us,
+                }),
+        }
     }
 
     /// Whether the internet cannot be reached. Like the level, it changes
@@ -937,6 +1002,103 @@ mod tests {
         older.as_object_mut().unwrap().remove("accent_at_us");
         let read: RingFrame = serde_json::from_value(older).unwrap();
         assert_eq!((read.accent, read.accent_at_us), (0, 0));
+    }
+
+    /// What `voice/progress` says is the frame's own face, whatever is set.
+    #[test]
+    fn the_face_said_is_the_face_drawn() {
+        use crate::ring_face::Mood;
+        let mut controller = ready();
+        let owner = controller.admit(t(10), AdmittedInput::NewTurn).unwrap();
+        let listening = controller.snapshot(t(10)).unwrap();
+        controller.input_ended(t(11), owner).unwrap();
+        let waiting = controller.snapshot(t(11)).unwrap();
+        let speech = speaking_permit(&mut controller, owner, 14);
+        controller.playback_started(t(15), speech).unwrap();
+        let speaking = controller.snapshot(t(15)).unwrap();
+        for (current, phase) in [
+            (listening, RingPhase::Listening),
+            (waiting, RingPhase::Waiting),
+            (speaking, RingPhase::Speaking),
+        ] {
+            assert_eq!(RingPhase::from_snapshot(current), Some(phase));
+            for flags in 0..8u8 {
+                let mut policy = RingChoreographer::new(48).unwrap();
+                let mut drawn = {
+                    let mut controller = ready();
+                    controller.admit(t(10), AdmittedInput::NewTurn).unwrap();
+                    policy.prepare(&mut controller, t(10)).unwrap().unwrap()
+                };
+                drawn.phase = phase;
+                drawn.listening = flags & 1 != 0;
+                drawn.attending = flags & 2 != 0;
+                drawn.offline = flags & 4 != 0;
+                policy.set_listening(drawn.listening);
+                policy.set_attending(drawn.attending);
+                policy.set_offline(drawn.offline);
+                let said = policy.shown(current, 20);
+                said.check().unwrap();
+                let mood = match (said.face.unwrap(), said.offline) {
+                    (RingFace::Listening, true) => Mood::Offline,
+                    (RingFace::Listening, false) => Mood::Listening,
+                    (RingFace::Thinking, false) => Mood::Thinking,
+                    (RingFace::Speaking, false) => Mood::Speaking,
+                    face => panic!("no such face: {face:?}"),
+                };
+                assert_eq!(mood, drawn.mood(), "{phase:?} {flags:03b}");
+                assert_eq!(said.tapped, drawn.listening);
+            }
+        }
+    }
+
+    /// Nothing is said of a turn that is not drawn, and only a line no one
+    /// called the lamp for is said to be hidden. An accent is said while it
+    /// lasts.
+    #[test]
+    fn a_turn_not_drawn_says_no_face_and_an_accent_is_said_for_its_moment() {
+        let mut controller = ready();
+        let mut policy = RingChoreographer::new(48).unwrap();
+        let nobody = controller.snapshot(t(9)).unwrap();
+        assert_eq!(policy.shown(nobody, 9), RingTurn::default());
+        controller.admit(t(10), AdmittedInput::NewTurn).unwrap();
+        let current = controller.snapshot(t(10)).unwrap();
+        policy.set_unshown(true);
+        assert_eq!(policy.shown(current, 10), RingTurn::default());
+        policy.set_uncalled(true);
+        let hidden = RingTurn {
+            hidden: true,
+            ..RingTurn::default()
+        };
+        assert_eq!(policy.shown(current, 10), hidden);
+        policy.set_unshown(false);
+        assert_eq!(policy.shown(current, 10).face, Some(RingFace::Listening));
+
+        for gesture in [
+            RingAccentKind::Happy,
+            RingAccentKind::Caring,
+            RingAccentKind::Surprised,
+            RingAccentKind::Confused,
+            RingAccentKind::Curious,
+            RingAccentKind::Acknowledge,
+            RingAccentKind::Sleepy,
+        ] {
+            let name = serde_json::to_value(gesture).unwrap();
+            let code = crate::ring_face::accent_code(name.as_str().unwrap());
+            policy.set_accent(code, 100);
+            let said = RingAccent {
+                gesture,
+                at_us: 100,
+            };
+            let lasts = 100 + crate::ring_face::ACCENT_US;
+            assert_eq!(policy.shown(current, lasts - 1).accent, Some(said));
+            assert_eq!(policy.shown(current, lasts).accent, None);
+        }
+        policy.set_accent(crate::ring_face::accent_code("nod"), 100);
+        assert_eq!(policy.shown(current, 110).accent, None);
+
+        // The walk holds the ring dark for a photo.
+        policy.set_capture_hold(true, 20);
+        assert_eq!(policy.shown(current, 20), RingTurn::default());
     }
 
     #[test]

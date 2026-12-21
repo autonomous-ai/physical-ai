@@ -11382,6 +11382,10 @@ fn conversation_with_gate_inner(
                 person_speaking: clock.saturating_sub(last_speech_us)
                     < crate::expression_out::SPEECH_LASTS_US,
                 first_sound_us,
+                ring: choreography
+                    .as_ref()
+                    .map(|choreography| choreography.shown(snapshot, clock))
+                    .unwrap_or_default(),
             });
             for piece in taken.into_iter().filter(|_| !sound_now) {
                 out.played(
@@ -14537,6 +14541,7 @@ fn tell_ring_of_turn(
     );
     choreography.set_listening(cue || origin == Some(SpeechOrigin::RequestedAudio) || listen_first);
     choreography.set_unshown(held || origin.is_some_and(SpeechOrigin::ring_unshown) && !cue);
+    choreography.set_uncalled(held);
 }
 
 /// The phase `voice/state` says of the turn that owns the lamp: the room
