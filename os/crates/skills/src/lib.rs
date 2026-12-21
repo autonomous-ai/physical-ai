@@ -31,6 +31,7 @@ macro_rules! eprintln {
     };
 }
 
+pub mod actions;
 pub mod app_package;
 pub mod app_views;
 pub mod clock;
@@ -59,6 +60,32 @@ pub mod unplug;
 pub mod usage;
 pub mod visits;
 pub mod watch;
+
+/// Whether the parts that take this program's asks on the bus only from
+/// its unit can name it: the one check that gates every such ask, so they
+/// move together. It gates the actions part's calls (`actions/call`,
+/// [`actions::Actions`]: a run's light and level steps, a skill's
+/// reminders, its output caps) and the body's look (`body/gaze_command`),
+/// and, once #12124 lands, `body/request`. Those parts take them only from a
+/// sender the kernel names as `pai_body::targets::SKILLS`
+/// (`pai-skills.service` as `pai`), which the kernel names only on Linux
+/// and in that system service. The simulator, the virtual lamp and a Mac
+/// run pai-skills as no such unit, so there the sockets, which those parts
+/// still bind, are the way. Read once.
+pub fn named_on_bus() -> bool {
+    static NAMED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *NAMED.get_or_init(|| {
+        use std::os::unix::fs::MetadataExt;
+        let writer = pai_body::targets::SKILLS;
+        let unit = std::fs::read_to_string("/proc/self/cgroup")
+            .ok()
+            .and_then(|cgroup| pai_bus::caller::unit_of(&cgroup));
+        let uid = std::fs::metadata("/proc/self").ok().map(|own| own.uid());
+        unit.as_deref() == Some(writer.unit)
+            && uid.is_some()
+            && uid == pai_bus::caller::uid_named(writer.user)
+    })
+}
 
 /// Whether the body plays `name` on its mood socket: one of the clips in its
 /// own table (`pai_body::clips::ALL`), but `idle`, which is the body's own.
