@@ -3324,11 +3324,11 @@ fn the_product_takes_a_skills_keys_in_the_app() {
 }
 
 /// A stop always gets its one line (#4710: on lamp-06c1 on 30 Oct a stop
-/// left the lamp quiet mid-story), and a cut-in with no words gets its
-/// question (the memory owner's call, 4 Nov; the lamp's own echo can still
-/// be asked, 7 of 15 stories on lamp-06c1, 3 Nov, #4938).
+/// left the lamp quiet mid-story). The wordless cut-in's question
+/// (`PAI_CUT_IN_WORDLESS_ASKS`) is gone: it was off under the simple call,
+/// and a wordless cut now has the rest of the answer said (#11514).
 #[test]
-fn the_product_answers_a_stop_and_asks_after_a_wordless_cut_in() {
+fn the_product_answers_a_stop_and_never_asks_after_a_wordless_cut_in() {
     let voice = install::PRODUCT
         .iter()
         .find(|(unit, _)| *unit == "pai-voice.service")
@@ -3340,8 +3340,10 @@ fn the_product_answers_a_stop_and_asks_after_a_wordless_cut_in() {
         "the voice lacks PAI_SPOKEN_STOP_ENDS"
     );
     assert!(
-        service.contains(&"Environment=PAI_CUT_IN_WORDLESS_ASKS=on"),
-        "the voice lacks PAI_CUT_IN_WORDLESS_ASKS"
+        !service
+            .iter()
+            .any(|set| set.starts_with("Environment=PAI_CUT_IN_WORDLESS_ASKS=")),
+        "the voice still sets PAI_CUT_IN_WORDLESS_ASKS"
     );
 }
 

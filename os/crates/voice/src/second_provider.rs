@@ -2098,16 +2098,6 @@ struct Shared {
     /// a stop that names the agent's work skip [`Self::spoken_stop_ends`]'s
     /// line, and only while work handed over may be going.
     task_stops: bool,
-    /// A cut-in that ended the lamp's answer with no words is answered
-    /// [`crate::cut_in_wordless::LINE`] (`PAI_CUT_IN_WORDLESS_ASKS`).
-    wordless_asks: bool,
-    /// The eyes' looks a wordless cut-in is read against: with no face seen
-    /// speaking it, it is not asked [`crate::cut_in_wordless::LINE`]
-    /// (`PAI_SAID_TO_ME`, [`Engine::asking_wordless_only_seen_speaking`]).
-    wordless_eyes: Option<Arc<crate::speaking_faces::SpeakingFaces>>,
-    /// When [`crate::cut_in_wordless::LINE`] was said last, by the engine's
-    /// clock: not again within [`crate::cut_in_wordless::AGAIN_AFTER`].
-    wordless_asked_at: Mutex<Option<Instant>>,
     /// Each chat request of a cut-in's turn writes its prompt's journal
     /// block ([`crate::cut_in_prompt_log`], `PAI_CUT_IN_PROMPT_LOG`).
     prompt_log: bool,
@@ -2119,13 +2109,6 @@ struct Shared {
     /// prompt's words are journaled ([`Self::prompt_log`]).
     private_now: AtomicBool,
     setup_authority: Mutex<Option<(u64, u64)>>,
-    /// The newest request whose turn called [`crate::made_skill::MAKE`],
-    /// and when, by the engine's clock: while that make is under way, or its
-    /// line is still to be said ([`crate::make_skill_local::pending`]), and
-    /// at most [`crate::make_skill_local::MAKE_WITHIN`] after the call, a
-    /// wordless cut of a later line is never asked
-    /// [`crate::cut_in_wordless::LINE`] ([`Shared::quiet_for_a_make`]).
-    made_by: Mutex<Option<(u64, Instant)>>,
     /// The fixed answers' clips, rendered ahead ([`FixedClips`]).
     fixed_clips: Arc<FixedClips>,
     /// A turn after a quiet spell opens with [`ANNOUNCEMENT`]: not when
@@ -4123,8 +4106,8 @@ impl DownLine {
     }
 }
 
-/// The route's fixed answers ([`crate::spoken_stop::LINE`],
-/// [`crate::cut_in_wordless::LINE`]), each rendered once in the owner's
+/// The route's fixed answers ([`crate::spoken_stop::LINE`] and the
+/// others [`Engine::render_fixed_answers`] lists), each rendered once in the owner's
 /// language as the worker starts and kept in memory, so one is played at
 /// once, never rendered after the cut it answers ([`render_fixed`] then).
 #[derive(Default)]
@@ -4620,52 +4603,6 @@ impl Shared {
         {
             thread.look_let_go(ask.request);
         }
-    }
-}
-
-impl Shared {
-    /// Whether wordless line `request`, heard from `begun` to `finishing`,
-    /// is left without [`crate::cut_in_wordless::LINE`]: with the eyes'
-    /// looks ([`Engine::asking_wordless_only_seen_speaking`]), no face was
-    /// seen speaking through it (`PAI_SAID_TO_ME`, #7442: lamp-74ff,
-    /// 17 Nov, a lip smack over the lamp's answer ended it and was asked
-    /// "did anyone say something?"). Without the eyes' looks, as before.
-    fn wordless_unseen(&self, request: u64, begun: Instant, finishing: Instant) -> bool {
-        let unseen = self
-            .wordless_eyes
-            .as_ref()
-            .is_some_and(|eyes| !eyes.seen_speaking_between(begun, finishing, false));
-        if unseen {
-            eprintln!(
-                "pai-voice second: request {request}: a cut-in with no words ended the lamp's answer, held: no face seen speaking it: left quiet and not counted (PAI_SAID_TO_ME)"
-            );
-        }
-        unseen
-    }
-
-    /// Whether wordless line `request` is left without
-    /// [`crate::cut_in_wordless::LINE`] because a skill an earlier line
-    /// asked for by voice is still being made, or its line is still to be
-    /// said ([`crate::make_skill_local::pending`]): lamp-9adf, 11 Nov 02:16
-    /// and 02:19, the lamp's own echo cut "I'll make it", and "Um, excuse
-    /// me, did anyone say something?" came in place of the made line.
-    /// Held at most [`crate::make_skill_local::MAKE_WITHIN`] (120 s, the
-    /// longest a make goes on) after its call, by the engine's clock: the
-    /// line's say may wait up to an hour for a good moment, and the question
-    /// is not held that long (the first builder on #6174).
-    fn quiet_for_a_make(&self, request: u64) -> bool {
-        let Some((by, at)) = self.made_by.lock().ok().and_then(|by| *by) else {
-            return false;
-        };
-        let within =
-            (self.clock)().saturating_duration_since(at) < crate::make_skill_local::longest_make();
-        let quiet = by < request && within && crate::make_skill_local::pending();
-        if quiet {
-            eprintln!(
-                "pai-voice second: request {request}: a cut-in with no words while request {by}'s skill is made, or its line is still to be said: not asked if someone spoke"
-            );
-        }
-        quiet
     }
 }
 
@@ -5327,14 +5264,10 @@ impl Engine {
                 language: crate::language::at_start(),
                 spoken_stop_ends: false,
                 task_stops: false,
-                wordless_asks: false,
-                wordless_eyes: None,
-                wordless_asked_at: Mutex::new(None),
                 prompt_log: false,
                 begun_over: Mutex::default(),
                 private_now: AtomicBool::new(true),
                 setup_authority: Mutex::new(None),
-                made_by: Mutex::new(None),
                 fixed_clips: Arc::default(),
                 announce: true,
                 heard_last: Mutex::new(None),
@@ -7679,31 +7612,6 @@ impl Engine {
         self
     }
 
-    /// A cut-in that ended the lamp's answer and came back with no words is
-    /// answered [`crate::cut_in_wordless::LINE`], in a quiet room only, the
-    /// model not asked (`PAI_CUT_IN_WORDLESS_ASKS`). Before any turn only.
-    pub fn asking_after_wordless_cut_ins(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.wordless_asks = on;
-        }
-        self
-    }
-
-    /// With `eyes`, a wordless cut-in through which they saw no face
-    /// speaking is not answered [`crate::cut_in_wordless::LINE`]
-    /// and not counted against its once in
-    /// [`crate::cut_in_wordless::AGAIN_AFTER`]: the lamp stays quiet
-    /// (`PAI_SAID_TO_ME`, #7442). Before any turn only.
-    pub fn asking_wordless_only_seen_speaking(
-        mut self,
-        eyes: Option<Arc<crate::speaking_faces::SpeakingFaces>>,
-    ) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.wordless_eyes = eyes;
-        }
-        self
-    }
-
     pub fn asking_again(mut self, cut_in: CutIn, ask: AskAgain) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.ask_again = Some((cut_in, ask));
@@ -8573,7 +8481,6 @@ impl Engine {
                 shared.spoken_stop_ends,
                 crate::make_skill_local::WONT_MAKE_LINE,
             ),
-            (shared.wordless_asks, crate::cut_in_wordless::LINE),
             // The one-face forget's "Okay, I'll keep it." (#8185), the same
             // way: in the owner's language only from its clip.
             (
@@ -13716,45 +13623,6 @@ async fn spoken(
             // An offer in the rest is answered after it, as this line's.
             crate::seen_yes::answered_in_place(cut, request);
             say_rest_of_cut(&shared, request, rest).await;
-            return;
-        }
-        // A cut-in that ended the lamp's answer and came back with no words
-        // (`PAI_CUT_IN_WORDLESS_ASKS`): a cough, a beep or a knock left the
-        // lamp silent mid-answer. Its Start came over the lamp's answer:
-        // the yield committed and ended it, or it began in a gap of the
-        // answer's sound (lamp-06c1 on 3 Nov at 02:13); a yield that resumed
-        // sends none. Never in a busy room, where a wordless yield is the
-        // room's. Partial words alone do not suppress a repeat question.
-        if empty
-            && shared.wordless_asks
-            && marks.over_the_lamps_voice
-            && !echoed
-            && heeded.is_none()
-            && !shared.busy(request)
-            && !shared.quiet_for_a_make(request)
-            && !shared.wordless_unseen(request, begun, finishing)
-            && shared.wordless_asked_at.lock().is_ok_and(|mut at| {
-                let now = (shared.clock)();
-                let due = at.is_none_or(|at| {
-                    now.saturating_duration_since(at) >= crate::cut_in_wordless::AGAIN_AFTER
-                });
-                if due {
-                    *at = Some(now);
-                }
-                due
-            })
-        {
-            eprintln!(
-                "pai-voice second: request {request}: a cut-in with no words ended the lamp's answer: answered \"{}\", the model not asked (PAI_CUT_IN_WORDLESS_ASKS)",
-                shared.fixed(crate::cut_in_wordless::LINE)
-            );
-            say_fixed(
-                &shared,
-                request,
-                crate::cut_in_wordless::LINE,
-                "PAI_CUT_IN_WORDLESS_ASKS",
-            )
-            .await;
             return;
         }
         if shared.stages(request, &times).await {
@@ -25622,13 +25490,6 @@ async fn answer(
                     scope.mark_everything_asked(&EverythingShown(()));
                 }
                 ran_tool.store(true, Ordering::Relaxed);
-                // A skill made by voice: a wordless cut while it is made
-                // is not asked if someone spoke ([`Shared::quiet_for_a_make`]).
-                if call.name == crate::made_skill::MAKE
-                    && let Ok(mut made_by) = shared.made_by.lock()
-                {
-                    *made_by = Some((request, (shared.clock)()));
-                }
                 // An admitted forget (`forget`, `forget_everything`,
                 // `forget_my_face`) ends a rename asked before it now,
                 // before either runner is awaited: neither a scope

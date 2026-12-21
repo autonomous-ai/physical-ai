@@ -142,8 +142,6 @@ Environment=PAI_SPOKEN_STOP_ENDS=on
 # PARKED (#5905): off in the product; turning it on waits for the stop keyword spotted by pai-name's on-mic
 # model (the first builder's ruling on #5905, 15 Nov). To turn it on, uncomment the next line.
 #Environment=PAI_STOP_WORDS=heard-always
-# A wordless cut-in is asked "did anyone say something?" (#4710); known gap: the lamp's own echo (#4938).
-Environment=PAI_CUT_IN_WORDLESS_ASKS=on
 # Each turn is told the light as light/state says it now: on lamp-52e6 at 9928 (4 Nov), "what colour is the light?"
 # was answered "White" three times while the light was warm at level 1, as the voice could not read it.
 Environment=PAI_LIGHT_TOLD=on

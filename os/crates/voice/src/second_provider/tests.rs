@@ -33,7 +33,6 @@ mod limit_local;
 mod live_fact;
 mod look_at_once;
 mod look_first;
-mod made_line;
 mod made_not_on;
 mod made_turn_said;
 mod make_begun_line;
@@ -18145,143 +18144,6 @@ async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_mod
     }
 }
 
-/// The first builder on #4710 (2 Nov): a cut-in that ended the answer with
-/// no words (a cough, a knock) is answered "Um, excuse me, did anyone say something?",
-/// the model not asked, with `PAI_CUT_IN_WORDLESS_ASKS`. Not without it,
-/// not for a wordless line begun in the clear (no answer cut), not in a
-/// busy room, where a wordless yield is the room's, and never for a line
-/// with words.
-#[tokio::test]
-async fn a_wordless_cut_in_that_ended_the_answer_asks_one_short_question() {
-    let line = crate::cut_in_wordless::LINE;
-    async fn run(
-        words: &str,
-        on: bool,
-        over: bool,
-        busy: bool,
-    ) -> (Vec<String>, Vec<Vec<Message>>) {
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok(words.to_owned())].into()),
-            chats: Mutex::new([vec![text("Yes?"), Ok(ChatEvent::Done)]].into()),
-            ..Script::default()
-        });
-        let (built, _, _) = scripted(script.clone());
-        let mut engine = built
-            .asking_after_wordless_cut_ins(on)
-            .judging_busy(Arc::new(move |_| busy));
-        engine.submit(start_marked(1, over, false, false));
-        engine.submit(audio(1, 1));
-        engine.submit(end(1));
-        let out = turn(&mut engine).await;
-        (out, script.asked.lock().unwrap().clone())
-    }
-    let said = format!("said:{line}");
-    let (out, asked) = run("", true, true, false).await;
-    assert!(out.contains(&said), "{out:?}");
-    assert!(out.contains(&format!("audio:{}", line.len())), "{out:?}");
-    assert!(asked.is_empty());
-    for (words, on, over, busy) in [
-        ("", false, true, false),
-        ("", true, false, false),
-        ("", true, true, true),
-    ] {
-        let (out, asked) = run(words, on, over, busy).await;
-        assert!(!out.contains(&said), "{on} {over} {busy}: {out:?}");
-        assert!(asked.is_empty());
-    }
-    let (out, asked) = run("Tell me about the ogre.", true, true, false).await;
-    assert!(!out.contains(&said), "{out:?}");
-    assert_eq!(asked.len(), 1);
-}
-
-/// #7442 (`PAI_SAID_TO_ME`, lamp-74ff, 17 Nov: a lip smack over
-/// the lamp's answer ended it and was asked "did anyone say something?"):
-/// with no face seen speaking through a wordless cut-in (its mouth read
-/// still or never read), it is not asked and not counted, so a cut a face
-/// is seen speaking right after is still asked; a face seen speaking, or the
-/// switch off, asks as before.
-#[tokio::test]
-async fn a_wordless_cut_in_no_face_was_seen_speaking_is_not_asked() {
-    use pai_msgs::SpeakingState::{No, Unknown, Yes};
-    let said = format!("said:{}", crate::cut_in_wordless::LINE);
-    async fn wordless(
-        engine: &mut Engine,
-        eyes: &crate::speaking_faces::SpeakingFaces,
-        request: u64,
-        mouth: pai_msgs::SpeakingState,
-    ) -> Vec<String> {
-        engine.submit(start_marked(request, true, false, false));
-        engine.submit(audio(request, 1));
-        // The line's task begins, then the eyes look once through it.
-        for _ in 0..10 {
-            tokio::task::yield_now().await;
-        }
-        let faces = pai_msgs::Faces {
-            faces: vec![pai_msgs::Face {
-                id: "f1".into(),
-                xmin: 0.4,
-                ymin: 0.3,
-                xmax: 0.5,
-                ymax: 0.45,
-                confidence: 1.0,
-                yaw: Some(0.1),
-                facing: Some(true),
-                pitch: None,
-                looking: None,
-                speaking: Some(pai_msgs::Speaking {
-                    state: mouth,
-                    score: 0.0,
-                    from: None,
-                }),
-                follows: None,
-            }],
-        };
-        eyes.look(Instant::now(), Some((("b", request), &faces)));
-        engine.submit(end(request));
-        turn(engine).await
-    }
-    for (on, mouth, asked) in [
-        (true, No, false),
-        (true, Yes, true),
-        (true, Unknown, false),
-        (false, No, true),
-    ] {
-        let (built, _, _) = scripted(Arc::new(Script::default()));
-        let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-        let mut engine = built
-            .asking_after_wordless_cut_ins(true)
-            .asking_wordless_only_seen_speaking(on.then(|| eyes.clone()));
-        let out = wordless(&mut engine, &eyes, 1, mouth).await;
-        assert_eq!(out.contains(&said), asked, "{on} {mouth:?}: {out:?}");
-        if !asked {
-            // Not counted: the next cut, a face seen speaking it, is asked.
-            let out = wordless(&mut engine, &eyes, 2, Yes).await;
-            assert!(out.contains(&said), "{out:?}");
-        }
-    }
-}
-
-/// A second knock that cuts the question, or one within the minute, leaves
-/// the lamp quiet: asked at most once in `cut_in_wordless::AGAIN_AFTER`.
-#[tokio::test]
-async fn a_wordless_cut_in_asks_at_most_once_a_minute() {
-    let said = format!("said:{}", crate::cut_in_wordless::LINE);
-    let script = Arc::new(Script::default());
-    let (built, _, now) = scripted(script.clone());
-    let mut engine = built.asking_after_wordless_cut_ins(true);
-    async fn wordless(engine: &mut Engine, request: u64) -> Vec<String> {
-        engine.submit(start_marked(request, true, false, false));
-        engine.submit(audio(request, 1));
-        engine.submit(end(request));
-        turn(engine).await
-    }
-    assert!(wordless(&mut engine, 1).await.contains(&said));
-    assert!(!wordless(&mut engine, 2).await.contains(&said));
-    *now.lock().unwrap() += crate::cut_in_wordless::AGAIN_AFTER;
-    assert!(wordless(&mut engine, 3).await.contains(&said));
-    assert!(script.asked.lock().unwrap().is_empty());
-}
-
 /// A line that cut request `cut`'s answer after `samples` of it played,
 /// begun over the lamp's voice (`PAI_SAID_AS_HEARD`'s `heard_of_cut`).
 fn start_cutting(request: u64, cut: u64, samples: u64) -> ProviderInput {
@@ -18338,7 +18200,6 @@ async fn wordless_cut_of(engine: &mut Engine, request: u64, cut: u64, samples: u
 #[tokio::test]
 async fn a_wordless_cut_says_the_rest_of_the_answer_once() {
     let rest = ["said:The keeper lit the lamp.", "said: Then a ship came."];
-    let asks = format!("said:{}", crate::cut_in_wordless::LINE);
     let said = |out: &[String]| -> Vec<String> {
         out.iter()
             .filter(|label| label.starts_with("said:"))
@@ -18348,9 +18209,7 @@ async fn a_wordless_cut_says_the_rest_of_the_answer_once() {
     for busy in [true, false] {
         let script = Arc::new(Script::default());
         let (built, _, _) = scripted(script.clone());
-        let mut engine = built
-            .asking_after_wordless_cut_ins(true)
-            .judging_busy(Arc::new(move |_| busy));
+        let mut engine = built.judging_busy(Arc::new(move |_| busy));
         story_sent(&engine, 1);
         let out = wordless_cut_of(&mut engine, 2, 1, 1_500).await;
         assert_eq!(said(&out), rest, "busy {busy}: {out:?}");
@@ -18359,11 +18218,11 @@ async fn a_wordless_cut_says_the_rest_of_the_answer_once() {
             "{out:?}"
         );
         assert_eq!(out.last().map(String::as_str), Some("complete"), "{out:?}");
-        // The rest, cut in turn by a line with no words: left cut. Only the
-        // wordless question, in a quiet room, as before.
+        // The rest, cut in turn by a line with no words: left cut, and
+        // nothing said in its place.
         let out = wordless_cut_of(&mut engine, 3, 2, 500).await;
         assert!(!out.iter().any(|label| label.contains("keeper")), "{out:?}");
-        assert_eq!(out.contains(&asks), !busy, "busy {busy}: {out:?}");
+        assert!(said(&out).is_empty(), "busy {busy}: {out:?}");
         // A new answer is said again when cut.
         story_sent(&engine, 4);
         let out = wordless_cut_of(&mut engine, 5, 4, 2_000).await;
@@ -18437,10 +18296,11 @@ async fn a_wordless_cut_says_the_rest_of_the_answer_once() {
     assert_eq!(script.asked.lock().unwrap().len(), 1, "{out:?}");
 }
 
-/// An interim stop still ends the turn. Other partial words allow a repeat question.
+/// An interim stop still ends the turn. Other partial words, fillers or
+/// none say nothing and ask the model nothing.
 #[tokio::test]
-async fn interim_stop_is_honored_and_other_partial_words_allow_a_repeat() {
-    let asks = format!("said:{}", crate::cut_in_wordless::LINE);
+async fn interim_stop_is_honored_and_other_partial_words_say_nothing() {
+    let said = |out: &[String]| out.iter().any(|label| label.starts_with("said:"));
     let stops = format!("said:{}", crate::spoken_stop::LINE);
     async fn run(on_the_way: &[&str], over: bool) -> (Vec<String>, usize) {
         let script = Arc::new(Script {
@@ -18450,9 +18310,7 @@ async fn interim_stop_is_honored_and_other_partial_words_allow_a_repeat() {
             ..Script::default()
         });
         let (built, _, _) = scripted(script.clone());
-        let mut engine = built
-            .asking_after_wordless_cut_ins(true)
-            .ending_spoken_stops(true);
+        let mut engine = built.ending_spoken_stops(true);
         engine.submit(start_marked(1, over, false, false));
         engine.submit(audio(1, 1));
         engine.submit(end(1));
@@ -18460,24 +18318,22 @@ async fn interim_stop_is_honored_and_other_partial_words_allow_a_repeat() {
         let asked = script.asked.lock().unwrap().len();
         (out, asked)
     }
-    // The stop heard on the way: the stop line, not the question.
+    // The stop heard on the way: the stop line.
     let (out, asked) = run(&["Stop", "Stop Lamp.", ""], true).await;
     assert!(out.contains(&stops), "{out:?}");
-    assert!(!out.contains(&asks), "{out:?}");
     assert_eq!(asked, 0);
-    // Partial words invite a repeat, without sending them to the model.
-    let (out, asked) = run(&["Tell me"], true).await;
-    assert!(out.contains(&asks) && !out.contains(&stops), "{out:?}");
-    assert_eq!(asked, 0);
-    // Fillers alone are no words.
-    let (out, _) = run(&["um"], true).await;
-    assert!(out.contains(&asks), "{out:?}");
-    // Nothing on the way: a cough, still asked.
-    let (out, _) = run(&[], true).await;
-    assert!(out.contains(&asks), "{out:?}");
-    // Begun in the clear: words on the way change nothing.
-    let (out, _) = run(&["Stop"], false).await;
-    assert!(!out.contains(&asks) && !out.contains(&stops), "{out:?}");
+    // Partial words, fillers alone, nothing on the way (a cough), or begun
+    // in the clear: nothing said, and the model not asked.
+    for (on_the_way, over) in [
+        (&["Tell me"][..], true),
+        (&["um"], true),
+        (&[], true),
+        (&["Stop"], false),
+    ] {
+        let (out, asked) = run(on_the_way, over).await;
+        assert!(!said(&out), "{on_the_way:?} {over}: {out:?}");
+        assert_eq!(asked, 0, "{on_the_way:?} {over}");
+    }
 }
 
 /// #5076 (lamp-52e6, 4 Nov 14:16 and 18:31): "Stop, Lamp." over a story

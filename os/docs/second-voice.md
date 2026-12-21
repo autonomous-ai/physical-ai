@@ -259,7 +259,6 @@ each line plays exactly as before.
 | The second route's own words before a look, and before a search with `PAI_SECOND_CHECKING_LINE` | `second_provider::LOOKING` ("Let me look."), `CHECKING` ("Let me check.") | said as the turn's text, in English | the owner's words (`language::fixed_in`), and the next round is told those words were said (Thirteen's P2 on #4707) |
 | The second route's down lines, and a look that never began | `second_provider::DOWN_LINE` ("Sorry, my thoughts are slow just now. Ask me again in a moment."), `DOWN_LINE_AGAIN`, `DOWN_LINE_CANNOT`, `DOWN_LINE_LIMIT` ("I've hit my usage limit."); `COULD_NOT_LOOK` ("I couldn't get a good look."); `STILL_LOOKING` ("Still looking.") | the down lines rendered by this route's voice after a turn and kept in memory (always on); the look's said as the turn's text (`PAI_SECOND_LOOK`, on), and the holding line once at 5 s with `PAI_LOOK_WAITS_LONGER` | rendered and said in the owner's words (`DownLine`'s language, read at start; `language::fixed_in`) |
 | The second route's answer to a stop said over it, or within 3 s after it, or said to it while it is quiet with a skill run under way (#8475) | `spoken_stop::LINE` ("Okay, I'll stop there.") | rendered by this route's voice as its worker starts, played at once as the lamp's words and kept in the thread (`PAI_SPOKEN_STOP_ENDS`, on; `FixedClips`, #4710); `ProviderOutput::StopAnswered` tells the coordinator first, so a reminder's ring the line cut is held, not rung once more (always, schedule.md) | the owner's words, rendered ahead and kept in the thread (`language::fixed_in`); the stop itself is still heard by its English words (`spoken_stop::is_stop_request`) |
-| The second route's question after a cut-in that ended its answer with no words | `cut_in_wordless::LINE` ("Um, excuse me, did anyone say something?") | rendered ahead as the stop line, quiet room only (`PAI_CUT_IN_WORDLESS_ASKS`, on in the product by the memory owner's call, 4 Nov; the lamp's own echo can still be asked, #4710, #4938) | the owner's words, rendered ahead (`language::fixed_in`) |
 | The second route's line when a line by name gets no words twice | `second_provider::NO_WORDS_LINE` ("Sorry, I lost my words there. Could you ask me again?") | said as the turn's text (`PAI_NO_WORDS_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
 | The second route's line when a reply claims again an action no call made | `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me again?") | said as the turn's text (the action-claim check, always on, #5215) | the owner's words (`language::fixed_in`) |
 | The second route's line when a request ends at a set held, by the hearing rule or the Policy, after a cancel of the same request took its old one away (#9003) | `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old one, but didn't set the new one.") | said as the turn's text, the model asked nothing more; a request ending at a held schedule call with nothing changed says nothing | the owner's words (`language::fixed_in`) |
@@ -2449,15 +2448,9 @@ order is kept. A written turn is the same from the chat on.
     is a stop said to the lamp while it is quiet with a skill run this
     worker asked under way (#8475, `made_run::quiet_stop_said_to_lamp`;
     not-speech.md, "A stop always gets one line"), whose `StopAnswered`
-    also ends that run; a cut-in that ended the
-    answer and came back with no words, in a quiet room, is answered
-    `cut_in_wordless::LINE` (`PAI_CUT_IN_WORDLESS_ASKS`), except while a
-    skill an earlier line asked for by voice is still being made or its
-    line is still to be said, for at most `make_skill_local::longest_make`
-    (2 minutes; 12 minutes 30 s with the lamp's agent's make,
-    `PAI_MAKE_SKILL_AGENT`) after its call (`Shared::quiet_for_a_make`, lamp-9adf, 11
-    Nov; skills.md, "A cut while it is made"). Then the lamp stays quiet.
-    Before the wordless question, a line with no words that cut the answer
+    also ends that run. The wordless cut-in's question
+    (`cut_in_wordless::LINE`, `PAI_CUT_IN_WORDLESS_ASKS`) is gone, off under
+    the simple call and retired with Brain v3. A line with no words that cut the answer
     after some of it played has the rest of the answer said instead, once,
     from the start of the piece it was cut in (#11514, not-speech.md, "A stop
     always gets one line"; `Marks::rest_of_cut`, `say_rest_of_cut`).

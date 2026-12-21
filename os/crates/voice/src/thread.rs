@@ -4742,11 +4742,14 @@ mod tests {
     /// read-back's.
     #[test]
     fn a_wordless_cut_in_never_pushes_the_read_back_out_of_a_names_window() {
+        // A question of the lamp's own between the read-back and its yes
+        // (the words the retired wordless cut-in line said).
+        const ASKED: &str = "Um, excuse me, did anyone say something?";
         let now = Instant::now();
         let mut thread = Thread::new();
         for (i, (said, lamp)) in [
             ("My name is Walter.", "Walter, did I get that right?"),
-            ("", crate::cut_in_wordless::LINE),
+            ("", ASKED),
             ("", ""),
         ]
         .iter()
@@ -4767,7 +4770,7 @@ mod tests {
                     "My name is Walter.".to_owned(),
                     "Walter, did I get that right?".to_owned()
                 ),
-                (String::new(), crate::cut_in_wordless::LINE.to_owned()),
+                (String::new(), ASKED.to_owned()),
             ]
         );
         // ...but a yes to "did anyone say something?" never answers the
