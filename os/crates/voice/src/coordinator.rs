@@ -14300,8 +14300,9 @@ fn conversation_with_gate_inner(
     }
 }
 
-/// A line's finished words back (`output`), joined to the voice's turn now,
-/// as the turn ledger joins them: when that line cut news none of which
+/// A line's finished words back (`output`), joined to the turn of the reply
+/// in hand as they come (the words carry no request; the turn ledger joins
+/// them to the last admitted turn instead): when that line cut news none of which
 /// played and has no words, the news keeps its offer once more
 /// ([`crate::task_news::line_words`], #10162).
 fn line_words_back(output: &ProviderOutput, reply: &Option<Reply>) {

@@ -7357,6 +7357,22 @@ mod tests {
         settle();
         assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
         assert!(shared.lock().unwrap().contains("s1:3:1"));
+        // #10162: that cut's line ended with no words: offered once more
+        // after all, at most `RETRIES_KEPT_MOST` times; then let go for good.
+        for _ in 0..RETRIES_KEPT_MOST {
+            wake.send(Wake::RetryKept("s1:3:1".into())).unwrap();
+            assert_eq!(offered.recv_timeout(Duration::from_secs(5)).unwrap(), first);
+            assert!(!shared.lock().unwrap().contains("s1:3:1"));
+            wake.send(Wake::Told("s1:3:1".into())).unwrap();
+            wake.send(Wake::Unplayed("s1:3:1".into())).unwrap();
+            settle();
+            kept("s1:3:1");
+            assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
+        }
+        wake.send(Wake::RetryKept("s1:3:1".into())).unwrap();
+        settle();
+        assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
+        assert!(shared.lock().unwrap().contains("s1:3:1"));
         // The other, offered once more and heard meanwhile (the person
         // asked): kept as told again, never offered after.
         wake.send(Wake::Unplayed("s1:4:1".into())).unwrap();
