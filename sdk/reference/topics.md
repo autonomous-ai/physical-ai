@@ -5515,7 +5515,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/RobotOutcome` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, `move.<move>`, an action's own such as `set_reminder`; `RobotOutcome::act` makes one, `verb()` and `acted_on()` split it, and neither part is empty), `outcome` (`did`, `dropped`, `failed`, `cut`), `why` (always for `failed`), `by` (the claim's source that cut or outranked it, never for `did`), `at_us`, `took_ms`. Beside `robot/did`, which stays as it is
+How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, `move.<move>`, an action's own such as `set_reminder`; `RobotOutcome::act` makes one, `verb()` and `acted_on()` split it, and neither part is empty), `outcome` (`did`, `dropped`, `failed`, `cut`), `why` (always for `failed`), `by` (the claim's source that cut or outranked it, never for `did`), `at_us`, `took_ms`. It tells each run of `pai-skills` too, in place of `robot/did`, which is no longer said (contract 0.14)
 
 Fields of `RobotOutcome` (`crates/msgs/src/brain_v3.rs`):
 
