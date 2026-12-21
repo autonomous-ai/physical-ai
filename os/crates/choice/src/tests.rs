@@ -293,9 +293,11 @@ fn a_reminder_whose_say_was_cut_goes_again_at_the_next_opening() {
     assert!(choice.step(14 * S).is_empty());
     choice.world(open(Open::Paused));
     let acts = choice.step(20 * S);
-    // It goes again, with no second `go` told (one go an impulse).
+    // It goes again, with no second `go` told (one go an impulse), by its
+    // plain way: one impulse is asked of the mind once at most.
     assert!(verdicts(&acts).is_empty(), "{acts:?}");
-    assert!(asks_mind(&acts));
+    assert!(!asks_mind(&acts), "{acts:?}");
+    assert!(has_run(&acts, "reminders", true), "{acts:?}");
 }
 
 #[test]
@@ -641,11 +643,13 @@ fn a_reminder_held_after_its_go_is_not_said_plain_and_stays_owed() {
             .mind_answered(11 * S, &["reminders-1".into()], Some(&[]))
             .is_empty()
     );
-    // Free again: it goes again, its go told once.
+    // Free again: it goes again, its go told once, by its plain way (the
+    // mind is asked once at most).
     choice.world(open(Open::Settled));
     let acts = choice.step(20 * S);
     assert!(verdicts(&acts).is_empty(), "{acts:?}");
-    assert!(asks_mind(&acts));
+    assert!(!asks_mind(&acts), "{acts:?}");
+    assert!(has_run(&acts, "reminders", true), "{acts:?}");
 }
 
 #[test]
@@ -940,14 +944,18 @@ fn a_hello_the_mind_is_late_for_or_leaves_goes_plain_once() {
     );
     assert!(choice.is_idle());
 
-    // A moment with no plain way the mind leaves waits for the next opening.
+    // One with no plain way the mind leaves ends: the mind is asked once at
+    // most, and nothing else can say it.
     let mut choice = gated();
     choice.world(open(Open::Settled));
     let line = impulse("company-1", "company-line", Kind::Own, true, 10, 100);
     shown(&mut choice, 10, &[line]);
     choice.step(10 * S);
     let acts = choice.mind_answered(11 * S, &["company-1".into()], Some(&[]));
-    assert!(acts.is_empty());
+    assert_eq!(
+        verdicts(&acts),
+        [("company-1".into(), "dropped", "mind_once".into())]
+    );
 }
 
 #[test]
@@ -1055,29 +1063,69 @@ fn an_ask_with_no_answer_at_all_is_decided_again_in_the_outcome_window() {
     assert!(!acts.iter().any(|act| matches!(act, Act::RunSkill { .. })));
 }
 
+/// One impulse is asked of the mind once at most (the 14:20 double hello on
+/// build 12, #11876): a line the mind leaves, with no plain way, ends at its
+/// next opening, `mind_once`, and is never asked of the mind again.
 #[test]
-fn a_moment_the_mind_leaves_with_no_plain_way_backs_off() {
+fn a_line_the_mind_leaves_with_no_plain_way_is_never_asked_again() {
     let mut choice = gated();
     choice.world(open(Open::Settled));
     let line = impulse("company-1", "company-line", Kind::Own, true, 1, 100_000);
     shown(&mut choice, 10, std::slice::from_ref(&line));
-    let mut now = 10 * S;
-    choice.step(now);
-    let mut waits = Vec::new();
-    for _ in 0..3 {
-        choice.mind_answered(now, &["company-1".into()], Some(&[]));
-        let mut at = now;
-        loop {
-            at += S;
-            shown(&mut choice, at / S, std::slice::from_ref(&line));
-            if asks_mind(&choice.step(at)) {
-                break;
-            }
-        }
-        waits.push((at - now) / S);
-        now = at;
+    assert!(asks_mind(&choice.step(10 * S)));
+    let mut told = verdicts(&choice.mind_answered(10 * S, &["company-1".into()], Some(&[])));
+    for second in 11..60 {
+        shown(&mut choice, second, std::slice::from_ref(&line));
+        let acts = choice.step(second * S);
+        assert!(!asks_mind(&acts), "asked again at {second} s: {acts:?}");
+        assert!(!acts.iter().any(|act| matches!(act, Act::RunSkill { .. })));
+        told.extend(verdicts(&acts));
     }
-    assert_eq!(waits, [5, 10, 20]);
+    assert_eq!(told, [("company-1".into(), "dropped", "mind_once".into())]);
+}
+
+/// The 14:20 double hello on build 12 (#11876): the mind took the hello, the
+/// voice cut its words in a busy room, and the choice asked the mind again at
+/// the next opening, so "welcome back" was said twice. Taken and not said,
+/// its moment has passed: never the mind again, and never its plain way.
+#[test]
+fn a_hello_the_mind_took_and_was_cut_is_never_said_again() {
+    let mut choice = gated();
+    choice.world(open(Open::Arrived));
+    shown(&mut choice, 10, &[hello(10)]);
+    assert!(asks_mind(&choice.step(10 * S)));
+    choice.mind_answered(
+        10 * S + 500_000,
+        &["welcome-back-1".into()],
+        Some(&["welcome-back-1".into()]),
+    );
+    choice.outcome(11 * S, &outcome("welcome-back-1", "cut"));
+    for second in 12..60 {
+        choice.world(open(if second < 20 {
+            Open::Busy
+        } else {
+            Open::Settled
+        }));
+        shown(&mut choice, second, &[hello(10)]);
+        let acts = choice.step(second * S);
+        assert!(!asks_mind(&acts), "asked again at {second} s: {acts:?}");
+        assert!(
+            !acts.iter().any(|act| matches!(act, Act::RunSkill { .. })),
+            "{acts:?}"
+        );
+    }
+    // A lost answer is taken as begun: the same holds.
+    let mut lost = gated();
+    lost.world(open(Open::Arrived));
+    shown(&mut lost, 10, &[hello(10)]);
+    lost.step(10 * S);
+    lost.mind_unknown(12 * S, &["welcome-back-1".into()]);
+    lost.outcome(13 * S, &outcome("welcome-back-1", "cut"));
+    for second in 14..60 {
+        shown(&mut lost, second, &[hello(10)]);
+        let acts = lost.step(second * S);
+        assert!(!asks_mind(&acts) && !acts.iter().any(|act| matches!(act, Act::RunSkill { .. })));
+    }
 }
 
 #[test]

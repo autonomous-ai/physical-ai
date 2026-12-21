@@ -557,6 +557,13 @@ struct Track {
     misses: u32,
     /// Its plain way was tried: a moment's is tried once (contract 0.8).
     plain_tried: bool,
+    /// It was asked of the mind: one impulse is asked of the mind once at
+    /// most, whatever waits come between (the 14:20 double hello on
+    /// build 12, #11876).
+    mind_asked: bool,
+    /// The mind took it (or may have begun its words, its answer lost):
+    /// not said, its moment has passed, and nothing tries it again.
+    mind_took: bool,
 }
 
 impl Track {
@@ -571,6 +578,8 @@ impl Track {
             went: false,
             misses: 0,
             plain_tried: false,
+            mind_asked: false,
+            mind_took: false,
         }
     }
 
@@ -580,6 +589,15 @@ impl Track {
         if self.impulse.kind == Kind::Moment && self.plain_tried {
             self.phase = Phase::Dropped;
             self.told = Some((Verdict::Dropped, "plain_once"));
+            return;
+        }
+        // The mind took it and its words weren't said (cut, refused, no
+        // outcome): its moment has passed. Asked again, or run plain, it
+        // would be said twice. Never what is owed: it stays until said, and
+        // the mind never takes it.
+        if self.mind_took && self.impulse.kind != Kind::Owed {
+            self.phase = Phase::Dropped;
+            self.told = Some((Verdict::Dropped, "mind_once"));
             return;
         }
         let wait = back_off(self.misses);
@@ -840,7 +858,14 @@ impl Choice {
                     asked: now_us,
                     begun: true,
                 };
+                track.mind_took = true;
                 track.moment = taken.iter().filter(|other| *other != id).cloned().collect();
+            }
+            // A mind not there never had the ask: it isn't one.
+            if taken.is_none()
+                && let Some(track) = self.tracks.get_mut(id)
+            {
+                track.mind_asked = false;
             }
         }
         let mut handed = self.handed_to_skill();
@@ -858,6 +883,9 @@ impl Choice {
                 taken.is_none(),
                 &mut handed,
             ));
+            if track.phase == Phase::Dropped {
+                self.done.insert(id.clone(), now_us);
+            }
         }
         if taken.is_none() {
             self.mind_away_until = now_us + MIND_AWAY_FOR;
@@ -881,6 +909,7 @@ impl Choice {
                     asked: now_us,
                     begun: true,
                 };
+                track.mind_took = true;
                 track.moment.clear();
             }
         }
@@ -924,8 +953,20 @@ impl Choice {
         }
         let plain = track.has_plain() && !(track.impulse.kind == Kind::Moment && track.plain_tried);
         if !plain && !absent {
-            // Left by the mind, with no plain way: the next opening, after a
-            // wait that doubles each time.
+            // Left by the mind, with no plain way: never the mind again (one
+            // ask an impulse), and nothing else can say it, so it ends.
+            // What is owed waits for the next opening instead.
+            if track.impulse.kind != Kind::Owed {
+                track.phase = Phase::Dropped;
+                track.told = Some((Verdict::Dropped, "mind_once"));
+                return vec![Act::Decided(ChoiceDecision::new(
+                    &track.impulse,
+                    Verdict::Dropped,
+                    "mind_once",
+                    None,
+                    opening,
+                ))];
+            }
             track.missed(now_us);
             return Vec::new();
         }
@@ -1056,6 +1097,7 @@ impl Choice {
                         && !mind_away
                         && opening.open.is_some()
                         && !track.to_skill
+                        && !track.mind_asked
                     {
                         To::Mind
                     } else {
@@ -1068,6 +1110,26 @@ impl Choice {
                     };
                     let plain = track.has_plain()
                         && !(track.impulse.kind == Kind::Moment && track.plain_tried);
+                    // Asked of the mind once already, with no plain way
+                    // left: never the mind again, and its skill's own run
+                    // would say it in words too. It ends.
+                    if track.mind_asked
+                        && track.impulse.words
+                        && !plain
+                        && track.impulse.kind != Kind::Owed
+                    {
+                        track.phase = Phase::Dropped;
+                        track.told = Some((Verdict::Dropped, "mind_once"));
+                        acts.push(Act::Decided(ChoiceDecision::new(
+                            &track.impulse,
+                            Verdict::Dropped,
+                            "mind_once",
+                            None,
+                            &opening,
+                        )));
+                        self.done.insert(id.clone(), now_us);
+                        continue;
+                    }
                     // One `go` an impulse: a later try (after a cut, a
                     // refusal, the mind leaving it to its skill) is not told
                     // again; the skill's ask names the impulse as its cause.
@@ -1088,6 +1150,7 @@ impl Choice {
                             asked: now_us,
                             begun: false,
                         };
+                        track.mind_asked = true;
                         to_mind.push(id.clone());
                     } else {
                         track.phase = Phase::AtSkill { asked: now_us };
