@@ -333,7 +333,7 @@ making a path longer than 200 bytes) and the `/run` paths it uses instead; a pro
 
 Policy: the real `pai-policy` runs beside `pai-skills` with the product unit's arguments (`--hello --act hello --gate --hello-by-rule --rules`). It
 answers one thing, Welcome back's hello, by hard rules in code (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours
-rules), so the virtual lamp says its hello on arrival when a lamp would. Every other skill acts at once and asks nothing (`PAI_SKILLS_ASK=skip`, as on a lamp).
+rules), so the virtual lamp says its hello on arrival when a lamp would. On Brain v3 every other run a skill starts by itself is raised as an impulse for `pai-choice`, as on a lamp; there is no ask switch.
 The judge model, which a lamp asks in shadow, is not here: its key is the product's alone, the key file is a placeholder (in the container's private folder, never
 a key, never sent) and the judge's address is a closed port on this computer, so nothing leaves it; the judge's question fails and is logged. The decisions are
 on `policy/decisions`, the log in the container's private folder.

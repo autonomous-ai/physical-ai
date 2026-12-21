@@ -2312,7 +2312,7 @@ mod tests {
         assert_eq!(line(&mut room, 2, 315, NOT_SPOKEN_TO, true), Left::Held);
         assert_eq!(room.at(317 * S), Room::Quiet);
         let mut room = quiet(true);
-        let misheard = crate::not_speech::OTHER_SCRIPT;
+        let misheard = "heard mostly in another script than the conversation's";
         assert_eq!(line(&mut room, 1, 310, misheard, true), Left::Held);
         assert_eq!(line(&mut room, 2, 315, misheard, true), Left::Held);
         assert_eq!(room.at(317 * S), Room::Quiet);
