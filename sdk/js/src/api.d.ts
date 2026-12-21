@@ -173,17 +173,17 @@ export declare const topics: {
   readonly light_command: Topic<"light/command", Light>;
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
   readonly light_drawn: Topic<"light/drawn", Light>;
-  /** A computer seeing or hearing through the lamp: its asker, `camera` or `microphone`, and a `blink` for a snapshot (control.md, "The camera"); `pai-seen`'s camera blink before each frame (seen.md); a… */
+  /** A computer seeing or hearing through the lamp (pai-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micro`… */
   readonly light_mark: Topic<"light/mark", RingMark>;
-  /** The ring drew an asker's mark: its `source` and when, on the boot's clock */
+  /** The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. */
   readonly light_mark_drawn: Topic<"light/mark_drawn", RingMarkDrawn>;
-  /** A request the ring holds but doesn't show: its asker, and `by`, the asker shown over it or `person` (#940) */
+  /** A light asked for on `light/request` that the ring holds but doesn't show: its `source` (the hidden request's `claim.source`) and `by`, the `claim.source` shown over it or `person` for the person's… */
   readonly light_outranked: Topic<"light/outranked", LightOutranked>;
-  /** A requested light the ring has shown at rest for 350 ms, with its asker (#1146) */
+  /** A light asked for on `light/request` that the ring has shown on resting frames for 350 ms, said then and again after each renewal while it is shown: its `source` (the request's `claim.source`) and… */
   readonly light_reached: Topic<"light/reached", LightReached>;
-  /** A light asked for that lapses, with its asker, priority and time, how it moves (`pattern`: breathe, candle or one pulse, #940), how slowly it is faded into (`fade_ms`, #1677), and its own `id` and… */
+  /** A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; t… */
   readonly light_request: Topic<"light/request", LightRequest>;
-  /** What the ring shows at rest, as `pai-light` settled it (light.md): the person's light, and the one request over it (contract 0.26) */
+  /** What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp s… */
   readonly light_show: Topic<"light/show", LightShow>;
   /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. */
   readonly light_state: Topic<"light/state", Light>;
@@ -193,11 +193,11 @@ export declare const topics: {
   readonly logs: Topic<"logs", Log>;
   /** Whether memory holds a recall for the open line (contract 0.5): `line` (null when none), `known` (a recall under way or ready is only for a known person; an unknown one's is `none`), `state` (`reca`… */
   readonly memory_ahead: Topic<"memory/ahead", MemoryAhead>;
-  /** memory/forget_calls */
+  /** One completed request on the restricted forget socket. */
   readonly memory_forget_calls: Topic<"memory/forget_calls", ServiceCall>;
-  /** Memory has forgotten everything under a person, asked by the app or by voice: their id only, or none for every person (memory.md) */
+  /** Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). */
   readonly memory_forgot: Topic<"memory/forgot", MemoryForgot>;
-  /** What the people at the lamp asked it about speaking up, as typed facts for the policy (`memory/rules`, `docs/memory-days.md`, "Rules"). */
+  /** What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n… */
   readonly memory_rules: Topic<"memory/rules", Rules>;
   /** A short text the lamp sends unasked, for the person's phone: `from` (`skill:<name>`) and `text`, one line of at most 280 bytes; guard mode's news (messages.md, "Unasked texts"). */
   readonly messages_out: Topic<"messages/out", MessageOut>;
@@ -229,7 +229,7 @@ export declare const topics: {
   readonly output_caps: Topic<"output/caps", OutputCaps>;
   /** Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… */
   readonly peek_monitor: Topic<"peek/monitor", PeekMonitor>;
-  /** The choice's verdict on one impulse: today's `Decision` under its type name, with `about` `impulse` and `choice` the verdict, and beside it `impulse`, `verdict` (`go`, `wait`, `dropped`), `why`, wi… */
+  /** What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet… */
   readonly policy_decisions: Topic<"policy/decisions", Decision>;
   /** privacy/observation */
   readonly privacy_observation: Topic<"privacy/observation", unknown>;
