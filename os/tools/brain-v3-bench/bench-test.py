@@ -581,6 +581,29 @@ class LivePass(unittest.TestCase):
         row = bench.live_row("t", 4, {}, {"void": "the lamp's lock is held"})
         self.assertEqual((row[3], row[WHY], len(row)), ("VOID", "the lamp's lock is held", len(bench.LIVE_HEAD)))
 
+    def test_the_room_a_pass_played_in_is_read_from_pai_name_s_minute_lines(self):
+        # pai-name's own minute lines, as on the main test lamp on 21 Dec: the room at -64 dB, then near full scale.
+        def minute(at_s, lost, p50, p99, unit="pai-name.service"):
+            return json.dumps({"__REALTIME_TIMESTAMP": str(int(at_s * 1e6)), "_SYSTEMD_UNIT": unit,
+                               "MESSAGE": "pai-name: last minute: steps=750 rested=0 ms_a_step=91.6 longest_block_ms=83.0 heard=2 "
+                                          "stops=0 rescued_steps=0 sound_lost=%d steps_in_all=1 passed_over_in_all=0 "
+                                          "loudest_db_p50=%s loudest_db_p99=%s pass" % (lost, p50, p99)})
+        t0 = 1_797_825_600  # a minute's end, Unix seconds
+        rows = [minute(t0 - 60, 0, -64.3, -34.7),  # the minute before the pass: left out
+                minute(t0, 0, -64.3, -34.7), minute(t0 + 60, 111, -18.8, -0.6), minute(t0 + 120, 66, -14.0, -1.4),
+                minute(t0 + 180, 0, -23.8, -0.5),  # covers the pass's last seconds and after
+                minute(t0 + 300, 9, -10.0, 0.0),  # long after the pass: left out
+                "not json", json.dumps({"MESSAGE": "pai-name: heard its name: score=0.97"})]
+        room = side.room(rows, (t0 - 30) * 1000, (t0 + 130) * 1000)
+        self.assertEqual(room, {"minutes": 4, "loud_p50_db": -21.3, "loud_p99_db": -0.5, "frames_lost": 177})
+        self.assertIsNone(side.room(rows[-2:], (t0 - 30) * 1000, (t0 + 130) * 1000))
+        # in the live row, last, beside the counts; none when the pass didn't run or had no minute lines
+        row = bench.live_row("t", 9, {"arm": "B"}, {"lines": [{"id": "light", "outcome": "played", "act": None}], "room": room})
+        self.assertEqual((row[bench.LIVE_HEAD.index("room_db")], row[bench.LIVE_HEAD.index("frames_lost")]), ("-21.3", "177"))
+        self.assertEqual(len(row), len(bench.LIVE_HEAD))
+        row = bench.live_row("t", 10, {}, {"void": "the lamp's lock is held"})
+        self.assertEqual((row[-2:], len(row)), (["", ""], len(bench.LIVE_HEAD)))
+
     def test_a_missed_wake_is_counted_apart_from_the_build_s_result(self):
         ok = {"outcome": "played", "said_ok": None, "act": None}
         missed = {"outcome": "held", "said_ok": None, "said_expected": True, "act": None, "not_called": True}

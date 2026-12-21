@@ -228,13 +228,17 @@ class Void(unittest.TestCase):
             start = datetime.datetime(2026, 12, 21, 10, 18, 0)
             with open(os.path.join(out, "live.tsv"), "w") as f:
                 f.write("start\tpass\n2026-12-21 10:18:00\t27\tB\tVOID\n2026-12-21 10:38:00\t28\tB\tPASS\n")
-            for n, result in ((27, {"void": "the pass failed: RuntimeError: the recorder stopped"}), (28, {"played": []})):
+            with open(os.path.join(out, "live.tsv"), "a") as f:
+                f.write("2026-12-21 10:58:00\t29\tB\tCHECK\n")
+            for n, result in ((27, {"void": "the pass failed: RuntimeError: the recorder stopped"}), (28, {"played": []}),
+                              (29, {"lines": []})):  # 29: a bench from before #12142, no play times kept
                 path = os.path.join(out, "live-%d.json" % n)
                 with open(path, "w") as f:
                     json.dump(result, f)
                 os.utime(path, (start.timestamp() + 420 + (n - 27) * 1200,) * 2)
             got = day.void_spans([out])
-        self.assertEqual(got, [(int(start.timestamp() * 1000), int((start.timestamp() + 420) * 1000))])
+        self.assertEqual(got, [(int(start.timestamp() * 1000), int((start.timestamp() + 420) * 1000)),
+                               (int((start.timestamp() + 2400) * 1000), int((start.timestamp() + 420 + 2 * 1200) * 1000))])
 
 
 ex = load("wake_exclude", "wake_exclude.py")
@@ -268,6 +272,14 @@ class Exclude(unittest.TestCase):
             (40 * m, 60 * m)])                                # no read covered it
         s = ex.summary(merged, counts, T0, T0 + 60 * m)
         self.assertEqual((s["stretches"], s["minutes_left_out"]), (4, round((28_700 + 50_800 + 22_000 + 20 * m) / m, 1)))
+
+    def test_near_hearings_padded_less_or_left_in(self):
+        rows = [wake(T0 + 60_000, 0.95, ago=0), near(T0 + 120_000, 0.6, ago=0)]
+        reads = [read_of(rows, T0, T0 + 600_000, units_from=T0 - H)]
+        merged, _ = ex.stretches(reads, [], T0, T0 + 300_000, voids=[], near_pad_s=3)
+        self.assertEqual([(a - T0, b - T0) for a, b, _ in merged], [(50_000, 70_000), (117_000, 123_000)])
+        merged, counts = ex.stretches(reads, [], T0, T0 + 300_000, voids=[], near_pad_s=None)
+        self.assertEqual(([(a - T0, b - T0) for a, b, _ in merged], counts), ([(50_000, 70_000)], {"heard": 1}))
 
     def test_a_call_pairs_with_its_own_line_after_a_restart(self):
         m = 60_000

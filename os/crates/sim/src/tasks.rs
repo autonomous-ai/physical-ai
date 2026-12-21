@@ -88,6 +88,15 @@ pub fn serve(folder: &Path, bus: &Bus, outcomes: &Bus) -> io::Result<()> {
     if !doors.reads.is_empty() || doors.runs.is_some() {
         crate::units::standing_in("pai-tasks.service", "pai");
     }
+    // The doors take only the callers pai-sim's parts' table names, and only a `sim-paths` build
+    // names them: without it the mind's `tasks/prepare` and `tasks/run` are refused or unanswered
+    // with no line here (`timed_out` or `unavailable`, scene 11, #11876).
+    if !cfg!(feature = "sim-paths") {
+        eprintln!(
+            "pai-sim: --tasks: built without `sim-paths`, so the mind's asks of the tasks (tasks/prepare, \
+             tasks/run) are not answered; build every program with `--features pai-bus/sim-paths,pai-sim/sim-paths`"
+        );
+    }
     let store = Arc::new(Mutex::new(Store {
         next: 1,
         ..Store::default()
@@ -187,7 +196,22 @@ impl Doors {
                     fields.entry("op").or_insert(json!(op));
                 }
                 let answer = reply(&asked, *trusted, store, |_, _| {});
-                let _ = server.reply(request, refused_as_code(answer));
+                let answer = refused_as_code(answer);
+                // Said for every ask that reaches a door: a prepare that never shows here was
+                // refused by the bus before it (no caller named, a build without `sim-paths`).
+                match &answer {
+                    Ok(_) => eprintln!(
+                        "pai-sim: --tasks: {} answered",
+                        request.header.topic.trim_end_matches("/request")
+                    ),
+                    Err(code) => {
+                        eprintln!(
+                            "pai-sim: --tasks: {} refused: {code}",
+                            request.header.topic.trim_end_matches("/request")
+                        )
+                    }
+                }
+                let _ = server.reply(request, answer);
             }
         }
         if let Some(door) = &mut self.runs {

@@ -198,6 +198,13 @@ pub const GAP_CUE_AFTER: Duration = Duration::from_secs(1);
 /// A spoken turn with a wait clip allows 7 s after the scheduled cue
 /// (#10046), or 8.5 s from the words with [`CUE_AFTER`], in every region.
 pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(7);
+/// How long a prepared chat's early words wait for memory's hits (#10529,
+/// RL's P2-1 on #12152): that call runs inline on the worker's runtime, so
+/// it keeps the turn's bound from before #10529 (400 ms in the product
+/// unit) rather than the final words' `CUE_AFTER`, and a memory not
+/// answering holds the line's audio no longer than this. Set as the
+/// request's memory wait just before the call (`prepared_on`).
+pub const EARLY_HITS_WITHIN: Duration = Duration::from_millis(400);
 /// Mainland China allows a slower first event when no cue is available (#6414).
 pub const CN_BEGIN_WITHIN: Duration = Duration::from_secs(5);
 /// Where the voice reads the region the backend places the lamp in (#6414):
@@ -2183,9 +2190,6 @@ struct Shared {
     /// The note for the first line said after the lamp's own news
     /// ([`Engine::noting_after_news`], #8701).
     after_news: Option<NameNote>,
-    /// Whether a line let out only as the conversation going on is surely
-    /// someone else's ([`Engine::telling_someone_elses`], #7664).
-    someone_elses: Option<Busy>,
     /// Whether a line is an unnamed follow-up to words that asked nothing
     /// ([`Engine::telling_unasked_follow_ups`]).
     unasked_follow_up: Option<Busy>,
@@ -4024,12 +4028,12 @@ impl DownLine {
 
     /// A refusal before any word with `status`: how long the 429s have
     /// come, once that is [`LIMIT_AFTER`] or more, or at once when the
-    /// service named it its usage limit (`word`, #7346) or the day is spent.
+    /// service named it its usage limit (`word`, #7346).
     /// Only an explicit usage limit permits the next local action. Another status
     /// ends the run of them.
     // ponytail: a burst, hours of no turn, then another burst reads as one
     // run; an answered round in between (the usual case) ends it.
-    fn refused(&self, status: u16, word: bool, spent: bool) -> Option<Duration> {
+    fn refused(&self, status: u16, word: bool) -> Option<Duration> {
         let mut since = self.refused_since.lock().ok()?;
         if status != 429 {
             *since = None;
@@ -4041,7 +4045,7 @@ impl DownLine {
         // Only the service's own word keys the local asks (#7642: no
         // two-minute guess); the timed run still says the limit line.
         self.set_limited(word.then_some(now));
-        (word || spent || lasted >= LIMIT_AFTER).then_some(lasted)
+        (word || lasted >= LIMIT_AFTER).then_some(lasted)
     }
 
     /// A chat round began: the 429s, if any, have passed.
@@ -4759,22 +4763,6 @@ pub type NightRest = Arc<dyn Fn() -> bool + Send + Sync>;
 /// sounds (`pai_expression::RESTING_THROUGH_SOUNDS`).
 pub const RESTING_THROUGH_SOUNDS: &str = "resting_through_sounds";
 
-/// Why a line is held near the end of the lamp's day ([`day_alone_held`]).
-const DAY_NEAR_HELD: &str = "the lamp's day is nearly used, and the line reached it only as the conversation going on, surely from someone other than the one it was talking with: not sent only to be judged (PAI_VOICE_DAY_SHED)";
-
-/// Whether a line is held near the end of the lamp's day (#7664): the day
-/// at or past `day_shed::NEAR`, and the line let out only as the
-/// conversation going on, told [`worker::CONVERSATION_ALONE`], and surely
-/// someone else's (`someone_elses`: another voice, or a face not the
-/// caller's seen speaking it). The caller's own follow-up
-/// ([`worker::FOLLOW_UP_NOTE`]), a line with nothing seen or heard to tell
-/// the speakers apart (the owner whose face wasn't seen, the Reviewer-lead's
-/// P2 on #7738) and a line with any other sign it was said to the lamp (no
-/// note) are never held.
-fn day_alone_held(level: crate::day_shed::Level, note: Option<&str>, someone_elses: bool) -> bool {
-    level.sheds() && someone_elses && note == Some(worker::CONVERSATION_ALONE)
-}
-
 /// Why the answer to the lamp's name alone is held back in the night's
 /// sleep ([`Engine::resting_through_sounds`]).
 const NIGHT_REST_HELD: &str = "only the lamp's name, and the lamp asleep for the night: it stirs and is not woken by its own answer (PAI_REST_THROUGH_SOUNDS)";
@@ -5356,7 +5344,6 @@ impl Engine {
                 name_note: None,
                 conversation_alone: None,
                 after_news: None,
-                someone_elses: None,
                 unasked_follow_up: None,
                 read_back_asked: None,
                 skill_named: None,
@@ -7969,17 +7956,6 @@ impl Engine {
     pub fn telling_unasked_follow_ups(mut self, unasked: Busy) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.unasked_follow_up = Some(unasked);
-        }
-        self
-    }
-
-    /// Whether a line let out only as the conversation going on is surely
-    /// someone else's, by voice or by a face seen speaking it that is not
-    /// the caller's: near the end of the lamp's day only such a line is held
-    /// ([`day_alone_held`], #7664). Before any turn only.
-    pub fn telling_someone_elses(mut self, someone_elses: Busy) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.someone_elses = Some(someone_elses);
         }
         self
     }
@@ -13314,30 +13290,6 @@ async fn spoken(
     {
         heeded = Some(why);
     }
-    // `PAI_VOICE_DAY_SHED` (#7664): near the end of the lamp's day, a line
-    // let out only as the conversation going on, by someone other than the
-    // one the lamp was talking with (`worker::CONVERSATION_ALONE`, never the
-    // caller's own follow-up), is held, not sent to the model only to be
-    // judged. A named line, a turn, a tap, a face or the caller's follow-up
-    // still goes: the owner's own talk is never shed.
-    if heeded.is_none()
-        && !echoed
-        && !held
-        && !empty
-        && day_alone_held(
-            crate::day_shed::worker_level(),
-            shared
-                .conversation_alone
-                .as_ref()
-                .and_then(|note| note(request)),
-            shared
-                .someone_elses
-                .as_ref()
-                .is_some_and(|someone_elses| someone_elses(request)),
-        )
-    {
-        heeded = Some(DAY_NEAR_HELD);
-    }
     // A held echo's journal line, with its counts, is said above.
     if let Some(why) = heeded.filter(|_| !echoed) {
         eprintln!("pai-voice second: request {request}: its answer is held back: {why}");
@@ -14046,6 +13998,24 @@ async fn spoken(
             note.len()
         );
     }
+    // The turn's one clock from the words (#10529, the Lead's ruling (b) as
+    // corrected): its memory searches end at `CUE_AFTER` on it (within the
+    // round's own end, `shared.begin.0`, with no wait sound), and its first
+    // round keeps the rest, to its own end (with the wait sound `CUE_AFTER`
+    // and the bound after it, else `shared.begin.0`). The searches read
+    // their end as the turn's memory wait (`tools::recall_wait`), the round
+    // its clock as `Times::clock`; a search still running at its end is let
+    // go and the model told memory was slow, so it calls `recall` in the
+    // time the round has left.
+    let clock = tokio::time::Instant::now();
+    let bound = match shared.cues {
+        Some(_) => CUE_AFTER + shared.begin.1,
+        None => shared.begin.0,
+    };
+    crate::tools::recall_waits_until(request, Some(Instant::now() + CUE_AFTER.min(bound)));
+    if let Ok(mut times) = times.lock() {
+        times.clock = Some(clock);
+    }
     // What memory holds for these words: the prepared chat's, when it was
     // begun on them (so its round still stands), else asked now, off the
     // runtime's thread (Fourth's P3 on #2229).
@@ -14060,14 +14030,62 @@ async fn spoken(
             Some(note) => {
                 let words = text.clone();
                 let lease = scope.clone();
-                tokio::task::spawn_blocking(move || note(request, &words, lease.as_ref()))
-                    .await
-                    .ok()
-                    .flatten()
+                let asked =
+                    tokio::task::spawn_blocking(move || note(request, &words, lease.as_ref()));
+                tokio::pin!(asked);
+                let cue_at = tokio::time::sleep_until(clock + CUE_AFTER);
+                // Waited no later than round 1's own end: a hook whose work
+                // never began (the blocking pool busy) does not hold the
+                // turn past it (Reviewer 4 on #11323); the turn is then told
+                // memory was slow. A hook that began ends its searches at
+                // the turn's instant itself (`worker::turn_searches_until`).
+                let answered = tokio::time::timeout_at(clock + bound, async {
+                    match &shared.cues {
+                        Some(cues) => tokio::select! {
+                            answered = &mut asked => answered,
+                            () = cue_at => {
+                                cues.render(&shared.services);
+                                if let Some(clip) = cues.next() {
+                                    eprintln!(
+                                        "pai-voice second: request {request} made a sound while its memory searches ran"
+                                    );
+                                    reached(&times, |times| &mut times.cue);
+                                    // A stop during the sound (a newer line, a
+                                    // stop word) is the round's to act on: it
+                                    // finds the turn gone as it asks.
+                                    let _ = cue(&shared, request, clip).await;
+                                    if shared.every_tool_cued {
+                                        shared.mark_tool_cued(request);
+                                    }
+                                }
+                                asked.await
+                            }
+                        },
+                        None => asked.await,
+                    }
+                })
+                .await;
+                match answered {
+                    Ok(answered) => answered.ok().flatten(),
+                    Err(_) => {
+                        eprintln!(
+                            "pai-voice second: request {request}: its memory searches were not back by round 1's end; told memory was slow"
+                        );
+                        Some(crate::remember::HITS_SLOW_NOTE.to_owned())
+                    }
+                }
             }
             None => None,
         },
     };
+    // The rest of the clock is round 1's: a don't-know in it holds its
+    // first sentence at most to the round's own end (`dont_know_note`).
+    crate::tools::recall_waits_until(
+        request,
+        Some(
+            Instant::now() + (clock + bound).saturating_duration_since(tokio::time::Instant::now()),
+        ),
+    );
     // Its name heard as it began: told as the Live route tells it (#1712:
     // without it this route missed two calls this morning).
     let named = shared
@@ -16627,11 +16645,19 @@ fn prepared_on(
             );
             // Memory is asked here, on the early words, off the final
             // words' path; the final words reuse it when they are these.
+            // Inline on the worker's runtime, so within its own short wait
+            // ([`EARLY_HITS_WITHIN`]); the final words set the turn's own.
             let remembered = shared
                 .remembered
                 .as_ref()
                 .filter(|_| !held_by_gap(scope))
-                .and_then(|note| note(request, &words, scope));
+                .and_then(|note| {
+                    crate::tools::recall_waits_until(
+                        request,
+                        Some(Instant::now() + EARLY_HITS_WITHIN),
+                    );
+                    note(request, &words, scope)
+                });
             // Whether the early words name the lamp, as known before the
             // line's notes, for `PAI_MAKE_SKILL_ASKED`'s force (#8022 case
             // 2); a line named by a note alone isn't begun early's to stand.
@@ -16718,6 +16744,10 @@ enum Asker {
 /// request's line end as this route got it, a written one's start).
 struct Times {
     from: Instant,
+    /// A spoken turn's one clock from the words (#10529), when its memory
+    /// searches ran in it: its first round's bounds run from here, so they
+    /// and the searches end at the same instant. None: from the round's ask.
+    clock: Option<tokio::time::Instant>,
     stt_final_ready_us: Option<u64>,
     wire: Option<stage_clocks::Wire>,
     words: Option<u64>,
@@ -16730,6 +16760,7 @@ impl Times {
     fn new(from: Instant, measure: bool) -> Arc<Mutex<Self>> {
         Arc::new(Mutex::new(Self {
             from,
+            clock: None,
             stt_final_ready_us: None,
             wire: measure.then(stage_clocks::Wire::default),
             words: None,
@@ -20439,8 +20470,8 @@ enum DontKnow {
 /// `piece` of a reply on the line `words` of `request` (`None`: no line
 /// about the person) added to `hold` while a don't-know's opening is held
 /// (`crate::dont_know`). Once one is known, the person's own kept things are
-/// searched for the line's words at once, within the memory hits' bound
-/// (`crate::remember::HITS_WITHIN`), off the runtime's thread: with some
+/// searched for the line's words at once, within one deadline
+/// (`crate::remember::dont_know_note`, #10529), off the runtime's thread: with some
 /// found, [`DontKnow::Recalled`]; with none, what was held goes on. `whole`
 /// at the round's end; `may_recall` false beside a call, which is answered
 /// as it is.
@@ -20955,8 +20986,14 @@ async fn answer(
         own_words: false,
     };
     let began = Instant::now();
-    // The bounds below are on the runtime's clock, which a test can step.
-    let begun = tokio::time::Instant::now();
+    // The bounds below are on the runtime's clock, which a test can step:
+    // a spoken turn's from its one clock (#10529), where its memory
+    // searches began, else from here.
+    let begun = times
+        .lock()
+        .ok()
+        .and_then(|times| times.clock)
+        .unwrap_or_else(tokio::time::Instant::now);
     if heard && let Some(cues) = &shared.cues {
         cues.render(&shared.services);
     }
@@ -22628,7 +22665,11 @@ async fn answer(
                             }
                             CUE_AFTER + shared.begin.1
                         } else {
-                            match cues.next() {
+                            // Played already while the turn's memory
+                            // searches ran (#10529): the same bound, no
+                            // second sound.
+                            let cued = writing_times.lock().is_ok_and(|times| times.cue.is_some());
+                            match (!cued).then(|| cues.next()).flatten() {
                                 Some(clip) => {
                                     eprintln!(
                                         "pai-voice second: request {request} made a sound while its chat had not begun in {} ms",
@@ -23006,13 +23047,10 @@ async fn answer(
                             && round == 1
                             && let Some((status, word)) = refusal
                         {
-                            let limited = shared.down.as_ref().and_then(|down| {
-                                // A spent day read on the relay's answers
-                                // (#7664) advances only the spoken notice.
-                                let spent = crate::day_shed::worker_level()
-                                    == crate::day_shed::Level::Spent;
-                                down.refused(status, word.is_some(), spent)
-                            });
+                            let limited = shared
+                                .down
+                                .as_ref()
+                                .and_then(|down| down.refused(status, word.is_some()));
                             if let Some(lasted) = limited {
                                 // At the limit, a plain light or
                                 // volume ask is done with no model instead,

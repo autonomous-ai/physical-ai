@@ -4622,8 +4622,11 @@ the lamp unable to answer, so half the day is kept for the voice.
   HTTP answer of a metered route. It is counted the way the relay counts,
   and absent when the lamp has no day limit (Backend on #7347). In pai-cloud
   the forwarder reads it from each answer and
-  keeps it in `/var/lib/pai-cloud/day-used.json` (`pai`'s, 0600). The
-  file holds the UTC day, the day used, when it was read, and the day's
+  keeps it in `/var/lib/pai-cloud/day-used.json` (`pai`'s, 0600, pai-cloud's
+  alone). pai-skills asks it of pai-cloud on the bus's private
+  `cloud/day_used` before a run and for its run line (#10709 A43; no answer
+  within 500 ms is not known, so the run goes), and never opens the file: its unit can't see `/var/lib/pai-cloud` (`InaccessiblePaths=`). The
+  reading holds the UTC day, the day used, when it was read, and the day's
   count of agent chat answers and tokens from the relay's `usage`. Numbers
   only. A new UTC day starts from nothing.
 - **The bound:** in pai-skills, a skill's run is refused
