@@ -254,6 +254,9 @@ def _open(args):
     kind = data.require_simulator(info, selected.model)
     data.preflight(kind)
     scene, moment, facts, problem = data.practice(folder, name, 0, kind=kind)
+    from .env_robot_guide import club_problem, club_sample
+    if name == "dj-club":
+        problem = club_problem(problem, kind)
     folder = folder.resolve()
     _source(folder, "starter", directory=True)
     starters = [_source(folder, "starter/main.py"), _source(folder, "starter/facts.json", optional=True)]
@@ -272,7 +275,12 @@ def _open(args):
     if not reopening:
         dest.mkdir()
         for source in starters:
-            if source is not None:
+            if source is None:
+                continue
+            if name == "dj-club" and source.name == "facts.json":
+                sample = club_sample(data.read(source))
+                (dest / source.name).write_text(json.dumps(sample, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            else:
                 shutil.copyfile(source, dest / source.name)
     digest = env_output.write_guide(folder, marker, info["title"], items, kind=kind)
     guides = env_agent.write_guides(folder, marker, items, sensors, kind=kind)

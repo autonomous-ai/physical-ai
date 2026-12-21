@@ -8,7 +8,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from .env_robot_guide import robot_note
+from .env_robot_guide import club_sample, robot_note
 
 
 def instructions(scored, *, kind="lamp"):
@@ -154,6 +154,8 @@ def topics(folder, items, sensors, *, kind="lamp"):
     for item in items:
         declared.update(item.get("topics", []))
         facts = item.get("facts", job.get("facts", {}))
+        if folder.name == "dj-club":
+            facts = club_sample(facts)
         incoming.setdefault("sim/facts", facts)
         for table in facts.values():
             if isinstance(table, dict):

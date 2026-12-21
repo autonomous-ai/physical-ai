@@ -142,7 +142,7 @@ def scenarios(items):
     return [f"--variation {i}  {item['title']}" for i, item in enumerate(items)]
 
 
-def guide(title, items, notes="", *, kind="lamp"):
+def guide(title, items, notes="", *, kind="lamp", club=False):
     scored = any(item.get("rubric") for item in items)
     lines = [f"# {title}", "", "## Practice variations", ""]
     lines.extend(f"- `pai env test --variation {i}` · {item['title']}" for i, item in enumerate(items))
@@ -152,6 +152,11 @@ def guide(title, items, notes="", *, kind="lamp"):
         criteria = rubric or item.get("goals", [])
         if criteria:
             lines.extend(["", "### What the judge looks for" if rubric else "### Practice goals", ""])
+            if club and rubric and kind == "reachy-mini":
+                lines.extend(["The original judging text below refers to the lamp. Reachy Mini has no ring or arm. "
+                              "Use head motion, body turns and antenna accents to keep time. "
+                              "For controls, follow `AGENTS.md` and `body/capabilities` even if the live "
+                              "`sim/facts` table describes lamp joints.", ""])
             lines.extend(f"- {row['say']}" for row in criteria if row.get("say"))
     lines.extend(["", "## Optional model setup", "",
                   "With no personal key or relay, `pai.think_fast` and `pai.think_slow` return sample answers.",
@@ -179,8 +184,14 @@ def write_guide(folder, marker, title, items, *, kind="lamp"):
     source = folder / "NOTES.md"
     notes = source.read_text(encoding="utf-8") if source.is_file() and not source.is_symlink() else ""
     if folder.name == "dj-club":
+        from .env_robot_guide import club_problem
         notes = notes.replace("The practice crowd reacts to the music you play.", CLUB_CROWD_NOTE)
-    text = guide(title, items, notes, kind=kind)
+        omit = "Lamp" if kind == "reachy-mini" else "Reachy Mini"
+        sections = notes.split("\n## ")
+        notes = "\n## ".join(section for section in sections if not section.startswith(omit + " · "))
+        if kind == "reachy-mini":
+            items = [dict(item, problem=club_problem(item.get("problem", ""), kind)) for item in items]
+    text = guide(title, items, notes, kind=kind, club=folder.name == "dj-club")
     digest = hashlib.sha256(text.encode()).hexdigest()
     brief = marker.with_name("PROBLEM.md")
     if brief.is_symlink():
