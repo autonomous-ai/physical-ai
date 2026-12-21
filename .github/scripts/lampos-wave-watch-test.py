@@ -81,6 +81,57 @@ class Watch(unittest.TestCase):
         self.assertEqual(lines[-1], "GO: no admitted lamp failed, and no lamp outside the grant moved "
                                     "(1 admitted not reported).")
 
+    def test_a_lamp_already_on_n_before_the_grant_is_history_not_a_leak(self):
+        # The reviewers' case (#12280): step 1's guest, outside step 2's share, on N by its gate grant.
+        lines = self.listing([row(OUTSIDE[0], "23970+d24d983", "done", SINCE - 600), row(INSIDE[0])])
+        self.assertEqual(lines[-2], "1 admitted of 2 listed: 1 still on 21233; 1 outside the grant on 23970 before it")
+        self.assertTrue(lines[-1].startswith("GO:"))
+
+    def test_an_excepted_lamp_is_not_judged_even_when_it_moves_after_the_grant(self):
+        rows = [row(OUTSIDE[0], "23990+aaaaaaa", "done", SINCE + 60), row(INSIDE[0], stage="failed", at=SINCE + 60)]
+        lines = W["watch"](rows, WAVE, 23970, 21233, now=NOW, excepted={OUTSIDE[0], INSIDE[0]})
+        self.assertEqual(lines[-2], "0 admitted of 2 listed: none; 2 excepted")
+        self.assertFalse(lines[-1].startswith("STOP"))
+
+    def test_since_dates_the_moves_when_there_is_no_grant(self):
+        rows = [row("lamp-0c4e", stage="rolled-back", at=SINCE - 86400), row("lamp-75c9", "23970", "done", SINCE + 5)]
+        lines = W["watch"](rows, None, 23970, 21233, now=NOW, since=SINCE)
+        self.assertTrue(lines[-1].startswith("GO:"), lines)
+        self.assertTrue(W["watch"](rows, None, 23970, 21233, now=NOW, since=0)[-1].startswith("STOP"))
+        with self.assertRaises(SystemExit):
+            W["main"](["--to", "23970", "--from", "21233", "--reports", "x", "--all"])
+
+    def test_a_watch_keeps_going_past_a_bad_turn(self):
+        import contextlib, io, tempfile
+        glob = W["main"].__globals__
+        turns = []
+
+        class Clock:
+            strftime, localtime = staticmethod(lambda *a: "t"), staticmethod(lambda *a: None)
+
+            @staticmethod
+            def sleep(_):
+                turns.append(1)
+                if len(turns) == 2:
+                    raise KeyboardInterrupt
+
+            @staticmethod
+            def time():
+                return NOW
+
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as bad:
+            bad.write("{not json\n")
+            bad.flush()
+            saved, glob["time"] = glob["time"], Clock
+            out = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out), self.assertRaises(KeyboardInterrupt):
+                    W["main"](["--to", "23970", "--from", "21233", "--reports", bad.name, "--all", "--since", "1",
+                               "--every", "900"])
+            finally:
+                glob["time"] = saved
+        self.assertEqual(out.getvalue().count("NO LISTING this turn (JSONDecodeError"), 2)
+
     def test_a_lamp_reported_twice_is_refused(self):
         with self.assertRaises(ValueError):
             self.listing([row(INSIDE[0]), row(INSIDE[0])])

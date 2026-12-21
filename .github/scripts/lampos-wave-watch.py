@@ -25,7 +25,8 @@ does not admit moved; NO DATA when no admitted lamp has reported. Nothing is sen
 machine that runs it.
 
     python3 -IB .github/scripts/lampos-wave-watch.py --to 23970 --from 21233 \
-        --reports fleet.jsonl [--grant stable | --grant FILE | --all] [--every 900]
+        --reports fleet.jsonl [--grant stable | --grant FILE | --all --since UNIX] \
+        [--except lamp-0c4e,...] [--every 900]
 """
 import argparse
 import base64
@@ -90,10 +91,13 @@ def state(row, to, old, since, now):
     return "other build", f"running {row.get('build')}{offline}"
 
 
-def watch(rows, grant, to, old, hosts=None, now=None):
-    """The listing's lines, the stop line last."""
+def watch(rows, grant, to, old, hosts=None, now=None, since=None, excepted=()):
+    """The listing's lines, the stop line last. `since` is when this wave's moves begin (the grant's
+    `not_before` unless given): a stage before it is history. `excepted` lamps are moved by another feed
+    or grant (the dev feed's lamps, a gate's guest) and are not judged here."""
     now = int(now if now is not None else time.time())
-    since = int(grant.get("not_before", 0)) if grant else 0
+    if since is None:
+        since = int(grant.get("not_before", 0)) if grant else 0
     by_host = {}
     for row in rows:
         host = row.get("host", "")
@@ -101,18 +105,24 @@ def watch(rows, grant, to, old, hosts=None, now=None):
             raise ValueError(f"{host} is reported twice")
         by_host[host] = row
     names = sorted(set(by_host) | set(hosts or ()))
-    lines, failed, leaked, counts = [], [], [], {}
+    lines, failed, leaked, counts, earlier, skipped = [], [], [], {}, 0, 0
     for host in names:
+        if host in excepted:
+            skipped += 1
+            continue
         try:
             inside = admits(grant, host)
         except ValueError:
             continue   # not lamp-xxxx: the updater takes no grant there
         row = by_host.get(host)
         if not inside:
-            # A lamp the grant doesn't admit must not move to the wave's build.
-            if row and (sequence(row.get("build")) == to
-                        or (row.get("stage") in MOVING | FAILED and (row.get("at") or 0) >= since)):
+            # A lamp the grant doesn't admit must not move under it: a move counts when its newest stage
+            # is after `since`. One already on N before (a gate's guest) is history, as an old failure is.
+            fresh = row is not None and (row.get("at") or 0) >= since
+            if fresh and (sequence(row.get("build")) == to or row.get("stage") in MOVING | FAILED):
                 leaked.append(f"{host} ({row.get('stage')}, running {row.get('build')})")
+            elif row is not None and sequence(row.get("build")) == to:
+                earlier += 1
             continue
         name, detail = state(row, to, old, since, now)
         counts[name] = counts.get(name, 0) + 1
@@ -122,7 +132,9 @@ def watch(rows, grant, to, old, hosts=None, now=None):
     admitted = sum(counts.values())
     order = [f"on {to}", "moving", "held", f"still on {old}", "other build", "failed", "not reported"]
     summary = ", ".join(f"{counts[k]} {k}" for k in order if counts.get(k))
-    lines.append(f"{admitted} admitted of {len(names)} listed: {summary or 'none'}")
+    lines.append(f"{admitted} admitted of {len(names)} listed: {summary or 'none'}"
+                 + (f"; {earlier} outside the grant on {to} before it" if earlier else "")
+                 + (f"; {skipped} excepted" if skipped else ""))
     if failed or leaked:
         why = "; ".join(filter(None, ["failed: " + ", ".join(failed) if failed else "",
                                       "outside the grant yet moving: " + ", ".join(leaked) if leaked else ""]))
@@ -145,18 +157,35 @@ def main(argv=None):
     which.add_argument("--grant", help="'stable' (the published grant) or a lampos-rollout.json file")
     which.add_argument("--all", action="store_true", help="no grant: every listed lamp is admitted (the dev feed)")
     parser.add_argument("--hosts", default="", help="comma-separated lamps to list even with no report")
+    parser.add_argument("--since", type=int, help="Unix seconds a move counts from; the grant's not_before "
+                                                   "unless given; required with --all")
+    parser.add_argument("--except", dest="excepted", default="",
+                        help="comma-separated lamps another feed or grant moves (the dev lamps, a gate's guest)")
     parser.add_argument("--every", type=int, default=0, help="seconds between listings (900 = 15 min); 0 once")
     args = parser.parse_args(argv)
+    if args.all and args.since is None:
+        parser.error("--all has no grant to date the wave: give --since")
     hosts = [h for h in args.hosts.split(",") if h]
+    excepted = {h for h in args.excepted.split(",") if h}
     while True:
-        grant = None if args.all else read_grant(args.grant)
-        rows = [json.loads(line) for line in Path(args.reports).read_text().splitlines() if line.strip()]
         head = time.strftime("%Y-%m-%d %H:%M:%S %z")
-        if grant:
-            head += (f" · grant {grant['audience']} {grant['sequence']} rev {grant['revision']},"
-                     f" share {grant['share_bps']}, {len(grant['gate_ids'])} gate ids")
+        try:
+            grant = None if args.all else read_grant(args.grant)
+            rows = [json.loads(line) for line in Path(args.reports).read_text().splitlines() if line.strip()]
+            since = args.since if args.since is not None else int(grant["not_before"])
+            if grant:
+                head += (f" · grant {grant['audience']} {grant['sequence']} rev {grant['revision']},"
+                         f" share {grant['share_bps']}, {len(grant['gate_ids'])} gate ids")
+            head += f" · moves from {time.strftime('%Y-%m-%d %H:%M', time.localtime(since))}"
+            if excepted:
+                head += " · excepted: " + ",".join(sorted(excepted))
+            listing = watch(rows, grant, args.to, args.old, hosts, since=since, excepted=excepted)
+        except Exception as error:   # noqa: BLE001 - a watch through the night keeps going
+            if not args.every:
+                raise
+            listing = [f"NO LISTING this turn ({type(error).__name__}: {error}); trying again in {args.every} s"]
         print(head)
-        print("\n".join(watch(rows, grant, args.to, args.old, hosts)), flush=True)
+        print("\n".join(listing), flush=True)
         if not args.every:
             return
         time.sleep(args.every)
