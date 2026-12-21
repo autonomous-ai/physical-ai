@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 /// `value`'s JSON type, as the page takes it.
@@ -703,29 +705,59 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     for name in four {
         assert_eq!(allowed_of(&page, name), Some(json!(false)), "{name}");
     }
-    let state = |allowed: bool| pai_msgs::ConsentState {
-        seen_activity: pai_msgs::Consent {
-            allowed,
-            no: !allowed,
-            by: Some(pai_msgs::consent::BY_APP.into()),
-            at_unix_s: Some(1),
-            ..Default::default()
-        },
-        ..Default::default()
+    // The voice says the newest yes or no every 50 ms for as long as the
+    // test reads (it says it once a second), so a message never runs out
+    // (`ConsentState::LASTS`, 3 s) under a slow read: a no on the page is
+    // the no said, never a silence.
+    const SILENT: u8 = 0;
+    const YES: u8 = 1;
+    const NO: u8 = 2;
+    const DONE: u8 = 3;
+    let saying = Arc::new(AtomicU8::new(SILENT));
+    let voice_says = Arc::clone(&saying);
+    let speaking = std::thread::spawn(move || {
+        loop {
+            let allowed = match voice_says.load(Ordering::Acquire) {
+                YES => true,
+                NO => false,
+                DONE => return,
+                _ => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    continue;
+                }
+            };
+            let state = pai_msgs::ConsentState {
+                seen_activity: pai_msgs::Consent {
+                    allowed,
+                    no: !allowed,
+                    by: Some(pai_msgs::consent::BY_APP.into()),
+                    at_unix_s: Some(1),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            voice.publish_json(pai_bus::monotonic_us(), &state).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+    // Held: the follower holds that yes or that kept no.
+    let held = |allowed: bool| {
+        consent.allowed(pai_msgs::consent::SEEN_ACTIVITY) == allowed
+            && consent
+                .state()
+                .is_some_and(|state| state.seen_activity.no != allowed)
     };
-    // Said until the follower holds it, as the voice says it each second.
-    let mut said = |allowed: bool| {
+    let said = |allowed: bool| {
+        saying.store(if allowed { YES } else { NO }, Ordering::Release);
         let began = Instant::now();
-        while consent.allowed(pai_msgs::consent::SEEN_ACTIVITY) != allowed {
-            voice
-                .publish_json(pai_bus::monotonic_us(), &state(allowed))
-                .unwrap();
-            assert!(began.elapsed() < Duration::from_secs(2), "{allowed}");
+        while !held(allowed) {
+            assert!(began.elapsed() < Duration::from_secs(5), "{allowed}");
             std::thread::sleep(Duration::from_millis(10));
         }
     };
     said(true);
     let page = sent(&mut on);
+    assert!(held(true), "the yes still held after the read");
     for name in four {
         assert_eq!(allowed_of(&page, name), Some(json!(true)), "{name}");
     }
@@ -741,8 +773,11 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     // A no on the topic, the file still there: not allowed.
     said(false);
     let page = sent(&mut on);
+    assert!(held(false), "the no said, not a run out");
     for name in four {
         assert_eq!(allowed_of(&page, name), Some(json!(false)), "{name}");
     }
+    saying.store(DONE, Ordering::Release);
+    speaking.join().unwrap();
     let _ = fs::remove_dir_all(&root);
 }

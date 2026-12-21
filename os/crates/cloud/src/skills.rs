@@ -167,13 +167,22 @@ pub const CONSENT_SUBSCRIBER: &str = "cloud_consent";
 
 /// [`Places::consent`] on `bus`, with [`Places::seen_more`] on alone (the
 /// page reads it only then): a follower of its own on a thread, as
-/// `pai-skills` starts its own. No bus, or one that can't be followed, is
-/// every yes no.
+/// `pai-skills` starts its own, which subscribes again after 1 s, then
+/// twice as long each time, at most 30 s, while the topic can't be read.
+/// No bus is every yes no for good: `pai_bus::Bus::new` does no I/O and
+/// fails only on a root that is not an absolute path, which no retry
+/// changes, so it is said once.
 pub fn follow_consent(places: &mut Places, bus: Option<&pai_bus::Bus>) {
     if !places.seen_more {
         return;
     }
-    let Some(bus) = bus else { return };
+    let Some(bus) = bus else {
+        eprintln!(
+            "pai-cloud: no bus: {} is not followed, the skills page shows the four seen reactions not allowed",
+            pai_msgs::ConsentState::TOPIC
+        );
+        return;
+    };
     match pai_msgs::ConsentFollow::start(bus, CONSENT_SUBSCRIBER) {
         Ok(follow) => places.consent = follow,
         Err(error) => eprintln!(
@@ -1259,6 +1268,51 @@ pub mod tests {
             link: None,
             parts: Default::default(),
         }
+    }
+
+    /// `follow_consent` subscribes to `consent/state` as `cloud_consent`
+    /// only with the seen_more switch on and a bus; with the switch off, or
+    /// no bus, nothing is subscribed and the desk-noticing yes is no.
+    #[test]
+    fn the_consent_follow_starts_only_with_the_seen_more_switch_and_a_bus() {
+        let root = PathBuf::from(format!("/tmp/lcsf-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let listening = || {
+            bus.subscribers(pai_msgs::ConsentState::TOPIC)
+                .map(|subscribers| {
+                    subscribers
+                        .iter()
+                        .filter(|one| one.listening && one.socket.starts_with(CONSENT_SUBSCRIBER))
+                        .count()
+                })
+                .unwrap_or(0)
+        };
+        let desk = |places: &Places| places.consent.allowed(pai_msgs::consent::SEEN_ACTIVITY);
+        let mut off = places("follow-off");
+        follow_consent(&mut off, Some(&bus));
+        assert_eq!(listening(), 0, "switch off: not followed");
+        assert!(!desk(&off));
+        let mut none = Places {
+            seen_more: true,
+            ..places("follow-none")
+        };
+        follow_consent(&mut none, None);
+        assert_eq!(listening(), 0, "no bus: not followed");
+        assert!(!desk(&none));
+        let mut on = Places {
+            seen_more: true,
+            ..places("follow-on")
+        };
+        follow_consent(&mut on, Some(&bus));
+        assert_eq!(
+            listening(),
+            1,
+            "switch on: followed as {CONSENT_SUBSCRIBER}"
+        );
+        assert!(!desk(&on), "nothing said yet: no");
+        drop(on);
+        let _ = fs::remove_dir_all(&root);
     }
 
     /// The manage helper on `places.manage`, a real Unix socket on a short

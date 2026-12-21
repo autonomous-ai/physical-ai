@@ -4013,7 +4013,8 @@ a new voice changes nothing for it; under a new unit, which hides the
 folder, it would read no, the safe side, but the update brings each unit
 with its build. A new reader beside an old voice hears
 no message and takes every yes for no (no face read, no room sounds
-classified, no desk picture, no gaze for skills) until the new voice says
+classified, no desk picture, no gaze for skills, the four seen reactions
+shown not allowed on the app's skills page, #10709) until the new voice says
 it, within a second of its start: the safe side. Root's helper no longer
 restarts pai-ears after the app's room sounds yes (pai-ears follows the
 topic); an old pai-ears beside a new helper, which read that yes only at
