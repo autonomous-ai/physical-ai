@@ -10,8 +10,8 @@ test's output folders. --from and --to: the recording's hours, Unix seconds or I
 A real call is:
 - a line the voice let out as a call, or took as the name alone (`person`): it begins where the
   line's speech began (the voice's own line at the confirming moment); the call is its opening;
-- a call the voice found partway into a line (`partway`): it begins that far into the line, and
-  its line isn't listed again;
+- a call the voice found partway into a line (`partway`): it begins at the best hearing in the line
+  up to when the voice knew it (the 2.5 s before then if none), and its line isn't listed again;
 - a line the live test played (`played`), when its bench kept play times.
 A call inside a live pass that kept no play times is the bench's, not a person's (`pass`).
 
@@ -42,21 +42,31 @@ def calls(reads, folders, from_ms, to_ms):
     ev = side.merge(reads)
     starts = ev.get("line_starts", [])
     out = []
-    partway = {request for _at, request, _into in ev.get("calls_partway", [])}
+    near_s = LINE_BEFORE_CALLED_S * 1000
+    partway = ev.get("calls_partway", [])
     for at, request in ev.get("lines_called", []):
-        if request in partway:
-            continue  # its call is listed from where it came in the line
-
+        # A line with a partway call is listed from the call. Request numbers start again when the voice
+        # restarts, so the partway call must be the same line's: its number, and within the same minutes.
+        if any(r == request and abs(at - p_at) <= near_s for p_at, r, _into in partway):
+            continue
         mine = [s for s, r, _speech, dropped in starts
                 if r == request and at - LINE_BEFORE_CALLED_S * 1000 <= s <= at and dropped == 0]
         out.append({"start_ms": max(mine) if mine else None, "source": "person", "request": request, "at_ms": at})
-    for at, request, into in ev.get("calls_partway", []):
-        out.append({"start_ms": at - into, "source": "partway", "request": request, "at_ms": at})
+    lead, length = LEAD_S * 1000, CALL_S * 1000
+    for at, request, into in partway:
+        # The voice says how far into the line the call came when it knew (quiet_line.rs: now less the
+        # line's start), so at - into is the line's start, and the call is the hearing that made it one:
+        # the best in the line up to then, or the 2.5 s before it when none was.
+        a, b = at - into - lead, at + lead
+        best = max([(1, s, t) for t, s in ev["wakes"] if a <= t <= b]
+                   + [(0, s, t) for t, s in ev["nears"] if a <= t <= b], default=None)
+        start = best[2] if best else at - length
+        out.append({"start_ms": start, "end_ms": start + length, "source": "partway", "request": request,
+                    "at_ms": at, "line_start_ms": at - into})
     for p in wake_day.played_calls(folders, from_ms, to_ms):
         out.append({"start_ms": p["start_ms"], "end_ms": p["end_ms"], "source": "played", "request": None,
                     "at_ms": p["start_ms"]})
     holes = wake_day.void_spans(folders)
-    lead, length = LEAD_S * 1000, CALL_S * 1000
     played = [c for c in out if c["source"] == "played"]
     kept = []
     for c in sorted(out, key=lambda c: c["at_ms"]):

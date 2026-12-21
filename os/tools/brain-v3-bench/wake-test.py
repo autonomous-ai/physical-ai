@@ -344,8 +344,23 @@ class Positives(unittest.TestCase):
             found = pos.calls(reads, [out], T0, T0 + 10 * m)
         got = [(c["source"], c["class"], c["start_ms"] and c["start_ms"] - T0, c["score"]) for c in found]
         self.assertEqual(got, [("person", "bar", 1 * m, 0.95), ("person", "near", 3 * m, 0.56), ("person", "missed", 5 * m, None),
-                               ("person", "no_start", None, None), ("partway", "missed", 9 * m - 1_500, None)])
+                               ("person", "no_start", None, None), ("partway", "missed", 9 * m - 2_500, None)])
         self.assertEqual(pos.counts(found), {"person": {"bar": 1, "near": 1, "missed": 1, "no_start": 1}, "partway": {"missed": 1}})
+
+    def test_a_call_well_into_a_line_is_its_own_hearing_and_restarts_keep_requests_apart(self):
+        m = 60_000
+        call = "pai-voice: request %d: a call came %d ms into the line: said on voice/state (PAI_SIMPLE_CALL, #8875)"
+        # Request 4: the call came 6 s into a line; its hearing at the bar began 5.2 s into it.
+        rows = [wake(T0 + 1 * m + 5_200, 0.96, ago=0), row(T0 + 1 * m + 6_000, "pai-voice.service", call % (4, 6_000))]
+        rows += line(T0 + 1 * m + 8_000, 4, True)
+        # The voice restarts, and a person's later request 4 is a call of its own, at the bar.
+        rows += [speech(T0 + 8 * m + 3_000, 4, 3_000), wake(T0 + 8 * m + 600, 0.93, ago=0)] + line(T0 + 8 * m + 5_000, 4, True)
+        reads = [read_of(rows, T0, T0 + 10 * m, units_from=T0 - H)]
+        with tempfile.TemporaryDirectory() as out:
+            found = pos.calls(reads, [out], T0, T0 + 10 * m)
+        got = [(c["source"], c["class"], c["start_ms"] - T0, c["score"]) for c in found]
+        self.assertEqual(got, [("partway", "bar", 1 * m + 5_200, 0.96), ("person", "bar", 8 * m, 0.93)])
+        self.assertEqual(found[0]["line_start_ms"] - T0, 1 * m)
 
     def test_a_played_call_is_listed_once_and_a_pass_s_calls_are_the_bench_s(self):
         m = 60_000

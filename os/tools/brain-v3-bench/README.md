@@ -203,7 +203,7 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - windows summed, with gaps said;
 - a run reading on from the last read, and `--no-read`;
 - the verdict at each boundary and its bounds;
-- the real calls: a line's start kept, each call's class at the bar, near or missed, a call partway listed once, and a played call and a pass's call;
+- the real calls: a line's start kept, each call's class at the bar, near or missed, a call well into a line at its own hearing and listed once, a request number used again after a restart, and a played call and a pass's call;
 - that no words come back.
 
 ### The real calls, as positives (`wake_positives.py`)
@@ -214,7 +214,7 @@ The PM's 16:12 backlog (#11258, 21 Dec): the next wake candidate needs real call
 
 This prints each real call, in Unix ms on the lamp's clock, with its source and how the installed `pai-name` heard it:
 - `person`: a line the voice let out as a call or took as the name alone, from where its speech began, for 2.5 s;
-- `partway`: a call found that far into a line;
+- `partway`: a call found partway into a line. It begins at the best hearing in the line up to when the voice knew it, or 2.5 s before then if there was none. Its line isn't listed again (by request number and time, since numbers start again when the voice restarts);
 - `played`: a call the live test played;
 - `pass`: a call inside a live pass that kept no play times, which is the bench's, not a person's.
 
