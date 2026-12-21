@@ -82,9 +82,16 @@ not restricted to core skills: an enabled installable skill with
 `output_limits = true` can declare the same bounded restrictions. Removing
 that grant can still release this service's already-owned exact tokens.
 Accepted cap definitions carry a generation: a reconciliation overtaken by reload
-cannot send a put or removal based on the old definitions. The final socket
+acts on no snapshot read under the old definitions. On Actions' socket it
+cannot send a put or removal based on the old definitions: the final socket
 write checks that generation without holding its lock over connection,
-readiness waits or replies. A complete request sent before reload may still
+readiness waits or replies. On the private bus service `actions/call`, which
+Skills uses where it runs as `pai-skills.service` (#10709), the generation
+is checked just before the call and not held through it (a bus call is one
+send and its wait), so a reload landing between that check and the send
+can let one put or removal from the old definitions go; the next round, a
+second later (`limits::INTERVAL`), reads the snapshot and undoes that stale
+operation. A complete request sent before reload may still
 finish in Actions; the new generation reconciles any owned token rather
 than claiming that in-flight work was rolled back. Disabled core folders
 remain listed and protected from removal or replacement, while contributing
@@ -527,7 +534,9 @@ its exact token. Window endpoints are resolved in the configured zone,
 including skipped and repeated hours. This trust check governs Skills'
 scheduling; Actions and Ring retain their initialized-time expiry rules.
 
-The existing private Actions socket accepts these strict operations:
+The existing private Actions socket accepts these strict operations, and so
+does its private bus service `actions/call`, which Skills uses where it runs
+as `pai-skills.service` (#10709; elsewhere it keeps the socket):
 
 | Operation | Request fields | Meaning |
 |---|---|---|
