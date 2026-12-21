@@ -2524,8 +2524,8 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
 /// three units that read it, `pai-voice` (makes the skill, both routes),
 /// `pai-skills` and its manage helper (a made say's cooldown at least a
 /// minute as it is put on, `made_skill::capped`), each once, and
-/// `pai-cloud`, whose skills page loads skills as pai-skills does
-/// (16 Nov); no other product unit names it: with it on in the voice
+/// `pai-cloud`, whose Share packs a skill as pai-skills loads it
+/// (16 Nov; #10709); no other product unit names it: with it on in the voice
 /// alone, a made say under an hour apart would be refused at install.
 #[test]
 fn the_product_loosens_a_made_skill_alike_in_its_three_units() {
@@ -3169,17 +3169,19 @@ fn the_product_counts_an_app_paired_computers_notes_beside_the_service_records()
     assert_eq!(seen, 1, "pai-voice.service is a product unit");
 }
 
-/// The skills page loads skills as pai-skills does (16 Nov, lamp build
-/// 13329: a connector skill pai-skills ran was listed "Doesn't load:
-/// grants: \"gmail-read\" is not a grant"). `pai-cloud` answers
-/// `skills.list` with `pai_skills::load_each` in its own process, and the
-/// loader reads these switches from that process: a `do.task`'s connector
+/// Share packs a skill as pai-skills loads it (16 Nov, lamp build 13329:
+/// a connector skill pai-skills ran was listed "Doesn't load: grants:
+/// \"gmail-read\" is not a grant", when the skills page loaded skills in
+/// `pai-cloud`; it asks pai-skills on `skills/catalog` now, #10709).
+/// `pai-cloud`'s Share packs a skill with `pai_skills::package::pack`,
+/// which loads it in its own process, and the loader reads these switches
+/// from that process: a `do.task`'s connector
 /// grants (`task::grants_of`), a made skill's own code and an uploaded
 /// agent skill (`task::origin_refuses`), a write step, a made skill's
 /// lamp-written limits left out (`shed_made_manners`). Each is set `on` once in both units, and so is the
 /// network grant (`PAI_TASK_NET`, read by `grants_of` too, #7200).
 #[test]
-fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
+fn share_packs_skills_with_pai_skills_own_switches() {
     let loading = [
         pai_skills::task::AGENT_SERVICES_ENVIRONMENT,
         pai_skills::task::MADE_ENVIRONMENT,

@@ -139,15 +139,6 @@ impl Language {
         self == Self::Vietnamese
     }
 
-    /// Whether it is written in the Latin script, as English is: #926's
-    /// check for a turn heard in another script still holds for it.
-    pub fn latin_script(self) -> bool {
-        matches!(
-            self,
-            Self::Vietnamese | Self::French | Self::Danish | Self::Spanish
-        )
-    }
-
     /// Said once when the lamp starts speaking it.
     pub fn changed(self) -> &'static str {
         match self {

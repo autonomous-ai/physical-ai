@@ -5214,7 +5214,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
 
 - **`net`** (in pai-tasks,
   pai-skills and its manage helper, pai-control, pai-voice and
-  pai-cloud, whose skills page loads with pai-skills' loader): a task
+  pai-cloud, whose Share packs a skill with pai-skills' loader): a task
   grant beside pai-control's own (`NET_GRANT`). A hand-over whose grants
   name it runs through `skill_make::NetRunner`: with the one run path off,
   the make's net runner (`skill_make::net_runner`: held,

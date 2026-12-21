@@ -338,9 +338,14 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11312: faq's knowledge names Ask Grok under Linked accounts.
         // #12018 (Brain v3) adds two core skills, company-lean (with its move)
         // and company-look, which the choice starts for Mood's want.
+        // The PM's 11:49 on #11876 (Brain v3): with `PAI_SKILLS_ASK` gone,
+        // welcome-back's SKILL.md and the comments of welcome-back,
+        // watch-you-leave and smoky-air's skill.toml say the choice weighs
+        // what a skill starts by itself. Text and comments only: no key or
+        // value changes, so an update or a rollback runs every skill as before.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "aac4662375cd4cca2da7417aecf89dc4ea190e095d15b5a49e6bc3f3daa6e75d",
+            "da1b52a56b213a255231cc08bdaf5fdf0a74baeb3641c4d5fd9a60ba1c19687a",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -465,6 +470,18 @@ const EDITED: &[(&str, &str, &str)] = &[
          # pai-skills' state folder: the page and the reports ask pai-skills on `skills/state` for the skills\n\
          # turned off, the owner's camera and seen_more yeses and the runs counted (#10709), never read it here.\n\
          InaccessiblePaths=-/var/lib/pai-skills-state\n",
+    ),
+    // #10709, E3: the skills page, its remove and files checks, Share and
+    // the reports ask pai-skills on `skills/catalog` for the skills there
+    // are, and load none in pai-cloud; the four switches stay for Share's
+    // packer, which still loads the skill it packs.
+    (
+        "product/pai-cloud.service",
+        "# So the skills page loads skills as pai-skills does: its list loads each skill in this process\n\
+         # (lamp_skills::load_each), and these four of pai-skills' switches change what loads. A connector's\n",
+        "# So Share packs a skill as pai-skills loads it: its packer loads the skill in this process\n\
+         # (pai_skills::package::pack), and these four of pai-skills' switches change what loads (the skills\n\
+         # page loads none here: it asks pai-skills on `skills/catalog`, #10709). A connector's\n",
     ),
     // #10152, the eyes' known files retired (#10686): who is known is asked on
     // the who socket. pai-eyes takes an old line's --known-file once and
@@ -664,6 +681,28 @@ const EDITED: &[(&str, &str, &str)] = &[
     // no longer expects the `policy` part, which no build has now (Builder 4
     // on #11999).
     ("product/pai-health.service", " --expect policy", ""),
+    // Brain v3, the PM's 11:49 on #11876: what a skill starts by itself is
+    // raised as an impulse for the choice (pai-choice), so `PAI_SKILLS_ASK`
+    // and its comment go. A pai-skills from before reads the switch: under
+    // this unit, without it, such an older binary asks the old Policy of
+    // every skill it starts by itself, nothing answers `skills/ask`, and so
+    // it starts nothing by itself until updated again. A rollback is silent,
+    // never unweighed; a person's own asks (tools, the app) are unchanged.
+    (
+        "product/pai-skills.service",
+        "# PAI_SKILLS_ASK=skip acts without asking the Policy, but for Welcome back's hello: a skill whose\n\
+         # [ask] is the Policy's hello is asked still, on skills/ask (pai-policy --hello --act hello --gate),\n\
+         # for its hard rules, one hello an hour to each person among them (the first builder, 30 Oct, on the\n\
+         # launch testers' findings); unanswered, it is not said. Without PAI_SKILLS_ASK every skill is asked\n\
+         # about and refused, and nothing is done.\n",
+        "# What a skill starts by itself is raised as an impulse on skills/impulses, and the choice (pai-choice)\n\
+         # lets it through at a good moment, or not (docs/skills.md, \"The ask\"); nothing is done unweighed.\n",
+    ),
+    (
+        "product/pai-skills.service",
+        "Environment=PAI_SKILLS_ASK=skip\n",
+        "",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.

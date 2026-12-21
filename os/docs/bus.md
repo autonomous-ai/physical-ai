@@ -822,6 +822,7 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `eyes/known` | pai-eyes, `pai` | pai-voice as root; pai-skills as `pai`; root by hand | both units | none |
 | `eyes/photo` | pai-eyes, `pai` | pai-cloud as `pai` | pai-cloud | none (#11718) |
 | `skills/state` | pai-skills, `pai` | pai-cloud as `pai` | pai-cloud: the skills page's off, camera and seen_more yeses, Share and the reports' skills field, its answers taken from `pai-skills.service` as `pai` alone where that user is (#10709, on first/brain-v3; `pai_skills::kept`) | none: pai-cloud read pai-skills' state folder before, and its unit can no longer see it |
+| `skills/catalog` | pai-skills, `pai` | pai-cloud as `pai` | pai-cloud: the skills page's rows, its remove and files checks, Share and the reports' skills field, every skill folder as pai-skills loads it, in the reply's attachment, its answers taken from `pai-skills.service` as `pai` alone where that user is (#10709 E3, on first/brain-v3; `pai_skills::catalog`) | the skills' own files for `skills.files` and Share's package, read in the folder the entry's group gives: pai-cloud loaded every skill folder itself before, with copies of pai-skills' switches |
 | `npu/look`, `npu/asd`, `npu/body`, `npu/expression`, `npu/activity` | pai-npu, `pai` | pai-eyes as `pai` | pai-eyes | none |
 | `npu/app` | pai-npu, `pai` | pai-control as `pai` | pai-control | none |
 | `camera/reauthorize` | pai-eyes-camera-helper, root | pai-eyes as `pai` | pai-eyes | none: `camera.sock` is gone (#11729) |
