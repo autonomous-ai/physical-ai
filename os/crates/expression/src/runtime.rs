@@ -22,7 +22,7 @@ use std::{
 };
 
 /// Every input has a separate bounded drain so noisy text cannot starve a stop.
-pub const INPUTS: [(&str, &str); 16] = [
+pub const INPUTS: [(&str, &str); 17] = [
     (VoiceTiming::TOPIC, VoiceTiming::TYPE),
     (VoiceProgress::TOPIC, VoiceProgress::TYPE),
     (VoicePlayout::TOPIC, VoicePlayout::TYPE),
@@ -42,6 +42,8 @@ pub const INPUTS: [(&str, &str); 16] = [
     // name only: pai-world's bridge says it from `voice/activity` until the
     // voice says it itself, so `voice/activity` is no longer read here.
     (pai_msgs::HearingTurn::TOPIC, pai_msgs::HearingTurn::TYPE),
+    // Brain v3: the one picture, from `pai-world` (`docs/brain-v3.md`).
+    (pai_msgs::WorldView::TOPIC, pai_msgs::WorldView::TYPE),
 ];
 /// The head's topics (#711), and the voice's mute that says when the head
 /// put it to sleep, read only with `serve --head-touch`.
@@ -345,6 +347,10 @@ pub fn input_from_message(
         RoomState::TOPIC => Input::Room {
             stamp,
             value: message.parse()?,
+        },
+        pai_msgs::WorldView::TOPIC => Input::World {
+            stamp,
+            value: Box::new(message.parse()?),
         },
         "light/command" => Input::Light {
             stamp,

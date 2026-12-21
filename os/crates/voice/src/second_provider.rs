@@ -2190,9 +2190,6 @@ struct Shared {
     /// The note for the first line said after the lamp's own news
     /// ([`Engine::noting_after_news`], #8701).
     after_news: Option<NameNote>,
-    /// Whether a line let out only as the conversation going on is surely
-    /// someone else's ([`Engine::telling_someone_elses`], #7664).
-    someone_elses: Option<Busy>,
     /// Whether a line is an unnamed follow-up to words that asked nothing
     /// ([`Engine::telling_unasked_follow_ups`]).
     unasked_follow_up: Option<Busy>,
@@ -4035,12 +4032,12 @@ impl DownLine {
 
     /// A refusal before any word with `status`: how long the 429s have
     /// come, once that is [`LIMIT_AFTER`] or more, or at once when the
-    /// service named it its usage limit (`word`, #7346) or the day is spent.
+    /// service named it its usage limit (`word`, #7346).
     /// Only an explicit usage limit permits the next local action. Another status
     /// ends the run of them.
     // ponytail: a burst, hours of no turn, then another burst reads as one
     // run; an answered round in between (the usual case) ends it.
-    fn refused(&self, status: u16, word: bool, spent: bool) -> Option<Duration> {
+    fn refused(&self, status: u16, word: bool) -> Option<Duration> {
         let mut since = self.refused_since.lock().ok()?;
         if status != 429 {
             *since = None;
@@ -4052,7 +4049,7 @@ impl DownLine {
         // Only the service's own word keys the local asks (#7642: no
         // two-minute guess); the timed run still says the limit line.
         self.set_limited(word.then_some(now));
-        (word || spent || lasted >= LIMIT_AFTER).then_some(lasted)
+        (word || lasted >= LIMIT_AFTER).then_some(lasted)
     }
 
     /// A chat round began: the 429s, if any, have passed.
@@ -4770,22 +4767,6 @@ pub type NightRest = Arc<dyn Fn() -> bool + Send + Sync>;
 /// sounds (`pai_expression::RESTING_THROUGH_SOUNDS`).
 pub const RESTING_THROUGH_SOUNDS: &str = "resting_through_sounds";
 
-/// Why a line is held near the end of the lamp's day ([`day_alone_held`]).
-const DAY_NEAR_HELD: &str = "the lamp's day is nearly used, and the line reached it only as the conversation going on, surely from someone other than the one it was talking with: not sent only to be judged (PAI_VOICE_DAY_SHED)";
-
-/// Whether a line is held near the end of the lamp's day (#7664): the day
-/// at or past `day_shed::NEAR`, and the line let out only as the
-/// conversation going on, told [`worker::CONVERSATION_ALONE`], and surely
-/// someone else's (`someone_elses`: another voice, or a face not the
-/// caller's seen speaking it). The caller's own follow-up
-/// ([`worker::FOLLOW_UP_NOTE`]), a line with nothing seen or heard to tell
-/// the speakers apart (the owner whose face wasn't seen, the Reviewer-lead's
-/// P2 on #7738) and a line with any other sign it was said to the lamp (no
-/// note) are never held.
-fn day_alone_held(level: crate::day_shed::Level, note: Option<&str>, someone_elses: bool) -> bool {
-    level.sheds() && someone_elses && note == Some(worker::CONVERSATION_ALONE)
-}
-
 /// Why the answer to the lamp's name alone is held back in the night's
 /// sleep ([`Engine::resting_through_sounds`]).
 const NIGHT_REST_HELD: &str = "only the lamp's name, and the lamp asleep for the night: it stirs and is not woken by its own answer (PAI_REST_THROUGH_SOUNDS)";
@@ -5367,7 +5348,6 @@ impl Engine {
                 name_note: None,
                 conversation_alone: None,
                 after_news: None,
-                someone_elses: None,
                 unasked_follow_up: None,
                 read_back_asked: None,
                 skill_named: None,
@@ -7981,17 +7961,6 @@ impl Engine {
     pub fn telling_unasked_follow_ups(mut self, unasked: Busy) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.unasked_follow_up = Some(unasked);
-        }
-        self
-    }
-
-    /// Whether a line let out only as the conversation going on is surely
-    /// someone else's, by voice or by a face seen speaking it that is not
-    /// the caller's: near the end of the lamp's day only such a line is held
-    /// ([`day_alone_held`], #7664). Before any turn only.
-    pub fn telling_someone_elses(mut self, someone_elses: Busy) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.someone_elses = Some(someone_elses);
         }
         self
     }
@@ -13328,30 +13297,6 @@ async fn spoken(
         && let Some(why) = name_alone_held(&shared)
     {
         heeded = Some(why);
-    }
-    // `PAI_VOICE_DAY_SHED` (#7664): near the end of the lamp's day, a line
-    // let out only as the conversation going on, by someone other than the
-    // one the lamp was talking with (`worker::CONVERSATION_ALONE`, never the
-    // caller's own follow-up), is held, not sent to the model only to be
-    // judged. A named line, a turn, a tap, a face or the caller's follow-up
-    // still goes: the owner's own talk is never shed.
-    if heeded.is_none()
-        && !echoed
-        && !held
-        && !empty
-        && day_alone_held(
-            crate::day_shed::worker_level(),
-            shared
-                .conversation_alone
-                .as_ref()
-                .and_then(|note| note(request)),
-            shared
-                .someone_elses
-                .as_ref()
-                .is_some_and(|someone_elses| someone_elses(request)),
-        )
-    {
-        heeded = Some(DAY_NEAR_HELD);
     }
     // A held echo's journal line, with its counts, is said above.
     if let Some(why) = heeded.filter(|_| !echoed) {
@@ -23140,13 +23085,10 @@ async fn answer(
                             && round == 1
                             && let Some((status, word)) = refusal
                         {
-                            let limited = shared.down.as_ref().and_then(|down| {
-                                // A spent day read on the relay's answers
-                                // (#7664) advances only the spoken notice.
-                                let spent = crate::day_shed::worker_level()
-                                    == crate::day_shed::Level::Spent;
-                                down.refused(status, word.is_some(), spent)
-                            });
+                            let limited = shared
+                                .down
+                                .as_ref()
+                                .and_then(|down| down.refused(status, word.is_some()));
                             if let Some(lasted) = limited {
                                 // At the limit, a plain light or
                                 // volume ask is done with no model instead,
