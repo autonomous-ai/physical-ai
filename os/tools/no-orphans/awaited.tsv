@@ -5,3 +5,4 @@
 # before anything of Brain v3 goes to main.
 #
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
+search/ask	server	pai-search (voice-removals-b, #11876 21 Dec 12:21)

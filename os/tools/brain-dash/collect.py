@@ -11,6 +11,7 @@ import os
 import re
 import time
 
+import boxes
 import turns
 
 # Where this lamp's kept files go (serve.py's --state): the design as data and who was seen sending what.
@@ -651,6 +652,7 @@ class Model:
 # table of programs) against what the lamp does, link by link; and the newest heard line, step by step.
 # ======================================================================================================
 DESIGN_FILE = os.path.join(STATE, "brain-v3-design.json")
+PRIVATE = []            # the topics, or families ending in "/", the listener never listens to (serve.py's)
 SEEN_FILE = os.path.join(STATE, "brain-seen.json")       # which program was seen sending which topic, kept
 TRIAL = "/opt/pai-brain-trial/"
 FLOW_EVENT_MS = 10 * 60_000     # an event topic counts as flowing for 10 minutes after its last message
@@ -1096,7 +1098,7 @@ class Brain:
             pin["flag"] = "design" if "design" in fl else ("awaited" if "awaited" in fl else "today")
             pin["states"] = sorted(pin["states"])
             pin_list.append(pin)
-        return {"design": {k: d["source"].get(k) for k in ("commit", "contract_version", "commit_date")} | {"generated_at": d.get("generated_at")},
+        out = {"design": {k: d["source"].get(k) for k in ("commit", "contract_version", "commit_date")} | {"generated_at": d.get("generated_at")},
                 "programs": progs, "links": links, "pins": pin_list, "extras": sorted(extras, key=lambda x: (-(x["rate"] or 0), x["t"]))[:80],
                 "asks": asks, "counts": dict(counts), "topics": {k: {kk: vv for kk, vv in v.items() if kk != "senders"} |
                                                                   {"senders": {p: {"rate": s["rate"], "age": t - s["last"] if s["last"] else None, "n": s["n"]}
@@ -1104,6 +1106,13 @@ class Brain:
                                                                   for k, v in topic_out.items()},
                 "kept": kept, "trace": self.trace(t), "since": self.seen.get("since"), "view_since": self.started,
                 "world_events": list(self.world_events)[-6:]}
+        # the Brain view: the design's diagram, live (boxes.py)
+        try:
+            out["boxes"] = boxes.live(d.get("diagram"), out, PRIVATE) if d.get("diagram") else \
+                {"error": d.get("diagram_error") or "the design has no diagram"}
+        except Exception as e:
+            out["boxes"] = {"error": "%s: %s" % (type(e).__name__, e)}
+        return out
 
     # -- the newest heard line, step by step -----------------------------------------------------------
     def trace(self, t):

@@ -455,6 +455,17 @@ const EDITED: &[(&str, &str, &str)] = &[
          # pai-cloud's state folder is its own: this part asks the relay's day used on cloud/day_used (#10709 A43).\n\
          InaccessiblePaths=-/var/lib/pai-cloud\n",
     ),
+    // #10709, B1, B3, B4 and B7: pai-cloud asks pai-skills on `skills/state`
+    // for its off file, the camera's and seen_more's yeses and the runs
+    // counted, and no longer sees pai-skills' state folder.
+    (
+        "product/pai-cloud.service",
+        "InaccessiblePaths=-/run/pai-eyes-image\n",
+        "InaccessiblePaths=-/run/pai-eyes-image\n\
+         # pai-skills' state folder: the page and the reports ask pai-skills on `skills/state` for the skills\n\
+         # turned off, the owner's camera and seen_more yeses and the runs counted (#10709), never read it here.\n\
+         InaccessiblePaths=-/var/lib/pai-skills-state\n",
+    ),
     // #10152, the eyes' known files retired (#10686): who is known is asked on
     // the who socket. pai-eyes takes an old line's --known-file once and
     // ignores it; pai-cloud asks the eyes, not `tellable`; pai-skills is
