@@ -12,7 +12,7 @@ chỗ liên quan.
 
 | Cái gì | Từ đâu | Khi nào | Vào lời nhắc (prompt)? |
 |---|---|---|---|
-| Câu của người | giọng nói: cửa chat loopback, hoặc `mind/hear` | mỗi câu | có: tin nhắn của người dùng |
+| Câu của người | giọng nói, qua `mind/hear` | mỗi câu | có: tin nhắn của người dùng |
 | Góc nhìn thế giới (`world/state`, giữ lại) | `pai-world` | mỗi câu và mỗi khoảnh khắc; bản cũ coi như không có | có, dạng JSON, tối đa 3.000 byte (chỉ số đếm và trạng thái: không lời, không tên) |
 | Giờ và ngày tại chỗ của đèn | múi giờ của hệ thống (`pai_local_time`) và đồng hồ thực mà mind chạy theo: của máy, hoặc của cảnh trên đồng hồ cảnh của đèn ảo (`--clock-file`); kernel cho biết đồng hồ của máy đã được đặt chưa | mỗi câu và mỗi khoảnh khắc, lúc được hỏi | có: giờ chính xác, ngày và cách nói giờ đó, như giọng nói hôm nay báo cho tuyến thứ hai (`time.rs`); đồng hồ chưa đặt thì được báo như vậy, không bao giờ đưa một giờ. Nên "mấy giờ rồi?" được trả lời mà không cần một vòng gọi công cụ. Lời gọi của một câu có `list_reminders` còn được dặn gọi nó trước cho hẹn giờ và lời nhắc của chính người đó; lời gọi của một khoảnh khắc không có công cụ nào nên không được dặn |
 | Điều bộ nhớ gợi lại theo lời của câu, hoặc cho một khoảnh khắc | `memory/recall` (riêng tư) | mỗi câu, theo lời của nó, và mỗi khoảnh khắc, theo tên kỹ năng và dữ kiện trạng thái của các xung động được nhận (`recall_words`); tối đa 400 ms, quá thì trả lời không có nó | có, tối đa 6 mục, 1.500 byte |
@@ -63,8 +63,8 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 
 ## Nó trả lời gì
 
-- **Cửa chat** (`--listen`, mặc định `127.0.0.1:18454`; ở giọng nói là `PAI_SECOND_CHAT=agent` và
-  `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`): `POST /v1/chat/completions`, mô hình
+- **Cửa chat** (`--listen`, mặc định `127.0.0.1:18454`; không còn là đường của giọng nói, vốn chỉ hỏi
+  qua `mind/hear`: bản đánh giá và giọng nói thay thế của đèn ảo dùng nó): `POST /v1/chat/completions`, mô hình
   `lamp-mind`, dạng luồng. Chữ của mô hình được gửi tiếp từng mảnh đúng như viết, nên giọng nói tự
   cắt những từ đầu. Câu trả lời trọn vẹn kết thúc bằng `[DONE]` (kể cả câu chỉ hành động, không có
   lời); câu bị cắt thì không; câu không nói gì và không làm gì nhận 502.
@@ -186,8 +186,6 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 ## Chưa có
 
 - `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao) và `world/doing` (chờ #11858; chỉ trên đèn).
-- Địa chỉ đang đặt của giọng nói vẫn là cửa chat. Cửa này bỏ đi khi `bus:mind/hear` đã được chứng minh
-  trên một chiếc đèn: cả hai giọng nói của đèn ảo, thật và thay thế, đều đã hỏi theo cách này.
 - `mind/thread` (phía bộ nhớ của cuộc trò chuyện), và các quyết định `repair`: một quyết định của
   chính bộ óc khi một lần chen ngang không để lại lời nào trong căn phòng yên tĩnh (bài kiểm tra 120).
   Lời bị cắt ở đâu thì chưa được báo: giọng nói không nói điều đó trên `robot/outcome`.
