@@ -1,0 +1,28 @@
+[Unit]
+Description=lampOS private search for mind and voice
+PartOf=pai.target
+ConditionPathExists=/var/lib/pai-setup/done
+After=pai-cloud.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+User=pai
+Group=pai
+Slice=pai-parts.slice
+LoadCredential=search-token:/var/lib/pai-cloud/search-token
+ExecStart=/opt/pai/search/current/pai-search --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+InaccessiblePaths=-/var/lib/pai-cloud -/run/pai-eyes-image
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+
+[Install]
+WantedBy=pai.target

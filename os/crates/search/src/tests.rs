@@ -1,0 +1,292 @@
+use super::*;
+use pai_bus::service::{Caller, Client};
+use std::{
+    io::{BufRead, BufReader, Write},
+    net::TcpListener,
+    thread,
+};
+
+fn fake() -> (Proxy, TcpListener) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let proxy = Proxy {
+        port: listener.local_addr().unwrap().port(),
+        token: "local-test-only".into(),
+    };
+    (proxy, listener)
+}
+
+fn read_request(listener: &TcpListener) -> (std::net::TcpStream, String) {
+    let (stream, _) = listener.accept().unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    let mut reader = BufReader::new(&stream);
+    let mut headers = String::new();
+    while !headers.ends_with("\r\n\r\n") {
+        assert_ne!(reader.read_line(&mut headers).unwrap(), 0);
+    }
+    (stream, headers)
+}
+
+#[test]
+fn only_short_public_fields_are_returned() {
+    let item = json!({"title":"越".repeat(600),"url":"https://example.org","content":"x".repeat(900),"debug":"private"});
+    let body =
+        json!({"query":"private","results":[{},{"url":"file:///tmp/a"},item,item,item,item]});
+    let reply = results(&body).unwrap();
+    assert_eq!(reply["results"].as_array().unwrap().len(), 3);
+    assert_eq!(reply["results"][0]["title"], "越".repeat(500));
+    assert_eq!(reply["results"][0]["text"], "x".repeat(500));
+    assert!(!reply.to_string().contains("private"));
+    assert_eq!(results(&json!({"results":[]})), Some(json!({"results":[]})));
+    assert!(results(&Value::Null).is_none());
+}
+
+#[tokio::test]
+async fn blank_or_expired_questions_never_reach_cloud() {
+    let (proxy, listener) = fake();
+    let expired = Instant::now();
+    assert_eq!(
+        answer(&proxy, &json!({"query":"   "}), expired).await["why"],
+        "no_query"
+    );
+    assert_eq!(
+        answer(&proxy, &json!({"query":"x"}), expired).await["why"],
+        "late"
+    );
+    listener.set_nonblocking(true).unwrap();
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
+}
+
+#[tokio::test]
+async fn a_slow_body_is_cut_off_inside_the_service_budget() {
+    let (proxy, listener) = fake();
+    let worker = thread::spawn(move || {
+        let (mut stream, _) = read_request(&listener);
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{")
+            .unwrap();
+        let mut byte = [0];
+        assert_eq!(std::io::Read::read(&mut stream, &mut byte).unwrap(), 0);
+    });
+    let start = Instant::now();
+    assert_eq!(
+        answer(&proxy, &json!({"query":"test"}), start + BUDGET).await["why"],
+        "late"
+    );
+    let elapsed = start.elapsed();
+    eprintln!("partial response cut off after {elapsed:?}");
+    assert!(elapsed < Duration::from_millis(1500));
+    worker.join().unwrap();
+}
+
+#[tokio::test]
+async fn private_mind_call_uses_cloud_bearer_and_searxng_shape() {
+    private_lookup("pai-mind.service", "mind").await;
+}
+
+#[tokio::test]
+async fn private_voice_call_uses_the_same_proxy() {
+    private_lookup("pai-voice.service", "voice").await;
+}
+
+async fn private_lookup(unit: &str, source: &'static str) {
+    let (proxy, listener) = fake();
+    let cloud =
+        thread::spawn(move || {
+            let (mut stream, headers) = read_request(&listener);
+            assert!(headers.starts_with(
+                "GET /v1/search/search?q=Hanoi+%26+Hu%E1%BA%BF&format=json HTTP/1.1\r\n"
+            ));
+            assert!(
+                headers
+                    .to_lowercase()
+                    .contains("authorization: bearer local-test-only\r\n")
+            );
+            let text =
+                r#"{"results":[{"title":"Today","url":"https://example.org","content":"Clear"}]}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                text.len()
+            )
+            .unwrap();
+        });
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some(unit.into()),
+    };
+    let mut server =
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "search", CALLERS, caller).unwrap();
+    let client = thread::spawn(move || {
+        let mut client =
+            Client::new_private(&bus, "search/ask", "pai_msgs/SearchAsk", source).unwrap();
+        client
+            .call(
+                "query-1",
+                &json!({"query":" Hanoi & Huế "}),
+                Duration::from_millis(1800),
+            )
+            .unwrap()
+    });
+    serve_one(&mut server, &proxy).await.unwrap();
+    assert_eq!(
+        client.join().unwrap(),
+        json!({"results":[{"title":"Today","url":"https://example.org","text":"Clear"}]})
+    );
+    cloud.join().unwrap();
+}
+
+#[tokio::test]
+async fn only_authorized_units_running_as_root_can_trigger_a_lookup() {
+    denied_lookup("pai-other.service", 0).await;
+    denied_lookup("pai-voice.service", 1000).await;
+}
+
+async fn denied_lookup(unit: &str, uid: u32) {
+    let (proxy, listener) = fake();
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid,
+        unit: Some(unit.into()),
+    };
+    let mut server =
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "search", CALLERS, caller).unwrap();
+    let other = thread::spawn(move || {
+        let mut client = Client::new_private(&bus, SERVICE, TYPE, "mind").unwrap();
+        client.call("other-1", &json!({"query":"no"}), Duration::from_secs(1))
+    });
+    serve_one(&mut server, &proxy).await.unwrap();
+    assert!(
+        other
+            .join()
+            .unwrap()
+            .unwrap_err()
+            .to_string()
+            .contains("not allowed")
+    );
+    listener.set_nonblocking(true).unwrap();
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
+}
+
+#[tokio::test]
+async fn an_overlap_is_answered_while_the_first_lookup_is_in_flight() {
+    let (proxy, listener) = fake();
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-mind.service".into()),
+    };
+    let mut server =
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "search", CALLERS, caller).unwrap();
+    let other_bus = bus.clone();
+    let second = thread::spawn(move || {
+        let (mut stream, _) = read_request(&listener);
+        let mut client = Client::new_private(&other_bus, SERVICE, TYPE, "mind").unwrap();
+        let reply = client.call(
+            "second",
+            &json!({"query":"second"}),
+            Duration::from_millis(600),
+        );
+        stream
+            .write_all(
+                b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )
+            .unwrap();
+        reply
+    });
+    let first = thread::spawn(move || {
+        let mut client = Client::new_private(&bus, SERVICE, TYPE, "mind").unwrap();
+        client.call(
+            "first",
+            &json!({"query":"first"}),
+            Duration::from_millis(1800),
+        )
+    });
+    serve_one(&mut server, &proxy).await.unwrap();
+    assert_eq!(second.join().unwrap().unwrap(), json!({"why":"busy"}));
+    assert_eq!(first.join().unwrap().unwrap(), json!({"why":"failed"}));
+}
+
+#[tokio::test]
+async fn long_queries_are_cut_and_bad_replies_do_not_escape() {
+    let (proxy, listener) = fake();
+    let worker = thread::spawn(move || {
+        for (status, body) in [
+            ("302 Found", "private redirect".to_string()),
+            ("200 OK", "malformed private reply".to_string()),
+            (
+                "200 OK",
+                json!({"results":[],"private":"x".repeat(MAX_BODY)}).to_string(),
+            ),
+        ] {
+            let (mut stream, headers) = read_request(&listener);
+            let target = headers.split_whitespace().nth(1).unwrap();
+            let url = url::Url::parse(&format!("http://localhost{target}")).unwrap();
+            assert_eq!(url.query_pairs().next().unwrap().1, "ế".repeat(256));
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nLocation: http://127.0.0.1:1/\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    for _ in 0..3 {
+        let value = answer(
+            &proxy,
+            &json!({"query":"ế".repeat(300)}),
+            Instant::now() + BUDGET,
+        )
+        .await;
+        assert_eq!(value, json!({"why":"failed"}));
+    }
+    worker.join().unwrap();
+}
+
+#[tokio::test]
+async fn swapping_the_provider_keeps_service_limits_and_deadline() {
+    struct Alternate;
+    impl Provider for Alternate {
+        async fn search(&self, query: &str) -> Option<Value> {
+            if query == "stall" {
+                return std::future::pending().await;
+            }
+            assert_eq!(query, "ế".repeat(256));
+            let hit =
+                json!({"url":"https://example.org","content":"x".repeat(501),"extra":"private"});
+            Some(json!({"results":[{"url":"file:///private"},hit,hit,hit,hit]}))
+        }
+    }
+
+    let reply = answer(
+        &Alternate,
+        &json!({"query":"ế".repeat(300)}),
+        Instant::now() + BUDGET,
+    )
+    .await;
+    let expected =
+        json!({"url":"https://example.org","title":"https://example.org","text":"x".repeat(500)});
+    assert_eq!(reply, json!({"results":[expected,expected,expected]}));
+    assert_eq!(
+        answer(
+            &Alternate,
+            &json!({"query":"stall"}),
+            Instant::now() + Duration::from_millis(20)
+        )
+        .await,
+        json!({"why":"late"})
+    );
+}
