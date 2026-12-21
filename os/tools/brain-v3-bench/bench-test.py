@@ -658,7 +658,7 @@ class LivePass(unittest.TestCase):
                   {"id": "look", "case": "busy", "start_ms": 20000, "end_ms": 22000},
                   {"id": "task", "case": "busy", "start_ms": 30000, "end_ms": 32000}]
         lines = [{"id": "time", "outcome": "played", "act": None},
-                 {"id": "light", "outcome": "played", "first_sound_ms": 13900, "act": None},
+                 {"id": "light", "outcome": "played", "first_sound_ms": 1900, "act": None},  # from the line's end
                  {"id": "look", "outcome": "cut", "cut_words": "0/4", "act": None},
                  {"id": "task", "outcome": "held", "not_called": True, "act": None}]
         cell = bench.cases_cell({"played": played, "lines": lines})
@@ -666,6 +666,11 @@ class LivePass(unittest.TestCase):
         row = bench.live_row("t", 11, {"arm": "B"}, {"played": played, "lines": lines})
         self.assertEqual((row[bench.LIVE_HEAD.index("cases")], len(row)), (cell, len(bench.LIVE_HEAD)))
         self.assertEqual(bench.cases_cell({"void": "the nap hour"}), "")
+        # the hour's bed is played only by a pass that ran it: a void pass leaves it due (hear-m2's P2 on #12230)
+        self.assertIs(bench.busy_played({"played": played, "lines": lines}), True)
+        self.assertIs(bench.busy_played({"played": played[:2], "lines": lines}), False)
+        self.assertIs(bench.busy_played({"void": "the nap hour", "played": played}), False)
+        self.assertIs(bench.busy_played({"void": "the nap hour"}), False)
 
     def test_a_missed_wake_is_counted_apart_from_the_build_s_result(self):
         ok = {"outcome": "played", "said_ok": None, "act": None}

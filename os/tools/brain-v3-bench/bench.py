@@ -85,10 +85,16 @@ def cases_cell(result):
         cell = "%s %s: %s" % (case, p["id"], took)
         if r.get("cut_words"):
             cell += " %s" % r["cut_words"]
-        if r.get("first_sound_ms") and p.get("end_ms"):
-            cell += " %.1f s" % ((r["first_sound_ms"] - p["end_ms"]) / 1000)
+        if r.get("first_sound_ms") is not None:
+            cell += " %.1f s" % (r["first_sound_ms"] / 1000)  # already from the line's end (lamp_side.analyze)
         parts.append(cell)
     return "; ".join(parts)
+
+
+def busy_played(result):
+    """Whether the pass played its bed of talk: a pass that voided (the nap hour, a lamp that can't hear) didn't,
+    so the hour's bed is still due."""
+    return not result.get("void") and any(p.get("case") == "busy" for p in result.get("played", []))
 
 
 class Lamp:
@@ -526,9 +532,9 @@ def cmd_live(args):
                 now_ms = time.time() * 1000
                 cases = plan_cases([line["id"] for line in spec], n, busy=room.busy_due(last_busy_ms, now_ms), real=False) \
                     if room else {}
-                if "busy" in cases.values():
-                    last_busy_ms = now_ms
                 result = round_(lamp, args, state["arm"], n, spec, run_dir, design=design, cases=cases, room=room)
+                if busy_played(result):
+                    last_busy_ms = now_ms
             except Exception as e:  # any failure voids this pass, not the live test
                 result = {"void": "the pass failed: %s: %s" % (type(e).__name__, str(e)[:200])}
             finally:
