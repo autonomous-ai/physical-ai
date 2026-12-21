@@ -64,9 +64,14 @@ kept routine, in its window, someone there ──> pai-skills raises a run (own,
   `settled`, wait through talk and pauses, and are held by a hold of their scope and by the
   person's kept rules ([choice.md](choice.md)). A routine runs for someone who said yes days
   ago, not for a live ask, so it is held like anything else the lamp starts by itself.
-- **The offer** is `routine-offer-<habit>`: `kind: own`, `words: true`, `plain: false`. Only the
-  mind words it, from `skills/brief`'s line for `routines`. Its facts are the act and its time,
-  as names and numbers. If the mind doesn't take it, the offer waits as the choice waits any
+- **Ids.** Each raise has a fresh id, as the impulse side makes them (`{skill}-{tag}-{count}`,
+  never made twice, contract 0.2): `routines-offer-<n>` for an offer and `routines-run-<n>` for a
+  run. Which habit or routine it is goes in its facts (`habit`, `routine`: short opaque ids that
+  pass `pai_msgs::is_id`, never a setting's words such as "warm white"). So an offer raised again
+  on the habit's next day is a new impulse to the choice, not the one already decided.
+- **The offer:** `kind: own`, `words: true`, `plain: false`. Only the
+  mind words it, from `skills/brief`'s line for `routines`. Its facts are the habit, the act and
+  its time, as ids, names and numbers. If the mind doesn't take it, the offer waits as the choice waits any
   `own`, and expires at the end of that day's window. It is raised again on the habit's next
   day, three days at most, then let go. It is **said** once at most: once `mind/decision` says
   it was said, it is never raised again.
@@ -74,10 +79,18 @@ kept routine, in its window, someone there ──> pai-skills raises a run (own,
   `{op: keep, offer, keep}`. Its model decides, from the person's next line, whether that was a
   yes, a no or neither. A no keeps nothing, and the offer is never raised again. Neither, or no
   line in the 60 s, is a no.
-- **A run** is `routine-<id>`: `kind: own`, `words: false`. It is raised at the window's start
-  and kept until its end, but only on a day the act hasn't already been asked for. On the
-  choice's go, `skills/run` makes the act through its actor, at priority `skill`, as any skill
-  run does. The run's `learn/notes` count towards the two undos.
+- **A run:** `kind: own`, `words: false`, its routine in its facts. It is raised at the window's
+  start and kept until its end, but only on a day the act hasn't already been asked for. On the
+  choice's go, `skills/run` makes the act through its actor, at priority `skill`, and weighs
+  `gate/hold` first, as for any run (#11902). The run's `learn/notes` count towards the two undos.
+- **What the first code PR has to meet** (Hear 2's read of this note, 21 Dec):
+  - **The run's act.** Today `skills/run` refuses a skill that raises impulses (`gone`) and runs
+    only a loaded skill's own steps, and a routine's act is no step of a `routines` manifest.
+    So either the go builds the act from the kept routine and `routines` is let past that
+    refusal, or each routine runs by the act's own path: a skill habit through that skill, and
+    the stand through Pose (#12077).
+  - **The no-orphans line** for the new reader `learn/notes` → `pai-skills`: `awaited.tsv`'s row
+    for it names `pai-policy and pai-mood` today.
 
 ## Topics and services
 
@@ -128,7 +141,7 @@ nothing kept without a yes.
 | Name | Kind | Writer | Readers | Shape |
 |---|---|---|---|---|
 | `learn/notes` | event | `pai-learn` | `pai-choice`, `pai-mood`, **`pai-skills`** (added: a habit counts only an act its note says `went_on`) | unchanged |
-| `skills/impulses` | kept | `pai-skills` | `pai-choice` | unchanged. The `routines` skill raises `routine-offer-<habit>` (`own`, `words: true`, `plain: false`, facts `{actor, verb, setting, at_min, days}`) and `routine-<id>` (`own`, `words: false`) |
+| `skills/impulses` | kept | `pai-skills` | `pai-choice` | unchanged. The `routines` skill raises offers (`own`, `words: true`, `plain: false`, facts `{habit, actor, verb, setting, at_min, days}`) and runs (`own`, `words: false`, facts `{routine}`), each with a fresh id (`routines-offer-<n>`, `routines-run-<n>`) |
 
 | Name | Provided by | Called by | Shape |
 |---|---|---|---|
