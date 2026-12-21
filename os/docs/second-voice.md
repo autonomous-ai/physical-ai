@@ -19,6 +19,15 @@ base, for example `http://127.0.0.1:18454/v1`. The only other accepted host
 is `[::1]`. An explicit nonzero port is required. A personal chat credential
 conflicts with this route. The product default remains unchanged.
 
+`PAI_SECOND_AGENT_URL=bus:mind/hear` hands the line to `pai-mind` on the bus
+instead: by the private ask `mind/hear`, under the line's own id from
+`hearing/turn` (matched by the voice's request number; a typed line, or one
+the person has already followed with another, goes under an id of the voice's
+own), with the answer's words taken by `mind/words` as they are
+written ([mind.md](mind.md), "What it answers"). It needs the bus, and the
+voice does not start without one. A line is at most 4,000 bytes there. What
+follows holds for both, but for the form of the request.
+
 After the wake, echo, privacy and stop checks, the voice sends the final
 spoken line as one user message to `POST /v1/chat/completions` with model
 `lamp-mind` and streaming enabled. No preliminary transcript, tool list,

@@ -3167,7 +3167,8 @@ pub fn serve(
         route,
         credentials.as_deref(),
         spoken_declare,
-    )?;
+    )?
+    .asking_the_mind_on(files.bus_root.as_deref())?;
     // Read here, before `tools` is handed on: a face rename held for its
     // yes needs names checked and the eyes (`PAI_NAMES_RENAME_YES`).
     let renames_checked = tools.names_checked && tools.who.is_some();

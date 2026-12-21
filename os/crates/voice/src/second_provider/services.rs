@@ -1,11 +1,12 @@
 //! The seam between the engine and the network: the three services as the
 //! engine uses them, with [`Net`] wrapping the real clients.
 use super::ChatTold;
+use super::mind_ask::{AgentLine, MindAsk};
 use super::net::{
     self, Chat, ChatEvent, GeminiTts, Message, SttStream, Tts,
     routes::{self, Routes},
 };
-use crate::second_config::{OwnChat, SecondConfig, Stt};
+use crate::second_config::{AgentUrl, OwnChat, SecondConfig, Stt};
 use futures_util::{
     StreamExt, TryStreamExt,
     future::BoxFuture,
@@ -22,7 +23,7 @@ pub trait Services: Send + Sync + 'static {
     }
 
     /// A single admitted turn. Never retry a potentially side-effecting request.
-    fn agent_chat(&self, _words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
+    fn agent_chat(&self, _line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         handed_on(Err(net::Error::Protocol("no agent route")))
     }
 
@@ -194,11 +195,20 @@ impl Listener for SttStream {
     }
 }
 
+/// How this lamp's mind is reached (`PAI_SECOND_AGENT_URL`).
+#[derive(Clone)]
+enum Agent {
+    /// The loopback chat door.
+    Door(net::AgentChat),
+    /// The bus, once [`Net::asking_the_mind_on`] has said where it is.
+    Mind(MindAsk),
+}
+
 /// The real services, from the route's configuration.
 pub struct Net {
     config: Arc<SecondConfig>,
     chat: Arc<Chat>,
-    agent: Option<net::AgentChat>,
+    agent: Option<Agent>,
     tts: Arc<Tts>,
     /// `PAI_SECOND_SPEECH=gemini`: Gemini's voice first, the configured
     /// one when it fails.
@@ -523,10 +533,32 @@ impl Net {
             .agent_url
             .as_ref()
             .ok_or(net::Error::Protocol("agent requires PAI_SECOND_AGENT_URL"))?;
-        let agent = net::AgentChat::new(url)?;
+        let agent = match url {
+            AgentUrl::Door(url) => Agent::Door(net::AgentChat::new(url)?),
+            AgentUrl::Mind => Agent::Mind(MindAsk::default()),
+        };
         let mut net = Self::new(config, Arc::new(Vec::new))?;
         net.agent = Some(agent);
         Ok(net)
+    }
+
+    /// With the mind asked on the bus, where that bus is; nothing otherwise.
+    /// Without a bus the voice does not start: every line would fail.
+    pub(crate) fn asking_the_mind_on(
+        mut self,
+        root: Option<&std::path::Path>,
+    ) -> std::io::Result<Self> {
+        if let Some(Agent::Mind(_)) = self.agent {
+            let root = root.ok_or_else(|| {
+                std::io::Error::other(format!(
+                    "{}={} needs the bus (PAI_BUS, PAI_BUS_ROOT)",
+                    crate::second_config::AGENT_URL_ENV,
+                    crate::second_config::MIND_ON_THE_BUS
+                ))
+            })?;
+            self.agent = Some(Agent::Mind(MindAsk::on(root)?));
+        }
+        Ok(self)
     }
 
     /// `declare` gives the lamp's tools as they stand, at each chat request.
@@ -1467,11 +1499,13 @@ impl Services for Net {
         self.agent.is_some()
     }
 
-    fn agent_chat(&self, words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
-        let Some(agent) = self.agent.clone() else {
-            return handed_on(Err(net::Error::Protocol("no agent route")));
+    fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
+        let agent = match self.agent.clone() {
+            Some(Agent::Door(agent)) => agent,
+            Some(Agent::Mind(mind)) => return mind.send(line),
+            None => return handed_on(Err(net::Error::Protocol("no agent route"))),
         };
-        stream::once(async move { agent.send(words).await })
+        stream::once(async move { agent.send(line.words).await })
             .map_ok(|answer| {
                 stream::try_unfold(answer, |mut answer| async move {
                     let event = answer.next().await?;
@@ -3948,7 +3982,11 @@ pub(crate) mod tests {
                 socket.write_all(response.as_bytes()).await.unwrap();
             };
             let client = async {
-                let mut events = net.agent_chat("One line.".into());
+                let mut events = net.agent_chat(AgentLine {
+                    request: 1,
+                    words: "One line.".into(),
+                    why: pai_msgs::CalledWhy::Name,
+                });
                 if status == 200 {
                     assert!(
                         matches!(events.next().await, Some(Ok(ChatEvent::Text(t))) if t == "Reply.")

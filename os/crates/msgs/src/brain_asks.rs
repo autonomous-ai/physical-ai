@@ -1,5 +1,5 @@
 //! Brain v3's asks (`docs/brain-v3-contract.md`, "Services"): `mind/hear`,
-//! `mind/moment`, `skills/run` and `body/move`, each a bus service
+//! `mind/words`, `mind/moment`, `skills/run` and `body/move`, each a bus service
 //! (`docs/bus-services.md`) with the type stem [`MindHearRequest::STEM`]
 //! and so on: a `<stem>Request` on `<name>/request` and a `<stem>Reply` on
 //! `<name>/reply`, both version 1 events, as `pai_bus::service` declares
@@ -57,8 +57,8 @@ fn service_declaration(type_name: &str) -> Declaration {
 /// A person's line, handed to the mind (`mind/hear`, asked by `pai-voice`,
 /// served by `pai-mind`). The only ask with a person's words: a private
 /// service (`Server::bind_private`, `Client::new_private`), so no observer
-/// sees a request. Accepted or busy within 100 ms; the answer's words go
-/// back to the caller clause by clause.
+/// sees a request. Accepted or busy within 100 ms; the caller then takes the
+/// answer's words as they are written, by [`MindWordsRequest`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindHearRequest {
     /// The line's id, as `hearing/line` carries it.
@@ -121,6 +121,82 @@ impl MindHearReply {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_answer(self.accepted, self.why.as_deref())
+    }
+}
+
+/// How the mind's answer to a line ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerEnd {
+    /// All of it went out; with no words, the mind chose to say nothing.
+    Whole,
+    /// A newer line, or the caller, stopped it.
+    Cut,
+    /// The model failed or its words broke off.
+    Failed,
+}
+
+/// The words of the mind's answer to a line it took (`mind/words`, asked by
+/// `pai-voice`, served by `pai-mind`): those after the first `from` pieces.
+/// Asked again after each reply until one says how the answer ended, so the
+/// words come back as they are written and no topic ever carries them: a
+/// private service, as `mind/hear` is.
+///
+/// The mind replies at once when it has more words or the answer has ended,
+/// else within [`Self::HOLD_MS`] with none. `stop` ends the answer (the lamp
+/// was talked over, told to stop, or touched). A caller that asks nothing for
+/// [`Self::GONE_MS`], from the line's taking on, has stopped it too. A line
+/// the mind is not answering is refused with [`Self::UNKNOWN`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindWordsRequest {
+    /// The line's id, as its `mind/hear` had it.
+    pub line: String,
+    /// How many pieces the caller has: an ask made again gives the same ones.
+    pub from: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop: bool,
+}
+
+impl MindWordsRequest {
+    pub const TYPE: &str = "pai_msgs/MindWordsRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "mind/words";
+    pub const STEM: &str = "pai_msgs/MindWords";
+    pub const TOPIC: &str = "mind/words/request";
+    /// Its answer is the lamp's words to a person.
+    pub const PRIVATE: bool = true;
+    /// The longest an ask is held for words not written yet.
+    pub const HOLD_MS: u32 = 500;
+    /// A caller silent this long, from the line's taking on, is gone.
+    pub const GONE_MS: u32 = 3_000;
+    /// The refusal for a line the mind is not answering.
+    pub const UNKNOWN: &str = "unknown_line";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("line", &self.line)
+    }
+}
+
+/// The next words, in order, each piece as the model wrote it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindWordsReply {
+    pub words: Vec<String>,
+    /// Given with the last of the words, and not before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<AnswerEnd>,
+}
+
+impl MindWordsReply {
+    pub const TYPE: &str = "pai_msgs/MindWordsReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "mind/words/reply";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
     }
 }
 
@@ -435,6 +511,8 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (MindHearRequest::TOPIC, MindHearRequest::declaration()),
         (MindHearReply::TOPIC, MindHearReply::declaration()),
+        (MindWordsRequest::TOPIC, MindWordsRequest::declaration()),
+        (MindWordsReply::TOPIC, MindWordsReply::declaration()),
         (MindMomentRequest::TOPIC, MindMomentRequest::declaration()),
         (MindMomentReply::TOPIC, MindMomentReply::declaration()),
         (SkillsRunRequest::TOPIC, SkillsRunRequest::declaration()),

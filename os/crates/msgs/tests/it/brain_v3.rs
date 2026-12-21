@@ -171,6 +171,12 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
     );
     assert_eq!(read.state, TurnState::Pausing);
     assert_eq!(read.check(), Ok(()));
+    assert_eq!(read.request, None);
+    let numbered: HearingTurn = contract(
+        json!({"line": "line-4", "state": "ended", "since_us": 3, "request": 7}),
+        &["line", "state", "since_us"],
+    );
+    assert_eq!(numbered.request, Some(7));
     for state in ["speaking", "pausing", "ended", "resumed"] {
         serde_json::from_value::<HearingTurn>(json!({"line": "l", "state": state, "since_us": 1}))
             .unwrap();
@@ -758,6 +764,20 @@ fn each_ask_is_declared_as_the_bus_declares_a_service() {
             ),
         ),
         (
+            MindWordsRequest::SERVICE,
+            MindWordsRequest::STEM,
+            (
+                MindWordsRequest::TOPIC,
+                MindWordsRequest::TYPE,
+                MindWordsRequest::declaration(),
+            ),
+            (
+                MindWordsReply::TOPIC,
+                MindWordsReply::TYPE,
+                MindWordsReply::declaration(),
+            ),
+        ),
+        (
             MindMomentRequest::SERVICE,
             MindMomentRequest::STEM,
             (
@@ -820,12 +840,47 @@ fn each_ask_is_declared_as_the_bus_declares_a_service() {
     assert_eq!(
         [
             MindHearRequest::SERVICE,
+            MindWordsRequest::SERVICE,
             MindMomentRequest::SERVICE,
             SkillsRunRequest::SERVICE,
             BodyMoveRequest::SERVICE
         ],
-        ["mind/hear", "mind/moment", "skills/run", "body/move"]
+        [
+            "mind/hear",
+            "mind/words",
+            "mind/moment",
+            "skills/run",
+            "body/move"
+        ]
     );
+}
+
+#[test]
+fn an_answers_words_are_asked_for_piece_by_piece_until_it_ends() {
+    let ask: MindWordsRequest = contract(json!({"line": "line-4", "from": 2}), &["line", "from"]);
+    assert_eq!(ask.check(), Ok(()));
+    assert!(!ask.stop);
+    const { assert!(MindWordsRequest::PRIVATE) };
+    let stop: MindWordsRequest = contract(
+        json!({"line": "line-4", "from": 2, "stop": true}),
+        &["line", "from"],
+    );
+    assert!(stop.stop);
+    let unnamed = MindWordsRequest {
+        line: "two words".into(),
+        ..ask
+    };
+    assert!(unnamed.check().is_err());
+    let more: MindWordsReply = contract(json!({"words": ["It is ", "sunny."]}), &["words"]);
+    assert_eq!(more.ended, None);
+    for (said, end) in [
+        ("whole", AnswerEnd::Whole),
+        ("cut", AnswerEnd::Cut),
+        ("failed", AnswerEnd::Failed),
+    ] {
+        let last: MindWordsReply = contract(json!({"words": [], "ended": said}), &["words"]);
+        assert_eq!(last.ended, Some(end));
+    }
 }
 
 #[test]

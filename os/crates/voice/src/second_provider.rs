@@ -78,6 +78,7 @@ mod held_rename;
 mod kept_round;
 pub mod limit_local;
 pub mod link;
+mod mind_ask;
 pub mod name_rule;
 pub mod name_ruler;
 pub mod name_words;
@@ -100,6 +101,7 @@ pub enum ChatTold {
     Only(&'static [&'static str]),
     Without(&'static [&'static str]),
 }
+pub use mind_ask::AgentLine;
 pub use services::{Listener, Net, Routable, Services};
 
 /// What a refused keep's line said at once needs (#7877), each kept apart
@@ -11563,7 +11565,6 @@ async fn spoken(
     };
     // Admission still sees the usual evidence, including wake and echo
     // checks. Only this turn's final words can reach the agent.
-    let agent_words = agent.then(|| text.clone());
     let setup_words = (setup_capture_valid
         && !text.trim().is_empty()
         && text.len() <= 4_096
@@ -11672,6 +11673,13 @@ async fn spoken(
     } else {
         text
     };
+    // What the agent is asked: the line's own words as settled here, its
+    // words on the way among them when its final words came back empty (a
+    // stop, a read-back's yes, a called line). Taken before they were, a
+    // called line let out on its words on the way was asked with none, held
+    // as a line with no words, and the person heard nothing (the main test
+    // lamp, 21 Dec 09:53:05, request 15: called at 0.977, 4 such in 50 min).
+    let agent_words = agent.then(|| text.clone());
     // Snapshot the actual line before name carries or older words are
     // joined. Those may belong to someone else and never prove this name.
     let enrollment_allowed = shared.remember_speaker
@@ -18454,9 +18462,9 @@ impl Services for LettingGo {
     }
     fn agent_chat(
         &self,
-        words: String,
+        line: AgentLine,
     ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
-        self.0.agent_chat(words)
+        self.0.agent_chat(line)
     }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.0.listen()

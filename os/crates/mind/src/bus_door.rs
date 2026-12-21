@@ -1,20 +1,22 @@
 //! The mind on the bus: what it reads (`world/state`, `memory/recall`), where its decisions go
-//! (`mind/decision`), and its own ask, `mind/hear`.
+//! (`mind/decision`), and its own asks, `mind/hear` and `mind/words`.
 //!
-//! `mind/hear` is private: the ask carries the person's words and the reply the lamp's answer.
-//! In this first version the reply comes once, when the answer has ended, with its clauses in
-//! order. Streaming them back over the bus waits for the voice to move from its chat door to this
-//! ask; until then the chat door ([`crate::http`]) is the one that streams.
+//! Both are private: the first carries the person's words, the second the lamp's. `mind/hear`
+//! takes a line and is answered at once; the voice then asks `mind/words` for the answer's words,
+//! again after each reply, and has them as the model writes them, as the chat door
+//! ([`crate::http`]) gives them. No topic carries a word of either.
 use crate::{DECISION_TOPIC, Decision, Decisions, HEAR_SERVICE, HEAR_TYPE, Line};
 use crate::{Mind, Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Request, Server, Writer};
 use pai_bus::{Bus, Publisher};
+use pai_msgs::{AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest};
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use tokio::sync::mpsc;
+use std::time::{Duration, Instant};
+use tokio::sync::{mpsc, oneshot};
 
 /// The name the mind publishes and asks under.
 pub const SOURCE: &str = "mind";
@@ -396,76 +398,279 @@ impl Decisions for BusDecisions {
     }
 }
 
-/// Serves `mind/hear` until `stop` is set or the bus fails: each ask is answered by the same
-/// handler as the chat door, on `runtime`, and replied to when its answer has ended. Blocking:
-/// run it on a thread of its own.
+/// The wait for an ask with no answer open, and with one: its words go out within this of being
+/// written.
+const REST: Duration = Duration::from_millis(20);
+const REST_ANSWERING: Duration = Duration::from_millis(5);
+/// The most bytes of words in one reply, well inside a bus message once written as JSON. One
+/// piece always goes, whatever its size.
+const REPLY_WORDS: usize = 8_000;
+/// How long an ended answer is kept for an ask made again (a reply lost on the way).
+const KEPT: Duration = Duration::from_secs(10);
+
+/// What an answer's task tells the door.
+enum News {
+    Piece(String),
+    Ended(AnswerEnd),
+}
+
+/// `mind/words` held until there are words, or until `until`.
+struct Held {
+    request: Request,
+    from: usize,
+    until: Instant,
+}
+
+/// The answer to one line, kept until the voice has it. Dropping it stops the answer: its task
+/// waits on `_stop`'s other end.
+struct Open {
+    /// Which answer, for its task's news: a line id may come again.
+    serial: u64,
+    line: String,
+    pieces: Vec<String>,
+    ended: Option<(AnswerEnd, Instant)>,
+    held: Option<Held>,
+    /// When the caller last had a reply about this line: its taking, then each `mind/words`.
+    replied: Instant,
+    _stop: oneshot::Sender<()>,
+}
+
+impl Open {
+    /// What an ask from `from` is told now; none while there is nothing to tell.
+    fn told(&self, from: usize) -> Option<MindWordsReply> {
+        let mut bytes = 0;
+        let words: Vec<String> = self.pieces[from..]
+            .iter()
+            .enumerate()
+            .take_while(|(nth, piece)| {
+                bytes += piece.len();
+                *nth == 0 || bytes <= REPLY_WORDS
+            })
+            .map(|(_, piece)| piece.clone())
+            .collect();
+        let last = from + words.len() == self.pieces.len();
+        let ended = self.ended.filter(|_| last).map(|(end, _)| end);
+        (!words.is_empty() || ended.is_some()).then_some(MindWordsReply { words, ended })
+    }
+
+    /// The caller has gone: it asks for the words no more, or never did.
+    fn left(&self, now: Instant) -> bool {
+        let gone = Duration::from_millis(MindWordsRequest::GONE_MS.into());
+        self.ended.is_none() && self.held.is_none() && now.duration_since(self.replied) >= gone
+    }
+
+    fn over(&self, now: Instant) -> bool {
+        self.ended
+            .is_some_and(|(_, at)| now.duration_since(at) >= KEPT)
+    }
+}
+
+/// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.
+fn end_of(ended: &str) -> AnswerEnd {
+    match ended {
+        crate::ended::WHOLE | crate::quiet::NO_WORDS => AnswerEnd::Whole,
+        crate::quiet::CUT | crate::quiet::SUPERSEDED => AnswerEnd::Cut,
+        _ => AnswerEnd::Failed,
+    }
+}
+
+/// One reply; a caller gone before it is its own loss: the door, and the chat door beside it, go
+/// on. Nothing is kept for a call made again: each has an id of its own, and these are words.
+fn reply(server: &mut Server, name: &str, request: Request, outcome: Result<Value, String>) {
+    if let Err(error) = server.reply(request, outcome) {
+        eprintln!("pai-mind: {name}: a reply not delivered: {}", error.kind());
+    }
+    server.forget_kept();
+}
+
+fn said(reply: &impl Serialize) -> Result<Value, String> {
+    serde_json::to_value(reply).map_err(|_| "not_json".to_owned())
+}
+
+/// The next ask there is, within `wait`.
+fn next(server: &mut Server, name: &str, wait: Duration) -> Option<Request> {
+    server.recv(wait).unwrap_or_else(|error| {
+        eprintln!("pai-mind: {name}: a request not read: {}", error.kind());
+        std::thread::sleep(Duration::from_millis(100));
+        None
+    })
+}
+
+/// Serves `mind/hear` and `mind/words` until `stop` is set: each line is answered by the same
+/// handler as the chat door, on `runtime`. Fails only when a service can't be bound. Blocking: run
+/// it on a thread of its own.
 pub fn serve_hear(
     bus: &Bus,
     mind: Arc<Mind>,
     runtime: tokio::runtime::Handle,
     stop: &AtomicBool,
 ) -> io::Result<()> {
-    let mut server = Server::bind_private(bus, HEAR_SERVICE, HEAR_TYPE, SOURCE, CALLERS)?;
-    let (done_tx, done_rx) = std::sync::mpsc::channel::<(Request, Result<Value, String>)>();
+    let hear = Server::bind_private(bus, HEAR_SERVICE, HEAR_TYPE, SOURCE, CALLERS)?;
+    let words = Server::bind_private(
+        bus,
+        MindWordsRequest::SERVICE,
+        MindWordsRequest::STEM,
+        SOURCE,
+        CALLERS,
+    )?;
+    serve_on(hear, words, mind, runtime, stop);
+    Ok(())
+}
+
+/// [`serve_hear`] on services already bound: the tests' seam, since the kernel names a test's
+/// caller by the runner's own service.
+pub fn serve_on(
+    mut hear: Server,
+    mut words: Server,
+    mind: Arc<Mind>,
+    runtime: tokio::runtime::Handle,
+    stop: &AtomicBool,
+) {
+    let (news_tx, news_rx) = std::sync::mpsc::channel::<(u64, News)>();
+    let mut answers: Vec<Open> = Vec::new();
+    let mut serial = 0;
     while !stop.load(Ordering::SeqCst) {
-        while let Ok((request, outcome)) = done_rx.try_recv() {
-            // A caller gone before its answer is its own loss: the door, and the chat door
-            // beside it, go on.
-            if let Err(error) = server.reply(request, outcome) {
-                eprintln!(
-                    "pai-mind: mind/hear: an answer not delivered: {}",
-                    error.kind()
-                );
+        while let Ok((of, news)) = news_rx.try_recv() {
+            // An answer stopped meanwhile is told to nobody.
+            if let Some(open) = answers.iter_mut().find(|open| open.serial == of) {
+                match news {
+                    News::Piece(piece) => open.pieces.push(piece),
+                    News::Ended(end) => open.ended = Some((end, Instant::now())),
+                }
             }
         }
-        let request = match server.recv(Duration::from_millis(20)) {
-            Ok(request) => request,
-            Err(error) => {
-                eprintln!("pai-mind: mind/hear: a request not read: {}", error.kind());
-                std::thread::sleep(Duration::from_millis(100));
-                continue;
-            }
-        };
-        let Some(request) = request else {
-            continue;
-        };
-        let asked = serde_json::from_value::<pai_msgs::MindHearRequest>(request.body.clone());
-        let line = match asked {
-            Ok(asked) if asked.check().is_ok() => Line::from(asked),
-            _ => {
-                if let Err(error) = server.reply(request, Err("bad_request".into())) {
-                    eprintln!(
-                        "pai-mind: mind/hear: a refusal not delivered: {}",
-                        error.kind()
-                    );
-                }
-                continue;
-            }
-        };
-        let mind = mind.clone();
-        let done = done_tx.clone();
-        runtime.spawn(async move {
-            let (tx, mut rx) = mpsc::channel::<String>(16);
-            // The handler sends the model's text as it comes; this door replies with clauses.
-            let gather = async move {
-                let mut cutter = crate::clauses::Clauses::default();
-                let mut clauses = Vec::new();
-                while let Some(piece) = rx.recv().await {
-                    clauses.extend(cutter.push(piece.as_str()));
-                }
-                clauses.extend(cutter.finish());
-                clauses
-            };
-            let (heard, clauses) = tokio::join!(mind.hear(line, tx), gather);
-            let reply = json!({
-                "accepted": true,
-                "clauses": clauses,
-                "decision": heard.decision.id,
-                "said": heard.decision.said,
-                "ended": heard.ended,
+        let now = Instant::now();
+        for open in &mut answers {
+            let Some(held) = &open.held else { continue };
+            let told = open.told(held.from).or_else(|| {
+                (now >= held.until).then(|| MindWordsReply {
+                    words: Vec::new(),
+                    ended: None,
+                })
             });
-            let _ = done.send((request, Ok(reply)));
-        });
+            if let Some(told) = told
+                && let Some(held) = open.held.take()
+            {
+                let name = MindWordsRequest::SERVICE;
+                reply(&mut words, name, held.request, said(&told));
+                open.replied = now;
+            }
+        }
+        answers.retain(|open| !open.left(now) && !open.over(now));
+
+        let rest = if answers.iter().any(|open| open.ended.is_none()) {
+            REST_ANSWERING
+        } else {
+            REST
+        };
+        let wait = if answers.is_empty() {
+            Duration::ZERO
+        } else {
+            rest
+        };
+        let asked = next(&mut words, MindWordsRequest::SERVICE, wait);
+        // Every line handed over before that ask is taken before it, so a stop close behind its
+        // line finds it. With an answer open the wait was for its words.
+        let mut wait = if answers.is_empty() && asked.is_none() {
+            rest
+        } else {
+            Duration::ZERO
+        };
+        while let Some(request) = next(&mut hear, HEAR_SERVICE, wait) {
+            wait = Duration::ZERO;
+            let Some(line) = take_line(&mut hear, request) else {
+                continue;
+            };
+            // The same line handed over again has more words, or other ones: its last answer stops.
+            answers.retain(|open| open.line != line.line);
+            serial += 1;
+            let (stop_tx, stop_rx) = oneshot::channel();
+            answers.push(Open {
+                serial,
+                line: line.line.clone(),
+                pieces: Vec::new(),
+                ended: None,
+                held: None,
+                replied: Instant::now(),
+                _stop: stop_tx,
+            });
+            runtime.spawn(answer(mind.clone(), line, serial, news_tx.clone(), stop_rx));
+        }
+        if let Some(request) = asked {
+            take_words(&mut words, request, &mut answers);
+        }
     }
-    Ok(())
+}
+
+/// One `mind/hear`: the line, its caller told at once that it is taken, or refused.
+fn take_line(server: &mut Server, request: Request) -> Option<Line> {
+    let asked = serde_json::from_value::<MindHearRequest>(request.body.clone()).ok();
+    let Some(asked) = asked.filter(|asked| asked.check().is_ok()) else {
+        reply(server, HEAR_SERVICE, request, Err("bad_request".into()));
+        return None;
+    };
+    let taken = MindHearReply {
+        accepted: true,
+        why: None,
+    };
+    reply(server, HEAR_SERVICE, request, said(&taken));
+    Some(Line::from(asked))
+}
+
+/// One line's answer, its pieces told as they come. Stopped (its [`Open`] dropped), it closes the
+/// handler's way out, which ends the model's stream and asks no act after that.
+async fn answer(
+    mind: Arc<Mind>,
+    line: Line,
+    serial: u64,
+    news: std::sync::mpsc::Sender<(u64, News)>,
+    mut stop: oneshot::Receiver<()>,
+) {
+    let (tx, mut rx) = mpsc::channel::<String>(16);
+    let handler = tokio::spawn(async move { mind.hear(line, tx).await });
+    loop {
+        let piece = tokio::select! {
+            piece = rx.recv() => piece,
+            _ = &mut stop => return,
+        };
+        let Some(piece) = piece else { break };
+        let _ = news.send((serial, News::Piece(piece)));
+    }
+    let end = match handler.await {
+        Ok(heard) => end_of(heard.ended),
+        Err(_) => AnswerEnd::Failed,
+    };
+    let _ = news.send((serial, News::Ended(end)));
+}
+
+/// One `mind/words`: held for the words, a stop, or refused. Held even when there are words: the
+/// next look, at once, tells them.
+fn take_words(server: &mut Server, request: Request, answers: &mut Vec<Open>) {
+    let name = MindWordsRequest::SERVICE;
+    let asked = match serde_json::from_value::<MindWordsRequest>(request.body.clone()) {
+        Ok(asked) if asked.check().is_ok() => asked,
+        _ => return reply(server, name, request, Err("bad_request".into())),
+    };
+    let Some(at) = answers.iter().position(|open| open.line == asked.line) else {
+        return reply(server, name, request, Err(MindWordsRequest::UNKNOWN.into()));
+    };
+    if asked.stop {
+        let stopped = answers.swap_remove(at);
+        let told = MindWordsReply {
+            words: Vec::new(),
+            ended: Some(stopped.ended.map_or(AnswerEnd::Cut, |(end, _)| end)),
+        };
+        return reply(server, name, request, said(&told));
+    }
+    let open = &mut answers[at];
+    let from = asked.from as usize;
+    if from > open.pieces.len() {
+        return reply(server, name, request, Err("bad_request".into()));
+    }
+    // An ask still held is one its caller gave up on: dropped, unanswered.
+    open.held = Some(Held {
+        request,
+        from,
+        until: Instant::now() + Duration::from_millis(MindWordsRequest::HOLD_MS.into()),
+    });
 }
