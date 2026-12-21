@@ -635,6 +635,59 @@ class Inputs(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 inputs.main(["--windows", src, "--live", live, "--dest", dest])
 
+    def test_a_copy_from_the_lamp_is_streamed_and_its_folder_quoted(self):
+        # A stand-in ssh that runs the command here, and a sudo that drops -n: the folder has a space in its name.
+        with tempfile.TemporaryDirectory() as d:
+            remote, dest, live, bin_ = (os.path.join(d, x) for x in ("pai wake", "dest", "live", "bin"))
+            for x in (remote, live, bin_):
+                os.mkdir(x)
+            with open(os.path.join(remote, "windows.tsv"), "w") as f:
+                f.write(windows_tsv((T0, "called", "heard", 5)))
+            with open(os.path.join(remote, "w-%d.wav" % T0), "wb") as f:
+                f.write(b"RIFF")
+            open(os.path.join(remote, "segment.jsonl"), "w").close()
+            for name, body in (("ssh", '#!/bin/sh\nPATH="%s:$PATH" exec sh -c "$1"\n' % bin_),
+                               ("sudo", '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n')):
+                with open(os.path.join(bin_, name), "w") as f:
+                    f.write(body)
+                os.chmod(os.path.join(bin_, name), 0o755)
+            ssh = os.path.join(bin_, "ssh")
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                inputs.main(["--lamp-ssh", ssh, "--remote-dir", remote, "--live", live, "--dry-run"])
+            self.assertEqual(json.loads(printed.getvalue())["lists"]["positives"], 1)
+            with contextlib.redirect_stdout(io.StringIO()):
+                inputs.main(["--lamp-ssh", ssh, "--remote-dir", remote, "--live", live, "--dest", dest])
+            self.assertEqual(sorted(os.listdir(dest)), sorted(["negatives.tsv", "positives.tsv", "unsure.tsv", "windows.tsv",
+                                                               "w-%d.wav" % T0]))
+            with open(os.path.join(dest, "w-%d.wav" % T0), "rb") as f:
+                self.assertEqual(f.read(), b"RIFF")
+            with self.assertRaises(SystemExit):
+                inputs.main(["--lamp-ssh", ssh, "--remote-dir", os.path.join(d, "missing"), "--live", live, "--dest", dest])
+
+    def test_a_tar_is_read_from_a_pipe(self):
+        import tarfile
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            info = tarfile.TarInfo("w-1.wav")
+            info.size = 3
+            tar.addfile(info, io.BytesIO(b"abc"))
+
+        class Pipe(io.RawIOBase):  # reads only, no seeking, as a process's stdout
+            def __init__(self, data):
+                self.data = io.BytesIO(data)
+
+            def readable(self):
+                return True
+
+            def readinto(self, b):
+                chunk = self.data.read(len(b))
+                b[:len(chunk)] = chunk
+                return len(chunk)
+        with tempfile.TemporaryDirectory() as d:
+            inputs.unpack(Pipe(buf.getvalue()), d)
+            with open(os.path.join(d, "w-1.wav"), "rb") as f:
+                self.assertEqual(f.read(), b"abc")
+
     def test_a_tar_from_the_lamp_gives_only_the_window_files(self):
         import tarfile
         buf = io.BytesIO()
