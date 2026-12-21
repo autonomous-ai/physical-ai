@@ -8405,19 +8405,7 @@ fn conversation_with_gate_inner(
             if words_heard(&event) {
                 last_turn_us = monotonic_us();
             }
-            // A line that cut news none of which played, its words back
-            // (#10162): none, and the news keeps its offer once more.
-            if let ProviderOutput::Transcript {
-                request: None,
-                text,
-                finished: true,
-            } = &event
-            {
-                crate::task_news::line_words(
-                    reply.as_ref().map(|current| current.owner.turn()),
-                    text,
-                );
-            }
+            line_words_back(&event, reply);
             if let (
                 Some(hold),
                 ProviderOutput::Transcript {
@@ -14309,6 +14297,21 @@ fn conversation_with_gate_inner(
         if let Some(wait) = pace.pass(quiet).checked_sub(loop_start.elapsed()) {
             std::thread::sleep(wait);
         }
+    }
+}
+
+/// A line's finished words back (`output`), joined to the voice's turn now,
+/// as the turn ledger joins them: when that line cut news none of which
+/// played and has no words, the news keeps its offer once more
+/// ([`crate::task_news::line_words`], #10162).
+fn line_words_back(output: &ProviderOutput, reply: &Option<Reply>) {
+    if let ProviderOutput::Transcript {
+        request: None,
+        text,
+        finished: true,
+    } = output
+    {
+        crate::task_news::line_words(reply.as_ref().map(|current| current.owner.turn()), text);
     }
 }
 

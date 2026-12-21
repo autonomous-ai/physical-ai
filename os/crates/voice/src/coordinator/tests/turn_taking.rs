@@ -2119,7 +2119,29 @@ fn news_cut_by_a_line_keeps_its_retry_only_if_the_line_has_no_words() {
             cuts.try_iter().collect::<Vec<_>>(),
             [Wake::Unplayed("s1:2:3".into())]
         );
-        crate::task_news::line_words(Some(h.old().turn()), words);
+        // Neither the lamp's own words nor a piece not finished is the line's.
+        for not_its in [
+            ProviderOutput::Transcript {
+                request: Some(h.old().turn()),
+                text: String::new(),
+                finished: true,
+            },
+            ProviderOutput::Transcript {
+                request: None,
+                text: String::new(),
+                finished: false,
+            },
+        ] {
+            line_words_back(&not_its, &h.reply);
+        }
+        line_words_back(
+            &ProviderOutput::Transcript {
+                request: None,
+                text: words.into(),
+                finished: true,
+            },
+            &h.reply,
+        );
         let expected: Vec<Wake> = if kept {
             vec![Wake::RetryKept("s1:2:3".into())]
         } else {
