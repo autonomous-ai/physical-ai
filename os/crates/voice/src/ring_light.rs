@@ -2305,7 +2305,7 @@ mod tests {
             panic!("one writer: {SHOWN_BY:?}");
         };
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-        let unit = std::fs::read_to_string(folder.join(&*writer.unit)).unwrap();
+        let unit = std::fs::read_to_string(folder.join(writer.unit)).unwrap();
         let user = format!("User={}", writer.user);
         assert!(unit.lines().any(|line| line == user), "{user}");
     }
