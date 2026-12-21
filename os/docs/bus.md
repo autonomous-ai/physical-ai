@@ -819,7 +819,7 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `eyes/who` | pai-eyes, `pai` | pai-voice as root; pai-cloud, pai-skills and pai-bridge as `pai`; root by hand (`Writer::by_hand`, a person's tool) | the four units (`pai_ipc::eyes_who`) | none: `who.sock` is gone (#11720), and no unit names it (#10152): no unit passes pai-eyes `--who-socket`, and the voice's `PAI_EYES_WHO_SOCKET` is `eyes/who`, its on-switch for asking on the bus (`eyes_bus::root_from`: set and not empty) |
 | `eyes/known` | pai-eyes, `pai` | pai-voice as root; pai-skills as `pai`; root by hand | both units | none |
 | `eyes/photo` | pai-eyes, `pai` | pai-cloud as `pai` | pai-cloud | none (#11718) |
-| `skills/state` | pai-skills, `pai` | pai-cloud as `pai` | pai-cloud: the skills page's off, camera and seen_more yeses and the reports' skills field (#10709, on first/brain-v3; `pai_skills::kept`) | none: pai-cloud read pai-skills' state folder before, and its unit can no longer see it |
+| `skills/state` | pai-skills, `pai` | pai-cloud as `pai` | pai-cloud: the skills page's off, camera and seen_more yeses, Share and the reports' skills field, its answers taken from `pai-skills.service` as `pai` alone where that user is (#10709, on first/brain-v3; `pai_skills::kept`) | none: pai-cloud read pai-skills' state folder before, and its unit can no longer see it |
 | `npu/look`, `npu/asd`, `npu/body`, `npu/expression`, `npu/activity` | pai-npu, `pai` | pai-eyes as `pai` | pai-eyes | none |
 | `npu/app` | pai-npu, `pai` | pai-control as `pai` | pai-control | none |
 | `camera/reauthorize` | pai-eyes-camera-helper, root | pai-eyes as `pai` | pai-eyes | none: `camera.sock` is gone (#11729) |

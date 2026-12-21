@@ -158,6 +158,12 @@ fn only_a_made_skill_that_is_on_can_be_shared() {
     );
     fs::write(crate::skills::tests::off_file(&places), "water\n").unwrap();
     assert_eq!(made_here_and_on(&places, "water"), Err(NOT_ON.into()));
+    // pai-skills not answering (#10709): not known, said so, not "off".
+    let unasked = crate::skills::Places {
+        state: None,
+        ..places.clone()
+    };
+    assert_eq!(made_here_and_on(&unasked, "water"), Err(CANT_CHECK.into()));
 }
 
 #[test]
@@ -532,6 +538,11 @@ fn a_pushed_skill_that_is_on_can_be_shared_and_a_held_or_off_one_cannot() {
     fs::write(crate::skills::tests::off_file(&places), "wave\n").unwrap();
     assert_eq!(shareable(&places, "wave"), Err(NOT_ON.into()));
     fs::remove_file(crate::skills::tests::off_file(&places)).unwrap();
+    let unasked = crate::skills::Places {
+        state: None,
+        ..places.clone()
+    };
+    assert_eq!(shareable(&unasked, "wave"), Err(CANT_CHECK.into()));
     // A skill that sees the picture is held until the owner says yes to it.
     let seen = pushed(
         &places,

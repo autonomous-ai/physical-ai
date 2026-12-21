@@ -1183,16 +1183,27 @@ pub(crate) fn kept(places: &Places) -> pai_skills::kept::Read {
         .unwrap_or_default()
 }
 
-/// The caller on `skills/state` on the bus at `root`; none without one.
+/// The private caller on `skills/state` on the bus at `root`; none without
+/// one. Where the lamp's user `pai` is (every lamp), only pai-skills' answer
+/// is taken, as the kernel names it ([`pai_skills::kept::SKILLS_STATE_SERVER`]),
+/// as pai-choice asks `skills/run`. The virtual lamp's container and a test
+/// machine have no such user, and off Linux no kernel names a server: there
+/// it is a private call to the one server bound.
 pub(crate) fn state_client(root: Option<&Path>) -> Option<pai_bus::service::Client> {
+    use pai_skills::kept::{SKILLS_STATE, SKILLS_STATE_TYPE};
     let bus = pai_bus::Bus::new(root?).ok()?;
-    pai_bus::service::Client::new_private(
-        &bus,
-        pai_skills::kept::SKILLS_STATE,
-        pai_skills::kept::SKILLS_STATE_TYPE,
-        "cloud",
-    )
-    .ok()
+    #[cfg(target_os = "linux")]
+    if pai_bus::caller::uid_named("pai").is_some() {
+        return pai_bus::service::Client::new_private_from(
+            &bus,
+            SKILLS_STATE,
+            SKILLS_STATE_TYPE,
+            "cloud",
+            pai_skills::kept::SKILLS_STATE_SERVER,
+        )
+        .ok();
+    }
+    pai_bus::service::Client::new_private(&bus, SKILLS_STATE, SKILLS_STATE_TYPE, "cloud").ok()
 }
 
 /// A field of `SKILL.md`'s front matter, as `pai-skills` reads its name

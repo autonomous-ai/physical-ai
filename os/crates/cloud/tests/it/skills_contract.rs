@@ -173,9 +173,11 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     // On, over lampOS's own skills, read in place.
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let root = PathBuf::from(format!("/tmp/lcsc-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
     let mut real = real(Some(skills::Places {
         folder,
-        state: None,
+        // pai-skills answering `skills/state`, so `off` is a bool (#10709).
+        state: Some(state_served(&root)),
         manage: root.join("m.sock"),
         store: false,
         addons: false,
@@ -204,6 +206,7 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     assert_eq!(reply["version"], skills::VERSION);
     let rows = reply["skills"].as_array().unwrap();
     assert!(rows.len() >= 6, "{reply}");
+    assert!(rows.iter().any(|row| row["off"] == false), "{reply}");
     for row in rows {
         let mut agreed: Vec<&str> = SKILL.iter().map(|(field, _)| *field).collect();
         agreed.sort();

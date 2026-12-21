@@ -134,6 +134,11 @@ pub struct Runs {
 pub struct Reading {
     pub on: BTreeMap<Source, u32>,
     pub kept_off: BTreeMap<Source, u32>,
+    /// Whether which skills are off was not known at the reading (#10709):
+    /// `pai-skills` did not answer `skills/state`, or its off file can't be
+    /// read. Then `on` and `kept_off` are empty, and a day keeps what an
+    /// earlier reading showed.
+    pub off_unknown: bool,
     /// `None` when `pai-skills`' totals can't be read.
     pub runs: Option<Runs>,
     /// Made-skill asks by voice; `None` when the voice did not answer.
@@ -226,13 +231,23 @@ pub fn read(places: &Places, now_s: u64) -> Option<Reading> {
     let off = state
         .as_mut()
         .and_then(pai_skills::kept::read)
-        .and_then(|kept| kept.off)
-        .unwrap_or_default();
+        .and_then(|kept| kept.off);
     let mut reading = Reading {
         offset_minutes: offset_minutes(places, now_s),
+        off_unknown: off.is_none(),
         ..Reading::default()
     };
-    for (folder, loaded) in pai_skills::load_each(&places.folder) {
+    // With the off file not known (pai-skills not answering `skills/state`,
+    // or the file unreadable), which skills are on is not known: none is
+    // counted on or off, and the day keeps an earlier reading's
+    // ([`Days::add`]), never every skill counted on.
+    let skills = if off.is_some() {
+        pai_skills::load_each(&places.folder)
+    } else {
+        Vec::new()
+    };
+    let off = off.unwrap_or_default();
+    for (folder, loaded) in skills {
         let (source, on) = match &loaded {
             Ok(skill) => (
                 of(&pai_skills::usage::source_of(skill, &folder)),
@@ -476,7 +491,10 @@ impl Days {
             .max(self.acked_through.map_or(0, |day| day.saturating_add(1)));
         // Every day read is sent once over, its counts 0 or not.
         self.days.entry(today).or_default();
-        self.shown.insert(today, Shown::of(reading));
+        // Which skills are on, only when it was known (#10709).
+        if !reading.off_unknown {
+            self.shown.insert(today, Shown::of(reading));
+        }
         for (kind, now) in totals(reading) {
             let prefix = format!("{kind}/");
             if self.begun.insert(kind.to_owned()) {
@@ -594,6 +612,7 @@ mod tests {
             // The app's asks move with the voice's, kept rather than
             // refused, so the two never mix.
             app_asks: Some(BTreeMap::from([(Outcome::Kept, refused)])),
+            off_unknown: false,
             offset_minutes: 0,
         }
     }
@@ -728,6 +747,46 @@ mod tests {
         fs::write(folder.path().join("localtime"), zone).unwrap();
         fs::write(folder.path().join("timezone"), "Asia/Ho_Chi_Minh\n").unwrap();
         assert_eq!(offset_minutes(&places("localtime"), NOW), 7 * 60);
+    }
+
+    /// #10709: with pai-skills not answering `skills/state`, which skills
+    /// are on is not known: the reading counts none on or off, never every
+    /// skill on, and the day keeps what an earlier reading showed.
+    #[test]
+    fn a_reading_with_pai_skills_not_answering_counts_no_skill_on() {
+        let page = crate::skills::tests::places("off-unknown");
+        for name in ["water", "eyes"] {
+            crate::skills::tests::skill(&page, name, name, "", "[permissions]\nbody = true");
+        }
+        fs::write(crate::skills::tests::off_file(&page), "eyes\n").unwrap();
+        let answering = Places {
+            folder: page.folder.clone(),
+            state: page.state.clone(),
+            voice: page.folder.with_file_name("none.sock"),
+            manage: page.manage.clone(),
+            addons: false,
+            localtime: page.folder.with_file_name("no-localtime"),
+            timezone: page.folder.with_file_name("no-timezone"),
+        };
+        let known = read(&answering, NOW).unwrap();
+        assert!(!known.off_unknown);
+        assert_eq!(known.on.values().sum::<u32>(), 1);
+        assert_eq!(known.kept_off.values().sum::<u32>(), 1);
+        // A bus with nobody serving it: the ask goes unanswered.
+        let quiet = page.folder.with_file_name("quiet-bus");
+        fs::create_dir_all(&quiet).unwrap();
+        let silent = Places {
+            state: Some(quiet),
+            ..answering.clone()
+        };
+        let unknown = read(&silent, NOW).unwrap();
+        assert!(unknown.off_unknown);
+        assert!(unknown.on.is_empty() && unknown.kept_off.is_empty());
+        let mut days = Days::default();
+        days.add(NOW, &known);
+        days.add(NOW + 60, &unknown);
+        let (day, _) = days.oldest(NOW + DAY_S).unwrap();
+        assert_eq!((day.on, day.kept_off), (known.on, known.kept_off));
     }
 
     /// Thirteen's HOLD on #5096: six skills made, the first in the app,
