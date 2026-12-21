@@ -100,7 +100,7 @@ pub fn on_from_environment() -> bool {
 }
 
 /// Where the skills are read.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Places {
     /// `pai-skills`' folder, core and installable skills side by side.
     pub folder: PathBuf,
@@ -126,13 +126,15 @@ pub struct Places {
     /// `can` names `skills.seen_more` and a row that names the topic
     /// carries `seen_more_allowed`; off, the page is as before.
     pub seen_more: bool,
-    /// The owner's desk-noticing yes's file
-    /// ([`pai_skills::DESK_NOTICING_YES`]): while it stands, the four seen
+    /// The lamp's yeses on `consent/state`, from the voice's service alone
+    /// ([`pai_msgs::ConsentFollow`], [`follow_consent`]), as `pai-skills`
+    /// takes them: while the owner's desk-noticing yes stands, the four seen
     /// reactions ([`pai_skills::SEEN_PRODUCT`], core) carry
-    /// `seen_more_allowed` true, as `pai-skills` gives them the topic
-    /// (the owner's call, 23 Nov on #7668). Read only with
-    /// [`Places::seen_more`] on.
-    pub desk_noticing: PathBuf,
+    /// `seen_more_allowed` true, as `pai-skills` gives them the topic (the
+    /// owner's call, 23 Nov on #7668). Read only with [`Places::seen_more`]
+    /// on; the consent folder is never read for it. None heard, run out or
+    /// a no is no ([`Places::product`]'s, until [`follow_consent`]).
+    pub consent: pai_msgs::ConsentFollow,
     /// `pai-services`' admin socket, asked once a list which services are
     /// linked, for each row's `needs_link` and the [`NEEDS_LINK_KIND`]
     /// event; none in a test that names no socket.
@@ -153,10 +155,31 @@ impl Places {
             manage: pai_skills::package::MANAGE_SOCKET.into(),
             addons: pai_env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
             seen_more: pai_env::var(SEEN_MORE_ENVIRONMENT).is_ok_and(|value| value == "on"),
-            desk_noticing: pai_skills::DESK_NOTICING_YES.into(),
+            consent: Default::default(),
             link: Some(crate::services::ADMIN_SOCKET.into()),
             parts: Default::default(),
         }
+    }
+}
+
+/// pai-cloud's subscriber's name on `consent/state`.
+pub const CONSENT_SUBSCRIBER: &str = "cloud_consent";
+
+/// [`Places::consent`] on `bus`, with [`Places::seen_more`] on alone (the
+/// page reads it only then): a follower of its own on a thread, as
+/// `pai-skills` starts its own. No bus, or one that can't be followed, is
+/// every yes no.
+pub fn follow_consent(places: &mut Places, bus: Option<&pai_bus::Bus>) {
+    if !places.seen_more {
+        return;
+    }
+    let Some(bus) = bus else { return };
+    match pai_msgs::ConsentFollow::start(bus, CONSENT_SUBSCRIBER) {
+        Ok(follow) => places.consent = follow,
+        Err(error) => eprintln!(
+            "pai-cloud: {} can't be heard ({error}): the skills page shows the four seen reactions not allowed",
+            pai_msgs::ConsentState::TOPIC
+        ),
     }
 }
 
@@ -537,7 +560,7 @@ pub struct Listed {
     /// can't be read (#6543). A core skill too needs the yes, but the four
     /// seen reactions ([`pai_skills::SEEN_PRODUCT`], core), which the
     /// owner's desk-noticing yes covers while it stands
-    /// ([`Places::desk_noticing`]). Left out otherwise, so the page is as
+    /// ([`Places::consent`]). Left out otherwise, so the page is as
     /// before with the switch off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seen_more_allowed: Option<bool>,
@@ -615,10 +638,11 @@ pub fn list(places: &Places) -> Result<Value, String> {
     }
     // The owner's seen_more yes, only with the switch on (#6543), and the
     // desk-noticing yes's cover of the four seen reactions, as pai-skills
-    // reads both (the owner's call, 23 Nov on #7668).
+    // reads both, the yes on `consent/state` (the owner's call, 23 Nov on
+    // #7668).
     if places.seen_more {
         let yes = read_off(&places.off.with_file_name(pai_skills::SEEN_MORE_FILE));
-        let desk = pai_skills::desk_noticing_yes(&places.desk_noticing);
+        let desk = places.consent.allowed(pai_msgs::consent::SEEN_ACTIVITY);
         for listed in &mut rows {
             let covered = desk
                 && listed.group == Group::Core
@@ -1231,7 +1255,7 @@ pub mod tests {
             store: true,
             addons: false,
             seen_more: false,
-            desk_noticing: root.join("seen-activity.json"),
+            consent: Default::default(),
             link: None,
             parts: Default::default(),
         }

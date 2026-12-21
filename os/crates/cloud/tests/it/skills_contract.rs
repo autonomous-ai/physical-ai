@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// `value`'s JSON type, as the page takes it.
 fn kind_of(value: &Value) -> &'static str {
@@ -153,7 +153,7 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
         store: false,
         addons: false,
         seen_more: false,
-        desk_noticing: root.join("seen-activity.json"),
+        consent: Default::default(),
         link: None,
         parts: Default::default(),
     }));
@@ -291,7 +291,7 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
         store: false,
         addons: false,
         seen_more: false,
-        desk_noticing: root.join("seen-activity.json"),
+        consent: Default::default(),
         link: None,
         parts: Default::default(),
     }));
@@ -410,7 +410,7 @@ fn a_skill_from_a_package_is_listed_with_its_sha256_and_version() {
         store: false,
         addons: false,
         seen_more: false,
-        desk_noticing: root.join("seen-activity.json"),
+        consent: Default::default(),
         link: None,
         parts: Default::default(),
     }));
@@ -518,6 +518,29 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
             );
         }
     });
+    // The yeses on `consent/state` as a test's voice says them, followed
+    // as pai-cloud follows them (`skills::follow_consent`, the voice's
+    // service alone there).
+    let bus = pai_bus::Bus::new(root.join("bus"))
+        .unwrap()
+        .boot_id(Some("skills-consent-test"));
+    let consent = pai_msgs::ConsentFollow::hear(
+        bus.subscribe_typed(
+            pai_msgs::ConsentState::TOPIC,
+            skills::CONSENT_SUBSCRIBER,
+            pai_msgs::ConsentState::TYPE,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let mut voice = bus
+        .publisher_declared(
+            pai_msgs::ConsentState::TOPIC,
+            &pai_msgs::ConsentState::declaration(),
+            "voice",
+        )
+        .unwrap();
+    voice.stamp_monotonic_clock();
     let places = |seen_more: bool| skills::Places {
         folder: folder.clone(),
         off: root.join("off"),
@@ -525,7 +548,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
         store: false,
         addons: false,
         seen_more,
-        desk_noticing: root.join("seen-activity.json"),
+        consent: consent.clone(),
         link: None,
         parts: Default::default(),
     };
@@ -653,9 +676,10 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     assert_eq!(bad["error"], "allow must be true or false");
 
     // The owner's desk-noticing yes covers the four seen reactions (the
-    // owner's call, 23 Nov on #7668): allowed while it stands, with no
-    // seen_more line, as pai-skills gives them the topic; tired-glow still
-    // needs its own; taken back, the four are not allowed again.
+    // owner's call, 23 Nov on #7668): allowed while `consent/state` says it
+    // stands, with no seen_more line, as pai-skills gives them the topic;
+    // tired-glow still needs its own; taken back, the four are not allowed
+    // again. The file in the consent folder is never read for it (#10709).
     let four = pai_skills::SEEN_PRODUCT;
     let allowed_of = |page: &Value, name: &str| {
         rows(page)
@@ -669,11 +693,38 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     for name in four {
         assert_eq!(allowed_of(&page, name), Some(json!(false)), "{name}");
     }
+    // The yes's file alone, with nothing said on the topic: not allowed.
     fs::write(
         root.join("seen-activity.json"),
         pai_msgs::consent::bytes(pai_msgs::consent::SEEN_ACTIVITY, 1, "app"),
     )
     .unwrap();
+    let page = sent(&mut on);
+    for name in four {
+        assert_eq!(allowed_of(&page, name), Some(json!(false)), "{name}");
+    }
+    let state = |allowed: bool| pai_msgs::ConsentState {
+        seen_activity: pai_msgs::Consent {
+            allowed,
+            no: !allowed,
+            by: Some(pai_msgs::consent::BY_APP.into()),
+            at_unix_s: Some(1),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // Said until the follower holds it, as the voice says it each second.
+    let mut said = |allowed: bool| {
+        let began = Instant::now();
+        while consent.allowed(pai_msgs::consent::SEEN_ACTIVITY) != allowed {
+            voice
+                .publish_json(pai_bus::monotonic_us(), &state(allowed))
+                .unwrap();
+            assert!(began.elapsed() < Duration::from_secs(2), "{allowed}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    said(true);
     let page = sent(&mut on);
     for name in four {
         assert_eq!(allowed_of(&page, name), Some(json!(true)), "{name}");
@@ -687,7 +738,8 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
         !sent(&mut off).to_string().contains("seen_more_allowed"),
         "the switch off, as before"
     );
-    fs::remove_file(root.join("seen-activity.json")).unwrap();
+    // A no on the topic, the file still there: not allowed.
+    said(false);
     let page = sent(&mut on);
     for name in four {
         assert_eq!(allowed_of(&page, name), Some(json!(false)), "{name}");
