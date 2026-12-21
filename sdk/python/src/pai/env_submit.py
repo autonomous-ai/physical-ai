@@ -55,6 +55,15 @@ def register(subparsers):
     submit.set_defaults(run=run)
 
 
+class Trouble(LampError):
+    """A status request the network or the site failed (never a 401 or a refusal): safe to ask again."""
+
+
+# How long a waiting pai keeps asking again after its status requests fail, and the pause between tries.
+RETRY_FOR = 120
+RETRY_PAUSES = (1, 2, 4, 8, 15)
+
+
 def request(method, path, token, body=None):
     # Never follow redirects with credentials or program bytes.
     headers = {"Authorization": f"Bearer {token}"}
@@ -87,10 +96,31 @@ def request(method, path, token, body=None):
                 raise LampError(f"{why} Check the site address and retry pai env submit.") from error
             raise LampError(f"{why} Check your runs on the site before submitting again.") from error
         if method == "GET" and path.startswith("/api/submit/"):
-            raise LampError(f"{why} Open the run link above to check your score later.") from error
+            raise Trouble(f"{why} Open the run link above to check your score later.") from error
         raise LampError(f"{why} Check your connection and try again.") from error
     finally:
         connection.close()
+
+
+def status(environment, run_id, token, link):
+    """The run's status. A request that fails on the network or at the site (never a sign-in or a refusal) is asked
+    again with a growing pause for up to RETRY_FOR seconds of trouble: the run goes on without us. Only GET: the
+    POST that submits is never repeated, it may have started a run."""
+    since = None
+    tries = 0
+    while True:
+        try:
+            return request("GET", f"/api/submit/{environment}/{run_id}", token)
+        except Trouble:
+            now = time.monotonic()
+            if since is None:
+                since = now
+                print("Connection lost; your run goes on. Trying again…", file=sys.stderr, flush=True)
+            if now - since >= RETRY_FOR:
+                raise LampError(f"Could not reach {site()} for {RETRY_FOR // 60} minutes. Your run goes on: "
+                                f"open {link} to check your score later.") from None
+            time.sleep(RETRY_PAUSES[min(tries, len(RETRY_PAUSES) - 1)])
+            tries += 1
 
 
 def credential():
@@ -267,7 +297,7 @@ def run(args):
                           "Ctrl-C stops waiting and leaves the run on the site.", file=sys.stderr, flush=True)
                     next_notice = elapsed + 60
             time.sleep(2)
-            answer = request("GET", f"/api/submit/{environment}/{run_id}", token)
+            answer = status(environment, run_id, token, link)
     except KeyboardInterrupt:
         print(f"Stopped waiting. Find the result at {link}", file=sys.stderr)
         return 130

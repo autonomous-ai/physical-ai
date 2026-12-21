@@ -333,3 +333,116 @@ def test_failed_run_with_no_run_id_has_no_link_to_point_to(folder, monkeypatch, 
     assert cli.main(["env", "submit"]) == 1
     err = capsys.readouterr().err
     assert "No run ID received" in err and "Open " not in err
+
+
+class Clock:
+    """A clock the waiting loop and its retries share: sleeping moves it."""
+    def __init__(self):
+        self.now = 0.0
+        self.slept = []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+def waiting(monkeypatch, replies):
+    """`pai env submit` against a site whose POST starts a run and whose status requests give `replies` in turn
+    (an exception is raised); returns the requests made and the clock."""
+    import types
+    clock = Clock()
+    monkeypatch.setattr(site, "time", types.SimpleNamespace(monotonic=clock.monotonic, sleep=clock.sleep))
+    monkeypatch.setattr(site, "credential", lambda: "t" * 43)
+    made, replies = [], iter(replies)
+
+    def request(method, path, token, body=None):
+        made.append(method)
+        if method == "POST":
+            return dict(status="running", run_id="run9")
+        reply = next(replies)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(site, "request", request)
+    return made, clock
+
+
+def test_one_dropped_status_request_is_asked_again(folder, monkeypatch, capsys):
+    made, clock = waiting(monkeypatch, [site.Trouble("Could not reach the site."), site.Trouble("again"),
+                                        dict(status="done", score=7, rank=2, run_id="run9")])
+    assert cli.main(["env", "submit"]) == 0
+    out, err = capsys.readouterr()
+    assert "Score 7" in out and "Rank 2" in out
+    assert err.count("Connection lost; your run goes on. Trying again…") == 1      # once per spell of trouble
+    assert made == ["POST", "GET", "GET", "GET"]                                    # the POST is never repeated
+    assert clock.slept[:3] == [2, 1, 2]                                             # the wait, then a growing pause
+
+
+def test_a_long_drop_ends_with_the_link_after_two_minutes(folder, monkeypatch, capsys):
+    made, clock = waiting(monkeypatch, [site.Trouble("Could not reach the site.")] * 60)
+    assert cli.main(["env", "submit"]) == 1
+    err = capsys.readouterr().err
+    assert err.count("Connection lost; your run goes on. Trying again…") == 1
+    assert "Could not reach http://127.0.0.1:8800 for 2 minutes. Your run goes on: open http://127.0.0.1:8800/photo-booth/run9 to check your score later." in err
+    assert made.count("POST") == 1 and 120 <= clock.now < 160
+
+
+def test_a_sign_in_that_expired_is_not_asked_again(folder, monkeypatch, capsys):
+    made, _ = waiting(monkeypatch, [site.LampError("Your sign-in expired. Run pai login and open the run link above.")])
+    assert cli.main(["env", "submit"]) == 1
+    out, err = capsys.readouterr()
+    assert "Your sign-in expired" in err and "Connection lost" not in err
+    assert made == ["POST", "GET"]
+
+
+def test_a_site_error_response_is_asked_again_and_a_refusal_is_not(folder, monkeypatch, capsys):
+    # request() turns a 5xx into Trouble (asked again) and a 4xx into a plain LampError (not asked again).
+    made, _ = waiting(monkeypatch, [site.Trouble("Could not reach the site."), dict(status="done", score=1, run_id="run9")])
+    assert cli.main(["env", "submit", "--json"]) == 0
+    out, err = capsys.readouterr()
+    assert json.loads(out)["score"] == 1                                            # stdout is the answer alone
+    assert "Connection lost" in err
+    made, _ = waiting(monkeypatch, [site.LampError("There is no such run.")])
+    assert cli.main(["env", "submit"]) == 1 and made == ["POST", "GET"]
+
+
+def test_the_request_marks_a_5xx_and_a_dropped_connection_as_trouble_and_a_401_as_not(monkeypatch):
+    import http.client
+    seen = {}
+
+    class Response:
+        def __init__(self, code, body=b"{}"):
+            self.status, self.body = code, body
+
+        def read(self, _):
+            return self.body
+
+    class Connection:
+        def __init__(self, *a, **k):
+            pass
+
+        def request(self, *a, **k):
+            if seen["code"] == "drop":
+                raise ConnectionResetError
+
+        def getresponse(self):
+            return Response(seen["code"], b'{"error": "no"}')
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(site.http.client, "HTTPConnection", Connection)
+    monkeypatch.setenv("PAI_SITE_URL", "http://127.0.0.1:8800")
+    for code, trouble in ((500, True), ("drop", True), (401, False), (404, False)):
+        seen["code"] = code
+        with pytest.raises(site.LampError) as caught:
+            site.request("GET", "/api/submit/photo-booth/run9", "t" * 43)
+        assert isinstance(caught.value, site.Trouble) is trouble, code
+    seen["code"] = 500
+    with pytest.raises(site.LampError) as caught:        # the POST that submits: never Trouble, never asked again
+        site.request("POST", "/api/submit?environment=photo-booth", "t" * 43, b"zip")
+    assert not isinstance(caught.value, site.Trouble)
