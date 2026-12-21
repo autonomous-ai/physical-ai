@@ -299,7 +299,8 @@ def test_built_index_fetches_metadata_for_cold_practice(tmp_path, monkeypatch):
     sdk = repo / "sdk/python"
     sdk.mkdir(parents=True)
     setup = shutil.copy(Path(__file__).resolve().parents[1] / "setup.py", sdk)
-    index = tmp_path / "index.json"
+    # Editable builds can skip copying package files into build_lib.
+    index = tmp_path / "build-lib" / "pai" / "environments.json"
     with monkeypatch.context() as build:
         build.setattr(setuptools, "setup", lambda **kwargs: None)
         build.setattr(subprocess, "check_output", lambda args, **kw:

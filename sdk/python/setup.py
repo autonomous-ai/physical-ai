@@ -26,6 +26,7 @@ if not MIRROR.is_dir():
 
 def environment_index(target):
     """Pin raw public files to one Git tree. An sdist already contains that index."""
+    target.parent.mkdir(parents=True, exist_ok=True)
     root = HERE.parents[1] / "environments"
     index = HERE / "environments.json"
     if (HERE / "PKG-INFO").is_file() and index.is_file():
