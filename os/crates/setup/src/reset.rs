@@ -183,7 +183,7 @@ pub struct Plan {
     pub reboot: Vec<String>,
     /// How `watch-reset` hands the reset to a unit of its own, outside
     /// `pai.target`, so stopping the lamp cannot stop the reset
-    /// (`systemd-run --no-block --collect --unit=lamp-setup-wipe`). Empty:
+    /// (`systemd-run --no-block --collect --unit=pai-setup-wipe`). Empty:
     /// the reset runs in the watcher itself (tests).
     #[serde(default)]
     pub detach: Vec<String>,
@@ -1518,33 +1518,34 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 
 /// What a part keeps in `/run` past its own stop: the tmpfiles' folders (the
 /// bus's latest messages, which can say a person's name or words, the app's
-/// photos for the eyes, the app's attachments for the voice, the eyes'
+/// attachments for the voice, the eyes'
 /// sitting kept across a restart, the
 /// folder of `camera/image`'s frame (a picture of the room), and
 /// the apps' socket folder, whose old socket a reset must not leave) and each
 /// `RuntimeDirectory=` its unit
 /// keeps (`RuntimeDirectoryPreserve=yes`: the voice's, with the thread's
-/// set-aside words and the room, the records', pai-seen's, with the
-/// eyes' visits file, pai-controls', with only the touch strip's device
-/// claim, and the eyes', made at boot by the tmpfiles too and kept across
+/// set-aside words and the room, the records', pai-controls', with only
+/// the touch strip's device claim, the eyes', made at boot by the
+/// tmpfiles too and kept across
 /// their stop so pai-seen's and pai-npu's hides hold, #10243: its frames,
 /// full look, known name and sockets, which the eyes' unit empties at each
-/// start and stop). Every other `RuntimeDirectory=` is
+/// start and stop, and the camera helper's, with only the time it last
+/// re-authorized the camera, kept so its minute holds across its restarts,
+/// #10152). Every other `RuntimeDirectory=` is
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
-pub const VOLATILE: [&str; 11] = [
+pub const VOLATILE: [&str; 10] = [
     // Wipe the real tmpfiles directory. The product name is a symlink.
     pai_update::UPDATE_BUS_ROOT,
     "/run/pai-apps",
-    "/run/pai-photos",
     "/run/pai-attachments",
     "/run/pai-eyes-kept",
     "/run/pai-eyes-image",
     "/run/pai-eyes",
-    "/run/pai-seen",
     "/run/pai-voice",
     "/run/pai-records",
     "/run/pai-controls",
+    "/run/pai-eyes-camera",
 ];
 
 pub struct System;
@@ -1945,7 +1946,7 @@ pub const STARTERS: [&str; 9] = [
 /// [`forget_agents`] empties that state (#6343), started again by the
 /// lamp's next boot or the updater's next round. Beside them, `lampos`'s own
 /// manager ([`agent_manager_unit`], [`Effects::agent_manager`]). Patterns
-/// name only loaded units, and none matches `lamp-setup-wipe.service`, the
+/// name only loaded units, and none matches `pai-setup-wipe.service`, the
 /// reset's own unit.
 pub const WRITERS: [&str; 15] = [
     "pai-setup.service",

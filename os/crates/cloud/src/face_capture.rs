@@ -79,8 +79,8 @@ pub const NO_WALK: &str = "no face photos are being taken now";
 const MOST_HEAD: usize = 4096;
 /// A connection that says nothing for this long is let go.
 const IO_WAIT: Duration = Duration::from_secs(3);
-/// The eyes' answer to a preview ask, at most (about 55 KB of base64).
-const MOST_PREVIEW_REPLY: u64 = 512 * 1024;
+/// A preview's JPEG from the eyes, at most (about 40 KB as made).
+const MOST_PREVIEW_BYTES: usize = 512 * 1024;
 
 /// The capture awaiting its choice, as served.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,15 +212,13 @@ pub fn same_token(given: &[u8], token: &str) -> bool {
 
 impl Photos {
     /// From the environment: `None` unless `PAI_FACE_ANGLES=on`, with the
-    /// eyes' socket (`PAI_EYES_WHO_SOCKET`, absolute) and a state folder
-    /// for the certificate.
-    pub fn from_environment() -> Option<Arc<Self>> {
+    /// bus root the eyes are asked on (`eyes/who`, #10152) and a state
+    /// folder for the certificate.
+    pub fn from_environment(who: Option<PathBuf>) -> Option<Arc<Self>> {
         if !pai_msgs::face_angles::on() {
             return None;
         }
-        let eyes = std::env::var_os("PAI_EYES_WHO_SOCKET")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())?;
+        let eyes = who?;
         let state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from)?;
         let state = state
             .to_string_lossy()
@@ -668,28 +666,21 @@ impl Photos {
         Ok(FaceApp::Reach { walk_id, reachable })
     }
 
-    /// The preview of `capture_id`, asked of the eyes over their socket
-    /// (only pai-cloud may): the JPEG's bytes, or `None`.
+    /// The preview of `capture_id`, asked of the eyes on the bus
+    /// (`eyes/who`; only pai-cloud may): the JPEG's bytes, the reply's
+    /// attachment, or `None`.
     pub fn ask_preview(&self, capture_id: &str) -> Option<Vec<u8>> {
-        use base64::Engine as _;
-        let line = json!({"angle_preview": capture_id});
-        let mut stream = std::os::unix::net::UnixStream::connect(&self.eyes).ok()?;
-        stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
-        stream
-            .set_write_timeout(Some(Duration::from_secs(2)))
-            .ok()?;
-        stream.write_all(format!("{line}\n").as_bytes()).ok()?;
-        let mut reply = String::new();
-        io::BufRead::read_line(
-            &mut io::BufReader::new(stream.take(MOST_PREVIEW_REPLY)),
-            &mut reply,
+        let (reply, jpeg) = pai_ipc::eyes_who::ask_attached(
+            &self.eyes,
+            crate::photos::SOURCE,
+            &json!({"angle_preview": capture_id}),
+            MOST_PREVIEW_BYTES,
+            Duration::from_secs(2),
         )
         .ok()?;
-        let reply: Value = serde_json::from_str(reply.trim()).ok()?;
         (reply.get("capture_id").and_then(Value::as_str) == Some(capture_id))
-            .then(|| reply.get("image").and_then(Value::as_str))
+            .then_some(jpeg)
             .flatten()
-            .and_then(|image| base64::engine::general_purpose::STANDARD.decode(image).ok())
             .filter(|jpeg| jpeg.starts_with(&[0xff, 0xd8]))
     }
 }

@@ -8,9 +8,10 @@
 #   LAMP=orangepi@lamp-52e6.local os/tools/two-person-run.sh
 #
 # A and B are the Mac's two voices (VOICE_A, VOICE_B), every line starting
-# "Lamp,". Who is at the lamp is not a camera: the voice is pointed, for the
+# "Lamp,". Who is at the lamp is not a camera: the voice was pointed, for the
 # run only, at a stand-in for the eyes' known file (PAI_EYES_WHO_SOCKET in
-# its own folder; the voice reads `known` beside it), which names A, B or
+# its own folder; the voice read `known` beside it, before #10152: PARKED,
+# below), which names A, B or
 # nobody on the run's timeline and is kept fresh every second. The real eyes
 # go on as they are; nobody need sit at the lamp.
 #
@@ -27,7 +28,7 @@
 # restarted), the stand-in stopped and its folder removed. The drop-in sets
 # the stand-in’s socket. Check the second worker is running before the first line.
 #
-# Environment: LAMP (ssh target, sudo there), LAMP_SH (a command that runs
+# Environment: LAMP (ssh target, sudo there), PAI_SH (an older LAMP_SH is still read; a command that runs
 # the shell script on its stdin as root on the lamp; default
 # `ssh $LAMP sudo sh -s`), SAY (say),
 # VOICE_A (Samantha), VOICE_B (Daniel), WAIT_S (25, the most to wait for an
@@ -38,6 +39,18 @@
 # SLEEP (sleep).
 set -uo pipefail
 
+# PARKED (#10152): the voice no longer reads a `known` file beside a socket;
+# it asks the eyes who is known, so this file stand-in names nobody and every
+# line would be the room's. The run stops here, before it touches the lamp.
+# To turn it back on: give the stand-in a form the voice reads (the
+# simulator's `who_here` answers who is known on a bus), check the worker's
+# own who argument against it, and remove this block. TWO_PERSON_PARKED=0
+# runs the old steps, for this script's own tests only.
+if [[ ${TWO_PERSON_PARKED:-1} != 0 ]]; then
+  echo "two-person-run.sh is PARKED (#10152): its stand-in is a file the voice no longer reads; nothing done" >&2
+  exit 5
+fi
+
 SAY=${SAY:-say}
 VOICE_A=${VOICE_A:-Samantha} VOICE_B=${VOICE_B:-Daniel}
 WAIT_S=${WAIT_S:-25} PAUSE_S=${PAUSE_S:-5}
@@ -45,11 +58,12 @@ RUN_DIR=${RUN_DIR:-/run/pai-two-person}
 THREAD=${THREAD:-/run/pai-voice/thread.json}
 UNIT_DIR=${UNIT_DIR:-/run/systemd/system}
 SLEEP=${SLEEP:-sleep}
-if [[ -z ${LAMP_SH:-} ]]; then
-  [[ -n ${LAMP:-} ]] || { echo "LAMP must name the lamp (user@host), or LAMP_SH how to reach it" >&2; exit 2; }
-  LAMP_SH="ssh $LAMP sudo sh -s"
+RUN_SH=${PAI_SH:-${LAMP_SH:-}}
+if [[ -z $RUN_SH ]]; then
+  [[ -n ${LAMP:-} ]] || { echo "LAMP must name the lamp (user@host), or PAI_SH how to reach it" >&2; exit 2; }
+  RUN_SH="ssh $LAMP sudo sh -s"
 fi
-on_lamp() { $LAMP_SH <<<"$1"; }
+on_lamp() { $RUN_SH <<<"$1"; }
 DROPIN=$UNIT_DIR/pai-voice.service.d/zz-two-person.conf
 NAME_A=TwoPersonA NAME_B=TwoPersonB
 
@@ -86,7 +100,7 @@ systemd-run --unit=pai-two-person-who --collect sh '$RUN_DIR/stand-in.sh' '$RUN_
 # The second worker's own environment and arguments: it runs, and the
 # sockets are its arguments (Fifth's run on #2212).
 worker() { # worker environ|cmdline
-  on_lamp "if [ -n '${WORKER_PROC:-}' ]; then cat '${WORKER_PROC:-}/$1'; else P=\$(pgrep -f '[l]amp-voice worker second' | head -1); [ -n \"\$P\" ] && cat /proc/\$P/$1; fi" | tr '\0' '\n'
+  on_lamp "if [ -n '${WORKER_PROC:-}' ]; then cat '${WORKER_PROC:-}/$1'; else P=\$(pgrep -f '[p]ai-voice worker second|[l]amp-voice worker second' | head -1); [ -n \"\$P\" ] && cat /proc/\$P/$1; fi" | tr '\0' '\n'
 }
 environ=$(worker environ)
 cmdline=$(worker cmdline)

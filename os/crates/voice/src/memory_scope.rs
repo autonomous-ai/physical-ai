@@ -8,11 +8,11 @@
 //! room's whose face cache was cold at its start, or went cold before its
 //! end plus [`KEEPER_WAIT`] ([`FaceCache::is_cold`]: within [`COLD_FOR`] of
 //! a voice start, a privacy change, a face remembered or a change in the
-//! eyes' known file, with no face named since), keeps for the known face
+//! eyes' known answer, with no face named since), keeps for the known face
 //! the eyes name by the line's end plus [`KEEPER_WAIT`], unless another face
 //! was seen speaking it (#2807); its reads stay the room's. With the eyes'
 //! view it keeps for that face only if the eyes saw it in view as the line
-//! began ([`ScopeLease::face_at_end_seen`]): the known file also changes
+//! began ([`ScopeLease::face_at_end_seen`]): the known answer also changes
 //! when a known person walks in. Without it, only a line begun cold keeps,
 //! and only for a face first named within [`REFRESH_EVERY`] of its start.
 use crate::known_faces::{FaceObservation, KnownMark};
@@ -25,7 +25,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How long past its last fresh sighting (the known file's 4 s freshness, so
+/// How long past its last fresh sighting (the known answer's 4 s freshness, so
 /// about 16 s after the eyes last saw it), and past the end of the lamp's
 /// last answer to them, a known face's scope is held while the eyes see no
 /// face at all: a hand across, a step out of the picture. A head turned away
@@ -104,32 +104,70 @@ pub fn gap_from(var: impl Fn(&str) -> Option<String>) -> Option<Gap> {
 /// face the eyes named nobody for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Naming {
-    /// The known file, with no held mark: the eyes match the face now.
+    /// The eyes' name with no held mark: they match the face now.
     Fresh,
-    /// The eyes' held mark beside it (`PAI_FACE_STICKY`,
+    /// The eyes' held mark with it (`PAI_FACE_STICKY`,
     /// `known_faces::held_mark`): the scope is sticky
     /// ([`ScopeSnapshot::sticky`]).
     HeldSticky,
     /// The eyes' unsure hold (#5738): the name moved aside, read by the face
-    /// cache alone (`speaking_faces::known_or_held`).
+    /// cache alone (`known_faces::FaceObservation::read_or_unsure`).
     HeldUnsure,
 }
 
+/// One read of the eyes' answer under `known` ([`Naming::read`]) for the
+/// second voice's face cache: how the name came, whether the eyes name
+/// anyone at all (the one known, or the one held unsure), the mark a change
+/// of which makes the cache cold, and the observation, if fresh.
+#[derive(Clone, Debug)]
+pub struct NamingRead {
+    pub naming: Naming,
+    pub there: bool,
+    pub mark: crate::known_faces::KnownMark,
+    pub observation: Option<crate::known_faces::FaceObservation>,
+}
+
 impl Naming {
-    /// How a look beside the eyes' `known` file names, and the file its name
-    /// is read from. With `sticky` (`PAI_FACE_STICKY` on), the held mark is
-    /// read before the name, so a match's write never reads as held after it.
-    pub fn read(known: &std::path::Path, sticky: bool) -> (Self, std::path::PathBuf) {
-        let held = sticky && crate::known_faces::held_mark(known);
-        let from = crate::speaking_faces::known_or_held(known);
+    /// How a look under the eyes' answer `known` (`known_faces::known_of`)
+    /// names, from one answer: the held mark with the name, so a match's
+    /// answer never reads as held after it. With `sticky`
+    /// (`PAI_FACE_STICKY` on) the held mark counts. While the eyes hold the
+    /// one known unsure and name nobody, the one held is read (#5738).
+    pub fn read(known: &std::path::Path, sticky: bool) -> NamingRead {
+        let now = Instant::now();
+        let seen = crate::eyes_known::now(known);
+        let held = sticky && !crate::onboarding::walk_v2::on() && seen.held_fresh(now);
+        let unsure = if crate::onboarding::walk_v2::on() || seen.named.is_some() {
+            None
+        } else {
+            seen.unsure_fresh(now)
+        };
         let naming = if held {
             Self::HeldSticky
-        } else if from.as_path() != known {
+        } else if unsure.is_some() {
             Self::HeldUnsure
         } else {
             Self::Fresh
         };
-        (naming, from)
+        let from = unsure.or(seen.named.as_ref());
+        let (mark, observation) = if crate::onboarding::walk_v2::on() {
+            let observation = crate::known_faces::FaceObservation::read_required(known);
+            (
+                crate::known_faces::KnownMark::required(observation.as_ref()),
+                observation,
+            )
+        } else {
+            (
+                crate::known_faces::KnownMark::of(from, seen.names_rev),
+                crate::known_faces::FaceObservation::of_named(from),
+            )
+        };
+        NamingRead {
+            naming,
+            there: from.is_some(),
+            mark,
+            observation,
+        }
     }
 
     /// Whether the name is held, not freshly matched.
@@ -272,18 +310,18 @@ struct CachedFace {
 pub struct RefreshToken {
     generation: u64,
     /// [`FaceCache::asked`] when the refresh began (or when it read a
-    /// changed known file, [`FaceCache::known_file_read`]): only a refresh
+    /// changed known answer, [`FaceCache::known_file_read`]): only a refresh
     /// begun after the cache went cold ends its coldness, by naming a face.
     asked: u64,
 }
 
 /// How long the face cache stays cold after it went cold (a voice start, a
-/// privacy change, a face remembered, a change in the eyes' known file)
+/// privacy change, a face remembered, a change in the eyes' known answer)
 /// while its refreshes name nobody ([`FaceCache::is_cold`]); a refresh
 /// naming a face ends it sooner. A line admitted as the room's while it is
 /// cold looks later for its keeper (#2807). On lamp-c0a4 on 23 October a face
 /// remembered through the eyes' own socket about 1 s after a voice restart
-/// said its first line 1 to 2 s later, and the known file names a face for
+/// said its first line 1 to 2 s later, and the known answer names a face for
 /// 4 s after the eyes write it ([`crate::known_faces::FRESH`]): 5 s covers
 /// both with room to spare. Past it, a cache that names nobody means nobody
 /// known is in view, so a room's line has no late look (El's P2 on #3108).
@@ -292,17 +330,17 @@ pub struct RefreshToken {
 /// keeps only for a face named within [`REFRESH_EVERY`] of its start
 /// ([`ScopeLease::face_at_end_seen`]).
 pub const COLD_FOR: Duration = Duration::from_secs(5);
-// The cold window must outlast the known file's freshness (#7146).
+// The cold window must outlast the known answer's freshness (#7146).
 const _: () = assert!(COLD_FOR.as_millis() > crate::known_faces::FRESH.as_millis());
 
 /// Why a heard line is admitted as the room's while the camera is allowed
 /// (the sticky plan's T0, [`FaceCache::room_told`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoomReason {
-    /// A known face was seen lately, and the eyes' known file is there but
+    /// A known face was seen lately, and the eyes' known answer is there but
     /// not fresh, or held unsure.
     KnownStale,
-    /// A known face was seen lately, and the eyes' known file is gone.
+    /// A known face was seen lately, and the eyes' known answer is gone.
     NoKnown,
     /// No known face seen in this conversation's time.
     NeverKnown,
@@ -389,7 +427,7 @@ pub struct FaceCache {
     /// The end of the newest fresh sighting of a known face, for why a line
     /// is the room's ([`Self::room_told`]).
     last_seen_until: Mutex<Option<Instant>>,
-    /// Whether the eyes' known file was there at the last refresh, named or
+    /// Whether the eyes' known answer was there at the last refresh, named or
     /// not ([`Self::known_file_there`]), for [`Self::room_told`].
     known_there: AtomicBool,
     /// Whom the lamp last answered, and when ([`Self::answered`]).
@@ -399,7 +437,7 @@ pub struct FaceCache {
     in_view: AtomicU64,
     /// How many times the cache went cold: at start (0), and once more at
     /// each [`Self::went_cold`] (a privacy change, a face remembered, a
-    /// change in the eyes' known file).
+    /// change in the eyes' known answer).
     asked: AtomicU64,
     /// The highest [`Self::asked`] a completed refresh naming a face began
     /// after, plus one: a face has been named since the cache last went cold
@@ -407,7 +445,7 @@ pub struct FaceCache {
     named_after: AtomicU64,
     /// When the cache last went cold; `None` until first stamped, cold.
     cold_at: Mutex<Option<Instant>>,
-    /// The eyes' known file as the last refresh read it; `None` before the
+    /// The eyes' known answer as the last refresh read it; `None` before the
     /// first ([`Self::known_file_read`]).
     known_mark: Mutex<Option<KnownMark>>,
 }
@@ -442,7 +480,7 @@ impl FaceCache {
         }
     }
 
-    /// The refresh found the eyes' known file there (`true`) or not, before
+    /// The refresh found the eyes' known answer there (`true`) or not, before
     /// its [`Self::replace_seen`]: only for why a line is the room's
     /// ([`Self::room_told`]).
     pub fn known_file_there(&self, there: bool) {
@@ -517,7 +555,7 @@ impl FaceCache {
     }
 
     /// The cache goes cold at `at` (the voice's start, a privacy change, a
-    /// face remembered, a change in the eyes' known file): until a refresh
+    /// face remembered, a change in the eyes' known answer): until a refresh
     /// begun after now names a face, or [`COLD_FOR`] past `at`
     /// ([`Self::is_cold`]). Returns the new cold count. Never waits on a
     /// refresh's read.
@@ -550,7 +588,7 @@ impl FaceCache {
         *self.last_seen_until.lock().unwrap() = Instant::now().checked_sub(ago);
     }
 
-    /// A refresh read the eyes' known file as `mark` ([`KnownMark::read`]),
+    /// A refresh read the eyes' known answer as `mark` ([`KnownMark::read`]),
     /// at `at`, after `token` began: a change from the last refresh's mark,
     /// whoever wrote it, makes the cache cold (#2807: a face remembered
     /// through the eyes' own socket after a voice restart). The refresh read
@@ -570,7 +608,7 @@ impl FaceCache {
     }
 
     /// Whether the cache is cold at `now`: it went cold (its start, a
-    /// privacy change, a face remembered, a change in the eyes' known file)
+    /// privacy change, a face remembered, a change in the eyes' known answer)
     /// within [`COLD_FOR`], and no refresh begun since has named a face. A
     /// refresh naming nobody inside that window does not end it. A line
     /// begun while cold, or during which the cache went cold, is the only
@@ -747,7 +785,7 @@ impl FaceCache {
     /// For the journal, with a gap held ([`Self::holding_gaps`]): what a
     /// line's scope was decided on, in ms and counts, never a name. The
     /// known face's last sighting ends [`crate::known_faces`]'s freshness
-    /// after the eyes' last known file; negative while it is still fresh.
+    /// after the eyes' last known answer; negative while it is still fresh.
     pub fn gap_told(&self, now: Instant) -> Option<String> {
         self.gap?;
         let ago = |at: Instant| match now.checked_duration_since(at) {
@@ -845,28 +883,6 @@ struct RequestContext {
     /// back on its own doubt (`PAI_MEMORY_DOUBT_UNDOES`, C37), 0 for none
     /// ([`ScopeLease::mark_own_keep_undone`]).
     own_keep_undone: AtomicU64,
-    /// The id of the named forget a one-face line's person agreed to on this
-    /// line, the lamp having asked them once (#5627), 0 for none
-    /// ([`ScopeLease::mark_forget_agreed`]).
-    forget_agreed: AtomicU64,
-    /// The `forget_everything` (bit 1) or `forget_my_face` (bit 2) a line
-    /// theirs by their face alone in view agreed to on this line, held for
-    /// that yes (`PAI_ONE_FACE_FORGETS_ON_YES`), 0 for none
-    /// ([`ScopeLease::mark_held_yes`]).
-    held_yes: std::sync::atomic::AtomicU8,
-    /// The kept id a correction (`remember` with `replaces`) agreed to on
-    /// this line retires, held for that yes (`PAI_ONE_FACE_FORGETS_ON_YES`),
-    /// 0 for none ([`ScopeLease::mark_held_yes`]).
-    correction_agreed: AtomicU64,
-    /// The `forget` (its arguments as held) their yes on this line agreed
-    /// to, held for it with `PAI_ONE_FACE_FORGETS_ON_YES` on a line of
-    /// theirs, by sight or by one face (the memory owner's call of 30 Nov on
-    /// #8654), none for none ([`ScopeLease::mark_held_yes`]).
-    forget_held: OnceLock<serde_json::Value>,
-    /// The words that held forget was about when the lamp asked
-    /// ([`ScopeLease::agreed_about`]), from the heard line, never the
-    /// model's on the yes.
-    forget_agreed_about: Mutex<Option<String>>,
     /// Narrowed to the room, its reply still told the admitted person's
     /// name ([`ScopeLease::name_for_reply`]).
     named: AtomicBool,
@@ -942,7 +958,7 @@ struct LateLook {
 }
 impl LateLook {
     /// Armed: the cache was cold at the line's start, or has gone cold
-    /// since (#2807 on lamp-c0a4 at 05:13: the eyes' known file changed
+    /// since (#2807 on lamp-c0a4 at 05:13: the eyes' known answer changed
     /// mid-line, after a warm start). A warm start with no cold event since
     /// arms nothing (El's P2 on #3108). Armed only since, its keeper must
     /// also have been in view as the line began
@@ -1124,11 +1140,6 @@ impl RequestScope {
                 narrowed: AtomicBool::new(false),
                 everything: AtomicBool::new(false),
                 own_keep_undone: AtomicU64::new(0),
-                forget_agreed: AtomicU64::new(0),
-                held_yes: std::sync::atomic::AtomicU8::new(0),
-                correction_agreed: AtomicU64::new(0),
-                forget_held: OnceLock::new(),
-                forget_agreed_about: Mutex::new(None),
                 named: AtomicBool::new(false),
                 named_by_one_face: AtomicBool::new(false),
                 named_conversation: AtomicBool::new(false),
@@ -1143,7 +1154,7 @@ impl RequestScope {
     /// A line admitted while the camera was allowed. Only one admitted as
     /// the room's while `cache` is cold ([`FaceCache::is_cold`]: within
     /// [`COLD_FOR`] of a voice restart, a privacy change, a face remembered
-    /// or a change in the eyes' known file, with no face named since), or
+    /// or a change in the eyes' known answer, with no face named since), or
     /// during which `cache` goes cold before its end plus [`KEEPER_WAIT`]
     /// (decided at the end, [`ScopeLease::face_at_end`]), looks again for
     /// its keeps ([`ScopeLease::keeper_within`]): a warm cache that named
@@ -1186,11 +1197,6 @@ impl RequestScope {
                 narrowed: AtomicBool::new(false),
                 everything: AtomicBool::new(false),
                 own_keep_undone: AtomicU64::new(0),
-                forget_agreed: AtomicU64::new(0),
-                held_yes: std::sync::atomic::AtomicU8::new(0),
-                correction_agreed: AtomicU64::new(0),
-                forget_held: OnceLock::new(),
-                forget_agreed_about: Mutex::new(None),
                 named: AtomicBool::new(false),
                 named_by_one_face: AtomicBool::new(false),
                 named_conversation: AtomicBool::new(false),
@@ -1654,8 +1660,7 @@ impl ScopeLease {
     /// [`Self::keep_for_one_face_recorded`]), while current and no narrow
     /// came after. Only the state: nothing is refused by it (the owner,
     /// #10529, 18 Dec, removing the mouth gate of the memory owner's 16:49
-    /// on #5385). Attention reads it ([`Self::in_view_by_one_face`]); a
-    /// carried line, which also sets it, is refused by
+    /// on #5385). A carried line, which also sets it, is refused by
     /// [`Self::reads_carried`].
     pub fn read_as_one_face(&self) -> bool {
         if !self.is_current() {
@@ -1667,40 +1672,6 @@ impl ScopeLease {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         one_face.is_some() && self.context.one_face_reads.load(Ordering::Acquire)
-    }
-
-    /// Whether this line is its person's by their own known face alone in
-    /// view, the mouth not seen saying it ([`Self::read_as_one_face`]),
-    /// and nothing else: not carried in their conversation, not from a name
-    /// the eyes hold ([`Self::sticky_held`]), not held by a face's gap, not
-    /// narrowed, and not answering words seen said. With
-    /// `PAI_ONE_FACE_FORGETS_ON_YES` (the memory owner's ruling on #8570),
-    /// such a line's forget or correction is held for their yes, and their
-    /// yes on such a line runs it (`second_provider::hold_on_face_yes`).
-    pub fn in_view_by_one_face(&self) -> bool {
-        self.read_as_one_face()
-            && !self.sticky_held()
-            && !self.context.narrowed.load(Ordering::Acquire)
-            && self.context.carried.get().is_none()
-            && !self.context.scope.held
-            && self.context.scope.person().is_some()
-    }
-
-    /// Whether this line is its known person's for a forget or a
-    /// correction held for their yes, and for that yes, with
-    /// `PAI_ONE_FACE_FORGETS_ON_YES` (the memory owner's call of 30 Nov on
-    /// #8654, "keep it simple, single user experience"): no face count and
-    /// no mouth check, so by sight or by their face alone in view alike. Not
-    /// a carried line, one from a name the eyes hold ([`Self::sticky_held`]),
-    /// one held by a face's gap, one narrowed to the room, nor one admitted
-    /// as nobody's.
-    pub fn theirs_for_a_yes(&self) -> bool {
-        self.is_current()
-            && !self.sticky_held()
-            && !self.context.narrowed.load(Ordering::Acquire)
-            && self.context.carried.get().is_none()
-            && !self.context.scope.held
-            && self.context.scope.person().is_some()
     }
 
     /// Whether a correction (`replaces`) on this line is refused: it retires
@@ -1937,121 +1908,6 @@ impl ScopeLease {
             && args.as_object().is_some_and(|args| args.len() == 1)
     }
 
-    /// The forget by id `id` their yes on this line agreed to, the lamp
-    /// having asked them once about it on a line theirs only by their face
-    /// alone in view (`PAI_PERSON_SCOPE_ONE_FACE_READS`, the PM's cost
-    /// ruling on #5627): it runs on this line though it is theirs by one
-    /// face too ([`Self::read_as_one_face`]), where the yes was the
-    /// private room's. Only the second route makes the
-    /// [`crate::second_provider::OneFaceForgetYes`] it needs, and only for
-    /// the held call's own id and the words it was about (`about`, as the
-    /// lamp held them when it asked). It lives with the request.
-    pub(crate) fn mark_forget_agreed(
-        &self,
-        _agreed: &crate::second_provider::OneFaceForgetYes,
-        id: u64,
-        about: Option<&str>,
-    ) {
-        if let Ok(mut held) = self.context.forget_agreed_about.lock() {
-            *held = about.map(str::to_owned);
-        }
-        self.context.forget_agreed.store(id, Ordering::Release);
-    }
-
-    /// The words the forget marked by [`Self::mark_forget_agreed`] was about
-    /// when the lamp asked: all its yes widens by (their exchanges, the
-    /// observations and the app's facts naming it), never the `about` the
-    /// model's call carries on the yes (the Reviewer-lead's P2-a on #8300).
-    pub(crate) fn agreed_about(&self) -> Option<String> {
-        self.context
-            .forget_agreed_about
-            .lock()
-            .ok()
-            .and_then(|held| held.clone())
-    }
-
-    /// Whether `args`, a `forget`'s, is exactly the forget marked by
-    /// [`Self::mark_forget_agreed`]: its `source_id`, and at most the words
-    /// it was about (`about`, text), which take that person's exchanges
-    /// about it too (C128).
-    pub(crate) fn agreed_forget(&self, args: &serde_json::Value) -> bool {
-        let marked = self.context.forget_agreed.load(Ordering::Acquire);
-        marked != 0
-            && args["source_id"].as_u64() == Some(marked)
-            && args.as_object().is_some_and(|args| {
-                args.iter()
-                    .all(|(key, value)| key == "source_id" || (key == "about" && value.is_string()))
-            })
-    }
-
-    /// The `forget_everything`, `forget_my_face` or correction (`remember`
-    /// with `replaces`) `name` with `args` that their yes on this line
-    /// agreed to, held for it on a line theirs by their face alone in view
-    /// (`PAI_ONE_FACE_FORGETS_ON_YES`, the memory owner's ruling on #8570),
-    /// or a `set_role` or `end_role` run on the request on such a line (the
-    /// memory owner's calls of 27 Nov on #8654):
-    /// it runs on this line though it is theirs by one face too
-    /// ([`Self::read_as_one_face`]). Only the second route's held run
-    /// makes the [`crate::second_provider::OneFaceForgetYes`] it needs. With
-    /// the memory owner's call of 30 Nov on #8654 a `forget` held as called
-    /// is marked too, by its exact arguments. Any other call marks nothing.
-    /// It lives with the request.
-    pub(crate) fn mark_held_yes(
-        &self,
-        _agreed: &crate::second_provider::OneFaceForgetYes,
-        name: &str,
-        args: &serde_json::Value,
-    ) {
-        match name {
-            crate::remember::FORGET_EVERYTHING => {
-                self.context.held_yes.fetch_or(1, Ordering::AcqRel);
-            }
-            crate::known_faces::FORGET => {
-                self.context.held_yes.fetch_or(2, Ordering::AcqRel);
-            }
-            // A `forget` held as called on a line of theirs (the memory
-            // owner's call of 30 Nov on #8654): exactly those arguments.
-            crate::remember::FORGET => {
-                let _ = self.context.forget_held.set(args.clone());
-            }
-            // A role set or end run on the request by their face alone in
-            // view (the memory owner's "Run on the request", 27 Nov on
-            // #8654, `second_provider::role_on_request`): no yes, no hold.
-            crate::remember::role::SET_ROLE => {
-                self.context.held_yes.fetch_or(4, Ordering::AcqRel);
-            }
-            crate::remember::role::END_ROLE => {
-                self.context.held_yes.fetch_or(8, Ordering::AcqRel);
-            }
-            _ if crate::remember::corrects(name, args) => {
-                if let Some(id) = args["replaces"].as_u64() {
-                    self.context.correction_agreed.store(id, Ordering::Release);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// Whether `name` with `args` is what [`Self::mark_held_yes`] marked: a
-    /// `forget_everything`, `forget_my_face`, `set_role` or `end_role`
-    /// marked, a correction of exactly the kept id marked, or a `forget` of
-    /// exactly the arguments marked.
-    pub(crate) fn held_yes_agreed(&self, name: &str, args: &serde_json::Value) -> bool {
-        let marked = self.context.held_yes.load(Ordering::Acquire);
-        match name {
-            crate::remember::FORGET_EVERYTHING => marked & 1 != 0,
-            crate::known_faces::FORGET => marked & 2 != 0,
-            crate::remember::FORGET => self.context.forget_held.get() == Some(args),
-            crate::remember::role::SET_ROLE => marked & 4 != 0,
-            crate::remember::role::END_ROLE => marked & 8 != 0,
-            _ if crate::remember::corrects(name, args) => {
-                let id = self.context.correction_agreed.load(Ordering::Acquire);
-                id != 0 && args["replaces"].as_u64() == Some(id)
-            }
-            _ => false,
-        }
-    }
-
     /// Whether [`Self::mark_everything_asked`] was marked for this request.
     pub(crate) fn everything_marked(&self) -> bool {
         self.context.everything.load(Ordering::Acquire)
@@ -2111,7 +1967,7 @@ impl ScopeLease {
     /// waiting until `ended` + [`KEEPER_WAIT`]
     /// at most (#2807). Blocking. Armed only if the cache was cold at the
     /// line's start or went cold by then ([`LateLook::armed`]): on lamp-c0a4
-    /// the eyes' known file changed mid-line, after a warm start. `None` for
+    /// the eyes' known answer changed mid-line, after a warm start. `None` for
     /// a line not looking later, one never armed by then, a person's or
     /// narrowed line, a revoked one, a privacy change since admission, a
     /// face held only by its gap, or nobody known by then: a face first
@@ -2127,10 +1983,10 @@ impl ScopeLease {
 
     /// [`Self::face_at_end`], where `in_view(person, started)` says whether
     /// `person`'s face was in view as the line was admitted (`started`):
-    /// the eyes' passing id beside their known file, tracked then
+    /// the eyes' passing id beside their known answer, tracked then
     /// (`PAI_EYES_SPEAKING=on`, [`crate::speaking_faces::SpeakingFaces::known_in_view_since`]).
     /// With the eyes' view, an armed line, whether begun cold or gone cold
-    /// during it (the eyes' known file also changes when a known person
+    /// during it (the eyes' known answer also changes when a known person
     /// walks in), keeps only for a face in view at its start: on lamp-c0a4
     /// A's face was in view, unknown, before the line and named ~2 s into
     /// it, and after a restart A's face is tracked before their first line;
@@ -2345,47 +2201,6 @@ mod tests {
         let lease = revoked.lease();
         revoked.revoke();
         assert!(!lease.read_by_one_face(), "revoked");
-    }
-    /// #8570 (`PAI_ONE_FACE_FORGETS_ON_YES`): only a line theirs by their
-    /// own face alone in view is one their forget or correction is held on
-    /// and their yes runs on; a carried, sticky, gap-held or narrowed line,
-    /// one not read by one face, and the room's never are.
-    #[test]
-    fn in_view_by_one_face_is_false_on_carried_sticky_held_and_narrowed_lines() {
-        let key = RequestKey {
-            worker: pai_turn_owner::BootId::new([0x86; 16]).unwrap(),
-            session: 1,
-            request: 1,
-        };
-        let a_id = crate::remember::person_id("A");
-        let lone = RequestScope::new(key, ScopeSnapshot::of("A"));
-        assert!(!lone.lease().in_view_by_one_face(), "not read by one face");
-        assert!(lone.lease().read_by_one_face());
-        assert!(
-            lone.lease().in_view_by_one_face(),
-            "their face alone in view"
-        );
-        lone.lease().narrow_to_room();
-        assert!(!lone.lease().in_view_by_one_face(), "narrowed");
-        let carried = RequestScope::new(key, ScopeSnapshot::of("A"));
-        assert!(carried.lease().carry_conversation(&a_id));
-        assert!(carried.lease().read_carried());
-        assert!(carried.lease().read_as_one_face());
-        assert!(!carried.lease().in_view_by_one_face(), "carried");
-        let sticky = RequestScope::new(key, ScopeSnapshot::sticky_of("A"));
-        assert!(sticky.lease().read_by_one_face());
-        assert!(sticky.lease().read_as_one_face());
-        assert!(!sticky.lease().in_view_by_one_face(), "sticky");
-        let held = RequestScope::new(key, ScopeSnapshot::held_of("A"));
-        assert!(!held.lease().read_by_one_face());
-        assert!(!held.lease().in_view_by_one_face(), "held by a gap");
-        let room = RequestScope::new(key, ScopeSnapshot::room());
-        assert!(room.lease().keep_for_one_face_recorded(&a_id));
-        assert!(room.lease().read_as_one_face());
-        assert!(
-            !room.lease().in_view_by_one_face(),
-            "the room's, named late"
-        );
     }
 
     /// `PAI_OWNER_AWAY_KEEP` (#9374): a room's line kept for the owner away
@@ -2791,7 +2606,7 @@ mod tests {
     #[test]
     fn refreshed_observation_is_hashed_off_path_and_uses_its_original_expiry() {
         let path = std::env::temp_dir().join(format!("memory-scope-face-{}", std::process::id()));
-        std::fs::write(&path, "  Example Name\n").unwrap();
+        crate::eyes_known::text(&path, "  Example Name\n");
         let cache = FaceCache::default();
         let token = cache.begin_refresh();
         let observation = FaceObservation::read(&path).unwrap();
@@ -2802,7 +2617,7 @@ mod tests {
             Some(crate::remember::person_id("Example Name").as_str())
         );
         assert_eq!(cache.snapshot(until), ScopeSnapshot::room());
-        std::fs::remove_file(path).unwrap();
+        crate::eyes_known::nobody(&path);
     }
 
     #[test]
@@ -2828,11 +2643,11 @@ mod tests {
         let cache = FaceCache::default();
         let path =
             std::env::temp_dir().join(format!("memory-scope-desk-race-{}", std::process::id()));
-        std::fs::write(&path, "A").unwrap();
+        crate::eyes_known::text(&path, "A");
         let old = cache.begin_refresh();
         BEFORE_DESK_SAW.set(Some(|cache: &FaceCache| cache.invalidate()));
         assert!(!cache.replace_seen(old, FaceObservation::read(&path), Some(1)));
-        std::fs::remove_file(path).unwrap();
+        crate::eyes_known::nobody(&path);
         let at_desk = crate::at_desk::now();
         crate::at_desk::set_on_for_test(false);
         assert_eq!(at_desk, crate::at_desk::AtDesk::Nobody);
@@ -2894,7 +2709,7 @@ mod tests {
         );
         let path =
             std::env::temp_dir().join(format!("memory-scope-stale-read-{}", std::process::id()));
-        std::fs::write(&path, "A").unwrap();
+        crate::eyes_known::text(&path, "A");
         let old = cache.begin_refresh();
         let observation = FaceObservation::read(&path).unwrap();
         cache.invalidate();
@@ -2903,7 +2718,7 @@ mod tests {
         let new = cache.begin_refresh();
         assert!(cache.replace(new, FaceObservation::read(&path)));
         assert!(cache.snapshot(Instant::now()).person().is_some());
-        std::fs::remove_file(path).unwrap();
+        crate::eyes_known::nobody(&path);
         cache.generation.store(u64::MAX, Ordering::Release);
         cache.invalidate();
         assert!(!cache.replace(cache.begin_refresh(), None));
@@ -3042,11 +2857,11 @@ mod tests {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        std::fs::write(&path, name).unwrap();
+        crate::eyes_known::text(&path, name);
         let observation = FaceObservation::read(&path).unwrap();
         let until = observation.valid_until();
         assert!(cache.replace_seen(cache.begin_refresh(), Some(observation), faces_in_view));
-        std::fs::remove_file(path).unwrap();
+        crate::eyes_known::nobody(&path);
         until
     }
 
@@ -3098,7 +2913,7 @@ mod tests {
 
     /// The first builder on #1722 (21 Oct 14:1x): lamp-c0a4's timeline,
     /// replayed. The known person is answered and looks away as the answer
-    /// ends; the eyes' known file, last renewed then, stays fresh up to 4 s
+    /// ends; the eyes' known answer, last renewed then, stays fresh up to 4 s
     /// and then goes, with no face in view; the next line, from out of the
     /// picture, is decided 4 to 6 s after the answer. It is held, so it is
     /// told only ([`ScopeSnapshot::held`]); off, it is the room's.
@@ -3410,23 +3225,23 @@ mod tests {
     }
 
     /// A fresh observation of `name`, read as the refresh reads the eyes'
-    /// known file.
+    /// known answer.
     fn observation(name: &str) -> FaceObservation {
         let path = std::env::temp_dir().join(format!(
             "observation-{name}-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
-        std::fs::write(&path, name).unwrap();
+        crate::eyes_known::text(&path, name);
         let observation = FaceObservation::read(&path).unwrap();
-        std::fs::remove_file(path).unwrap();
+        crate::eyes_known::nobody(&path);
         observation
     }
 
     /// El's P2 on #3108 and the #2807 run on lamp-c0a4: a late look is armed
     /// only for a line begun while the face cache is cold: within
     /// [`COLD_FOR`] of its going cold (start, a privacy change, a face
-    /// remembered, a change in the eyes' known file), with no face named by
+    /// remembered, a change in the eyes' known answer), with no face named by
     /// a refresh begun since. A refresh naming nobody inside the window does
     /// not end it; one naming a face does; past the window a cache that
     /// named nobody arms none, so a known face first cached during a line
@@ -3491,7 +3306,7 @@ mod tests {
     }
 
     /// The #2807 run on lamp-c0a4 at 05:13 on 23 October: the cache was warm
-    /// as the line began, A's face in view (unknown); the eyes' known file
+    /// as the line began, A's face in view (unknown); the eyes' known answer
     /// changed mid-line (cold), and A was named after, before the line's end
     /// plus [`KEEPER_WAIT`]: A is the keeper, decided at the end. A cold
     /// event within the wait past the end counts too. Armed only mid-line,
@@ -3706,9 +3521,7 @@ mod tests {
         ));
         std::fs::create_dir_all(&directory).unwrap();
         let known = directory.join("known");
-        let tellable = directory.join("tellable");
-        let _ = std::fs::remove_file(&known);
-        let _ = std::fs::remove_file(&tellable);
+        crate::eyes_known::put(&known, crate::eyes_known::Known::default());
         let long_ago = Instant::now()
             .checked_sub(COLD_FOR + Duration::from_secs(1))
             .unwrap();
@@ -3729,11 +3542,11 @@ mod tests {
         assert!(!cache.is_cold(Instant::now()), "warm, nobody named");
 
         // Another writer names A: cold, though this refresh named nobody.
-        std::fs::write(&known, "A\n").unwrap();
+        crate::eyes_known::name(&known, "A", None);
         assert!(read(&cache));
         assert!(cache.is_cold(Instant::now()));
-        // The same words rewritten later: no change.
-        std::fs::write(&known, "A\n").unwrap();
+        // The same name written again later: no change.
+        crate::eyes_known::name(&known, "A", None);
         assert!(!read(&cache));
 
         // A refresh that read the change and names A ends it at once.
@@ -3744,7 +3557,7 @@ mod tests {
             crate::known_faces::KnownMark::read(&known),
             Instant::now(),
         );
-        std::fs::remove_file(&known).unwrap();
+        crate::eyes_known::nobody(&known);
         let mut token_b = cache.begin_refresh();
         assert!(cache.known_file_read(
             &mut token_b,
@@ -3757,29 +3570,24 @@ mod tests {
             "named by the refresh that saw it"
         );
 
-        // The eyes' names file rewritten after a face remembered: a change.
+        // The eyes' names that may be said changed after a face remembered:
+        // a change.
         let cache = Arc::new(FaceCache::default());
         cache.went_cold(long_ago);
-        std::fs::write(&tellable, "A\n").unwrap();
+        crate::eyes_known::names_changed(&known);
         assert!(!read(&cache));
-        let file = std::fs::File::options()
-            .write(true)
-            .open(&tellable)
-            .unwrap();
-        file.set_modified(std::time::SystemTime::now() + Duration::from_secs(5))
-            .unwrap();
+        crate::eyes_known::names_changed(&known);
         assert!(read(&cache));
         assert!(cache.is_cold(Instant::now()));
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
-    /// #7331: the eyes renew the known file each look by its mtime alone
-    /// (`renew_known`), and may rewrite the same bytes through a temporary
-    /// file and a rename; neither is a change, so neither makes the cache
-    /// cold. The file removed (nobody known near) is one. Pins the
-    /// journal's reading on lamp-74ff; no switch.
+    /// #7331: the eyes renew the one known each look by its time alone
+    /// (`KnownNow::renew`), and may write the same name again; neither is a
+    /// change, so neither makes the cache cold. Nobody known near is one.
+    /// Pins the journal's reading on lamp-74ff; no switch.
     #[test]
-    fn a_known_file_renewed_or_rewritten_same_is_no_change() {
+    fn a_known_name_renewed_or_written_the_same_is_no_change() {
         let directory = std::env::temp_dir().join(format!(
             "known-same-{}-{:?}",
             std::process::id(),
@@ -3787,8 +3595,8 @@ mod tests {
         ));
         std::fs::create_dir_all(&directory).unwrap();
         let known = directory.join("known");
-        let _ = std::fs::remove_file(directory.join("tellable"));
-        std::fs::write(&known, "Ada\n").unwrap();
+        crate::eyes_known::put(&known, crate::eyes_known::Known::default());
+        crate::eyes_known::name(&known, "Ada", None);
         let cache = FaceCache::default();
         let read = |cache: &FaceCache| {
             let mut token = cache.begin_refresh();
@@ -3799,27 +3607,20 @@ mod tests {
             )
         };
         assert!(!read(&cache), "the first read sets the mark");
-        // (1) Only its mtime set, as the eyes' renew does.
-        std::fs::File::options()
-            .write(true)
-            .open(&known)
-            .unwrap()
-            .set_modified(std::time::SystemTime::now() + Duration::from_secs(5))
-            .unwrap();
+        // (1) Only its time renewed, as the eyes' renew does.
+        crate::eyes_known::age(&known, Duration::ZERO);
         assert!(!read(&cache), "renewed: no change");
-        // (2) The same bytes written through a temporary file and a rename.
-        let tmp = directory.join("known.tmp");
-        std::fs::write(&tmp, "Ada\n").unwrap();
-        std::fs::rename(&tmp, &known).unwrap();
-        assert!(!read(&cache), "rewritten the same: no change");
-        // Removed: a change.
-        std::fs::remove_file(&known).unwrap();
+        // (2) The same name written again.
+        crate::eyes_known::name(&known, "Ada", None);
+        assert!(!read(&cache), "written the same: no change");
+        // Nobody: a change.
+        crate::eyes_known::nobody(&known);
         assert!(read(&cache), "removed: a change");
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
-    /// A refresh as the worker runs it: the known file's mark, then its
-    /// observation, both from the file (#4493).
+    /// A refresh as the worker runs it: the eyes' mark, then their
+    /// observation (#4493).
     fn refresh_from(cache: &FaceCache, known: &std::path::Path) -> bool {
         let mut token = cache.begin_refresh();
         let changed = cache.known_file_read(
@@ -3852,7 +3653,7 @@ mod tests {
     #[test]
     fn the_same_words_renewed_keep_the_face_cache_warm() {
         let (directory, known) = known_in("renewed");
-        std::fs::write(&known, "Alpha\n").unwrap();
+        crate::eyes_known::name(&known, "Alpha", None);
         let cache = FaceCache::default();
         cache.went_cold(Instant::now());
         assert!(
@@ -3861,12 +3662,7 @@ mod tests {
         );
         assert!(!cache.is_cold(Instant::now()));
         for _ in 0..10 {
-            std::fs::File::options()
-                .write(true)
-                .open(&known)
-                .unwrap()
-                .set_modified(std::time::SystemTime::now())
-                .unwrap();
+            crate::eyes_known::age(&known, Duration::ZERO);
             assert!(!refresh_from(&cache, &known));
             assert!(!cache.is_cold(Instant::now()));
             assert!(cache.snapshot(Instant::now()).person().is_some());
@@ -3874,21 +3670,21 @@ mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
-    /// #4493's guard: a known file removed (a missed check) names nobody,
-    /// and it and the write back are two changes, each making the cache cold.
+    /// #4493's guard: the one known let go (a missed check) names nobody,
+    /// and it and the name back are two changes, each making the cache cold.
     #[test]
-    fn a_removed_known_file_names_nobody_and_goes_cold_twice() {
+    fn a_let_go_names_nobody_and_goes_cold_twice() {
         let (directory, known) = known_in("removed");
-        std::fs::write(&known, "Alpha\n").unwrap();
+        crate::eyes_known::name(&known, "Alpha", None);
         let cache = FaceCache::default();
         cache.went_cold(Instant::now());
         assert!(!refresh_from(&cache, &known));
         assert!(cache.snapshot(Instant::now()).person().is_some());
-        std::fs::remove_file(&known).unwrap();
+        crate::eyes_known::nobody(&known);
         assert!(refresh_from(&cache, &known), "the removal");
         assert!(cache.is_cold(Instant::now()));
         assert_eq!(cache.snapshot(Instant::now()), ScopeSnapshot::room());
-        std::fs::write(&known, "Alpha\n").unwrap();
+        crate::eyes_known::name(&known, "Alpha", None);
         assert!(refresh_from(&cache, &known), "the write back");
         assert!(cache.snapshot(Instant::now()).person().is_some());
         std::fs::remove_dir_all(&directory).unwrap();
@@ -3902,7 +3698,7 @@ mod tests {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        std::fs::write(&path, name).unwrap();
+        crate::eyes_known::text(&path, name);
         let observation = FaceObservation::read(&path).unwrap();
         let until = observation.valid_until();
         assert!(cache.replace_marked(
@@ -3911,7 +3707,7 @@ mod tests {
             faces_in_view,
             Naming::HeldSticky
         ));
-        std::fs::remove_file(path).unwrap();
+        crate::eyes_known::nobody(&path);
         until
     }
 
@@ -3937,35 +3733,36 @@ mod tests {
         );
     }
 
-    /// S5 (#9374): a look names freshly only from the known file with no
+    /// S5 (#9374): a look names freshly only from the eyes' name with no
     /// held mark. The eyes' held mark (`PAI_FACE_STICKY` on) or their
     /// unsure hold's name moved aside (#5738, whatever the sticky switch)
     /// is a name held, never a naming at the desk.
     #[test]
-    fn a_look_names_freshly_only_an_unheld_known_file() {
+    fn a_look_names_freshly_only_an_unheld_name() {
         let (directory, known) = known_in("naming");
-        let (held_mark, aside) = (
-            crate::known_faces::known_held_of(&known),
-            crate::speaking_faces::known_unsure_of(&known),
-        );
-        std::fs::write(&known, "Alpha\n").unwrap();
-        assert_eq!(Naming::read(&known, true), (Naming::Fresh, known.clone()));
-        std::fs::write(&held_mark, "").unwrap();
+        let read = |sticky| {
+            let read = Naming::read(&known, sticky);
+            (
+                read.naming,
+                read.observation.map(|seen| seen.name().to_owned()),
+            )
+        };
+        let alpha = Some("Alpha".to_owned());
+        crate::eyes_known::name(&known, "Alpha", None);
+        assert_eq!(read(true), (Naming::Fresh, alpha.clone()));
+        crate::eyes_known::held(&known, true);
+        assert_eq!(read(true), (Naming::HeldSticky, alpha.clone()));
         assert_eq!(
-            Naming::read(&known, true),
-            (Naming::HeldSticky, known.clone())
-        );
-        assert_eq!(
-            Naming::read(&known, false),
-            (Naming::Fresh, known.clone()),
+            read(false),
+            (Naming::Fresh, alpha.clone()),
             "the sticky switch off"
         );
-        std::fs::remove_file(&held_mark).unwrap();
-        std::fs::rename(&known, &aside).unwrap();
+        crate::eyes_known::held(&known, false);
+        crate::eyes_known::unsure(&known, Some(("Alpha", None)));
         for sticky in [true, false] {
             assert_eq!(
-                Naming::read(&known, sticky),
-                (Naming::HeldUnsure, aside.clone()),
+                read(sticky),
+                (Naming::HeldUnsure, alpha.clone()),
                 "sticky {sticky}"
             );
         }
@@ -3985,22 +3782,17 @@ mod tests {
         crate::known_faces::owner_for_test(Some(Some("Desk Unsure W".into())));
         crate::at_desk::forget();
         let (directory, known) = known_in("unsure-desk");
-        let aside = crate::speaking_faces::known_unsure_of(&known);
-        std::fs::write(&aside, "Desk Unsure W\n").unwrap();
-        let (naming, from) = Naming::read(&known, true);
+        crate::eyes_known::unsure(&known, Some(("Desk Unsure W", None)));
+        let read = Naming::read(&known, true);
+        let naming = read.naming;
         let cache = FaceCache::default();
-        assert!(cache.replace_marked(
-            cache.begin_refresh(),
-            crate::known_faces::FaceObservation::read(&from),
-            Some(1),
-            naming
-        ));
+        assert!(cache.replace_marked(cache.begin_refresh(), read.observation, Some(1), naming));
         let at = crate::at_desk::now();
         let scope = cache.snapshot(Instant::now());
         crate::known_faces::owner_for_test(None);
         crate::at_desk::set_on_for_test(false);
         std::fs::remove_dir_all(&directory).unwrap();
-        assert_eq!((naming, from), (Naming::HeldUnsure, aside));
+        assert_eq!(naming, Naming::HeldUnsure);
         assert!(
             !matches!(
                 at,

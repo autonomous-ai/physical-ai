@@ -909,6 +909,45 @@ async fn no_client_publishes_on_what_stays_on_the_lamp() {
     }
 }
 
+/// What Mood felt stays on the lamp though its state leaves it (#1671,
+/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`): a client subscribed to
+/// `mood/state` gets the kept value and a new one with every other field,
+/// and never `felt`.
+#[tokio::test]
+async fn what_mood_felt_never_reaches_a_client() {
+    let felt = |n: u64| json!({"energy": 0.4, "warmth": 0.6, "n": n, "felt": {"kind": "low", "until_us": 9}});
+    let lamp = Lamp::start(|bus, _| {
+        let mut state = bus
+            .publisher(pai_msgs::MoodState::TOPIC, Kind::Latest, "mood")
+            .unwrap();
+        state.publish_json(1, &felt(1)).unwrap();
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    client.channel(pai_msgs::MoodState::TOPIC).await;
+    client.subscribe(1, pai_msgs::MoodState::TOPIC).await;
+    assert_eq!(
+        client.data(1).await,
+        json!({"energy": 0.4, "warmth": 0.6, "n": 1}),
+        "the kept value, without felt"
+    );
+    let mut state = lamp
+        .bus
+        .publisher(pai_msgs::MoodState::TOPIC, Kind::Latest, "mood")
+        .unwrap();
+    let until = Instant::now() + WAIT;
+    let mut seen = json!(null);
+    while seen["n"] != json!(2) && Instant::now() < until {
+        state.publish_json(2, &felt(2)).unwrap();
+        if let Ok(Event::Data { payload, .. }) =
+            tokio::time::timeout(Duration::from_millis(100), client.next()).await
+        {
+            seen = payload;
+        }
+    }
+    assert_eq!(seen, json!({"energy": 0.4, "warmth": 0.6, "n": 2}));
+}
+
 /// A topic of the lamp's own catalogue that isn't on the bus yet (after a
 /// boot, or a part that is off) is never declared for a client's ask:
 /// pai-bus has no undeclare, so the part's own publisher would be refused
@@ -1065,8 +1104,8 @@ async fn the_services_reach_the_lamps_sockets() {
     });
     std::fs::create_dir_all(sockets.mood.parent().unwrap()).unwrap();
     let mood = UnixDatagram::bind(&sockets.mood).unwrap();
-    // One of the kit's sockets (`Sockets::streams`), the eyes' who.
-    let echo = sockets.who.clone();
+    // One of the kit's sockets (`Sockets::streams`), the skills' calls.
+    let echo = sockets.skills.join("call.sock");
     let echoed = fake_stream(&echo, |line| format!("{line}\nplain words\n"));
     let thought = fake_stream(&sockets.think_fast, |_| {
         "{\"text\":\"Hello there.\"}\n".into()
@@ -1859,7 +1898,7 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
     // Bound and never read, its queue full even to a fresh sender.
     let _mood = UnixDatagram::bind(&sockets.mood).unwrap();
     let _senders = fill_queue(&sockets.mood);
-    let echo = lamp.run.join("pai-eyes/who.sock");
+    let echo = lamp.run.join("pai-skills/call.sock");
     let _echoed = fake_stream(&echo, |line| format!("{line}\n"));
     let mut client = Client::connect(&lamp).await;
     let asked = Instant::now();

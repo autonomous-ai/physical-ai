@@ -3003,7 +3003,7 @@ pub fn serve(
         // As the Live route starts it: each known person's memory apart.
         crate::remember::start(
             socket.clone(),
-            tools.who.as_deref().map(crate::known_faces::known_file_of),
+            tools.who.as_deref().map(crate::known_faces::known_of),
         );
         // The rules' typed fact for the policy, as the Live route says it
         // (`provider_worker`): without it `memory/rules` was never said on
@@ -3189,7 +3189,7 @@ pub fn serve(
     // A known face, alone at the lamp, giving another name must call
     // remember_my_face, so the lamp asks before renaming them (#5485).
     let rename = (crate::known_faces::rename_asked_on() && tools.names_checked)
-        .then(|| tools.who.as_deref().map(crate::known_faces::known_file_of))
+        .then(|| tools.who.as_deref().map(crate::known_faces::known_of))
         .flatten()
         .zip(
             files
@@ -3348,7 +3348,7 @@ pub fn serve(
     let thread = files.thread;
     let file = thread.clone();
     // Each turn is one person's, as a Live session is (#764): whose it is,
-    // counted from the eyes' known file as the Live worker counts it, opens
+    // counted from the eyes' known answer as the Live worker counts it, opens
     // the thread for them and asks for their kept things. A Days note is
     // frozen for a session; here a session is the run of turns for one
     // person, so it is asked again when the person changes, or after ten
@@ -3357,12 +3357,12 @@ pub fn serve(
     let who = tools
         .who
         .as_deref()
-        .map(crate::known_faces::known_file_of)
+        .map(crate::known_faces::known_of)
         .filter(|_| socket.is_some());
     let scope_file = who.clone();
     // With the short face hold, a known face lost for a few seconds with no
     // face in view keeps its memory scope (#2176 row 5b).
-    // The eyes' faces in view, read beside the known file for that hold;
+    // The eyes' faces in view, read beside the known answer for that hold;
     // without them nothing can be held, so the hold is off.
     // With `PAI_FACE_STICKY` too: a name the eyes hold is read for memory
     // only with a face in view, so the faces are needed for it.
@@ -3524,7 +3524,7 @@ pub fn serve(
         _ => {}
     }
     // The owner named by default in a reply (`PAI_PERSON_NAME_BY_DEFAULT`,
-    // #3884): unless the faces in view, the eyes' known file or another
+    // #3884): unless the faces in view, the eyes' known answer or another
     // voice in the conversation (the rule's own sign, below) say someone
     // else is there now.
     // The owner's name is the typed one; a lamp set up by voice has none,
@@ -4050,28 +4050,13 @@ pub fn serve(
             );
             if crate::remember::hits_told_on() {
                 eprintln!(
-                    "pai-voice second: each spoken turn's hits also tell up to {} lines said in the last {} days, theirs and then the room's, after the kept things ({})",
-                    crate::remember::HITS_JOURNAL,
-                    crate::remember::HITS_TOLD_DAYS,
+                    "pai-voice second: each spoken turn's hits also tell lines of what was told on any day the memory keeps, theirs and then the room's, after the kept things ({})",
                     crate::remember::HITS_TOLD_ENVIRONMENT
                 );
-            } else if crate::remember::hits_journal_on() {
-                eprintln!(
-                    "pai-voice second: each spoken turn's hits also tell up to {} lines of the same scope's journal of the last {} days, after the kept things ({})",
-                    crate::remember::HITS_JOURNAL,
-                    crate::remember::HITS_JOURNAL_DAYS,
-                    crate::remember::HITS_JOURNAL_ENVIRONMENT
-                );
             }
-            if crate::remember::about_me_told_on() && crate::remember::about_me_narrow_on() {
+            if crate::remember::about_me_told_on() {
                 eprintln!(
-                    "pai-voice second: a placed asker's ask about themself as a whole is told their own summary and up to six kept things, preferences and profile lines, before the search ({}, {})",
-                    crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
-                    crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
-                );
-            } else if crate::remember::about_me_told_on() {
-                eprintln!(
-                    "pai-voice second: a placed asker's ask about themself is told their own summary and up to six kept things, preferences and profile lines, in place of the search ({})",
+                    "pai-voice second: recall with whole tells a placed asker their own summary, kept things, preferences and profile lines, a page at a time ({})",
                     crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                 );
             }
@@ -4089,8 +4074,8 @@ pub fn serve(
                     .map_or(0, |since| since.as_millis() as u64);
                 // The lamp's own zone, as memory's other notes read the day
                 // (#820): each moment at its own offset. With
-                // `PAI_MEMORY_HITS_JOURNAL` (#9390), the same scope's
-                // journal of the last week after the kept things.
+                // `PAI_MEMORY_HITS_TOLD` (#9390), the lines said after the
+                // kept things.
                 let (note, journal, ids) = crate::remember::turn_hits_told(
                     &socket,
                     person.as_deref(),
@@ -4203,7 +4188,7 @@ pub fn serve(
     // Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`, the first
     // builder on #1722, 00:08): the eyes' faces, read every 100 ms on their
     // own thread, say whose a line is when another face spoke it. Only with
-    // the memory's known file, the bus and the scoped context, which tells
+    // the memory's known answer, the bus and the scoped context, which tells
     // and files each turn for its lease (Second on #2008); the reader stops
     // when this worker returns. Its faces are kept for a held forget's
     // sight below, so one thread reads the topic.
@@ -4244,7 +4229,7 @@ pub fn serve(
     // The faces seeing who speaks reads, when it is on, or else its own
     // reader, which reads the eyes' faces every 100 ms while this worker
     // runs; the judging happens only at a held forget's yes. Without the
-    // memory's known file and the bus, a held forget runs on a yes as before,
+    // memory's known answer and the bus, a held forget runs on a yes as before,
     // and the journal says so once.
     let mut enrollment_eyes = speaking_eyes.clone();
     let _forget_sight_reader = match (&scope_file, files.bus_root.as_deref()) {
@@ -4590,7 +4575,7 @@ pub fn serve(
             }
         } else {
             eprintln!(
-                "pai-voice second: {} is on but names are not checked or the eyes' socket is not known: renames are as before",
+                "pai-voice second: {} is on but names are not checked or the voice is given no eyes: renames are as before",
                 crate::known_faces::RENAME_YES_ENVIRONMENT
             );
         }
@@ -5810,25 +5795,23 @@ pub fn serve(
                     let mut token = face_cache.begin_refresh();
                     let path = path.clone();
                     let bus = faces_bus.clone();
-                    // The known file's mark first: a change read here, by
-                    // whoever wrote it, makes the cache cold (#2807), and
-                    // this refresh's observation, read after, may end it.
+                    // The eyes' mark and name from one answer: a change read
+                    // here, by whoever made it, makes the cache cold (#2807),
+                    // and this refresh's observation may end it.
                     let read = tokio::task::spawn_blocking(move || {
                         // An unsure hold's name moved aside is still the
                         // one known to this cache (#5738), and the eyes'
                         // held mark (`PAI_FACE_STICKY`) read before the
                         // name: either is a held name, never a naming at the
-                        // desk (S5); and whether a file is there at all, for
-                        // why a line is the room's.
-                        let (naming, path) = crate::memory_scope::Naming::read(&path, sticky);
-                        let there = path.exists();
-                        let mark = crate::known_faces::KnownMark::read(&path);
+                        // desk (S5); and whether the eyes name anyone at all,
+                        // for why a line is the room's.
+                        let read = crate::memory_scope::Naming::read(&path, sticky);
                         let at = Instant::now();
                         (
-                            (mark, at),
-                            crate::known_faces::FaceObservation::read(&path),
+                            (read.mark, at),
+                            read.observation,
                             bus.as_deref().and_then(crate::known_faces::faces_in_view),
-                            (naming, there),
+                            (read.naming, read.there),
                         )
                     })
                     .await;
@@ -5838,7 +5821,7 @@ pub fn serve(
                     };
                     if face_cache.known_file_read(&mut token, mark, at) {
                         eprintln!(
-                            "pai-voice second: the eyes' known file changed: the face cache is cold"
+                            "pai-voice second: whom the eyes know changed: the face cache is cold"
                         );
                     }
                     face_cache.known_file_there(there);
@@ -7039,7 +7022,7 @@ pub(crate) fn known_name_told(who: Option<&Path>, person: Option<&str>) -> Strin
 }
 
 /// What a turn is told when the eyes see a face at the lamp (`in_view`) and
-/// know nobody (#5750): no known file and no unsure hold of one, so "who is
+/// know nobody (#5750): no known answer and no unsure hold of one, so "who is
 /// this?" is answered "I don't know them" with no call, and a face from a
 /// photo still waiting for its yes stays unnamed. Never a name, a count or
 /// anything of who anyone else is.
@@ -13816,7 +13799,7 @@ fn messages(exchange: crate::thread::Recent) -> Vec<Message> {
 
 /// [`messages`], with the functions its turn ran told before the lamp's
 /// words ([`messages_marked`]).
-fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
+pub(super) fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
     let cut = crate::cut_in_told::cut_here(exchange.cut);
     messages_marked(exchange, cut)
 }
@@ -14227,6 +14210,38 @@ fn keep_written(
     }
 }
 
+/// What a written request's note is rewritten to before anything reads
+/// it, the engine and the thread's note too: each part that marks its own
+/// note takes its request here (#10672's agent task news first).
+fn written_here(command: &mut ProviderInput) {
+    // Never an add-on's quoted line.
+    if let ProviderInput::Written {
+        request,
+        text,
+        quoted: false,
+        ..
+    } = command
+    {
+        // What became of an agent's task, its tag taken off
+        // before anything reads the note (#10672).
+        *text = crate::task_news::kept_here(*request, std::mem::take(text));
+        // A skill with code of its own made from the app, said back
+        // in this written request (#6307): its yes awaited from it
+        // on, as a voice make's is, or, outside the private room
+        // with the owner not seen alone, not said back. Before the
+        // thread keeps the note.
+        *text = crate::make_skill_local::app_code_asked_here(*request, std::mem::take(text));
+        // A skill's task with no yes, said back unasked as its
+        // trigger fired (#6071's V2): its yes awaited from this
+        // request on, only for the very note the say service
+        // kept.
+        *text = crate::skill_task_yes::asked_in_here(*request, std::mem::take(text));
+        // A long make's news, told by the coordinator at its
+        // person's idle moment: acted on here (#6811).
+        *text = crate::long_make::told_here(*request, std::mem::take(text));
+    }
+}
+
 /// A sign-in's news marks its request, before anything of it is kept
 /// (#1676, `crate::sign_in::written`).
 fn sign_in_written(command: &ProviderInput) {
@@ -14363,32 +14378,8 @@ async fn run_routed(
                 break;
             };
             if gate.admits(monotonic_us(), &command)? {
-                // A skill with code of its own made from the app, said back
-                // in this written request (#6307): its yes awaited from it
-                // on, as a voice make's is, or, outside the private room
-                // with the owner not seen alone, not said back. Before the
-                // thread keeps the note. Never an add-on's quoted line.
                 let mut command = command;
-                if let ProviderInput::Written {
-                    request,
-                    text,
-                    quoted: false,
-                    ..
-                } = &mut command
-                {
-                    *text = crate::make_skill_local::app_code_asked_here(
-                        *request,
-                        std::mem::take(text),
-                    );
-                    // A skill's task with no yes, said back unasked as its
-                    // trigger fired (#6071's V2): its yes awaited from this
-                    // request on, only for the very note the say service
-                    // kept.
-                    *text = crate::skill_task_yes::asked_in_here(*request, std::mem::take(text));
-                    // A long make's news, told by the coordinator at its
-                    // person's idle moment: acted on here (#6811).
-                    *text = crate::long_make::told_here(*request, std::mem::take(text));
-                }
+                written_here(&mut command);
                 // A written request is kept for the thread as the note it
                 // is, with the answer to it (`Thread::written`).
                 sign_in_written(&command);
@@ -14583,7 +14574,7 @@ mod tests {
     }
 
     /// The reviewer's P2 on #3050: with scoped context off, the owner's
-    /// turn, then the known file gone and one unknown face in view. The
+    /// turn, then the known answer gone and one unknown face in view. The
     /// session is still counted for the owner (their sticky presence, 30 s),
     /// but the typed name follows the visitor's own lease, the room's, so
     /// the visitor's request carries none; with scoped context on, the
@@ -14629,7 +14620,7 @@ mod tests {
         };
         let name = "Example Name";
         let who = root.join("who.sock");
-        let known = crate::known_faces::known_file_of(&who);
+        let known = crate::known_faces::known_of(&who);
         let told_for = super::memory_context(
             Arc::new(Mutex::new(super::Sessions::default())),
             None,
@@ -14662,7 +14653,7 @@ mod tests {
         };
         let modes = [super::Chosen::ByPresence, super::Chosen::ByLease];
         // The owner's turn: their known face, alone in view.
-        std::fs::write(&known, name).unwrap();
+        crate::eyes_known::text(&known, name);
         one_face();
         let owner = scope(1, ScopeSnapshot::of(name));
         for mode in modes {
@@ -14670,7 +14661,7 @@ mod tests {
             assert!(told.contains(name), "the owner, {mode:?}: {told}");
         }
         // They go; a face the lamp doesn't know is in view, within 30 s.
-        std::fs::remove_file(&known).unwrap();
+        crate::eyes_known::nobody(&known);
         one_face();
         let visitor = scope(2, ScopeSnapshot::room());
         for mode in modes {
@@ -19435,7 +19426,7 @@ mod tests {
             let mut gate = Gate::new(boot, NOW);
             gate.install(NOW, before, &mut engine).unwrap();
             let face = directory.path.join("face");
-            std::fs::write(&face, "credit-fixture").unwrap();
+            crate::eyes_known::text(&face, "credit-fixture");
             assert!(cache.replace(
                 cache.begin_refresh(),
                 crate::known_faces::FaceObservation::read(&face)
@@ -19935,6 +19926,45 @@ mod tests {
         assert!(next_output(&mut off).is_none());
     }
 
+    /// #10672, through the worker's intake: a tagged note of what became
+    /// of an agent's task reaches the engine untagged, as the note it was,
+    /// its tasks kept for its request, so its line is its asker's.
+    #[test]
+    fn an_agent_task_news_note_reaches_the_engine_untagged() {
+        crate::task_stop::keep_handed_by(
+            "s10672r",
+            8,
+            Some("p-owner"),
+            ("Claude Code: sum up my inbox", 77),
+        );
+        let mut command = ProviderInput::Written {
+            request: 10_672_201,
+            session: 1,
+            privacy_generation: 1,
+            text: "(Agent task news: s10672r:8:failed.) (Nobody has spoken. News.)".into(),
+            look: false,
+            search: false,
+            quoted: false,
+            look_of: None,
+            news: true,
+            moment: false,
+        };
+        written_here(&mut command);
+        let ProviderInput::Written { text, .. } = &command else {
+            unreachable!()
+        };
+        assert_eq!(text, "(Nobody has spoken. News.)");
+        assert_eq!(
+            crate::task_news::asked_in(10_672_201, "p-owner"),
+            Some(vec![(
+                "Claude Code: sum up my inbox".to_owned(),
+                77,
+                "failed".to_owned(),
+                crate::task_news::Handle::default()
+            )])
+        );
+    }
+
     /// #2137's redesign, step 5: the second worker's own path, not only
     /// `sign_in`'s functions. A sign-in's news marks the request it is
     /// written in, and the lamp's words of that request leave the engine as
@@ -20346,8 +20376,9 @@ mod tests {
     }
 
     /// c0a4 ROW c0a4-6 (#7930), rebuilt on the Mac: the ask, its read-back
-    /// with `start_agent_task` (never kept: its arguments are the person's
-    /// words), the model's own `confirm_agent_task` on "Yes, please.", then
+    /// with `start_agent_task` (kept with its `who` and `where` only,
+    /// `second_provider::kept_start`; left out here), the model's own
+    /// `confirm_agent_task` on "Yes, please.", then
     /// "Hey Lamp, how far is it?". The history the second route sends for
     /// that last line (`PAI_HISTORY_KEEPS_CALLS`, `PAI_HISTORY_SAID_ONCE`
     /// on, as in the product) carries the hand-over as a kept confirm told
@@ -21959,7 +21990,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir).unwrap();
         let known = dir.join("known");
-        std::fs::write(&known, "Pippa").unwrap();
+        crate::eyes_known::text(&known, "Pippa");
         let pippa = crate::known_faces::memory_person("Pippa");
         // The owner's own face is told the role too (Kai, 18 Dec).
         crate::known_faces::owner_for_test(Some(Some("Pippa".into())));
@@ -21996,8 +22027,8 @@ mod tests {
         ] {
             assert_eq!(known_name_told(who, person), "", "{who:?} {person:?}");
         }
-        // The face gone: no known file.
-        std::fs::remove_file(&known).unwrap();
+        // The face gone: no known answer.
+        crate::eyes_known::nobody(&known);
         assert_eq!(known_name_told(Some(&known), Some(&pippa)), "");
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -22036,11 +22067,11 @@ mod tests {
             assert_eq!(nobody_known_told(who, in_view), "", "{who:?} {in_view:?}");
         }
         // A known face: their name is told instead, never this.
-        std::fs::write(&known, "Pippa").unwrap();
+        crate::eyes_known::text(&known, "Pippa");
         assert_eq!(nobody_known_told(Some(&known), Some(1)), "");
         // An unsure hold of a known face is not nobody (#5738).
-        std::fs::remove_file(&known).unwrap();
-        std::fs::write(crate::speaking_faces::known_unsure_of(&known), "Pippa").unwrap();
+        crate::eyes_known::nobody(&known);
+        crate::eyes_known::unsure(&known, Some(("Pippa", None)));
         assert_eq!(nobody_known_told(Some(&known), Some(1)), "");
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -22241,7 +22272,7 @@ mod tests {
         use crate::memory_scope::{FaceCache, RequestKey, RequestScope};
         let kept = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
         let known = std::env::temp_dir().join(format!("ten-narrowed-{}", std::process::id()));
-        std::fs::write(&known, "A").unwrap();
+        crate::eyes_known::text(&known, "A");
         let cache = FaceCache::default();
         cache.replace(
             cache.begin_refresh(),
@@ -22295,7 +22326,7 @@ mod tests {
             )
         };
         *crate::thread::THREAD.lock().unwrap() = kept;
-        std::fs::remove_file(known).unwrap();
+        crate::eyes_known::nobody(&known);
         assert!(
             room.contains("The code is 417.") && !room.contains("Mine is 9."),
             "{room}"
@@ -22635,10 +22666,10 @@ mod tests {
         );
         let start = Instant::now();
         let mut sessions = Sessions::default();
-        std::fs::write(&file, "B\n").unwrap();
+        crate::eyes_known::text(&file, "B\n");
         let (_, person) = sessions.open(Some(&file), start + Duration::from_secs(30));
         assert_eq!(person, Some(crate::remember::person_id("B")));
-        std::fs::write(&file, "A\n").unwrap();
+        crate::eyes_known::text(&file, "A\n");
         let mut opened = Vec::new();
         for at in [3_600, 3_605] {
             opened.push(
@@ -22678,11 +22709,11 @@ mod tests {
         let at = |seconds| start + Duration::from_secs(seconds);
         let sessions = Mutex::new(Sessions::default());
         let room = sessions.lock().unwrap().open(None, at(0));
-        std::fs::write(&file, "Ossa\n").unwrap();
+        crate::eyes_known::text(&file, "Ossa\n");
         let first = hits_person(&sessions, Some(&file), at(1));
         let notes = sessions.lock().unwrap().open(Some(&file), at(1));
         let next = sessions.lock().unwrap().open(Some(&file), at(2));
-        std::fs::write(&file, "Kesh\n").unwrap();
+        crate::eyes_known::text(&file, "Kesh\n");
         let other = hits_person(&sessions, Some(&file), at(3));
         *crate::thread::THREAD
             .lock()
@@ -22744,7 +22775,7 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("known");
-        std::fs::write(&file, "Kesh\n").unwrap();
+        crate::eyes_known::text(&file, "Kesh\n");
         let now = Instant::now();
         let sessions = Mutex::new(Sessions::default());
         let key = RequestKey {
@@ -22844,7 +22875,7 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("known");
-        std::fs::write(&file, "Kesh\n").unwrap();
+        crate::eyes_known::text(&file, "Kesh\n");
         let now = Instant::now();
         let sessions = Mutex::new(Sessions::default());
         let key = RequestKey {
@@ -31069,7 +31100,7 @@ mod memory_switches {
         }
         // Someone known at the lamp, bound to the turn as its engine binds it.
         let known = dir.join("known");
-        std::fs::write(&known, "A").unwrap();
+        crate::eyes_known::text(&known, "A");
         let faces = FaceCache::default();
         faces.replace(
             faces.begin_refresh(),
@@ -31419,7 +31450,7 @@ mod memory_observer {
             )
             .unwrap();
         };
-        let known = crate::known_faces::known_file_of(&root.join("who.sock"));
+        let known = crate::known_faces::known_of(&root.join("who.sock"));
         let declared = crate::known_faces::tools_checked(true);
         let declare: super::super::net::Declare = Arc::new(move || declared.clone());
         let asks = Chat::deepseek("deepseek-chat", "k", declare.clone(), false).unwrap();
@@ -31435,7 +31466,7 @@ mod memory_observer {
             Some(serde_json::json!({"type": "function", "function": {"name": "remember_my_face"}}));
         let another = turn("Call me Tove.");
         look(1);
-        std::fs::write(&known, "Kess\n").unwrap();
+        crate::eyes_known::text(&known, "Kess\n");
         assert_eq!(choice(&forcing, &another), remember);
         // As before the switch: nothing forced.
         assert_eq!(choice(&asks, &another), None);
@@ -31446,7 +31477,7 @@ mod memory_observer {
         look(2);
         assert_eq!(choice(&forcing, &another), None);
         look(1);
-        std::fs::remove_file(&known).unwrap();
+        crate::eyes_known::nobody(&known);
         assert_eq!(choice(&forcing, &another), None);
         std::fs::remove_dir_all(root).unwrap();
     }

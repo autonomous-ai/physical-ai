@@ -70,7 +70,7 @@ async fn run(turns: &[Turn]) -> Ran {
     run_seen(turns, None).await
 }
 
-/// The face the eyes give each person at the lamp, beside the known file.
+/// The face the eyes give each person at the lamp, beside the known answer.
 fn face_of(who: &str) -> &'static str {
     match who {
         "A" => "f1",
@@ -80,13 +80,13 @@ fn face_of(who: &str) -> &'static str {
 }
 
 /// One turn's eyes: whom they see speaking, and whether the known face is
-/// beside the known file.
+/// beside the known answer.
 type Sight = (&'static [&'static str], bool);
 
 /// [`run`], with the eyes reading speaking (`PAI_EYES_SPEAKING=on`,
 /// #2377) when `sight` is given: for each turn, whom the eyes see speaking
 /// while it is said, A (`f1`) and B (`f2`) both in view, and whether the
-/// known person's face is beside the known file (a missing reading when
+/// known person's face is beside the known answer (a missing reading when
 /// not).
 async fn run_seen(turns: &[Turn], sight: Option<&[Sight]>) -> Ran {
     run_seen_from(turns, sight, 1).await
@@ -118,7 +118,7 @@ async fn run_full(
     doubt_undoes: bool,
     result: Value,
 ) -> Ran {
-    use crate::speaking_faces::{SpeakingFaces, known_face_of};
+    use crate::speaking_faces::SpeakingFaces;
     use std::sync::atomic::{AtomicBool, Ordering};
     let mut chats = VecDeque::new();
     for (who, _, lamp, _) in turns {
@@ -250,14 +250,12 @@ async fn run_full(
         let request = at as u64 + first;
         *now.lock().unwrap() += Duration::from_secs(*after);
         let (speaking, face_beside) = sight.map_or((&[][..], false), |sight| sight[at]);
-        let _ = std::fs::remove_file(known_face_of(&path));
         let seen = if who.is_empty() {
+            crate::eyes_known::nobody(&path);
             None
         } else {
-            std::fs::write(&path, who).unwrap();
-            if face_beside {
-                std::fs::write(known_face_of(&path), format!("{}\n", face_of(who))).unwrap();
-            }
+            crate::eyes_known::name(&path, who, None);
+            crate::eyes_known::face(&path, face_beside.then(|| face_of(who)));
             crate::known_faces::FaceObservation::read(&path)
         };
         cache.replace(cache.begin_refresh(), seen);
@@ -334,8 +332,7 @@ async fn run_full(
         events.extend(turn(&mut engine).await);
         engine.retire_through(request);
     }
-    let _ = std::fs::remove_file(known_face_of(&path));
-    let _ = std::fs::remove_file(path);
+    crate::eyes_known::nobody(&path);
     let calls = forgets
         .lock()
         .unwrap()
@@ -1332,7 +1329,7 @@ async fn a_held_forget_stands_only_on_a_question_that_names_it() {
 /// #2377, the reviewer's P3 1 on #2340: where the eyes read speaking
 /// (`PAI_EYES_SPEAKING=on`), a held forget's yes is dropped when another
 /// face is seen saying it: another face speaking while A is at the lamp,
-/// both, or no known face beside the known file (a missing reading) runs
+/// both, or no known face beside the known answer (a missing reading) runs
 /// nothing, and the model is told once that the yes did not count. A's own
 /// face seen saying it, or nobody seen saying it (the line A's, no mouth
 /// asked of it, #10529), runs exactly the call.
@@ -1952,7 +1949,7 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
             std::process::id(),
             std::thread::current().id()
         ));
-        std::fs::write(&path, "A").unwrap();
+        crate::eyes_known::name(&path, "A", None);
         let cache = Arc::new(FaceCache::default());
         engine = engine.with_memory_scope(
             pai_turn_owner::BootId::new([43; 16]).unwrap(),
@@ -1967,7 +1964,7 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
             cache.begin_refresh(),
             crate::known_faces::FaceObservation::read(&path),
         );
-        std::fs::remove_file(path).unwrap();
+        crate::eyes_known::nobody(&path);
     }
     let request = 5_878_100;
     engine.submit(start(request));
@@ -2070,32 +2067,6 @@ fn a_yes_not_the_held_persons_says_why() {
         let why = not_theirs(line.as_ref(), &held).unwrap();
         assert_eq!(why, said);
         assert!(!why.contains("p-"), "no id is said: {why}");
-    }
-}
-
-/// Friday's follow-up on #6990: a late one-face yes reads "too late" from
-/// anyone on the line, another person or no one known included; only an
-/// in-time yes says whose it is not.
-#[test]
-fn a_late_one_face_yes_reads_too_late_whoever_says_it() {
-    let held: HeldAsker = (3, "p-a".to_owned());
-    let lines = [
-        None,
-        Some(held.clone()),
-        Some((4, "p-a".to_owned())),
-        Some((3, "p-b".to_owned())),
-    ];
-    for line in &lines {
-        assert_eq!(
-            late_or_not_theirs(true, line.as_ref(), &held),
-            Some("too late"),
-            "{line:?}"
-        );
-        assert_eq!(
-            late_or_not_theirs(false, line.as_ref(), &held),
-            not_theirs(line.as_ref(), &held),
-            "{line:?}"
-        );
     }
 }
 
@@ -2326,20 +2297,14 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
 }
 
 /// #7478: `take_held_forget` on "Yes.", with a held `name` forget asked of
-/// A in session 3, one-face as given, and the line `line`'s
-/// (both the session's asker and the line's person) `after` the hold.
-fn taken_on(name: &str, one_face: bool, line: Option<HeldAsker>, after: Duration) -> Taken {
-    taken_said(name, one_face, "Yes.", line, after)
+/// A in session 3, and the line `line`'s (both the session's asker and the
+/// line's person) `after` the hold.
+fn taken_on(name: &str, line: Option<HeldAsker>, after: Duration) -> Taken {
+    taken_said(name, "Yes.", line, after)
 }
 
 /// [`taken_on`] on the line `said`.
-fn taken_said(
-    name: &str,
-    one_face: bool,
-    said: &str,
-    line: Option<HeldAsker>,
-    after: Duration,
-) -> Taken {
+fn taken_said(name: &str, said: &str, line: Option<HeldAsker>, after: Duration) -> Taken {
     let (engine, _, _) = scripted(Arc::new(Script::default()));
     let at = Instant::now();
     let held: HeldAsker = (3, crate::remember::person_id("A"));
@@ -2352,9 +2317,6 @@ fn taken_said(
             asked: true,
             line: None,
             asked_again: false,
-            one_face,
-            offered_alone: false,
-            face_yes: false,
         });
     }
     take_held_forget(
@@ -2380,38 +2342,9 @@ fn same_later_none_other() -> [(Option<HeldAsker>, bool); 4] {
     ]
 }
 
-/// What `taken` tells the model, or none, as [`answer`] tells it: a
-/// one-face drop's note on the model's call to that forget
-/// ([`Taken::OnForget`]).
+/// What `taken` tells the model, or none, as [`answer`] tells it.
 fn told(taken: &Taken) -> Option<String> {
-    match taken {
-        Taken::OnForget(_, note) => Some(note.clone()),
-        taken => taken.told(),
-    }
-}
-
-/// #7478 (1): a one-face forget's yes too late tells the model it is kept,
-/// the same person's (no one known's naming nothing held, the P3 on
-/// #7490), and another person's yes is told it was not theirs to give;
-/// none runs it, and each is told only on the model's forget call.
-#[test]
-fn a_late_one_face_yes_tells_the_model_nothing_was_forgotten() {
-    let late = crate::remember::ONE_FACE_FORGET_YES_FOR + Duration::from_secs(1);
-    for (line, other) in same_later_none_other() {
-        let taken = taken_on(crate::remember::FORGET, true, line.clone(), late);
-        let want = if other {
-            crate::remember::not_theirs_told(crate::remember::THAT_YES)
-        } else if line.is_none() {
-            crate::remember::unknown_late_told(crate::remember::THAT_YES)
-        } else {
-            crate::remember::unknown_yes_told(crate::remember::FORGET)
-        };
-        assert!(
-            matches!(taken, Taken::OnForget(..)),
-            "{line:?}: told at once"
-        );
-        assert_eq!(told(&taken), Some(want), "{line:?}");
-    }
+    taken.told()
 }
 
 /// The first builder on #7490: a hold past its window and
@@ -2422,126 +2355,29 @@ fn a_late_one_face_yes_tells_the_model_nothing_was_forgotten() {
 #[test]
 fn a_hold_past_its_window_and_grace_is_let_go_silently() {
     let grace = crate::remember::HELD_FORGET_GRACE;
-    for (name, one_face, window) in [
-        (
-            crate::remember::FORGET,
-            true,
-            crate::remember::ONE_FACE_FORGET_YES_FOR,
-        ),
-        (
-            crate::remember::FORGET,
-            false,
-            crate::remember::HELD_FORGET_FOR,
-        ),
-        (
-            crate::known_faces::FORGET,
-            false,
-            crate::remember::HELD_FORGET_FOR,
-        ),
-    ] {
+    let window = crate::remember::HELD_FORGET_FOR;
+    for name in [crate::remember::FORGET, crate::known_faces::FORGET] {
         for (line, _) in same_later_none_other() {
             for said in ["Yes.", "Forget my bike lock code."] {
                 for after in [
                     window + grace + Duration::from_secs(1),
                     Duration::from_secs(3600),
                 ] {
-                    let taken = taken_said(name, one_face, said, line.clone(), after);
+                    let taken = taken_said(name, said, line.clone(), after);
                     assert!(
                         matches!(taken, Taken::Nothing),
-                        "{name} {one_face:?} {said:?} {line:?} {after:?}: not let go"
+                        "{name} {said:?} {line:?} {after:?}: not let go"
                     );
                 }
             }
         }
         // Within the grace a late yes is still taken, and told.
-        let taken = taken_on(name, one_face, None, window + grace);
-        assert!(
-            told(&taken).is_some(),
-            "{name} {one_face:?}: within the grace"
-        );
+        let taken = taken_on(name, None, window + grace);
+        assert!(told(&taken).is_some(), "{name}: within the grace");
     }
 }
 
-/// The P3 on #7490: a late line from no one known, within its kind's
-/// window plus `remember::HELD_FORGET_GRACE` (past it nothing is told),
-/// names neither the kind of thing held nor its call.
-#[test]
-fn a_late_line_from_no_one_known_names_nothing_held() {
-    let late = crate::remember::ONE_FACE_FORGET_YES_FOR + Duration::from_secs(1);
-    let name = crate::remember::FORGET;
-    let note = told(&taken_on(name, true, None, late))
-        .unwrap_or_default()
-        .to_lowercase();
-    assert!(note.contains("nothing was forgotten"), "{name}: {note}");
-    for word in ["blue", "umbrella", "face", "everything", "_", "call"] {
-        assert!(!note.contains(word), "{name}: {word:?} in {note}");
-    }
-}
-
-/// The Reviewer-lead's P2 on #7490: a held one-face forget's line dropped
-/// (late, from no one known, another person's) is told only when the
-/// model's round on that line calls the forget, naming nothing else
-/// ([`told_on_forget`], #7971's door), as that call's answer. A line it
-/// answers with no forget ("Good morning." past the 30 s, a question from
-/// someone unknown in time) is told nothing.
-#[test]
-fn a_dropped_one_face_line_is_told_only_on_the_models_forget_call() {
-    let late = crate::remember::ONE_FACE_FORGET_YES_FOR + Duration::from_secs(1);
-    let a = crate::remember::person_id("A");
-    let b = crate::remember::person_id("B");
-    for (what, said, line, after, want) in [
-        (
-            "past the 30 s, no yes",
-            "Good morning.",
-            Some((3, a.clone())),
-            late,
-            crate::remember::unknown_yes_told(crate::remember::FORGET),
-        ),
-        (
-            "in time, no one known, no yes",
-            "What time is it?",
-            None,
-            Duration::from_secs(5),
-            crate::remember::unknown_yes_told(crate::remember::FORGET),
-        ),
-        (
-            "their yes, late",
-            "Yes.",
-            Some((3, a)),
-            late,
-            crate::remember::unknown_yes_told(crate::remember::FORGET),
-        ),
-        (
-            "another person's yes",
-            "Yes.",
-            Some((3, b)),
-            Duration::from_secs(5),
-            crate::remember::not_theirs_told(crate::remember::THAT_YES),
-        ),
-    ] {
-        let taken = taken_said(crate::remember::FORGET, true, said, line, after);
-        let Taken::OnForget(held, note) = taken else {
-            panic!("{what}: not held for the model's forget");
-        };
-        assert_eq!(note, want, "{what}");
-        let other = call("c1", "get_time", json!({}));
-        for calls in [vec![], vec![other.clone()]] {
-            assert_eq!(
-                told_on_forget(2, 1, said, &held, &calls),
-                None,
-                "{what}: told with no forget call"
-            );
-        }
-        let forget = call("f2", crate::remember::FORGET, json!({}));
-        assert_eq!(
-            told_on_forget(2, 1, said, &held, &[other, forget]),
-            Some("f2".to_owned()),
-            "{what}: the forget call is told"
-        );
-    }
-}
-
-/// #7478 (2): a held forget that is not one-face, its plain yes dropped as
+/// #7478 (2): a held forget, its plain yes dropped as
 /// too late, from no one known, theirs in a later session or another
 /// person's, tells the model one of the two notes; none runs it.
 #[test]
@@ -2559,7 +2395,7 @@ fn a_held_forgets_dropped_yes_tells_the_model_nothing_was_forgotten() {
                 if in_time_theirs {
                     continue;
                 }
-                let taken = taken_on(name, false, line.clone(), after);
+                let taken = taken_on(name, line.clone(), after);
                 let want = if other {
                     crate::remember::not_theirs_told(crate::remember::THAT_YES)
                 } else {
@@ -2581,13 +2417,12 @@ fn a_held_forgets_dropped_yes_tells_the_model_nothing_was_forgotten() {
 #[test]
 fn another_persons_yes_note_never_names_the_held_thing() {
     let b = Some((3, crate::remember::person_id("B")));
-    for (name, one_face) in [
-        (crate::remember::FORGET, true),
-        (crate::remember::FORGET, false),
-        (crate::remember::FORGET_EVERYTHING, false),
-        (crate::known_faces::FORGET, false),
+    for name in [
+        crate::remember::FORGET,
+        crate::remember::FORGET_EVERYTHING,
+        crate::known_faces::FORGET,
     ] {
-        let taken = taken_on(name, one_face, b.clone(), Duration::from_secs(5));
+        let taken = taken_on(name, b.clone(), Duration::from_secs(5));
         let note = told(&taken).unwrap_or_default().to_lowercase();
         assert!(note.contains("nothing was forgotten"), "{name}: {note}");
         for word in ["blue", "umbrella", "face", "everything", "name", "_"] {
@@ -2686,13 +2521,6 @@ async fn a_take_back_is_said_before_a_held_live_figure_asks_again() {
     );
 }
 
-/// A single face never authorizes a forget in the product.
-#[test]
-fn one_face_forgets_on_yes_unset_is_off() {
-    set_one_face_forgets_on_yes_for_test(None);
-    assert!(!one_face_forgets_on_yes());
-}
-
 /// A privacy change drops a held forget: a yes after the switch closed and
 /// opened again answers nothing in code (the person's ruling on #8215,
 /// `Engine::privacy`). Ported from the ask-once test #11578 removed onto a
@@ -2714,9 +2542,6 @@ async fn a_privacy_change_drops_a_held_wipe_and_its_yes_runs_nothing() {
                 asked: true,
                 line: None,
                 asked_again: false,
-                one_face: false,
-                offered_alone: false,
-                face_yes: false,
             });
         }
         if privacy_changes {
@@ -2749,7 +2574,7 @@ async fn a_privacy_change_drops_a_held_wipe_and_its_yes_runs_nothing() {
 /// forget ran once.
 #[tokio::test]
 async fn a_held_forget_their_yes_ran_is_never_joined_to_the_line_that_cuts_it() {
-    use crate::speaking_faces::{SpeakingFaces, known_face_of};
+    use crate::speaking_faces::SpeakingFaces;
     // Its turns write the one thread: never beside a test that reads it.
     let _one = crate::provider_worker::tests::one_thread();
     let script = Arc::new(Script {
@@ -2818,8 +2643,8 @@ async fn a_held_forget_their_yes_ran_is_never_joined_to_the_line_that_cuts_it() 
         Some((("eyes", 0), &pai_msgs::Faces { faces: Vec::new() })),
     );
     std::thread::sleep(Duration::from_millis(20));
-    let _ = std::fs::remove_file(known_face_of(&path));
-    std::fs::write(&path, "A").unwrap();
+    crate::eyes_known::nobody(&path);
+    crate::eyes_known::name(&path, "A", None);
     let say = |engine: &mut Engine, request: u64| {
         cache.replace(
             cache.begin_refresh(),
@@ -2860,7 +2685,7 @@ async fn a_held_forget_their_yes_ran_is_never_joined_to_the_line_that_cuts_it() 
             break;
         }
     }
-    let _ = std::fs::remove_file(path);
+    crate::eyes_known::nobody(&path);
     let asked = script.asked.lock().unwrap();
     assert_eq!(
         asked.last().and_then(|chat| chat.last()),

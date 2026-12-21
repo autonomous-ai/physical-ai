@@ -26,9 +26,15 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
-## Unreleased
+## 0.1.113rc9.dev0 · not released
 
-The Store sign-in and the simulator's background mode are set by `PAI_STORE_TOKEN`, `PAI_STORE_URL`, `PAI_ACCOUNT_URL` and `PAI_SIM_BACKGROUND`. The Store settings by their older names still work, and the new names win; the background setting is the simulator's own, set for its child.
+The Store sign-in and the simulator's background mode are set by `PAI_STORE_TOKEN`, `PAI_STORE_URL`, `PAI_ACCOUNT_URL` and `PAI_SIM_BACKGROUND`. The Store settings by their older names still work, and the new names win; the background setting is the simulator's own, set for its child. The SDK's folder is set by `PAI_HOME`, the wheel `start.sh` installs by `PAI_SDK`, both still read by their older names.
+
+- `pai sim --programs-by SOCKET` runs its programs through a host, `pai sim programs SOCKET`, as the host's user instead of the simulator's: a program can then read none of the simulator's environment, files or memory, nor signal it. The host takes only the simulator's user (`--from-user`), gives each program the host's own `HOME`, `USER`, `LOGNAME` and `TMPDIR`, and ends a program's whole group once it ends or the simulator goes. The programs' folders are readable by the host's user and written by the simulator alone. Without `--programs-by`, the simulator runs its programs itself, as before. macOS and Linux.
+
+- `pai sim` can tell its own runner from a program. Started with a token (`PAI_SIM_TRUST`, or `PAI_SIM_TRUST_FILE`: a file it reads once and removes), it trusts only the clients that open with it (`pai` sends it from `PAI_SIM_TRUST`, or `pai.client.connect(..., trust=)`; no deployed program is given it). Any other client can't publish what the simulated robot says (`light/state`, `light/drawn`, `light/mark_drawn`, `voice/said`, `sim/...`). While a moment that a trusted client started plays, it also can't publish what the room says (people, their words, the camera, the senses, the moment's own events), nor change the scene or the moment. Its publish is dropped with one error status, before the room, the moment's goals or a recorder hear it. A program's own commands (`light/command`, `photo/take`, `home/scene`...) go as before. Without a token, every client may do everything, as before.
+
+- `pai hello` on a robot with no body (an Intern) says it connected and cannot nod, `"moved": false`, instead of failing with "body/mood failed: no such socket". On a lamp, or a robot that doesn't say its kind, that answer means its body program isn't answering, and `pai hello` still fails and says so.
 
 ## 0.1.113rc8 · release candidate 8
 
@@ -56,6 +62,9 @@ See [the simulator commands](guide/cli.md#sim--a-simulated-lamp-with-no-lamp).
 The topic reference and `pai info` give units and meanings for the robot's senses.
 The catalogs also include `brain/events` and `tasks/engines`.
 
+- `humans/seems`, how the near face seems, stays on the lamp: the bridge no longer lists it, and the catalogs and
+  reference leave it out. A mood is read on the lamp and never sent out.
+- `mood/state` reaches a program without `felt`, what the lamp felt, which a face read can start.
 - The apps guide has a Run your app section: the second install (`lampos`), `app.json`, `pai app check` and a run against `FakeLamp`. When a program entry is missing and the folder contains `app.json` and `src/`, `pai deploy` explains how to try the app with `FakeLamp`.
 - Errors say what is wrong: a timeout of 0, a negative or NaN is a `ValueError` (`RangeError` in JavaScript), `pai sim --port` takes 0 to 65535, a bad address in JavaScript names the address, and a refused connection says to run `pai doctor`.
 - `pai logs`, `start`, `stop` and `rm` take `build_light` or `build-light`. `pai echo` of a topic nothing says yet says it is waiting.

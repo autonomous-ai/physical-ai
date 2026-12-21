@@ -88,7 +88,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
-    // What the lamp sees for its skills (#6543, docs/seen.md). Before the eyes, whose visits file it keeps.
+    // What the lamp sees for its skills (#6543, docs/seen.md). Before the eyes, which count visits by its seen/opt_in.
     embedded!("pai-seen.service"),
     // The NPU's one owner (#7415, docs/npu.md); LAMP_NPU=on in the unit (with
     // it unset it idles touching nothing). lamp-control forwards `pose`.
@@ -107,11 +107,11 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // kept (#1685, #5977) ask it.
     embedded!("pai-skills-manage.socket"),
     embedded!("pai-skills-manage@.service"),
-    // The eyes' camera helper (#2892): root's, started by its socket for
-    // each ask, so the socket is enabled and the template never is.
-    // lamp-eyes asks it after a camera stops opening.
-    embedded!("pai-eyes-camera.socket"),
-    embedded!("pai-eyes-camera@.service"),
+    // The eyes' camera helper (#2892): root's, resident, answering the
+    // bus's private call camera/reauthorize for pai-eyes alone (#10152: its
+    // socket and the template it started are gone), enabled as a part of
+    // the target. pai-eyes asks it after a camera stops opening.
+    embedded!("pai-eyes-camera-helper.service"),
     embedded!("pai-records.service"),
     embedded!("pai-records.timer"),
     embedded!("lamp-update.service"),
@@ -190,7 +190,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-controls.service",
     "pai-ears.service",
     "pai-expression.service",
-    "pai-eyes-camera@.service",
+    "pai-eyes-camera-helper.service",
     "pai-eyes.service",
     "pai-health.service",
     "pai-keeper-restart@.service",
@@ -230,13 +230,8 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 
 /// The skills every lamp receives: each a folder of `skills/`, put in
 /// `/var/lib/lampOS/skills/` whole but for its `tests/` ([`SETTINGS`]).
-/// Every core skill is one (the owner: core skills are always installed;
-/// `tests/install.rs` holds the two lists equal). Skills with no entry in
-/// [`PRODUCT_SKILLS_OFF`] use their own defaults. The eight optional desk
-/// and air nudges are absent from both install and the signed bundle.
-/// The skills in
-/// [`PRODUCT_SKILLS_OFF`] are installed disabled until their lamp checks,
-/// so none of their functions reach a session.
+/// Each ships enabled, with its own defaults. Trial skills and optional
+/// nudges stay outside both install and the signed bundle.
 /// Every behaviour that has a skill runs as the skill (the owner, 19 Oct):
 /// the voice's own hello is off in `lamp-voice.service`, and its reminders
 /// and task news wait for the skill's ask (`LAMP_SCHEDULE_SPEAK=skill`,
@@ -270,24 +265,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // skill since its played check with a person on lamp-9adf (4 Nov). It
     // shares the wellbeing nudges' function, in no budget.
     "sit-back",
-    // Posture (#6543, the owner's call of 23 Nov, split from Sit back): V1's
-    // posture reminder from the cloud's posture reading (`humans/posture`,
-    // lamp-seen's with `LAMP_SEEN_POSTURE=on`, off in the product units since
-    // 30 Nov, the owner, so it is quiet), a word naming the region.
-    // It shares the wellbeing nudges' function, not their hour (#8377).
-    "posture",
-    // The seen reactions (#6543): a line at a drink, eating, tiredness or
-    // celebrating that lamp-seen saw, product skills by the owner's call
-    // (c6957458843). Silent without the owner's yes: they read only
-    // `humans/doing_more`, said with `LAMP_SEEN_MORE_DOINGS=on` (off in the
-    // product units since 30 Nov, the owner and the boss, so they are quiet), and hear it
-    // under the owner's desk-noticing yes, which covers them (the owner's
-    // call, 23 Nov on #7668; `pai_skills::SEEN_PRODUCT`). Their one function, `seen_remarks` (their
-    // `[stop]`), is reached through `use_skill`.
-    "seen-celebrate",
-    "seen-drink",
-    "seen-eat",
-    "seen-tired",
     // A pet on the head (#3997, Part of #4133): Head pat's line, now and
     // then, and its wiggle at every pet, on `controls/pet`, which the
     // product's lamp-controls says; the design owner's
@@ -310,73 +287,57 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
-    // Installed disabled ([`PRODUCT_SKILLS_OFF`]).
-    "light-out",
-    "smoky-air",
-    "feelings",
-    "room-temperature",
-    "room-humidity",
 ];
 
-/// The product skills installed disabled, each with why: install and a
-/// round's bundle write [`OFF_LINE`] above the folder's own `skill.toml`,
-/// so the folder in `skills/` (and a lamp run from it) keeps its own
-/// default and its cases. A skill leaves this list once its lamp check has
-/// passed; until then a person or a trial turns it on on the lamp itself.
-pub const PRODUCT_SKILLS_OFF: &[(&str, &str)] = &[
-    (
-        "light-out",
-        "not yet seen on a lamp (#1677): the eyes say `room/presence` in the product since \
-         `LAMP_PRESENCE=on` (#4955), but the light going out and coming back waits for its own \
-         lamp check: someone reading face down at the desk must never lose their light",
-    ),
-    // #1679's three core skills come with the product: Light show since
-    // #5745, Light scenes and Point the light since #5744.
-    // #1684's Smoky air, merged off (the first builder, #1722): a trial puts
-    // it on by hand. It comes with the product once the four real traces
-    // are recorded on a lamp with an air sensor and its provisional numbers
-    // are set again from them. Dusty air came on with V1's numbers (#9608).
-    (
-        "smoky-air",
-        "not measured for false alarms yet (#1684): its numbers wait for real traces of kettle \
-         steam, toast, a candle blown out and a match, recorded on a lamp with an air sensor and \
-         replayed",
-    ),
-    // #3691's core skill, built and not yet seen on a lamp.
-    (
-        "feelings",
-        "not yet seen on a lamp (#3691): each feeling's move and light wait for an observer's verdict with the video face",
-    ),
-    // #9608's two core skills, V1's temperature and humidity lines, built
-    // off until the sensor reads the room.
-    (
-        "room-temperature",
-        "the air sensor sits inside the lamp's base and reads the lamp's own heat (#9608, \
-         docs/air.md: 33 to 44 degrees Celsius): on V1's lines it would tell every room it is \
-         warm",
-    ),
-    (
-        "room-humidity",
-        "the air sensor sits inside the lamp's base and reads the lamp's own heat (#9608, \
-         docs/air.md: the humidity falls as the base warms): on V1's lines it would tell every \
-         room it is dry",
-    ),
-];
-
-/// The line written above the `skill.toml` of each of
-/// [`PRODUCT_SKILLS_OFF`] on a lamp: top-level, so before any table.
-macro_rules! off_line {
-    () => {
-        "# Installed off until its lamp check (lamp-update's install::PRODUCT_SKILLS_OFF).\nenabled = false\n"
-    };
-}
-pub const OFF_LINE: &str = off_line!();
+/// Prefix in older signed bundles. Keep recognizing it when preserving
+/// a person's explicit turn-on through an update or rollback.
+pub const OFF_LINE: &str = "# Installed off until its lamp check (lamp-update's install::PRODUCT_SKILLS_OFF).\nenabled = false\n";
 
 /// The skills of `skills/` a lamp does not get yet, each with why.
 /// A product session's functions are 31 of the 32 it takes
 /// (`tests/functions.rs`): the two tools of Desk tutor and its marks would
 /// put the last of them past it, left out without a word.
 pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
+    (
+        "posture",
+        "The product stopped publishing humans/posture. Sit back uses local activity.",
+    ),
+    (
+        "seen-celebrate",
+        "The product stopped publishing humans/doing_more.",
+    ),
+    (
+        "seen-drink",
+        "The product stopped publishing humans/doing_more.",
+    ),
+    (
+        "seen-eat",
+        "The product stopped publishing humans/doing_more.",
+    ),
+    (
+        "seen-tired",
+        "The product stopped publishing humans/doing_more.",
+    ),
+    (
+        "light-out",
+        "A reader looking down could lose the light (#1677).",
+    ),
+    (
+        "smoky-air",
+        "Uncalibrated against steam, toast, candles and matches (#1684).",
+    ),
+    (
+        "feelings",
+        "Movement and light still need an observer trial (#3691).",
+    ),
+    (
+        "room-temperature",
+        "The sensor reads base heat at 33–44 °C (#9608).",
+    ),
+    (
+        "room-humidity",
+        "Base heating depresses relative humidity (#9608).",
+    ),
     (
         "comfort-break",
         "optional nudge, installed by choice (#10573)",
@@ -432,6 +393,13 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "meal-check",
         "an installable skill, not yet tried on a lamp (#3504): V1's meal reminder, which its \
          owner chooses; a played check on a lamp comes first",
+    ),
+    // Ask Grok (#11312): from the Skills Store, as it needs the person's
+    // own xAI key linked as the `grokbot` service.
+    (
+        "ask-grok",
+        "an installable Store skill (#11312): it needs the person's own xAI key, linked in the \
+         app as Ask Grok",
     ),
     // Installable reads of a linked service (V1's Store skills ported,
     // #5385, 6 Nov): each owner chooses them from the Skills Store, and a
@@ -492,19 +460,6 @@ macro_rules! core_brief {
         )
     };
 }
-/// A [`PRODUCT_SKILLS_OFF`] skill's `skill.toml`, with [`OFF_LINE`] above it.
-macro_rules! skill_file_off {
-    ($skill:literal) => {
-        (
-            concat!("/var/lib/pai/skills/", $skill, "/skill.toml"),
-            concat!(
-                off_line!(),
-                include_str!(concat!("../../../../skills/", $skill, "/skill.toml"))
-            ),
-        )
-    };
-}
-
 /// The product's settings that no build carries, and where each goes:
 /// in `/etc/lampOS/<part>/`, readable by the parts' user (docs/install.md),
 /// and the product skills' files.
@@ -553,9 +508,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("prepare-unplug", "SKILL.md"),
     skill_file!("startle", "skill.toml"),
     skill_file!("startle", "SKILL.md"),
-    // Installed disabled (PRODUCT_SKILLS_OFF).
-    skill_file_off!("light-out"),
-    skill_file!("light-out", "SKILL.md"),
     skill_file!("watch-you-leave", "skill.toml"),
     skill_file!("watch-you-leave", "SKILL.md"),
     skill_file!("watch-you-leave", "moves/watch-left.json"),
@@ -564,18 +516,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("sit-back", "SKILL.md"),
     skill_file!("sit-back", "agent.toml"),
     core_brief!("sit-back"),
-    skill_file!("posture", "skill.toml"),
-    skill_file!("posture", "SKILL.md"),
-    skill_file!("posture", "agent.toml"),
-    core_brief!("posture"),
-    skill_file!("seen-celebrate", "skill.toml"),
-    skill_file!("seen-celebrate", "SKILL.md"),
-    skill_file!("seen-drink", "skill.toml"),
-    skill_file!("seen-drink", "SKILL.md"),
-    skill_file!("seen-eat", "skill.toml"),
-    skill_file!("seen-eat", "SKILL.md"),
-    skill_file!("seen-tired", "skill.toml"),
-    skill_file!("seen-tired", "SKILL.md"),
     skill_file!("head-pat", "skill.toml"),
     skill_file!("head-pat", "SKILL.md"),
     skill_file!("head-pat", "README.md"),
@@ -606,17 +546,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("move", "moves/turn-right.json"),
     skill_file!("move", "moves/head-up.json"),
     skill_file!("move", "moves/head-down.json"),
-    skill_file_off!("smoky-air"),
-    skill_file!("smoky-air", "SKILL.md"),
-    skill_file_off!("feelings"),
-    skill_file!("feelings", "SKILL.md"),
-    skill_file!("feelings", "moves/glad-lift.json"),
-    skill_file!("feelings", "moves/perk.json"),
-    skill_file!("feelings", "moves/low-droop.json"),
-    skill_file_off!("room-temperature"),
-    skill_file!("room-temperature", "SKILL.md"),
-    skill_file_off!("room-humidity"),
-    skill_file!("room-humidity", "SKILL.md"),
 ];
 
 /// Setup's own page (docs/setup.md, "On a lamp"), written only with
@@ -642,6 +571,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
     "4e46fbc320567a6da20c7dbfccc56b7543d3ee1fe4901aa642086e07054e0855", // PAI_FACE_ANGLES: faces/ on the renamed product
+    "e58b9d1e819132883b31b43cd2c7a2ed4c28ae0882972de1122b577bdf3f8b78", // #10758: the reasoning agents' own model key, /etc/pai/voice/agents
     "709ce2c6200ed65c16f4d76355aa00d2a6be81991de0a0535c095d7a40b9c578",
     "c601cfee399fdb338d145cea3d296cb2cbdfa56c367fee6ca74dcf951e72e333", // #10966 renamed product
     "5d2e9a61a54830ce3bf8e19a6e1ff9e4c8d12c2ce55d10a169257e61bf1b34c4", // PAI_FACE_ANGLES's faces/ with the quiet hours from the app
@@ -1457,7 +1387,6 @@ pub(crate) fn enabled() -> Vec<String> {
             "pai-setup-change.socket",
             "pai-setup-wifi.socket",
             "pai-setup-keys.socket",
-            "pai-eyes-camera.socket",
         ])
         .map(str::to_owned)
         .collect()
@@ -4520,12 +4449,13 @@ mod tests {
         assert!(readme.contains(&count), "README.md does not say {count:?}");
     }
 
-    /// #2892: the eyes' camera helper is installed, its socket enabled and
-    /// its template never, and it names the same camera as the eyes, which
-    /// ask it; #4074: both on any port, since it differs by
-    /// unit (`3-1.1.4` on lamp-4ace, `3-1.3.4` on lamp-a63e).
+    /// #2892: the eyes' camera helper is installed and enabled, and it names
+    /// the same camera as the eyes, which ask it; #4074: both on any port,
+    /// since it differs by unit (`3-1.1.4` on lamp-4ace, `3-1.3.4` on
+    /// lamp-a63e). #10152: it answers the bus's `camera/reauthorize`, so no
+    /// socket of its own and no template are installed or enabled.
     #[test]
-    fn the_eyes_camera_helper_socket_is_enabled_and_names_the_eyes_camera() {
+    fn the_eyes_camera_helper_is_enabled_and_names_the_eyes_camera() {
         let unit = |name: &str| {
             PRODUCT
                 .iter()
@@ -4536,35 +4466,99 @@ mod tests {
         assert!(
             enabled()
                 .iter()
-                .any(|name| name == "pai-eyes-camera.socket")
+                .any(|name| name == "pai-eyes-camera-helper.service")
         );
         assert!(!enabled().iter().any(|name| name.contains('@')));
+        for gone in ["pai-eyes-camera.socket", "pai-eyes-camera@.service"] {
+            assert!(!PRODUCT.iter().any(|(name, _)| *name == gone), "{gone}");
+            assert!(!enabled().iter().any(|name| name == gone), "{gone}");
+        }
+        assert!(
+            !PRODUCT
+                .iter()
+                .any(|(_, text)| text.contains("/camera.sock"))
+        );
         let usb = |text: &str| {
             let at = text.find("--usb ").unwrap() + "--usb ".len();
             text[at..].split_whitespace().next().unwrap().to_owned()
         };
         // The same camera: the helper's ids are the eyes'.
         assert_eq!(
-            usb(unit("pai-eyes-camera@.service")),
+            usb(unit("pai-eyes-camera-helper.service")),
             usb(unit("pai-eyes.service"))
         );
+        // The flag and its value as words: whatever follows them on the line.
         assert!(
-            unit("pai-eyes.service").contains("--camera-helper /run/pai-eyes-camera/camera.sock")
+            unit("pai-eyes.service")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .windows(2)
+                .any(|w| w == ["--camera-helper", "on"])
         );
-        assert!(
-            unit("pai-eyes-camera.socket")
-                .contains("ListenStream=/run/pai-eyes-camera/camera.sock")
-        );
-        assert!(unit("pai-eyes-camera@.service").contains("pai-eyes reauthorize-camera --usb"));
+        let helper = unit("pai-eyes-camera-helper.service");
+        assert!(helper.contains("pai-eyes camera-helper --usb"));
+        // Root for sysfs, group pai for the eyes' reply socket, and the bus
+        // and its kept time writable, with no capability.
+        for line in [
+            "User=root\n",
+            "Group=pai\n",
+            "ReadWritePaths=/run/pai-bus\n",
+            "RuntimeDirectory=pai-eyes-camera\n",
+            "RuntimeDirectoryPreserve=yes\n",
+            "CapabilityBoundingSet=\n",
+            "WantedBy=pai.target\n",
+        ] {
+            assert!(helper.contains(line), "{line}");
+        }
         // #4074: the eyes and their helper name the product's camera by its
         // ids, no port and no node: every pai-eyes since 20 Oct (#2190)
         // finds the one camera with the ids on any port at each open, and
         // every channel's helper since stable 8250 (#4077) does the same.
         assert_eq!(usb(unit("pai-eyes.service")), "01da:5875");
         assert!(!unit("pai-eyes.service").contains("--device"));
-        assert_eq!(usb(unit("pai-eyes-camera@.service")), "01da:5875");
-        for name in ["pai-eyes.service", "pai-eyes-camera@.service"] {
+        assert_eq!(usb(helper), "01da:5875");
+        for name in ["pai-eyes.service", "pai-eyes-camera-helper.service"] {
             assert_eq!(unit(name).matches("--usb ").count(), 1, "{name}");
+        }
+    }
+
+    /// The private calls' writer lists name the units the product ships,
+    /// run as the users their units run as (the Reviewer-lead's P3 on
+    /// #11721): the bus checks a caller's and a server's unit and uid against
+    /// these lists alone, and a unit renamed or a `User=` changed under them
+    /// would refuse every ask on a lamp while every unit test, which binds
+    /// lists of its own, still passed. The camera helper's `camera/reauthorize`
+    /// (#10152) and pai-npu's `npu/app` (#11189).
+    #[test]
+    fn the_private_calls_writers_are_the_product_units_as_their_users() {
+        let calls: [(&str, &[pai_bus::Writer]); 4] = [
+            (
+                "camera/reauthorize callers",
+                pai_msgs::CameraReauthorize::CALLERS,
+            ),
+            (
+                "camera/reauthorize server",
+                pai_msgs::CameraReauthorize::SERVER,
+            ),
+            ("npu/app callers", pai_msgs::NpuApp::CALLERS),
+            ("npu/app server", pai_msgs::NPU_SERVER),
+        ];
+        for (what, writers) in calls {
+            assert!(!writers.is_empty(), "{what}");
+            for writer in writers {
+                let text = PRODUCT
+                    .iter()
+                    .find(|(unit, _)| *unit == writer.unit)
+                    .map(|(_, text)| *text)
+                    .unwrap_or_else(|| panic!("{what}: {} is no product unit", writer.unit));
+                // systemd's default user is root.
+                let user = text
+                    .lines()
+                    .filter_map(|line| line.trim().strip_prefix("User="))
+                    .next_back()
+                    .unwrap_or("root");
+                assert_eq!(user, writer.user, "{what}: {}", writer.unit);
+            }
         }
     }
 

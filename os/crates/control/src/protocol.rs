@@ -93,7 +93,7 @@ pub enum Part {
 /// folded to its first, [`SERVICE_CODES_FOLDED`]): their grants are
 /// `<code>-read` and `<code>-write` (#6432). One list, which pai-tasks'
 /// grant check follows; a test holds it to pai-services' catalog.
-pub const SERVICE_CODES: [&str; 14] = [
+pub const SERVICE_CODES: [&str; 15] = [
     "gmail",
     "google_calendar",
     "google_drive",
@@ -103,6 +103,7 @@ pub const SERVICE_CODES: [&str; 14] = [
     "asana",
     "ahrefs",
     "facebook",
+    "grokbot",
     "slack",
     "mondaydotcom",
     "hubspot",
@@ -1226,6 +1227,7 @@ impl Op {
                     name: "control".to_owned(),
                     step_ms: u16::try_from(*step_ms).unwrap_or(u16::MAX),
                     frames,
+                    hand_over_at_ms: None,
                 };
                 pai_body::moves::check_reach(&file, &pai_body::moves::door_reach())
                     .map_err(|why| format!("frames: a move this body cannot play: {why}"))?;

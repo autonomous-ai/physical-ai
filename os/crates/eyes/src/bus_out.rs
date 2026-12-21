@@ -14,8 +14,10 @@
 //!
 //! With `PAI_PRESENCE=on` as well (#1677), whether anyone is at the lamp,
 //! on `room/presence` ([`crate::away`]): the faces of each look that count
-//! (sure or near, [`crate::away::face_counts`]) and the voice's lines on
-//! `voice/heard`, said once a second while the eyes look.
+//! (sure or near, [`crate::away::face_counts`]), the voice's lines on
+//! `voice/heard` and a sure body on `humans/bodies/tracked`
+//! ([`crate::bodies::sure`], holding someone a face or voice showed), said
+//! once a second while the eyes look.
 use crate::{
     activity::{Judge, Look},
     away::Away,
@@ -25,8 +27,8 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanFamiliar, HumanSeems, Level,
-    RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
+    Bodies, CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanDoingNow, HumanFamiliar,
+    HumanSeems, Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
 };
 use serde::Serialize;
 use std::{io, time::Duration};
@@ -87,6 +89,11 @@ pub struct Ids {
     last: Vec<u32>,
     /// The last look's ids whose mouth read speaking.
     talking: Vec<u32>,
+    /// The last look's message: its faces, and those of them read speaking
+    /// `yes`, whoever's guess (SPAN's from the voice too), as
+    /// `humans/faces/tracked` says them: the activity read's call cue
+    /// (#10529, `crate::activity::CallCue`).
+    said: (usize, usize),
     /// Whether a new id follows the face it replaced ([`Ids::followed`]):
     /// only with `PAI_FACE_KNOWN_HOLD=on` and `PAI_FACE_REFOUND=on`
     /// ([`follows_from_environment`], #4885).
@@ -374,7 +381,18 @@ fn message_observed(
                 facing: turn.map(|degrees| facing::facing(Some(degrees), width_share, from_middle)),
             }
         })
-        .collect();
+        .collect::<Vec<Face>>();
+    ids.said = (
+        faces.len(),
+        faces
+            .iter()
+            .filter(|face| {
+                face.speaking
+                    .as_ref()
+                    .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
+            })
+            .count(),
+    );
     Faces { faces }
 }
 
@@ -439,12 +457,16 @@ pub struct BusOut {
     mouth_diagnostics: bool,
     /// With `PAI_PRESENCE=on`: whether anyone is at the lamp.
     presence: Option<Presence>,
-    /// With `pai-eyes --visits on`: how familiar the remembered person at
-    /// the lamp is (#1670).
+    /// With the recogniser: how familiar the remembered person at the lamp
+    /// is (#1670), said only while visits are counted (the owner's opt-in
+    /// on `seen/opt_in`, `crate::visits`).
     familiar: Option<Publisher>,
     /// With `pai-eyes --seems`: how the person at the lamp seems from
     /// their face (#1671).
     seems: Option<Publisher>,
+    /// With `PAI_EYES_NPU`'s `,activity`: what the person at the desk is
+    /// doing, as the activity read names it (#10529).
+    doing_now: Option<Publisher>,
     /// With `PAI_ACTIVITY=on` or `place` (the product's): what the person
     /// at the desk is doing.
     activity: Option<ActivityOut>,
@@ -469,6 +491,10 @@ struct Presence {
     /// turns on `voice/turn`.
     heard: Subscriber,
     addressed: bool,
+    /// The body in view on `humans/bodies/tracked`, the eyes' own runs
+    /// read back off the bus as any reader reads them: a sure one holds
+    /// someone, and a run with none ends a pause sooner ([`Away::body_run`]).
+    bodies: Subscriber,
     away: Away,
     /// Whether the last value said someone, for the journal's line.
     said_someone: bool,
@@ -477,10 +503,13 @@ struct Presence {
 impl BusOut {
     /// The publisher, if the environment says `on` and the bus can be used.
     /// A bus that cannot is said once and the eyes go on without. With
-    /// `familiar` (`--visits on`), how familiar the remembered person at the
-    /// lamp is is said too (#1670), and with `seems` (`--seems`), how the
-    /// person at the lamp seems from their face (#1671).
-    pub fn from_environment(familiar: bool, seems: bool) -> Option<Self> {
+    /// `familiar` (the recogniser), how familiar the remembered person at the
+    /// lamp is is declared too (#1670; said only while visits are counted,
+    /// `crate::visits`), with `seems` (`--seems`), how the person at the
+    /// lamp seems from their face (#1671), and with `doing_now`
+    /// (`PAI_EYES_NPU`'s `,activity`), what the person at the desk is doing
+    /// (#10529).
+    pub fn from_environment(familiar: bool, seems: bool, doing_now: bool) -> Option<Self> {
         if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
@@ -512,6 +541,9 @@ impl BusOut {
         if seems && let Err(error) = out.say_seems(&bus) {
             eprintln!("pai-eyes: how the person at the lamp seems is not said: {error}");
         }
+        if doing_now && let Err(error) = out.say_doing_now(&bus) {
+            eprintln!("pai-eyes: what the person at the desk is doing now is not said: {error}");
+        }
         // What this process says, so a trial can tell a build or a switch
         // that didn't take from a behaviour that didn't come (#1722, 20 Oct
         // 01:11: a pai-eyes without activity said nothing of it).
@@ -537,6 +569,9 @@ impl BusOut {
         }
         if self.seems.is_some() {
             topics.push(HumanSeems::TOPIC);
+        }
+        if self.doing_now.is_some() {
+            topics.push(HumanDoingNow::TOPIC);
         }
         let mut line = format!("said on the bus: {}", topics.join(", "));
         if !off.is_empty() {
@@ -568,12 +603,21 @@ impl BusOut {
             familiar: None,
             activity: None,
             seems: None,
+            doing_now: None,
         })
     }
 
     /// Whether `room/presence` is said (`PAI_PRESENCE=on`).
     pub fn says_presence(&self) -> bool {
         self.presence.is_some()
+    }
+
+    /// The newest look's picture's mean luma (`dark::luma`), for presence:
+    /// a body run on a dark picture is no look at the room (`Away::lit`).
+    pub fn light(&mut self, luma: f32) {
+        if let Some(presence) = self.presence.as_mut() {
+            presence.away.lit(luma);
+        }
     }
 
     /// Whether `room/presence` says someone at `now_us`: none said, nobody.
@@ -663,10 +707,12 @@ impl BusOut {
         } else {
             bus.subscribe_typed(Speech::TOPICS[0], "eyes_presence", Speech::TYPE)?
         };
+        let bodies = bus.subscribe_typed(Bodies::TOPIC, "eyes_presence", Bodies::TYPE)?;
         self.presence = Some(Presence {
             out,
             heard,
             addressed,
+            bodies,
             away: Away::default(),
             said_someone: false,
         });
@@ -706,6 +752,29 @@ impl BusOut {
     /// confidence only. Nothing without [`Self::say_seems`].
     pub fn seems(&mut self, read: HumanSeems, now_us: u64) {
         if let Some(out) = self.seems.as_mut() {
+            let _ = out.publish_json(now_us, &read);
+        }
+    }
+
+    /// Also say what the person at the desk is doing, as the activity read
+    /// names it, on `humans/doing_now` (#10529).
+    pub fn say_doing_now(&mut self, bus: &Bus) -> io::Result<()> {
+        let mut out =
+            bus.publisher_declared(HumanDoingNow::TOPIC, &HumanDoingNow::declaration(), SOURCE)?;
+        out.expires_after(Some(HumanDoingNow::LASTS));
+        self.doing_now = Some(out);
+        Ok(())
+    }
+
+    /// Whether `humans/doing_now` is said.
+    pub fn says_doing_now(&self) -> bool {
+        self.doing_now.is_some()
+    }
+
+    /// At each activity read: what the person at the desk is doing, a kind
+    /// and a confidence only. Nothing without [`Self::say_doing_now`].
+    pub fn doing_now(&mut self, read: HumanDoingNow, now_us: u64) {
+        if let Some(out) = self.doing_now.as_mut() {
             let _ = out.publish_json(now_us, &read);
         }
     }
@@ -883,6 +952,13 @@ impl BusOut {
         self.ids.index_of(id)
     }
 
+    /// The last look's faces as said on `humans/faces/tracked`, and how
+    /// many of them read speaking `yes` (none unless speaking is judged):
+    /// the activity read's call cue (#10529).
+    pub fn said_speaking(&self) -> (usize, usize) {
+        self.ids.said
+    }
+
     /// The passing id the last look gave the face at `index`.
     pub fn id_at(&self, index: usize) -> Option<u32> {
         self.ids.last.get(index).copied()
@@ -939,10 +1015,25 @@ impl BusOut {
                     presence.away.heard(line.header.at_us.min(now_us));
                 }
             }
+            // Each body run, when it was said: a sure body holds someone a
+            // face or voice showed and begins nobody; a run with none is the
+            // body looked for and nobody found (`Away::body_run`).
+            while let Ok(Some(line)) = presence.bodies.recv(Duration::ZERO) {
+                if let Ok(said) = line.parse::<Bodies>() {
+                    let sure = said.bodies.iter().any(crate::bodies::sure);
+                    presence.away.body_run(line.header.at_us.min(now_us), sure);
+                }
+            }
             let before = presence.said_someone;
             if let Some(now) = presence.away.say(now_us) {
                 if now.someone && !before {
                     eprintln!("pai-eyes: someone at the lamp ({})", presence.away.cause());
+                }
+                if !now.someone && before {
+                    eprintln!(
+                        "pai-eyes: nobody at the lamp ({})",
+                        presence.away.left(now_us)
+                    );
                 }
                 presence.said_someone = now.someone;
                 let _ = presence.out.publish_json(now_us, &now);
@@ -1647,6 +1738,87 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// Head down writing: the face gone, the body run said on
+    /// `humans/bodies/tracked` (the eyes' own, read back off the bus) holds
+    /// someone a face showed; a body with nobody there, or an unsure one, is
+    /// nobody. Runs with none after a body that held them alone are no
+    /// leaving: the pause holds its 20 s (`Away::body_run`,
+    /// `Away::seen_empty_ends`, `bodies::sure`).
+    #[test]
+    fn a_sure_body_on_its_topic_holds_someone_a_face_showed() {
+        let root = std::path::PathBuf::from(format!("/tmp/lsb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        out.say_presence_by(&bus, false).unwrap();
+        let mut runs = bus
+            .publisher_declared(Bodies::TOPIC, &Bodies::declaration(), SOURCE)
+            .unwrap();
+        // Both shoulders at 0.5, 0.3 of the frame apart; or the left at 0.1.
+        let body = |sure: bool| Bodies {
+            stamp: 1.0,
+            bodies: vec![pai_msgs::Body {
+                score: 0.4,
+                keypoints: (0..17)
+                    .map(|point| pai_msgs::Keypoint {
+                        x: match point {
+                            5 => 0.65,
+                            6 => 0.35,
+                            _ => 0.5,
+                        },
+                        y: 0.6,
+                        score: if point == 5 && !sure { 0.1 } else { 0.5 },
+                    })
+                    .collect(),
+            }],
+            model: "movenet-lightning-i16-1".into(),
+        };
+        let s = 1_000_000u64;
+        let someone = |out: &BusOut, at: u64| {
+            let now = out.presence.as_ref().unwrap().away.now(at).unwrap();
+            (now.someone, now.someone_now)
+        };
+        let mut look = |out: &mut BusOut, at: u64, sure: Option<bool>| {
+            out.saw(&[], &[], PICTURE, at);
+            if let Some(sure) = sure {
+                runs.publish_json(at, &body(sure)).unwrap();
+            }
+            out.tick(at);
+        };
+        // A body with nobody there: nobody.
+        look(&mut out, s, Some(true));
+        look(&mut out, 2 * s, None);
+        assert_eq!(someone(&out, 2 * s), (false, Some(false)), "a body alone");
+        // A face at 3 s, then gone; a sure body each second to 30 s.
+        out.saw(
+            &[face(240.0, 120.0, 160.0, 200.0, 0.0)],
+            &[],
+            PICTURE,
+            3 * s,
+        );
+        out.tick(3 * s);
+        for second in 4..=30 {
+            look(&mut out, second * s, Some(true));
+        }
+        assert_eq!(
+            someone(&out, 30 * s),
+            (true, Some(true)),
+            "held by the body 27 s after the face"
+        );
+        // One shoulder unsure: no hold, and the runs are the body looked for
+        // and nobody found. The body held them alone for 27 s (head down):
+        // no leaving, so the pause holds 20 s after the last sure body.
+        for second in 31..=50 {
+            look(&mut out, second * s, Some(false));
+        }
+        assert_eq!(someone(&out, 34 * s), (true, Some(true)));
+        assert_eq!(someone(&out, 35 * s), (true, Some(false)));
+        assert_eq!(someone(&out, 49 * s), (true, Some(false)));
+        assert_eq!(someone(&out, 50 * s), (false, Some(false)));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A far face the detector is unsure of shows nobody at the lamp, now or
     /// held; one it is sure of, or a near one, does (`away::face_counts`).
     #[test]
@@ -2190,6 +2362,7 @@ mod tests {
             kind,
             confidence,
             from: pai_msgs::SeemsReader::FerPlus,
+            mood: None,
         };
         out.seems(read(SeemsKind::Positive, 0.9), 1_000_000);
         assert!(hears.recv(Duration::ZERO).unwrap().is_none());
@@ -2208,6 +2381,44 @@ mod tests {
         assert_eq!(
             said,
             [read(SeemsKind::Negative, 0.7), read(SeemsKind::Unsure, 0.3)]
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// #10529: with the activity read on, each read says a kind and a
+    /// confidence, from the eyes, good for 15 seconds; without it, nothing
+    /// is said, and the journal's line names the topic only when it is.
+    #[test]
+    fn what_the_person_at_the_desk_is_doing_is_said_only_when_switched_on() {
+        use pai_msgs::DoingNow;
+        let root = std::path::PathBuf::from(format!("/tmp/ldn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut hears = bus
+            .subscribe_typed(HumanDoingNow::TOPIC, "test", HumanDoingNow::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        let read = |doing, confidence| HumanDoingNow { doing, confidence };
+        out.doing_now(read(DoingNow::Reading, 0.9), 1_000_000);
+        assert!(hears.recv(Duration::ZERO).unwrap().is_none());
+        assert!(!out.said().contains(HumanDoingNow::TOPIC));
+        out.say_doing_now(&bus).unwrap();
+        assert!(out.says_doing_now() && out.said().contains(HumanDoingNow::TOPIC));
+        out.doing_now(read(DoingNow::OnACall, 0.6), 2_000_000);
+        out.doing_now(read(DoingNow::None, 0.4), 7_000_000);
+        let mut said = Vec::new();
+        while let Some(message) = hears.recv(Duration::ZERO).unwrap() {
+            assert_eq!(message.header.source, "eyes");
+            assert_eq!(message.header.expires_ms, Some(15_000));
+            let text = String::from_utf8_lossy(&message.payload).into_owned();
+            // A kind and a confidence: nothing else.
+            assert_eq!(text.matches(':').count(), 2, "{text}");
+            said.push(message.parse::<HumanDoingNow>().unwrap());
+        }
+        assert_eq!(
+            said,
+            [read(DoingNow::OnACall, 0.6), read(DoingNow::None, 0.4)]
         );
         std::fs::remove_dir_all(root).unwrap();
     }

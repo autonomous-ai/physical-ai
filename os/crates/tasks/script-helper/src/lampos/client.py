@@ -716,8 +716,8 @@ class Lamp:
         # `welcome`): `connect_app`.
         self.app: str | None = hello.get("app") or welcome.get("app")
         self.app_version: str | None = hello.get("version") or welcome.get("version")
-        # Whether the lamp sends this app the model's tool calls (`app.call`): an app socket's `hello` says `tools: true`
-        # only with LAMP_APP_TOOLS on (#8406); False otherwise, and from a lamp built before it.
+        # Whether the lamp sends this app the model's tool calls (`app.call`): an app socket's `hello` always says `tools: true`
+        # (#8406); False from a lamp built before it.
         self.tools: bool = hello.get("tools") is True
         self._waiting: dict[int, asyncio.Future] = {}
         self._done: dict[int, asyncio.Future] = {}
@@ -913,6 +913,8 @@ class Lamp:
         host: str | None = None,
         keyring: Keyring | None = None,
         pauses: tuple[float, ...] = RECONNECT_PAUSES,
+        app: bool = False,
+        path: str | None = None,
     ) -> None:
         """Run a long-running program across the lamp's restarts (every update
         restarts it, and the connection closes). Connects, runs
@@ -925,15 +927,26 @@ class Lamp:
         connecting again can't mend: no pairing (`NotPaired`), another lamp
         at the address (`WrongLamp`), a refusal of the hello (`unpaired`,
         revoked), and anything `setup` raises or a subscription's refusal
-        (`no_grant`) that nobody awaited."""
+        (`no_grant`) that nobody awaited.
+
+        An installed app passes `app=True`: it connects with
+        `connect_app(path=path)`, so it lives through pai-control's restart at
+        every update (the socket goes, `no_app_socket` until it is bound again
+        in the same folder) instead of exiting and being restarted. It returns
+        when the lamp closes the app's connection saying why (the owner
+        removed or stopped the app), so the app ends."""
         failures = 0
         while True:
             unreachable: BaseException | None = None
             try:
-                connection = await cls.connect(lamp, host=host, keyring=keyring)
+                if app:
+                    connection = await cls.connect_app(path=path)
+                else:
+                    connection = await cls.connect(lamp, host=host, keyring=keyring)
             except LampError as error:
-                # `closed`: the lamp went while saying hello, as a restart does.
-                if error.code != "closed":
+                # `closed`: the lamp went while saying hello, as a restart does;
+                # `no_app_socket`: pai-control is not back yet.
+                if error.code not in ("closed", "no_app_socket"):
                     raise
                 unreachable = error
             except (OSError, asyncio.TimeoutError, WebSocketException, EOFError) as error:
@@ -958,6 +971,10 @@ class Lamp:
             finally:
                 # Quiet when the lamp has gone already: its leases went with it.
                 await connection.close()
+            # pai-control closes an app's connection with a reason only on purpose
+            # (server.rs CLOSED_REMOVED, a normal close); its restart says nothing.
+            if app and getattr(connection._ws, "close_code", None) == 1000 and getattr(connection._ws, "close_reason", None):
+                return
             await asyncio.sleep(pauses[0])
 
     async def __aenter__(self) -> "Lamp":
@@ -1511,7 +1528,7 @@ class Lamp:
         150 KiB of JPEG (`POSE_JPEG_MAX_BYTES`, so the request stays under the
         256 KiB frame): a 640x480 frame at high quality fits. Needs the
         camera grant and the lamp's own network; off unless the lamp's
-        LAMP_NPU is on. `PreparingError` (with `retry_ms`) while the lamp
+        PAI_NPU is on. `PreparingError` (with `retry_ms`) while the lamp
         fetches its model on first use; `UnavailableError` with no model or
         no NPU."""
         if not isinstance(jpeg, (bytes, bytearray, memoryview)):
@@ -1550,7 +1567,7 @@ class Lamp:
         sent). Until `microphone_stream(False)`, `stop`, or a
         `microphone.ended` event: the lamp turned private, someone else came
         into view, the room went unseen, the ring didn't show its mark, or no sound came for 2 s
-        (the lamp doesn't share its microphone, `LAMP_BUS_AUDIO`)."""
+        (the lamp doesn't share its microphone, `PAI_BUS_AUDIO`)."""
         return await self.request("microphone.stream", on=on)
 
     # The speaker (the `speaker` grant, never given by default): any sound

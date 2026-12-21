@@ -1162,10 +1162,10 @@ pub struct Save {
 /// The `by` of the face photos' end in the walk's mailbox.
 pub const BY_PHOTOS: &str = "face_photos";
 
-/// The captures taken in "where you sit" waiting for a name, with the eyes'
-/// socket they are held at.
+/// The captures taken in "where you sit" waiting for a name, with the bus root
+/// the eyes holding them are asked on.
 static PENDING: std::sync::Mutex<Option<Pending>> = std::sync::Mutex::new(None);
-/// The eyes' socket and the captures held there.
+/// The eyes' bus root and the captures held there.
 type Pending = (std::path::PathBuf, Vec<(Angle, String)>);
 /// The walk the pending photos were taken in: only that walk's "where you
 /// sit" takes them up again ([`pending_angles`]).
@@ -1255,9 +1255,7 @@ pub fn expire_pending() {
         *since = None;
     }
     eprintln!("pai-voice: face photos: pending 10 minutes with no name: let go");
-    let eyes = std::env::var_os(crate::known_faces::ENVIRONMENT)
-        .map(std::path::PathBuf::from)
-        .unwrap_or_default();
+    let eyes = crate::eyes_bus::from_environment().unwrap_or_default();
     discard_pending(&eyes);
     // None left to drop (taken by a name meanwhile): the heartbeat ends.
     settle_heartbeat(false);
@@ -1284,7 +1282,7 @@ pub fn attach_pending(eyes: &std::path::Path, name: &str, one_face: bool) {
     let _ = std::thread::Builder::new()
         .name("face-photos-save".into())
         .spawn(move || {
-            let answer = crate::tools::exchange(
+            let answer = crate::eyes_bus::ask(
                 &socket,
                 &remember_line_fresh(&name, &captures, one_face, false, false, false, true),
                 std::time::Duration::from_secs(10),
@@ -1327,7 +1325,7 @@ pub fn discard_pending(eyes: &std::path::Path) {
         .name("face-photos-drop".into())
         .spawn(move || {
             for (_, id) in &captures {
-                let _ = crate::tools::exchange(
+                let _ = crate::eyes_bus::ask(
                     &socket,
                     &drop_line(id),
                     std::time::Duration::from_secs(2),
@@ -1506,7 +1504,7 @@ fn run(
                     angle,
                     also,
                 } => {
-                    let answer = crate::tools::exchange(
+                    let answer = crate::eyes_bus::ask(
                         eyes,
                         &capture_line(&capture_id, angle, &also),
                         std::time::Duration::from_millis(pai_msgs::face_angles::SEEK_MS + 4_000),
@@ -1514,7 +1512,7 @@ fn run(
                     events.push(capture_answered(&capture_id, answer.as_ref()));
                 }
                 Action::Drop(capture_id) => {
-                    let _ = crate::tools::exchange(
+                    let _ = crate::eyes_bus::ask(
                         eyes,
                         &drop_line(&capture_id),
                         std::time::Duration::from_secs(2),
@@ -1529,7 +1527,7 @@ fn run(
                     events.push(Event::Remembered(true));
                 }
                 Action::Remember(captures) => {
-                    let answer = crate::tools::exchange(
+                    let answer = crate::eyes_bus::ask(
                         eyes,
                         &remember_line(
                             &save.name,
@@ -1622,7 +1620,7 @@ fn run(
             discard_pending(eyes);
             for (_, id) in flow.kept() {
                 let _ =
-                    crate::tools::exchange(eyes, &drop_line(id), std::time::Duration::from_secs(2));
+                    crate::eyes_bus::ask(eyes, &drop_line(id), std::time::Duration::from_secs(2));
             }
         }
         kept = false;
@@ -1670,7 +1668,7 @@ fn one_face_first(eyes: &std::path::Path) {
     let mut crowded_since: Option<std::time::Instant> = None;
     let mut told: Option<std::time::Instant> = None;
     loop {
-        let faces = crate::tools::exchange(
+        let faces = crate::eyes_bus::ask(
             eyes,
             &json!({"angle_facing": true}),
             std::time::Duration::from_secs(1),
@@ -1731,7 +1729,7 @@ fn look_back(eyes: &std::path::Path) {
             );
             return;
         }
-        let answer = crate::tools::exchange(
+        let answer = crate::eyes_bus::ask(
             eyes,
             &json!({"angle_facing": true}),
             left.min(std::time::Duration::from_secs(1)),

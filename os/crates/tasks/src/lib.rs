@@ -2,6 +2,7 @@
 //! Tasks never opens an output device or implements Harness authentication:
 //! it only runs Harness's own sign-in, and passes the person's answer on
 //! ([`sign_in`]).
+pub mod brain_bus;
 pub mod direct;
 pub mod egress;
 pub mod engine;
@@ -11,6 +12,7 @@ pub mod harness;
 pub mod hermes_config;
 pub mod hold;
 pub mod make_try;
+pub mod moved_home;
 pub mod net_bridge;
 pub mod now;
 pub mod one_session;

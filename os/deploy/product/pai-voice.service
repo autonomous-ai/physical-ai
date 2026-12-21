@@ -409,16 +409,12 @@ Environment=PAI_SESSION_PERSON=on
 Environment=PAI_MEMORY_STABLE_ID=on
 # PAI_MEMORY_KEEP_HEARD: its why and rules are its row in docs/switches.md (#2176, #5276).
 Environment=PAI_MEMORY_KEEP_HEARD=on
-# An ask about the asker as a whole ("what do you know about me?") told their own summary, kept things, preferences and profile lines beside the
-# turn's search, never on a greeting (#9774; memory-builder score-v2/BOUNDS-AUDIT-1208.md:25). Each row in docs/switches.md. To turn one off,
-# delete its line here.
+# Recall takes `whole` (and `page`): the model asks for who the person is as a whole ("what do you know about me?") and is told their own
+# summary, kept things, preferences and profile lines, a page at a time (#9774). Its row in docs/switches.md. To turn it off, delete its line here.
 Environment=PAI_MEMORY_ABOUT_ME_TOLD=on
-Environment=PAI_MEMORY_ABOUT_ME_NARROW=on
 # A correction replaces the kept thing (#2510): on lamp-06c1 on 4 Nov (build 10012) "my favourite colour is green
 # now" after a kept violet called remember with replaces (answer=replaced), one green kept, violet gone from recall.
 Environment=PAI_MEMORY_REPLACES=on
-# PAI_MEMORY_DAY_LINES_NO_WORD: its why and rules are its row in docs/switches.md (#9674).
-Environment=PAI_MEMORY_DAY_LINES_NO_WORD=on
 # A keep the next round doubts is taken back (C37, docs/memory.md); needs the Days memory.
 Environment=PAI_MEMORY_DOUBT_UNDOES=on
 # An unsure line is not kept and nothing is asked (#7739, the owner's no-asks rule, 18 Nov).
@@ -459,24 +455,15 @@ Environment=PAI_MEMORY_ROLE=on
 # The measured memory profile, batch 1 (#9674): settings whose code is on pai-voice, as the corpus ON arms ran them
 # (#9390, #9395, #9396, #9674), each with its row in docs/switches.md. Owed: the ROW on the 1211 night ON arm (sets these
 # 9 via env) decides whether they stay on.
-Environment=PAI_MEMORY_HITS_JOURNAL=on
 Environment=PAI_MEMORY_HITS_TOLD=on
 Environment=PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on
-Environment=PAI_MEMORY_NOTE_ABOUT_MOST=640
 Environment=PAI_MEMORY_NIGHTLY_SUMMARY=on
 Environment=PAI_NIGHTLY_ANY_QUIET=on
 # PAI_MEMORY_HITS_WITHIN_MS: the bound the corpus measured, 1208g/1208h; the 60 ms code default cuts the person's search with HITS_TOLD on.
 Environment=PAI_MEMORY_HITS_WITHIN_MS=400
-Environment=PAI_MEMORY_LOOKUP_FOCUS=on
-# PAI_MEMORY_OVERALL_SPAN: its row in docs/switches.md.
-Environment=PAI_MEMORY_OVERALL_SPAN=on
-# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD or HITS_JOURNAL, HITS_WITHIN_MS over 250
+# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD, HITS_WITHIN_MS over 250
 # (#9933) and a same-build pai-memory.
 Environment=PAI_MEMORY_HITS_MEANING=on
-# PAI_MEMORY_NOTICED_IN_RANK: its row in docs/switches.md (#9674).
-Environment=PAI_MEMORY_NOTICED_IN_RANK=on
-# PAI_MEMORY_HITS_PLACES_20: its row in docs/switches.md (#9388).
-Environment=PAI_MEMORY_HITS_PLACES_20=on
 # PAI_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=PAI_SERVICE_RECORDS=on
 # PAI_SERVICE_RECORDS_TOLD: its why and rules are its row in docs/switches.md (#6453, #6404).
@@ -500,6 +487,8 @@ Environment=PAI_BODY_MOOD_SOCKET=/run/pai-body/mood.sock
 # The camera's grant to the eyes, said on the bus (pai_msgs::CameraPermit; the eyes take it from this
 # service as root alone, #10152). Set: this voice is given eyes. Until #10152 the eyes' permit socket's path.
 Environment=PAI_EYES_PERMIT_SOCKET=voice/camera_permit
+# Set (any value), this voice asks the eyes on the bus, eyes/who and eyes/known (#10152); the socket's path is
+# no longer used. The line stays one build, as pai-eyes' --who-socket does (docs/updates.md).
 Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
 # PAI_PHOTO_FACES: its why and rules are its row in docs/switches.md (#1968, #5750).
 Environment=PAI_PHOTO_FACES=on
@@ -517,8 +506,8 @@ Environment=PAI_PRIVATE_ROOM=on
 # PAI_FACES_AT_DESK_ONLY: its why and rules are its row in docs/switches.md.
 Environment=PAI_FACES_AT_DESK_ONLY=on
 # Take a look (#9680, #10030): their rows in docs/switches.md. Its picture is the first camera/image frame after the
-# head settles, kept in /run/pai-voice/look.jpg (#10152): no file of the eyes' is read, and with the eyes' socket
-# above nothing more is needed.
+# head settles, kept in /run/pai-voice/look.jpg (#10152): no file of the eyes' is read, and with the eyes given
+# above (PAI_EYES_WHO_SOCKET) nothing more is needed.
 Environment=PAI_LOOK_ASKED_ABOUT=on
 Environment=PAI_LOOK_ASKED_FORCED=on
 Environment=PAI_LOOK_BEFORE_WORDS=on

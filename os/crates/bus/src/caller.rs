@@ -18,8 +18,10 @@
 //!   (`docs/bus.md`, "Writers checked"). It lives in the bus for that, and
 //!   `pai_ipc::caller` is this same module.
 //! - The unit is the system service the pid's cgroup names ([`unit_of`]):
-//!   only one under `/system.slice/` or `/pai.slice/`, as `pai-skills`'
-//!   manage helper anchors its paths (`crates/skills/src/package.rs`), so a
+//!   only one under `/system.slice/` or `/pai.slice/` (or `/lampos.slice/`,
+//!   where lamp-update keeps running on a moved lamp until Names goal 6),
+//!   as `pai-skills`' manage helper anchors its paths
+//!   (`crates/skills/src/package.rs`), so a
 //!   login user's own `systemd-run --user --unit=pai-voice` names none. A
 //!   part holding a unit to its priority checks the uid too: a known name
 //!   with another unit's uid is unknown.
@@ -53,8 +55,11 @@ pub struct Caller {
 
 /// The system service named by `/proc/<pid>/cgroup`'s text, on the unified
 /// hierarchy's line (`0::…`) or systemd's own on a hybrid one
-/// (`…:name=systemd:…`): the first part after `/system.slice/` or
-/// `/pai.slice/` and its sub-slices, if it ends in `.service`. A process
+/// (`…:name=systemd:…`): the first part after `/system.slice/`,
+/// `/pai.slice/` or `/lampos.slice/` and its sub-slices, if it ends in
+/// `.service`. `/lampos.slice/` is the old name: lamp-update keeps it on a
+/// moved lamp (the PM's ruling, #9961 c7847882344), and pai-tasks reads
+/// lamp-update's unit to answer it the lamp's agent (#8105). A process
 /// in a service's own sub-cgroup is that service's, whatever the sub-cgroup
 /// is named; anything under `user.slice` or another slice names none.
 pub fn unit_of(cgroup: &str) -> Option<String> {
@@ -69,7 +74,12 @@ pub fn unit_of(cgroup: &str) -> Option<String> {
             return None;
         }
         let mut parts = path.split('/');
-        if parts.next() != Some("") || !matches!(parts.next(), Some("system.slice" | "pai.slice")) {
+        if parts.next() != Some("")
+            || !matches!(
+                parts.next(),
+                Some("system.slice" | "pai.slice" | "lampos.slice")
+            )
+        {
             return None;
         }
         parts
@@ -103,6 +113,72 @@ pub fn uid_in_passwd(passwd: &str, name: &str) -> Option<u32> {
 /// [`uid_in_passwd`] of `/etc/passwd`, read now; `None` if it can't be.
 pub fn uid_named(name: &str) -> Option<u32> {
     uid_in_passwd(&std::fs::read_to_string("/etc/passwd").ok()?, name)
+}
+
+/// Whether `/proc/<pid>/cgroup`'s text puts the process in a login
+/// session, and nothing else: its unified line (`0::…`), or systemd's on a
+/// hybrid hierarchy (`…:name=systemd:…`), is exactly
+/// `/user.slice/user-N.slice/session-M.scope`, as `pam_systemd` places an
+/// ssh login and what it runs (`sudo` included). A system unit, a scope
+/// under `system.slice` (`systemd-run --scope`, `docker-*.scope`),
+/// `init.scope`, a user's own manager (`user@N.service`) and anything under
+/// a session scope are not one (#10557).
+pub fn login_session(cgroup: &str) -> bool {
+    let numbered = |part: &str, before: &str, after: &str| {
+        part.strip_prefix(before)
+            .and_then(|rest| rest.strip_suffix(after))
+            .is_some_and(|middle| !middle.is_empty() && middle.bytes().all(|b| b.is_ascii_digit()))
+    };
+    cgroup
+        .lines()
+        .find_map(|line| {
+            let mut fields = line.splitn(3, ':');
+            let (Some(_), Some(controllers), Some(path)) =
+                (fields.next(), fields.next(), fields.next())
+            else {
+                return None;
+            };
+            (controllers.is_empty() || controllers == "name=systemd").then_some(path)
+        })
+        .is_some_and(|path| {
+            let parts: Vec<&str> = path.split('/').collect();
+            matches!(
+                parts.as_slice(),
+                ["", "user.slice", user, session]
+                    if numbered(user, "user-", ".slice")
+                        && session
+                            .strip_prefix("session-")
+                            .and_then(|rest| rest.strip_suffix(".scope"))
+                            .is_some_and(|id| {
+                                !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())
+                            })
+            )
+        })
+}
+
+/// Whether `caller` is root in no system service whose cgroup, read now, is
+/// a login session's ([`login_session`]): a person's own root shell on the
+/// lamp (`sudo` over ssh). A cgroup that can't be read (the caller already
+/// gone, off Linux) is no evidence, and so not one.
+pub fn in_login_session(caller: &Caller) -> bool {
+    caller.uid == 0
+        && caller.unit.is_none()
+        && cgroup_of(caller.pid).is_some_and(|cgroup| login_session(&cgroup))
+}
+
+/// `/proc/<pid>/cgroup`'s text, if it can be read (Linux only).
+fn cgroup_of(pid: u32) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        (pid != 0)
+            .then(|| std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok())
+            .flatten()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = pid;
+        None
+    }
 }
 
 /// The caller `pid` and `uid` name, its unit read now.
@@ -254,6 +330,35 @@ pub fn recv_with_caller(
 mod tests {
     use super::*;
 
+    /// #10557: a login session's scope alone, on either hierarchy's line.
+    #[test]
+    fn a_login_session_is_a_session_scope_and_nothing_else() {
+        for (cgroup, session) in [
+            ("0::/user.slice/user-0.slice/session-12.scope\n", true),
+            (
+                "1:name=systemd:/user.slice/user-1000.slice/session-c3.scope\n",
+                true,
+            ),
+            ("0::/system.slice/pai-voice.service\n", false),
+            (
+                "0::/user.slice/user-0.slice/user@0.service/app.slice\n",
+                false,
+            ),
+            ("0::/user.slice/user-0.slice/session-12.scope/sub\n", false),
+            ("0::/system.slice/run-u5.scope\n", false),
+            ("0::/init.scope\n", false),
+            ("", false),
+        ] {
+            assert_eq!(login_session(cgroup), session, "{cgroup}");
+        }
+        // No unit and root, but no cgroup to read: no evidence.
+        assert!(!in_login_session(&Caller {
+            pid: 0,
+            uid: 0,
+            unit: None
+        }));
+    }
+
     /// A unit and its user, both, from the kernel's naming only.
     #[test]
     fn a_unit_as_its_user_is_both_never_one_alone() {
@@ -320,6 +425,22 @@ mod tests {
         assert_eq!(unit_of(""), None);
     }
 
+    /// lamp-update on a moved lamp keeps its old slice until Names goal 6
+    /// (fifth on #9961 c7860739930: Finn 22301, Alex 22385): it is still
+    /// named, so pai-tasks answers it the lamp's agent.
+    #[test]
+    fn lamp_update_in_its_kept_old_slice_is_still_named() {
+        assert_eq!(
+            unit_of("0::/lampos.slice/lampos-parts.slice/lamp-update.service\n").as_deref(),
+            Some("lamp-update.service")
+        );
+        assert_eq!(
+            unit_of("0::/lampos.slice/lamp-update-harness.service\n").as_deref(),
+            Some("lamp-update-harness.service")
+        );
+        assert_eq!(unit_of("0::/lampos.slice/\n"), None);
+    }
+
     /// Only a system service names a unit: a login user's own
     /// `systemd-run --user --unit=pai-voice`, or a `*.service` sub-cgroup a
     /// delegated unit made under itself, is not the part it is named after.
@@ -355,7 +476,7 @@ mod tests {
         assert_eq!(
             unit_of("0::/machine.slice/pai-voice.service\n"),
             None,
-            "only the system and lampos slices"
+            "only the system, pai and lampos slices"
         );
         assert_eq!(unit_of("0::/pai.slice/\n"), None);
         assert_eq!(unit_of("0::/system.slice/.service\n"), None);
@@ -363,10 +484,10 @@ mod tests {
 
     #[test]
     fn a_users_uid_is_read_from_passwd() {
-        let passwd = "root:x:0:0:root:/root:/bin/bash\npai:x:990:990::/nonexistent:/usr/sbin/nologin\nlamposx:x:7:7::/:/bin/false\nbad:x:nan:1::/:/bin/false\n";
+        let passwd = "root:x:0:0:root:/root:/bin/bash\npai:x:990:990::/nonexistent:/usr/sbin/nologin\npaix:x:7:7::/:/bin/false\nbad:x:nan:1::/:/bin/false\n";
         assert_eq!(uid_in_passwd(passwd, "pai"), Some(990));
         assert_eq!(uid_in_passwd(passwd, "root"), Some(0));
-        assert_eq!(uid_in_passwd(passwd, "lamp"), None);
+        assert_eq!(uid_in_passwd(passwd, "pa"), None);
         assert_eq!(uid_in_passwd(passwd, "bad"), None);
         assert_eq!(uid_in_passwd("", "pai"), None);
     }

@@ -29,7 +29,11 @@ Share only counts and failure labels. Never post the file or raw journal.
 
 - Enabled and active product units are separate sets. The comparison uses
   [the rename table](rename-installed.json), including template instances and
-  the two old slices the fixed updater still uses. On installed lamps,
+  the two old slices the fixed updater still uses. The table still maps 21233's
+  `lamp-eyes-camera.socket` and its template, as the rename's record, but the
+  move retires both (#10152), so the comparison neither requires them after it
+  nor allows one left behind (`lamp_runtime.RETIRED`). The unit the move adds,
+  `pai-eyes-camera-helper.service`, is never counted as extra (`ADDED`). On installed lamps,
   `lamp-journal-setup.timer` and `lamp-journal-setup.service` keep their names.
   An active `lampos-voice.slice`
   must move to `pai-voice.slice`. Its old slice may remain active only if

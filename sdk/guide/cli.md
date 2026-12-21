@@ -1,5 +1,7 @@
 # The `pai` command
 
+To build your own room, see [Create an environment](create-environment.md).
+
 [Install physical-ai-sdk](../README.md#1-set-up), then run `pai robots`. Each row gives the network
 name, robot kind and address. A bridge without profile metadata shows `unknown`.
 If discovery is unavailable, use the address directly.
@@ -335,6 +337,11 @@ export ROBOT=127.0.0.1:8765
 
 A lamp on another port keeps it at both ends: for `192.0.2.10:9876`, `pai doctor` gives
 `ssh -N -L 9876:127.0.0.1:9876` and `export ROBOT=127.0.0.1:9876`.
+
+## `env` · Practice in a room
+
+See [Practice in a local environment](environments.md) to list rooms, open a
+starter program and run a scenario with the simulated lamp.
 
 ## `sim` · A simulated lamp, with no lamp
 
@@ -701,7 +708,7 @@ computer; `login` and `submit` talk to the Store. None of them needs a robot.
   `logout` forgets the sign-in.
 
 `pai login` keeps its sign-in where the SDK keeps it: `~/.config/lampos/store.json`, or under
-`LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `PAI_STORE_TOKEN`
+`PAI_HOME` (or the older `LAMPOS_HOME`), with mode 0600. A sign-in from either tool works for both. `PAI_STORE_TOKEN`
 (or the older `LAMP_STORE_TOKEN`) overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
 than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
 `jsonschema`: `pip install 'physical-ai-sdk[check]==0.1.113rc8'`.
@@ -758,3 +765,17 @@ Ctrl-C ends your wait only: a move, a line or a task the lamp already has goes o
 
 More: [the Python library](../python/README.md), [Concepts](concepts.md), and whole programs in
 [Part 4](../README.md#part-4-build-full-programs).
+
+## Submit an environment program
+
+Run `pai login --site` to open robot.autonomous.ai. Check the account shown, request
+a one-time code and paste it into your terminal within five minutes. The site sign-in
+lasts 30 days. Use `pai logout --site` to revoke it. Store sign-in stays separate.
+
+Run `pai env submit` from the environment folder containing `.pai-env.json` and
+`main.py`. Review the folder first. The command uploads the program and data
+(up to 60 files and 5 MB), skipping dotfiles, hidden directories, Python caches,
+venv, node_modules and the generated PROBLEM.md. Keep credentials and unrelated files outside this folder.
+The terminal prints a run link immediately after acceptance, then the official
+score, reasons and rank. Use `pai env submit --json` for machine-readable output.
+If you interrupt the wait, open the run link to check the result.

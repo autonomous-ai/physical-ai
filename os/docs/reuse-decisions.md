@@ -2074,8 +2074,9 @@ and a voice heard (`voice/heard`), since V2's eyes find faces, not motion;
 one stage after 10 minutes instead of two, faded over 30 s by the ring
 (`LightRequest::fade_ms`) so it reads as falling asleep; out is the ring's
 ember, never dark. Drop: the announcement. The signal is one topic,
-`room/presence`, said by the eyes for every reader (the light and #1673's
-Messages), never "nobody" while the eyes are not looking. Off unless
+`room/presence`, said by the eyes for every reader (the light; #1673's
+Messages was to read it too and was built without it, [presence.md](presence.md)),
+never "nobody" while the eyes are not looking. Off unless
 `PAI_PRESENCE=on`; not run on a lamp. See [presence.md](presence.md).
 
 ## A dedicated reader of service events (#2789, 2026-10-23)
@@ -2141,7 +2142,8 @@ same request's line with `enrollment: None`; a deterministic regression
 reproduced loss of an existing microphone-bound proof. Carry only that
 proof and its lease, retaining cancellation under the existing cache lock.
 No new I/O, inference, polling, topic, switch or protocol field is added.
-The known-file read remains background work; the immediate publish target
+The known-file read (since #10152 the eyes' answer to the voice's wait on
+the bus's `eyes/known`, on the voice's own thread) remains background work; the immediate publish target
 is under 1 ms without added I/O, with no device latency claim. The combined
 switches still need the physical two-person/cancellation enrollment trial.
 

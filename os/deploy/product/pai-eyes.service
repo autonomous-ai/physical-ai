@@ -34,6 +34,8 @@ StateDirectoryMode=0700
 InaccessiblePaths=-/var/lib/pai-control
 # pai-control's apps socket folder hidden (#7793): no ProtectSystem=strict here, so it could replace apps.sock. "-": made by the tmpfiles.
 InaccessiblePaths=-/run/pai-apps
+# The consent folder is the voice's and root's helper's own: this part takes its yes on consent/state (#11414).
+InaccessiblePaths=-/var/lib/pai/consent
 # Looking is never worth a late word.
 Nice=10
 Environment=PAI_BUS=on
@@ -44,8 +46,8 @@ Environment=PAI_ACTIVITY=place
 # Whether each face is speaking, from YuNet's five marks, on humans/faces/tracked: the voice's
 # PAI_SECOND_SPEAKING_FACE reads it (#720, #2008; the lead, 21 Oct 07:19 on #1711).
 Environment=PAI_EYES_SPEAKING=on
-# One memory id per person, kept in people.json through a rename and said on the known file's second line (#2176
-# row 3); the voice's unit sets it too. Anyone remembered before is given exactly `person_id` of their name, so no
+# One memory id per person, kept in people.json through a rename and given in the eyes' answer of who is known
+# (`id`, #2176 row 3); the voice's unit sets it too. Anyone remembered before is given exactly `person_id` of their name, so no
 # memory moves. The memory owner's yes on 4 Nov (#4710).
 Environment=PAI_MEMORY_STABLE_ID=on
 # Whether anyone is at the lamp, on room/presence (presence.md): a face seen, or a voice said to the
@@ -77,13 +79,17 @@ Environment=PAI_EYES_ASD_CARRY=on
 Environment=PAI_EYES_ASD_LOOK_WAITS=on
 Environment=PAI_EYES_CAMERA_READ_RT=21
 LimitRTPRIO=21
-# PAI_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of pai-npu's
-# /run/pai-npu/faces.sock, the CPU's for any look, face or check the NPU fails; on, the same line here and in
+# PAI_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of pai-npu on the bus's private
+# call npu/look (#10152), the CPU's for any look, face or check the NPU fails; on, the same line here and in
 # pai-npu.service, which fetches the models from the Store. Soak B on lamp-6baf: 38 h, 0 looks back on the CPU.
 # Its why and rules are its row in docs/switches.md. `,asd`: Light-ASD's two encoders too (#9821, #9157).
 # `,gaze`: the largest face's gaze from its mesh and the NPU's gaze model, said as `looking` on
 # humans/faces/tracked (docs/eyes.md, "Whether a face looks at the lamp"); the mesh alone until the model is fetched.
-Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze
+# `,expression`: the seems read asks the expression model for the near face's mood, Blendshape V2 alone without its
+# answer (#1671; the owner approved AffectNet-trained mood models on 15 Dec, as relayed on #10529: https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908).
+# `,activity`: with the seen-activity yes and a face in view, the look's picture every 5.25 s to Perception Encoder Core B16 on the NPU,
+# for what the person at the desk is doing on humans/doing_now, which stays on the lamp; no answer, no read (#10529).
+Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze,expression,activity
 # The one known held through a missed check for 4 s (#4493, both arms passed on lamp-52e6, 30 Oct): without it
 # each miss removed the known file with their face still in view, the voice went cold and named nobody, and
 # their line went to the room (#5522: lamp-29e7, 122 cold lines in 1.5 days).
@@ -120,16 +126,12 @@ Environment=PAI_NOTICING_BY_DEFAULT=on
 # read: pai-eyes 47% to 17% of a core with the owner side-on at the desk (lamp-6baf, 8 Dec, the same sitting). Its
 # why and rules are its row in docs/switches.md.
 Environment=PAI_EYES_MESH_SMALL_SKIP=on
-# pai-seen reads the camera from camera/image (#10152). Its unit keeps
-# eyes-visits.env (`pai-seen visits`), which sets PAI_EYES_VISITS=--visits on:
-# humans/familiar, the level of the one at the lamp with no name, face or picture (PAI_BUS=on above; the first
-# builder's yes on #6543). "-": no file, no visits.
-# Leave both keys unset here. An empty new key would override a legacy file.
-EnvironmentFile=-/run/pai-seen/eyes-visits.env
+# Visits (humans/familiar, the level of the one at the lamp with no name, face or picture) are counted only while
+# pai-seen says on seen/opt_in that the owner's opt-in stands, taken from pai-seen.service alone (#10152; eyes.md).
 # How the near face seems, on humans/seems for Mood (#1671, #2799): Google's
 # Blendshape V2 from Face Mesh V2's points, both placed by install (models.json). FER+ (`--seems`)
 # never runs here: its training pictures are for research only. Nothing is read without the
-# lamp's kept yes, for everyone it sees, in /var/lib/pai/consent/face-expressions.json (privacy-switch.md). The mesh
+# lamp's yes, for everyone it sees, on consent/state, taken from the voice's service alone (privacy-switch.md). The mesh
 # runs on the look, one a look, so the speaking read above reads the lips, and the read takes its
 # points on its own thread, off the look (eyes.md).
 # The full look: the camera at 1280x960. "What do you see" is answered from that size's camera/image
@@ -141,9 +143,10 @@ EnvironmentFile=-/run/pai-seen/eyes-visits.env
 # The camera is taken by its ids on whichever USB port it is (#4074: 3-1.1.4 on lamp-4ace and
 # lamp-52e6, 3-1.3.4 on lamp-a63e and lamp-dbda), found at each open; none or two is refused.
 # A camera that stops opening (#2892, lamp-52e6 after a voice restart) is re-authorized by
-# pai-eyes-camera.socket's root helper, asked after three failed opens, at most once a minute.
-# A face from the app's photo (#5750, cloud.md and eyes.md, "A face from a photo"): --photo-dir reads the photo
-# pai-cloud put in /run/pai-photos (made at boot by pai.conf) once, removes it, and keeps its one face's print
+# pai-eyes-camera-helper.service's root helper, asked after three failed opens, at most once a minute,
+# on the bus's private call camera/reauthorize (#10152; its socket is gone).
+# A face from the app's photo (#5750, cloud.md and eyes.md, "A face from a photo"): pai-cloud sends it in parts on
+# the bus's eyes/photo (#10152), held in memory only, and the eyes keep its one face's print
 # unconfirmed in people.json.from-photos, never named or greeted, until that person says yes at the lamp; no, no
 # answer in that meeting, a forget or 30 days deletes it.
 # camera/image's frame never outlives the eyes (#10152): its folder is tmpfiles', not this unit's runtime folder,
@@ -155,7 +158,7 @@ ExecStopPost=-/usr/bin/rm -f /run/pai-eyes-image/camera.jpg /run/pai-eyes-image/
 # outlives the run that wrote it. As lampos, its owner.
 ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete
 ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete
-ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --model /opt/pai/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/pai/eyes/models/face_recognition_sface_2021dec.onnx --body-socket /run/pai-body/gaze.sock --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --known-file /run/pai-eyes/known --mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx --full-look 1280x960 --camera-helper /run/pai-eyes-camera/camera.sock --photo-dir /run/pai-photos --visits environment
+ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --model /opt/pai/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/pai/eyes/models/face_recognition_sface_2021dec.onnx --body-socket /run/pai-body/gaze.sock --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx --full-look 1280x960 --camera-helper on
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

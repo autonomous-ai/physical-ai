@@ -83,6 +83,8 @@ export declare const topics: {
   readonly chat_in: Topic<"chat/in", ChatIn>;
   /** A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text */
   readonly chat_out: Topic<"chat/out", ChatOut>;
+  /** The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… */
+  readonly consent_state: Topic<"consent/state", ConsentState>;
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
   readonly controls_gesture: Topic<"controls/gesture", ControlGesture>;
   /** A pet on the head (#3997) */
@@ -151,8 +153,6 @@ export declare const topics: {
   readonly humans_hands_wanted: Topic<"humans/hands/wanted", HandsWanted>;
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;
-  /** How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. */
-  readonly humans_seems: Topic<"humans/seems", HumanSeems>;
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   readonly light_command: Topic<"light/command", Light>;
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
@@ -189,7 +189,7 @@ export declare const topics: {
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
   /** A kept add-on's mood for `pai-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. */
   readonly mood_nudge: Topic<"mood/nudge", MoodNudge>;
-  /** The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`. */
+  /** The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client:… */
   readonly mood_state: Topic<"mood/state", MoodState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   readonly name_heard: Topic<"name/heard", NameHeard>;
@@ -234,7 +234,7 @@ export declare const topics: {
   readonly lamp_shutdown_request: Topic<"robot/shutdown_request", ShutdownRequest>;
   /** What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… */
   readonly room_activity: Topic<"room/activity", RoomActivity>;
-  /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… */
+  /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm throug… */
   readonly room_presence: Topic<"room/presence", RoomPresence>;
   /** Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`… */
   readonly room_state: Topic<"room/state", RoomState>;
@@ -242,6 +242,8 @@ export declare const topics: {
   readonly room_stood_up: Topic<"room/stood_up", StoodUp>;
   /** Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text */
   readonly schedule_due: Topic<"schedule/due", ScheduleDue>;
+  /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
+  readonly seen_opt_in: Topic<"seen/opt_in", SeenOptIn>;
   /** The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md) */
   readonly selftest_speaker: Topic<"selftest/speaker", SpeakerCheck>;
   /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
@@ -540,6 +542,12 @@ export type Claim = { source: string; priority: Priority; clock_id: string; unti
 /** Microseconds on this machine's CLOCK_MONOTONIC, never a publisher's private process clock or Unix time. */
 export type ClockStamp = { clock_id: string; at_us: number; sequence: number };
 
+/** One consent as `consent::allowed` reads its file, and what a reader needs beside it: who kept it, when, and whether there is a file at all. */
+export type Consent = { allowed: boolean; no?: boolean; by?: string | null; at_unix_s?: number | null; gone?: boolean };
+
+/** Every consent the lamp keeps, as its one writer reads the consent folder now (`consent/state`). */
+export type ConsentState = { face_expressions: Consent; room_sounds: Consent; seen_activity: Consent };
+
 export type ControlFault = "missing" | "stale" | "future" | "out_of_order" | "wrong_clock" | "reader_changed" | "overflow" | "invalid" | "clock_reset";
 
 /** Source edge duration is separate from publication time. */
@@ -747,9 +755,6 @@ export type HumanGestureKind = "raised_hand" | "thumbs_up" | "index_up" | "wave"
 /** How the person has sat over the current window: the time it stands for, the share of its samples read as bad, and the region that was most often bad. */
 export type HumanPosture = { window_s: number; bad_share: number; region: PostureRegion };
 
-/** One read of the near face. */
-export type HumanSeems = { kind: SeemsKind; confidence: number; from?: SeemsReader };
-
 /** Where the camera's newest picture is (`camera/image`). */
 export type ImageRef = { path: string; width: number; height: number; encoding: string; stamp: number };
 
@@ -924,7 +929,7 @@ export type Room = "unknown" | "quiet" | "busy";
 export type RoomActivity = { state: Activity; for_s: number; sitting_s: number; baseline: boolean; yawns?: number };
 
 /** Someone at the lamp, or nobody for how long, as the eyes judge it. */
-export type RoomPresence = { someone: boolean; nobody_s: number; by?: SeenBy | null };
+export type RoomPresence = { someone: boolean; someone_now?: boolean | null; nobody_s: number; by?: SeenBy | null };
 
 /** How loud the room is at the lamp now (`ears/level`): the last 100 ms of the room microphone against the room's own quiet, in dBFS. */
 export type RoomSound = { level_db: number; floor_db?: number | null; own_voice: boolean };
@@ -947,14 +952,11 @@ export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: numbe
 /** One pending occurrence, without the person's reminder text. */
 export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean };
 
-/** `positive` (happy), `negative` (low, cross, afraid), or `unsure`: no kind held most of the read. */
-export type SeemsKind = "positive" | "negative" | "unsure";
-
-/** Which reader said it: FER+ (`pai-eyes --seems`, for the measure on our own lamps only) or Google's Blendshape V2 (`--seems-blendshapes`, the product's). */
-export type SeemsReader = "fer_plus" | "blendshapes";
-
 /** What showed someone at the lamp. */
 export type SeenBy = "face" | "voice";
+
+/** Whether the owner's opt-in to seen activity stands, as `pai-seen` holds it: the kept yes (or, with `PAI_NOTICING_BY_DEFAULT`, no answer yet), not taken back, and not undone by a forget since. */
+export type SeenOptIn = { on: boolean };
 
 /** One whole run (`robot/selftest`). */
 export type SelfTest = { occasion: Occasion; started: number; took: number; verdict: Verdict; parts: Array<PartResult>; build?: string | null; lamp?: string | null };

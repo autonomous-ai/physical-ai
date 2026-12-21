@@ -1,5 +1,6 @@
 //! The lamp the answers read from, through the parts that own each thing:
-//! the volume through `pai-actions`' socket (its only writer), the
+//! the volume through `pai-actions`' `actions/call` on the bus (its only
+//! writer), the
 //! microphones and health from the bus, the person's light asked of the
 //! ring on the bus as anyone asks it, the build from `lamp-update`'s
 //! state and status, the network and the host from `/proc` and `/sys`. Nothing here
@@ -17,6 +18,47 @@ use std::time::{Duration, Instant};
 
 /// How long `pai-actions` has to answer: its own callers get a second.
 const ACTIONS_WAIT: Duration = Duration::from_secs(2);
+/// `pai-actions`' private service on the bus, which admits
+/// `pai-cloud.service`: the same call and answer as its socket's line.
+pub const ACTIONS_SERVICE: &str = "actions/call";
+pub const ACTIONS_TYPE: &str = "pai_msgs/ActionsCall";
+/// The only server `actions/call`'s answers are taken from: pai-actions'
+/// unit, which runs as `pai`. Its socket lived in its own folder; on the bus
+/// any part of the bus's group could answer otherwise.
+pub const ACTIONS_SERVER: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-actions.service", "pai")];
+
+/// The product's `actions/call` caller on `bus`: private, sending only to
+/// a service socket pai-actions' user owns and taking answers only from
+/// [`ACTIONS_SERVER`] (`PermissionDenied`, nothing sent, otherwise).
+pub fn actions_client(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
+    pai_bus::service::Client::new_private_from(
+        bus,
+        ACTIONS_SERVICE,
+        ACTIONS_TYPE,
+        SOURCE,
+        ACTIONS_SERVER,
+    )
+}
+
+/// A call id no other call has, this process's or an earlier one's with
+/// the same pid: pai-actions keeps its last answers by caller and id, and a
+/// reused id would be given the old answer.
+fn actions_call_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    static STARTED: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
+    let started = STARTED.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    });
+    format!(
+        "cloud.{}.{started}.{}",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    )
+}
 /// The name `pai-cloud` asks for the light under (`light/command`'s
 /// publishers, a preview's `claim.source`).
 pub const SOURCE: &str = "cloud";
@@ -38,8 +80,9 @@ pub const RECOVERY_ON: &str = "/run/pai-setup-recover/on";
 /// Where each part is read.
 #[derive(Clone, Debug)]
 pub struct Places {
-    /// `pai-actions`' socket (`/run/pai-actions/call.sock`).
-    pub actions: PathBuf,
+    /// How `pai-actions`' `actions/call` is asked: [`actions_client`]; a
+    /// test's own names the server in the kernel's place.
+    pub actions: fn(&Bus) -> std::io::Result<pai_bus::service::Client>,
     /// `/proc`, `/sys` and `/etc`, as the host has them; a test's own.
     pub proc: PathBuf,
     pub sys: PathBuf,
@@ -51,7 +94,7 @@ pub struct Places {
 impl Default for Places {
     fn default() -> Self {
         Self {
-            actions: "/run/pai-actions/call.sock".into(),
+            actions: actions_client,
             proc: "/proc".into(),
             sys: "/sys".into(),
             etc: "/etc".into(),
@@ -86,7 +129,7 @@ pub struct Real {
     /// (#1968, `crate::photos`).
     pub photos: Option<crate::photos::Place>,
     /// The eyes asked for the faces they know and to forget one, where
-    /// their request socket is (#2192, `crate::faces`).
+    /// pai-cloud has a bus to ask them on (#2192, `crate::faces`).
     pub faces: Option<crate::faces::Eyes>,
     /// The face photos from four angles at setup, chosen in the app, with
     /// `PAI_FACE_ANGLES=on` (`crate::face_capture`).
@@ -208,15 +251,13 @@ pub struct Texts {
     /// listened for from the start, and those waiting to go.
     unasked: Option<Subscriber>,
     outbox: crate::unasked::Outbox,
-    /// The eyes' known file (`PAI_CLOUD_KNOWN_FILE`): beside it, their
-    /// `tellable`, read as a named text goes (#2562). None: no text goes
-    /// named.
-    known_file: Option<PathBuf>,
+    /// The bus root the eyes are asked on (`eyes/who`, #10152) whether each
+    /// one a named text names still said yes to being named as it goes
+    /// (#2562). None: no text goes named.
+    who_bus: Option<PathBuf>,
+    /// How the eyes last answered that ask, a word for the journal.
+    eyes_said: Option<&'static str>,
 }
-
-/// Where the eyes' known file is read from, for guard mode's named texts
-/// (#2562): the same file as `pai-skills`' `PAI_SKILLS_KNOWN_FILE`.
-pub const KNOWN_FILE_ENVIRONMENT: &str = "PAI_CLOUD_KNOWN_FILE";
 
 impl Texts {
     /// Taken, or not, as `PAI_MESSAGES` says (skills' lines with them).
@@ -234,10 +275,10 @@ impl Texts {
         self
     }
 
-    /// The eyes' known file, beside which their `tellable` is read as a
-    /// named text goes.
-    pub fn knowing(mut self, known_file: Option<PathBuf>) -> Self {
-        self.known_file = known_file;
+    /// The bus root the eyes are asked on whether a named text may go named
+    /// as it goes (pai-cloud's own); none, no text goes named.
+    pub fn checking_names_at(mut self, who_bus: Option<PathBuf>) -> Self {
+        self.who_bus = who_bus;
         self
     }
 }
@@ -593,25 +634,23 @@ impl Real {
             .unwrap_or_default()
     }
 
-    /// One call on `pai-actions`' socket: its answer, `ok` or not.
+    /// One call on `pai-actions`' `actions/call`: its answer, `ok` or not.
+    /// A client of its own each time: the app asks the volume at a
+    /// person's pace.
     fn actions(&self, name: &str, args: Value) -> Result<Value, String> {
         let gone = || "the lamp's actions are not running".to_owned();
-        let mut stream = UnixStream::connect(&self.places.actions).map_err(|_| gone())?;
-        stream
-            .set_read_timeout(Some(ACTIONS_WAIT))
-            .map_err(|_| gone())?;
-        stream
-            .set_write_timeout(Some(ACTIONS_WAIT))
-            .map_err(|_| gone())?;
-        let mut line = json!({"op": "call", "name": name, "args": args}).to_string();
-        line.push('\n');
-        stream.write_all(line.as_bytes()).map_err(|_| gone())?;
-        let mut answer = String::new();
-        BufReader::new(stream)
-            .read_line(&mut answer)
-            .map_err(|_| "the lamp's actions did not answer".to_owned())?;
-        let answer: Value = serde_json::from_str(&answer)
-            .map_err(|_| "the lamp's actions said nonsense".to_owned())?;
+        let bus = self.bus.as_ref().ok_or_else(gone)?;
+        let mut client = (self.places.actions)(bus).map_err(|_| gone())?;
+        let call = json!({"op": "call", "name": name, "args": args});
+        let answer = client
+            .call(&actions_call_id(), &call, ACTIONS_WAIT)
+            .map_err(|error| match error.kind() {
+                std::io::ErrorKind::NotConnected
+                | std::io::ErrorKind::NotFound
+                | std::io::ErrorKind::ConnectionRefused
+                | std::io::ErrorKind::PermissionDenied => gone(),
+                _ => "the lamp's actions did not answer".to_owned(),
+            })?;
         if answer["ok"] == true {
             Ok(answer)
         } else {
@@ -1112,7 +1151,7 @@ impl Lamp for Real {
             eprintln!("pai-cloud: onboarding.page: done after a skipped walk: its line not said");
         }
         if !line.is_empty() && !skipped {
-            crate::onboarding_page::say(&line, self.language() == "en");
+            crate::onboarding_page::say(self.bus.as_ref(), &line, self.language() == "en");
         }
         data
     }
@@ -1202,6 +1241,13 @@ impl Lamp for Real {
 
     fn engines_page(&self) -> bool {
         self.update_page && self.update_checks.engines()
+    }
+
+    fn tasks_app(&self) -> crate::engine_default::Tasks {
+        match &self.bus {
+            Some(bus) => crate::engine_default::Tasks::on_bus(bus),
+            None => crate::engine_default::Tasks::Socket(crate::harness_sign_in::SOCKET.into()),
+        }
     }
 
     fn install_engine(&mut self, engine: &str, now: Instant) -> Result<(), String> {
@@ -1301,12 +1347,24 @@ impl Lamp for Real {
             }
         }
         if give {
-            // Read now, as it goes on to the broker: a yes taken back while
+            // Asked now, as it goes on to the broker: a yes taken back while
             // the text waited on the bus names nobody (#2562).
-            let known = texts.known_file.as_deref();
-            heard.due = texts
-                .outbox
-                .due_checked(|named| pai_msgs::known::still_tellable(known, named));
+            let socket = texts.who_bus.as_deref();
+            let said = std::cell::Cell::new(None);
+            heard.due = texts.outbox.due_checked(|named| {
+                let (yes, how) = crate::unasked::still_tellable(socket, named);
+                said.set(Some(how));
+                yes
+            });
+            // How the eyes answered, once each change: never a name.
+            if let Some(how) = said.get()
+                && texts.eyes_said != Some(how)
+            {
+                texts.eyes_said = Some(how);
+                heard.lines.push(format!(
+                    "the eyes' who service is {how} for a yes to being named"
+                ));
+            }
         } else {
             // The broker is away: what waits is held, with no name (#2562).
             texts.outbox.hold();
@@ -1385,7 +1443,6 @@ impl Lamp for Real {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::net::UnixListener;
 
     #[test]
     fn the_build_and_the_default_route_are_read_as_written() {
@@ -1418,7 +1475,7 @@ mod tests {
         std::fs::write(root.join("etc/timezone"), "Asia/Ho_Chi_Minh\n").unwrap();
         (
             Places {
-                actions: root.join("call.sock"),
+                actions: named_actions,
                 proc: root.join("proc"),
                 sys: root.join("sys"),
                 etc: root.join("etc"),
@@ -1498,34 +1555,82 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// The volume goes through `pai-actions`' socket, in its own line
-    /// protocol, and its answer is the app's numbers; with no executive
-    /// running, a plain reason.
-    #[test]
-    fn the_volume_is_asked_of_lamp_actions_and_the_host_read_from_proc() {
-        let (places, root) = places("vol");
-        let listener = UnixListener::bind(&places.actions).unwrap();
-        let serving = std::thread::spawn(move || {
+    /// The caller on `actions/call` with each answer named as pai-actions'
+    /// own in the kernel's place, pai-actions as root here (`pai` is no
+    /// user on a test machine).
+    fn named_actions(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
+        const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "root")];
+        pai_bus::service::Client::new_private_from_naming(
+            bus,
+            ACTIONS_SERVICE,
+            ACTIONS_TYPE,
+            SOURCE,
+            SERVER,
+            Box::new(|_| {
+                Some(pai_bus::service::Caller {
+                    pid: 1,
+                    uid: 0,
+                    unit: Some("pai-actions.service".into()),
+                })
+            }),
+        )
+    }
+
+    /// A stand-in `pai-actions` on `root`'s bus: `calls` calls on
+    /// `actions/call` from `pai-cloud.service`, each answered with `level`;
+    /// the calls' bodies, and the service gone once they are answered.
+    fn fake_actions(
+        root: &Path,
+        calls: usize,
+        level: Value,
+    ) -> std::thread::JoinHandle<Vec<Value>> {
+        use pai_bus::service::{Caller, Server, Writer};
+        let bus = Bus::new(root).unwrap();
+        let mut actions = Server::bind_private_for_test(
+            &bus,
+            ACTIONS_SERVICE,
+            ACTIONS_TYPE,
+            "actions",
+            &[Writer::new("pai-cloud.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-cloud.service".into()),
+            },
+        )
+        .unwrap();
+        std::thread::spawn(move || {
             let mut asked = Vec::new();
-            for _ in 0..2 {
-                let (stream, _) = listener.accept().unwrap();
-                let mut line = String::new();
-                BufReader::new(stream.try_clone().unwrap())
-                    .read_line(&mut line)
-                    .unwrap();
-                asked.push(serde_json::from_str::<Value>(&line).unwrap());
-                let mut stream = stream;
-                stream
-                    .write_all(
-                        b"{\"ok\":true,\"level\":{\"volume\":35,\"raw\":35,\"max_volume\":100}}\n",
-                    )
+            for _ in 0..calls {
+                let call = actions
+                    .recv(Duration::from_secs(20))
+                    .unwrap()
+                    .expect("a call within 20 s");
+                asked.push(call.body.clone());
+                actions
+                    .reply(call, Ok(json!({"ok": true, "level": level})))
                     .unwrap();
             }
             asked
-        });
+        })
+    }
+
+    /// The volume goes through `pai-actions`' `actions/call` on the bus,
+    /// the same call as its socket's line, and its answer is the app's
+    /// numbers; with no executive serving, a plain reason.
+    #[test]
+    fn the_volume_is_asked_of_lamp_actions_and_the_host_read_from_proc() {
+        let (places, root) = places("vol");
+        let bus_root = root.join("bus");
+        std::fs::create_dir_all(&bus_root).unwrap();
+        let serving = fake_actions(
+            &bus_root,
+            2,
+            json!({"volume": 35, "raw": 35, "max_volume": 100}),
+        );
         let mut lamp = Real {
             places: places.clone(),
-            bus: None,
+            bus: Some(Bus::new(&bus_root).unwrap()),
             device_id: "d-42".into(),
             build: "812+460a1a1aa2b3".into(),
             wifi: Wifi::default(),
@@ -1572,7 +1677,6 @@ mod tests {
             asked[1],
             json!({"op": "call", "name": "volume_to", "args": {"volume": 35}})
         );
-        std::fs::remove_file(&places.actions).unwrap();
         assert_eq!(
             lamp.volume(),
             Err("the lamp's actions are not running".into())

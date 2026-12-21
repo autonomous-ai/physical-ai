@@ -1,5 +1,6 @@
 //! Host operations for the first switch. The job owns admission, the updater
 //! lock, the durable baseline and writer fence. No test keys or guest paths.
+mod body_v2;
 mod generated;
 pub mod health;
 mod helpers;
@@ -207,7 +208,10 @@ impl Baseline {
             .iter()
             .filter_map(|link| {
                 let (_, name) = link.split_once('/')?;
-                (name != "lampos.target" && !name.ends_with(".slice")).then(|| name.to_owned())
+                (name != "lampos.target"
+                    && !name.ends_with(".slice")
+                    && !catalog::RETIRED.contains(&name))
+                .then(|| name.to_owned())
             })
             .collect()
     }
@@ -221,6 +225,9 @@ impl Baseline {
                     .lines()
                     .filter_map(|line| line.split_ascii_whitespace().next())
                     .filter(|name| !self.add_region_watch || *name != "lamp-region.path")
+                    // A unit the move adds has no activation to replay: its
+                    // target starts it.
+                    .filter(|name| !catalog::ADDED.contains(name))
                     .filter(|name| {
                         !name.contains('@')
                             && !name.ends_with(".slice")
@@ -289,6 +296,19 @@ impl Baseline {
         if self.add_region_watch {
             graph = graph.adding_unit("lamp-region.path")?;
         }
+        for old in catalog::ADDED {
+            graph = graph.adding_unit(old)?;
+        }
+        // Only a baseline whose inventory pinned them retires them.
+        let retired: Vec<&str> = match &self.inventory {
+            Inventory::Files(saved) => catalog::RETIRED
+                .iter()
+                .copied()
+                .filter(|name| saved.contains_key(*name))
+                .collect(),
+            Inventory::Legacy(_) => Vec::new(),
+        };
+        graph = graph.retiring(&retired, &self.enabled);
         graph.original_links = Some(self.enabled.clone());
         graph.sdk = self.sdk;
         if let Some(present) = self.sysstat {

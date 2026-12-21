@@ -150,6 +150,18 @@ def test_custom_data_only_and_bounds(room):
     assert p.play({"moment": "focus-timer"})["playing"]
 
 
+def test_the_room_keeps_a_relays_think_fast():
+    """pai sim with a relay key puts the relay's think/fast in the stand-in's place before the room is installed: the
+    room's own think/fast must still ask it, never answer with the stand-in."""
+    with closing(testing.lamp_bridge(fast=True)) as b:
+        testing.seed_catalog(b)
+        b.remove_service("think/fast")
+        b.add_service("think/fast", lambda req: {"text": "Irasshaimase."})
+        sim_scenes.Player(b, lambda req: None, lambda: 0)
+        handler = next(s["handler"] for s in b.services.values() if s["name"] == "think/fast")
+        assert handler({"prompt": "Greet the guest"}) == {"text": "Irasshaimase."}
+
+
 def test_fast_has_no_room_thread():
     with closing(testing.lamp_bridge(fast=True)) as b:
         testing.seed_catalog(b)
@@ -416,3 +428,86 @@ def test_words_must_be_strings(room):
     moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [{"say": "G", "topic": "voice/said", "words": [3]}]}
     with pytest.raises(ValueError):
         p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
+
+
+def test_first_judges_only_the_first_message_after_each_after():
+    from pai.sim_goals import Goal
+    spec = {"say": "G", "topic": "world/state", "after": "camera/shot", "first": True, "is": {"people": [3, 4]}}
+
+    def play(events):
+        goal = Goal(spec, 10)
+        for t, topic, data in events:
+            goal.observe(t, topic, data)
+        return goal.result(10, {})["status"]
+
+    shot, two, three = ("camera/shot", {}), ("world/state", {"people": 2}), ("world/state", {"people": 3})
+    assert play([(1, *three), (2, *shot), (2.5, *three)]) == "met"
+    assert play([(1, *three), (2, *shot), (2.5, *two), (3, *three)]) == "missed", "a later state stands in for none"
+    assert play([(2, *shot), (2.5, *two), (5, *shot), (5.5, *three)]) == "met", "each after starts again"
+    assert play([(1, *three), (2.5, *two), (3, *three)]) == "missed", "nothing before the first after"
+    assert Goal(dict(spec, first=False), 10).spec and play([(2, *shot), (2.5, *two), (3, *three)]) == "missed"
+    loose = Goal({k: v for k, v in spec.items() if k != "first"}, 10)
+    for t, topic, data in [(2, *shot), (2.5, *two), (3, *three)]:
+        loose.observe(t, topic, data)
+    assert loose.result(10, {})["status"] == "met", "without first, as before"
+
+
+def test_first_needs_after(room):
+    _b, p = room
+    for goal in ({"say": "G", "topic": "world/state", "first": True}, {"say": "G", "topic": "world/state", "after": "x/y", "first": "yes"}):
+        moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [goal]}
+        with pytest.raises(ValueError):
+            p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
+
+
+def test_after_must_be_a_topic(room):
+    _b, p = room
+    for after in (3, "sim/clock"):
+        goal = {"say": "G", "topic": "messages/send", "after": after}
+        moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [goal]}
+        with pytest.raises(ValueError):
+            p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
+
+
+@pytest.mark.parametrize("speed", [1, 4, 0.5])
+def test_speech_wait_and_own_voice_follow_playback(room, speed, monkeypatch):
+    from unittest.mock import Mock
+
+    bridge, player = room
+    bridge.fast = False
+    timer = Mock(wraps=time)
+    timer.sleep = Mock()
+    monkeypatch.setattr(testing, "time", timer)
+    player.play({"moment": "focus-timer", "speed": speed})
+    player.rate = 30  # The time-of-day clock is independent of playback.
+    testing._say(bridge, {"text": "Three"})
+    timer.sleep.assert_called_once_with(pytest.approx(1.30 / speed))
+    assert player.own_until == pytest.approx(1.10 / speed)
+    player.play({"stop": True})
+    testing._say(bridge, {"text": "Three"})
+    timer.sleep.assert_called_with(pytest.approx(1.30))
+
+
+def test_fast_playback_advances_the_whole_motion(room, monkeypatch):
+    from unittest.mock import Mock
+
+    bridge, player = room
+    body = bridge.body
+    body.fast = False
+    timer = Mock(wraps=time)
+    timer.sleep = Mock()
+    timer.monotonic.return_value = 0.0
+    monkeypatch.setattr(testing, "time", timer)
+    move = {"move": {"frames": [[0] * 5, [0, 0, 100, 0, 0], [0] * 5], "step_ms": 900}}
+    for name, request, seconds in (("turn", move, 1.8), ("nod", {}, 3.1)):
+        samples = []
+        for speed in (1, 4):
+            player.play({"moment": "focus-timer", "speed": speed})
+            assert body._takes(name, request) == seconds
+            samples.append(body._posture(0.4 / speed)[0])
+            timer.sleep.reset_mock()
+            body._play(name, request)
+            assert [c.args[0] for c in timer.sleep.call_args_list] == pytest.approx(
+                [body.after / speed, (body.after + seconds) / speed])
+        assert samples[0] == pytest.approx(samples[1])
+        assert samples[0] != testing.STANDING["position"]

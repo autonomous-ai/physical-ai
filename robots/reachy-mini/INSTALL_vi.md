@@ -6,6 +6,23 @@ Giữ nguyên Debian 13 arm64, NetworkManager, dịch vụ và bộ điều khi�
 của Pollen. Không ghi ảnh hệ điều hành lên robot. Chạy trình cài trên robot
 với quyền root. Trình cài dùng môi trường Python riêng.
 
+## Ghi lại trạng thái ban đầu
+
+Từ thư mục này trên máy tính tin cậy, dùng bí danh SSH đã xác minh.
+Lưu kết quả trên máy tính trước khi cài đặt hoặc mượn thiết bị.
+
+```sh
+ssh -o BatchMode=yes "$REACHY" 'python3 -I -B -' < reachy/inventory.py > before.json
+```
+
+Lệnh chỉ đọc trạng thái hệ thống và dịch vụ, không mở luồng âm thanh,
+hình ảnh hay điều khiển động cơ. Giá trị null nghĩa là chưa xác định.
+Có thiết bị video chưa đủ để xác nhận camera hoạt động. Dừng nếu còn
+dưới 2048 MiB, dịch vụ Pollen không chạy, hoặc thiết bị âm thanh và hình
+ảnh không khả dụng hay đã được nhả. Xác nhận bên đang dùng thiết bị
+trước khi đổi trạng thái. Sau khi thử, chạy lại và lưu vào tệp khác để
+đối chiếu với trạng thái ban đầu.
+
 ## Chuẩn bị
 
 Dùng mã nguồn tin cậy có `robot.toml`, `ROBOT.md`, `body/main.py` và `body/motion.py`.
@@ -16,6 +33,8 @@ và trình điều khiển rpicam. Không dùng bản chỉ dành cho Lamp.
 - Kiểm tra `reachy-mini-daemon.service`, Python 3 có venv, systemd, ALSA,
   `flock`, `tar`, `zstd`, `/usr/bin/rpicam-vid` và dung lượng cho bản phát hành
   cùng các mô hình. Trình cài chỉ kiểm tra ngưỡng tối thiểu 2 GiB.
+- Daemon của Pollen phải là `reachy-mini` 1.16.0, cùng phiên bản SDK của body.
+  Nếu cũ hơn, hãy cập nhật Reachy qua Pollen trước. Nếu không, trình cài sẽ từ chối.
 - Chuẩn bị thư mục tin cậy chứa `lamp-update`, `pai-bus` arm64 và `wheels/`.
   Trên máy Debian 13 arm64 tương ứng, từ thư mục gốc của kho mã, chạy
   `python3 -m pip wheel -w wheels reachy-mini==1.16.0 numpy scipy`.
@@ -58,6 +77,19 @@ còn hiệu lực và sự cho phép của bộ điều khiển. Trạng thái t
 tại `/var/lib/pai/voice/mute/record.json`. Ears chỉ thu khi Voice còn cấp
 quyền. Khi tắt micrô hoặc mất bản tin mới, cả hai ngừng thu. Chỉ xem trạng
 thái dịch vụ chưa đủ để xác nhận micrô hoạt động.
+
+Trước khi chạy, kiểm tra Pollen báo `available: true`, `released: false`
+và `no_media: false`. Nếu ứng dụng khác như HAL đã mượn thiết bị, dịch vụ
+bàn giao sẽ không khởi động. Hãy để ứng dụng đó trả thiết bị trước.
+Không ép Pollen lấy lại thiết bị. Giữ các ứng dụng khác đóng trong lúc
+bàn giao vì kiểm tra trạng thái và nhả thiết bị là hai yêu cầu riêng.
+
+Kiểm tra lại trạng thái động cơ sau khi dừng bộ điều khiển cũ. HAL có
+thể trả camera và âm thanh nhưng để động cơ ở trạng thái tắt. Dịch vụ
+thân máy đang chạy chưa đủ để xác nhận chuyển động. Nếu chế độ khác
+`enabled`, tạm dừng thử chuyển động cho đến khi người vận hành dọn
+trống bàn và bật động cơ qua Pollen. Ghi lại và khôi phục chế độ trước
+đó trước khi khởi động lại bộ điều khiển cũ.
 
 Giọng nói và tai dùng bí danh ALSA riêng cho thẻ Audio. Camera và âm thanh
 chờ Pollen xác nhận bàn giao. Để trả thiết bị, chạy

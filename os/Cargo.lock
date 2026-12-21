@@ -2224,6 +2224,7 @@ dependencies = [
  "libc",
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "pai-robot-file",
  "rustix",
@@ -3254,6 +3255,7 @@ dependencies = [
  "pai-bus",
  "pai-msgs",
  "rustix",
+ "serde",
  "serde_json",
  "sha2",
 ]
@@ -3871,6 +3873,7 @@ dependencies = [
 name = "pai-vision-eval"
 version = "0.1.0"
 dependencies = [
+ "pai-env",
  "pai-ipc",
  "serde",
  "serde_json",

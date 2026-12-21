@@ -119,6 +119,66 @@ fn with_the_switch_on_it_connects_to_the_accounts_broker() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A robot set up on its own network has no account (#10751): the unit
+/// hands in an empty one. pai-cloud stays up as the agents' forwarder alone,
+/// with the voice's key, and goes on no broker.
+#[test]
+fn with_no_account_it_stays_up_as_the_agents_forwarder_only() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let dir = credentials("no-account", listener.local_addr().unwrap().port());
+    std::fs::write(dir.join("account"), "\n").unwrap();
+    let state = dir.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    let child = Command::new(BIN)
+        .env("CREDENTIALS_DIRECTORY", &dir)
+        .env("STATE_DIRECTORY", &state)
+        .env("PAI_CLOUD", "on")
+        .env_remove("PAI_BUS_ROOT")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Up once its forwarder's token is made: a loaded builder may take
+    // seconds to start a new binary at all.
+    let until = Instant::now() + Duration::from_secs(10);
+    while !state.join("hermes-token").is_file() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let reached = connected(&listener, Duration::from_millis(500));
+    let (status, said) = finish(child, Duration::ZERO);
+    assert!(status.is_none(), "it ended ({status:?}); it said: {said}");
+    assert!(!reached, "no account, yet it went on a broker: {said}");
+    assert!(
+        said.contains("no setup account: only the agents' forwarder, with the voice's key"),
+        "{said}"
+    );
+    // The forwarder itself: its local token for Hermes and OpenClaw made,
+    // and its listener up (or, where another forwarder holds the port, said).
+    assert!(state.join("hermes-token").is_file(), "{said}");
+    assert!(
+        said.contains("the Hermes forwarder listens on 127.0.0.1:7741")
+            || said.contains("127.0.0.1:7741 can't be listened on"),
+        "{said}"
+    );
+    assert!(!said.contains("made-up-key"), "{said}");
+    // No key either: nothing to forward with, said, and it ends.
+    std::fs::remove_file(dir.join("key")).unwrap();
+    let (status, said) = finish(spawn(&dir, Some("on")), Duration::from_secs(10));
+    assert_eq!(status.and_then(|status| status.code()), Some(2), "{said}");
+    assert!(said.contains("no voice key either"), "{said}");
+    // An account that is there but doesn't read stays a fault, never the
+    // forwarder alone: a lamp's broken backend.json shows failed.
+    std::fs::write(dir.join("key"), "made-up-key\n").unwrap();
+    std::fs::write(dir.join("account"), "{not an account").unwrap();
+    let (status, said) = finish(spawn(&dir, Some("on")), Duration::from_secs(10));
+    assert_eq!(status.and_then(|status| status.code()), Some(2), "{said}");
+    assert!(said.contains("setup's account cannot be read"), "{said}");
+    assert!(!said.contains("forwarder"), "{said}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn the_product_unit_is_on_and_stops_v1s_os_server_only_as_it_really_starts() {
     // #1815: on in the product, so a Lamp 2 set up from the app shows online
@@ -133,10 +193,11 @@ fn the_product_unit_is_on_and_stops_v1s_os_server_only_as_it_really_starts() {
         "PartOf=pai.target",
         "WantedBy=pai.target",
         "ConditionPathExists=/var/lib/pai-setup/done",
-        "ConditionPathExists=/etc/pai/setup/backend.json",
         // V1's os-server holds the same client id: stopped as root, only
-        // once the conditions have held, and a lamp without it goes on.
-        "ExecStartPre=-+/usr/bin/systemctl stop os-server.service",
+        // once the conditions have held and only with setup's account, the
+        // broker's login, and a lamp without it goes on (#10751).
+        "ExecStartPre=-+/bin/sh -c 'test -e /etc/pai/setup/backend.json || exit 0; exec /usr/bin/systemctl stop os-server.service'",
+        "SetCredential=account:\\n",
     ] {
         assert!(lines.contains(&line), "{line}");
     }
@@ -148,6 +209,11 @@ fn the_product_unit_is_on_and_stops_v1s_os_server_only_as_it_really_starts() {
         "a skipped pai-cloud would stop os-server"
     );
     assert!(UNIT.contains("systemctl mask pai-cloud"));
+    // A robot with no account still starts it, for its agents' forwarder.
+    assert!(
+        !lines.contains(&"ConditionPathExists=/etc/pai/setup/backend.json"),
+        "no account would skip the agents' forwarder"
+    );
 }
 
 #[test]
@@ -167,24 +233,14 @@ fn lamp_4aces_cloud_on_writes_the_units_whole_drop_in() {
     );
 }
 
-/// Reviewer-lead's P3 on #2273: the photo folder pai-cloud's unit may
-/// write is the one the product's tmpfiles makes at boot, `lampos`'s at
-/// 0700 as the eyes require, and no unit's own runtime folder.
+/// The photo folder pai-cloud's unit wrote (Reviewer-lead's P3 on #2273)
+/// is gone: no unit or tmpfiles line names it (#10152).
 #[test]
-fn the_photo_folder_the_unit_may_write_is_the_one_made_at_boot() {
-    let writable: Vec<&str> = UNIT
-        .lines()
-        .filter_map(|line| line.strip_prefix("ReadWritePaths="))
-        .flat_map(str::split_whitespace)
-        .collect();
-    assert!(writable.contains(&"-/run/pai-photos"), "{writable:?}");
-    let made: Vec<Vec<&str>> = TMPFILES
-        .lines()
-        .map(|line| line.split_whitespace().collect::<Vec<_>>())
-        .filter(|fields| fields.get(1) == Some(&"/run/pai-photos"))
-        .collect();
-    assert_eq!(made, [["d", "/run/pai-photos", "0700", "pai", "pai", "-"]]);
-    assert!(!UNIT.contains("RuntimeDirectory=pai-photos"));
+fn no_photo_folder_is_shared_with_the_eyes() {
+    // #10152: the photo goes to the eyes in parts on the bus's eyes/photo.
+    assert!(!UNIT.contains("pai-photos"));
+    assert!(!UNIT.contains("PAI_EYES_PHOTO_DIR"));
+    assert!(!TMPFILES.contains("pai-photos"));
 }
 
 /// #7659: the attachments folder pai-cloud's unit may write is the one the
@@ -300,11 +356,13 @@ fn the_unit_names_memorys_forget_socket_for_its_own_group() {
     assert!(UNIT.lines().any(|line| line == given), "{given}");
     let group = flag("--forget-group").unwrap();
     assert!(UNIT.lines().any(|line| line == format!("Group={group}")));
-    let eyes = pai_cloud::faces::Eyes::from(|name| match name {
-        "PAI_EYES_WHO_SOCKET" => Some("/run/pai-eyes/who.sock".to_owned()),
-        "PAI_MEMORY_FORGET_SOCKET" => Some(socket.clone()),
-        _ => None,
-    })
+    let eyes = pai_cloud::faces::Eyes::from(
+        |name| match name {
+            "PAI_MEMORY_FORGET_SOCKET" => Some(socket.clone()),
+            _ => None,
+        },
+        Some(pai_bus::DEFAULT_ROOT.into()),
+    )
     .unwrap();
     assert_eq!(eyes.memory, Some(socket.into()));
 }

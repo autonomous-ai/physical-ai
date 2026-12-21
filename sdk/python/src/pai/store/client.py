@@ -8,7 +8,7 @@ constants, so a change on the Store's side is a change here only.
     store.app(app["id"])["review_status"]   # pending, approved or rejected
 
 The token is the developer's Autonomous account's, kept in
-~/.config/lampos/store.json (or $LAMPOS_HOME), 0600, one per account host,
+~/.config/lampos/store.json (or $PAI_HOME, or the older $LAMPOS_HOME), 0600, one per account host,
 so a staging token never goes to production. `PAI_STORE_TOKEN` (or `LAMP_STORE_TOKEN`, the older name) wins over
 the file. No password is ever asked or sent: the sign-in is the code the
 account's email gets.
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import secrets
 import struct
 import urllib.error
@@ -100,7 +101,8 @@ ERRORS: dict[str, str] = {
 
 def home() -> Path:
     """The SDK's folder (lampos.keys.home), so `pai login` and the SDK's `lamp login` keep one sign-in."""
-    return Path(os.environ.get("LAMPOS_HOME") or Path.home() / ".config" / "lampos")
+    chosen = "PAI_HOME" if "PAI_HOME" in os.environ else "LAMPOS_HOME"  # a new name that is set at all is chosen
+    return Path(os.environ.get(chosen) or Path.home() / ".config" / "lampos")
 
 
 NOT_SIGNED_IN_TEXT = "not signed in to the Store: run `pai login` (or set PAI_STORE_TOKEN)"
@@ -160,12 +162,15 @@ def _write(kept: dict[str, Any]) -> Path:
     """The kept tokens, written whole to a 0600 file in a 0700 folder."""
     path = _token_path()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary = path.with_suffix(".tmp")
-    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as out:
-        json.dump(kept, out, indent=2)
-    os.chmod(temporary, 0o600)
-    os.replace(temporary, path)
+    descriptor, name = tempfile.mkstemp(dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as out:
+            json.dump(kept, out, indent=2)
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
     return path
 
 
@@ -194,6 +199,11 @@ def kept_token(where: Endpoints) -> tuple[str | None, str | None]:
     token, _ = env_value(TOKEN_SETTING)
     if token:
         return token, None
+    return saved_token(where)
+
+
+def saved_token(where: Endpoints) -> tuple[str | None, str | None]:
+    """Read this account's stored sign-in without a Store environment override."""
     entry = _tokens().get(where.account)
     if isinstance(entry, dict) and isinstance(entry.get("token"), str):
         return entry["token"], entry.get("email")

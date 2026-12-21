@@ -72,11 +72,16 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
 
 - **Channels**: every bus topic (`Bus::topics`), read again every 2 s, but
   those that stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`: a person's body
-  sounds, #7685, and what the lamp did, #7757), never channels, so no client
-  reads one, switched on or not; schema
+  sounds, #7685, what the lamp did, #7757, how a face seems,
+  `humans/seems`, #1671, and what the person at the desk is doing,
+  `humans/doing_now`, #10529), never channels, so no client reads one, switched on
+  or not; the fields that stay on the lamp (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`:
+  `mood/state`'s `felt`) taken out of each message sent (`channels::payload`,
+  `pai_msgs::leaving_the_lamp`); schema
   name the declared type or `json`; schema `{"type":"object"}` (any object:
   Foxglove requires a JSON schema's root to be an object; a payload that is not
-  an object is still sent as it is). Each channel also says `lamp_kind`, an
+  an object is still sent as it is, but on a topic with a field that stays on
+  the lamp, where it goes as `{}`). Each channel also says `lamp_kind`, an
   extra field a Foxglove client ignores: `latest` or `event` as the topic's bus
   declaration says, `unknown` when it is undeclared, so a client never replays
   an old event to a new listener (the library's HOLD on #9427). A channel id
@@ -174,8 +179,10 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   calls taken and the next refused (`16 calls are under way already`).
 - **Services** (ids 1 to 24, in this order): `voice/say`, `body/mood`,
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
-  `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`,
-  `tasks/call` (pai-tasks'
+  `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`
+  (asked of the eyes on the bus's private `eyes/who` as
+  `pai-bridge.service`, #10152; `robot/socket` no longer reaches their who
+  socket, which is gone), `tasks/call` (pai-tasks'
   `request.sock`), `think/fast`, `think/slow`, `robot/socket`, and deploy's
   `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`,
   `apps/logs` (below), and the kit's skills, `skills/check`, `skills/push`,
@@ -542,7 +549,7 @@ the run (57 files built in) and taken out again: not committed on this branch.
   `skills/tools` fail `no such file` without a `tools.json`.
 - `robot/socket` reaches only the kit's own stream sockets
   (`Sockets::streams`: those `voice/say`, `actions/call`, `skills/call`,
-  `schedule/call`, `eyes/who`, `tasks/call` and `think/fast` call), each
+  `schedule/call`, `tasks/call` and `think/fast` call), each
   named exactly; any other path is refused before anything connects (the
   laptop team's read of #9438, 3 Dec: root's helpers, restart, Wi-Fi, keys,
   settings and apps, are hidden from the unit too; the skills manage helper's
@@ -562,7 +569,7 @@ the run (57 files built in) and taken out again: not committed on this branch.
   bootstrap above, since `python3 -I <entry>` ignores `PYTHONPATH` and leaves
   the app's folder off `sys.path` (the library's own finding, the
   coordinator's ruling); apps live in `/var/lib/pai-bridge/apps` (the kit's
-  unit), not `/var/lib/lampos-dev/apps`; `apps/deploy` starts the app as well
+  unit); `apps/deploy` starts the app as well
   (the library calls `apps/start` after it, which then changes nothing); and an
   app stopped with `apps/stop` stays stopped when the bridge starts again.
   `apps/logs` is the library's ask, not in DESIGN.md.

@@ -11,7 +11,7 @@
 //! voice's own from the product voice unit's environment, the actions
 //! part's whole catalog (its sound, its light and Schedule's), and the tools
 //! of `install::PRODUCT_SKILLS` as install writes them and `pai-skills`
-//! writes their tools (those of `install::PRODUCT_SKILLS_OFF` are off).
+//! writes their tools.
 use pai_update::install;
 use std::process::Command;
 
@@ -197,7 +197,7 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     search.push(pai_voice::second_provider::net::weather::declaration());
     // A spoken turn's look, as the worker offers it: with a full look
     // (#2905), which a voice given eyes takes from `camera/image` (#10152);
-    // the product gives it the eyes' socket.
+    // the product gives it eyes (`PAI_EYES_WHO_SOCKET`).
     let look = pai_voice::sight::looks();
     let chat = pai_voice::second_provider::worker::chat_tools(&settings, &search, look);
     for (at, tool) in chat.iter().enumerate() {
@@ -654,9 +654,10 @@ fn with_reports_on_dance_stays_at_the_bound() {
     // opening, `remember::recall_tool`, beside the span and `history`),
     // remember's 1,097 (`PAI_NEXT_WEEKDAY_NEXT_WEEK`'s
     // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`) and
-    // make_skill's 2,225. Restoring skill questions (#10529) removes the
-    // 93-byte immediate-action instruction and adds 23 bytes to explain
-    // script consent. The full unit environment includes `PAI_MAKE_STANDING_TOLD`
+    // make_skill's 2,297 (with #10680's calm-down and timed-light make
+    // text). Restoring skill questions (#10529) removes the 93-byte
+    // immediate-action instruction and adds 23 bytes to explain script
+    // consent. The full unit environment includes `PAI_MAKE_STANDING_TOLD`
     // (#10046), which the Live provider worker never receives. See
     // `a_standing_ask_told_make_skill_is_past_live_alone`.
     // All three exceed Live's 1,024-byte limit. The product's
@@ -668,7 +669,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
         [
             format!("{} (1097 bytes described)", pai_voice::remember::REMEMBER),
             format!("{} (1056 bytes described)", pai_voice::remember::RECALL),
-            format!("{} (2225 bytes described)", pai_voice::made_skill::MAKE),
+            format!("{} (2297 bytes described)", pai_voice::made_skill::MAKE),
         ],
     );
     assert_eq!(declared.len(), pai_gemini::MAX_TOOLS - 3, "{declared:?}");

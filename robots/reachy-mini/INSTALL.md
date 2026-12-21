@@ -6,6 +6,22 @@ Keep Pollen's Debian 13 arm64 system, NetworkManager, daemon and motor control.
 Never flash the robot. This installer runs locally as root. It does not install
 v1 or change Pollen's Python environment. See [Tiếng Việt](INSTALL_vi.md).
 
+## Record the starting state
+
+From this directory on a trusted workstation, use an already verified SSH
+host alias. Save the result locally before installing or borrowing devices.
+
+```sh
+ssh -o BatchMode=yes "$REACHY" 'python3 -I -B -' < reachy/inventory.py > before.json
+```
+
+The check reads system and daemon status without opening media streams or
+moving motors. A null means unknown. A video node alone cannot prove the
+camera works. Stop if free space is below 2048 MiB, the daemon is down,
+or media is unavailable or already released. Confirm who owns the devices
+before changing their state. Repeat into a separate file after the trial
+to compare against the original state.
+
 ## Prepare a build
 
 Use a trusted checkout with the Reachy `robot.toml`, `ROBOT.md`, `body/main.py` and
@@ -16,6 +32,8 @@ updater can replace itself during installation. Do not use a Lamp-only build.
 
 - On the robot, check `reachy-mini-daemon.service`, Python 3 with venv,
   systemd, ALSA, `flock`, `tar`, `zstd` and `/usr/bin/rpicam-vid`.
+- Pollen's daemon must be `reachy-mini` 1.16.0, the body's SDK version. If it
+  is older, update Reachy through Pollen first. The installer refuses otherwise.
   Check free space against the release and models. The script checks a
   2 GiB minimum, not the size of an arbitrary channel.
 - Prepare a trusted directory with arm64 `lamp-update`, `pai-bus` and
@@ -61,6 +79,20 @@ requires fresh `controls/state` and its controller's permission. It keeps
 software mute in `/var/lib/pai/voice/mute/record.json`. Ears requires
 Voice's fresh lease. A stopped publisher or a mute closes capture. Service
 status alone cannot confirm microphone access.
+
+Before starting, confirm Pollen reports `available: true`, `released: false`
+and `no_media: false`. If another application such as HAL has already
+borrowed the devices, the handover refuses to start. Arrange for that
+application to return them first. Do not force acquisition. Keep other
+clients closed throughout the handover because the status check and
+release are separate requests.
+
+Check motor status again after the previous controller stops. HAL can
+return the camera and sound while leaving the motors disabled. A running
+body service alone does not prove movement. If the mode is not `enabled`,
+pause the motion test until the operator has cleared the desk and enabled
+the motors through Pollen. Record and restore the prior mode before
+restarting the previous controller.
 
 Voice and ears use private ALSA aliases on card Audio. The camera and both
 audio streams wait for Pollen to confirm release. The body runs separately

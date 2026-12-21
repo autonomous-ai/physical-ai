@@ -1,15 +1,15 @@
 //! The body in view (`humans/bodies/tracked`, `pai_msgs::Bodies`): MoveNet
-//! on the NPU (pai-npu's `pose` op on the eyes' faces socket) on the
+//! on the NPU (pai-npu's `pose` op on the bus's private call `npu/body`) on the
 //! camera's own frames, for the eyes' presence (a person whose face is out
 //! of view: standing at the desk, a back turned) and the gestures (a wave, a
 //! raised hand). `docs/eyes.md`, "The body in view".
 //!
-//! - **Only while someone may be at the lamp**: the eyes' own `room/presence`
-//!   says `someone` (a face or a voice within 20 s), the camera open; or a
-//!   sure body ([`sure`]: both shoulders) was said within [`HOLD`] and a face
-//!   or voice within [`MOST_HELD`], so a person who turned their back and is
-//!   silent is still followed ([`open`]). With nobody there nothing is
-//!   fitted, asked or said.
+//! - **Only while someone is at the lamp**: the eyes' own `room/presence`
+//!   says `someone`, the camera open. A sure body ([`sure`]: both shoulders)
+//!   holds `someone` as a face would, for at most 10 minutes after the last
+//!   face or voice (`crate::away`, decided there once), so a person who
+//!   turned their back or bent over a page and is silent is still followed.
+//!   With nobody there nothing is fitted, asked or said.
 //! - **On each look's own picture** (320 by 240 of the detector's planes,
 //!   [`from_picture`]), at most one each period ([`Bodies::EVERY`], 100 ms),
 //!   so at the look's own rate (2 to 4 a second): no frame is decoded for it.
@@ -32,7 +32,6 @@ use crate::picture::{HEIGHT as PICTURE_HEIGHT, Picture, WIDTH as PICTURE_WIDTH};
 use pai_msgs::{Bodies, Body, Keypoint};
 use std::{
     collections::BTreeMap,
-    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -185,25 +184,21 @@ pub fn said(
     }
 }
 
-/// How long a run's ask may take on pai-npu's socket: a run is about 6 ms
+/// How long a run's ask may take of pai-npu: a run is about 6 ms
 /// on the NPU; past this it is dropped, never waited for.
 pub const WAIT: Duration = Duration::from_millis(300);
 /// A journal line at most this often, with the counts since the last.
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 
-/// How long a sure body keeps the body's runs going with no face or voice,
-/// as long as `room/presence`'s someone lasts after a face.
-pub const HOLD: Duration = Duration::from_secs(20);
-/// A sure body keeps them going at most this long after the last face or
-/// voice: a coat on a chair is not run on all night.
-pub const MOST_HELD: Duration = Duration::from_secs(600);
 /// The longest wait pai-npu's `retry_ms` is taken for; failures with no
 /// wait said double only to 512 s ([`back_off`]).
 pub const MOST_BACK_OFF: Duration = Duration::from_secs(600);
 
-/// A body sure enough to keep the runs going with no face or voice ([`open`]):
-/// both shoulders at least 0.3 sure and 0.15 of the frame apart. On recorded
-/// looks with no face (the presence kit's `offline/body-rules.txt`), none of
+/// A body sure enough to hold someone at the lamp with no face in view
+/// (`room/presence`, `crate::away::Away::body_run`, which keeps the runs
+/// going): both shoulders at least 0.3 sure and 0.15 of the frame apart. On recorded
+/// looks with no face (the presence kit's `offline/body-rules.txt`, in
+/// #11135's pre-release asset `lampos-rows-11135`), none of
 /// 2,022 with nobody there was (lamp-6baf's desk 832, AMI's seats 1,190); 36
 /// of 64 with someone at lamp-6baf were.
 pub fn sure(body: &Body) -> bool {
@@ -212,17 +207,6 @@ pub fn sure(body: &Body) -> bool {
         _ => return false,
     };
     left.score >= 0.3 && right.score >= 0.3 && (left.x - right.x).abs() >= 0.15
-}
-
-/// Whether the body runs on a frame captured at `at_us` (the camera's
-/// monotonic µs): someone at the lamp; or a sure body said from a frame within
-/// [`HOLD`] before it (`sure_us`), and someone within [`MOST_HELD`]
-/// (`someone_us`). A clock gone back (a new camera) holds nothing.
-pub fn open(someone: bool, at_us: u64, someone_us: Option<u64>, sure_us: Option<u64>) -> bool {
-    let within = |since: Option<u64>, most: Duration| {
-        since.is_some_and(|since| at_us >= since && at_us - since < most.as_micros() as u64)
-    };
-    someone || (within(sure_us, HOLD) && within(someone_us, MOST_HELD))
 }
 
 /// How long nothing is offered after a run that failed, `in_a_row` failures
@@ -236,7 +220,7 @@ pub fn back_off(retry: Option<Duration>, in_a_row: u32) -> Duration {
 }
 
 /// The count [`back_off`] doubles by, after a failure: one more for one with
-/// no wait said (a timeout, a socket gone, an `unavailable` with no retry);
+/// no wait said (a timeout, no pai-npu on the bus, an `unavailable` with no retry);
 /// none for a refusal that says how long to wait (`preparing`, `rate`,
 /// `busy`): pai-npu answered, so the failures after it start again from 1 s.
 /// Twelve `preparing` while MoveNet is fetched, then one slow first load,
@@ -260,8 +244,6 @@ pub struct Job {
 /// the frames it ran on (0 for none).
 #[derive(Debug, Default)]
 struct Shared {
-    /// The last frame whose body was [`sure`].
-    sure_us: AtomicU64,
     /// No frame captured before this is offered: a refusal's or a failure's
     /// wait ([`back_off`]).
     not_before_us: AtomicU64,
@@ -276,15 +258,13 @@ struct Shared {
 pub struct Worker {
     jobs: SyncSender<Job>,
     offered_us: Option<u64>,
-    /// The last frame `room/presence` said someone at.
-    someone_us: Option<u64>,
     shared: Arc<Shared>,
 }
 
 /// Whether a frame captured at `at_us` (the camera's monotonic µs) is
-/// offered: the body's runs [`open`], a period since the last frame offered,
-/// and no wait after a failure (`not_before_us`, 0 for none) left. A clock
-/// gone back (a new camera) ends a wait.
+/// offered: the body's runs open (someone at the lamp), a period since the
+/// last frame offered, and no wait after a failure (`not_before_us`, 0 for
+/// none) left. A clock gone back (a new camera) ends a wait.
 pub fn due(open: bool, at_us: u64, offered_us: Option<u64>, not_before_us: u64) -> bool {
     let every = Bodies::EVERY.as_micros() as u64;
     let gone_back = offered_us.is_some_and(|last| at_us < last);
@@ -294,10 +274,10 @@ pub fn due(open: bool, at_us: u64, offered_us: Option<u64>, not_before_us: u64) 
 }
 
 impl Worker {
-    /// The thread, asking pai-npu at `socket` and saying each run on the
-    /// bus the environment names; none when the bus is off or can't be used
-    /// (said once).
-    pub fn start(socket: PathBuf) -> Option<Self> {
+    /// The thread, asking pai-npu on `link` (`npu/body`) and saying each
+    /// run on the bus the environment names; none when the bus is off or
+    /// can't be used (said once).
+    pub fn start(link: crate::npu::Link) -> Option<Self> {
         if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
@@ -318,34 +298,28 @@ impl Worker {
         let told = shared.clone();
         std::thread::Builder::new()
             .name("bodies".to_owned())
-            .spawn(move || run(&socket, out, taken, &told))
+            .spawn(move || run(&link, out, taken, &told))
             .map_err(|error| eprintln!("pai-eyes: the body's thread: {error}"))
             .ok()?;
         eprintln!(
-            "pai-eyes: {}: MoveNet (pai-npu's pose) on each look's own picture, at most one each {} ms, while room/presence says someone or a sure body was seen within {} s",
+            "pai-eyes: {}: MoveNet (pai-npu's pose) on each look's own picture, at most one each {} ms, while room/presence says someone, which a sure body holds",
             Bodies::TOPIC,
             Bodies::EVERY.as_millis(),
-            HOLD.as_secs()
         );
         Some(Self {
             jobs,
             offered_us: None,
-            someone_us: None,
             shared,
         })
     }
 
     /// The look's picture of the frame captured at `at_us`, `someone` what
-    /// `room/presence` says, if a run is [`due`]: copied and handed to the
-    /// thread, or dropped if it is still on the last (never a wait).
+    /// `room/presence` says (a sure body holding it, `crate::away`), if a
+    /// run is [`due`]: copied and handed to the thread, or dropped if it is
+    /// still on the last (never a wait).
     pub fn offer(&mut self, someone: bool, at_us: u64, stamp: f64, picture: &Picture) -> bool {
-        if someone {
-            self.someone_us = Some(at_us);
-        }
-        let sure_us = Some(self.shared.sure_us.load(Ordering::Relaxed)).filter(|&us| us > 0);
-        let open = open(someone, at_us, self.someone_us, sure_us);
         let not_before_us = self.shared.not_before_us.load(Ordering::Relaxed);
-        if !due(open, at_us, self.offered_us, not_before_us) {
+        if !due(someone, at_us, self.offered_us, not_before_us) {
             return false;
         }
         self.offered_us = Some(at_us);
@@ -384,7 +358,7 @@ pub fn waits(at_us: u64, last_us: Option<u64>, not_before_us: u64) -> bool {
 /// a sure body and any wait after a failure told to the looks (`shared`).
 /// Each job taken frees the slot for the next look (`busy`).
 fn run(
-    socket: &std::path::Path,
+    link: &crate::npu::Link,
     mut out: pai_bus::Publisher,
     jobs: mpsc::Receiver<Job>,
     shared: &Shared,
@@ -416,7 +390,7 @@ fn run(
         match made
             .map_err(|why| (crate::npu::Failure::Failed(why), None))
             .and_then(|input| {
-                crate::npu::ask_pose(socket, &input.rgb, WAIT).map(|pose| (input, pose))
+                crate::npu::ask_pose(link, &input.rgb, WAIT).map(|pose| (input, pose))
             }) {
             Ok((input, pose)) => {
                 in_a_row = 0;
@@ -430,10 +404,7 @@ fn run(
                         .map(|(score, points)| (*score, points.as_slice())),
                 );
                 bodies_seen += u32::from(!message.bodies.is_empty());
-                if message.bodies.iter().any(sure) {
-                    sure_n += 1;
-                    shared.sure_us.store(job.at_us, Ordering::Relaxed);
-                }
+                sure_n += u32::from(message.bodies.iter().any(sure));
                 if out.publish_json(pai_ipc::monotonic_us(), &message).is_ok() {
                     said_n += 1;
                 }
@@ -473,6 +444,7 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn a_frame_is_fitted_centred_and_its_points_go_back_to_shares_of_it() {
@@ -581,23 +553,6 @@ mod tests {
     }
 
     #[test]
-    fn a_sure_body_keeps_the_runs_going_for_a_while_and_never_all_night() {
-        let s = 1_000_000;
-        // Someone: open, whatever the body.
-        assert!(open(true, 100 * s, Some(100 * s), None));
-        // A face gone 30 s, a sure body 5 s ago: still open (a back turned).
-        assert!(open(false, 130 * s, Some(100 * s), Some(125 * s)));
-        // No sure body within 20 s: closed.
-        assert!(!open(false, 130 * s, Some(100 * s), Some(109 * s)));
-        assert!(!open(false, 130 * s, Some(100 * s), None));
-        // A sure body, but no face or voice for 10 minutes: closed.
-        assert!(!open(false, 701 * s, Some(100 * s), Some(700 * s)));
-        assert!(!open(false, 130 * s, None, Some(125 * s)));
-        // A clock gone back (a new camera) holds nothing.
-        assert!(!open(false, 50 * s, Some(100 * s), Some(125 * s)));
-    }
-
-    #[test]
     fn after_a_failure_lamp_npus_wait_or_one_doubled_up_to_ten_minutes() {
         let ms = Duration::from_millis;
         assert_eq!(back_off(Some(ms(36)), 1), ms(36));
@@ -629,7 +584,6 @@ mod tests {
     /// silent for 8.5 minutes with a person there.
     #[test]
     fn twelve_preparing_then_a_slow_first_load_waits_a_second_not_eight_minutes() {
-        use std::io::{BufRead, BufReader, Read, Write};
         let root = PathBuf::from(format!("/tmp/lbo-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -641,29 +595,24 @@ mod tests {
                 crate::bus_out::SOURCE,
             )
             .unwrap();
-        let socket = root.join("faces.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        std::thread::spawn(move || {
-            for (n, stream) in listener.incoming().enumerate() {
-                let Ok(stream) = stream else { continue };
-                let mut reader = BufReader::new(&stream);
-                let mut line = String::new();
-                let mut input = vec![0u8; 3 * SIDE * SIDE];
-                if reader.read_line(&mut line).is_err() || reader.read_exact(&mut input).is_err() {
-                    continue;
-                }
+        let asks = std::sync::atomic::AtomicUsize::new(0);
+        let stand_in = crate::npu::stand_in::StandIn::serving(
+            pai_msgs::NpuBody::NAME,
+            move |_, input| {
+                assert_eq!(input.len(), 3 * SIDE * SIDE);
+                let n = asks.fetch_add(1, Ordering::Relaxed);
                 let answer = if n < 12 {
-                    r#"{"ok":false,"code":"preparing","why":"the pose model is being fetched","retry_ms":2000}"#
+                    serde_json::json!({"ok":false,"code":"preparing","why":"the pose model is being fetched","retry_ms":2000})
                 } else {
                     std::thread::sleep(WAIT + Duration::from_millis(200));
-                    r#"{"ok":true,"op":"pose","bytes":0,"model":"m","pose":null}"#
+                    serde_json::json!({"ok":true,"op":"pose","bytes":0,"model":"m","pose":null})
                 };
-                let _ = writeln!(&stream, "{answer}");
-            }
-        });
+                crate::npu::stand_in::Reply::Answer(answer, Vec::new())
+            },
+        );
         let shared = Arc::new(Shared::default());
         let (jobs, taken) = mpsc::sync_channel::<Job>(1);
-        let (told, asked) = (shared.clone(), socket.clone());
+        let (told, asked) = (shared.clone(), stand_in.link.clone());
         let thread = std::thread::spawn(move || run(&asked, out, taken, &told));
         let picture = Picture {
             planes: vec![90.0; 3 * PICTURE_WIDTH * PICTURE_HEIGHT],
@@ -711,7 +660,7 @@ mod tests {
     /// would ever run.
     #[test]
     fn a_look_offered_during_a_slow_first_load_is_not_asked_before_its_wait() {
-        use std::io::{BufRead, BufReader, Read, Write};
+        use crate::npu::stand_in::{Reply, StandIn};
         use std::sync::atomic::AtomicUsize;
         let root = PathBuf::from(format!("/tmp/lbw-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -724,40 +673,28 @@ mod tests {
                 crate::bus_out::SOURCE,
             )
             .unwrap();
-        let socket = root.join("faces.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         let asks = Arc::new(AtomicUsize::new(0));
         let counted = asks.clone();
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(stream) = stream else { continue };
-                let n = counted.fetch_add(1, Ordering::SeqCst);
-                std::thread::spawn(move || {
-                    let mut reader = BufReader::new(&stream);
-                    let mut line = String::new();
-                    let mut input = vec![0u8; 3 * SIDE * SIDE];
-                    if reader.read_line(&mut line).is_err()
-                        || reader.read_exact(&mut input).is_err()
-                    {
-                        return;
-                    }
-                    if n == 0 {
-                        // MoveNet's first load, slower than the eyes wait.
-                        std::thread::sleep(WAIT + Duration::from_millis(200));
-                    }
-                    let answer = r#"{"ok":true,"op":"pose","bytes":0,"model":"m","pose":null}"#;
-                    let _ = writeln!(&stream, "{answer}");
-                });
+        // pai-npu on `npu/body`: its first run is MoveNet's first load,
+        // slower than the eyes wait.
+        let stand_in = StandIn::serving(pai_msgs::NpuBody::NAME, move |_, input| {
+            let n = counted.fetch_add(1, Ordering::SeqCst);
+            assert_eq!(input.len(), 3 * SIDE * SIDE);
+            if n == 0 {
+                std::thread::sleep(WAIT + Duration::from_millis(200));
             }
+            Reply::Answer(
+                serde_json::json!({"ok": true, "op": "pose", "bytes": 0, "model": "m", "pose": null}),
+                Vec::new(),
+            )
         });
         let shared = Arc::new(Shared::default());
         let (jobs, taken) = mpsc::sync_channel::<Job>(1);
-        let (told, asked) = (shared.clone(), socket.clone());
+        let (told, asked) = (shared.clone(), stand_in.link.clone());
         let thread = std::thread::spawn(move || run(&asked, out, taken, &told));
         let mut worker = Worker {
             jobs,
             offered_us: None,
-            someone_us: None,
             shared: shared.clone(),
         };
         let picture = Picture {
@@ -808,7 +745,6 @@ mod tests {
         let mut worker = Worker {
             jobs,
             offered_us: None,
-            someone_us: None,
             shared: Arc::new(Shared::default()),
         };
         let picture = Picture {
