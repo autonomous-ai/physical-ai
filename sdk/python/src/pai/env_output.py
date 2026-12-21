@@ -159,19 +159,17 @@ def guide(title, items, notes="", *, kind="lamp"):
                   "[DeepSeek API key](https://platform.deepseek.com/api_keys) before opening the environment.",
                   "This sends prompts to DeepSeek Flash and uses your paid API balance. Keep keys out of program files.",
                   "Without a personal key the simulator uses an existing relay if configured.",
-                  "After changing keys, run `pai sim stop` and reopen the environment."])
-    if scored and kind == "lamp":
+                  "After changing keys, run `pai robot stop` and reopen the environment."])
+    if scored:
         lines.extend(["", "Local practice has no call limit.", "Official runs use the site's configured model and credentials. Fast and slow share a budget",
                       "of **3 calls per test** by default. A test can set a different limit. Extra calls are refused.",
                       "The budget resets when playback starts."])
     if notes.strip():
         lines.extend(["", notes.strip()])
     lines.extend(["", "## Commands", "", "Run `pai env test` for local practice. Choose a variation with one of the commands above.", ""])
-    if scored and kind != "lamp":
-        lines.append("Reachy Mini is available for local practice only. Keep this run in your working folder.")
-    elif scored:
+    if scored:
         lines.append("Official runs play in real time. Use `pai.sleep` instead of `time.sleep` so pauses match during fast practice.\n")
-        lines.append("Review files with `pai env submit --dry-run` and remove secrets. Run `pai login --site`, then `pai env submit` for an official score at https://robot.autonomous.ai. Only set `PAI_SITE_URL` to test with a local server.")
+        lines.append("Review files with `pai env submit --dry-run` and remove secrets. Run `pai login`, then `pai env submit` for an official score at https://robot.autonomous.ai. Only set `PAI_SITE_URL` to test with a local server.")
     else:
         lines.append("Practice only. Compare your results with the local goals.")
     return "\n".join(lines) + "\n"

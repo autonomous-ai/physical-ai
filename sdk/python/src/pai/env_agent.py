@@ -14,8 +14,6 @@ from .env_robot_guide import robot_note
 def instructions(scored, *, kind="lamp"):
     finish = ("Review files with `pai env submit --dry-run` and remove secrets. Run `pai login`, then `pai env submit` for an official score at https://robot.autonomous.ai. Only set `PAI_SITE_URL` to test with a local server."
               if scored else "Keep the best run locally. This environment is practice only.")
-    if scored and kind == "reachy-mini":
-        finish = "Keep this Reachy Mini run local until the site supports this robot."
     text = f"""# Working in this folder
 
 {robot_note(kind)}

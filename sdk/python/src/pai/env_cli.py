@@ -281,11 +281,11 @@ def _open(args):
     url = f"http://{robot}/?environment={name}&kind={kind}"
     if args.json:
         print(json.dumps(dict(folder=str(dest), viewer=url, robot=robot, robot_name=selected.name, kind=kind, teaser=info["teaser"], problem=problem, thinking=thinking,
-                              practice_only=not scored or kind != "lamp", scenarios=env_output.scenarios(items))))
+                              practice_only=not scored, scenarios=env_output.scenarios(items))))
     else:
         if reopening:
             print(f"Reopened {name} and kept your files. Edit {name}/main.py to continue.")
-        label = "" if scored and kind == "lamp" else " · Practice only"
+        label = "" if scored else " · Practice only"
         print(f"{info['title']} · {kind}{label}\n{info['teaser']}\nViewer: {url}")
         _report(args, "Thinking", thinking)
         if len(items) > 1:

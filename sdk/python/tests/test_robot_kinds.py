@@ -96,11 +96,24 @@ def test_submit_guidance(tmp_path, monkeypatch):
     from pai.errors import LampError
     items = [dict(title="Night", rubric=[{"say": "Keep the beat", "points": 1}])]
     assert "pai env submit" in env_output.guide("Night", items)
-    assert "pai env submit" not in env_output.guide("Night", items, kind="reachy-mini")
+    assert "pai env submit" in env_output.guide("Night", items, kind="reachy-mini")
     monkeypatch.chdir(tmp_path)
     (tmp_path / env_cli.MARKER).write_text(json.dumps(dict(name="dj-club", kind="reachy-mini")))
-    with pytest.raises(LampError, match="local practice only"):
+    (tmp_path / "main.py").write_text("pass")
+    monkeypatch.setattr(env_submit, "credential", lambda: "fixture")
+    calls = []
+
+    def request(method, path, *args):
+        calls.append((method, path))
+        return {"run_id": "trial", "status": "done", "score": 1}
+
+    monkeypatch.setattr(env_submit, "request", request)
+    assert env_submit.run(SimpleNamespace(json=True)) == 0
+    assert calls == [("POST", "/api/submit?environment=dj-club&kind=reachy-mini")]
+    (tmp_path / env_cli.MARKER).write_text(json.dumps(dict(name="dj-club", kind="other")))
+    with pytest.raises(LampError, match="supported robot"):
         env_submit.run(SimpleNamespace())
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize("minor", [10, 11, 12, 13, 14])

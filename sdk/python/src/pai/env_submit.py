@@ -187,8 +187,7 @@ def run(args):
         selected = robot_cli.project_robot(project, args.target)
         if selected.model != project.get("kind", "lamp"):
             raise ValueError(f"Reopen {environment} with --robot {selected.name} before submitting.")
-    if project.get("kind", "lamp") != "lamp":
-        raise LampError("This robot is available for local practice only. No program was sent.")
+    kind = project.get("kind", "lamp")
     from . import environments
     source = environments.created(environment)
     if source is not None:
@@ -199,6 +198,9 @@ def run(args):
     entry = environments.catalog()["entries"].get(environment)
     if not entry or not environments.listing(entry).get("scored"):
         raise LampError(f"{environment} is practice only and does not accept submissions.")
+    if kind not in ("lamp", "reachy-mini") or kind not in environments.listing(entry)["robots"]:
+        raise LampError(f"Choose a supported robot with pai env open {environment} --robot NAME.")
+    suffix = "&kind=reachy-mini" if kind == "reachy-mini" else ""
     try:
         dry = getattr(args, "dry_run", False)
         if not dry:
@@ -220,7 +222,7 @@ def run(args):
     except OSError as error:
         raise LampError("Could not read the program or site sign-in.") from error
     try:
-        answer = request("POST", f"/api/submit?environment={environment}", token, body)
+        answer = request("POST", f"/api/submit?environment={environment}{suffix}", token, body)
     except KeyboardInterrupt:
         print("Submission interrupted. Check your runs on the site before submitting again.", file=sys.stderr)
         return 130
