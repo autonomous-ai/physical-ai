@@ -6,7 +6,7 @@
 //!
 //! - A sender the body cannot name is dropped and counted, never let through.
 //! - What a sender may ask depends on its unit: a mood or a named gesture
-//!   from the voice, control, skills, addons, the PhysicalAI SDK's bridge or root;
+//!   from the voice, control, skills, the PhysicalAI SDK's bridge or root;
 //!   a whole move from skills, control and the bridge only.
 //! - How much a request may claim (its priority, `replace`) is the unit's
 //!   ceiling, not what the payload says; a claim above it is clamped.
@@ -21,7 +21,6 @@ pub(super) enum Unit {
     Voice,
     Control,
     Skills,
-    Addons,
     /// The PhysicalAI SDK's bridge (`body/mood` for an app): the PhysicalAI SDK is fully
     /// open in developer mode, so a whole move and a stamped request pass.
     Bridge,
@@ -33,7 +32,6 @@ impl Unit {
             "pai-voice.service" => Some(Self::Voice),
             "pai-control.service" => Some(Self::Control),
             "pai-skills.service" => Some(Self::Skills),
-            "pai-addons.service" => Some(Self::Addons),
             "pai-bridge.service" => Some(Self::Bridge),
             _ => None,
         }
@@ -152,7 +150,7 @@ impl Judge {
     /// whom. A refusal is counted here.
     pub fn allow(&mut self, caller: Option<&Caller>, kind: Kind) -> Result<Who, Refusal> {
         let verdict = self.who(caller).and_then(|who| match (who, kind) {
-            (Who::Root | Who::Part(Unit::Voice | Unit::Addons), Kind::Move) => Err(Refusal::Kind),
+            (Who::Root | Who::Part(Unit::Voice), Kind::Move) => Err(Refusal::Kind),
             _ => Ok(who),
         });
         if let Err(refusal) = verdict {
@@ -183,7 +181,7 @@ impl Judge {
         }
         // The bus read the unit from the sender's cgroup when it received
         // the datagram; none (the process gone, or in no system service) or
-        // another service is not one of the five. The same holds for a lamp's
+        // another service is not one of the four. The same holds for a lamp's
         // parts that run as the body's own user.
         caller
             .unit
@@ -196,10 +194,6 @@ impl Judge {
     /// The most a request from `who` may claim.
     pub fn ceiling(who: Who) -> Ceiling {
         match who {
-            Who::Part(Unit::Addons) => Ceiling {
-                priority: Priority::Idle,
-                replace: false,
-            },
             // As today's effective level: a request with no priority is the
             // conversation's, and skills and control may claim it. What they
             // claim above it (safety, person) is the body's and the person's.

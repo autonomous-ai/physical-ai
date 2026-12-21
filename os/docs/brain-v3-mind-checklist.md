@@ -4,6 +4,8 @@ Part of [Brain v3](brain-v3.md), step one. Today about 170 rules sit around the 
 
 **Where the rows come from.** The 171 A and B rows of [the old-rules audit](cleanup-1214/old-rules-audit.md): A rules decide whether speech or a touch starts a turn, and B rules shape the answer. That's the design's 170. The audit's 66 C rows (things the lamp does by itself: greetings, nudges, idle moves) aren't around the model call. They belong to the impulses, the choice and the needs (pieces 4, 5 and 8), and they aren't here. Rows are numbered in the audit's order, A and B together, and named as the audit names them.
 
+**Where each rule is in the code.** [The voice's rule hooks](brain-v3-voice-rules.md) gives each hook around the model call its file and line on the brain branch, with its fate, and this page's row number.
+
 ## The three fates
 
 - **Code.** It stays in a program, out of the mind's reach. Either it is one of the twelve rules that stay in code, numbered R1 to R12 as in [the twelve rules](brain-v3-rules-in-code.md) (#11792), or it is outside the twelve because it is the voice's own hearing and speaking (design section 5, decision 9) or a detector's own job (`pai-name`, `pai-controls`).

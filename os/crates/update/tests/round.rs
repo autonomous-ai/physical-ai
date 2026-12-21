@@ -3545,6 +3545,10 @@ impl pai_update::install::Host for InstallHost {
         Ok(())
     }
 
+    fn retire(&mut self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+
     fn refresh(&mut self, _: &[&str]) -> Result<(), String> {
         Ok(())
     }
