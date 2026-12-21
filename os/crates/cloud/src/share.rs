@@ -269,7 +269,7 @@ pub fn shareable(places: &crate::skills::Places, name: &str) -> Result<PathBuf, 
     // the row cannot disagree: a pushed skill (a real folder with its
     // `.pushed.json`, never a link) that loads, is on, and, when it asks the
     // picture, has the owner's yes.
-    let off = crate::skills::read_off(&places.off);
+    let off = crate::skills::kept(places).off;
     let Some(row) = crate::skills::pushed_rows(places, off.as_ref())
         .into_iter()
         .find(|row| row.name == name)
@@ -279,7 +279,8 @@ pub fn shareable(places: &crate::skills::Places, name: &str) -> Result<PathBuf, 
     if let Some(why) = row.why.as_ref().filter(|_| !row.loads) {
         return Err(format!("the skill did not load: {why}"));
     }
-    // Off, or not known to be on (the off file unreadable): not shared.
+    // Off, or not known to be on (the off file unreadable, or pai-skills
+    // not answering `skills/state`): not shared.
     if row.off != Some(false) {
         return Err(NOT_ON.to_owned());
     }

@@ -6631,6 +6631,27 @@ có số và SHA-256, không bao giờ có tên, lời hay tệp của một k�
   "made_voice", "made_app", "made_unknown", "pushed", "other", "store_ids"}`,
   bảng của Store theo SHA-256, tối đa 256 mục; không có SHA-256 của kỹ năng
   tự tạo. Tệp không đọc được thì bắt đầu lại. Kiểm thử: `usage::tests`.
+- **Những gì thư mục trạng thái giữ, đọc cho `pai-cloud`** (#10709,
+  `pai_skills::kept`). Không phần nào khác đọc `--state-dir`: `pai-skills`
+  phục vụ dịch vụ riêng tư `skills/state` (`pai_msgs/SkillsState`), chỉ
+  `pai-cloud.service` chạy dưới `pai` được hỏi (ngoài Linux hoặc trong
+  container của đèn ảo thì cả người dùng của chính `pai-skills`, như
+  `skills/brief`), và unit của pai-cloud không thấy thư mục đó
+  (`InaccessiblePaths=-/var/lib/pai-skills-state`). `{"op": "read"}` trả
+  `{"off", "camera", "seen_more"}`, các tên trong từng tệp như `read_names`
+  đọc, mỗi mục là `null` khi tệp đó không đọc được (không có tệp là không
+  có tên nào); `{"op": "runs"}` trả tổng của `runs.json`, `null` khi không
+  đọc được; mọi lời hỏi khác bị từ chối `bad_request`. Trả lời từ thư mục
+  trên một luồng riêng, ở mỗi lần hỏi, không giữ khóa và không đánh thức
+  vòng lặp chính. Trang kỹ năng và trường skills của báo cáo hỏi dịch vụ
+  này (`cloud.md`, "The skills page" và "Skills, counted"); `pai-skills`
+  không trả lời trong một giây (`kept::WAIT`) được coi như tệp không đọc
+  được. Bên ghi vẫn như trước: chính `pai-skills`, trình quản lý (`off`,
+  `on`, `camera`, `seen_more`, lệnh xóa số đếm) và vòng cập nhật của
+  lamp-update (`on`). Bên hỏi nhận câu trả lời từ socket của dịch vụ, như
+  bên hỏi `eyes/who` của mắt. Kiểm thử: `kept::tests`, và
+  `skills::tests::what_pai_skills_keeps_is_read_from_its_answer_never_its_folder`
+  của pai-cloud.
 - **Người tạo nằm trên thẻ** (`made_skill::Maker`). Khi đóng gói, giọng nói
   ghi `made_by: voice` hoặc `made_by: app` (lời nhờ từ ứng dụng có `from` là
   `local:app:…`) cạnh `made: here` trong `SKILL.md`, bên trong gói, nên

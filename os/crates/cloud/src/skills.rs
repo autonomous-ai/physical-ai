@@ -39,7 +39,7 @@ pub const MOST_SKILLS: usize = 64;
 pub const TITLE_MOST: usize = 80;
 pub const DESCRIPTION_MOST: usize = 1_024;
 pub const WHY_MOST: usize = 300;
-/// The most bytes read of a `SKILL.md` or a `skill.toml`, and of the off file.
+/// The most bytes read of a `SKILL.md` or a `skill.toml`.
 const FILE_MOST: u64 = 64 * 1_024;
 
 /// What a person makes on this lamp by talking to it says so in its
@@ -104,10 +104,12 @@ pub fn on_from_environment() -> bool {
 pub struct Places {
     /// `pai-skills`' folder, core and installable skills side by side.
     pub folder: PathBuf,
-    /// The skills a person turned off by voice or in the app, a name a
-    /// line, kept by `pai-skills --state-dir` (#1886, #2815); a snooze is
-    /// kept only in its memory, so it is never known here.
-    pub off: PathBuf,
+    /// The bus `pai-skills` is asked on (`skills/state`, #10709) for what
+    /// its `--state-dir` keeps: the skills a person turned off by voice or
+    /// in the app (#1886, #2815), and the owner's camera and seen_more
+    /// yeses. A snooze is kept only in its memory, so it is never known
+    /// here. None asks nothing, and none of them is known.
+    pub state: Option<PathBuf>,
     /// The manage helper's socket, root's, which removes a skill for the
     /// page ([`pai_skills::package::MANAGE_SOCKET`]): `pai-cloud` never
     /// writes the folder itself.
@@ -144,14 +146,14 @@ pub struct Places {
 }
 
 impl Places {
-    /// The product's: the unit's `--dir`, and its `--state-dir`'s off file
-    /// (`deploy/product/pai-skills.service`, the folder #1732 shares).
-    pub fn product() -> Self {
+    /// The product's: the unit's `--dir` (`deploy/product/pai-skills.service`,
+    /// the folder #1732 shares), and `bus` for its `--state-dir`.
+    pub fn product(bus: Option<&pai_bus::Bus>) -> Self {
         let folder = PathBuf::from("/var/lib/pai/skills");
         Self {
             store: store_on_from_environment(&folder),
             folder,
-            off: "/var/lib/pai-skills-state/off".into(),
+            state: bus.map(|bus| bus.root().to_path_buf()),
             manage: pai_skills::package::MANAGE_SOCKET.into(),
             addons: pai_env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
             seen_more: pai_env::var(SEEN_MORE_ENVIRONMENT).is_ok_and(|value| value == "on"),
@@ -554,7 +556,7 @@ pub struct Listed {
     /// When it can be turned off: true when it is off (in the off file, or
     /// shipped off and not turned on), false when it is not (it may be
     /// snoozed until the morning, which is not kept where this reads);
-    /// null otherwise, or when the off file can't be read.
+    /// null otherwise, or when the off file can't be read (`skills/state`).
     pub off: Option<bool>,
     /// When it asks the camera's picture: true when it may see it (a core
     /// skill, or one the owner said yes to, `skills.camera`, kept in
@@ -619,8 +621,11 @@ pub struct PushedBy {
 /// by group (core, installed, made here) and by name in each.
 pub fn list(places: &Places) -> Result<Value, String> {
     fs::read_dir(&places.folder).map_err(|_| "the lamp's skills can't be read now".to_owned())?;
-    let off = read_off(&places.off);
-    let camera = read_off(&places.off.with_file_name(pai_skills::CAMERA_FILE));
+    let pai_skills::kept::Read {
+        off,
+        camera,
+        seen_more,
+    } = kept(places);
     let mut rows: Vec<Listed> = pai_skills::load_each(&places.folder)
         .into_iter()
         .map(|(folder, loaded)| {
@@ -650,7 +655,7 @@ pub fn list(places: &Places) -> Result<Value, String> {
     // reads both, the yes on `consent/state` (the owner's call, 23 Nov on
     // #7668).
     if places.seen_more {
-        let yes = read_off(&places.off.with_file_name(pai_skills::SEEN_MORE_FILE));
+        let yes = seen_more;
         let desk = places.consent.allowed(pai_msgs::consent::SEEN_ACTIVITY);
         for listed in &mut rows {
             let covered = desk
@@ -855,12 +860,10 @@ pub fn camera(places: &Places, data: &Value) -> Result<Value, String> {
         .ok_or("allow must be true or false")?;
     let way = if allow { "camera" } else { "camera_off" };
     let mut page = changed(places, "skills.camera", &json!({ way: name }), ASK_TIMEOUT)?;
-    // What the helper kept, read back from its one file, so a yes given
+    // What the helper kept, read back from pai-skills, so a yes given
     // before the install reads back with no row for it (#4099); null only
-    // when the file can't be read now.
-    let kept = pai_skills::read_names(&places.off.with_file_name(pai_skills::CAMERA_FILE))
-        .ok()
-        .map(|yes| yes.contains(name));
+    // when it can't be read now.
+    let kept = kept(places).camera.map(|yes| yes.contains(name));
     page["camera"] = json!({"name": name, "allowed": kept});
     Ok(page)
 }
@@ -891,9 +894,7 @@ pub fn seen_more(places: &Places, data: &Value) -> Result<Value, String> {
         &json!({ way: name }),
         ASK_TIMEOUT,
     )?;
-    let kept = pai_skills::read_names(&places.off.with_file_name(pai_skills::SEEN_MORE_FILE))
-        .ok()
-        .map(|yes| yes.contains(name));
+    let kept = kept(places).seen_more.map(|yes| yes.contains(name));
     page["seen_more"] = json!({"name": name, "allowed": kept});
     Ok(page)
 }
@@ -1172,20 +1173,26 @@ fn read_small(path: &Path) -> Option<String> {
     Some(text)
 }
 
-/// The off file's names; an empty set when there is none (nothing is off),
-/// and nothing when it can't be read.
-pub(crate) fn read_off(path: &Path) -> Option<BTreeSet<String>> {
-    match fs::metadata(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(BTreeSet::new()),
-        Err(_) => None,
-        Ok(_) => read_small(path).map(|text| {
-            text.lines()
-                .map(str::trim)
-                .filter(|line| pai_skills::package::skill_name_ok(line))
-                .map(str::to_owned)
-                .collect()
-        }),
-    }
+/// What `pai-skills` keeps of the skills turned off and the owner's yeses,
+/// asked on `skills/state` (#10709, [`pai_skills::kept`]): each none when it
+/// can't be read, or `pai-skills` did not answer.
+pub(crate) fn kept(places: &Places) -> pai_skills::kept::Read {
+    state_client(places.state.as_deref())
+        .as_mut()
+        .and_then(pai_skills::kept::read)
+        .unwrap_or_default()
+}
+
+/// The caller on `skills/state` on the bus at `root`; none without one.
+pub(crate) fn state_client(root: Option<&Path>) -> Option<pai_bus::service::Client> {
+    let bus = pai_bus::Bus::new(root?).ok()?;
+    pai_bus::service::Client::new_private(
+        &bus,
+        pai_skills::kept::SKILLS_STATE,
+        pai_skills::kept::SKILLS_STATE_TYPE,
+        "cloud",
+    )
+    .ok()
 }
 
 /// A field of `SKILL.md`'s front matter, as `pai-skills` reads its name
@@ -1243,23 +1250,26 @@ pub mod tests {
         )];
         for (day, text) in kept {
             let places = places(&format!("kept-off-{day}"));
-            fs::write(&places.off, text).unwrap();
+            fs::write(off_file(&places), text).unwrap();
             assert_eq!(
-                read_off(&places.off),
+                super::kept(&places).off,
                 Some(BTreeSet::from(["sip".to_owned()])),
                 "{day}"
             );
         }
     }
 
-    /// A skills folder of its own, and an off file beside it.
+    /// A skills folder of its own, and pai-skills' state folder beside it,
+    /// answered on `skills/state` on a bus of its own ([`served`]).
     pub fn places(name: &str) -> Places {
         let root = PathBuf::from(format!("/tmp/lcsk-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("skills")).unwrap();
+        fs::create_dir_all(root.join("bus")).unwrap();
+        served(&root.join("bus"), &root);
         Places {
             folder: root.join("skills"),
-            off: root.join("off"),
+            state: Some(root.join("bus")),
             manage: root.join("m.sock"),
             store: true,
             addons: false,
@@ -1315,6 +1325,34 @@ pub mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// The off file in `places`' state folder, where pai-skills keeps it:
+    /// beside the skills folder.
+    pub fn off_file(places: &Places) -> PathBuf {
+        places.folder.with_file_name(pai_skills::OFF_FILE)
+    }
+
+    /// pai-skills' `skills/state` on `bus`, answered from `state` as the
+    /// product's, its caller named as `pai-cloud.service` in the kernel's
+    /// place (root here: `pai` is no user on a test machine).
+    pub fn served(bus: &Path, state: &Path) {
+        use pai_bus::service::{Caller, Server, Writer};
+        let bus = pai_bus::Bus::new(bus).unwrap();
+        let server = Server::bind_private_for_test(
+            &bus,
+            pai_skills::kept::SKILLS_STATE,
+            pai_skills::kept::SKILLS_STATE_TYPE,
+            "skills",
+            &[Writer::new("pai-cloud.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-cloud.service".into()),
+            },
+        )
+        .unwrap();
+        pai_skills::kept::serve(server, state.to_path_buf()).unwrap();
+    }
+
     /// The manage helper on `places.manage`, a real Unix socket on a short
     /// `/tmp` path: each connection answered by `pai_skills::package::asked`
     /// over the folder, as systemd's `Accept=yes` hands one to `pai-skills
@@ -1330,8 +1368,8 @@ pub mod tests {
         let _ = fs::remove_file(&places.manage);
         let listener = std::os::unix::net::UnixListener::bind(&places.manage).unwrap();
         let folder = places.folder.clone();
-        // Where the running program keeps `off`, the off file's folder.
-        let state = places.off.parent().unwrap().to_path_buf();
+        // Where the running program keeps `off`, beside the skills folder.
+        let state = places.folder.parent().unwrap().to_path_buf();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let _ = pai_skills::package::asked(
@@ -1376,6 +1414,35 @@ pub mod tests {
             .as_array()
             .unwrap()
             .to_owned()
+    }
+
+    /// #10709: the page knows what pai-skills keeps only from its answer on
+    /// `skills/state`, never from the folder: with pai-skills answering,
+    /// its off and camera yes are on the row; with no bus to ask, the same
+    /// files beside the skills folder say nothing, and both are unknown.
+    #[test]
+    fn what_pai_skills_keeps_is_read_from_its_answer_never_its_folder() {
+        let mut places = places("state-asked");
+        skill(
+            &places,
+            "peek",
+            "Peek",
+            "",
+            "kind = \"installable\"\n[permissions]\ncamera = true\nbody = true",
+        );
+        fs::write(off_file(&places), "peek\n").unwrap();
+        fs::write(
+            places.folder.with_file_name(pai_skills::CAMERA_FILE),
+            "peek\n",
+        )
+        .unwrap();
+        let row = |places: &Places| {
+            let row = listed(places).remove(0);
+            (row["off"].clone(), row["camera_allowed"].clone())
+        };
+        assert_eq!(row(&places), (json!(true), json!(true)));
+        places.state = None;
+        assert_eq!(row(&places), (Value::Null, json!(false)));
     }
 
     #[test]
@@ -2037,8 +2104,8 @@ pub mod tests {
         // whose `skill.toml` has one.
         let loaded = pai_skills::load(&places.folder.join("plain")).unwrap();
         let folder = places.folder.join("sip");
-        fs::write(&places.off, "sip\nnot a name\n").unwrap();
-        let off = read_off(&places.off);
+        fs::write(off_file(&places), "sip\nnot a name\n").unwrap();
+        let off = kept(&places).off;
         assert_eq!(off, Some(["sip".to_owned()].into()));
         let stopped = row(
             &folder,
@@ -2048,7 +2115,8 @@ pub mod tests {
             &places.parts,
         );
         assert_eq!((stopped.can_turn_off, stopped.off), (true, Some(true)));
-        let none = read_off(&places.off.with_file_name("none"));
+        fs::remove_file(off_file(&places)).unwrap();
+        let none = kept(&places).off;
         assert_eq!(none, Some(BTreeSet::new()));
         let on = row(
             &folder,
@@ -2199,7 +2267,7 @@ pub mod tests {
         assert_eq!(reply, list(&places).unwrap());
         assert_eq!(row(&reply, "tutor"), (json!(true), json!(true)));
         assert_eq!(row(&reply, "dance"), (json!(true), json!(false)));
-        assert_eq!(fs::read_to_string(&places.off).unwrap(), "tutor\n");
+        assert_eq!(fs::read_to_string(off_file(&places)).unwrap(), "tutor\n");
         let reply = turn(&places, &json!({"name": "tutor"}), false).unwrap();
         assert_eq!(row(&reply, "tutor"), (json!(true), json!(false)));
         assert_eq!(row(&reply, "night-sleep"), (json!(false), Value::Null));
@@ -2210,7 +2278,7 @@ pub mod tests {
                     .to_owned()
             )
         );
-        assert_eq!(fs::read_to_string(&places.off).unwrap(), "");
+        assert_eq!(fs::read_to_string(off_file(&places)).unwrap(), "");
         assert_eq!(
             turn(&places, &json!({"name": "../tutor"}), true),
             Err(NOT_A_NAME.to_owned())
@@ -2277,7 +2345,7 @@ pub mod tests {
         );
         assert_eq!(reply, list(&places).unwrap());
         assert_eq!(allowed(&reply, "eyes"), json!(true));
-        let kept = places.off.with_file_name(pai_skills::CAMERA_FILE);
+        let kept = places.folder.with_file_name(pai_skills::CAMERA_FILE);
         assert_eq!(fs::read_to_string(&kept).unwrap(), "eyes\n");
         let reply = camera(&places, &json!({"name": "eyes", "allow": false})).unwrap();
         assert_eq!(allowed(&reply, "eyes"), json!(false));
@@ -2486,7 +2554,7 @@ pub mod tests {
         let _ = fs::remove_file(&places.manage);
         let listener = std::os::unix::net::UnixListener::bind(&places.manage).unwrap();
         let folder = places.folder.clone();
-        let state = places.off.parent().unwrap().to_path_buf();
+        let state = places.folder.parent().unwrap().to_path_buf();
         let push = places.folder.with_file_name("push");
         let key = places.folder.with_file_name("key.pub");
         let pushed = dev.clone();

@@ -43,6 +43,7 @@ pub mod glow;
 pub mod holds;
 pub mod impulses;
 pub mod journal;
+pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
