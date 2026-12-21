@@ -338,7 +338,7 @@ export declare const topics: {
   readonly voice_playout: Topic<"voice/playout", VoicePlayout>;
   /** Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute */
   readonly voice_privacy: Topic<"voice/privacy", MicrophonePrivacy>;
-  /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.22), the optional `face` it shows, `offline`, `hi`… */
+  /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.23), the optional `face` it shows, `offline`, `hi`… */
   readonly voice_progress: Topic<"voice/progress", VoiceProgress>;
   /** Text, whether it is finished, and the locale and the request's number if known. */
   readonly voice_said: Topic<"voice/said", Speech>;
@@ -1035,7 +1035,7 @@ export type RingMark = { claim: Claim; kind: MarkKind; blink?: boolean };
 /** The ring drew a computer's mark (`light/mark_drawn`): said by the ring for each asker whose mark (`RingMark`) was in a frame it showed, at most every `RingMarkDrawn::EVERY_US` each. */
 export type RingMarkDrawn = { source: string; clock_id: string; at_us: number };
 
-/** What the voice tells the ring of a turn, on `voice/progress` beside its timing (Brain v3's contract 0.22), for `pai-light`. */
+/** What the voice tells the ring of a turn, on `voice/progress` beside its timing (Brain v3's contract 0.23), for `pai-light`. */
 export type RingTurn = { face?: RingFace | null; offline?: boolean; hidden?: boolean; tapped?: boolean; accent?: RingAccent | null };
 
 /** How one act went (`robot/outcome`): an actor that takes an ask ends it with exactly one of these, whose `ask` is that ask's id. */

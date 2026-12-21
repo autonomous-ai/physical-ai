@@ -346,7 +346,7 @@ class topics:
     voice_privacy = Topic("voice/privacy")
     """Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute"""
     voice_progress = Topic("voice/progress")
-    """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.22), the optional `face` it shows, `offline`, `hi`…"""
+    """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.23), the optional `face` it shows, `offline`, `hi`…"""
     voice_said = Topic("voice/said")
     """Text, whether it is finished, and the locale and the request's number if known."""
     voice_sound = Topic("voice/sound")

@@ -3449,7 +3449,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   the desk is doing as the lamp's eyes read it, which stays on the lamp
   (#10529); `world/doing`, the same kind as Brain v3's world passes it to
   the mind alone (contract 0.5); `voice/level`, how loud the person is, drawn
-  from their microphone for the ring of light alone (contract 0.22); and
+  from their microphone for the ring of light alone (contract 0.23); and
   `robot/outcome`, how each act went, which
   every run ends with, so a skill triggered by it would be triggered by its
   own runs. Since #9211 none of them

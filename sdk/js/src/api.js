@@ -338,7 +338,7 @@ export const topics = Object.freeze({
   voice_playout: new Topic("voice/playout"),
   /** Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute */
   voice_privacy: new Topic("voice/privacy"),
-  /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.22), the optional `face` it shows, `offline`, `hi`… */
+  /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.23), the optional `face` it shows, `offline`, `hi`… */
   voice_progress: new Topic("voice/progress"),
   /** Text, whether it is finished, and the locale and the request's number if known. */
   voice_said: new Topic("voice/said"),

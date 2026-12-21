@@ -496,7 +496,7 @@ pub struct VoiceProgress {
     pub timing: VoiceTiming,
     pub audio_generation: u64,
     pub held: bool,
-    /// What the ring of light shows for the turn (contract 0.22).
+    /// What the ring of light shows for the turn (contract 0.23).
     #[serde(flatten)]
     pub ring: RingTurn,
 }
@@ -533,7 +533,7 @@ pub struct RingAccent {
 }
 
 /// What the voice tells the ring of a turn, on `voice/progress` beside its
-/// timing (Brain v3's contract 0.22), for `pai-light`. The timing's `state`
+/// timing (Brain v3's contract 0.23), for `pai-light`. The timing's `state`
 /// is not enough: it never steps back from thinking to listening, and it
 /// leaves out the lamp's own short sounds, some of which show a face. Each
 /// field is optional, and none is written when there is nothing to say, so a
@@ -577,7 +577,7 @@ impl RingTurn {
 }
 
 /// How loud the voice in play is, for the ring of light's face
-/// (`voice/level`, contract 0.22): the person's while they are listened to,
+/// (`voice/level`, contract 0.23): the person's while they are listened to,
 /// the lamp's own while it speaks. From `pai-voice` to `pai-light` alone. It
 /// is drawn from the person's microphone, so it stays on the lamp
 /// ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it (pai-skills'

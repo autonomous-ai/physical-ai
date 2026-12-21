@@ -93,7 +93,7 @@ pub struct LightRequest {
     /// and `light/drawn` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pixels: Option<Vec<[u8; 3]>>,
-    /// This ask's own id (Brain v3's contract 0.22): the ring then ends it
+    /// This ask's own id (Brain v3's contract 0.23): the ring then ends it
     /// with exactly one `robot/outcome` whose `ask` is this. Without one it
     /// is told as before, on `light/reached` and `light/outranked`. A
     /// renewal keeps the id of the ask it renews.
@@ -640,7 +640,7 @@ mod tests {
         assert!(pulse.check(2).is_ok());
     }
 
-    /// Contract 0.22: an ask with an id ends with one outcome, and its cause
+    /// Contract 0.23: an ask with an id ends with one outcome, and its cause
     /// goes with it; without them the message is written as before.
     #[test]
     fn a_light_request_may_carry_its_id_and_cause() {
