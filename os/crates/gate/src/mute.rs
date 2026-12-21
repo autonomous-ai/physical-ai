@@ -92,6 +92,23 @@ impl Record {
         }
     }
 
+    /// A `gate/mute` ask (contract 0.19, 0.21), as a record: a sleep is a
+    /// sleep, `muted_by` as asked, and who asked.
+    pub fn of_ask(ask: &pai_msgs::GateMute, at_ms: u64) -> Record {
+        let name = |value: serde_json::Result<serde_json::Value>| {
+            value.ok().and_then(|value| value.as_str().map(str::to_owned))
+        };
+        Record {
+            version: 1,
+            muted: ask.muted,
+            sleep: ask.muted && ask.reason == Some(pai_msgs::MuteReason::Sleep),
+            muted_by: ask.muted_by.and_then(|by| name(serde_json::to_value(by))),
+            control: false,
+            by: name(serde_json::to_value(ask.by)).unwrap_or_else(|| "unknown".into()),
+            at_ms,
+        }
+    }
+
     /// No mute, as a lamp nobody muted starts.
     pub fn open() -> Record {
         Record {
@@ -327,5 +344,27 @@ impl Follow {
     /// The mute as kept on disk.
     pub fn kept(&self) -> &Record {
         &self.kept
+    }
+
+    /// A `gate/mute` ask (contract 0.19), kept in `dir` and synced before it
+    /// is answered: it replaces any change of `voice/mute` still waiting to
+    /// be kept, being newer. On an error nothing is kept: the asker is
+    /// refused, keeps its mute and asks again.
+    pub fn asked(&mut self, dir: &Path, record: Record) -> io::Result<()> {
+        keep(dir, &record)?;
+        self.kept = record;
+        self.to_keep = None;
+        Ok(())
+    }
+}
+
+/// What a `gate/mute` ask does to the senses before it is kept (contract
+/// 0.19, "A mute closes at once"): a mute shuts them now, before the sync,
+/// since closing is always safe; a lift opens them only once kept, so a
+/// failed write never opens a muted lamp.
+pub fn before_kept(record: &Record) -> Option<Mute> {
+    match record.mute() {
+        Mute::Open => None,
+        mute => Some(mute),
     }
 }

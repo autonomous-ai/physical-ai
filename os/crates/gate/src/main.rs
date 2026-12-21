@@ -5,7 +5,11 @@
 //! SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_gate::Gate;
-use pai_msgs::{ControlsState, Diagnostic, GateHold, GateSenses, Level, MoodState, VoiceMute};
+use pai_bus::service::{Request, Server};
+use pai_msgs::{
+    ControlsState, Diagnostic, GateHold, GateMute, GateMuteKept, GateSenses, Level, MoodState,
+    VoiceMute,
+};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,6 +36,8 @@ const REST: Duration = Duration::from_millis(20);
 const MOST_AT_ONCE: usize = 64;
 /// Both topics are said again this often, and pai-gate says how it is.
 const EVERY_US: u64 = 1_000_000;
+/// The most `gate/mute` asks taken in one pass: each is a synced write.
+const MOST_ASKS: usize = 4;
 
 /// What was read since it started.
 #[derive(Debug, Default)]
@@ -151,6 +157,9 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     // republish, shuts the senses at once and is then kept on disk.
     let mut following = None;
     let mut follow = pai_gate::mute::Follow::from(None);
+    // `gate/mute`, the person's mute asked of the gate (contract 0.19): served
+    // only where a mute is kept.
+    let mut asks: Option<Server> = None;
     match &state {
         Some(dir) => {
             // The voice's record as systemd hands it over (`LoadCredential`), else
@@ -174,6 +183,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 NAME,
                 VoiceMute::TYPE,
                 pai_gate::mute::VOICE,
+            )?);
+            asks = Some(Server::bind_private(
+                &bus,
+                GateMute::NAME,
+                GateMute::STEM,
+                NAME,
+                GateMute::CALLERS,
             )?);
         }
         None => {
@@ -223,6 +239,31 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 }
             });
         }
+        // A person's mute asked: shut at once, before it is kept; a lift
+        // opens only once kept (below, after the senses are said).
+        let mut asked: Vec<(Request, Option<pai_gate::mute::Record>)> = Vec::new();
+        if let Some(server) = asks.as_mut() {
+            for _ in 0..MOST_ASKS {
+                match server.recv(Duration::ZERO) {
+                    Ok(Some(request)) => {
+                        any = true;
+                        let record = serde_json::from_value::<GateMute>(request.body.clone())
+                            .ok()
+                            .filter(|ask| ask.check().is_ok())
+                            .map(|ask| pai_gate::mute::Record::of_ask(&ask, wall_ms()));
+                        if let Some(mute) = record.as_ref().and_then(pai_gate::mute::before_kept) {
+                            gate.muted(mute);
+                        }
+                        asked.push((request, record));
+                    }
+                    Ok(None) => break,
+                    Err(_) => {
+                        counts.failing += 1;
+                        break;
+                    }
+                }
+            }
+        }
         let now = clock_now();
         let senses = gate.senses(now);
         let hold = gate.hold(now);
@@ -268,6 +309,37 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             trouble_said = trouble;
             let _ = diagnostics.publish_json(now, &diagnostic);
             said = Some((senses, hold, now));
+        }
+        // Each ask kept, synced, and only then answered `kept: true`; a lift
+        // opens the senses only now. Refused, the mute stays as it was.
+        if let (Some(server), Some(dir)) = (asks.as_mut(), state.as_deref()) {
+            for (request, record) in asked {
+                let answer = match record {
+                    None => Err("gate/mute takes {muted, reason, muted_by, by}".to_owned()),
+                    Some(record) => {
+                        let muted = record.muted;
+                        let mute = record.mute();
+                        match follow.asked(dir, record) {
+                            Ok(()) => {
+                                eprintln!("pai-gate: a person's mute asked and kept: {mute:?}");
+                                gate.muted(mute);
+                                serde_json::to_value(GateMuteKept { muted, kept: true })
+                                    .map_err(|error| error.to_string())
+                            }
+                            Err(error) => {
+                                eprintln!("pai-gate: a person's mute asked, not kept: {error}");
+                                Err(format!(
+                                    "not kept ({error}): the mute is {}",
+                                    if follow.kept().muted { "on" } else { "off" }
+                                ))
+                            }
+                        }
+                    }
+                };
+                if let Err(error) = server.reply(request, answer) {
+                    eprintln!("pai-gate: a gate/mute answer could not be sent: {error}");
+                }
+            }
         }
         // The change said, now kept: synced before the gate takes it as kept.
         // A failed write is tried again next pass, the senses as said.

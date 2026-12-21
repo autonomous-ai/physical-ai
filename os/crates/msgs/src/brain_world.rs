@@ -456,6 +456,74 @@ impl GateSenses {
     }
 }
 
+/// `gate/mute`: a person's mute, asked of the gate, which keeps it before it
+/// answers (contract 0.19, 0.21; "A person's mute, and what the senses may
+/// take"). A private call (`docs/bus.md`, "Private calls"): taken only from
+/// [`GateMute::CALLERS`], answered only by [`GateMute::SERVER`]. A mute is
+/// said shut on `gate/senses` at once, then synced, and only then answered
+/// `kept: true`; a refusal gives the mute as it was, and the asker keeps its
+/// mute and asks again. Only a person's lift (`muted: false`) clears it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateMute {
+    pub muted: bool,
+    /// Only while muted: `sleep` for a person putting the lamp to sleep,
+    /// which a tap on the head lifts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<crate::MuteReason>,
+    /// Only while muted: who or what muted, as `voice/mute` says it, so the
+    /// restart guard's mute stays apart from a person's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub muted_by: Option<crate::MutedBy>,
+    /// Who asked.
+    pub by: GateMuteBy,
+}
+
+/// Who asks for a mute or its lift on `gate/mute`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GateMuteBy {
+    /// The base's button (`pai-controls`).
+    Button,
+    /// The head (`pai-controls`).
+    Head,
+    /// A paired computer's `listen.set` (`pai-control`).
+    Computer,
+    /// The voice's hand controls or a spoken mute, until they move out of it.
+    Voice,
+}
+
+impl GateMute {
+    pub const NAME: &'static str = "gate/mute";
+    /// The type stem: `<STEM>Request` and `<STEM>Reply`, as the bus's
+    /// services make them.
+    pub const STEM: &'static str = "pai_msgs/GateMute";
+    /// The three askers, as their product units run them: the voice (root),
+    /// `pai-controls` and `pai-control` (`pai`). No one else.
+    pub const CALLERS: &'static [pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-voice.service", "root"),
+        pai_bus::Writer::new("pai-controls.service", "pai"),
+        pai_bus::Writer::new("pai-control.service", "pai"),
+    ];
+    /// The one server whose answers are taken: `pai-gate.service`, as `pai`.
+    pub const SERVER: &'static [pai_bus::Writer] =
+        &[pai_bus::Writer::new("pai-gate.service", "pai")];
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if !self.muted && (self.reason.is_some() || self.muted_by.is_some()) {
+            return invalid("a lift says no reason and no muted_by".into());
+        }
+        Ok(())
+    }
+}
+
+/// The gate's answer to `gate/mute`: the mute as it now is, and whether it is
+/// kept on disk. `kept: false` only with a refusal's mute as it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateMuteKept {
+    pub muted: bool,
+    pub kept: bool,
+}
+
 /// A scope of `gate/hold` (contract 0.9): what of the lamp's own acts is
 /// held. No scope ever holds what is owed (a reminder, a timer, a task's
 /// news) or what a person asked: [`GateHold::holds`] says so for every
