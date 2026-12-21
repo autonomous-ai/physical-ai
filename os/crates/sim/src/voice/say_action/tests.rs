@@ -104,7 +104,7 @@ fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
         bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
             .unwrap(),
     ));
-    let state = super::super::standing(&bus, false).unwrap();
+    let state = super::super::standing(&bus, false, None).unwrap();
     {
         let bus = bus.clone();
         thread::spawn(move || serve(&bus, lines, state, None));

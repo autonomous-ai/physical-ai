@@ -4,7 +4,17 @@
 //! (`PAI_PRIVACY_CONTROLS=no-slide`, no pins file, so it reads no pin and reports its input as
 //! missing) and says `no_privacy_slide` on every state, on this boot's clock, as the voice's
 //! fence requires (`crates/voice/src/privacy_bus.rs`). No button, touch or slide is simulated.
+//!
+//! On a scene's clock ([`crate::brain::scene_clock`]) the real one can't be heard: it stamps this
+//! boot's clock, which a reader on the scene's refuses. There pai-sim says the same state itself
+//! ([`on_a_scene`]), so `pai-gate` opens the senses as on a lamp with no slide, until the scene
+//! moves one (`slide closed`).
+use crate::scene::{Clock, Slide};
+use pai_bus::Bus;
+use pai_msgs::{ClockStamp, ControlFault, ControlsState, HoldTier, PrivacySwitch};
+use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// The flag that starts it; off unless given, because nothing uses it before a real voice does.
 pub const FLAG: &str = "--controls";
@@ -57,6 +67,60 @@ pub fn launch(bin: &Path, bus_root: &Path, boot_id: &str) -> Result<Launch, Stri
     })
 }
 
+/// `controls/state` on a scene's clock, until the process ends: what the real `pai-controls` says on
+/// a computer (no slide wired, its input missing), said at each step of `clock`, which `bus` is on.
+/// Once the scene says `slide open` or `slide closed`, the state carries that slide, at once.
+pub fn on_a_scene(bus: &Bus, clock: &Clock) -> io::Result<()> {
+    let mut out = bus.publisher_declared(
+        ControlsState::TOPIC,
+        &ControlsState::declaration(),
+        "controls",
+    )?;
+    out.stamp_monotonic_clock();
+    let session_id = out.boot().to_owned();
+    let (mut said, mut sequence) = (None, 0);
+    loop {
+        let (at_us, slide) = (bus.now().monotonic_us, clock.slide());
+        if said != Some((at_us, slide)) {
+            sequence += 1;
+            said = Some((at_us, slide));
+            let _ = out.publish_json(at_us, &state(&session_id, at_us, sequence, slide));
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn state(session_id: &str, at_us: u64, sequence: u64, slide: Slide) -> ControlsState {
+    let stamp = ClockStamp {
+        clock_id: crate::scene::BOOT_ID.to_owned(),
+        at_us,
+        sequence,
+    };
+    ControlsState {
+        privacy: (slide != Slide::NotWired).then(|| PrivacySwitch {
+            stamp: stamp.clone(),
+            reader_session_id: session_id.to_owned(),
+            muted: Some(slide == Slide::Closed),
+            fault: None,
+        }),
+        stamp,
+        session_id: session_id.to_owned(),
+        enabled: true,
+        ready: false,
+        fault: Some(ControlFault::Missing),
+        buttons: Vec::new(),
+        head_active: false,
+        base_ready: false,
+        base_held_us: None,
+        base_tier: HoldTier::None,
+        latest_stop: None,
+        latest_mute: None,
+        event_sequence: 0,
+        rejected_inputs: 0,
+        no_privacy_slide: slide == Slide::NotWired,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,6 +143,59 @@ mod tests {
             !wanted(&args(&["pai-sim", "run", "/d", "--controls=off"])),
             "only the exact flag"
         );
+    }
+
+    /// A reader on the scene's clock hears the state, sound and fresh, again after the clock moves.
+    #[test]
+    fn on_a_scene_clock_the_no_slide_state_is_heard_at_each_step() {
+        let dir = folder("scene");
+        let clock = crate::scene::make_clock(&dir).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut states = bus
+            .subscribe_typed(ControlsState::TOPIC, "test", ControlsState::TYPE)
+            .unwrap();
+        {
+            let (bus, clock) = (bus.clone(), clock.clone());
+            std::thread::spawn(move || on_a_scene(&bus, &clock));
+        }
+        for _ in 0..3 {
+            let now_us = clock.read().unwrap().monotonic_us;
+            loop {
+                let message = states
+                    .recv(Duration::from_secs(5))
+                    .unwrap()
+                    .expect("no controls/state on the scene's clock");
+                let state: ControlsState = message.parse().unwrap();
+                state.check().unwrap();
+                assert!(state.no_privacy_slide && state.privacy.is_none());
+                assert_eq!(state.session_id, message.header.boot);
+                if state.stamp.at_us == now_us {
+                    break;
+                }
+            }
+            clock.advance(crate::scene::LOOK_EVERY).unwrap();
+        }
+        // The scene moves the slide: said at once, with the clock where it is.
+        for (slide, muted) in [
+            (Slide::Closed, Some(true)),
+            (Slide::Open, Some(false)),
+            (Slide::NotWired, None),
+        ] {
+            clock.leave_slide(slide).unwrap();
+            loop {
+                let message = states
+                    .recv(Duration::from_secs(5))
+                    .unwrap()
+                    .expect("the slide's move was not said");
+                let state: ControlsState = message.parse().unwrap();
+                state.check().unwrap();
+                let said = state.privacy.and_then(|switch| switch.muted);
+                if said == muted && state.no_privacy_slide == muted.is_none() {
+                    break;
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
