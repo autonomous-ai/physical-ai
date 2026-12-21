@@ -188,339 +188,6 @@ fn playout_for(unit: PlayoutStart, second: Option<PlayoutStart>, role: &str) -> 
         _ => unit,
     }
 }
-/// How much margin to leave before the own-line decision deadline.
-const WAIT_DECIDES_BEFORE_US: u64 = 100_000;
-/// How long after its trigger talk over a busy room's own line stays
-/// pending for the lamp's name before it is let go (`busy_room`):
-/// `pai-name` says a name only once it is over, and on lamp-52e6 on 22 Oct
-/// "Lamp, wait." was said 482 ms after it began, after its talk had been
-/// let go on its first blocks, and the say went on `spoken`.
-const OWN_LINE_NAME_LAG_US: u64 = 600_000;
-/// A sound quiet this long when its wait is over has ended: it is let go.
-/// In the detector's blocks of 10 ms, as its pause is counted.
-const WAIT_QUIET_BLOCKS: u16 = 30;
-
-/// The lamp's own line over talk (#2602's design, a63e on 22 Oct: a say
-/// ended `dropped` under office talk): while a line the lamp started on its
-/// own is sounding, talk over it is let go and the line goes on, when the
-/// room was busy as the line began ([`crate::body_link::Attention::busy_lately`]),
-/// the lamp's name wasn't heard in it, no face turned to the lamp spoke
-/// through it, and `pai-name` heard no stop word in it. Not with the one
-/// simple rule (`PAI_SIMPLE_CALL`), under which no busy-room rule holds a
-/// line: talk over the line is then a cut-in.
-/// A test asks for it (`TEST_OWN_LINE_OVER_TALK`).
-fn own_line_over_talk_from_environment() -> bool {
-    cfg!(not(test)) && crate::second_provider::unless_simple(Some("on".to_owned())).is_some()
-}
-
-/// How long after a sound's last speech the eyes' looks still count for it
-/// ([`OwnLineWait::theirs`]): their mouth reading comes after the sound.
-const OWN_LINE_EYES_LAG_US: u64 = 300_000;
-
-/// A sound let go while the lamp's own line waited, at its deadline or as
-/// the line began to sound, kept while it goes on (#2602, El on lamp-06c1
-/// at 22:21:49 on 21 Oct, and at 08:17–09:08 on 22 Oct): room talk let go
-/// rose again as a new sound 52 ms (deadline), and 56 and 67 ms (sounded),
-/// after the hello's first audio and cut it. Its continuation is that
-/// sound, never a cut-in.
-/// It has ended once it has been quiet as long as the wait's own quiet
-/// ([`WAIT_QUIET_BLOCKS`], 300 ms), and a sound that begins after that is a
-/// new one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct LetGoSound {
-    /// The turn of the line it was let go for.
-    turn: u64,
-    /// The last block heard as speech in it.
-    last_speech_us: u64,
-}
-
-const LET_GO_SOUND_GAP_US: u64 = WAIT_QUIET_BLOCKS as u64 * BLOCK_US;
-
-impl LetGoSound {
-    fn new(turn: u64, last_speech_us: u64) -> Self {
-        Self {
-            turn,
-            last_speech_us,
-        }
-    }
-
-    /// The sound kept after `own` under `turn`, its last speech at
-    /// `last_speech_us`: however the wait ends while a sound is held, at its
-    /// deadline (`deadline`), because the line began to sound (`sounded`,
-    /// El on lamp-06c1 on 22 Oct: room talk let go at the hello's first
-    /// audio came back 56 and 67 ms after it and cut it), or going on from
-    /// one let go (`goes_on`), the held sound stays that sound while it goes
-    /// on. No other outcome keeps one.
-    fn let_go(own: WhileOwnLineWaits, turn: u64, last_speech_us: u64) -> Option<Self> {
-        match own {
-            WhileOwnLineWaits::LetGo(_) => Some(Self::new(turn, last_speech_us)),
-            _ => None,
-        }
-    }
-
-    /// The sound after one more block read at `at_us`: speech carries it
-    /// on, and quiet as long as [`LET_GO_SOUND_GAP_US`] ends it.
-    fn heard(self, at_us: u64, speech: bool) -> Option<Self> {
-        if speech {
-            Some(Self {
-                last_speech_us: self.last_speech_us.max(at_us),
-                ..self
-            })
-        } else if at_us.saturating_sub(self.last_speech_us) >= LET_GO_SOUND_GAP_US {
-            None
-        } else {
-            Some(self)
-        }
-    }
-
-    /// Whether `candidate`, under `turn`, is this sound going on: the same
-    /// line's turn, begun before a gap of quiet after its last speech.
-    fn goes_on(self, turn: u64, candidate: &crate::admission::Candidate) -> bool {
-        self.turn == turn
-            && candidate.first_read_at_us < self.last_speech_us.saturating_add(LET_GO_SOUND_GAP_US)
-    }
-}
-
-/// What a new sound does while a line the lamp started on its own waits for
-/// its first audio (`PAI_OWN_LINE_KEEPS`, [`while_own_line_waits`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum WhileOwnLineWaits {
-    /// Not such a line, it has sounded, or the switch is off: as before.
-    AsBefore,
-    /// The lamp's name was heard in it.
-    Decide,
-    /// The eyes saw a face speaking through it, turned to the lamp: the
-    /// person the line is for, not the room (#2287's follow-up). Decided as
-    /// before, at once.
-    Theirs,
-    /// Not yet: it stays pending.
-    Wait,
-    /// Talk over a busy room's own line, sounding, with no name, stop word
-    /// or face in it yet: it stays pending, the line playing on, until
-    /// `pai-name` has had time to say a name begun in it
-    /// ([`OWN_LINE_NAME_LAG_US`]). Never a wait that lets it go as `sounded`.
-    ForName,
-    /// The line began to sound, or the sound's own deadline came, or it is
-    /// a sound let go before going on ([`LetGoSound`]): let go as
-    /// the room's, and the line goes on.
-    LetGo(&'static str),
-}
-
-/// A line the lamp started on its own, with no person's words it answers: a
-/// skill's say, a reminder, news it tells, or the turn `lamp_began` (a line
-/// of the setup walk).
-fn own_line(current: &Reply, lamp_began: Option<u64>) -> bool {
-    current.input_sequence == 0
-        && (current.say.is_some()
-            || current.reminder.is_some()
-            || !current.news.is_empty()
-            || lamp_began == Some(current.owner.turn()))
-}
-
-/// A line the lamp started on its own, sounding ([`Reply::reached_speaker`])
-/// in a room busy as it began (`busy`, the lamp's own line over talk): talk over
-/// it is the room's. The duplex mask doesn't yield to it, and a candidate
-/// with no name, stop word or face turned to the lamp is let go.
-fn busy_room_line(current: &Reply, busy: bool, lamp_began: Option<u64>) -> bool {
-    busy && own_line(current, lamp_began) && current.reached_speaker()
-}
-
-/// One tick of the room: `observed` for [`crate::body_link::Attention::observe`],
-/// then, for the line under way (`line`, its turn) when it is new, whether
-/// the room was busy as it began, into `own_line_busy`: taken before its own
-/// audio counts as an answer, and after the turn it displaced is counted.
-/// Taken before that, the first answer after a restart, its request the
-/// third turn unanswered, was not busy (#4868, the night of 2 Nov).
-fn observe_room(
-    room: &mut crate::body_link::Attention,
-    observed: Option<(u64, bool)>,
-    line: Option<u64>,
-    own_line_busy: &mut Option<(u64, bool)>,
-    clock: u64,
-) {
-    room.observe(observed, clock);
-    if let Some(turn) = line
-        && own_line_busy.map(|(of, _)| of) != Some(turn)
-    {
-        #[cfg(not(test))]
-        let busy = room.busy_lately(clock);
-        #[cfg(test)]
-        let busy = room.busy_lately(clock) || TEST_ROOM_BUSY.with(std::cell::Cell::get);
-        *own_line_busy = Some((turn, busy));
-    }
-}
-
-/// [`OwnLineWait::over_bed`]: the busy-room rule is `on`, the room was
-/// busy as the reply in hand began (`own_line_busy`), the reply is sounding
-/// (it reached the speaker, or has something to yield, [`reply_sounding`]),
-/// and `candidate`'s onset was heard with none of it over the lamp.
-fn over_bed_holds(
-    on: bool,
-    own_line_busy: Option<(u64, bool)>,
-    reply: &Option<Reply>,
-    mask: &PlaybackMask,
-    candidate: &crate::admission::Candidate,
-    at_us: u64,
-) -> bool {
-    on && reply.as_ref().is_some_and(|current| {
-        own_line_busy == Some((current.owner.turn(), true))
-            && (current.reached_speaker() || reply_sounding(mask, reply, at_us))
-    }) && mask.plain_onset(candidate)
-}
-
-/// What the own line's wait knows besides the candidate and the reply.
-#[derive(Clone, Copy, Debug, Default)]
-struct OwnLineWait {
-    /// a pending lamp line.
-    on: bool,
-    /// [`own_line`]'s turn the lamp began itself.
-    lamp_began: Option<u64>,
-    /// The candidate has already waited.
-    waited: bool,
-    /// This block was heard by the mask with echo evidence, or the mask has
-    /// no ears: a block
-    /// without is kept only among the mask's last reads, so a sound held
-    /// longer could not be held whole (the reviewer on #2242, P3 1).
-    heard: bool,
-    /// When the lamp's name was last heard beginning.
-    name_began_us: Option<u64>,
-    /// The eyes saw a face speaking, turned to the lamp, in at least half of
-    /// their looks since the sound's first read
-    /// ([`crate::speaking_faces::SpeakingFaces::turned_speakers`]).
-    theirs: bool,
-    /// The candidate is a sound let go while this line waited, going on
-    /// ([`LetGoSound::goes_on`]).
-    let_go_goes_on: bool,
-    /// the lamp's own line over talk is on and the room was busy as the
-    /// line began ([`crate::body_link::Attention::busy_lately`]).
-    busy: bool,
-    /// When `pai-name` last heard a stop word beginning (`stop/heard`).
-    stop_began_us: Option<u64>,
-    /// the busy-room rule is in force for the reply in hand (the switch
-    /// on, and the room busy as it began), the reply is sounding, and the
-    /// candidate's onset was heard with none of it over the lamp
-    /// ([`crate::turn_taking::PlaybackMask::plain_onset`], #4868).
-    over_bed: bool,
-}
-
-/// [`WhileOwnLineWaits`] for `candidate` at `at_us` (`PAI_OWN_LINE_KEEPS`):
-/// while a line the lamp started on its own has not sounded, a new sound
-/// heard with echo evidence waits, unless the lamp's name began in it (up
-/// to `CALL_BEFORE_US` before its trigger) or the eyes saw a face speaking
-/// through it turned to the lamp: that is the person the line is for, and
-/// their "not now" is no room's talk. One that waited is let go once the
-/// line sounds, or 100 ms before its own decision deadline. One let go
-/// either way that goes on past the line's first audio is still that
-/// sound and let go again (#2602), unless the lamp's name or its person is
-/// heard in it. A sound that begins once the line sounds, or after a gap,
-/// is a cut-in over the lamp's voice, judged as before, so words said over
-/// the lamp still stop it, unless the room was `busy` as the line began
-/// (the lamp's own line over talk): then talk with no name, no stop word and no
-/// face turned to the lamp in it is let go as the room's (`busy_room`), kept
-/// pending first for [`OWN_LINE_NAME_LAG_US`] after its trigger so a name
-/// `pai-name` says late still counts ([`WhileOwnLineWaits::ForName`]), once
-/// the line has reached the speaker ([`Reply::reached_speaker`]: the speaker
-/// accepted some of it, so a line paused since still counts): audio queued,
-/// or handed over and not yet accepted, is no sounding line yet. While it
-/// sounds so, the duplex mask doesn't yield to that talk
-/// ([`crate::turn_taking::PlaybackMask::room_talk`]), so the line plays on
-/// with no gap.
-fn while_own_line_waits(
-    wait: OwnLineWait,
-    reply: Option<&Reply>,
-    candidate: &crate::admission::Candidate,
-    at_us: u64,
-) -> WhileOwnLineWaits {
-    let OwnLineWait {
-        on,
-        lamp_began,
-        waited,
-        heard,
-        name_began_us,
-        theirs,
-        let_go_goes_on,
-        busy,
-        stop_began_us,
-        over_bed,
-    } = wait;
-    let in_it = |began: Option<u64>| {
-        began.is_some_and(|began| {
-            began.saturating_add(crate::activity::CALL_BEFORE_US) >= candidate.trigger_read_at_us
-        })
-    };
-    // The name or a stop word is said once it is over: until it could have
-    // been, talk with neither stays pending; then it is the room's.
-    let for_name = |why| {
-        if at_us
-            < candidate
-                .trigger_read_at_us
-                .saturating_add(OWN_LINE_NAME_LAG_US)
-                .min(
-                    candidate
-                        .decision_deadline_us
-                        .saturating_sub(WAIT_DECIDES_BEFORE_US),
-                )
-        {
-            WhileOwnLineWaits::ForName
-        } else {
-            WhileOwnLineWaits::LetGo(why)
-        }
-    };
-    // the busy-room rule (#4868): a sound over an answer in a room busy
-    // as it began that never made the lamp yield is the room's as well, as
-    // the yield rules hold a sound that did: only the lamp's name or a stop
-    // word in it takes the turn. A tap, the button and a stop heard by its
-    // own listener act without a candidate.
-    if over_bed && heard && reply.is_some_and(|current| !own_line(current, lamp_began)) {
-        return if in_it(name_began_us) || in_it(stop_began_us) {
-            WhileOwnLineWaits::AsBefore
-        } else {
-            for_name("over_bed")
-        };
-    }
-    let Some(current) = reply.filter(|current| (on || busy) && own_line(current, lamp_began))
-    else {
-        return WhileOwnLineWaits::AsBefore;
-    };
-    if !heard {
-        return WhileOwnLineWaits::AsBefore;
-    }
-    let named = in_it(name_began_us);
-    if current.had_audio || current.playback.is_some() {
-        return if on && waited {
-            WhileOwnLineWaits::LetGo("sounded")
-        } else if on && let_go_goes_on && !named && !theirs {
-            WhileOwnLineWaits::LetGo("goes_on")
-        } else if busy
-            && busy_room_line(current, busy, lamp_began)
-            && !named
-            && !theirs
-            && !in_it(stop_began_us)
-        {
-            for_name("busy_room")
-        } else {
-            WhileOwnLineWaits::AsBefore
-        };
-    }
-    if !on {
-        return WhileOwnLineWaits::AsBefore;
-    }
-    if named {
-        return WhileOwnLineWaits::Decide;
-    }
-    if theirs {
-        return WhileOwnLineWaits::Theirs;
-    }
-    if at_us
-        >= candidate
-            .decision_deadline_us
-            .saturating_sub(WAIT_DECIDES_BEFORE_US)
-    {
-        return WhileOwnLineWaits::LetGo("deadline");
-    }
-    WhileOwnLineWaits::Wait
-}
-
 /// Whether the lamp has something to yield, as the duplex mask hears a
 /// block: reply audio waiting to be handed over, or the lamp's sound still
 /// accepted, queued or within its tail. While it has, the mask scores a
@@ -5849,8 +5516,6 @@ thread_local! {
     /// A loop test's face at the lamp for news that waits for someone
     /// there, as `TEST_ROOM_BUSY`: the fixture keeps no presence file.
     static TEST_FACE_THERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's own line over talk, as `TEST_ROOM_BUSY`.
-    static TEST_OWN_LINE_OVER_TALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's near-call try (#1803), in place of onboarding's own.
     static TEST_NEAR: std::cell::RefCell<Option<crate::onboarding::near::NearFlow>> =
         const { std::cell::RefCell::new(None) };
@@ -6224,36 +5889,7 @@ fn conversation_with_gate_inner(
     // The same caller (#9697 goal 2): with the one simple rule, each line's
     // speech goes to the second route before its End ([`voiced_note`]).
     let same_caller = simple_call;
-    let own_line_keeps = false;
-    let mut own_kept_for: Option<crate::admission::CandidateId> = None;
-    // The sound last let go while the own line waited, at its deadline or as
-    // it sounded, while it goes on (#2602).
-    let mut own_let_go: Option<LetGoSound> = None;
-    // The newest turn the lamp began itself with no ticket or news on it:
-    // a line of the setup walk.
-    let mut lamp_began: Option<u64> = None;
-    // The eyes' faces, for the person an own line is for (#2287's
-    // follow-up): read every 100 ms off the audio path, only with either
-    // switch; passing ids and booleans, nothing kept past 30 s.
-    // Talk over the lamp's own line in a busy room is let go
-    // (the lamp's own line over talk), and whether the room was busy as the
-    // line under way began: its turn, and that.
-    let own_line_over_talk = own_line_over_talk_from_environment();
-    #[cfg(test)]
-    let own_line_over_talk =
-        own_line_over_talk || TEST_OWN_LINE_OVER_TALK.with(std::cell::Cell::get);
-    let mut own_line_busy: Option<(u64, bool)> = None;
-    // The line whose talk let go as a busy room's the journal was told of.
-    let mut busy_room_told: Option<u64> = None;
     leases.keep(rig, owner, &mut stalls)?;
-    let own_line_eyes = (own_line_keeps || own_line_over_talk)
-        .then(|| std::sync::Arc::new(crate::speaking_faces::SpeakingFaces::default()));
-    let _own_line_reader = own_line_eyes.as_ref().and_then(|eyes| {
-        let root = pai_bus::Bus::from_environment().ok()?.root().to_path_buf();
-        crate::speaking_faces::read_from(std::sync::Arc::clone(eyes), &root)
-    });
-    // The candidate last decided as the own line's person, recorded once.
-    let mut own_theirs_for: Option<crate::admission::CandidateId> = None;
     // When the lamp’s name was last heard beginning.
     let mut name_began_us: Option<u64> = None;
     // The turn whose speech last ended and when, and the turn for which the
@@ -7000,7 +6636,6 @@ fn conversation_with_gate_inner(
     // A cut-in's End kept back while its commit waits for its yield's
     // words (`PAI_STOP_WORDS_COMMIT_WAITS`, [`hold_cut_in_end`]).
     let mut held_cut_in_end: Option<ProviderInput> = None;
-    let cut_in_over_bed = false;
     // A backchannel held as a yield (#2939, `PAI_BACKCHANNEL_HOLDS=on`):
     // only with a yield's words heard (`PAI_STOP_WORDS=heard` or
     // `heard-always`).
@@ -9726,29 +9361,6 @@ fn conversation_with_gate_inner(
                 // Counts only validated, fresh frames reaching the hearing path.
                 accepted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
-            // Talk over the lamp's own line in a busy room doesn't pause it
-            // (the lamp's own line over talk): withheld for a yield, the line's
-            // audio left the speaker playing zeros, and the say ended
-            // `dropped` with playback gaps though its talk was let go
-            // (lamp-52e6, 22 Oct).
-            playback_mask.room_talk(
-                own_line_over_talk
-                    && reply.as_ref().is_some_and(|current| {
-                        busy_room_line(
-                            current,
-                            own_line_busy == Some((current.owner.turn(), true)),
-                            lamp_began,
-                        )
-                    }),
-            );
-            // Over a room busy as this reply began, sound alone commits no
-            // cut-in (#4868).
-            playback_mask.over_bed(
-                cut_in_over_bed,
-                reply
-                    .as_ref()
-                    .is_some_and(|current| own_line_busy == Some((current.owner.turn(), true))),
-            );
             // The level of the person this reply answers, for cut-ins near
             // them (#3967): `asker_first`'s, of this reply's own turn only.
             playback_mask.asker_level_db(asker_first.as_ref().and_then(|rule| {
@@ -9769,14 +9381,6 @@ fn conversation_with_gate_inner(
                 trace,
             )?;
             rise.sample(frame.read_completed_at_us);
-            // A sound let go while the own line waited goes on with each
-            // block of speech, and ends after a gap of quiet (#2602).
-            own_let_go = own_let_go.and_then(|sound| {
-                sound.heard(
-                    frame.read_completed_at_us,
-                    probability.is_finite() && probability >= 0.5,
-                )
-            });
             // How loud what the detector calls speech has been lately, for
             // the record of each utterance: its last eight seconds.
             if probability.is_finite() && probability >= 0.5 {
@@ -10177,137 +9781,6 @@ fn conversation_with_gate_inner(
                             )?;
                         }
                         continue;
-                    }
-                    // #2220: while a line the lamp started on its own has
-                    // not sounded, a sound the room makes doesn't end it.
-                    let own_wait = OwnLineWait {
-                        on: own_line_keeps,
-                        lamp_began,
-                        waited: own_kept_for == Some(candidate.id),
-                        heard: !playback_mask.is_duplex() || frame.echo.is_some(),
-                        name_began_us,
-                        // A face seen speaking through the sound, turned to
-                        // the lamp: from its first read to its last speech
-                        // and the eyes' lag after it, so the looks after a
-                        // short "Not now." don't count against it (the
-                        // reviewer's P3 on #2308).
-                        theirs: own_line_eyes.as_ref().is_some_and(|eyes| {
-                            let (now, now_us) = (Instant::now(), monotonic_us());
-                            let back = |at_us: u64| {
-                                now.checked_sub(Duration::from_micros(now_us.saturating_sub(at_us)))
-                            };
-                            let until_us = if last_speech_us >= candidate.first_read_at_us {
-                                last_speech_us
-                                    .saturating_add(OWN_LINE_EYES_LAG_US)
-                                    .min(now_us)
-                            } else {
-                                now_us
-                            };
-                            back(candidate.first_read_at_us)
-                                .zip(back(until_us))
-                                .is_some_and(|(from, to)| {
-                                    !eyes.turned_speakers(from, to).is_empty()
-                                })
-                        }),
-                        let_go_goes_on: own_let_go.zip(reply.as_ref()).is_some_and(
-                            |(sound, current)| sound.goes_on(current.owner.turn(), &candidate),
-                        ),
-                        busy: own_line_over_talk
-                            && own_line_busy.zip(reply.as_ref()).is_some_and(
-                                |((turn, busy), current)| busy && turn == current.owner.turn(),
-                            ),
-                        stop_began_us: None,
-                        over_bed: over_bed_holds(
-                            cut_in_over_bed,
-                            own_line_busy,
-                            reply,
-                            &playback_mask,
-                            &candidate,
-                            at_us,
-                        ),
-                    };
-                    let own = while_own_line_waits(own_wait, reply.as_ref(), &candidate, at_us);
-                    match own {
-                        WhileOwnLineWaits::AsBefore | WhileOwnLineWaits::Decide => {}
-                        WhileOwnLineWaits::Theirs => {
-                            if own_theirs_for != Some(candidate.id) {
-                                own_theirs_for = Some(candidate.id);
-                                eprintln!(
-                                    "pai-voice: a sound while the lamp's own line waited to sound was its person's, turned to the lamp and speaking: decided as before"
-                                );
-                                record(
-                                    trace,
-                                    json!({"kind":"own_line_theirs","turn":reply.as_ref().map(|current| current.owner.turn()),
-                                        "candidate":candidate.id,"at_us":at_us}),
-                                )?;
-                            }
-                        }
-                        // Pending for the name, the line playing on: not
-                        // `own_kept_for`, which would let it go as `sounded`.
-                        WhileOwnLineWaits::ForName => continue,
-                        WhileOwnLineWaits::Wait => {
-                            if own_kept_for != Some(candidate.id) {
-                                own_kept_for = Some(candidate.id);
-                                record(
-                                    trace,
-                                    json!({"kind":"own_line_waits","turn":reply.as_ref().map(|current| current.owner.turn()),
-                                        "candidate":candidate.id,"at_us":at_us}),
-                                )?;
-                            }
-                            continue;
-                        }
-                        WhileOwnLineWaits::LetGo(why) => {
-                            if let Some(rejection) = admission.release_prospective(monotonic_us())?
-                            {
-                                record_input_rejection(trace, rejection)?;
-                            }
-                            detector.clear_prospective();
-                            own_kept_for = None;
-                            // Let go at its deadline, as the line sounded, or
-                            // going on from one that was: kept while it goes
-                            // on (#2602).
-                            if let Some(current) = reply.as_ref() {
-                                own_let_go =
-                                    LetGoSound::let_go(own, current.owner.turn(), last_speech_us)
-                                        .or(own_let_go);
-                            }
-                            if why == "busy_room" || why == "over_bed" {
-                                // Talk goes on as many candidates, each its
-                                // own record: the journal says it once a line.
-                                let turn = reply.as_ref().map(|current| current.owner.turn());
-                                if busy_room_told != turn {
-                                    busy_room_told = turn;
-                                    if why == "over_bed" {
-                                        eprintln!(
-                                            "pai-voice: a sound over an answer in a room busy as it began, with no name or stop word in it, is let go; the answer goes on"
-                                        );
-                                    } else {
-                                        eprintln!(
-                                            "pai-voice: talk over the lamp's own line in a busy room, with no name or face turned to it, is let go; the line goes on"
-                                        );
-                                    }
-                                }
-                            } else {
-                                eprintln!(
-                                    "pai-voice: a sound while the lamp's own line waited to sound was let go ({why}); the line goes on"
-                                );
-                            }
-                            record(
-                                trace,
-                                json!({"kind":"input_let_go_own_line","turn":reply.as_ref().map(|current| current.owner.turn()),
-                                "candidate":candidate.id,"why":why,"at_us":at_us,
-                                "boundary":if why == "goes_on" {
-                                    "a sound let go while a line the lamp started on its own waited, going on past its first audio: the room's"
-                                } else if why == "busy_room" {
-                                    "talk over a line the lamp started on its own, sounding, in a room busy as it began, with no name, stop word or face turned to the lamp: the room's"
-                                } else if why == "over_bed" {
-                                    "a sound over an answer, sounding, in a room busy as it began (cut in over bed), none of its onset over the lamp, with no name or stop word: the room's"
-                                } else {
-                                    "a sound while a line the lamp started on its own had not sounded: the room's"
-                                }}),
-                            )?;
-                            continue;
-                        }
                     }
                     // While an answer is awaited, speech well under the
                     // asker's is someone else's talk: it takes no turn, and
@@ -11851,14 +11324,11 @@ fn conversation_with_gate_inner(
         }
         // For the room, a turn is answered when the lamp was heard in it:
         // an answer that arrived and was never played is not one.
-        observe_room(
-            &mut room,
+        room.observe(
             reply.as_ref().filter(|_| !sound_now).map(|current| {
                 let turn = current.owner.turn();
                 (turn, spoke_in_turn == Some(turn))
             }),
-            reply.as_ref().map(|current| current.owner.turn()),
-            &mut own_line_busy,
             clock,
         );
         // What `voice/state` says of the turn that owns the lamp: the talk a
@@ -12612,7 +12082,6 @@ fn conversation_with_gate_inner(
                 |state| rig.publish(state),
             )?;
             last_publish = monotonic_us();
-            lamp_began = reply.as_ref().map(|current| current.owner.turn());
             give_way.said();
             record(trace, json!({"kind":"update_give_way_said","at_us":clock}))?;
         }
@@ -13549,7 +13018,6 @@ fn conversation_with_gate_inner(
                     |state| rig.publish(state),
                 )?;
                 last_publish = monotonic_us();
-                lamp_began = reply.as_ref().map(|current| current.owner.turn());
                 // "Where you sit"'s intro is reported as an invitation is,
                 // so it is kept as said only when it was heard; so is an owed
                 // line, said again when none of it played.
