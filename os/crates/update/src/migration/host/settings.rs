@@ -77,6 +77,14 @@ const OWN_CONTROLS: [(&str, &str); 3] = [
 // The pins gain HAT v2's buttons by the round's own rule (#11361) unless a
 // unit that is not the kit's stand-in holds BT_3. Returns the digest of the
 // kit's stand-in when the carried pins take BT_3 from it.
+/// Whether the switch hands BT_3 from the HAT v2 kit's reset stand-in to
+/// the renamed Controls on the lamp under `root`: the decision
+/// [`own_controls`] records for the switch, read the same way by the
+/// preflight before anything is staged or stopped (#11461).
+pub(in crate::migration) fn hands_bt3_over(root: &Path) -> Result<bool, String> {
+    own_controls(root).map(|(_, stand_in)| stand_in.is_some())
+}
+
 fn own_controls(root: &Path) -> Result<(BTreeMap<String, String>, Option<String>), String> {
     use crate::hatv2_buttons as v2;
     let mut own = BTreeMap::new();
