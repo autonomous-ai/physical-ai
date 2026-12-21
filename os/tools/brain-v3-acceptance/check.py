@@ -710,7 +710,11 @@ def gate_kept(messages, topic, raised, wanted):
     at_first = latest_before(messages, topic, first)
     said = [m for m in [at_first] + [m for m in on(messages, topic) if m.at_us > first] if m]
     bad = [m for m in said if not wanted(m)]
-    times = [m.at_us for m in said] + [max(m.at_us for m in messages)]
+    # The end is the last message on the gate's own clock: a stand-in's audio on the host's clock is not the gate's silence
+    # (at one times it runs on past the scene's end, and every gap after the last hold looked 30 s long).
+    clock = said[-1].clock if said else None
+    end = max(m.at_us for m in messages if m.clock == clock) if said else max(m.at_us for m in messages)
+    times = [m.at_us for m in said] + [end]
     bad += [m for m, after in zip(said, times[1:]) if after - m.at_us > GATE_LASTS_US and m not in bad]
     return at_first, said, bad
 

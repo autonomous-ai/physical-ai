@@ -596,6 +596,9 @@ def main():
     expect("hello-slide-closed: a word said fails", slide_scene(done="say.welcome-back").run("hello-slide-closed"), 1, "FAIL nothing-done")
 
     expect("hello-asleep: passes", asleep_scene().run("hello-asleep"), 0)
+    # A stand-in's own audio, stamped on the host's clock, can run past the scene's end at one times: it isn't the gate's silence.
+    expect("hello-asleep: a host-clock message past the scene's end is no silence of the gate",
+           asleep_scene().add(440, "mic1/audio", {}, clock=None).run("hello-asleep"), 0)
     expect("hello-asleep: `all` holds it too", asleep_scene(scopes=("all",)).run("hello-asleep"), 0)
     expect("hello-asleep: a hold of speech alone is not a lamp asleep",
            asleep_scene(scopes=("speak",)).run("hello-asleep"), 1, "FAIL asleep")
