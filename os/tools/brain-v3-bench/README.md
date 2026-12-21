@@ -182,7 +182,7 @@ This prints, in Unix ms on the lamp's clock (the recording's own), the merged st
   - let out as a call, or the name alone: from 40 s before its words came back to 10 s after;
   - a call found partway into a line: from 10 s before the line began to 10 s after its words came back.
 - each line the live test played, 10 s each side;
-- a live pass voided after it began playing, whole;
+- a live pass whose calls aren't known, whole: one voided after it began playing, or one from a `bench.py` before #12142, which kept no play times (pass 29's reminder call scored 0.24, so no hearing covered it);
 - any hour no read covered, whole.
 
 It also prints the counts of each kind, and the minutes left out and kept.

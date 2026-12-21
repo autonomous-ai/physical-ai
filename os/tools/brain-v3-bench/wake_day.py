@@ -237,9 +237,10 @@ def spans(reads):
 
 
 def void_spans(folders):
-    """The spans of live passes that voided, from the start in live.tsv (this Mac's local time) to when
-    their live-N.json was written: a pass that voided after it began playing kept no `played`, so its
-    calls can't be told from other wakes, and its time is left out."""
+    """The spans of live passes whose calls aren't known, from the start in live.tsv (this Mac's local
+    time) to when their live-N.json was written, so their time is left out: a pass that voided (after
+    it began playing it kept no `played`), and a pass with no `played` at all (a live test run from a
+    bench.py before #12142, which kept no play times)."""
     out = []
     for folder in folders:
         try:
@@ -253,7 +254,8 @@ def void_spans(folders):
             path = os.path.join(folder, "live-%s.json" % row[1])
             try:
                 with open(path) as f:
-                    voided = bool(json.load(f).get("void"))
+                    result = json.load(f)
+                voided = bool(result.get("void")) or "played" not in result
                 end = os.path.getmtime(path) * 1000
                 begin = datetime.datetime.strptime(row[0], "%Y-%m-%d %H:%M:%S").timestamp() * 1000
             except (OSError, ValueError):
