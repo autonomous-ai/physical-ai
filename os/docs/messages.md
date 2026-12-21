@@ -65,7 +65,7 @@ never be joined.
 ## Who answers: the voice, in text
 
 With `PAI_MESSAGES=on`, the coordinator passes `--messages` to its provider
-workers, after `--misheard-hum` and `--holding-answer`, and the second route's worker answers
+workers, after `--holding-answer`, and the second route's worker answers
 texts (`crate::messages`). That worker runs only with the second route's
 config (`PAI_VOICE_SECOND_CONFIG`), standing by beside Gemini's or as the
 only voice. Without that config, nothing takes `chat/in`, and `pai-cloud`

@@ -12,6 +12,7 @@ use pai_bus::{Bus, Publisher};
 use pai_msgs::{AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest};
 use serde::Serialize;
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -75,7 +76,15 @@ pub struct BusSenses {
     calls: AtomicU64,
     /// `skills/brief`'s client, and each skill's brief as it answered, with when.
     briefs: Mutex<(Option<Client>, Briefs)>,
+    /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
+    verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
 }
+
+/// The voice's verdicts kept, newest last.
+const VERDICTS_KEPT: usize = 16;
+
+/// The voice's verdicts read, by request, newest last.
+type Verdicts = VecDeque<(u64, pai_msgs::TurnVerdict)>;
 
 impl BusSenses {
     /// Topics on `bus`, and asks on the same bus.
@@ -86,6 +95,15 @@ impl BusSenses {
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
     /// a request stamped on another boot's clock is dropped by its server unseen.
     pub fn reading(bus: Bus, asks: Bus) -> Self {
+        // An event topic: subscribed from the start, so a verdict said before an answer's acts
+        // wait is still read. None if the bus refuses it: the acts then wait by time alone.
+        let verdicts = bus
+            .subscribe_typed(
+                pai_msgs::VoiceTurn::TOPIC,
+                "mind",
+                pai_msgs::VoiceTurn::TYPE,
+            )
+            .ok();
         Self {
             bus,
             asks,
@@ -93,6 +111,7 @@ impl BusSenses {
             search: Mutex::new(None),
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, std::collections::HashMap::new())),
+            verdicts: Mutex::new((verdicts, VecDeque::new())),
         }
     }
 
@@ -237,6 +256,29 @@ impl BusSenses {
 impl Senses for BusSenses {
     fn time(&self) -> Option<String> {
         crate::time::told_now()
+    }
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        let message = self.bus.latest(pai_msgs::HearingTurn::TOPIC).ok()??;
+        let turn = message.parse::<pai_msgs::HearingTurn>().ok()?;
+        turn.check().is_ok().then_some((turn, message.expired))
+    }
+    fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
+        let mut held = self.verdicts.lock().ok()?;
+        let (subscriber, kept) = &mut *held;
+        if let Some(subscriber) = subscriber {
+            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
+                if let Ok(turn) = message.parse::<pai_msgs::VoiceTurn>() {
+                    kept.push_back((turn.request, turn.verdict));
+                    while kept.len() > VERDICTS_KEPT {
+                        kept.pop_front();
+                    }
+                }
+            }
+        }
+        kept.iter()
+            .rev()
+            .find(|(of, _)| *of == request)
+            .map(|(_, verdict)| *verdict)
     }
     fn world(&self) -> Option<Value> {
         let message = self.bus.latest(WORLD_TOPIC).ok()??;
