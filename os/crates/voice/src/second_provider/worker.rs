@@ -2885,6 +2885,18 @@ pub struct WorkerBoots {
 /// provider worker's flags; this route uses the thread's file and the
 /// tools (the memory among them), and has no use yet for the rest. With
 /// `route.only_voice` (`--only-voice`) it is the lamp's only voice.
+/// When a turn's memory searches end ([`crate::remember::turn_hits_told`],
+/// #10529): `set`, the instant its turn set on its one clock from the words
+/// (`CUE_AFTER`, [`crate::tools::recall_wait_set`]), even one already
+/// passed when the search's work began (a busy blocking pool: let go at
+/// once, told as memory slow, Reviewer 4 on #11323; a chat's early words
+/// set their own, `second_provider::EARLY_HITS_WITHIN`); with none set (a
+/// look's turn), `within` (`CUE_AFTER`) from `started`, as a turn's
+/// searches have (RL's P2-1 on #12152).
+fn turn_searches_until(set: Option<Instant>, started: Instant, within: Duration) -> Instant {
+    set.unwrap_or(started + within)
+}
+
 pub fn serve(
     channels: WorkerChannels,
     boots: WorkerBoots,
@@ -4018,9 +4030,27 @@ pub fn serve(
     // The owner's app-paired computers' daily notes counts (C157,
     // `PAI_SERVICE_RECORDS_SDK=on`): a thread of its own; off, nothing.
     crate::service_records::sdk_counts::start();
+    // A lamp the backend places in mainland China waits longer for a first
+    // round (#6414); read once at the worker's start.
+    let in_china =
+        crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
+    // A turn's memory searches and a don't-know's end on the memory's answer
+    // or at the instant the turn set on its one clock from the words,
+    // whichever comes first (#10529, the Lead's ruling (b) as corrected,
+    // `tools::recall_wait`): `CUE_AFTER` for the searches, round 1's own end
+    // for a don't-know in it. One let go there is told as memory slow, so the
+    // model calls `recall`. A don't-know with no such instant (after a
+    // tool's round, whose round has no begin bound) ends by the first-round
+    // bound from its start; a turn's hits with none (a look's turn) by
+    // `CUE_AFTER` from theirs, and a chat's early words set their own
+    // (`second_provider::EARLY_HITS_WITHIN`), `turn_searches_until`.
+    let first_round = crate::second_provider::begin_limits(in_china).0;
+    let until = move |request: u64, started: Instant| {
+        crate::tools::recall_wait(request).unwrap_or(started + first_round)
+    };
     // What memory holds that may fit a spoken turn's words (#2176 row 5c,
     // `PAI_SECOND_MEMORY_HITS=on`, Days only, on in the product since the
-    // memory owner's call of 4 Nov): searched within `HITS_WITHIN` and told
+    // memory owner's call of 4 Nov): searched by `until`, and told
     // as notes, never as sources. With each turn's own scope, the
     // face seen speaking it first, else the known face in view with no face
     // seen speaking it, else the room's (`hits_whose_by`): never the sticky
@@ -4065,6 +4095,11 @@ pub fn serve(
                     heard,
                     now_unix_ms,
                     crate::local_time::system(),
+                    turn_searches_until(
+                        crate::tools::recall_wait_set(request),
+                        started,
+                        crate::second_provider::CUE_AFTER,
+                    ),
                 );
                 // What was told, counted, never said (#2510 take 1 c).
                 eprintln!(
@@ -4097,8 +4132,8 @@ pub fn serve(
     // A reply that opens with a don't-know on a line about the person
     // (`PAI_MEMORY_DONT_KNOW_RECALLS`, task C57, Days only): their own kept
     // things that share the line's words, read as memory's hits read them
-    // and within the same bound (with `PAI_MEMORY_HITS_TOLD`, the reply's
-    // first sentence held up to 120 ms: 60 kept + 60 their own search, no
+    // and by the same instant (`until`, the turn's one clock, #10529;
+    // with `PAI_MEMORY_HITS_TOLD`, the kept list and their own search, no
     // room's, #9390), only when the request's own scope names a
     // person ([`dont_know_whose`]). Never the room's, and never by the face
     // in view alone.
@@ -4124,6 +4159,7 @@ pub fn serve(
                     heard,
                     now_unix_ms,
                     crate::local_time::system(),
+                    until(request, started),
                 );
                 // Counts only, never the words, and not added to the hits'
                 // per-path turn counts (#2510 take 1 c).
@@ -4970,10 +5006,6 @@ pub fn serve(
         );
     }
     engine = engine.waiting_longer_for_looks(look_waits_longer);
-    // A lamp the backend places in mainland China waits longer for a first
-    // round (#6414); read once at the worker's start.
-    let in_china =
-        crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
     if in_china {
         let (spoken, after_cue) = crate::second_provider::begin_limits(true);
         eprintln!(
@@ -5281,14 +5313,6 @@ pub fn serve(
             let noting = heeding.clone();
             engine = engine.noting_the_conversation_alone(Arc::new(move |request| {
                 noting.lock().ok()?.conversation_note_for(request)
-            }));
-            // Near the end of the lamp's day, only such a line surely
-            // someone else's is held (#7664).
-            let telling = heeding.clone();
-            engine = engine.telling_someone_elses(Arc::new(move |request| {
-                telling
-                    .lock()
-                    .is_ok_and(|heeding| heeding.surely_someone_elses(request))
             }));
         }
         // The first line after the lamp's own news may be new work, not a
@@ -7244,11 +7268,6 @@ pub(crate) struct Heeding {
     /// With it, the request let out as the caller's own follow-up
     /// ([`FOLLOW_UP_NOTE`]).
     follow_up_line: Option<u64>,
-    /// The line let out only as the conversation going on that is surely
-    /// someone else's ([`Self::someone_else`]): near the end of the lamp's
-    /// day only such a line is held (#7664). Nothing seen or heard to tell
-    /// the speakers apart is the same person, never held.
-    someone_elses_line: Option<u64>,
     /// With it, when the caller's own follow-up was last let out: the call
     /// renewed, for the caller's lines alone ([`Self::call_for`]).
     call_renewed_at: Option<Instant>,
@@ -8424,7 +8443,6 @@ impl Heeding {
             no_look_answer: None,
             look_free_used: false,
             follow_up_line: None,
-            someone_elses_line: None,
             call_renewed_at: None,
             last_speakers: None,
             said_lately: std::collections::VecDeque::new(),
@@ -11661,7 +11679,6 @@ impl Heeding {
         let let_out = matches!(verdict, Some(crate::attention::Verdict::Play(_)));
         self.after_news =
             (let_out && (after_news || attention.let_out_after_news())).then_some(request);
-        self.someone_elses_line = (self.alone.is_some() && someone_else).then_some(request);
         // `PAI_NAME_SIGN_TIED` (#8092): the one answer with no look to the
         // lamp's waiting question renews nothing, and is used up until a
         // line with a look or the name is played.
@@ -11899,12 +11916,6 @@ impl Heeding {
     /// thing said after the lamp's own news and is still played (#8701).
     pub(crate) fn after_news_note_for(&self, request: u64) -> Option<&'static str> {
         (self.after_news == Some(request)).then_some(AFTER_NEWS_NOTE)
-    }
-
-    /// Whether `request` was let out only as the conversation going on and
-    /// is surely someone else's, not the caller's (#7664).
-    pub(crate) fn surely_someone_elses(&self, request: u64) -> bool {
-        self.someone_elses_line == Some(request)
     }
 
     /// Whether `request` was let out with `PAI_SIMPLE_CALL` only as begun
@@ -14373,6 +14384,29 @@ mod route_checks;
 
 #[cfg(test)]
 mod tests {
+    /// Reviewer 4 on #11323: a turn's memory search whose work begins only
+    /// after the turn's instant has passed (the blocking pool busy) ends at
+    /// that instant, so it is let go at once, never given a fresh first
+    /// round from its late start; with no instant set (a look's turn),
+    /// `CUE_AFTER` from its start.
+    #[test]
+    fn a_turns_search_begun_late_keeps_the_turns_end() {
+        use std::time::{Duration, Instant};
+        let within = crate::second_provider::CUE_AFTER;
+        let passed = Instant::now()
+            .checked_sub(Duration::from_millis(50))
+            .unwrap();
+        let started = Instant::now();
+        assert_eq!(
+            super::turn_searches_until(Some(passed), started, within),
+            passed
+        );
+        assert_eq!(
+            super::turn_searches_until(None, started, within),
+            started + within
+        );
+    }
+
     /// #8772 (lamp-74ff, 26 Nov, a doubling game): after "Twenty-four. Your
     /// turn." the owner's "Sixty four." was held as stray words. With
     /// `PAI_SHORT_REPLIES_CARRY` it carries; off, as before; a stop over the

@@ -1,4 +1,12 @@
 use super::*;
+
+/// A gate whose mute was read and is none, as `main` starts it on a lamp no
+/// person muted.
+fn read_unmuted() -> Gate {
+    let mut gate = Gate::new();
+    gate.muted(Mute::Open);
+    gate
+}
 use pai_msgs::{ClockStamp, ControlFault, Familiarity, HoldTier, PrivacySwitch};
 
 fn stamp(sequence: u64, at_us: u64) -> ClockStamp {
@@ -74,12 +82,12 @@ fn shut_why(gate: &Gate, now_us: u64) -> Option<String> {
 
 #[test]
 fn the_senses_are_shut_until_the_controls_are_heard() {
-    assert_eq!(shut_why(&Gate::new(), 0).as_deref(), Some("unknown"));
+    assert_eq!(shut_why(&read_unmuted(), 0).as_deref(), Some("unknown"));
 }
 
 #[test]
 fn a_closed_slide_shuts_the_senses_and_opening_it_opens_them() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(Some(switch(Some(true))), false), S);
     assert_eq!(shut_why(&gate, S).as_deref(), Some("slide"));
     gate.controls(&controls(Some(switch(Some(false))), false), 2 * S);
@@ -88,7 +96,7 @@ fn a_closed_slide_shuts_the_senses_and_opening_it_opens_them() {
 
 #[test]
 fn a_seen_slide_that_goes_silent_shuts_the_senses() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(Some(switch(Some(false))), false), S);
     assert_eq!(shut_why(&gate, S + CONTROLS_GONE_US - 1), None);
     assert_eq!(
@@ -99,7 +107,7 @@ fn a_seen_slide_that_goes_silent_shuts_the_senses() {
 
 #[test]
 fn a_seen_slide_that_fails_or_goes_unsaid_shuts_the_senses() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(Some(switch(Some(false))), false), S);
     gate.controls(&controls(Some(switch(None)), false), 2 * S);
     assert_eq!(shut_why(&gate, 2 * S).as_deref(), Some("slide_fault"));
@@ -109,14 +117,14 @@ fn a_seen_slide_that_fails_or_goes_unsaid_shuts_the_senses() {
 
 #[test]
 fn a_fault_before_any_level_keeps_the_senses_shut() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(Some(switch(None)), false), S);
     assert_eq!(shut_why(&gate, S).as_deref(), Some("slide_fault"));
 }
 
 #[test]
 fn a_lamp_built_without_a_slide_says_open_with_no_slide() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(None, true), S);
     for now in [S, 10 * S] {
         let senses = gate.senses(now);
@@ -128,14 +136,14 @@ fn a_lamp_built_without_a_slide_says_open_with_no_slide() {
 #[test]
 fn a_slide_the_voice_reads_keeps_the_senses_shut() {
     // The controls don't read the slide: the voice does, and may be muted.
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.controls(&controls(None, false), S);
     assert_eq!(shut_why(&gate, S).as_deref(), Some("slide_elsewhere"));
 }
 
 #[test]
 fn asleep_holds_only_the_lamps_own_acts() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     let hold = gate.hold(0);
     assert!(hold.scopes.is_empty() && hold.check().is_ok());
     gate.mood(&mood(true), S);
@@ -149,8 +157,99 @@ fn asleep_holds_only_the_lamps_own_acts() {
 
 #[test]
 fn a_silent_mood_holds_nothing() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     gate.mood(&mood(true), S);
     assert_eq!(gate.hold(S + MOOD_GONE_US - 1).scopes.len(), 1);
     assert!(gate.hold(S + MOOD_GONE_US).scopes.is_empty());
+}
+
+/// Contract 0.19: until the mute is read, the senses stay shut (`unknown`),
+/// even with the slide open; a person's mute and a person putting the lamp
+/// to sleep shut them whatever the slide says, each with its own why; a lift
+/// opens them again.
+#[test]
+fn a_persons_mute_shuts_the_senses_whatever_the_slide_says() {
+    let open_slide = controls(Some(switch(Some(false))), false);
+    let mut gate = Gate::new();
+    gate.controls(&open_slide, 100);
+    assert_eq!(gate.senses(100).why.as_deref(), Some("unknown"));
+    gate.muted(Mute::Muted);
+    let shut = gate.senses(100);
+    assert_eq!((shut.open, shut.why.as_deref()), (false, Some("muted")));
+    gate.muted(Mute::PutToSleep);
+    assert_eq!(gate.senses(100).why.as_deref(), Some("put_to_sleep"));
+    gate.muted(Mute::Open);
+    assert!(gate.senses(100).open);
+    // A lamp built without a slide: the mute is the only thing that closes it.
+    let mut gate = Gate::new();
+    gate.controls(&controls(None, true), 100);
+    gate.muted(Mute::Muted);
+    assert_eq!(gate.senses(100).why.as_deref(), Some("muted"));
+    // The slide closed and the lamp muted: the slide's why comes first.
+    let mut gate = Gate::new();
+    gate.controls(&controls(Some(switch(Some(true))), false), 100);
+    gate.muted(Mute::Muted);
+    assert_eq!(gate.senses(100).why.as_deref(), Some("slide"));
+}
+
+/// Contract 0.19: no record is no mute; a record that can't be read is a
+/// mute; until the carry-over is marked done, the voice's old record is read
+/// too, and a mute there is a mute; once it is, only the gate's own counts.
+#[test]
+fn the_mute_is_read_from_the_gates_record_and_the_voices_until_carried_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let voice = dir.path().join("voice-record.json");
+    let gate = dir.path().join("gate");
+    std::fs::create_dir(&gate).unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Open);
+    // The voice's record of today's builds, muted or put to sleep.
+    std::fs::write(
+        &voice,
+        r#"{"version":1,"clock_id":"b","muted":true,"through_us":5}"#,
+    )
+    .unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Muted);
+    std::fs::write(
+        &voice,
+        r#"{"version":1,"clock_id":"b","muted":true,"through_us":5,"reason":"sleep"}"#,
+    )
+    .unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::PutToSleep);
+    std::fs::write(&voice, "not a record").unwrap();
+    assert_eq!(
+        mute::load(&gate, &voice),
+        Mute::Muted,
+        "unreadable is a mute"
+    );
+    // Carried over: the voice's record no longer counts.
+    std::fs::write(gate.join(mute::CARRIED), "").unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Open);
+    // The gate's own record, kept and read back.
+    let record = |muted: bool, sleep: bool| mute::Record {
+        version: 1,
+        muted,
+        sleep,
+        muted_by: sleep.then(|| "sleep".to_owned()),
+        by: "button".into(),
+        at_ms: 1,
+    };
+    mute::keep(&gate, &record(true, false)).unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Muted);
+    mute::keep(&gate, &record(true, true)).unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::PutToSleep);
+    // The restart guard's mute is kept apart, and still a mute.
+    let guard = mute::Record {
+        muted_by: Some("restart_guard".into()),
+        ..record(true, false)
+    };
+    mute::keep(&gate, &guard).unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Muted);
+    mute::keep(&gate, &record(false, false)).unwrap();
+    assert_eq!(mute::load(&gate, &voice), Mute::Open);
+    std::fs::write(gate.join(mute::FILE), "{").unwrap();
+    assert_eq!(
+        mute::load(&gate, &voice),
+        Mute::Muted,
+        "unreadable is a mute"
+    );
 }

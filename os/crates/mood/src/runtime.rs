@@ -317,10 +317,11 @@ pub struct Output {
     pub state: MoodState,
     pub needs: Needs,
     pub impulses: Impulses,
-    /// Whether `mood/impulses` is said with this state: each second while
-    /// an impulse stands, and once, empty, when the last ends (the
-    /// contract's renewal). With none standing nothing more is written, so
-    /// the worker keeps its stop bound.
+    /// Whether `mood/impulses` is said with this state: with every one, so
+    /// each second at least (the state's heartbeat), empty while no need
+    /// stands. The choice and anyone reading the bus see the wire live, not
+    /// only in the hours a need stands (the PM's 12:11, all arrows green). One
+    /// write a second, beside the state's, keeps the worker's stop bound.
     pub say_impulses: bool,
 }
 
@@ -381,8 +382,8 @@ impl<C: Clock> BusTransport<C> {
         let bus = clock.bus(root)?;
         let mut output =
             bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")?;
-        // Written only while an impulse stands, and once when the last ends.
-        // A set a stopped mood left kept lapses by its own lifespan (3 s).
+        // Written with each state, empty while no impulse stands. A set a
+        // stopped mood left kept lapses by its own lifespan (3 s).
         let mut impulses =
             bus.publisher_declared(IMPULSES_TOPIC, &Impulses::declaration(), "mood")?;
         let world = bus.subscribe_typed(WORLD_TOPIC, "mood", WORLD_TYPE)?;
@@ -703,7 +704,7 @@ pub fn run<C: Clock, T: Transport>(
                 *slot = Some(Output {
                     state: state.clone(),
                     needs: needs.needs(),
-                    say_impulses: !impulses.impulses.is_empty() || impulses != last_impulses,
+                    say_impulses: true,
                     impulses: impulses.clone(),
                 });
                 last = Some(state);

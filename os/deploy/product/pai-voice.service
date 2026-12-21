@@ -459,10 +459,7 @@ Environment=PAI_MEMORY_HITS_TOLD=on
 Environment=PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on
 Environment=PAI_MEMORY_NIGHTLY_SUMMARY=on
 Environment=PAI_NIGHTLY_ANY_QUIET=on
-# PAI_MEMORY_HITS_WITHIN_MS: the bound the corpus measured, 1208g/1208h; the 60 ms code default cuts the person's search with HITS_TOLD on.
-Environment=PAI_MEMORY_HITS_WITHIN_MS=400
-# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD, HITS_WITHIN_MS over 250
-# (#9933) and a same-build pai-memory.
+# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD and a same-build pai-memory.
 Environment=PAI_MEMORY_HITS_MEANING=on
 # PAI_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=PAI_SERVICE_RECORDS=on

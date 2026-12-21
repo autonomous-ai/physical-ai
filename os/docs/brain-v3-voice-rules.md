@@ -206,7 +206,7 @@ What feeds the prompt or acts for it: memory and the people at the lamp, the too
 | `someone_elses`, `ScopeLease::narrow_to_room` | `speaking_faces.rs:1580`, `memory_scope.rs:1257` | Another face seen speaking sends the line to the room's memory | Contract: `who` | — | `PAI_SECOND_SPEAKING_FACE=on` |
 | `person::may_tell`, `known_faces::note` | `person.rs:223`, `known_faces.rs:5454` | The setup name is told only while the owner is alone in view; a known face's name and role go with the line | Contract: `who`; the mind words the name | — | `PAI_PERSON_NAME_OWNER_ONLY=on`, `PAI_PRIVATE_ROOM=on` |
 | `opened_note` | `remember.rs:8851` | A new session is told the room's and the person's kept things, and fixed rules for days, summary and habits | Mind | — | `PAI_MEMORY_DAYS=on`, `PAI_MEMORY_NOTE_RICH=on`, `PAI_MEMORY_PROFILE=on` |
-| `hits_note`, `turn_hits_told` | `remember.rs:10958`, `:11394` | Each spoken turn is told the kept things that share its words, if they come within 400 ms | Mind (`memory/recall`) | — | `PAI_SECOND_MEMORY_HITS=on`, `PAI_MEMORY_HITS_WITHIN_MS=400` |
+| `hits_note`, `turn_hits_told` | `remember.rs:10920`, `:11378` | Each spoken turn is told the kept things that share its words, if they come by the turn's one deadline, `CUE_AFTER` (1.5 s) from the words; a search let go there is told as memory slow (`HITS_SLOW_NOTE`, #10529) | Mind (`memory/recall`) | — | `PAI_SECOND_MEMORY_HITS=on` |
 | `room_as_someone_s` | `remember.rs:3475` | A room-kept fact about a person is told as "someone in the room said", never as the asker's | Mind | — | `PAI_MEMORY_ROOM_NOT_ASKER=on` |
 | `about_me_told` | `remember.rs:11606` | "What do you know about me" gets the person's pages and a note to name concrete things | Mind | 48 | `PAI_MEMORY_ABOUT_ME_TOLD=on` |
 | `conversation_summary::told` | `conversation_summary.rs:621` | Each turn is told its scope's running summary, folded by a second model call | Mind | — | `PAI_CONVERSATION_SUMMARY=on` |
@@ -335,7 +335,7 @@ Design section 5 names the agents' work and news as a family that goes from the 
 | `Offer::may_begin` | `reminders.rs:588` | A reminder over an hour late is said only with someone there; a late one waits for a pause | Choice | — | `PAI_SCHEDULE_SPEAK=skill` |
 | `new_work_after_news` | `agent_tasks.rs:1760` | Word lists force a hand-over for new work asked just after news | Dropped: news must not force a hand-over | 100 | `PAI_TASKS_AFTER_NEWS=on` |
 
-Off in the product, and dropped: `policy_goals::on` (`policy_goals.rs:62`), `reminder_waits::on` and the day shed each return false, and the watches, app messages, attachments, marks and progress news (`watches.rs:464`) have no switch set. The memory's night pass (`nightly`, `tiers_night`) is its own model call, outside any turn: `pai-memory`'s, not a hook here.
+Off in the product, and dropped: `policy_goals::on` (`policy_goals.rs:62`), `reminder_waits::on` (removed with its watch, 21 Dec) and the day shed (removed with its reader of the relay's day header, 21 Dec) each return false, and the watches, app messages, attachments, marks and progress news (`watches.rs:464`) have no switch set. The memory's night pass (`nightly`, `tiers_night`) is its own model call, outside any turn: `pai-memory`'s, not a hook here.
 
 ### The first-run walk, the topic readers, and the eyes
 

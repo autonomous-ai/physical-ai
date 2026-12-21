@@ -474,12 +474,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (room_file, flags) = crate::room_told::take_file(flags)?;
     let (air_facts, flags) = crate::air_told::take(flags);
     let (health_facts, flags) = crate::health_told::take(flags);
-    // `PAI_VOICE_DAY_SHED` (#7664): the relay's share of the day read on
-    // every answer, and kept for the coordinator.
-    let (day_shed, flags) = crate::day_shed::take(flags);
-    if day_shed {
-        crate::day_shed::start_worker();
-    }
     let (keep_link, flags) = take_keep_link(flags);
     let (wait_for_room, flags) = take_wait_for_room(flags);
     let (mut tools, flags) = crate::tools::take(flags)?;
