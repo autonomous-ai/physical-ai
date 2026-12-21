@@ -93,6 +93,16 @@ pub struct LightRequest {
     /// and `light/drawn` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pixels: Option<Vec<[u8; 3]>>,
+    /// This ask's own id (Brain v3's contract 0.23): the ring then ends it
+    /// with exactly one `robot/outcome` whose `ask` is this. Without one it
+    /// is told as before, on `light/reached` and `light/outranked`. A
+    /// renewal keeps the id of the ask it renews.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// What it was asked for (a line's or an impulse's id), carried to the
+    /// outcome. Only with an `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
 }
 
 /// The ways a skill's light may move (#940 item 3), V1's effects judged by
@@ -235,6 +245,16 @@ impl LightRequest {
             if self.pattern.is_some() {
                 return Err(Invalid("pixels are drawn as given, with no pattern".into()));
             }
+        }
+        for (id, what) in [(&self.id, "id"), (&self.cause, "cause")] {
+            if id.as_deref().is_some_and(|id| !crate::is_id(id)) {
+                return Err(Invalid(format!(
+                    "a light's {what} is 1 to 64 letters, digits or -_.:@"
+                )));
+            }
+        }
+        if self.cause.is_some() && self.id.is_none() {
+            return Err(Invalid("a light's cause goes with its id".into()));
         }
         match &self.pattern {
             Some(_) if !self.light.on => Err(Invalid("a light that is off has no pattern".into())),
@@ -511,6 +531,8 @@ mod tests {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            id: None,
+            cause: None,
         };
         let text = serde_json::to_string(&request).unwrap();
         assert_eq!(
@@ -550,6 +572,8 @@ mod tests {
             pattern: Some(breath),
             fade_ms: None,
             pixels: None,
+            id: None,
+            cause: None,
         };
         let text = serde_json::to_string(&request).unwrap();
         assert!(
@@ -616,6 +640,44 @@ mod tests {
         assert!(pulse.check(2).is_ok());
     }
 
+    /// Contract 0.23: an ask with an id ends with one outcome, and its cause
+    /// goes with it; without them the message is written as before.
+    #[test]
+    fn a_light_request_may_carry_its_id_and_cause() {
+        let plain = LightRequest {
+            claim: claim(Priority::Skill, 10_000_000),
+            light: Light::new(true, "warm", 3).unwrap(),
+            pattern: None,
+            fade_ms: None,
+            pixels: None,
+            id: None,
+            cause: None,
+        };
+        assert!(!serde_json::to_string(&plain).unwrap().contains("cause"));
+        let asked = LightRequest {
+            id: Some("light-7f:12".into()),
+            cause: Some("line-88".into()),
+            ..plain.clone()
+        };
+        let text = serde_json::to_string(&asked).unwrap();
+        assert!(
+            text.ends_with(",\"id\":\"light-7f:12\",\"cause\":\"line-88\"}"),
+            "{text}"
+        );
+        assert_eq!(serde_json::from_str::<LightRequest>(&text).unwrap(), asked);
+        assert!(asked.check().is_ok());
+        let only = |id: Option<&str>, cause: Option<&str>| LightRequest {
+            id: id.map(Into::into),
+            cause: cause.map(Into::into),
+            ..plain.clone()
+        };
+        assert!(only(Some("light-7f:12"), None).check().is_ok());
+        assert!(only(None, Some("line-88")).check().is_err());
+        // Never a person's words: an id has no space.
+        assert!(only(Some("turn it blue"), None).check().is_err());
+        assert!(only(Some("light-7f:12"), Some("")).check().is_err());
+    }
+
     /// #1677: a light going out asks the ring to fade into it, from a
     /// second to a minute; a request without one is written as before.
     #[test]
@@ -626,6 +688,8 @@ mod tests {
             pattern: None,
             fade_ms: Some(30_000),
             pixels: None,
+            id: None,
+            cause: None,
         };
         let text = serde_json::to_string(&out).unwrap();
         assert!(text.ends_with(",\"fade_ms\":30000}"), "{text}");
