@@ -33,7 +33,7 @@ pub const DEFAULT_TARGET: &str = "office";
 /// The lamp's own target (pai-tasks' `PAI_TARGET`, the voice's #5978): Hermes or OpenClaw on the
 /// lamp itself. Work goes there when no target is set and pai-tasks has no [`DEFAULT_TARGET`]
 /// (a lamp with no computer paired), as the voice's lamp alone is offered then (#6547).
-pub const LAMP_TARGET: &str = "lamp";
+pub const OWN_TARGET: &str = "lamp";
 /// A yes counts this long after the work was prepared: a copy of the voice's `CONFIRM_WITHIN`
 /// and pai-tasks' `CONFIRM_MS`, past which the prepared work has expired.
 pub const CONFIRM_WITHIN: Duration = Duration::from_secs(120);
@@ -259,7 +259,7 @@ pub const AGAIN_AFTER: Duration = Duration::from_millis(100);
 pub struct BusTasks {
     bus: Bus,
     /// The target work was last prepared on: [`TARGET_ENVIRONMENT`]'s, else [`DEFAULT_TARGET`]
-    /// until pai-tasks refuses it, then [`LAMP_TARGET`].
+    /// until pai-tasks refuses it, then [`OWN_TARGET`].
     target: std::sync::Mutex<String>,
     /// Whether [`TARGET_ENVIRONMENT`] named the target: then it is the only one asked.
     named_target: bool,
@@ -420,17 +420,17 @@ impl Tasks for BusTasks {
             // refused: target" on the main test lamp, 21 Dec): the lamp's own, once, under a
             // call id of its own, since the bus gives a call id's first reply back. The refusal
             // changed nothing, so the same status's guard holds.
-            Err(code) if code == "target" && !self.named_target && target != LAMP_TARGET => {
+            Err(code) if code == "target" && !self.named_target && target != OWN_TARGET => {
                 let prepared = self.ask(
                     until,
                     &format!("{id}-lamp"),
                     "prepare",
-                    &prepare(LAMP_TARGET)?,
+                    &prepare(OWN_TARGET)?,
                 )?;
                 *self
                     .target
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = LAMP_TARGET.to_owned();
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = OWN_TARGET.to_owned();
                 prepared
             }
             other => other?,

@@ -3816,7 +3816,7 @@ fn work_refused_for_no_office_is_prepared_on_the_lamps_own_target() {
                     seen.lock()
                         .unwrap()
                         .push((request.call_id.clone(), request.body.clone()));
-                    let answer = if target == tasks::LAMP_TARGET && !lamp_too.load(Ordering::SeqCst)
+                    let answer = if target == tasks::OWN_TARGET && !lamp_too.load(Ordering::SeqCst)
                     {
                         Ok(json!({"ok": true, "id": 5, "prepared_digest": "d"}))
                     } else {
@@ -3845,7 +3845,7 @@ fn work_refused_for_no_office_is_prepared_on_the_lamps_own_target() {
     assert_eq!(prepared.id, 5);
     assert_eq!(
         bus_tasks.target(),
-        tasks::LAMP_TARGET,
+        tasks::OWN_TARGET,
         "the note names the lamp"
     );
     {
@@ -3854,7 +3854,7 @@ fn work_refused_for_no_office_is_prepared_on_the_lamps_own_target() {
         assert_eq!(seen[0].0, "d-1-a1");
         assert_eq!(seen[0].1["target"], tasks::DEFAULT_TARGET);
         assert_eq!(seen[1].0, "d-1-a1-lamp");
-        assert_eq!(seen[1].1["target"], tasks::LAMP_TARGET);
+        assert_eq!(seen[1].1["target"], tasks::OWN_TARGET);
         assert_eq!(seen[1].1["cause"], "l-1");
         assert_ne!(
             seen[0].1["guard"]["request_id"], seen[1].1["guard"]["request_id"],
@@ -3871,7 +3871,7 @@ fn work_refused_for_no_office_is_prepared_on_the_lamps_own_target() {
     serving.join().unwrap();
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 3, "{seen:?}");
-    assert_eq!(seen[2].1["target"], tasks::LAMP_TARGET);
+    assert_eq!(seen[2].1["target"], tasks::OWN_TARGET);
 }
 
 /// A refusal's code reaches the decision and the model only as a short code: free text, or one
