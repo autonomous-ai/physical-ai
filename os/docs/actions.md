@@ -82,8 +82,11 @@ With the exact environment value `PAI_SCHEDULE_TOOLS=on`, Actions appends
 seven Schedule tools to its ordinary catalog. Other values, including `ON`,
 leave its original catalog and dispatch unchanged. Voice separately gates
 the same declarations and routing; enabling Actions alone is insufficient.
-`PAI_SCHEDULE_SOCKET` selects the absolute Schedule socket, defaulting to
-`/run/pai-schedule/call.sock` only when enabled. A disabled configuration
+With `--bus-root`, the tools call Schedule's private bus service
+`schedule/call` and take answers only from `pai-schedule.service` (#10152);
+a bus root that cannot be used leaves them on the socket, said once.
+Without one, `PAI_SCHEDULE_SOCKET` selects the absolute Schedule socket,
+defaulting to `/run/pai-schedule/call.sock` only when enabled. A disabled configuration
 does not inspect that setting or connect to Schedule. The product's
 `pai-actions.service` and `pai-voice.service` both set
 `PAI_SCHEDULE_TOOLS=on`.

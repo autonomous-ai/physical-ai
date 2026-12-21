@@ -2001,3 +2001,6 @@ fn the_0130_plumber_sequence_snoozes_then_cancels() {
 
 #[path = "schedule_fixture.rs"]
 mod fixture;
+
+#[path = "schedule_bus.rs"]
+mod bus;
