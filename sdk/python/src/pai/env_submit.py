@@ -80,7 +80,14 @@ def request(method, path, token, body=None):
                             else "Your sign-in expired. Run pai login and open the run link above.")
         if response.status >= 500:
             raise http.client.HTTPException()
-        result = json.loads(response.read(1_000_000))
+        data = response.read(1_000_000)
+        if 400 <= response.status < 500:        # a refusal, even one whose page is not JSON (a proxy's own 404): never asked again
+            try:
+                result = json.loads(data)
+            except ValueError:
+                result = None
+            raise LampError((result.get("error") if isinstance(result, dict) else None) or f"Site returned HTTP {response.status}")
+        result = json.loads(data)
         if not isinstance(result, dict):
             raise ValueError
         if not 200 <= response.status < 300:

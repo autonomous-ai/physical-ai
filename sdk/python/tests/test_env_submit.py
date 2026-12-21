@@ -430,7 +430,7 @@ def test_the_request_marks_a_5xx_and_a_dropped_connection_as_trouble_and_a_401_a
                 raise ConnectionResetError
 
         def getresponse(self):
-            return Response(seen["code"], b'{"error": "no"}')
+            return Response(seen["code"] if isinstance(seen["code"], int) else 200, seen.get("body", b'{"error": "no"}'))
 
         def close(self):
             pass
@@ -442,7 +442,11 @@ def test_the_request_marks_a_5xx_and_a_dropped_connection_as_trouble_and_a_401_a
         with pytest.raises(site.LampError) as caught:
             site.request("GET", "/api/submit/photo-booth/run9", "t" * 43)
         assert isinstance(caught.value, site.Trouble) is trouble, code
-    seen["code"] = 500
+    seen.update(code=404, body=b"<html>Not Found</html>")     # a 4xx that is not JSON (a proxy's own page): not asked again
+    with pytest.raises(site.LampError) as caught:
+        site.request("GET", "/api/submit/photo-booth/run9", "t" * 43)
+    assert not isinstance(caught.value, site.Trouble) and "HTTP 404" in str(caught.value)
+    seen.update(code=500, body=b'{"error": "no"}')
     with pytest.raises(site.LampError) as caught:        # the POST that submits: never Trouble, never asked again
         site.request("POST", "/api/submit?environment=photo-booth", "t" * 43, b"zip")
     assert not isinstance(caught.value, site.Trouble)
