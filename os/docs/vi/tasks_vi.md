@@ -51,6 +51,12 @@ Yêu cầu được nhận là `did`, `cut` hoặc `failed` tùy việc kết th
 Câu trả lời `uncertain` hoặc `storage` cho bước xác nhận là `failed` kèm
 `uncertain`, vì việc có thể vẫn chạy. Yêu cầu không nhận được sau khi bước
 xác nhận đã ghi cũng vậy.
+Trên socket yêu cầu, `work`, `confirm`, `cancel` và `stop` cũng là việc làm
+(`TASK_ACTS`), mỗi việc kết thúc bằng một `robot/outcome` riêng: `did` khi
+trả lời `ok`, `dropped` khi bị từ chối, `failed` trong các trường hợp khác.
+Một lệnh dừng của người mà không mở được luồng nào để chờ câu trả lời vẫn
+kết thúc, `failed` kèm `uncertain`, vì lệnh dừng đã tới engine
+(`stop_unanswered`).
 
 Khi bật giao việc từ kỹ năng, pai-skills gửi `skill_task`, `skill_run`
 hoặc `skill_write` đã bật tới cùng hành động. Hai đường dùng chung bộ
