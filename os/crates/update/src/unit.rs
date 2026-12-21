@@ -458,7 +458,11 @@ mod tests {
 
     /// Setup's product units a lamp moved from V1 does not get yet, and why
     /// (#2937). Every other product setup unit has a generic twin.
-    const SETUP_LEFT_OUT: [(&str, &str); 9] = [
+    const SETUP_LEFT_OUT: [(&str, &str); 10] = [
+        (
+            "pai-setup-language.service",
+            "a moved lamp's pai-skills unit names no language, so it asks in English with or without the topic (#10709's A41)",
+        ),
         (
             "pai-setup-done.path",
             "main's adapter starts the target itself once setup writes the marker (#2977)",

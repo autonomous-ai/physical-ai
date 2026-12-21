@@ -422,9 +422,9 @@ on every connection is a welcome, carrying a nonce of 32 random bytes made for
 that connection, which pairing's proof and hello's signature cover:
 `{"ev":"welcome","at":"…","nonce":"<base64>","lamp":{"id":"lamp-75c9","name":"…","v":1,"language":"en"}}`.
 The hello's answer carries the same `lamp` (and, when known, `build`: below). `language` is the owner's language (`en`, `vi`,
-`ja`, `zh` or `ko`) from the file the setup writes (`/etc/pai/setup/language`, or the
-file `PAI_LANGUAGE_FILE` names), read at each welcome and hello, so a change shows on the
-next connection; a missing, empty or unknown value says `en`, as the voice reads it
+`ja`, `zh`, `ko`, `fr`, `da` or `es`) from setup's kept `setup/language` on the bus (#10709's A41;
+[setup.md](setup.md), "The owner's language on the bus"), read at each welcome and hello, so a change shows on the
+next connection; with no bus, none kept or an unknown value it says `en`, as the voice reads no file
 (`crate::language`). A program's own lines follow it (`lamp.language` in the SDKs).
 **The build** (#5299, decided on #7415): the hello's `lamp` also carries `build`, **only in hello's
 answer, after the signature check, never in the welcome** (the welcome goes to any connection
