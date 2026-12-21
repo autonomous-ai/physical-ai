@@ -18421,6 +18421,39 @@ async fn wordless_cut_of(engine: &mut Engine, request: u64, cut: u64, samples: u
     turn(engine).await
 }
 
+/// The main test lamp, 22 Dec 00:09 (tests-9674 on #11876): request 538's
+/// answer from the mind stopped at word 9 of 22 for a line of no words, and
+/// the rest was never said. On the mind's route too, a line with no words
+/// that cut the answer mid-play says the rest of it in its place, from the
+/// mind's own words: the mind asked once.
+#[tokio::test]
+async fn a_wordless_cut_of_the_minds_answer_says_the_rest_of_it() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new([Ok("Tell me a story.".to_owned()), Ok(String::new())].into()),
+        chats: Mutex::new(
+            [vec![
+                text("Once upon a time. The keeper lit the lamp."),
+                Ok(ChatEvent::Done),
+            ]]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    let out = turn(&mut engine).await;
+    assert!(out.iter().any(|label| label.contains("keeper")), "{out:?}");
+    assert_eq!(engine.shared.words_whole.load(Ordering::Relaxed), 1);
+    // A sound with no words over its first words: the rest is said.
+    let out = wordless_cut_of(&mut engine, 2, 1, 1).await;
+    assert!(out.iter().any(|label| label.contains("keeper")), "{out:?}");
+    assert_eq!(out.last().map(String::as_str), Some("complete"), "{out:?}");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
 /// #11514 (Kai, 18 Dec 09:26: a 70 ms sound in a pause of the answer cut
 /// it after 7 of its 20 words, came back with no words, and the lamp went
 /// quiet): a line with no words that cut the answer mid-play has the rest
