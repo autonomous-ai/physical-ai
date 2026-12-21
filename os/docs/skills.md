@@ -10408,7 +10408,9 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
 - A make that reaches the keep, once every check of the lamp's and
   pai-skills' has passed, is judged in one short call to the make's own
   chat (the lamp's `llm_model`, gpt-4.1-mini on the product unit, at its
-  default temperature), bound to 6 seconds and about 300 tokens
+  default temperature; a person's own model, #8362, changes the voice's
+  chat, not this one: `make_skill_local::own_chat` reads `llm_*` alone),
+  bound to 6 seconds and about 300 tokens
   (`make_skill_local::JUDGE_WITHIN`, a measuring bound for #10680's ROW,
   to be set to the judge's p90 plus room from the journal line below; the
   1.5 s it was copied the voice's Live-era tool deadline and cut the very
@@ -10431,14 +10433,18 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   happens asks for a watch. Since #10680 it is also told how to read the
   rest of a made skill, each misread into a no on 23756 (Alex, 21 Dec: 14
   of 19 FAILs): `asks` lists phrases that start it, so a skill with `asks`
-  and no trigger does "when I say ..."; the lamp itself keeps a one-word
-  phrase with one word more ("party time" for "party", `one_word_asks_kept`)
-  and a colour as the nearest it has ("warm white" as white,
-  `colour_named`), and neither counts against it; a `room/presence` or
+  and no trigger does "when I say ..." and its phrase must be the person's
+  own words ("study time" for "study hour" is not what was asked); the lamp
+  has "warm" but no "warm white" or "cool white", which it writes as
+  `white`; a `room/presence` or
   `humans/faces/tracked` trigger runs when someone is at the desk ("when I
   sit down"); a light step's `level` is 1 to 5, `dim` lowers it, `out =
   true` turns it off and `for` is how long it holds, never when it runs;
-  `cue = "hum"` hums. The judge does not route a make: a draft with a
+  `cue = "hum"` hums. The lamp's own two-word phrase for the person's one
+  word ("party time" for "party", `one_word_asks_kept`) is shown to the
+  judge as their word, so its added word is never held against the make.
+  Eight single-fault controls (a wrong colour, phrase, time, fade or
+  presence) stay no (pre-review P2-2). The judge does not route a make: a draft with a
   trigger, no `net` and no script (#8079's "no watch on the web") whose
   task step has no code, or whose say has a number, is refused by the
   lamp's checks and repaired, and a repair that is a web watch becomes the
@@ -10485,7 +10491,8 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   `a_repair_judged_no_is_asked_again_and_never_handed_to_the_agent`,
   `the_judges_prompt_says_what_a_watch_means`;
   `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`,
-  `a_first_no_is_asked_once_more_and_the_second_answer_decides`).
+  `a_first_no_is_asked_once_more_and_the_second_answer_decides`,
+  `the_judge_sees_the_persons_one_word_never_the_lamps_added_one`).
 - The word-overlap fast pass that once kept a skill sharing a content word
   with the line uncalled, judged only one sharing none (and only its name
   and step words), and skipped lines of fewer than three content words, was

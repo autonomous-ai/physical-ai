@@ -6185,7 +6185,9 @@ bằng lời nói:
 - Lần tạo tới được bước giữ, sau khi mọi bước kiểm tra của đèn và của
   pai-skills đã qua, được xét bằng một lần gọi ngắn tới chính chat của
   lần tạo (`llm_model` của đèn, gpt-4.1-mini trên unit sản phẩm, ở nhiệt
-  độ mặc định), giới hạn 6 giây và khoảng 300 token
+  độ mặc định; model riêng của người dùng, #8362, đổi chat của giọng nói,
+  không đổi chat này: `make_skill_local::own_chat` chỉ đọc `llm_*`), giới
+  hạn 6 giây và khoảng 300 token
   (`make_skill_local::JUDGE_WITHIN`, giới hạn để đo cho ROW của #10680, sẽ
   đặt bằng p90 của judge cộng khoảng dư, lấy từ dòng nhật ký bên dưới; mức
   1,5 s cũ chép từ hạn chót tool thời Live và cắt mất chính các thời gian
@@ -6207,14 +6209,18 @@ bằng lời nói:
   việc theo dõi. Từ #10680 nó còn được dạy cách đọc phần còn lại của kỹ năng
   được tạo, mỗi phần từng bị đọc sai thành "no" trên 23756 (Alex, 21/12: 14
   trong 19 FAIL): `asks` liệt kê các cụm từ khởi động nó, nên kỹ năng có
-  `asks` mà không có trigger làm đúng "when I say ..."; chính đèn giữ cụm một
-  từ kèm thêm một từ ("party time" cho "party", `one_word_asks_kept`) và giữ
-  màu thành màu gần nhất mà đèn có ("warm white" thành white,
-  `colour_named`), và cả hai không bị tính là sai; trigger `room/presence`
+  `asks` mà không có trigger làm đúng "when I say ..." và cụm từ phải đúng
+  lời người dùng ("study time" cho "study hour" là không đúng yêu cầu); đèn
+  có "warm" nhưng không có "warm white" hay "cool white", hai màu này được
+  viết thành `white`; trigger `room/presence`
   hay `humans/faces/tracked` chạy khi có người ở bàn ("when I sit down");
   `level` của bước đèn là 1 đến 5, `dim` giảm nó, `out = true` tắt đèn và
   `for` là thời gian giữ, không bao giờ là lúc chạy; `cue = "hum"` là ngân
-  nga. Judge không định tuyến lần tạo: bản nháp có trigger, không
+  nga. Cụm hai từ mà chính đèn viết cho một từ của người dùng ("party time"
+  cho "party", `one_word_asks_kept`) được cho judge thấy là đúng từ của họ,
+  nên từ đèn thêm vào không bao giờ bị tính là sai. Tám ca đối chứng sai một
+  chỗ (sai màu, cụm từ, giờ, kiểu mờ dần hay có mặt) vẫn là "no" (pre-review
+  P2-2). Judge không định tuyến lần tạo: bản nháp có trigger, không
   `net`, không script ("no watch on the web" của #8079) mà bước task không
   có code, hoặc câu nói có con số, bị các bước kiểm tra của đèn từ chối và
   đi sửa, và bản sửa là việc theo dõi trên web thành việc theo dõi trên đồng
@@ -6261,7 +6267,8 @@ bằng lời nói:
   `a_repair_judged_no_is_asked_again_and_never_handed_to_the_agent`,
   `the_judges_prompt_says_what_a_watch_means`;
   `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`,
-  `a_first_no_is_asked_once_more_and_the_second_answer_decides`).
+  `a_first_no_is_asked_once_more_and_the_second_answer_decides`,
+  `the_judge_sees_the_persons_one_word_never_the_lamps_added_one`).
 - Bước nhanh đối chiếu từ (giữ ngay kỹ năng chung một từ nội dung với câu,
   chỉ xét kỹ năng không chung từ nào và chỉ với tên và lời các bước, bỏ qua
   câu ít hơn ba từ nội dung) đã bị gỡ (#10680, luật của nhóm không thêm luật

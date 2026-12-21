@@ -578,8 +578,8 @@ impl Judged {
 }
 
 impl Judged {
-    /// Whether this answer refuses the skill: a clear no alone, given twice
-    /// ([`judged_unrelated_as`]). A lost
+    /// Whether this answer refuses the skill: a clear no alone (asked once
+    /// more on a no, [`judged_unrelated_as`]). A lost
     /// judge (a timeout or an error) keeps it and its say-back tells what
     /// was made (Leo's ruling (b), 17 Dec, #10680, replacing the 18 Nov
     /// rule that asked again of a skill that runs on its own or moves the
@@ -620,15 +620,19 @@ fn judged_unrelated(files: &Files, request: &Asked<'_>) -> bool {
 /// Whether a made skill is refused as unrelated to what was asked (#7621):
 /// a clear no of `judge` ([`made_for_judge`]) of the `skill.toml` that
 /// would be kept, `toml`, under `card`'s name, twice; none without a judge.
-/// Asked only in the keep ([`packed_and_kept`], #11340). A first no is
-/// asked once more and the second answer decides (#10680: on 23756 the
-/// judge said no, then yes, to the same make, s08 and f09), so one bare no
-/// never ends a make every check passed.
+/// Asked only in the keep ([`packed_and_kept`], #11340); a first no is
+/// asked once more, the second deciding (#10680: s08, f09 flipped on 23756).
 fn judged_unrelated_as(card: &str, toml: &str, request: &Asked<'_>) -> bool {
     let Some(judge) = request.judge else {
         return false;
     };
-    let Some(made) = made_for_judge(card, toml) else {
+    // The lamp's phrase for their one word ([`one_word_asks_kept`]) shown as it.
+    let mut shown = toml.to_owned();
+    for ask in one_word_asks(judge.line) {
+        let word = ask.split(' ').next().unwrap_or_default();
+        shown = shown.replace(&format!("\"{ask}\""), &format!("\"{word}\""));
+    }
+    let Some(made) = made_for_judge(card, &shown) else {
         return false;
     };
     let question = judge_ask(judge.line, &made);
@@ -22673,7 +22677,8 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             let asked = judged_by(FOURTEEN_ASK, FOURTEEN, &no);
             assert!(judged_unrelated(&files, &asked), "{card}");
         }
-        // A clear no alone refuses; a lost judge keeps (Leo's (b), #10680).
+        // Of one answer, a clear no alone refuses (asked twice by
+        // `judged_unrelated_as`); a lost judge keeps (Leo's (b), #10680).
         for (judged, refuses) in [
             (Judged::No, true),
             (Judged::Yes, false),
@@ -22711,6 +22716,38 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             judged_line(Judged::No, 900, ": judged once more"),
             "pai-voice: a made skill judged in 900 ms: judge=no: judged once more"
         );
+    }
+
+    /// #10680: the judge sees the person's one word where the lamp kept it
+    /// as its two-word phrase ("party time" for "party"); a phrase of two
+    /// words or more is shown as made, so "study time" for "study hour"
+    /// stays for the judge to refuse.
+    #[test]
+    fn the_judge_sees_the_persons_one_word_never_the_lamps_added_one() {
+        set_english_here(Some(true));
+        for (line, made, shown) in [
+            (
+                "when I say party, flash the light",
+                "party time",
+                "asks = [\"party\"]",
+            ),
+            (
+                "when I say study hour, set the light bright",
+                "study time",
+                "asks = [\"study time\"]",
+            ),
+        ] {
+            let seen = std::cell::RefCell::new(String::new());
+            let ask = |question: &str| {
+                seen.replace(question.to_owned());
+                Judged::Yes
+            };
+            let toml = format!("asks = [\"{made}\"]\n[[do]]\nlight = {{ out = true }}\n");
+            let asked = judged_by(line, line, &ask);
+            assert!(!judged_unrelated(&made_files("made", &toml), &asked));
+            assert!(seen.borrow().contains(shown), "{line}: {}", seen.borrow());
+        }
+        set_english_here(None);
     }
 
     /// #10680 (23756: s08 and f09 judged no, then yes, on the same make): a
