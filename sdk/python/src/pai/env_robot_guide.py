@@ -4,6 +4,7 @@ from .client import COLOURS, GESTURES
 
 def robot_note(kind):
     shared = ("Reachy Mini needs Python 3.11 to 3.13. The lamp works on 3.10 to 3.13, or 3.14 without physics. "
+              "Use `pai robot ls` for names. Pass a name to `--robot`. "
               "Read `pai.latest('body/capabilities')` after connecting. "
               "Use speech, listening, looking and `pai.gesture('nod')` on either robot.")
     if kind == "reachy-mini":

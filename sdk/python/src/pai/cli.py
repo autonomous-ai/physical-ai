@@ -99,7 +99,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         return OK
     # argparse says what's wrong and exits 2 itself; with --json anywhere, as JSON too.
     args = _parser(json_errors="--json" in given, moving="move" in given).parse_args(given)
+    return _dispatch(args)
+
+
+def _dispatch(args: argparse.Namespace) -> int:
+    from . import sim_background
     as_json = bool(getattr(args, "json", False))
+    verb = getattr(args, "verb", None)
 
     def failure(code: int, message: str) -> int:
         action = _FIRST_ACTIONS.get(args.command)
@@ -122,6 +128,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         _explicit_target(args)
         return args.run(args)
+    except sim_background.SimFailed as error:
+        return failure(FAILED, str(error))
     except (_Usage, ValueError) as error:
         return failure(USAGE, str(error))
     except NotConnected as error:
@@ -135,16 +143,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                    "open": "Run pai env open again from the parent folder.",
                    "test": "Run pai env test to restart practice."}.get(action, f"Run pai env {action} again when ready.")
             return _fail(INTERRUPTED, f"Stopped pai env {action}. {tip}", as_json)
-        if args.command in ("login", "logout") and getattr(args, "site", False):
-            return _fail(INTERRUPTED, f"Stopped. Run pai {args.command} --site again when ready.", as_json)
+        if args.command in ("login", "logout"):
+            return _fail(INTERRUPTED, f"Stopped. Run pai {args.command} again when ready.", as_json)
         if _streams(args):  # Ctrl-C is how echo, hz and logs -f end
             return OK
         # Anything else stopped before it finished: never said as done (exit 130, as a shell's).
-        if args.command in ("deploy", "start", "stop", "rm"):
+        if args.command == "program" and verb != "ls":
             next_step = f"run pai apps before retrying; pai logs NAME shows errors and pai stop NAME stops it"
-        elif args.command == "slow":
+        elif args.command == "think" and args.slow:
             next_step = f"check pai echo tasks/status --once before submitting another task"
-        elif args.command == "echo":
+        elif args.command == "topic" and args.verb == "sub":
             wanted = "a message arrived" if args.count is None else f"all {args.count} messages arrived"
             return _fail(INTERRUPTED, f"interrupted before {wanted}; run the command again to wait", as_json)
         else:
@@ -181,9 +189,9 @@ def _streams(args: argparse.Namespace) -> bool:
     """Whether the command is a stream, which Ctrl-C ends as it should: echo, hz, logs -f. Not
     echo --once or --count, which wait for their messages: stopped before they came, it didn't
     finish (130; the RC1 developer's run: it exited 0)."""
-    if args.command == "echo":
+    if args.command == "topic" and args.verb == "sub":
         return not args.once and args.count is None
-    return args.command in ("hz", "mcp") or (args.command == "logs" and (args.follow or args.seconds is not None))
+    return args.command == "mcp" or (args.command == "topic" and args.verb == "hz") or (args.command == "program" and args.verb == "logs" and (args.follow or args.seconds is not None))
 
 
 # A command someone guesses that pai has none of, and the line that does it.
@@ -195,9 +203,24 @@ _INSTEAD = {
 
 
 def _parser(json_errors: bool = False, moving: bool = False) -> argparse.ArgumentParser:
+    from .cli_help import DESCRIPTIONS
+
+    class Commands(argparse._SubParsersAction):
+        def add_parser(self, name, **kwargs):
+            path = (self._prog_prefix + " " + name).removeprefix("pai ")
+            if path.startswith("env ") or path == "env":
+                kwargs["parents"] = [common]
+            if path in DESCRIPTIONS:
+                kwargs.update(help=DESCRIPTIONS[path], description=DESCRIPTIONS[path])
+            return super().add_parser(name, **kwargs)
+
     class Parser(argparse.ArgumentParser):
         """argparse's, saying a command line it can't run as pai says any failure: one line on
         stderr, and with --json anywhere, {"error", "exit"} on stdout."""
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, allow_abbrev=False, **kwargs)
+            self.register("action", "parsers", Commands)
 
         def error(self, message: str) -> NoReturn:
             for guessed, line in _INSTEAD.items():
@@ -207,7 +230,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
                 _print_json({"error": message, "exit": USAGE})
             if message == "the following arguments are required: command":  # a bare pai: what there is
                 self.print_help(sys.stderr)
-                self.exit(USAGE, f"\n{self.prog}: name a command from the list; {self.prog} hello is the first\n")
+                self.exit(USAGE, f"\n{self.prog}: name a command from the list; try {self.prog} robot ls\n")
             self.print_usage(sys.stderr)
             if moving and "unrecognized arguments" in message:  # frames typed unquoted
                 message += "; the frames are one quoted JSON list, such as '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]'"
@@ -228,20 +251,18 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     common = Parser(add_help=False)
     # On the subcommands too, so they go anywhere; SUPPRESS keeps a value given before them.
     common.add_argument("--robot", dest="target", action=Target, metavar="ROBOT", default=argparse.SUPPRESS,
-                        help="robot name or host[:port] (default: $ROBOT, saved selection, then a single local simulator)")
+                        help="registered robot name")
     common.add_argument(
         "--json", action="store_true", default=argparse.SUPPRESS,
         help="JSON Lines, for scripts: one document a line, a failure {\"error\", \"exit\"} too",
     )
     parser = Parser(
         prog="pai",
-        description="Your robot from a terminal: topics, services, think, move, Mirror.",
-        epilog="Which robot: --robot NAME, ROBOT or pai use NAME; a command that takes nothing else (find, "
-        "forward, doctor, mirror, ls, apps, skill ls) takes it plainly too: pai doctor lamp-340d. Exit codes: 0 ok, "
-        "1 the call failed, 2 usage, 3 can't connect, 130 stopped by Ctrl-C.",
+        description=DESCRIPTIONS[""],
+        epilog="Select a robot with --robot NAME or pai robot use NAME.",
     )
     parser.add_argument("--robot", dest="target", action=Target, metavar="ROBOT", default=None,
-                        help="robot name or host[:port] (default: $ROBOT, saved selection, then a single local simulator)")
+                        help="registered robot name")
     parser.add_argument("--json", action="store_true", default=False, help="JSON, for scripts")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__} ({DISTRIBUTION})")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -251,70 +272,31 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         sub.set_defaults(run=run)
         return sub
 
-    from . import env_cli
+    def group(name):
+        parent = commands.add_parser(name, parents=[common])
+        verbs = parent.add_subparsers(dest="verb", required=True)
+
+        def add(verb, run, text=""):
+            sub = verbs.add_parser(verb, parents=[common], help=text, description=text)
+            sub.set_defaults(run=run)
+            return sub
+
+        return add
+
+    from . import env_cli, robot_cli
     env_cli.register(commands)
-    command("robots", _robots, "list nearby robots with their kind and address")
-    use = command("use", _use, "remember a verified robot for future commands")
-    choice = use.add_mutually_exclusive_group(required=True)
-    choice.add_argument("robot", nargs="?", metavar="NAME")
-    choice.add_argument("--clear", action="store_true", help="forget the saved robot")
-    hello = command("hello", _hello, "connect to a named robot and nod if supported; try a sole simulator before listing nearby robots")
-    _robot_argument(hello)
-    find = command("find", _find, "your robot by its name: where it is, and whether its bridge answers")
-    find.add_argument("names", nargs="*", help="robot names or addresses (default: --robot, $ROBOT, saved selection, then a single local simulator)")
-    find.add_argument(
-        "--seconds", type=_seconds, default=3.0,
-        help="the time for each robot, its name's lookups and every address all told (default 3)",
-    )
-    doctor = command("doctor", _doctor, "check the way to your robot, and say how to fix what fails")
-    _robot_argument(doctor)
-    doctor.add_argument(
-        "--features", action="store_true",
-        help="also what this robot's bridge says it does, and what a page leans on that it doesn't",
-    )
-    forward = command(
-        "forward", _forward,
-        "your robot on this computer, 127.0.0.1, until Ctrl-C: for Python a Mac keeps from the network "
-        "(under tmux, SSH or an agent); export ROBOT as it says",
-    )
-    forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
-    forward.add_argument("--port", type=_port, default=0, help="its port here (default: a free one)")
-    sim = command("sim", _sim, "run a virtual lamp on this computer until Ctrl-C")
-    sim.add_argument("what", nargs="?", choices=["status", "stop", "scene", "play", "people", "touch", "hear", "air", "programs"],
-                     help="check or stop the simulator, choose a scene, play a moment or change a sense; "
-                          "programs SOCKET: run a simulator's programs as this user (see --programs-by)")
-    sim.add_argument("value", nargs="?", help="scene or moment name, a value for the simulated sense, or a socket")
-    sim.add_argument("--example", action="store_true", help="run the bundled example for a moment")
-    sim.add_argument("--check", action="store_true", help="wait for the moment and require every goal")
-    sim.add_argument("--speed", type=float, help="play a moment at this multiple of real time (0.1 to 100)")
-    sim.add_argument("--port", type=_port, default=None,
-                     help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
-    sim.add_argument("--background", action="store_true",
-                     help="start it and return: it outlives this terminal, until pai sim stop (macOS, Linux, Windows)")
-    sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a robot's time)")
-    sim.add_argument("--drop", action="store_true",
-                     help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")
-    sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for pai mirror (default: the PhysicalAI SDK's own)")
-    sim.add_argument("--programs-by", metavar="SOCKET",
-                     help="run programs through the host at SOCKET (pai sim programs), as its user, not this one: "
-                          "the simulator's files, environment and memory out of their reach")
-    sim.add_argument("--from-user", metavar="USER",
-                     help="pai sim programs: the one user whose simulator may start programs here (default: this one)")
+    robot_cli.register(commands.add_parser("robot", parents=[common]), common)
+    program = group("program")
+    topic = group("topic")
+    service = group("service")
     mcp = command("mcp", _mcp, "your robot as MCP tools for an agent on this computer (stdio): looking only, unless allowed")
-    _robot_argument(mcp)
     mcp.add_argument("--allow-actions", action="store_true", help="also the tools that move, speak, light, deploy, remove or write")
     mcp.add_argument("--allow-private", action="store_true", help="also heard and said words, pictures, faces and reminders")
     mcp.add_argument("--try", dest="try_words", nargs="*", metavar="TOOL [JSON]",
                      help="no agent: call one tool yourself and read its answer (no tool: list them)")
-    mirror = command("mirror", _mirror, "open Mirror, the robot's own page, in your browser")
-    _robot_argument(mirror)
-    mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
-    ls = command("ls", _ls, "every topic, with its type, and every service")
-    _robot_argument(ls)
-    only = ls.add_mutually_exclusive_group()
-    only.add_argument("--topics", action="store_true", help="the topics alone")
-    only.add_argument("--services", action="store_true", help="the services alone")
-    echo = command("echo", _echo, "each message on a topic as it comes; Ctrl-C ends it")
+    topic("ls", _ls).set_defaults(topics=True, services=False)
+    service("ls", _ls).set_defaults(topics=False, services=True)
+    echo = topic("sub", _echo)
     echo.add_argument("topic")
     ends_after = echo.add_mutually_exclusive_group()
     ends_after.add_argument("--once", action="store_true", help="print one message, then end")
@@ -325,12 +307,12 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         help="wait this long for the topic to appear and for each message, then end as a failure "
         f"(default: for ever, a topic not there yet too, until it comes; with --once, {_ONCE_WITHIN:g} s)",
     )
-    hz = command("hz", _hz, "how many messages a second a topic says; Ctrl-C ends it")
+    hz = topic("hz", _hz, "how many messages a second a topic says; Ctrl-C ends it")
     hz.add_argument("topic")
     hz.add_argument("--window", type=int, default=100, help="how many messages the rate is taken over")
     hz.add_argument("--seconds", type=_seconds, default=None, help="end after this long")
     hz.add_argument("--timeout", type=_seconds, default=None, help="wait this long for the topic to appear (default: until it does)")
-    pub = command(
+    pub = topic(
         "pub", _pub,
         "put one message on the robot's bus; a listener that subscribes after it misses it, unless --latest",
     )
@@ -341,7 +323,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         help="a topic you make keeps its newest message, given at once to who listens later: use it for "
         "a value later listeners must see (default: an event, seen only by who already listens)",
     )
-    call = command("call", _call, "call a service and print its answer")
+    call = service("call", _call, "call a service and print its answer")
     call.add_argument("service")
     call.add_argument("request", nargs="?", default="{}", help="the request, a JSON object (default {})")
     call.add_argument(
@@ -358,20 +340,13 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "--timeout", type=_seconds, default=35.0,
         help="seconds to wait (default 35, past the 30 s after which the voice gives up a line)",
     )
-    fast = command("fast", _fast, "think fast: a line from the voice's chat model, as the robot, in about a second")
+    fast = command("think", _think, "think fast: a line from the voice's chat model, as the robot, in about a second")
     fast.add_argument("prompt")
     fast.add_argument("--system", default=None, help="your own instructions, after the robot's character")
     fast.add_argument("--no-persona", action="store_true", help="a plain model call, not as the robot (for JSON, labels)")
     fast.add_argument("--say", action="store_true", help="the robot says the answer too, word for word, once it is printed (default: it doesn't)")
-    fast.add_argument("--timeout", type=_seconds, default=30.0, help="seconds to wait (default 30)")
-    slow = command("slow", _slow, "think slow: a task for the robot's agent, each step, then its answer")
-    slow.add_argument("task")
-    slow.add_argument("--timeout", type=_seconds, default=600.0, help="seconds to wait (default 600)")
-    slow.add_argument(
-        "--say", action="store_true",
-        help="the robot says the finished answer, as its task news does: at a quiet moment, someone there "
-        "(default: it doesn't; a robot from before the 3 Dec evening build says it anyway, and pai slow says so first)",
-    )
+    fast.add_argument("--timeout", type=_seconds, help="seconds to wait (default 30, or 600 with --slow)")
+    fast.add_argument("--slow", action="store_true", help="run an agent task and follow its progress")
     move = command("move", _move, "play a move: frames of degrees from standing, and say whether it played")
     move.add_argument(
         "frames",
@@ -389,7 +364,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     move.add_argument("--no-wait", action="store_true", help="don't wait for the body's word on whether it played")
     move.add_argument("--priority", choices=client.PRIORITIES, default=None, help="how much it matters to the body, lowest first: a skill gives way to talk")
     move.add_argument("--source", default=None, help="who asks, such as skill:my-dance (1 to 64 bytes)")
-    deploy = command("deploy", _deploy, "run a program on the robot: a file, or a folder with main.py")
+    deploy = program("deploy", _deploy, "run a program on the robot: a file, or a folder with main.py")
     deploy.add_argument("path", help="the program: a .py file, or a folder")
     deploy.add_argument("--name", default=None, help="its name on the robot (default: the file's or folder's)")
     deploy.add_argument("--entry", default=None, help="the file to run (default: the file itself, or main.py)")
@@ -402,8 +377,8 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "--timeout", type=_seconds, default=60.0,
         help="seconds each of the robot's two answers may take, once the files have gone out (default 60)",
     )
-    _robot_argument(command("apps", _apps, "the programs on the robot, and how each is"))
-    logs = command("logs", _logs, "a program's output: its last 200 lines, then, with -f, each new one")
+    program("ls", _apps)
+    logs = program("logs", _logs)
     logs.add_argument("name")
     logs.add_argument("-f", "--follow", action="store_true", help="go on with each new line until Ctrl-C")
     logs.add_argument("--seconds", type=_seconds, default=None, help="go on with each new line for this long")
@@ -412,16 +387,12 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         ("stop", _stop, "stop a program on the robot; it stays there"),
         ("rm", _rm, "stop a program and remove it from the robot"),
     ):
-        command(verb, run, text).add_argument("name")
-    from . import info_cli  # pai info <name>, from catalog.json
+        program(verb, run, text).add_argument("name")
+    from . import app_cli, info_cli, skill_cli
 
-    info_cli.add(command)
-    from . import skill_cli  # pai skill check|push|ls|rm, in a module of its own
-
-    skill_cli.add(command, common)
-    from . import app_cli  # pai app check|pack|submit, pai login|logout: the Store, in a module of its own
-
-    app_cli.add(command, common)
+    info_cli.add(topic)
+    skill = skill_cli.add(command, common)
+    app_cli.add(command, skill)
     return parser
 
 
@@ -1258,6 +1229,9 @@ def _sim(args: argparse.Namespace) -> int:
     sim_services.SimServices(bridge)  # last: every other service in the reference
     from . import reachy_body
     player = reachy_body.room(bridge)
+    if os.environ.get("PAI_ROBOT_ID"):
+        from . import robot_cli
+        robot_cli.initialize(player)
     if args.mirror and player is not None:
         bridge.viewer_kind = lambda: player.file.get("robot_kind", "lamp")
     if args.mirror and player is not None and not trust:
@@ -1837,6 +1811,17 @@ def _await_body(
     return lamp._played(request, name, args.timeout, on_sent=on_sent)
 
 
+def _think(args: argparse.Namespace) -> int:
+    if args.timeout is None:
+        args.timeout = 600.0 if args.slow else 30.0
+    if not args.slow:
+        return _fast(args)
+    if args.system is not None or args.no_persona:
+        raise _Usage("--slow does not accept --system or --no-persona")
+    args.task = args.prompt
+    return _slow(args)
+
+
 def _fast(args: argparse.Namespace) -> int:
     client._check_sentence(args.prompt, "a prompt", "A warm one-line hello")  # before connecting
     with _connect(args) as lamp:
@@ -2265,6 +2250,11 @@ def _once(args: argparse.Namespace, run: Callable[[client.Lamp], int]) -> int:
 
 
 def _target(args: argparse.Namespace) -> str:
+    if args.command not in ("robot", "sim"):
+        from . import robot_cli
+        if not args.target and robots.environment():
+            return robots.environment()
+        return robot_cli.resolve(args.target, start=True).address
     target = _destination(args)
     if not target:
         raise _Usage("which robot? Use --robot NAME, set ROBOT or run pai use NAME; "

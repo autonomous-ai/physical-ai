@@ -1,7 +1,6 @@
 """Validate and play public practice data. Never submit a program."""
 from __future__ import annotations
 
-import argparse
 from contextlib import closing
 import json
 import math
@@ -24,13 +23,11 @@ def register(subparsers):
     cmd = subparsers.add_parser("check", help="check an environment source folder",
                                  description="Run pai env check environments/my-place to check the source and run both examples locally. Only check code you trust.")
     cmd.add_argument("folder", type=Path, nargs="?", default=Path("."), help="environment source folder (default: .)")
-    cmd.add_argument("--kind", help="check one supported robot (default: every robot in environment.json)")
     cmd.add_argument("--speed", type=float, default=1, help="practice speed, 0.1 to 100 (default 1)")
     cmd.add_argument("--write-physics", action="store_true", help="update physics.json from the kit geometry before practice")
     cmd.add_argument("--write-picture", action="store_true", help="replace picture.jpg with the opening view from Chrome")
     cmd.add_argument("--require-render", action="store_true", help="fail if Chrome cannot draw the environment")
     cmd.add_argument("--require-score", action="store_true", help="require a score comparison between good.py and weak.py")
-    cmd.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print the checks and example results as JSON")
     cmd.set_defaults(run=run)
 
 
@@ -290,15 +287,16 @@ def _print_geometry(geometry):
 
 
 def run(args):
-    if args.target or not 0.1 <= args.speed <= 100:
+    if not 0.1 <= args.speed <= 100:
         raise ValueError("Use a local folder and a speed from 0.1 to 100")
     folder = args.folder.resolve()
     if (folder / "environment.json").is_symlink():
         raise ValueError("Unexpected symlink: environment.json")
     info = data.read(folder / "environment.json")
-    kinds = [args.kind] if getattr(args, "kind", None) is not None else data.robot_kinds(info)
+    from . import robot_cli
+    kinds = [robot_cli.resolve(args.target).model] if args.target else data.robot_kinds(info)
     if len(kinds) > 1 and (args.write_picture or args.write_physics):
-        raise ValueError("Choose --kind for the robot whose opening picture or physics you want to save.")
+        raise ValueError("Choose --robot NAME for the robot whose opening picture or physics you want to save.")
     reports, errors = [], []
     for kind in kinds:
         try:

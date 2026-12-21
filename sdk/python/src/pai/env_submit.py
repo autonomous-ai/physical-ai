@@ -1,7 +1,6 @@
 """Submit the current environment program and wait for its official score."""
 from __future__ import annotations
 
-import argparse
 import getpass
 import http.client
 import io
@@ -45,14 +44,12 @@ def register(subparsers):
         "submit", help="submit a program in a scored environment",
         description="Environments you create or fork are practice only. Share the source folder containing "
                     "environment.json. In a scored environment, run pai env submit --dry-run in the working "
-                    "folder to review the files and remove secrets. Run pai login --site and pai env submit. "
+                    "folder to review the files and remove secrets. Run pai login and pai env submit. "
                     "The default is https://robot.autonomous.ai. For local testing only, set PAI_SITE_URL "
                     "to a loopback URL before signing in. "
                     "The upload includes main.py and supporting files (up to 60 files and 5 MB). "
                     "Only scored environments return a run link, score, reasons and rank.",
     )
-    submit.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
-                        help="write the final result as JSON on stdout")
     submit.add_argument("--dry-run", action="store_true",
                         help="show the exact files and sizes without signing in or uploading")
     submit.set_defaults(run=run)
@@ -70,8 +67,8 @@ def request(method, path, token, body=None):
         connection.request(method, path, body=body, headers=headers)
         response = connection.getresponse()
         if response.status == 401 and path.startswith("/api/submit"):
-            raise LampError("Your sign-in expired. Run pai login --site, then retry pai env submit." if method == "POST"
-                            else "Your sign-in expired. Run pai login --site and open the run link above.")
+            raise LampError("Your sign-in expired. Run pai login, then retry pai env submit." if method == "POST"
+                            else "Your sign-in expired. Run pai login and open the run link above.")
         if response.status >= 500:
             raise http.client.HTTPException()
         result = json.loads(response.read(1_000_000))
@@ -96,13 +93,11 @@ def request(method, path, token, body=None):
 def credential():
     token, _ = store.saved_token(site_account())
     if not token or not re.fullmatch("[A-Za-z0-9_-]{43}", token):
-        raise LampError("Run pai login --site, then retry pai env submit.")
+        raise LampError("Run pai login, then retry pai env submit.")
     return token
 
 
 def sign_in(args, logout):
-    if any(getattr(args, key, None) for key in ("token", "code", "email", "account", "store", "staging")):
-        raise ValueError("Use --site by itself for environment submissions.")
     where = site_account()
     try:
         if logout:
@@ -129,7 +124,7 @@ def sign_in(args, logout):
             token = answer.get("token")
             if (not isinstance(token, str) or not re.fullmatch("[A-Za-z0-9_-]{43}", token)
                     or not isinstance(answer.get("handle"), str) or not answer["handle"].strip()):
-                raise LampError("Invalid site sign-in response. Run pai login --site again.")
+                raise LampError("Invalid site sign-in response. Run pai login again.")
             store.save_token(token, where)
             result = {"signed_in": True, "handle": answer["handle"]}
             message = f"Signed in as @{answer['handle']} on {site()}"

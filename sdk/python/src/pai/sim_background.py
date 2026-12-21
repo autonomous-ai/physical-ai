@@ -43,7 +43,13 @@ class StartFailed(SimFailed):
 def folder() -> Path:
     """Where its lock, address and log are: yours alone."""
     state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(state) / "physical-ai"
+    root = Path(state) / "physical-ai"
+    ident = os.environ.get("PAI_ROBOT_ID")
+    if ident:
+        if len(ident) != 32 or any(c not in "0123456789abcdef" for c in ident):
+            raise ValueError("Invalid virtual robot ID")
+        return root / "robots" / ident
+    return root
 
 
 def _exclusive(held: int) -> None:
@@ -117,7 +123,7 @@ def _start(options: Sequence[str]) -> tuple[dict, bool]:
             else:
                 detached = {"start_new_session": True, "pass_fds": (held,)}
             child = subprocess.Popen(
-                [sys.executable, "-m", "pai", "--json", "sim", *options],
+                [sys.executable, "-m", "pai.sim_worker", "--json", *options],
                 stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                 env={**sim_voice.child_environ(os.environ, sim_voice.at_a_terminal()),
                      "PYTHONUNBUFFERED": "1", "PAI_SIM_BACKGROUND": "1"},

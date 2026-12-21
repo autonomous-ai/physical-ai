@@ -25,7 +25,7 @@ from .errors import LampError
 Run = Callable[[argparse.Namespace], int]
 
 
-def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: argparse.ArgumentParser) -> None:
+def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: argparse.ArgumentParser) -> Callable:
     """Add `pai skill` and its verbs to pai: ``command`` is pai's own maker of a command, and
     ``common`` gives each verb --robot and --json, as every command has them."""
     from .cli import _seconds
@@ -40,17 +40,13 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
 
     folder = "the skill's folder, named as the skill, with skill.toml and SKILL.md at its top"
     within = "seconds the robot's answer may take, once the files have gone out (default 60)"
-    check = verb("check", _check, "check a skill folder on the robot as a push would; nothing goes on the robot")
-    check.add_argument("folder", help=folder)
-    check.add_argument("--timeout", type=_seconds, default=60.0, help=within)
-    push = verb("push", _push, "put a skill folder on the robot, where it runs on its own, and stays when the PhysicalAI SDK is turned off")
+    push = verb("deploy", _push, "put a skill folder on the robot, where it runs on its own, and stays when the PhysicalAI SDK is turned off")
     push.add_argument("folder", help=folder)
     push.add_argument("--timeout", type=_seconds, default=60.0, help=within)
-    from .cli import _robot_argument
-
-    _robot_argument(verb("ls", _ls, "the skills pushed with the PhysicalAI SDK on this robot, and whether each is on"))
+    verb("ls", _ls, "List installed skills")
     rm = verb("rm", _rm, "take a skill pushed with the PhysicalAI SDK off the robot")
     rm.add_argument("name", help="the skill's name, as pai skill ls shows it")
+    return verb
 
 
 def _which(args: argparse.Namespace) -> int:
@@ -69,19 +65,6 @@ def _read(folder: str) -> tuple[str, dict[str, str]]:
     except (OSError, ValueError) as error:
         raise _Usage(str(error)) from None
     return name, files
-
-
-def _check(args: argparse.Namespace) -> int:
-    from . import cli
-
-    name, files = _read(args.folder)
-    with cli._connect(args) as lamp:
-        answer = skills._send(lamp, "skills/check", {"name": name, "files": files}, args.timeout, upload=True)
-    if not answer["ok"]:  # not ready to push: the robot's words on why
-        return cli._fail(cli.FAILED, skills._why(answer, "skills/check"), args.json)
-    said = answer.get("said")
-    cli._print_json(answer) if args.json else print(said if isinstance(said, str) and said else f"{name}: ready to push")
-    return cli.OK
 
 
 def _loading_hint(lamp: Any, files: dict[str, str], deadline: float) -> str:

@@ -42,11 +42,16 @@ class RobotGuides(unittest.TestCase):
 
     def test_author(self):
         for source in (None, "dj-club"):
-            text = env_author_guide.guide("demo", source, kind="reachy-mini")
-            self.assertIn("pai env open demo --kind reachy-mini", text)
+            text = env_author_guide.guide("demo", source, kind="reachy-mini", robot="pip")
+            self.assertIn("pai env open demo --robot pip", text)
+            self.assertIn("pai env check . --robot pip", text)
+            self.assertIn("pai env fork demo my-copy", text)
             self.assertNotIn("Try this sweep", text)
             self.assertIn("no lamp arm", text)
-        self.assertIn("Try this sweep", env_author_guide.guide("demo"))
+        default = env_author_guide.guide("demo")
+        self.assertIn("Try this sweep", default)
+        self.assertIn("`pai env open demo`", default)
+        self.assertIn("`pai login`", env_agent.instructions(True))
 
     def test_record(self):
         for scene, expected in (({}, "lamp"), ({"robot_kind": "reachy-mini"}, "reachy-mini")):
