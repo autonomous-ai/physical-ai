@@ -77,10 +77,11 @@ def matches_recording(program: Program, recorded: str, current: str) -> bool:
     Always record the actual source hash. Keep the original device observations
     unchanged, including their hashes. A changed command or argument stays stale.
     """
-    if recorded == current:
-        return True
-    text = source(program)
-    # Reconstruct the recorded spelling only. Any changed argument still invalidates the recording.
+    return recorded == current or recorded == _legacy_digest(program, source(program))
+
+
+def _legacy_digest(program: Program, text: str) -> str:
+    """Reconstruct historical spellings for hashing only. Never return executable source."""
     for new, old in (("topic pub", "pub"), ("topic sub", "echo"), ("topic hz", "hz"),
                      ("topic ls", "ls"), ("service call", "call"), ("program deploy", "deploy"),
                      ("program ls", "apps"), ("program logs", "logs"), ("robot doctor", "doctor"),
@@ -109,7 +110,7 @@ def matches_recording(program: Program, recorded: str, current: str) -> bool:
             recorded_workspace = "lampOS"
             earlier = earlier.replace("lm deploy sdk/examples/", f"lm deploy {recorded_workspace}/dev/showcase/")
             earlier = earlier.replace("the connection to the robot was lost", "the connection to the lamp was lost")
-    return hashlib.sha256(earlier.encode()).hexdigest()[:16] == recorded
+    return hashlib.sha256(earlier.encode()).hexdigest()[:16]
 
 
 class Simulated:
@@ -359,10 +360,11 @@ def record(program: Program, address: str, real: bool = False) -> dict[str, Any]
                 if program.id == "cli01" and len(code) == 3:
                     code = [code[0], code[1] or code[2]]
             else:
-                script = Path(folder) / "program.py"
-                script.write_text(source(program))
-                # A file of its own runs beside its helpers; a lesson's block runs from the copy.
-                run = script if program.path.endswith(".md") else DEV / program.path
+                # Launch examples in place and lessons verbatim from their Markdown blocks.
+                run = DEV / program.path
+                if program.path.endswith(".md"):
+                    run = Path(folder) / "program.py"
+                    run.write_text(source(program))
                 codes = [launch([sys.executable, str(run), *args], folder, env, program.timeout, sink)
                          for args in program.steps or (program.args,)]
                 code = codes if program.steps else codes[0]

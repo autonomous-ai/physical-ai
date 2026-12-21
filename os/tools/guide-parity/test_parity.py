@@ -434,6 +434,8 @@ def test_a_failed_row_says_what_its_program_printed_last(tmp_path, capsys, monke
 
 
 @pytest.mark.parametrize("row, original, altered", [
+    ("py08", "timeout=10", "timeout=11"),
+    ("py09", "slow=True", "slow=False"),
     ("p4-see-you", "timeout=5)", "timeout=6)"),
     ("p4-plan-evening", "slow=True", "slow=False"),
 ])
@@ -441,6 +443,7 @@ def test_think_rename_preserves_only_the_recorded_call(monkeypatch, row, origina
     program = next(p for p in PROGRAMS if p.id == row)
     recorded = json.loads((run.REAL / f"{row}.json").read_text(encoding="utf-8"))["source"]
     text = run.source(program)
+    assert "pai.think(" in text and "pai.think_fast(" not in text and "pai.think_slow(" not in text
     assert run.matches_recording(program, recorded, run.digest(program))
     monkeypatch.setattr(run, "source", lambda _: text.replace(original, altered))
     assert not run.matches_recording(program, recorded, run.digest(program))
