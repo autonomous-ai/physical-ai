@@ -19091,7 +19091,7 @@ async fn a_name_only_line_between_a_read_back_and_its_yes_keeps_the_write() {
 #[test]
 fn a_call_mark_vetoes_a_write_only_for_a_call_only_line() {
     // `called` as `spoken` reads it from the mark, the switch, and the words.
-    let called = |text: &str, marked: bool, words_over_wait: bool| {
+    let called_as = |text: &str, marked: bool, words_over_wait: bool| {
         marked && !(words_over_wait && !super::call_stands(text)) && !super::whole_already(text)
     };
     let before = |text: &str, called: bool| {
@@ -19103,7 +19103,7 @@ fn a_call_mark_vetoes_a_write_only_for_a_call_only_line() {
     for answer in ["Lamp, yes.", "Yes.", "Lamp, no.", "No.", "Hey Lamp, no."] {
         for marked in [false, true] {
             for on in [true, false] {
-                let called = called(answer, marked, on);
+                let called = called_as(answer, marked, on);
                 assert_eq!(
                     super::name_only_line(answer, marked, called),
                     before(answer, called),
@@ -19114,7 +19114,7 @@ fn a_call_mark_vetoes_a_write_only_for_a_call_only_line() {
     }
     let stray = "That sounds very good.";
     for on in [true, false] {
-        let called = called(stray, true, on);
+        let called = called_as(stray, true, on);
         assert!(!called, "switch {on}: a whole line is no call");
         assert!(!before(stray, called), "switch {on}: not name-only before");
         assert!(
@@ -19124,7 +19124,7 @@ fn a_call_mark_vetoes_a_write_only_for_a_call_only_line() {
         assert!(!super::name_only_line(
             stray,
             false,
-            called(stray, false, on)
+            called_as(stray, false, on)
         ));
     }
 }
