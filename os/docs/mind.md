@@ -27,7 +27,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 |---|---|---|---|
 | `body/move` | `pai-body` | a named move: `nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down` | `{id, cause, claim, move}` |
 | `actions/call` (private) | `pai-actions` | the lamp's own settings: its volume, its light, its timers and reminders | `{op: call, name, args, id, cause, claim}` |
-| `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only | `{id, cause, claim, skill, args}` |
+| `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only. A person's stand (`set_pose`: stand up tall, back to normal, lower, sit) is the Pose skill, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15) | `{id, cause, claim, skill, args}` |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep | `{op: remember, at_unix_ms, text}` |
 | `memory/recall` (private) | `pai-memory` | above | |
 | `voice/say` (private action) | `pai-voice` | a moment's words, each piece an ask the voice ends with one `robot/outcome` naming the decision | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s, cause: the decision's id, claim}` (claim at `skill`, the lamp's own line at an opening; its `clock_id` is the kernel's boot id, or `host` where there is none, as on a Mac: the real voice refuses that one, `claim_other_clock`, and only the virtual lamp's stand-in voice takes it) |
