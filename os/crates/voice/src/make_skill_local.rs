@@ -1958,8 +1958,6 @@ fn parameters_with(writes: bool, code: bool) -> Value {
         "enum": crate::made_clash::CHOICES,
         "description": "With clash_id only: replace the other skill(s), keep all (they may take turns) or cancel, as they chose."
     });
-    // The undo of a skill turned on in place of a make (#7747).
-    crate::make_core_offer::with_parameters(&mut parameters);
     if code {
         let request = format!(
             "{}{CODE_REQUEST_TOLD}",
@@ -6506,8 +6504,8 @@ fn kept_line(made: &Result<Made, Refused>, models_cannot: bool, ms: u128) -> Str
 /// waits on it since #10680 removed the word-overlap pass that spared most
 /// makes the call. The 1.5 s it was copied the
 /// voice's Live-era tool deadline and cut the very times the judge is to
-/// be measured by; [`crate::make_core_offer::JUDGE_WITHIN`] already allows
-/// 2 s, and a make already says it is making, so the person waits.
+/// be measured by, and a make already says it is making, so the person
+/// waits.
 /// Measuring bound for #10680's ROW; set to p90 + room from the judge
 /// journal line's ms (kit-10046j ARM=art).
 pub const JUDGE_WITHIN: Duration = Duration::from_millis(6_000);
@@ -6643,16 +6641,10 @@ impl Drop for GivenName {
 }
 
 /// The name the person gave a make [`answer`] makes (#7911): the call's
-/// `args`' [`GIVEN_NAME`]; for an undo's (`undone`), which makes the
-/// first ask again, the one given in that ask
-/// ([`crate::make_core_offer::Turned::given`]), never the undo call's.
-/// Trimmed; none when blank.
-fn given_of(args: &Value, undone: Option<&crate::make_core_offer::Turned>) -> Option<String> {
-    let given = match undone {
-        Some(done) => done.given.as_deref(),
-        None => args[GIVEN_NAME].as_str(),
-    };
-    given
+/// `args`' [`GIVEN_NAME`], trimmed; none when blank.
+fn given_of(args: &Value) -> Option<String> {
+    args[GIVEN_NAME]
+        .as_str()
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
@@ -7089,24 +7081,12 @@ pub fn answer(
         eprintln!("pai-voice: a skill wasn't made: no one asked for it aloud in this turn (#5985)");
         return serde_json::json!({ "error": NOT_ASKED_ALOUD });
     }
-    // The undo of a skill on the lamp turned on in place of a make (#7747,
-    // `PAI_MAKE_CORE_OFFER`): turned back off, then the first ask made.
-    let undone = if crate::make_core_offer::on() && call.args[crate::make_core_offer::UNDO] == true
-    {
-        match crate::make_core_offer::undone_here(request) {
-            Ok(done) => Some(done),
-            Err(told) => return told,
-        }
-    } else {
-        None
-    };
     // `request` is not required, so a clash's choice can come alone
     // (#6593): a make with none, or a choice with no clash_id, makes
     // nothing and is told so plainly (Heron's P3 on #6614).
-    if undone.is_none()
-        && call.args["request"]
-            .as_str()
-            .is_none_or(|request| request.trim().is_empty())
+    if call.args["request"]
+        .as_str()
+        .is_none_or(|request| request.trim().is_empty())
     {
         eprintln!("pai-voice: request {request}: a skill wasn't made: the call had no request");
         if crate::make_no_asks::on() {
@@ -7127,28 +7107,15 @@ pub fn answer(
         return crate::tools::unavailable();
     };
     // A change to a skill the person made ([`crate::made_change`]): that
-    // one re-made in place. Never after an undo.
+    // one re-made in place.
     let changing = call.args[crate::made_change::CHANGE]
         .as_str()
         .map(str::trim)
-        .filter(|asked| undone.is_none() && !asked.is_empty());
-    // What a turned-off skill on the lamp already does turns it on, with
-    // one line and its undo, never an offer (#7747, `PAI_MAKE_CORE_OFFER`;
-    // the first builder, 18 Nov 18:41). Never after an undo, nor for a
-    // change, which changes the skill named.
-    if undone.is_none()
-        && changing.is_none()
-        && let Some(turned) = crate::make_core_offer::before_make_here(&call.args, request)
-    {
-        return turned;
-    }
-    let request_words = undone.as_ref().map_or_else(
-        || call.args["request"].as_str().unwrap_or_default(),
-        |done| done.request.as_str(),
-    );
+        .filter(|asked| !asked.is_empty());
+    let request_words = call.args["request"].as_str().unwrap_or_default();
     // Whether the call gave the skill a name (#7926's row: none was kept
     // on lamp-9adf, so whether the model gave one is journaled).
-    let given = given_of(&call.args, undone.as_ref());
+    let given = given_of(&call.args);
     owned_make(request, lease, || {
         eprintln!(
             "pai-voice: request {request}: a make {}",
@@ -11932,35 +11899,20 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
 
     /// #7911 (Twelve's and Heron's P3s on #7926): `answer` holds the
     /// call's `given_name` for its make, trimmed, none for a blank one or
-    /// none given; an undo's make ("make my own instead") the name given
-    /// in its first ask, never the undo call's; cleared once it is done.
+    /// none given; cleared once it is done.
     #[test]
-    fn answer_holds_the_calls_given_name_for_its_make_and_an_undos_first() {
-        let held = |args: Value, undone: Option<&crate::make_core_offer::Turned>| {
-            named_make(given_of(&args, undone), || {
+    fn answer_holds_the_calls_given_name_for_its_make() {
+        let held = |args: Value| {
+            named_make(given_of(&args), || {
                 GIVEN.with(|given| given.borrow().clone())
             })
         };
-        let undone = |given: Option<&str>| crate::make_core_offer::Turned {
-            name: "sip-of-water".into(),
-            request: "remind me to drink water".into(),
-            given: given.map(str::to_owned),
-            at: std::time::Instant::now(),
-            was_on: false,
-        };
         assert_eq!(
-            held(json!({REQUEST: "hum", GIVEN_NAME: " evening rate "}), None).as_deref(),
+            held(json!({REQUEST: "hum", GIVEN_NAME: " evening rate "})).as_deref(),
             Some("evening rate")
         );
-        assert_eq!(held(json!({REQUEST: "hum", GIVEN_NAME: "  "}), None), None);
-        assert_eq!(held(json!({REQUEST: "hum"}), None), None);
-        let first = undone(Some("water time"));
-        let undo = json!({crate::make_core_offer::UNDO: true, GIVEN_NAME: "other"});
-        assert_eq!(
-            held(undo.clone(), Some(&first)).as_deref(),
-            Some("water time")
-        );
-        assert_eq!(held(undo, Some(&undone(None))), None);
+        assert_eq!(held(json!({REQUEST: "hum", GIVEN_NAME: "  "})), None);
+        assert_eq!(held(json!({REQUEST: "hum"})), None);
         assert_eq!(GIVEN.with(|given| given.borrow().clone()), None);
     }
 
@@ -14996,14 +14948,12 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_scripts_here(Some(true));
         made_skill::set_off_said_here(Some(true));
         crate::make_no_asks::set_here(Some(true));
-        crate::make_core_offer::set_on_here(Some(true));
         crate::skill_recurring::set_on_here(Some(true));
         let all = tool();
         let parameters = all.parameters.as_ref().unwrap();
         for part in [
             crate::made_turn::TURN_OFF,
             crate::make_no_asks::UNDO,
-            crate::make_core_offer::UNDO,
             crate::skill_write_yes::APPROVE_ID,
             READ_BACK,
         ] {
@@ -15053,7 +15003,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         );
         assert_eq!((kept.len(), left_out), (1, Vec::<String>::new()));
         crate::skill_recurring::set_on_here(None);
-        crate::make_core_offer::set_on_here(None);
         crate::make_no_asks::set_here(None);
         made_skill::set_off_said_here(None);
         made_skill::set_scripts_here(None);

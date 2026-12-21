@@ -1615,11 +1615,7 @@ sau:
      evening rate"), chỉ riêng cái tên (`evening rate`), bỏ trống khi họ
      không đặt tên. Mô hình của giọng nói tự hiểu lời họ; không có danh
      sách từ nào. `answer` giữ tên đó cho lần tạo ấy
-     (`make_skill_local::given_of`, `named_make`); lệnh hoàn tác một kỹ
-     năng được bật thay cho lần tạo ("make my own instead") tạo yêu cầu
-     đầu tiên với tên đã đặt trong yêu cầu đó, được giữ cùng lần bật
-     (`make_core_offer::Turned::given`), không bao giờ lấy tên của lệnh
-     hoàn tác. Sau đó code lấy nó làm tên kỹ năng trên mọi
+     (`make_skill_local::given_of`, `named_make`). Sau đó code lấy nó làm tên kỹ năng trên mọi
      đường tạo: câu trả lời của DeepSeek và của agent của đèn (cả hai qua
      `made_skill::keep_asked`, thẻ được đổi tên bởi `named_as_given`), và
      một `cannot` được làm thành một việc cho agent chỉ chạy khi được nhờ
@@ -4065,19 +4061,7 @@ cả hai người viết.
   bao giờ nằm dưới bảng (#10680: trên 21434, đèn Codex, DeepSeek viết "When I say
   calm down, hum a soft tune." với `sound = true`, rồi asks thành bảng, và
   việc tạo chuyển sang agent). Yêu cầu mà một skill có sẵn làm cũng là make
-  (skill chào, Welcome back, được nêu tên kèm cách hoàn tác khi đang bật;
-  skill có sẵn khác thì được bật khi đang tắt),
-  và `make_core_offer::before_make` quyết định (`PAI_MAKE_CORE_OFFER`):
-  skill lõi khớp đang bị tắt thì được bật kèm cách hoàn tác (#7747); skill
-  chào lõi đang bật (`make_core_offer::GREETERS`, Welcome back, một lời chào
-  của #2825) thì, với công tắc này, không bao giờ tạo thêm cái thứ hai: đèn
-  nêu tên nó một lần kèm cách hoàn tác ("make my own instead" tạo skill của
-  người và để Welcome back vẫn bật) (`make_core_offer::already_on`), hoặc
-  nêu tên mà không kèm cách hoàn tác khi cách hoàn tác của một skill khác
-  vừa được bật vẫn còn hạn (cách đó được giữ, vì "make my own instead" sẽ
-  hoàn tác skill kia), không gợi ý gì thêm; skill khác đang bật thì được tạo như yêu cầu; skill tắt trong file của
-  nó (Light out, cài ở trạng thái tắt trong sản phẩm) thì được tạo như yêu
-  cầu. Cách đèn trả lời khi được nói chuyện (đơn vị, độ dài câu trả lời,
+  như mọi make khác (`make_core_offer` đã bỏ, Brain v3). Cách đèn trả lời khi được nói chuyện (đơn vị, độ dài câu trả lời,
   cách gọi tên) hay giới hạn tự nói trước vẫn là `keep_rule`. Ý nghĩa của một
   câu nói với người ("when I say the usual I mean an oat latte") vẫn là
   remember; hỏi giá trị ngay lúc này vẫn là tìm kiếm; nhắc việc hay hẹn giờ
@@ -6179,7 +6163,7 @@ bằng lời nói:
   (`make_skill_local::JUDGE_WITHIN`, giới hạn để đo cho ROW của #10680, sẽ
   đặt bằng p90 của judge cộng khoảng dư, lấy từ dòng nhật ký bên dưới; mức
   1,5 s cũ chép từ hạn chót tool thời Live và cắt mất chính các thời gian
-  cần đo, `make_core_offer::JUDGE_WITHIN` đã cho 2 s, và lần tạo đã nói là
+  cần đo, và lần tạo đã nói là
   đang tạo): "Asked: <câu>. Made: <tên>: <toàn bộ skill.toml>. Does the
   made skill do what was asked? Answer yes or no.", system prompt bảo nó
   xét kỹ năng làm gì và chạy khi nào, dù lời khác với yêu cầu (màu viết
@@ -6457,59 +6441,9 @@ Dữ liệu hoàn tác vẫn đọc được. Phần dưới mô tả cách xử
 `pai-voice` truyền đúng `on` cho worker `provider` và `second`. Khi tắt,
 mọi lần tạo và xóa giống hệt từng byte như trước.
 
-#### Việc một kỹ năng trên đèn đã làm thì nó được bật lên (`PAI_MAKE_CORE_OFFER=on`, bật trong sản phẩm)
+#### Việc một kỹ năng trên đèn đã làm (đã bỏ, Brain v3)
 
-Tắt nếu không đặt `PAI_MAKE_CORE_OFFER=on`; bật trong `pai-voice` của
-sản phẩm (lần bật của luồng tạo kỹ năng, DEFAULT-ON của người xây dựng đầu tiên, 19/11 lúc 21:42 trên #7814; #7747: trên lamp-9adf ba lời nhắc uống nước tạo bằng giọng nói nằm cạnh
-kỹ năng lõi `sip-of-water`, không cái nào có các điều kiện giữ của nó; người
-dùng xin một lời nhắc uống nước tốt hơn và nhận được cái thứ hai, kém hơn).
-Được bật lên, không bao giờ đề nghị (First, 18:41): quy tắc của First ngày
-18/11 trên Queue (#6811), "lời đề nghị thành hành động kèm một câu có cách
-hoàn tác". `pai-voice` chỉ truyền đúng `on` cho worker `second`
-(`process::second_route_worker_environment`). Khi bật
-(`crate::make_core_offer`):
-
-- **Một mô hình phán xét, trước khi tạo gì.** Một lần gọi `make_skill` bằng
-  giọng nói có `request` trước hết lập danh sách ứng viên
-  (`make_core_offer::candidates`): trong các kỹ năng trên đèn mà người dùng
-  không tự tạo, mọi cái đã tắt bằng giọng nói hay trong app, và vài cái
-  khác (đang bật, hoặc tắt trong tệp của nó) có lời gần với request nhất
-  (`skill_about::nearest`), tối đa 40, mỗi cái kèm mô tả trong `SKILL.md`
-  cắt ở 200 byte. Không có ứng viên thì tạo ngay. Nếu có, một lần gọi ngắn
-  tới chính chat của lần tạo (`llm_*`, gửi request và các dòng đó, như
-  brief vốn đã gửi request), giới hạn 2 giây
-  (`make_core_offer::JUDGE_WITHIN`), hỏi cái nào, nếu có, làm cùng việc,
-  với cùng trigger và cùng thời gian. Thời gian khác thì không khớp:
-  "remind me to drink water every 20 minutes" không phải lời nhắc sau khi
-  ngồi lâu của Sip of water, và được tạo. Đó là phán xét của mô hình, không
-  bao giờ là danh sách từ (phán quyết của chủ sở hữu, 13/11). "none", câu
-  trả lời không nêu ứng viên nào, hết giờ hay lỗi: tạo như trước. Không tốn
-  vòng nào của chính mô hình giọng nói, nên `MAX_ROUNDS` không bị ảnh
-  hưởng; một lần tạo chờ thêm tối đa 2 giây.
-- **Khớp và đã tắt bằng giọng nói hay trong app** ("remind me to drink
-  water when I've sat a while", khi Sip of water đang tắt): nó được bật
-  ngay trong lượt đó, bằng chính `{"on": NAME}` của trình quản lý như công
-  tắc trong app, không đề nghị và không cần đồng ý. Không tạo gì, và đèn
-  nói một câu, một lần, theo ngôn ngữ của cuộc trò chuyện: "Sip of water
-  already does that, so I turned it on. Say 'make my own instead' to undo."
-- **Khớp nhưng không bật được** (đã bật, tắt trong tệp của nó, hoặc trình
-  quản lý từ chối): tạo như đã xin, và không nói gì về kỹ năng đó.
-- **Hoàn tác:** "make my own instead", hay câu tương tự, do mô hình giọng
-  nói phán xét, là `make_skill` với `make_own_instead`, chỉ có nó, trong
-  vòng 5 phút (`make_core_offer::UNDO_WITHIN`). Đúng kỹ năng đó được tắt
-  lại, rồi yêu cầu đầu tiên của người dùng, như đã giữ, được tạo như mọi
-  lần tạo; chỉ một lần. Không có gì để hoàn tác thì không tắt và không tạo
-  gì. Trình quản lý không tắt lại được thì nói vậy, không tạo gì, và có thể
-  xin hoàn tác lại.
-
-MAKE IT trong app không đổi. Khi tắt, tham số và câu trả lời của
-`make_skill` giống hệt từng byte như trước. Kiểm thử: `make_core_offer::tests`
-(`a_make_a_turned_off_core_skill_does_turns_it_on_with_one_line_and_its_undo`,
-`a_match_that_cant_be_turned_on_is_made_as_asked_and_never_named`,
-`a_different_timing_or_a_lost_judge_goes_on_to_make`,
-`the_undo_turns_it_back_off_and_makes_the_first_ask`,
-`the_judge_is_shown_at_most_forty_skills`,
-`the_switch_off_changes_nothing`).
+`PAI_MAKE_CORE_OFFER` và `make_core_offer` đã bỏ: kỹ năng tạo bằng giọng nói đi cùng code quyết định cũ ([các hook quy tắc của giọng nói](../brain-v3-voice-rules.md), "Dropped: skills made by voice go"). Một lần tạo không còn bật một kỹ năng có sẵn thay cho nó; công tắc trong app vẫn làm được.
 
 ## Gửi kỹ năng tự tạo lên Skills Store (fourteen-P13, `PAI_SKILLS_SHARE`, bật trong sản phẩm từ 2/11, #4948)
 

@@ -3005,8 +3005,6 @@ fn second_route_worker_environment(
         crate::make_skill_local::WEB_JUDGED_ENVIRONMENT,
         // An agent make past a minute runs on, told when ready (#6811).
         crate::make_no_cannot::ENVIRONMENT,
-        // What a skill on the lamp already does offered, not made (#7747).
-        crate::make_core_offer::ENVIRONMENT,
         // A standing ask told a make, never a remember or a search (#10046).
         crate::skill_recurring::STANDING_ENVIRONMENT,
         // An answer that may open the talk further (#5194).
@@ -3342,7 +3340,6 @@ mod tests {
             crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
             crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT,
             crate::make_no_cannot::ENVIRONMENT,
-            crate::make_core_offer::ENVIRONMENT,
             crate::skill_recurring::STANDING_ENVIRONMENT,
             crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
             crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
@@ -4346,7 +4343,6 @@ mod tests {
                     || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
                     || name == crate::make_skill_local::WEB_JUDGED_ENVIRONMENT
                     || name == crate::make_no_cannot::ENVIRONMENT
-                    || name == crate::make_core_offer::ENVIRONMENT
                     || name == crate::skill_recurring::STANDING_ENVIRONMENT
                     || name == crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT
                     || name == crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT
@@ -4529,7 +4525,6 @@ mod tests {
                     "PAI_MAKE_AGENT_FIRST=on",
                     "PAI_MAKE_AGENT_GUIDE=on",
                     "PAI_MAKE_AGENT_ONE_PATH=on",
-                    "PAI_MAKE_CORE_OFFER=on",
                     "PAI_MAKE_NO_CANNOT=on",
                     "PAI_MAKE_SKILL=on",
                     "PAI_MAKE_SKILL_AGENT=on",

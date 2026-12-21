@@ -2816,7 +2816,7 @@ fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
 /// page and pai-control's token), and pai-tasks for an agent make's own
 /// `pai-skills pack` check (#7245), so such a skill is never refused at
 /// install, not loaded or listed as not loaded. A `cannot:` made a task for the lamp's agent
-/// (`PAI_MAKE_NO_CANNOT`, #7234) is on with the make flow's five below.
+/// (`PAI_MAKE_NO_CANNOT`, #7234) is on with the make flow's four below.
 #[test]
 fn the_product_turns_the_skill_flows_switch_on_where_it_is_read() {
     let switches: [(&str, &[&str]); 1] = [(
@@ -2944,27 +2944,25 @@ fn the_product_takes_a_line_over_the_answer_as_a_follow_up() {
     );
 }
 
-/// The make flow's five switches (the first builder's DEFAULT-ON, 19 Nov
+/// The make flow's four switches (the first builder's DEFAULT-ON, 19 Nov
 /// 21:42, on #7814), each `on` once in pai-voice, whose part reads it, and
 /// in no other unit but pai-control for made code's (its no-yes mint and
 /// check, #8180): a make the lamp can't build itself made a task for its
 /// agent (`PAI_MAKE_NO_CANNOT`, #7234), made code on at once with its
-/// declared grants and no yes (`PAI_MADE_CODE_ON_AT_ONCE`), a skill the lamp has
-/// but is off turned on for a make asking for it (`PAI_MAKE_CORE_OFFER`),
+/// declared grants and no yes (`PAI_MADE_CODE_ON_AT_ONCE`),
 /// "make a skill" listened for (`PAI_SKILL_KEYTERM`) with a thing to do on
 /// a repeat told as a skill, never a reminder
 /// (`PAI_SKILL_RECURRING_TOLD`). Each beside the companions its row
 /// names, on in the same unit.
 #[test]
-fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
+fn the_product_turns_the_make_flows_four_switches_on_where_they_are_read() {
     let voice: &[&str] = &["pai-voice.service"];
-    let switches: [(&str, &[&str]); 5] = [
+    let switches: [(&str, &[&str]); 4] = [
         (pai_voice::make_no_cannot::ENVIRONMENT, voice),
         (
             pai_voice::made_skill::CODE_AT_ONCE_ENVIRONMENT,
             &["pai-voice.service", "pai-control.service"],
         ),
-        (pai_voice::make_core_offer::ENVIRONMENT, voice),
         (
             pai_voice::second_provider::net::key_terms::SKILL_ENVIRONMENT,
             voice,
@@ -2976,7 +2974,6 @@ fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
         [
             "PAI_MAKE_NO_CANNOT",
             "PAI_MADE_CODE_ON_AT_ONCE",
-            "PAI_MAKE_CORE_OFFER",
             "PAI_SKILL_KEYTERM",
             "PAI_SKILL_RECURRING_TOLD",
         ]

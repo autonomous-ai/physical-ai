@@ -342,10 +342,9 @@ Environment=PAI_MADE_SKILL_ASKS=on
 Environment=PAI_MADE_SKILL_SAID=on
 # #7445, docs/skills.md "Turned off and on by voice": a turn-off by voice is never a remove
 Environment=PAI_MADE_SKILL_OFF_SAID=on
-# The make flow's five switches (#7814, #7234, #8180; docs/switches.md); grants line also in pai-control.
+# The make flow's four switches (#7814, #7234, #8180; docs/switches.md); grants line also in pai-control.
 Environment=PAI_MAKE_NO_CANNOT=on
 Environment=PAI_MADE_CODE_ON_AT_ONCE=on
-Environment=PAI_MAKE_CORE_OFFER=on
 Environment=PAI_SKILL_KEYTERM=on
 Environment=PAI_SKILL_RECURRING_TOLD=on
 # #10046: a standing ask ("when I say X, …", "tell me if …") told a make in four functions' words; second worker only; no reply is read.

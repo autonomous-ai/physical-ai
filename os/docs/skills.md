@@ -5173,10 +5173,7 @@ gone ([switches.md](switches.md)). What happens:
      it evening rate"), the name alone (`evening rate`), left out when
      they give none. The voice's model judges their words; no word list
      reads them. `answer` holds it for that make
-     (`make_skill_local::given_of`, `named_make`); an undo of a skill
-     turned on in place of a make ("make my own instead") makes the first
-     ask under the name given in it, kept with the turn-on
-     (`make_core_offer::Turned::given`), never the undo call's. Code then makes it the skill's name on every make
+     (`make_skill_local::given_of`, `named_make`). Code then makes it the skill's name on every make
      path: DeepSeek's answer and the lamp's agent's (both through
      `made_skill::keep_asked`, its card renamed by `named_as_given`), and
      a cannot made one task for the agent only asked for
@@ -7822,20 +7819,8 @@ the same code for both writers.
   permission is `speak`, never `sound`, and `asks` is a list of
   strings, its line never under a table (#10680: on 21434 Codex's lamp DeepSeek drafted
   "When I say calm down, hum a soft tune." with `sound = true`, then its
-  asks as a table, and the make went to the agent); an ask
-  a built-in skill does is a make too (the greeter, Welcome back, named
-  with its undo when on; any other built-in turned on when off), and `make_core_offer::before_make`
-  decides it (`PAI_MAKE_CORE_OFFER`): a matching core skill turned off is
-  turned on with its undo (#7747); one of the core greeters already on
-  (`make_core_offer::GREETERS`, Welcome back, #2825's one hello), with this
-  switch, is never made a second time: nothing is made, the lamp names it
-  once with its undo ("make my own instead" makes their ask and leaves
-  Welcome back on) (`make_core_offer::already_on`), or names it without
-  the undo while another skill's turn-on undo is still pending (that undo
-  is kept, and "make my own instead" would undo it), and suggests nothing
-  more, since Welcome back's note asks for "only a hello and their name …
-  nothing else"; any other skill already on is made as asked; one off in its files (Light out, installed off in the product)
-  is made as asked; how the lamp answers when spoken to (units, answer
+  asks as a table, and the make went to the agent); an ask a built-in
+  skill does is a make as any other (`make_core_offer` is gone, Brain v3); how the lamp answers when spoken to (units, answer
   length, what to call them) or a limit on speaking first stays a
   `keep_rule`; what a phrase means to
   them ("when I say the usual I mean an oat latte") stays a remember; a
@@ -10365,8 +10350,7 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   (`make_skill_local::JUDGE_WITHIN`, a measuring bound for #10680's ROW,
   to be set to the judge's p90 plus room from the journal line below; the
   1.5 s it was copied the voice's Live-era tool deadline and cut the very
-  times to be measured, `make_core_offer::JUDGE_WITHIN` already allows 2 s,
-  and a make already says it is making): "Asked: <line>. Made: <name>: <its
+  times to be measured, and a make already says it is making): "Asked: <line>. Made: <name>: <its
   whole skill.toml>. Does the made skill do what was asked? Answer yes or
   no.", its system prompt telling it to judge what the skill does and when
   it runs, however its words differ from the ask (a colour as a code, a
@@ -10640,59 +10624,9 @@ path for historical fixtures.
 `pai-voice` passes the exact `on` to its `provider` and `second` workers.
 Off, every make and remove is byte for byte as before.
 
-#### What a skill on the lamp already does, turned on (`PAI_MAKE_CORE_OFFER=on`, on in the product)
+#### What a skill on the lamp already does (removed, Brain v3)
 
-Off unless `PAI_MAKE_CORE_OFFER=on`; on in the product's `pai-voice`
-(the make flow's switch-on, the first builder's DEFAULT-ON, 19 Nov 21:42 on #7814; #7747: on
-lamp-9adf three water reminders made by voice sat beside the core
-`sip-of-water`, none with its guards; the person asked for a better water
-reminder and got a second, worse one). Turned on, never offered (first
-builder 18:41): the first builder's rule of 18 Nov on the Queue (#6811),
-"offers become the action plus one line with an undo". `pai-voice` passes
-the exact `on` to its `second` worker alone
-(`process::second_route_worker_environment`). On (`crate::make_core_offer`):
-
-- **A model judges, before anything is made.** A voice `make_skill` call
-  with a `request` first lists the candidates
-  (`make_core_offer::candidates`): of the skills on the lamp the person
-  didn't make, every one turned off by voice or in the app, and the few
-  others (on, or off in their files) whose words come nearest the request
-  (`skill_about::nearest`), at most 40, each with its `SKILL.md`
-  description cut at 200 bytes. With none, the make goes on at once. Else
-  one short call to the make's own chat (`llm_*`, the request and those
-  lines, as the brief already sends the request), bound to 2 seconds
-  (`make_core_offer::JUDGE_WITHIN`), asks which one, if any, does the same
-  thing on the same trigger and the same timing. A different timing is no
-  match: "remind me to drink water every 20 minutes" is not Sip of water's
-  nudge after a long sitting, and is made. That is the model's judgment,
-  never a word list (the owner's ruling, 13 Nov). "none", an answer naming
-  no candidate, a timeout or an error: the make goes on as before. No round
-  of the voice's own model is spent, so `MAX_ROUNDS` is untouched; a make
-  waits at most 2 seconds more.
-- **It matches and is turned off by voice or in the app** ("remind me to
-  drink water when I've sat a while", with Sip of water off): it is turned
-  on at once in that turn, by the manage helper's own `{"on": NAME}` as the
-  app's switch does, with no offer and no yes. Nothing is made, and the
-  lamp says one line, once, in the conversation's language: "Sip of water
-  already does that, so I turned it on. Say 'make my own instead' to undo."
-- **It matches but can't be turned on** (already on, off in its files, or
-  the helper refused): the make goes on as asked, and nothing is said of
-  that skill.
-- **The undo:** "make my own instead", or the like, judged by the voice
-  model, is `make_skill` with `make_own_instead` alone, within 5 minutes
-  (`make_core_offer::UNDO_WITHIN`). That one skill is turned back off, then
-  the person's first ask, as it was kept, is made as any make; once. With
-  nothing to undo, nothing is turned off or made. A helper that can't turn
-  it back off is said so, nothing is made, and the undo may be asked again.
-
-The app's MAKE IT is unchanged. Off, `make_skill`'s parameters and answers
-are byte for byte as before. Tests: `make_core_offer::tests`
-(`a_make_a_turned_off_core_skill_does_turns_it_on_with_one_line_and_its_undo`,
-`a_match_that_cant_be_turned_on_is_made_as_asked_and_never_named`,
-`a_different_timing_or_a_lost_judge_goes_on_to_make`,
-`the_undo_turns_it_back_off_and_makes_the_first_ask`,
-`the_judge_is_shown_at_most_forty_skills`,
-`the_switch_off_changes_nothing`).
+`PAI_MAKE_CORE_OFFER` and `make_core_offer` are gone: skills made by voice go with the old deciding code ([the voice's rule hooks](brain-v3-voice-rules.md), "Dropped: skills made by voice go"). A make no longer turns a built-in skill on in its place; the app's switch still does.
 
 ## Held by the gate (Brain v3)
 
