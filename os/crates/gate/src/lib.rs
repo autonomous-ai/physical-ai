@@ -20,10 +20,13 @@
 //! don't read the slide (`PAI_PRIVACY_CONTROLS` unset), the voice reads it
 //! itself and the gate can't, so the senses stay shut (`slide_elsewhere`)
 //! until the slide's reading is said on the bus.
-//! Mute and the person's sleep stay with the voice for now (rules R6, R9 in
-//! `docs/brain-v3-rules-in-code.md`); they move here when the voice says
-//! them on the bus.
+//! A person's mute, and a person putting the lamp to sleep, shut the senses
+//! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
+//! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{ControlsState, GateHold, GateSenses, MoodState};
+
+pub mod mute;
+pub use mute::Mute;
 
 /// `controls/state` comes ten times a second. Silent this long after a slide
 /// was seen, it is gone, and the slide with it.
@@ -71,6 +74,8 @@ pub struct Gate {
     /// a slide that can't be read shuts the senses.
     slide_seen: bool,
     asleep: Option<(bool, u64)>,
+    /// A person's mute, as read at start and as asked since.
+    mute: Option<Mute>,
 }
 
 impl Gate {
@@ -87,13 +92,37 @@ impl Gate {
         self.slide = Some((slide, now_us));
     }
 
+    /// A person's mute, as kept ([`mute::load`]) or as just asked: it shuts
+    /// the senses at once, before it is kept.
+    pub fn muted(&mut self, mute: Mute) {
+        self.mute = Some(mute);
+    }
+
     /// A `mood/state` read at `now_us`.
     pub fn mood(&mut self, state: &MoodState, now_us: u64) {
         self.asleep = Some((state.asleep, now_us));
     }
 
-    /// `gate/senses` at `now_us`.
+    /// `gate/senses` at `now_us`: the slide's reading first, then a
+    /// person's mute, which shuts whatever the slide says.
     pub fn senses(&self, now_us: u64) -> GateSenses {
+        let senses = self.slide_senses(now_us);
+        if !senses.open {
+            return senses;
+        }
+        let shut = |why: &str| GateSenses {
+            open: false,
+            why: Some(why.to_owned()),
+        };
+        match self.mute {
+            None => shut("unknown"),
+            Some(Mute::Muted) => shut("muted"),
+            Some(Mute::PutToSleep) => shut("put_to_sleep"),
+            Some(Mute::Open) => senses,
+        }
+    }
+
+    fn slide_senses(&self, now_us: u64) -> GateSenses {
         let shut = |why: &str| GateSenses {
             open: false,
             why: Some(why.to_owned()),

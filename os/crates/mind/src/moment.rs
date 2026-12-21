@@ -9,6 +9,10 @@
 //!   company). An `owed` impulse is never taken: its words (a reminder's) stay with its skill and
 //!   never travel on the bus, so the mind has nothing true to say, and the choice runs the skill
 //!   plain instead.
+//! - Memory is asked, as for a line (`memory/recall`, private, memory's unit named), with the
+//!   taken impulses' skills and state facts as its words ([`recall_words`]), alongside the world,
+//!   the time and the briefs, so it adds no wait of its own past [`crate::RECALL_WITHIN`]. What it
+//!   recalls goes into the model's call as a line's does.
 //! - What a person is doing (`world/doing`) is not read: the choice already holds an impulse while
 //!   the person is busy, and contract 0.5 keeps it out of the model.
 //! - The deadline is the choice's own: it counts from the ask as the bus stamped it, not from when
@@ -96,6 +100,22 @@ pub fn ask_of(impulses: &[(Impulse, Option<String>)]) -> String {
         ));
     }
     text
+}
+
+/// What memory is asked to recall for a moment: each taken impulse's skill, its dashes as spaces,
+/// and its facts that are states (numbers and flags find nothing in words). No person's words
+/// exist at a moment, so these are the nearest it has.
+pub fn recall_words(taken: &[Impulse]) -> String {
+    let mut words: Vec<String> = Vec::new();
+    for impulse in taken {
+        words.push(impulse.skill.replace(['-', '_'], " "));
+        for fact in impulse.facts.values() {
+            if let pai_msgs::Fact::State(state) = fact {
+                words.push(state.replace(['-', '_'], " "));
+            }
+        }
+    }
+    words.join(" ")
 }
 
 /// The mind's one plain line for a skill with no brief of its own (contract 0.7).
@@ -187,8 +207,14 @@ impl Mind {
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
-        let (world, time, briefed) = tokio::join!(self.world(), self.time(), self.briefed(&taken));
-        let system = prompt(world.as_ref(), time.as_deref(), &[]);
+        let words = recall_words(&taken);
+        let (world, time, briefed, recalled) = tokio::join!(
+            self.world(),
+            self.time(),
+            self.briefed(&taken),
+            self.recall(&id, &words)
+        );
+        let system = prompt(world.as_ref(), time.as_deref(), &recalled);
         let mut pieces = self
             .model
             .ask(Ask::line(&system, &ask_of(&briefed), Vec::new()));
