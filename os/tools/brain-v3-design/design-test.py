@@ -18,7 +18,7 @@ CONTRACT = """**Version 0.9, 20 December 2026**
 | Name | Kind | Writer | Readers | Shape |
 |---|---|---|---|---|
 | `world/state` | kept; every second | `pai-world` | `pai-mind`, `pai-skills` (later) | `WorldState` |
-| `robot/outcome` | event | every actor: `pai-voice`, `pai-body` | `pai-world` | `RobotOutcome` |
+| `robot/outcome` | event | every actor: `pai-voice`, `pai-body`; and `pai-world` (until each tells its own, as `world_outcomes`, from `voice/state`) | `pai-world`, `pai-mind` | `RobotOutcome` |
 | `skills/impulses` | kept | `pai-skills` | the choice | `SkillImpulses` |
 
 | Name | Provided by | Called by | Shape |
@@ -55,7 +55,14 @@ class SmallDesign(unittest.TestCase):
         self.assertEqual(self.flags("name/heard"), {("pai-voice", "pai-world"): "today"})
 
     def test_every_actor_is_each_actor(self):
-        self.assertEqual(set(self.flags("robot/outcome")), {("pai-voice", "pai-world"), ("pai-body", "pai-world")})
+        self.assertEqual(set(self.flags("robot/outcome")), {
+            ("pai-voice", "pai-world"), ("pai-body", "pai-world"),
+            ("pai-voice", "pai-mind"), ("pai-body", "pai-mind"), ("pai-world", "pai-mind")})
+
+    def test_a_writer_after_the_actors_is_not_one(self):
+        d = bd.Design()
+        d.read_contract(CONTRACT)
+        self.assertEqual(d.groups["every actor"], ["pai-voice", "pai-body"])
 
     def test_the_choice_in_the_contract_is_the_program_whose_role_it_is(self):
         self.assertEqual(self.flags("skills/impulses"), {("pai-skills", "pai-choice"): "design"})
@@ -135,6 +142,29 @@ class ThisCheckout(unittest.TestCase):
         self.assertGreater(len(bd.links_to_judge(out)), 50)
         self.assertTrue(out["source"]["contract_version"])
         self.assertIn("links", bd.listed(out)[-1])
+
+    def test_every_allow_list_in_code_is_the_contract_s(self):
+        self.assertEqual(bd.allow_list_drift(), [])
+
+    def test_each_allow_list_s_file_runs_the_check(self):
+        with open(os.path.join(bd.REPO, ".github", "workflows", "lampos-brain-v3-tools.yml")) as f:
+            workflow = f.read()
+        for _, _, path, _ in bd.ALLOW_LISTS:
+            self.assertIn("- '%s'" % path, workflow)
+
+    def test_an_allow_list_that_drifts_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "os", "docs"))
+            with open(os.path.join(d, bd.CONTRACT), "w") as f:
+                f.write("| Name | Kind | Written by | Read by | Shape |\n|---|---|---|---|---|\n"
+                        "| `robot/outcome` | event | every actor: `pai-body`, `pai-skills` | "
+                        "`pai-mind` (only from the units it names: `pai-body`, `pai-skills`) | x |\n")
+            with open(os.path.join(d, "a.rs"), "w") as f:
+                f.write('const ACTORS: &[pai_bus::Writer] = &[\n    pai_bus::Writer::new("pai-body.service", "pai"),\n'
+                        '    pai_bus::Writer::new("pai-world.service", "pai"),\n];\n')
+            drift = bd.allow_list_drift(d, [("robot/outcome", "pai-mind", "a.rs", "ACTORS")])
+        self.assertEqual(len(drift), 2, drift)
+        self.assertIn("pai-world, which the contract doesn't name as a writer", drift[1])
 
     def test_no_link_to_judge_names_the_old_pai_policy(self):
         # Brain v3 has no pai-policy: the choice is pai-choice (#11980), so a lamp on B never runs it.
