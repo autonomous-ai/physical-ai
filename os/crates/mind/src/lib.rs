@@ -194,24 +194,39 @@ pub trait Senses: Send + Sync + 'static {
     fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
         None
     }
+    /// The voice's verdict on its line `request` (`voice/turn`), once it has said one: none by
+    /// default, before it is said, or for a line with no words, which gets none.
+    fn voice_verdict(&self, _request: u64) -> Option<pai_msgs::TurnVerdict> {
+        None
+    }
 }
 
-/// After a newer line of the voice's ends, how long an answer's acts still wait for its words to
-/// reach the mind as a line of their own: the voice's words come about 300 ms after a line's end,
-/// and its verdict and ask just after (the main test lamp, 21 Dec).
-pub const NEWER_LINE_WORDS_WITHIN: Duration = Duration::from_millis(1_500);
-/// The longest an answer's acts wait on newer lines of the voice's.
+/// After a newer line of the voice's ends with no verdict yet, how long an answer's acts still
+/// wait for one: a line with words gets its verdict after the voice's final (about 300 ms) and
+/// its wait for a name after the words (`OPEN_NAME_WITHIN`, 2.5 s, always on; up to 3 s where
+/// `PAI_NAME_WORDS` decides), Reviewer 1 on #12151. A line with no words gets none, so this is
+/// what its acts wait.
+pub const NEWER_LINE_WORDS_WITHIN: Duration = Duration::from_millis(4_000);
+/// The longest an answer's acts wait on newer lines of the voice's; then they are asked, as a
+/// line open this long is the room's sound (a television, a fan), not a person speaking over the
+/// answer, whose words would have reached the mind or cut the answer long before (Brain Mind).
+#[cfg(not(test))]
 pub const NEWER_LINE_WAIT_MOST: Duration = Duration::from_secs(15);
+#[cfg(test)]
+pub const NEWER_LINE_WAIT_MOST: Duration = Duration::from_secs(6);
 /// How often the wait reads the voice's line again.
 const NEWER_LINE_LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// Whether the voice has a line newer than `own`, handed over at `heard_us`, that may yet turn
-/// out to have words, at `now_us`: one open now (renewed, not ended), or one that ended after
-/// `heard_us` less than [`NEWER_LINE_WORDS_WITHIN`] ago. The line handed over is never it: by
-/// its id when the voice handed it over under the line's own (the bus door), and by its end
-/// otherwise, which came before it was handed over.
+/// out to have words for the lamp, at `now_us`, with the voice's `verdict` on it if it said one.
+/// Judged held back: no. Judged answered: yes, until it reaches the mind or the voice lets this
+/// answer go. Else one open now (renewed, not ended), or one that ended after `heard_us` less than
+/// [`NEWER_LINE_WORDS_WITHIN`] ago. The line handed over is never it: by its id when the voice
+/// handed it over under the line's own (the bus door), and by its end otherwise, which came before
+/// it was handed over.
 pub fn newer_line_pending(
     line: Option<&(pai_msgs::HearingTurn, bool)>,
+    verdict: Option<pai_msgs::TurnVerdict>,
     own: &str,
     heard_us: u64,
     now_us: u64,
@@ -219,12 +234,17 @@ pub fn newer_line_pending(
     let Some((turn, lapsed)) = line.filter(|(turn, _)| turn.line != own) else {
         return false;
     };
-    match turn.state {
-        pai_msgs::TurnState::Ended => {
-            turn.since_us > heard_us
-                && now_us.saturating_sub(turn.since_us) < NEWER_LINE_WORDS_WITHIN.as_micros() as u64
+    let ended = turn.state == pai_msgs::TurnState::Ended;
+    if ended && turn.since_us <= heard_us {
+        return false;
+    }
+    match verdict {
+        Some(pai_msgs::TurnVerdict::HeldBack) => false,
+        Some(pai_msgs::TurnVerdict::Answered) => true,
+        None if ended => {
+            now_us.saturating_sub(turn.since_us) < NEWER_LINE_WORDS_WITHIN.as_micros() as u64
         }
-        _ => !lapsed,
+        None => !lapsed,
     }
 }
 
@@ -669,21 +689,30 @@ impl Mind {
         sent
     }
 
-    /// Waits while the voice has a line newer than `line` that may yet have words
+    /// Waits while the voice has a line newer than `line` that may yet have words for the lamp
     /// ([`newer_line_pending`]), and not once a newer line reached the mind or the voice let this
-    /// answer go. True when one is still under way after [`NEWER_LINE_WAIT_MOST`]: its acts are
-    /// then not asked, as a cut, since nothing says the person didn't speak over them.
-    async fn wait_on_newer_lines(&self, turn: u64, line: &Line, answer: &Answer) -> bool {
+    /// answer go, nor past [`NEWER_LINE_WAIT_MOST`].
+    async fn wait_on_newer_lines(&self, turn: u64, line: &Line, answer: &Answer) {
         let began = std::time::Instant::now();
         let mut said = false;
-        while newer_line_pending(
-            self.senses.voice_line().as_ref(),
-            &line.line,
-            line.start_us,
-            clock::now_us(),
-        ) && self.newest.load(Ordering::SeqCst) == turn
+        let pending = || {
+            let newer = self.senses.voice_line();
+            let verdict = newer
+                .as_ref()
+                .and_then(|(turn, _)| turn.request)
+                .and_then(|request| self.senses.voice_verdict(request));
+            newer_line_pending(
+                newer.as_ref(),
+                verdict,
+                &line.line,
+                line.start_us,
+                clock::now_us(),
+            )
+        };
+        while self.newest.load(Ordering::SeqCst) == turn
             && !answer.out.is_closed()
             && began.elapsed() < NEWER_LINE_WAIT_MOST
+            && pending()
         {
             if !std::mem::replace(&mut said, true) {
                 eprintln!(
@@ -693,20 +722,15 @@ impl Mind {
             }
             tokio::time::sleep(NEWER_LINE_LOOK_EVERY).await;
         }
-        let still = began.elapsed() >= NEWER_LINE_WAIT_MOST;
         if said {
+            let most = began.elapsed() >= NEWER_LINE_WAIT_MOST;
             eprintln!(
                 "pai-mind: line {}: its acts waited {} ms on a newer line{}",
                 line.line,
                 began.elapsed().as_millis(),
-                if still {
-                    ", still under way: not asked"
-                } else {
-                    ""
-                }
+                if most { ", still under way: asked" } else { "" }
             );
         }
-        still
     }
 
     /// Each call asked of its actor, in order, off the answer's task: what the model is told of
@@ -730,7 +754,7 @@ impl Mind {
         // (closed: cut); with none it never does, and they are asked. Before, the voice closed
         // this answer at the newer line's start; now it reads on, so a line of room sound costs
         // the answer nothing, and a person's repeat ("set a timer" twice) still sets one.
-        let still_newer = self.wait_on_newer_lines(turn, line, answer).await;
+        self.wait_on_newer_lines(turn, line, answer).await;
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
@@ -738,7 +762,7 @@ impl Mind {
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
             // line took them back.
             let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
-            let not_asked = if !promised && (answer.out.is_closed() || still_newer) {
+            let not_asked = if !promised && answer.out.is_closed() {
                 Some(rules::why::CUT)
             } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
                 Some(rules::why::SUPERSEDED)

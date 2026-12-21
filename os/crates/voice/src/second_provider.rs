@@ -13450,12 +13450,22 @@ async fn spoken(
             }
             room.unanswered(request, monotonic_us());
         });
-        // A line with no words that began before the agent's answer to the
-        // line just before it was heard: the answer, read on past this
-        // line's start, is said in its place, never asked again (the main
-        // test lamp, 21 Dec: 11 of 74 answers dropped for a line of room
-        // sound). A held line with words lets it go.
-        if empty && heeded.is_none() && on_the_way.is_none() && line_words.is_none() {
+        // A line not answered (no words, or words held back as not said to
+        // the lamp) that began before the agent's answer to the line just
+        // before it was heard: the answer, read on past this line's start,
+        // is said in its place once this line is judged, never asked again
+        // (the main test lamp, 21 Dec: 11 of 74 answers dropped for a line
+        // of room sound; pass 29's "look", 250 dropping 249, held with
+        // words: Scholes's P2-a on #12151). Only a line the voice answers
+        // replaces it, and a stop or a never mind lets it go. A line with no
+        // words that has words on the way, or words heard before its final,
+        // is answered from them, and lets it go too.
+        let says_kept = if empty {
+            heeded.is_none() && on_the_way.is_none() && line_words.is_none()
+        } else {
+            !says_stop(&text)
+        };
+        if says_kept {
             match kept_round::take_answer(&shared, request) {
                 Ok((of, answer)) => {
                     if agent_reply::say_kept(&shared, (request, of), answer).await {

@@ -18863,6 +18863,52 @@ async fn an_agents_answer_cut_by_a_wordless_line_before_a_sound_is_said_in_its_p
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
 }
 
+/// Scholes's P2-a on #12151 (pass 29's "look": 250 dropping 249): a newer
+/// line with words that is held back, as not said to the lamp, says the
+/// kept answer in its place once it is judged, the agent asked once; a held
+/// line that says stop or never mind lets it go.
+#[tokio::test]
+async fn an_agents_answer_cut_by_a_line_held_back_is_said_in_its_place_unless_it_says_stop() {
+    for (words, kept) in [
+        ("Did you see the game last night?", true),
+        ("Never mind.", false),
+    ] {
+        let script = Arc::new(Script {
+            agent_route: true,
+            heard: Mutex::new(
+                [
+                    Ok("Take a look at my desk.".to_owned()),
+                    Ok(words.to_owned()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new([vec![text("It looks tidy."), Ok(ChatEvent::Done)]].into()),
+            first_event_after: Some(Duration::from_millis(300)),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        // Request 2 is someone in the room, not talking to the lamp.
+        let mut engine = engine.heeding(Arc::new(|request, _, _, _, _| {
+            (request == 2).then_some("not said to the lamp")
+        }));
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        until_the_agent_asked(&mut engine, &script, 1).await;
+        engine.submit(start(2));
+        engine.retire_through(1);
+        engine.submit(audio(2, 1));
+        engine.submit(end(2));
+        let said = said_by(&mut engine, 2).await.concat();
+        assert_eq!(said, if kept { "It looks tidy." } else { "" }, "{words}");
+        assert_eq!(script.asked.lock().unwrap().len(), 1, "{words}");
+        assert!(
+            engine.shared.kept_answer.lock().unwrap().is_none(),
+            "{words}"
+        );
+    }
+}
+
 /// A newer line with words of its own lets the kept answer go: its own
 /// answer is said, never the older one's (barge-in, as built).
 #[tokio::test]

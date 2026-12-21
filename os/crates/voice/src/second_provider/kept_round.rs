@@ -141,14 +141,34 @@ enum Guard {
         abort: AbortHandle,
         cut: Arc<AtomicBool>,
     },
+    /// [`Guard::Own`], for a kept answer of the agent's: its line stopped
+    /// reading it before any cut (the turn held it back after a camera
+    /// revoke, or its speech failed), so it is marked `stopped`, never to be
+    /// said in a later line's place, and its log ends, so no reader of it
+    /// waits on a stopped task (Scholes's P2-b on #12151).
+    OwnAnswer {
+        abort: AbortHandle,
+        cut: Arc<AtomicBool>,
+        stopped: Arc<AtomicBool>,
+        log: Arc<RoundLog>,
+    },
 }
 
 impl Drop for Guard {
     fn drop(&mut self) {
-        if let Guard::Own { abort, cut } = self
-            && !cut.load(Ordering::Acquire)
-        {
-            abort.abort();
+        match self {
+            Guard::Own { abort, cut } if !cut.load(Ordering::Acquire) => abort.abort(),
+            Guard::OwnAnswer {
+                abort,
+                cut,
+                stopped,
+                log,
+            } if !cut.load(Ordering::Acquire) => {
+                stopped.store(true, Ordering::Release);
+                abort.abort();
+                log.end();
+            }
+            _ => {}
         }
     }
 }
@@ -367,6 +387,9 @@ pub(super) struct KeptAnswer {
     cut: Arc<AtomicBool>,
     /// Set once any of its sound was handed on to be heard.
     sounded: Arc<AtomicBool>,
+    /// Set when its own line stopped reading it before any cut
+    /// ([`Guard::OwnAnswer`]): the turn stopped short of it on purpose.
+    stopped: Arc<AtomicBool>,
 }
 
 impl KeptAnswer {
@@ -400,6 +423,7 @@ pub(super) fn start_answer(
     let task = tokio::spawn(drain(chat, Arc::clone(&log)));
     let abort = task.abort_handle();
     let cut = Arc::new(AtomicBool::new(false));
+    let stopped = Arc::new(AtomicBool::new(false));
     let kept = KeptAnswer {
         request,
         at: Instant::now(),
@@ -407,12 +431,19 @@ pub(super) fn start_answer(
         task: Some(task),
         cut: Arc::clone(&cut),
         sounded,
+        stopped: Arc::clone(&stopped),
     };
     match shared.kept_answer.lock() {
         Ok(mut slot) => {
             // The older one, dropped here, stops.
             *slot = Some(kept);
-            replay(log, Some(Guard::Own { abort, cut }))
+            let guard = Guard::OwnAnswer {
+                abort,
+                cut,
+                stopped,
+                log: Arc::clone(&log),
+            };
+            replay(log, Some(guard))
         }
         Err(_) => replay(log, Some(Guard::Answer { _answer: kept })),
     }
@@ -434,7 +465,8 @@ pub(super) fn answer_cut(shared: &Shared, through: u64) {
     }
 }
 
-/// The kept answer for `request`, a line that ended with no words: the
+/// The kept answer for `request`, a line not answered (no words, or held
+/// back): the
 /// answer of the line just before it, cut by it before any of its sound was
 /// heard, begun no more than [`KEPT_FOR`] ago. Its request and its events
 /// from the first, as they come; `Err` with why when there is none for it.
@@ -457,6 +489,9 @@ pub(super) fn take_answer(
     }
     if kept.sounded.load(Ordering::Acquire) {
         return Err("some of it was heard");
+    }
+    if kept.stopped.load(Ordering::Acquire) {
+        return Err("its own line stopped short of it");
     }
     if kept.at.elapsed() > KEPT_FOR {
         return Err("it was begun too long ago");
@@ -494,6 +529,59 @@ mod tests {
         assert_eq!(round.next().await, Some(text(" it's ten.")));
         assert_eq!(round.next().await, Some(Ok(ChatEvent::Done)));
         assert_eq!(round.next().await, None);
+    }
+
+    type Replay = BoxStream<'static, net::Result<ChatEvent>>;
+
+    /// An agent's answer held by [`Guard::OwnAnswer`] whose line stopped
+    /// reading it before any cut (a camera revoke, a speech failure), and one
+    /// whose line was cut first: the agent's task left running, and the
+    /// answer's two flags.
+    fn own_answer(cut: bool) -> (Arc<RoundLog>, Replay, Arc<AtomicBool>, JoinHandle<()>) {
+        let log = Arc::new(RoundLog::new());
+        log.events.lock().unwrap().push(text("I took a look,"));
+        log.state.send_replace((1, false));
+        let task = tokio::spawn(std::future::pending::<()>());
+        let stopped = Arc::new(AtomicBool::new(false));
+        let guard = Guard::OwnAnswer {
+            abort: task.abort_handle(),
+            cut: Arc::new(AtomicBool::new(cut)),
+            stopped: Arc::clone(&stopped),
+            log: Arc::clone(&log),
+        };
+        (Arc::clone(&log), replay(log, Some(guard)), stopped, task)
+    }
+
+    /// Scholes's P2-b on #12151: a line that stopped reading its agent's
+    /// answer before any cut marks it stopped, so no later line says it in
+    /// its place ([`take_answer`]), stops the agent's task, and ends its
+    /// log, so a reader of it ends instead of waiting forever.
+    #[tokio::test]
+    async fn an_answer_its_own_line_stopped_reading_is_never_said_and_never_waited_on() {
+        let (log, mut own, stopped, task) = own_answer(false);
+        assert_eq!(own.next().await, Some(text("I took a look,")));
+        drop(own);
+        assert!(stopped.load(Ordering::Acquire));
+        assert!(task.await.unwrap_err().is_cancelled());
+        let mut later = replay(log, None);
+        assert_eq!(later.next().await, Some(text("I took a look,")));
+        let end = tokio::time::timeout(Duration::from_secs(1), later.next()).await;
+        assert_eq!(end.expect("a stopped answer's log ends"), None);
+    }
+
+    /// Cut first, by a newer line's start: its line's end leaves it running,
+    /// to be said in a later line's place.
+    #[tokio::test]
+    async fn an_answer_cut_before_its_line_stopped_reading_goes_on() {
+        let (log, own, stopped, task) = own_answer(true);
+        drop(own);
+        assert!(!stopped.load(Ordering::Acquire));
+        assert!(!task.is_finished());
+        let mut later = replay(log, None);
+        assert_eq!(later.next().await, Some(text("I took a look,")));
+        let waits = tokio::time::timeout(Duration::from_millis(200), later.next()).await;
+        assert!(waits.is_err(), "still being read: {waits:?}");
+        task.abort();
     }
 
     /// Two readers, the line's own and the one in its place, each read it

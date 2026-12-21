@@ -107,12 +107,13 @@ pub(super) async fn answer(
 }
 
 /// The agent's answer to `of`, kept past this line's start
-/// ([`kept_round::take_answer`]), said for `request`, a line with no words
-/// that cut it before any of it was heard: its pieces as they come, from the
-/// voice, no agent asked again (it already did what its answer says). Kept
-/// in the thread as the lamp's words, as a fixed line is. False when none
-/// of it could be said (it failed, or came empty): the line goes on as one
-/// with no words.
+/// ([`kept_round::take_answer`]), said for `request`, a line not answered
+/// (no words, or held back) that cut it before any of it was heard: its
+/// pieces as they come, from the voice, no agent asked again (it already did
+/// what its answer says). Kept in the thread as the lamp's words, as a fixed
+/// line is. An answer that sends nothing for [`kept_round::KEPT_FOR`] ends
+/// there. False when none of it could be said (it failed, came empty, or
+/// sent nothing in time): the line goes on as one not answered.
 pub(super) async fn say_kept(
     shared: &Shared,
     (request, of): (u64, u64),
@@ -126,7 +127,14 @@ pub(super) async fn say_kept(
     };
     let mut said = 0usize;
     loop {
-        let text = match answer.next().await {
+        let Ok(next) = tokio::time::timeout(kept_round::KEPT_FOR, answer.next()).await else {
+            eprintln!(
+                "pai-voice second: request {request}: request {of}'s kept answer sent nothing for {} s: the rest of it is not said",
+                kept_round::KEPT_FOR.as_secs()
+            );
+            break;
+        };
+        let text = match next {
             Some(Ok(ChatEvent::Text(text))) => Some(text),
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
             Some(Ok(ChatEvent::Done)) | None => None,
@@ -144,7 +152,7 @@ pub(super) async fn say_kept(
         for piece in pieces {
             if said == 0 {
                 eprintln!(
-                    "pai-voice second: request {request}: a line with no words began before request {of}'s answer from the agent was heard: that answer, read on past it, is said in its place"
+                    "pai-voice second: request {request}: a line not answered began before request {of}'s answer from the agent was heard: that answer, read on past it, is said in its place"
                 );
             }
             if play_words(

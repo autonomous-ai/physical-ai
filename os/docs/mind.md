@@ -18,7 +18,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
 | The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
-| The voice's newest line (`hearing/turn`, kept) | `pai-world` today, for `pai-voice` | before a round's acts, every 50 ms while a newer line is under way (contract 0.19) | no: the acts wait on it (rules below) |
+| The voice's newest line (`hearing/turn`, kept) and its verdict on it (`voice/turn`) | `pai-world` today, for `pai-voice`; `pai-voice` | before a round's acts, every 50 ms while a newer line is under way (contract 0.19) | no: the acts wait on them (rules below) |
 | How each act went (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-skills`, `pai-tasks`; and the end of the mind's own words: `pai-voice` (a say) and `pai-world` (a reply the voice said for a line) | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told; and, on the line after a cut-in, a note that the person cut in |
 | What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
 
@@ -125,13 +125,23 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
   answer's words were heard first and the newer line doesn't take it back: then the acts those
   words promised are asked (step 1).
 - **A newer line under way holds the acts.** While the voice has a line newer than the answer's
-  (`hearing/turn`: one open, or one ended less than 1.5 s ago, the time its words take to come),
-  the answer's acts wait. With words, that line reaches the mind and supersedes them, or the voice
-  lets the answer go (a cut); with none (room sound), they are asked once the 1.5 s pass. Still
-  under way after 15 s, they are not asked, as a cut. The voice reads an answer on past a line of
-  room sound ([not-speech.md](not-speech.md)), so without this a person who says it again ("set a
-  timer", heard nothing, "set a timer") would get the first answer's act during the second line,
-  and then the second's (`NEWER_LINE_WORDS_WITHIN`, `NEWER_LINE_WAIT_MOST`).
+  that may yet be for the lamp, the answer's acts wait. The line is `hearing/turn`'s, and the
+  voice's verdict on it `voice/turn`'s (read as the acts wait, from a subscription made at the
+  start):
+  - **judged held back** (not said to the lamp): the acts are asked at once, as the voice then says
+    the answer in that line's place;
+  - **judged answered**: they wait until that line reaches the mind and supersedes them, or the
+    voice lets the answer go (a cut), so none is asked, however long the voice waited for a name;
+  - **no verdict yet**: they wait while the line is open, and 4 s past its end, the voice's final
+    and its wait for a name after the words (2.5 s, up to 3 s), as a line with no words (room
+    sound) gets no verdict: then they are asked.
+
+  Still under way after 15 s (a television, a fan), they are asked, as a person speaking over the
+  answer would have been heard long before. The voice reads an answer on past a line of room sound
+  or one held back ([not-speech.md](not-speech.md)), so without this a person who says it again
+  ("set a timer", heard nothing, "set a timer") would get the first answer's act during the second
+  line, and then the second's (Reviewer 1 and Brain Mind on #12151; `NEWER_LINE_WORDS_WITHIN`,
+  `NEWER_LINE_WAIT_MOST`).
 - **The gate's hold.** Each act is asked of the gate as a person's (`GateHold::holds` with
   `person` and its output), read again before each act. Every act in answer to a line is the
   person's, and no scope holds one (contract 0.9, 0.10), so a person's turn is never held in part.
