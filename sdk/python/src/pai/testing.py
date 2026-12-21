@@ -2055,6 +2055,10 @@ class SimApps:
                 from .sim_programs import HostedProcess
 
                 process = HostedProcess(self.programs_by, argv, str(folder), env)
+            elif os.name == "nt":
+                from ._windows_program import WindowsProgram
+
+                process = WindowsProgram(argv, cwd=folder, env=env)
             else:
                 process = subprocess.Popen(argv, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                            stderr=subprocess.PIPE, start_new_session=True)
@@ -2131,7 +2135,8 @@ class SimApps:
         """Under the lock: some of its group outlived SIGKILL, as a process stuck in the kernel
         would. It stays stopping, the group still its own, and the next stop, start, redeploy,
         removal or end tries again. Why, said."""
-        why = f"pid {process.pid}'s process group is not all ended after SIGKILL"
+        action = "forced termination" if os.name == "nt" else "SIGKILL"
+        why = f"pid {process.pid}'s process group is not all ended after {action}"
         app.update(process=process, pid=process.pid, state="stopping", stuck=why)
         self._say(app, why, "bridge")
         return why
@@ -2196,7 +2201,7 @@ def _end_group(process: subprocess.Popen) -> bool:
     SIGTERM, and SIGKILL to what is left after APP_END_WITHIN; then wait, at most
     APP_GONE_WITHIN, until none of it is left. Its leader is reaped meanwhile, or it would stay
     the group's last member. Whether none of it is left."""
-    if hasattr(process, "end_group"):  # a program host's (sim_programs.HostedProcess): it ends the group, its user's
+    if hasattr(process, "end_group"):  # HostedProcess or a local Windows job
         return process.end_group(APP_END_WITHIN + APP_GONE_WITHIN + 1)
     group = process.pid  # started in a session of its own, its group's id is its pid
     if _gone_within(group, process, 0):
