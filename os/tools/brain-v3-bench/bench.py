@@ -337,18 +337,20 @@ def live_row(start, n, state, result):
     when it didn't run, or when the recording ended before its lines did, so they can't be judged.
 
     A missed wake (a line the voice took as not said to the lamp, `not_called`) is the hearing's, not the build's:
-    it is counted in `missed_wake` and named in `why`, and the result is the called lines' alone. With every line
-    missed there is nothing of the build's to judge: NO CALL."""
+    it is counted in `missed_wake` and named in `why`, and the result is the called lines' alone. So is a task's yes
+    taken as not called (`yes_not_called`): the line is judged up to the yes, its act isn't. With every line missed,
+    or no line at all, there is nothing of the build's to judge: NO CALL."""
     by = {x["id"]: x for x in result.get("lines", [])}
     unseen = [i for i, x in by.items() if x.get("recorded") is False]
-    missed = [i for i, x in by.items() if x.get("not_called")]
-    called = [x for x in by.values() if not x.get("not_called")]
+    # A task's yes the voice took as not called is a missed wake too: the line before it still counts, its act doesn't.
+    missed = [i if x.get("not_called") else i + " (its yes)" for i, x in by.items() if x.get("not_called") or x.get("yes_not_called")]
+    called = [x if not x.get("yes_not_called") else dict(x, act=None) for x in by.values() if not x.get("not_called")]
     if result.get("void"):
         verdict, why = "VOID", result["void"]
     elif unseen:
         verdict, why = "VOID", "the recording ended before: " + ", ".join(unseen)
-    elif not called and missed:
-        verdict, why = "NO CALL", "every line a missed wake"
+    elif not called:
+        verdict, why = "NO CALL", "every line a missed wake" if missed else "no line judged"
     else:
         verdict = "PASS" if all(live_ok(x) for x in called) else "CHECK"
         why = "missed wake, not the build's: " + ", ".join(missed) if missed else ""
