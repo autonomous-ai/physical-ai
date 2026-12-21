@@ -159,6 +159,10 @@ fn own(dir: &Path) -> Mute {
 fn voice(path: &Path) -> Mute {
     match bytes_of(path) {
         Ok(None) => Mute::Open,
+        // The blank credential systemd hands over when the voice has no
+        // record (`SetCredential=voice-mute:\n`): no record, as
+        // [`carry_over`] reads it.
+        Ok(Some(bytes)) if bytes.iter().all(u8::is_ascii_whitespace) => Mute::Open,
         Ok(Some(bytes)) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
             Ok(record) => match record.get("muted").and_then(serde_json::Value::as_bool) {
                 Some(false) => Mute::Open,
@@ -181,7 +185,7 @@ pub fn read(dir: &Path) -> Option<Record> {
 /// The voice's record carried over into the gate's folder `dir`, once
 /// (contract 0.19): by the gate itself, as its own user, at its start, from
 /// the copy systemd hands it as a credential (`LoadCredential=voice-mute`,
-/// the voice's root-owned record; an empty one when the voice has none).
+/// the voice's root-owned record; a blank one, one newline, when the voice has none).
 /// No root step writes in the gate's folder. Nothing once [`CARRIED`] is
 /// there in any form, a link included. A muted voice record becomes the
 /// gate's, a sleep a sleep; one that can't be read becomes a mute (`muted_by:

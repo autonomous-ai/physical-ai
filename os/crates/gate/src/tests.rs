@@ -359,12 +359,17 @@ fn the_voices_record_is_carried_over_once() {
         (record.muted, record.muted_by.as_deref()),
         (true, Some("unreadable"))
     );
-    // An empty credential (the voice has no record): no mute.
-    let empty = gate("empty");
-    std::fs::write(&voice, "").unwrap();
-    mute::carry_over(&empty, &voice).unwrap();
-    assert!(mute::read(&empty).is_none());
-    assert_eq!(mute::load(&empty, &voice), Mute::Open);
+    // An empty credential, and the unit's blank one (one newline, as
+    // `SetCredential=voice-mute:\n` gives when the voice has no record): no
+    // mute, before the carry-over and after it.
+    for (name, blank) in [("empty", ""), ("blank", "\n")] {
+        let folder = gate(name);
+        std::fs::write(&voice, blank).unwrap();
+        assert_eq!(mute::load(&folder, &voice), Mute::Open, "{name}");
+        mute::carry_over(&folder, &voice).unwrap();
+        assert!(mute::read(&folder).is_none(), "{name}");
+        assert_eq!(mute::load(&folder, &voice), Mute::Open, "{name}");
+    }
     // A mark that is a dangling link counts as done, and nothing is made
     // through it: the carry-over never writes where a link points.
     let linked = gate("linked");
