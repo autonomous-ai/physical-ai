@@ -2449,8 +2449,8 @@ impl ImpulseSide {
             return refuse("gone");
         }
         let now_us = clock::now_us();
-        let mut run = match engine.run_now(skill, now_us) {
-            Ok(run) => run,
+        let (mut run, by_function) = match made_for(engine, skill, id, &body["args"], now_us) {
+            Ok(made) => made,
             Err(why) => {
                 eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
                 return refuse("not_runnable");
@@ -2471,6 +2471,18 @@ impl ImpulseSide {
         }) {
             return refuse("needs_owner");
         }
+        // What a function's call is refused before it is a run (`tool_call`) is refused here
+        // too, whichever way the skill is run.
+        if let Some(why) = refused_before_a_run(
+            engine,
+            &runner.sockets_for(skill).may,
+            skill,
+            &run.calls,
+            pai_body::unplug::enabled(),
+        ) {
+            eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
+            return refuse(why);
+        }
         // Whose it is, by the whole run: what is owed stays owed with its say
         // left out for the mind.
         let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
@@ -2479,7 +2491,13 @@ impl ImpulseSide {
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
         }
-        engine.ran_now(skill, now_us);
+        // Past every refusal: a function's run marked as one (its `[again]` counts from here),
+        // any other as asked by voice.
+        if by_function {
+            engine.tool_ran(skill, now_us);
+        } else {
+            engine.ran_now(skill, now_us);
+        }
         self.running.insert(skill.to_owned(), Asked::of(body, id));
         start_or_queue(run, calls, true, runs, out, runner);
         json!({"accepted": true})
@@ -2686,6 +2704,68 @@ fn skills_brief_callers() -> Vec<pai_bus::Writer> {
         callers.push(pai_bus::Writer::same_user());
     }
     callers
+}
+
+/// What `tool_call` refuses before a call is a run, for a run `skills/run` makes: a skill that
+/// hands the model the camera's picture while its owner hasn't said yes to it
+/// (`camera_not_allowed`), and preparing to unplug that the skill may not ask
+/// (`not_permitted`) or that the lamp hasn't enabled (`unplug_not_enabled`). Codes, as
+/// `skills/run` answers.
+fn refused_before_a_run(
+    engine: &Engine,
+    may: &May,
+    skill: &str,
+    calls: &[Call],
+    unplug_enabled: bool,
+) -> Option<&'static str> {
+    let looks = engine
+        .skills()
+        .iter()
+        .any(|loaded| loaded.name == skill && loaded.looks());
+    if looks && engine.picture_refused(skill).is_some() {
+        return Some("camera_not_allowed");
+    }
+    if calls.contains(&Call::PrepareUnplug) {
+        if may.refuses(&Call::PrepareUnplug).is_some() {
+            return Some("not_permitted");
+        }
+        if !unplug_enabled {
+            return Some("unplug_not_enabled");
+        }
+    }
+    None
+}
+
+/// The run `skills/run` makes of `skill` (contract 0.15). A person's ask through the mind
+/// (`impulse: null`) of a skill that has a function runs as that function would, with `args` as
+/// its arguments, checked as it checks them: a person's stand is Pose's `{pose}`. Any other is
+/// the skill's steps, as asked by voice ([`Engine::run_now`]). Whether it ran by its function.
+/// Nothing is marked here: the caller marks the run once it starts, past its own refusals.
+fn made_for(
+    engine: &mut Engine,
+    skill: &str,
+    impulse: Option<&str>,
+    args: &serde_json::Value,
+    now_us: u64,
+) -> Result<(pai_skills::Run, bool), String> {
+    let function = impulse
+        .is_none()
+        .then(|| {
+            engine
+                .skills()
+                .iter()
+                .find(|loaded| loaded.name == skill)
+                .and_then(|loaded| loaded.tool.clone())
+        })
+        .flatten();
+    match function {
+        // Not yet marked as the function's run: only once the run starts, past every refusal
+        // here (`tool_call` marks it so too; #8640: a dance refused is not "just danced").
+        Some(function) => engine
+            .tool_with_requested_audio(&function, args, now_us, false)
+            .map(|run| (run, true)),
+        None => engine.run_now(skill, now_us).map(|run| (run, false)),
+    }
 }
 
 /// Who may ask `skills/run`: the choice and the mind, by their units. Off
@@ -13803,5 +13883,111 @@ mod tests {
         );
         assert_eq!(told.said, told.whole);
         assert_eq!(told.moves, ["pat-wiggle"]);
+    }
+
+    /// Contract 0.15: a person's stand, asked through the mind (`skills/run`, `impulse: null`),
+    /// runs Pose as its function would, at the stand asked. With no height no stand moves, and a
+    /// height it doesn't have is refused. A skill's own impulse is never taken as a person's
+    /// function call.
+    #[test]
+    fn a_persons_stand_through_the_mind_runs_pose_at_the_height_asked() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let pose = pai_skills::load_with(&root.join("pose"), true).unwrap();
+        let mut engine = Engine::new(vec![pose], true);
+        let stands = |run: &pai_skills::Run| -> Vec<u8> {
+            run.calls
+                .iter()
+                .filter_map(|call| match call {
+                    Call::Stand(share) => Some(*share),
+                    _ => None,
+                })
+                .collect()
+        };
+        for (pose, share) in [("normal", 100), ("lower", 60), ("sit", 30)] {
+            let (run, by_function) =
+                made_for(&mut engine, "pose", None, &json!({"pose": pose}), 1).unwrap();
+            assert!(by_function, "{pose}");
+            assert_eq!(stands(&run), [share], "{pose}");
+        }
+        // No height given: only its line, which the mind words itself, so no stand moves.
+        let (run, _) = made_for(&mut engine, "pose", None, &json!(null), 1).unwrap();
+        assert!(stands(&run).is_empty());
+        // A height it doesn't have is refused as the function refuses it.
+        assert!(made_for(&mut engine, "pose", None, &json!({"pose": "taller"}), 1).is_err());
+        // Another part's impulse goes by the skill's steps (`run_now`), never as a person's call:
+        // Pose's only step is its line, so its args choose no height.
+        let made = made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1);
+        eprintln!(
+            "impulse: {:?}",
+            made.as_ref().map(|(run, by)| (&run.calls, by))
+        );
+        let (run, by_function) = made.expect("Pose's steps, its line");
+        assert!(!by_function);
+        assert!(stands(&run).is_empty());
+    }
+
+    /// A function's run made for `skills/run` isn't marked as run until it starts: one refused
+    /// after it is made (the gate holds it, it needs its owner) is no run, so a dance refused is
+    /// not "just danced" (#8640). Asked again at once, it is made again, not told its `[again]`.
+    #[test]
+    fn a_functions_run_for_skills_run_is_marked_only_once_it_starts() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let dance = pai_skills::load_with(&root.join("dance"), true).unwrap();
+        let mut engine = Engine::new(vec![dance], true);
+        let (_, by_function) = made_for(&mut engine, "dance", None, &json!(null), 1_000).unwrap();
+        assert!(by_function);
+        assert_eq!(engine.tool_ran_at("dance"), None, "made, not run");
+        // Refused after it was made: asked again at once, it is made again.
+        let (_, again) = made_for(&mut engine, "dance", None, &json!(null), 2_000).unwrap();
+        assert!(again);
+        // Once it starts (`run_named` marks it past every refusal), `[again]` holds.
+        engine.tool_ran("dance", 2_000);
+        assert!(made_for(&mut engine, "dance", None, &json!(null), 3_000).is_err());
+    }
+
+    /// A run `skills/run` makes is refused what a function's call is
+    /// refused before it is a run. A skill that looks, with no yes to its camera; preparing to
+    /// unplug that the skill may not ask, or that the lamp hasn't enabled.
+    #[test]
+    fn a_run_for_skills_run_is_refused_what_a_function_call_is() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let (looks, unplug, pose) = (
+            load("look-for-things"),
+            load("prepare-unplug"),
+            load("pose"),
+        );
+        let granted = May {
+            skill: unplug.name.clone(),
+            permissions: unplug.permissions.clone(),
+            ..May::default()
+        };
+        let engine = Engine::new(vec![looks.clone(), unplug.clone(), pose.clone()], true);
+        let nothing = May::default();
+        // An installable skill that looks: the owner hasn't said yes to its camera.
+        assert!(looks.looks());
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &looks.name, &[Call::Look], true),
+            Some("camera_not_allowed")
+        );
+        // Preparing to unplug: not granted, then granted and not enabled, then both.
+        let prepare = [Call::PrepareUnplug];
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &unplug.name, &prepare, true),
+            Some("not_permitted")
+        );
+        assert_eq!(
+            refused_before_a_run(&engine, &granted, &unplug.name, &prepare, false),
+            Some("unplug_not_enabled")
+        );
+        assert_eq!(
+            refused_before_a_run(&engine, &granted, &unplug.name, &prepare, true),
+            None
+        );
+        // A core skill that neither looks nor unplugs runs.
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &pose.name, &[Call::Stand(30)], false),
+            None
+        );
     }
 }

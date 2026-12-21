@@ -18,7 +18,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
 | The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
-| How each act went (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-skills`; and the end of the mind's own words: `pai-voice` (a say) and `pai-world` (a reply the voice said for a line) | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told; and, on the line after a cut-in, a note that the person cut in |
+| How each act went (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-skills`, `pai-tasks`; and the end of the mind's own words: `pai-voice` (a say) and `pai-world` (a reply the voice said for a line) | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told; and, on the line after a cut-in, a note that the person cut in |
 | What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
 
 ## What it asks
@@ -27,7 +27,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 |---|---|---|---|
 | `body/move` | `pai-body` | a named move: `nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down` | `{id, cause, claim, move}` |
 | `actions/call` (private) | `pai-actions` | the lamp's own settings: its volume, its light, its timers and reminders | `{op: call, name, args, id, cause, claim}` |
-| `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only | `{id, cause, claim, skill, args}` |
+| `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only. A person's stand (`set_pose`: stand up tall, back to normal, lower, sit) is the Pose skill, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15) | `{id, cause, claim, skill, args}` |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep | `{op: remember, at_unix_ms, text}` |
 | `memory/recall` (private) | `pai-memory` | above | |
 | `voice/say` (private action) | `pai-voice` | a moment's words, each piece an ask the voice ends with one `robot/outcome` naming the decision | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s, cause: the decision's id, claim}` (claim at `skill`, the lamp's own line at an opening; its `clock_id` is the kernel's boot id, or `host` where there is none, as on a Mac: the real voice refuses that one, `claim_other_clock`, and only the virtual lamp's stand-in voice takes it) |
@@ -44,7 +44,7 @@ outcomes together, at most 1.5 s in all, and tells the model each act's `state`:
 `failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or `started` while no outcome
 has come (a nod still going, a long skill), which is worded as under way, never as done. An ask its
 actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
-`pai-body`, `pai-actions`, `pai-skills`, `pai-voice` and `pai-world`.
+`pai-body`, `pai-actions`, `pai-skills`, `pai-tasks`, `pai-voice` and `pai-world`.
 
 When the person cuts in on the mind's words, the next line is answered knowing it (the mind's
 checklist test 161, `src/repair.rs`). The mind keeps the decisions whose words went out, the newest
@@ -77,7 +77,11 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 ## A line, step by step
 
 1. The line comes on either door. A newer line from either door stops an older answer at its next
-   piece.
+   piece. One whose words were already heard reads the rest of its model's round, at most 3 s
+   (`PROMISED_WITHIN`), and asks the acts it called, since its words promised them. It says
+   nothing more and asks no second round. A newer line that takes it back leaves those acts unasked:
+   any no word, or "not", "wait", "actually", "instead" or "hold" (`repair::takes_back`, looser
+   than a task's plain no, so "No, not that." counts).
 2. The world view, memory's recall and the settings on offer are read together.
 3. The model is asked with the persona, the moment and what memory recalled, and the acts it may
    ask.
@@ -113,7 +117,9 @@ are taken, and any it took past it are stopped (`cancel`). The lamp never says a
 Checked in code, before any ask, never left to the prompt ([the twelve rules](brain-v3-rules-in-code.md)):
 
 - **A stop ends the acts too.** Once the answer is cut (the voice hung up: a person talked over the
-  lamp, said stop, touched it) or a newer line came, no act is asked.
+  lamp, said stop, touched it), no act is asked. Nor is one once a newer line came, unless the
+  answer's words were heard first and the newer line doesn't take it back: then the acts those
+  words promised are asked (step 1).
 - **The gate's hold.** Each act is asked of the gate as a person's (`GateHold::holds` with
   `person` and its output), read again before each act. Every act in answer to a line is the
   person's, and no scope holds one (contract 0.9, 0.10), so a person's turn is never held in part.
