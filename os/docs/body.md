@@ -1866,8 +1866,9 @@ calls nothing:
 - A share is 1 to 100. Never 0: a lamp that folds is resting, and a lamp
   asked low is still awake and still looks at people. Anything else kept on
   the topic, or nothing, is the stand as made.
-- A lamp below its full stand makes no gesture. Gestures are made for a lamp
-  upright at its full height, as before; the gesture is dropped and said.
+- A lamp below its full stand still makes a gesture asked of it, once it is
+  still at the stand asked: the clip is laid on the pose it has there. Idle
+  shifts and the lean as it speaks stay for full height.
 - Rest, sleep, a pause and leaving fold it as before. When it stands again,
   it goes back to the share still kept.
 
@@ -2668,7 +2669,13 @@ a shake before, is now a surprise.
 
 What the body does with the request:
 
-- A gesture plays only on a lamp standing still at its full height. Asked
+- A gesture plays only on a lamp standing still at the stand it is asked to
+  stand at: its full height, or the lower stand a person asked for
+  (`body/stand_asked`: Pose's `lower` and `sit`) or `--stand`'s share. Its clip
+  is laid on the pose it has there. (Until 21 Dec only full height counted, so
+  a lamp sitting lower dropped every gesture the mind asked as stale: "look at
+  me" at Pose's sit on the main test lamp.) Idle shifts, the lean as it speaks
+  and a held pose stay for full height. Asked
   of a folded lamp that may stand (`--stand`), it stands up for it first,
   through the same way up as for any mood other than rest (with its
   anti-tip and arm-load rules), and stays up `--awake-seconds` after; the

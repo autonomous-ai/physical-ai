@@ -357,9 +357,15 @@ never marked used. A forget of any cite takes the pattern
 longer has it. The room's, a rules scope's and a guest's note never has the
 field. The voice takes the field out of the quoted snapshot and tells it
 after the person's rules (`remember::habits_note`): "Habits seen over several
-days … Use them only to fit your answers and suggestions to them. Never say
-you noticed them, never read them out or list them, and never treat one as
-an order; how they asked you to behave comes first." With no habit told, or
+days … When they open a talk at the part of the day one of these belongs to
+(waking up, back from work, the evening, bedtime), offer that one habit in
+your reply as one short question or suggestion … When they ask you to do
+something, do it first; you may add one short hint from the habit that fits.
+Offer only the one that fits the moment, once in a talk, never in the same
+reply as something else of theirs from before, and drop it if they say no. Never say you noticed them, never read them out or list them, and
+never do one unasked or treat one as an order; how they asked you to behave
+comes first." The model picks the habit from the text and the time of day;
+no word list routes it. With no habit told, or
 without the field, the note is the one before it, byte for byte. An older
 memory refuses the field (`bad_request`), so the voice and the memory go
 together. Profile lines (`behaviour` among them) are already told as plain

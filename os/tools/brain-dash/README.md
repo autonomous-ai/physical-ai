@@ -1,0 +1,158 @@
+# brain-dash: watch Brain v3 think on your lamp
+
+A live dashboard for one lamp, served on your own computer at `http://127.0.0.1:8770/` (loopback only), read
+from the lamp over one SSH session. Any team can run it against its own lamp from a checkout of this branch:
+
+```sh
+python3 os/tools/brain-dash/serve.py --lamp lamp-XXXX
+```
+
+It reaches the lamp as [lamp-lock.sh](../lamp-lock.sh) does: `PAI_SSH` (the ssh command; default ssh with
+BatchMode, a 15 s connect timeout and a keepalive), `PAI_SSH_OPTS` (extra options, such as `-J <host>` for a jump
+host), `PAI_USER` (default `orangepi`) and the host `<lamp>.local`. Or give the whole command with
+`--ssh "ssh ... user@host"`. The login user needs `sudo -n` on the lamp, as the [bench](../brain-v3-bench/)'s does.
+Python 3 only, nothing to install, here or on the lamp. Stop it with Ctrl-C.
+
+Its kept files (the design as data, the last picture, and which program was seen sending which topic) go in
+`--state`, by default `~/.cache/brain-dash/<lamp>`, with its log, `serve.log`: a folder only you can read
+(`0700`, its files `0600`). The Turns rows are never saved there: they say when a person talked to the lamp, so
+they stay in the server's memory, and after a restart the Turns view starts empty. `--port` changes the port.
+The server answers only to `127.0.0.1:<port>` and `localhost:<port>`.
+
+**A shared lamp is taken in turns** (`os/docs/joining.md`, "Sharing a lamp"). Before each session the server asks
+`lamp-lock.sh <lamp> status`, and while another holds the lamp it does not connect: a test may be measuring,
+and this view is a listener on the lamp's bus, not a pure reader (see [What leaves the lamp](#what-leaves-the-lamp)).
+The page says the lamp is in use, and the server asks again every minute. `--beside-the-lock` watches anyway:
+only where the PM said a lamp may be watched during its tests.
+
+**It reads the lamp only while watched**: the SSH session runs while a page is open and visible, and ends 60 s
+after the last one closes or hides. With nobody watching, nothing runs on the lamp.
+
+## The views
+
+- **Brain v3**: the design's programs in their lanes, every link the design draws, coloured by what the lamp does
+  with it. See [The Brain v3 view](#the-brain-v3-view).
+- **Turns**: one row per line the lamp heard, and one per start of its own. See [Turns](#turns).
+- **Machine**: every unit as a part in its lane, every topic as a pin on its publisher, a link to each part that
+  reads it; a unit that runs the trial build carries the A/B badge.
+- **The loop**: senses → world → policy → actors → feedback, the real messages between them.
+- **Who talks to whom**: each row a part, each column a topic by family; ▲ sends it, ● listens to it.
+- **Table**: every topic with family, publisher, readers, real rate and last message; sortable.
+
+**1 dot = 1 real message**, shown about 2 s after the lamp's kernel stamped it. Faint dots are steady streams the
+lamp sends ten or more times a second (audio, animation, sensors), bright dots everything else.
+
+## Turns
+
+**One row per line the lamp heard** (`hearing/line`), the newest at the top, live:
+
+| Column | What it is | From |
+|---|---|---|
+| When | the line's first message | `hearing/line` |
+| Wake score | the highest name score from 2 s before the line to its end | `name/heard`, else pai-name's journal |
+| Called by | its name, the open window, touch, computer, the words (the voice's verdict: the text shows it was called), or not to the lamp | `hearing/line`'s `called.why`, else the voice's verdict |
+| The mind | said, or quiet and why; "held back by the voice" when the mind never had it | `mind/decision`, else pai-mind's journal |
+| First word | the first answer audio, ms after the words were heard; marked *mind* when only the mind's first words are known (ms after the line came to it) | pai-voice's journal, pai-mind's journal |
+| Acts | each act of the decision, its actor and act, and how it went: **done**, **failed**, **refused** or **cut** (`robot/outcome`'s did, failed, dropped and cut), with why, who outranked it, and how long it took; and how many the decision named that have no outcome yet | `robot/outcome` by `cause` |
+| Cut | whether the answer was cut, and by whom (or superseded by a newer line) | pai-mind's journal (`cut`, `superseded`), the voice's own `cut` outcome |
+
+**The mind by time.** Today the voice hands a line to the mind by its chat door, so the mind names the line by
+its own id (`h-…`), not by `hearing/line`'s. Such a row is joined by time (the mind took it between the line's start
+and 5 s after its end) and says **by time**. When the voice calls `mind/hear` with `hearing/line`'s id, the rows
+join by id with no change here.
+
+**The lamp's own starts**: one row per impulse the choice judged (`policy/decisions`), the newest at the top: the
+impulse (its skill and kind, from `skills/impulses` or `mood/impulses`), the choice's latest verdict (go, wait or
+dropped, why, and to the skill or the mind) and when it went if it went, how many verdicts it had, the mind's
+decision when it was a moment the mind worded (`mind/decision` with `cause: moment`), and each act with its
+outcome (`robot/outcome` whose `cause` is the impulse or that decision).
+
+Rows are kept for the last 60 lines and 40 starts that came while the server ran; at a session's start, pai-mind's,
+pai-voice's and pai-name's journals give the last 15 minutes again (nothing is counted twice). **No words**: the
+rows are made of ids, codes, numbers and times, because nothing else reaches this computer (see
+[What leaves the lamp](#what-leaves-the-lamp)).
+
+## The Brain v3 view
+
+The design's programs in its lanes, left to right as in the design's diagrams: **Senses** → **Detectors** →
+**World** → **Deciders** → **Actors**. pai-voice and pai-body are drawn twice, as the design draws them: what they
+sense, what they do. A link back to an earlier lane runs along the band at the top, as `robot/outcome` does.
+
+- **A box** is a program: its light (running, stopped, not on this lamp), its CPU and restarts, and **TRIAL** when
+  its main process runs from `/opt/pai-brain-trial/` (the B arm). **A line in a box** is a topic it puts out, with
+  its rate or age; **ASK** lines are the services it calls.
+- **A link** is one topic from its writer to one reader, as the design names it; a **dashed** link is an ask. Its
+  colour says how the lamp does it: green, flowing as designed; grey, declared but silent; red, expected with no
+  publisher (or, for an ask, refused or not served); orange, expected with no reader (dotted when the topic is a
+  kept value its reader may read from its `latest` file when it needs it); faint dotted, not yet, where the design
+  says so; purple (switch "Not in the design"), on the lamp but not in the design.
+- **Click** a box, a topic or an ask for its contract row and everything the lamp shows of it. Hover follows a
+  box's links. `/` searches, Esc clears.
+- **Design vs lamp** (right): the counts, then every link and ask that is not as designed, with why.
+- **The last line, step by step** (right): the newest heard line's chain with the time between steps, from
+  `hearing/line` to the choice, the mind, each ask's receipt, `robot/outcome`, `learn/notes` and the first answer
+  audio; **ID** marks a step joined by an id it carries, **TIME** one joined by time.
+
+**The design, as data.** At its start the server runs [brain_design.py](../brain-v3-design/brain_design.py) on
+the checkout it runs from: the topics and services tables of [the contract](../../docs/brain-v3-contract.md) and
+the table of programs in [the design](../../docs/brain-v3.md), with every link flagged design, awaited or today.
+The page shows the contract version and the commit (top of "Design vs lamp"). After the docs change, pull and
+start the server again.
+
+## What leaves the lamp
+
+One SSH session; nothing is installed on the lamp, and nothing is written but the listener's sockets. It is a
+**listener, not a pure reader**: it puts one subscriber socket on each topic some program already listens to, as
+`pai-bus tap` does, so a latency measured beside it is measured with it there. It publishes nothing and changes
+no unit.
+
+- **`lamp_loop.py`**, sent on standard input, as the `pai` user (`sudo -n -u pai`):
+  - every 2 s, the bus's structure (topic folders, publisher entries and their drop counts, subscriber sockets,
+    declarations, the header line of kept values), the units through systemd's D-Bus API and their cgroup files,
+    each service's main program path, and the processes behind the bus;
+  - every 10 s, the runtime drop-ins and runtime units under `/run/systemd/system` (the trial's B arm): the program
+    each runs and its `PAI_*` switches (or their spelling before the rename) whose value is a short plain word, nothing else;
+  - **the listener**: one subscriber socket named `dash` on each topic some program already listens to (so no
+    program sends a message only for this view), made and removed the way the bus library does it. Every 1 s it
+    sends each message's send time (the kernel's stamp), size and sender pid (the kernel's credentials).
+    Messages are taken with a 1-byte buffer, so no payload is copied, except the closed fields below. It never
+    listens to the topics that stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`), `mind/thread`, audio streams, a
+    private service's asks and replies, or `voice/` and `mic2/` (with it on them, the first answer audio was
+    181 ms slower over 30 turns each way; those links are judged by their publisher entries). For a private
+    service it listens to `<name>/done`, the bus's content-free receipt of each call (the caller's unit, a status,
+    sizes, a time).
+  - **read whole, on the lamp, for a fixed list of fields** (`FIELDS` and `RECEIPT` in the loop; anything else in
+    the message is dropped there): `world/state` (numbers and states, never `felt`), `policy/decisions`,
+    `name/heard` (score), `voice/state`, `voice/timing`, `voice/turn`, `hearing/line` (its id, final, called and
+    why, start; never `who`), `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
+    `robot/outcome`, `world/events`, `learn/notes`, and every `<name>/done` receipt; and the kept values of the
+    voice's state, mute and privacy, the build, the room, the light, the speaker, the voice link, `gate/hold`,
+    `gate/senses`, `body/posture`, `hearing/turn`, `memory/ahead`, `skills/impulses` and `mood/impulses` (ids, skill
+    names, codes, numbers, times). Each id, code and name must match `pai_msgs`'s own alphabets (no space, so a
+    sentence cannot pass for one).
+- **`journal_filter.py`**, given to `python3 -c` as its own source text, as the login user: follows pai-voice's,
+  pai-name's, pai-policy's and pai-mind's journal and keeps, for known lines only, a time, numbers, ids and a fixed
+  code (the name's score, words heard as a count, the first answer audio in ms, the answered or held-back reason,
+  the policy's decisions, and pai-mind's lines, which it writes "never the words": a line's id, how it ended, its
+  times and its model's rounds, its acts' count, a decision's ids). A line no rule knows is dropped on the lamp.
+
+**Cost** (a lamp with about 300 topics, the loop listening on about 130 of them, about 200 messages a second): the
+loop about 1.7% of one core, the journal follower 0.02%, about 18 MB.
+
+## Privacy
+
+- Names, states, counts, rates, ids and times only. Never read: a person's words or names, audio, `mind/thread`,
+  the words of `voice/heard`, `voice/said` or `voice/line`, memory's contents, a private service's asks or answers,
+  and the topics and fields `pai_msgs` keeps on the lamp. Journals only through `journal_filter.py`'s fixed rules.
+- Nothing under `/etc`, and no key, token or credential file, is read.
+- The lamp's host, as ssh is given it, is never written to a page or a log.
+- The page makes no request except to the server it came from, and uses no CDN or external file.
+
+## Test
+
+```sh
+python3 -B -I os/tools/brain-dash/dash-test.py
+```
+
+Without a lamp: `serve.py --replay FILE.jsonl --port 8779` plays recorded lamp lines again (one line each, as the
+loop prints them; `{"k": "J", "t": ms, "e": {...}}` is a journal event).
