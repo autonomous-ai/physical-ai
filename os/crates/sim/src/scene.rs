@@ -318,7 +318,7 @@ fn time_of(word: &str) -> Option<Duration> {
 
 /// Whether a line calls the lamp by its name at its start, as `pai-name`
 /// would hear it.
-fn calls_the_lamp(text: &str) -> bool {
+pub(crate) fn calls_the_lamp(text: &str) -> bool {
     let words: Vec<String> = text
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
@@ -559,8 +559,9 @@ pub fn play_after(
 pub struct Options {
     /// Real time between declaring every topic and the first look.
     pub warmup: Duration,
-    /// Each `say` also asked of `pai-mind` (`mind/hear`).
-    pub mind: bool,
+    /// Each `say` also asked of `pai-mind` (`mind/hear`), on this bus: the
+    /// host's clock, where every ask stays. None, and the mind isn't asked.
+    pub mind: Option<Bus>,
     /// The bus root `pai-schedule` serves on, asked on real time for a
     /// `remind`; none, and a `remind` fails the scene.
     pub schedule_root: Option<PathBuf>,
@@ -661,9 +662,9 @@ pub fn play_with(
     let warmup = options.warmup;
     // Each scene starts with no slide, whatever the one before left.
     clock.leave_slide(Slide::NotWired)?;
-    let mut mind = if options.mind {
+    let mut mind = if let Some(asks) = &options.mind {
         Some(pai_bus::service::Client::new_private(
-            bus,
+            asks,
             MindHearRequest::SERVICE,
             MindHearRequest::STEM,
             "voice",
@@ -725,7 +726,7 @@ pub fn play_with(
                     out.heard.publish_json(now_us, &line)?;
                     played.lines += 1;
                     person.last_us = Some(now_us);
-                    if let Some(client) = mind.as_mut() {
+                    if let (Some(client), Some(asks)) = (mind.as_mut(), &options.mind) {
                         let called = calls_the_lamp(text);
                         let request = MindHearRequest {
                             line: format!("scene-{}-{}", std::process::id(), played.lines),
@@ -740,7 +741,7 @@ pub fn play_with(
                         match ask_mind(client, &request) {
                             Ok(true) => {
                                 played.mind_taken += 1;
-                                hear_out(bus.clone(), request.line.clone());
+                                hear_out(asks.clone(), request.line.clone());
                             }
                             Ok(false) => played.mind_busy += 1,
                             Err(error) => {
@@ -998,6 +999,11 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
         Err(_) => make_clock(dir)?,
     };
     let bus = clock.bus(&root)?;
+    // The mind takes a line only from pai-voice: with `--mind` this process
+    // goes in the parts' table as that part (units.rs).
+    if mind {
+        crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
+    }
     let began = std::time::Instant::now() + WARMUP;
     // The schedule keeps the host's time: a scene that sets a reminder plays
     // at real time, never faster.
@@ -1015,7 +1021,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
     };
     let options = Options {
         warmup: WARMUP,
-        mind,
+        mind: mind.then(|| Bus::new(&root)).transpose()?,
         schedule_root: Some(root.clone()),
     };
     play_with(&events, &clock, &bus, &options, |at| {
@@ -1143,8 +1149,10 @@ mod tests {
                 .unwrap();
         let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
+        // The mind's asks are on the host's clock, on a scene too.
+        let real = Bus::new(dir.join("bus")).unwrap();
         let mut mind = Server::bind_private_for_test(
-            &bus,
+            &real,
             MindHearRequest::SERVICE,
             MindHearRequest::STEM,
             "mind",
@@ -1186,7 +1194,7 @@ mod tests {
                 asked
             });
             let options = Options {
-                mind: true,
+                mind: Some(real),
                 ..Options::default()
             };
             let played = play_with(&events, &clock, &bus, &options, |_| true).unwrap();

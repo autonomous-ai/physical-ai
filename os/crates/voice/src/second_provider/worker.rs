@@ -1666,6 +1666,7 @@ pub fn search_for(
     config: &crate::second_config::SecondConfig,
     route: RouteFlags,
     credentials: Option<&std::ffi::OsStr>,
+    bus_root: Option<&Path>,
 ) -> io::Result<Option<Search>> {
     // The adapter owns search. A legacy search setting must not open
     // another client or require its credential for this route.
@@ -1684,11 +1685,15 @@ pub fn search_for(
                 .deepseek_base_url
                 .as_deref()
                 .unwrap_or(crate::second_config::DEEPSEEK_BASE_URL);
+            // The search is asked of `pai-search` (`search/ask`), which reaches DeepSeek's
+            // through `pai-cloud`; a page is still read here by DeepSeek's fetch.
+            let asks = bus_root.and_then(|root| pai_bus::Bus::new(root).ok());
             eprintln!(
-                "pai-voice second: DeepSeek's search {}",
+                "pai-voice second: web searches asked of pai-search on the bus ({}); pages read by DeepSeek's fetch {}",
+                if asks.is_some() { "search/ask" } else { "no bus: every search fails" },
                 deepseek_where(&config.hosted)
             );
-            Search::deepseek_at(base, key.expose())
+            Search::deepseek_at(base, key.expose()).map(|search| search.asking_on(asks))
         }
         Some(SearchRoute::Exa) => {
             let service = config.search.as_ref().ok_or_else(|| {
@@ -3052,7 +3057,13 @@ pub fn serve(
     }
     // A web search as functions of its own, with PAI_SECOND_SEARCH:
     // declared beside the lamp's tools and answered here.
-    let search = search_for(&config, route, credentials.as_deref())?.map(Arc::new);
+    let search = search_for(
+        &config,
+        route,
+        credentials.as_deref(),
+        files.bus_root.as_deref(),
+    )?
+    .map(Arc::new);
     let searched = search
         .as_ref()
         .map(|search| search.declarations())
@@ -30254,7 +30265,7 @@ mod tests {
                 .to_string();
             assert!(error.contains(name), "{error}");
         }
-        let error = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs)
+        let error = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs, None)
             .err()
             .unwrap()
             .to_string();
@@ -30271,18 +30282,18 @@ mod tests {
             assert!(error.contains("CREDENTIALS_DIRECTORY"), "{error}");
             assert!(!error.contains("secret"), "{error}");
         }
-        let found = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs)
+        let found = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs, None)
             .unwrap()
             .unwrap();
         assert!(found.answers(super::super::net::search::FETCH));
         assert!(
-            super::search_for(&config(), search(SearchRoute::OpenRouter), dirs)
+            super::search_for(&config(), search(SearchRoute::OpenRouter), dirs, None)
                 .unwrap()
                 .is_none()
         );
-        assert!(super::search_for(&config(), search(SearchRoute::Exa), dirs).is_err());
+        assert!(super::search_for(&config(), search(SearchRoute::Exa), dirs, None).is_err());
         assert!(
-            super::search_for(&config(), RouteFlags::default(), dirs)
+            super::search_for(&config(), RouteFlags::default(), dirs, None)
                 .unwrap()
                 .is_none()
         );
@@ -30390,13 +30401,15 @@ mod tests {
             search: Some(SearchRoute::DeepSeek),
             ..RouteFlags::default()
         };
-        let search = super::search_for(&config, search_route, None)
+        let search = super::search_for(&config, search_route, None, None)
             .unwrap()
             .unwrap();
+        // The search itself is asked of pai-search on the bus; a page is still read by
+        // DeepSeek's fetch, over the relay, with its key.
         search
             .answer(
-                super::super::net::search::NAME,
-                &serde_json::json!({"query": "rain in Hanoi"}),
+                super::super::net::search::FETCH,
+                &serde_json::json!({"url": "https://example.com/rain"}),
             )
             .await;
         let seen = server.await.unwrap();
@@ -30409,7 +30422,7 @@ mod tests {
         assert!(chat.contains(r#""thinking":{"type":"disabled"}"#));
         let searched = seen[1].to_lowercase();
         assert!(
-            searched.starts_with("post /deepseek/v1/tools/search http/1.1"),
+            searched.starts_with("post /deepseek/v1/tools/fetch http/1.1"),
             "{searched}"
         );
         assert!(searched.contains("authorization: bearer relay-key"));

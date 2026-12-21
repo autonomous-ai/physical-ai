@@ -940,6 +940,8 @@ impl Lamp {
             pattern,
             fade_ms,
             pixels,
+            id: None,
+            cause: None,
         };
         match out.publish(&request) {
             Ok(0) => Err(Error::new(
@@ -1923,6 +1925,8 @@ impl Parts for Lamp {
             }),
             fade_ms: None,
             pixels: None,
+            id: None,
+            cause: None,
         };
         // A ring that takes nothing (no light requests here) or an error is
         // no one's business: the cue is a courtesy, never a reason to fail.
