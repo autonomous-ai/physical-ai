@@ -32,6 +32,8 @@ pub const MOST_SOURCES: usize = 16;
 
 struct Held {
     request: LightRequest,
+    /// When, on the ring's clock, it was last taken: a renewal moves it.
+    taken_at_us: u64,
     /// The order it was taken in, so the newest of equal priority wins.
     order: u64,
     /// When, on the ring's clock, this claim began: kept while it is
@@ -107,6 +109,7 @@ impl Requests {
         });
         self.held.push(Held {
             request,
+            taken_at_us: now_us,
             order,
             since_us,
             before_person: was_before,
@@ -142,6 +145,21 @@ impl Requests {
     /// The request shown at `now_us`, if one holds and has not given way.
     pub fn shown(&self, now_us: u64) -> Option<&LightRequest> {
         self.shown_at(now_us).map(|at| &self.held[at].request)
+    }
+
+    /// [`Requests::shown`], with when its asker last asked for it.
+    pub fn shown_taken(&self, now_us: u64) -> Option<(&LightRequest, u64)> {
+        let held = &self.held[self.shown_at(now_us)?];
+        Some((&held.request, held.taken_at_us))
+    }
+
+    /// When the next claim that holds at `now_us` lapses, if one holds.
+    pub fn next_lapse(&self, now_us: u64) -> Option<u64> {
+        self.held
+            .iter()
+            .filter(|held| held.request.claim.holds_at(&self.clock_id, now_us))
+            .map(|held| held.request.claim.until_us)
+            .min()
     }
 
     /// Tells `tell(source, by)` of each request that holds at `now_us` but

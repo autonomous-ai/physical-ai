@@ -5756,7 +5756,7 @@ gone ([switches.md](switches.md)). What happens:
     "NEW would start at the same moment as A, B and C, which are on the
     lamp, and they all use the light. Shall I replace them all, keep them
     all (they may take turns), or cancel?". Keep promises no winner (Heron's P2 on #6614): the ring shows the newest claim of equal
-    priority (`ring_requests`), and pai-skills starts the runs of one
+    priority ([light.md](light.md)), and pai-skills starts the runs of one
     event in its folders' name order, each on a thread of its own, so
     nothing makes the newer one's claim come last. A queued make can report this with
     `made_clash::cut_line`. An interrupted voice make stays silent.

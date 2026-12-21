@@ -1668,7 +1668,7 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     }
     // 38 since pai-addons and pai-policy, two of them, were retired (Brain v3,
     // 20 Dec 2026), with pai-choice added.
-    assert_eq!(gated.len(), 38, "{gated:?}");
+    assert_eq!(gated.len(), 39, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }

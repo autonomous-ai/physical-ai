@@ -19,7 +19,7 @@ const BAD: &str = "unverified product unit inventory";
 /// target, both withdrawn by a return. 21233's camera socket and template
 /// have no new unit: the move retires them ([`RETIRED`]).
 /// Brain v3's new parts on `first/brain-v3` (`pai-posture`, `pai-gate`,
-/// `pai-attention`, `pai-learn`, `pai-choice`) are added the same way: no lamp has any of them
+/// `pai-attention`, `pai-learn`, `pai-choice`, `pai-light`) are added the same way: no lamp has any of them
 /// (`BRAIN_V3_ADDED`). A new part's unit in `deploy/product` takes a line
 /// here and its pair in `original-units.txt`.
 pub(super) const ADDED: &[&str] = &[
@@ -29,6 +29,7 @@ pub(super) const ADDED: &[&str] = &[
     "lamp-attention.service",
     "lamp-learn.service",
     "lamp-choice.service",
+    "lamp-light.service",
 ];
 /// Of [`ADDED`], Brain v3's parts: the old names of units no build before
 /// the brain branch has, which the 21233 image's inventory never held.
@@ -39,6 +40,7 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
     "lamp-attention.service",
     "lamp-learn.service",
     "lamp-choice.service",
+    "lamp-light.service",
 ];
 /// 21233's units no build carries now (#10152: the eyes' camera socket and
 /// its template, whose helper answers the bus). Left as found they would

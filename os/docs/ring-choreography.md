@@ -862,11 +862,13 @@ that takes the light (`src/ring_light.rs`). Started with
   owning the lamp) says nothing, so `light/drawn` is what was on the ring,
   where `light/state` is what was taken;
 - with `--light-requests` (the coordinator adds it when the voice's unit
-  has `PAI_LIGHT_REQUESTS=on`, #940) takes lights asked for that lapse on
-  `light/request` (`pai_msgs/LightRequest`, `src/ring_requests.rs`): a
-  skill's glow, or anything else that must not leave the person's light
-  changed. Each asker (`claim.source`) has one request, its newest. The
-  ring shows the highest priority that holds on the host's boot clock
+  has `PAI_LIGHT_REQUESTS=on`, #940) shows lights asked for that lapse on
+  `light/request` (`pai_msgs/LightRequest`): a skill's glow, or anything
+  else that must not leave the person's light changed. `pai-light` settles
+  which one ([light.md](light.md), `crates/light/src/requests.rs`) and says
+  it on `light/show`; while it says nothing the ring takes `light/command`
+  itself and shows no request. Each asker (`claim.source`) has one request,
+  its newest. The one shown is the highest priority that holds on the host's boot clock
   (`/proc/sys/kernel/random/boot_id`), the newest claim of equal priority
   (a renewal keeps its claim's place, so two skills renewing in turn never
   swap the light), and the person's light again once none does, with no

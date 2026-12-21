@@ -104,6 +104,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // The hard stops: the privacy slide and sleep, said as gate/senses and gate/hold (Brain v3,
     // docs/brain-v3.md). Nothing obeys them yet.
     embedded!("pai-gate.service"),
+    // Which light the ring shows at rest, which the voice draws (Brain v3, docs/light.md).
+    embedded!("pai-light.service"),
     // What a person did after each act, for the choice and the mood (Brain v3, docs/learn.md).
     embedded!("pai-learn.service"),
     // Brain v3's choice: which impulse goes, when, and how (docs/brain-v3.md), split out of pai-policy.
@@ -220,6 +222,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-health.service",
     "pai-keeper-restart@.service",
     "pai-learn.service",
+    "pai-light.service",
     "pai-memory.service",
     "pai-mood.service",
     "pai-name.service",

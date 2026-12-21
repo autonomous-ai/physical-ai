@@ -154,6 +154,7 @@ const PARTS: &[&str] = &[
     "pai-health",
     "pai-keeper-restart",
     "pai-learn",
+    "pai-light",
     "pai-memory",
     "pai-mood",
     "pai-name",
