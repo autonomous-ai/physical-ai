@@ -4862,6 +4862,9 @@ once the envelope was read), and its `reason` is the step it reached
 | `fetching` | the rollout grant: none yet, or the lamp is outside its share |
 | `switching` | after the grant, up to starting the job |
 
+A lamp below 21233 that installs the signed 21233 step goes through the
+checks again after it, so a try that stops there says `checking`.
+
 The same deferral every 900 s is the same end, so the old product's alerts
 tell it once, and again only when the step changes. With Auto update off
 the try still ends `not-quiet`, its build waiting for Update now. The

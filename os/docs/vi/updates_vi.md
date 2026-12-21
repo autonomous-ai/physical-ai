@@ -229,6 +229,9 @@ kê), và `reason` là bước nó đã tới (`job::Said`):
 | `fetching` | quyền cập nhật theo đợt: chưa có, hoặc đèn nằm ngoài phần được cấp |
 | `switching` | sau khi có quyền, cho đến lúc khởi động tác vụ |
 
+Đèn dưới 21233 cài bước 21233 đã ký rồi đi lại các bước kiểm tra, nên lần
+thử dừng ở đó báo `checking`.
+
 Cùng một lý do hoãn lặp lại mỗi 900 giây được coi là cùng một kết quả,
 nên cảnh báo của sản phẩm cũ chỉ gửi một lần, và gửi lại khi bước dừng
 thay đổi. Khi Auto update tắt, lần thử vẫn kết thúc `not-quiet`, với bản

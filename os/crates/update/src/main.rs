@@ -1383,18 +1383,17 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     // While the old product runs, this loop is the lamp's only teller of
     // `update/status` (#12192): from its start, so the self-confirm a climb
     // ends with is said, and each try of the migration after it.
-    let mut migration_telling = (config.apply
-        && command == "serve"
-        && pai_update::migration::updater_only(&config.root))
-        .then(|| {
-            pai_update::status::Telling::start(
-                &bus_root,
-                &config.on(&config.records),
-                false,
-                None,
-                &mut say,
-            )
-        });
+    let mut migration_telling =
+        (config.apply && command == "serve" && pai_update::migration::updater_only(&config.root))
+            .then(|| {
+                pai_update::status::Telling::start(
+                    &bus_root,
+                    &config.on(&config.records),
+                    false,
+                    None,
+                    &mut say,
+                )
+            });
     let mut lease = None;
     let mut recovery_attempts = 0;
     let mut retry = std::time::Instant::now();
@@ -1442,15 +1441,15 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         let tried = (lease.is_none()
             && config.self_switch
             && matches!(outcome, round::Outcome::Refused(_)))
-            .then(|| {
-                pai_update::migration::job::advance(
-                    &config,
-                    &mut channel,
-                    &mut systemd,
-                    asked_now,
-                    &mut said,
-                )
-            });
+        .then(|| {
+            pai_update::migration::job::advance(
+                &config,
+                &mut channel,
+                &mut systemd,
+                asked_now,
+                &mut said,
+            )
+        });
         if let Some(Err(why)) = &tried {
             eprintln!("lamp-update: automatic migration deferred: {why}");
         }
