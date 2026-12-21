@@ -1873,6 +1873,10 @@ pub struct Glimpse {
     /// A clip ran out of frames. Losing the stand is not completion.
     #[serde(skip)]
     pub gesture_finished: bool,
+    /// And no joint it asked something of went half as far as it asked
+    /// (`crate::travel`): the lamp played it and did not make it.
+    #[serde(skip)]
+    pub gesture_short: bool,
     /// A name answered with attention, with no glance clip to report it.
     #[serde(skip)]
     pub answered_name: bool,
@@ -4433,6 +4437,7 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         gesture: None,
         gesture_source: None,
         gesture_finished: false,
+        gesture_short: false,
         answered_name: false,
         gesture_fates: Fates::default(),
         handed_over: None,
@@ -7597,6 +7602,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // gesture asked from outside, on the next glimpse.
     // Keep the end until a successful sample reaches the observer.
     let mut gesture_finished = false;
+    let mut gesture_short = false;
+    // How far the joints went for the move that plays, and which that is.
+    let mut travel = crate::travel::Travel::default();
+    let mut travelling: Option<(&'static str, Option<Source>)> = None;
     let mut pending_woke = false;
     // The awake window from before the gesture waiting was taken, and the
     // one it opened: a pause gives that one back, so the lamp folds.
@@ -9840,6 +9849,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 (None, None) => {
                     gesture_finished = true;
+                    let short = travel.short();
+                    gesture_short = short.is_some();
+                    if from_outside(clip)
+                        && let Some((joint, went, asked)) = short
+                    {
+                        eprintln!(
+                            "pai-body: step {} gesture {} played and was not made: {} went {went:.0} of the {asked:.0} counts it asked",
+                            report.steps,
+                            clip.name,
+                            joint.name()
+                        );
+                    }
                     playing = None;
                 }
                 _ => playing = None,
@@ -11185,6 +11206,31 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
             }
         }
+        let plays = playing.map(|(clip, _)| (clip.name, playing_by.1));
+        if plays != travelling {
+            travel = crate::travel::Travel::default();
+            travelling = plays;
+        }
+        if plays.is_some() {
+            travel.step(
+                [
+                    over_of[0],
+                    over_of[1],
+                    over_of[2],
+                    if standing.is_some() {
+                        gesture_now[3]
+                    } else {
+                        0.0
+                    },
+                    if standing.is_some() {
+                        gesture_now[4]
+                    } else {
+                        0.0
+                    },
+                ],
+                crate::travel::ORDER.map(|joint| samples[joint.index()].position),
+            );
+        }
         let mut glimpse = Glimpse {
             unplug_safe: false,
             unplug_unsafe: None,
@@ -11252,6 +11298,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             face,
             gesture: playing.map(|(clip, _)| clip.name),
             gesture_finished: std::mem::take(&mut gesture_finished),
+            gesture_short: std::mem::take(&mut gesture_short),
             answered_name,
             gesture_source: playing
                 .filter(|(clip, _)| from_outside(clip))
