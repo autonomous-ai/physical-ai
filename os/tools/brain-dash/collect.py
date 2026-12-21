@@ -13,6 +13,7 @@ import time
 
 import boxes
 import programs
+import reply_times
 import turns
 
 # Where this lamp's kept files go (serve.py's --state): the design as data and who was seen sending what.
@@ -201,6 +202,7 @@ class Model:
         self.ticks = 0
         self.brain = getattr(self, "brain", None) or Brain()      # kept across sessions, like the voice turns
         self.turns = getattr(self, "turns", None) or turns.Turns()  # the Turns view's lines and own starts
+        self.replies = getattr(self, "replies", None) or reply_times.Replies()  # the Reply time view's stage lines
         self.skipped = {}         # topic -> why the lamp's listener leaves it alone
 
     def process(self, raw):
@@ -375,6 +377,10 @@ class Model:
             turn_rows = self.turns.snapshot(t)
         except Exception as e:
             turn_rows = {"error": "%s: %s" % (type(e).__name__, e)}
+        try:
+            replies = self.replies.snapshot(t)
+        except Exception as e:
+            replies = {"error": "%s: %s" % (type(e).__name__, e)}
         snap = {
             "v": 1,
             "conn": self.hub.conn,
@@ -393,6 +399,7 @@ class Model:
             "listening": self.listening,
             "brain": brain,
             "turns": turn_rows,
+            "replies": replies,
         }
         self.hub.publish(snap)
 
@@ -453,6 +460,9 @@ class Model:
     def journal(self, ev):
         """One journal event, cut on the lamp to numbers and fixed codes."""
         kind = ev.get("k")
+        self.replies.journal(ev)      # live, read again, or the day's history: each stage line once
+        if ev.get("day"):
+            return                    # the day's history is for the Reply time view only
         self.brain.journal(ev)
         self.turns.journal(ev)
         if ev.get("back") or kind in ("mline", "mdecision"):

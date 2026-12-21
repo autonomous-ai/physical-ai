@@ -275,6 +275,12 @@ svg.focus .port:not(.hl){opacity:.1}
 .progs .pc .tp{display:flex;font:11px var(--mono);color:var(--muted);gap:6px} .progs .pc .tp span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .progs .pc .tp .rt{margin-left:auto;color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .progs .pc .tp.quiet{color:var(--faint)}
+.rt-view table{border-collapse:collapse;font:12px var(--sans);margin:6px 0 14px}
+.rt-view th,.rt-view td{padding:3px 10px 3px 0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rt-view th{color:var(--grey);font-weight:500} .rt-view td:first-child,.rt-view th:first-child{text-align:left}
+.rt-view td .p9{color:var(--grey)} .rt-view td.over{color:var(--red)} .rt-view .seg{margin:4px 0 8px}
+.rt-view .bars{font:11px var(--mono);color:var(--muted)} .rt-view .bar{display:flex;align-items:center;gap:8px;margin:3px 0}
+.rt-view .bar svg{flex:0 0 auto} .rt-view h3{font:600 12.5px var(--sans);margin:12px 0 4px;color:var(--text)}
 .parts.progs .pdet{position:static;width:auto;max-height:none;margin-top:12px;box-shadow:none} .progs .pc .more{font:11px var(--sans);color:var(--faint)}
 .tbl td{padding:6px 10px;border-bottom:.5px solid var(--sep);vertical-align:top;color:var(--text2)}
 .tbl td.mono{font-family:var(--mono);font-size:12px;color:var(--text)}
@@ -451,7 +457,7 @@ svg.focus .port:not(.hl){opacity:.1}
   <div id="body">
     <section id="mainpane">
       <nav id="viewbar">
-        <div class="seg" id="views"><button data-view="parts" title="The design's diagram, live">Brain</button><button data-view="progs" title="Every program of the design, laid out from the contract's links">Programs</button><button data-view="brain" title="Every link of the design, program by program">Brain v3 links</button><button data-view="turns">Turns</button><button data-view="machine">Machine</button><button data-view="loop">The loop</button><button data-view="who">Who talks to whom</button><button data-view="table">Table</button></div>
+        <div class="seg" id="views"><button data-view="parts" title="The design's diagram, live">Brain</button><button data-view="progs" title="Every program of the design, laid out from the contract's links">Programs</button><button data-view="replies" title="Where a spoken reply's time goes, stage by stage">Reply time</button><button data-view="brain" title="Every link of the design, program by program">Brain v3 links</button><button data-view="turns">Turns</button><button data-view="machine">Machine</button><button data-view="loop">The loop</button><button data-view="who">Who talks to whom</button><button data-view="table">Table</button></div>
         <span class="counts" id="counts"></span>
         <span class="bopts" id="bopts"><span class="seg small"><button data-bo="awaited" title="Links the design itself says are not built yet">Not yet</button><button data-bo="extra" title="Links on the lamp that the design does not have (today's code)">Not in the design</button></span></span>
         <span class="streams">Steady streams <span class="seg small" id="streams"><button data-s="faint">faint</button><button data-s="full">full</button></span></span>
@@ -1529,7 +1535,7 @@ const plain = id => PLAIN[id] || label(id);
 
 // the last view watched; the first time, the Brain view (?view=NAME opens another, below)
 let view = (() => { try { return localStorage.getItem("lampdash.view.v3") || "parts"; } catch (e) { return "parts"; } })();
-if (!["parts", "progs", "brain", "turns", "machine", "loop", "who", "table"].includes(view)) view = "parts";
+if (!["parts", "progs", "replies", "brain", "turns", "machine", "loop", "who", "table"].includes(view)) view = "parts";
 let alt = null, altKey = "", earlierOpen = true;
 function setView(v){
   view = v;
@@ -1554,6 +1560,7 @@ function renderAlt(){
   if (view === "brain") renderBrain();
   else if (view === "parts") renderParts();
   else if (view === "progs") renderProgs();
+  else if (view === "replies") renderReplies();
   else if (view === "turns") renderTurns();
   else if (view === "table") renderTable();
   else if (view === "who") renderWho();
@@ -1708,6 +1715,41 @@ function pDetail(d, most = 27){
 function pAgo(ms){ const a = fmtAge(ms); return a === "now" ? a : a + " ago"; }
 function pWidth(rate){ return 1.6 + Math.min(5, Math.log10(1 + (rate || 0)) * 2.6); }
 function pDur(rate){ return rate > 0 ? Math.max(0.6, Math.min(8, 6 / rate)) : 0; }
+// The Reply time view (reply_times.py): each spoken turn's stages, ms after the turn's end.
+const RT_STAGES = {words:"words back", verdict:"call verdict", mind:"to the mind", token:"first token", sound:"first sound"};
+const RT_ROUTES = {all:"all", composed:"composed (the model)", habit:"habit (no model)", voice:"the voice alone"};
+const RT_BAR_MS = 3000;
+let rtRoute = "all";
+function rtMs(ms){ return ms == null ? "—" : (ms / 1000).toFixed(2) + " s"; }
+function renderReplies(){
+  const r = lastFull && lastFull.replies, box = $("altview");
+  if (!r || r.error){
+    const html = `<p class="mtx-head">${esc(!lastFull ? "Waiting for the lamp's first picture…" : r && r.error ? r.error : "No reply times yet.")}</p>`;
+    if (box.dataset.html !== html){ box.innerHTML = html; box.dataset.html = html; }
+    return;
+  }
+  const routes = Object.keys(RT_ROUTES).filter(k => k === "all" || (r.day[k] && r.day[k].n));
+  if (!routes.includes(rtRoute)) rtRoute = "all";
+  const cell = (st, s) => { const v = st && st.stages[s]; if (!v || !v.n) return `<td>—</td>`;
+    return `<td class="${s === "sound" && v.median > RT_BAR_MS ? "over" : ""}">${rtMs(v.median)} <span class="p9">${rtMs(v.p90)}</span></td>`; };
+  const head = `<tr><th>hour</th><th>turns</th>${r.stages.map(s => `<th>${esc(RT_STAGES[s] || s)}</th>`).join("")}</tr>`;
+  const rows = r.hours.slice().reverse().map(h => { const st = h.routes[rtRoute];
+    const at = new Date(h.at); const lbl = at.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+    return `<tr><td>${esc(lbl)}</td><td>${st ? st.n : 0}</td>${r.stages.map(s => cell(st, s)).join("")}</tr>`; }).join("");
+  const day = r.day[rtRoute];
+  const W = 420, MAX = 6000, X = ms => Math.min(W - 2, Math.max(0, ms / MAX * W));
+  const bars = r.turns.filter(t => rtRoute === "all" || t.route === rtRoute).slice(0, 20).map(t => {
+    const ticks = r.stages.filter(s => t[s] != null).map(s => `<line x1="${X(t[s])}" x2="${X(t[s])}" y1="2" y2="12" stroke="${s === "sound" ? (t.sound > RT_BAR_MS ? "#ff453a" : "#30d158") : "#8e8e93"}" stroke-width="2"><title>${esc(RT_STAGES[s])}: ${rtMs(t[s])}</title></line>`).join("");
+    return `<div class="bar"><span>${esc(new Date(t.at).toLocaleTimeString())}</span><svg width="${W}" height="14"><rect x="0" y="6" width="${X(t.sound || 0)}" height="2" fill="#48484a"/>` +
+      `<line x1="${X(RT_BAR_MS)}" x2="${X(RT_BAR_MS)}" y1="0" y2="14" stroke="#ffd60a" stroke-dasharray="2 2"/>${ticks}</svg><span>${rtMs(t.sound)} · ${esc(t.route)}</span></div>`; }).join("");
+  box.innerHTML = `<div class="rt-view"><p class="mtx-head">Where a spoken reply's time goes on the lamp, from its journals (numbers only, no words). Each stage is the time after the person stopped speaking; median, then <span class="q">p90</span>. Today: ${r.day.all ? r.day.all.n : 0} spoken replies.</p>` +
+    `<div class="seg">${routes.map(k => `<button data-route="${k}" class="${k === rtRoute ? "on" : ""}">${esc(RT_ROUTES[k])} (${r.day[k] ? r.day[k].n : 0})</button>`).join("")}</div>` +
+    (day ? `<table><tr><th></th>${r.stages.map(s => `<th>${esc(RT_STAGES[s] || s)}</th>`).join("")}</tr><tr><td>the day</td>${r.stages.map(s => cell(day, s)).join("")}</tr></table>` : "") +
+    `<table>${head}${rows}</table><h3>The newest turns</h3><div class="bars">${bars || "None yet."}</div>` +
+    `<p class="legend">Ticks: words back, call verdict, to the mind, first token (grey), first sound (green, red past 3 s); the dashed line is 3 s. A composed turn asked the model; a habit turn was answered without it; "the voice alone" found no line at the mind.</p></div>`;
+  box.dataset.html = "";
+  box.querySelector(".seg").addEventListener("click", ev => { const b = ev.target.closest("button[data-route]"); if (b){ rtRoute = b.dataset.route; renderReplies(); } });
+}
 // The Programs view (programs.py): every program of the design, in columns the contract's own links give.
 let gSel = null, gKey = "";
 function gState(states){

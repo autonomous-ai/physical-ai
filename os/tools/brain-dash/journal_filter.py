@@ -7,13 +7,15 @@
 # Output: one "J {json}" line each (sent to standard error, beside the loop's standard output), and "J {}"
 # every 5 s, so a closed session ends this within 5 s. Given a time (seconds since 1970) as its argument, it
 # first sends the first-answer-audio lines logged since then (marked "hist"), for the latency record of turns
-# no one watched.
+# no one watched. At each start it also sends the last 26 hours' reply-stage lines (marked "day", beside the live
+# ones), for the Reply time view: pai-voice's heard words, verdicts and first answer audio, and pai-mind's lines.
 import json
 import os
 import re
 import select
 import subprocess
 import sys
+import threading
 import time
 
 HELD = [
@@ -64,6 +66,17 @@ ROUND_TIMES = re.compile(r"; model [0-9]{1,2}: asked at ([0-9]{1,8}) ms, (?:begu
                          r"(?:done at ([0-9]{1,8}) ms|not done)")
 MIND_DECISION = re.compile(r"pai-mind: decision ([A-Za-z0-9_.:@-]{1,64}) for ([A-Za-z0-9_.:@-]{1,64}): "
                            r"said (true|false), quiet ([a-z0-9_:.-]{1,64}|-)$")
+
+
+WRITE = threading.Lock()     # the day's history is read beside the live lines: one writer at a time
+DAY_KINDS = ("heard", "verdict", "first", "mline")
+DAY_GREP = r"heard [0-9]+ words, the last|first answer audio|: its answer is |pai-mind: line "
+
+
+def emit(event):
+    with WRITE:
+        sys.stdout.write("J " + json.dumps(event, separators=(",", ":")) + "\n")
+        sys.stdout.flush()
 
 
 def reduce(line):
@@ -131,8 +144,7 @@ def history(since):
         event = reduce(line)
         if event and event.get("k") == "first":
             event["hist"] = True
-            sys.stdout.write("J " + json.dumps(event, separators=(",", ":")) + "\n")
-    sys.stdout.flush()
+            emit(event)
 
 
 def recent():
@@ -148,8 +160,28 @@ def recent():
         event = reduce(line)
         if event and event.get("k") != "first":
             event["back"] = True
-            sys.stdout.write("J " + json.dumps(event, separators=(",", ":")) + "\n")
-    sys.stdout.flush()
+            emit(event)
+
+
+def day():
+    """The last 26 hours' reply-stage lines, marked "day". The lamp's journal picks them out (--grep) where it
+    can; a journalctl without pattern matching gives every line, and reduce() keeps only these."""
+    base = ["journalctl", "-o", "short-unix", "--no-pager", "--since", "-26h", "-u", "pai-voice", "-u", "pai-mind"]
+    for cmd in (base + ["--grep", DAY_GREP], base):
+        try:
+            run = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
+        except (OSError, subprocess.SubprocessError):
+            return
+        # 1 with nothing said: no line matched; 1 with a complaint: no pattern matching here, so read them all
+        if run.returncode == 0 or (run.returncode == 1 and not run.stderr.strip()):
+            break
+    else:
+        return
+    for line in run.stdout.splitlines():
+        event = reduce(line)
+        if event and event.get("k") in DAY_KINDS:
+            event["day"] = True
+            emit(event)
 
 
 def main():
@@ -159,13 +191,12 @@ def main():
         except ValueError:
             pass
     recent()
+    threading.Thread(target=day, daemon=True).start()
     p = subprocess.Popen(["journalctl", "-f", "-n", "0", "-o", "short-unix", "--no-pager",
                           "-u", "pai-voice", "-u", "pai-name", "-u", "pai-policy", "-u", "pai-mind"],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
 
-    def out(obj):
-        sys.stdout.write("J " + json.dumps(obj, separators=(",", ":")) + "\n")
-        sys.stdout.flush()
+    out = emit
 
     started = beat = time.monotonic()
     buf = b""

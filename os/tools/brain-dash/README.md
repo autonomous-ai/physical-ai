@@ -34,6 +34,8 @@ after the last one closes or hides. With nobody watching, nothing runs on the la
   between the parts. See [The Brain view](#the-brain-view).
 - **Programs**: every program in the design's table, in columns the contract's own links give, each with what it
   sends, what it reads, at what rate and when it last spoke. See [The Programs view](#the-programs-view).
+- **Reply time**: where a spoken reply's time goes, stage by stage, per hour, from the lamp's journals. See
+  [The Reply time view](#the-reply-time-view).
 - **Brain v3 links**: the design's programs in their lanes, every link the design draws, coloured by what the lamp does
   with it. See [The Brain v3 links view](#the-brain-v3-links-view).
 - **Turns**: one row per line the lamp heard, and one per start of its own. See [Turns](#turns).
@@ -131,6 +133,31 @@ start of `serve.py`.
 
 Like the Brain view it needs nothing new on the lamp and reads no message: program and topic names, unit states,
 rates and times only.
+
+## The Reply time view
+
+Every turn the lamp answered aloud, from the journal lines the filter already cuts to numbers (`reply_times.py`).
+Each stage is the time after the person stopped speaking:
+
+| stage | from |
+|---|---|
+| words back | pai-voice: "request N heard W words, the last X ms after the line ended" (the turn's end is X ms before) |
+| call verdict | pai-voice: "request N: its answer is …" |
+| to the mind | pai-mind: "line L: …; the end E ms after it came" |
+| first token | pai-mind's first model round: "begun at B ms" |
+| first sound | pai-voice: "request N first answer audio …" |
+
+- **Routes:** composed (the mind asked its model), habit (the mind answered with no model round, or the voice said
+  its fixed line), and the voice alone (no line at the mind joins the turn).
+- **The join:** a turn and its line at the mind are joined by time. It takes the first line that came to the mind
+  after the words were heard (at most 8 s after, or 1 s before) and before the answer sounded.
+- **The numbers:** the median and the 90th percentile per hour, per route and per stage, and the day's totals. A
+  stage missing from the journal is left out of its own count.
+- **The day's history:** at each session's start the filter sends the last 26 hours of these lines, marked `day`.
+  It asks the lamp's journal to pick them out (`--grep`), or reads them all where that isn't built in. They feed this
+  view only, never the live views.
+- **The newest turns:** each one is drawn as ticks on one clock, with the 3 s bar dashed and the first sound red
+  past it.
 
 ## The Brain v3 links view
 

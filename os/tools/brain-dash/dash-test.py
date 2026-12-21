@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the dashboard's parts that run without a lamp: the Turns rows (turns.py), the Brain view
-(boxes.py), the Programs view (programs.py), the journal rules (journal_filter.py), the lamp side's field lists (lamp_loop.py), how the lamp is reached (serve.py), and that
+(boxes.py), the Programs view (programs.py), the Reply time view (reply_times.py), the journal rules (journal_filter.py), the lamp side's field lists (lamp_loop.py), how the lamp is reached (serve.py), and that
 no word can reach the page.
 
     python3 -B -I dash-test.py
@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import boxes  # noqa: E402
 import programs as progview  # noqa: E402
+import reply_times  # noqa: E402
 import journal_filter  # noqa: E402
 import lamp_loop  # noqa: E402
 import serve  # noqa: E402
@@ -511,6 +512,83 @@ class ProgramsView(unittest.TestCase):
                 strings.append(x)
         walk(progview.live(d, progview.layout(d), self.snap(), ["mic2/"]))
         self.assertEqual(sorted(set(strings) - allowed), [])
+
+
+H0 = 1_766_300_400_000          # a whole hour (UTC), so the tests' hours are fixed
+
+
+def reply_events(base, request, route, first_ms=2_200):
+    """One spoken turn's journal events: words back 300 ms after the turn's end, the verdict 100 ms later, the
+    line at the mind 200 ms after the words, its model begun 500 ms after it came, the first sound at first_ms."""
+    end = base
+    ev = [{"k": "heard", "at": end + 300, "request": request, "words": 4, "last_ms": 300},
+          {"k": "verdict", "at": end + 400, "request": request, "played": True, "reason": "hey_lamp"},
+          {"k": "first", "at": end + first_ms, "request": request, "ms": first_ms - 300, "fixed": route == "fixed"}]
+    if route in ("composed", "habit"):
+        rounds = [[10, 500, 1500]] if route == "composed" else []
+        ev.append({"k": "mline", "at": end + 500 + 3000, "line": "l%d" % request, "ended": "done", "first_ms": 900,
+                   "end_ms": 3000, "acts": 1, "rounds": rounds})
+    return ev
+
+
+class ReplyTimes(unittest.TestCase):
+    def test_each_stage_from_the_turns_end_and_its_route(self):
+        r = reply_times.Replies()
+        for e in (reply_events(H0, 1, "composed") + reply_events(H0 + 60_000, 2, "habit")
+                  + reply_events(H0 + 120_000, 3, "fixed") + reply_events(H0 + 180_000, 4, "voice")):
+            r.journal(e)
+        ts = {t["request"]: t for t in r.turns(now=H0 + 200_000)}
+        self.assertEqual({k: ts[1][k] for k in reply_times.STAGES + ("route",)},
+                         {"words": 300, "verdict": 400, "mind": 500, "token": 1000, "sound": 2200, "route": "composed"})
+        self.assertEqual((ts[2]["route"], ts[2]["mind"], ts[2]["token"]), ("habit", 500, None))
+        self.assertEqual((ts[3]["route"], ts[3]["mind"]), ("habit", None), "the voice's fixed line is a habit")
+        self.assertEqual((ts[4]["route"], ts[4]["mind"]), ("voice", None))
+
+    def test_a_turn_with_no_answer_is_no_reply_and_a_line_is_taken_once(self):
+        r = reply_times.Replies()
+        held = [e for e in reply_events(H0, 7, "composed") if e["k"] != "first"]
+        for e in held + reply_events(H0 + 5_000, 8, "voice") + reply_events(H0, 7, "composed")[:1]:
+            r.journal(e)
+        ts = r.turns(now=H0 + 60_000)
+        self.assertEqual([t["request"] for t in ts], [8], "request 7 had no first sound; the duplicate is dropped")
+        self.assertEqual((ts[0]["route"], ts[0]["mind"]), ("voice", None),
+                         "a line that came to the mind before these words were heard is not this turn's")
+
+    def test_a_request_number_used_again_after_a_restart_is_its_own_turn(self):
+        r = reply_times.Replies()
+        for e in reply_events(H0, 1, "voice") + reply_events(H0 + 600_000, 1, "voice", first_ms=3_000):
+            r.journal(e)
+        self.assertEqual([t["sound"] for t in r.turns(now=H0 + 700_000)], [2200, 3000])
+
+    def test_medians_and_p90_per_hour_and_route(self):
+        r = reply_times.Replies()
+        for i in range(10):
+            for e in reply_events(H0 + i * 60_000, i + 1, "composed", first_ms=2_000 + 100 * i):
+                r.journal(e)
+        for e in reply_events(H0 + 3_600_000, 99, "habit", first_ms=900):
+            r.journal(e)
+        snap = r.snapshot(now=H0 + 3_700_000, tz_s=0)
+        self.assertEqual([h["at"] for h in snap["hours"]], [H0, H0 + 3_600_000])
+        sound = snap["hours"][0]["routes"]["composed"]["stages"]["sound"]
+        self.assertEqual((sound["n"], sound["median"], sound["p90"]), (10, 2400, 2800))
+        self.assertEqual(snap["day"]["all"]["n"], 11)
+        self.assertEqual(snap["day"]["habit"]["stages"]["token"], {"n": 0, "median": None, "p90": None})
+        self.assertEqual(snap["turns"][0]["route"], "habit", "newest first")
+        self.assertEqual(reply_times.pct([], 50), None)
+
+    def test_the_filters_day_lines_match_the_programs_own_formats(self):
+        lines = [
+            "1766300000.123 lamp pai-voice[1]: pai-voice second: request 12 heard 5 words, the last 410 ms after the line ended",
+            "1766300001.500 lamp pai-voice[1]: pai-voice second: request 12 first answer audio 1890 ms after the words were heard",
+            "1766300001.600 lamp pai-voice[1]: pai-voice second: request 12: its answer is held back: a short sound",
+            "1766300002.000 lamp pai-mind[2]: pai-mind: line l-9: done; first words 900 ms, the end 1500 ms after it came; 1 acts"
+            "; model 1: asked at 12 ms, begun at 640 ms, done at 1400 ms",
+        ]
+        got = [journal_filter.reduce(x) for x in lines]
+        self.assertEqual([g["k"] for g in got], ["heard", "first", "verdict", "mline"])
+        self.assertTrue(all(re.search(journal_filter.DAY_GREP, x) for x in lines))
+        self.assertTrue(all(g["k"] in journal_filter.DAY_KINDS for g in got))
+        self.assertEqual(got[3]["rounds"], [[12, 640, 1400]])
 
 
 if __name__ == "__main__":
