@@ -438,7 +438,7 @@ topic, F2 of #10152's plan) that this one does not provide.
 | `voice/camera_permit` | `pai-voice.service` as root | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
 | `seen/opt_in` | `pai-seen.service` as `pai` | pai-eyes (`eyes_visits`, `crates/eyes/src/visits.rs`) |
 | `consent/state` | `pai-voice.service` as root | pai-eyes (`eyes_consent`), pai-ears (`ears_consent`), pai-seen (`seen_consent`) and pai-skills (`skills_consent`), each through `pai_msgs::ConsentFollow` |
-| `body/gaze_command` | pai-eyes, pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
+| `body/gaze_command` | pai-attention (the head's aim, after each look), pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `body/mood_command` | pai-voice as `root`, pai-skills or pai-bridge as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `humans/hands/wanted` | `pai-control.service` as `pai` | pai-eyes (`eyes_hands`, `crates/eyes/src/hands_look.rs`): no other process can make the eyes look for hands with nobody near; a standing "wanted" is said again every 10 s, so eyes that start later learn it within that |
 
@@ -634,7 +634,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | Topic | Kind | Declared | Written by | Read by |
 |---|---|---|---|---|
 | `body/posture` | latest | 1 s, each good for 3 s | `pai-posture` (merged on the branch) | `pai-world` |
-| `robot/outcome` | event | none | every actor: `pai-body` (merged on the branch); `pai-voice` for each `voice/say` goal that carries a cause or a claim (draft #11909, [speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); `pai-actions`, `pai-tasks` and `pai-skills` (draft #11829); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged), the voice's other lines included | `pai-world`, `pai-choice`, `pai-mind`, `pai-learn` |
+| `robot/outcome` | event | none | every actor: `pai-body` (merged on the branch); `pai-voice` for each `voice/say` goal that carries a cause or a claim (draft #11909, [speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); `pai-actions`, `pai-tasks` and `pai-skills` (draft #11829); `pai-tasks` for each `tasks/run` goal on the bus (#11875); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged), the voice's other lines included | `pai-world`, `pai-choice`, `pai-mind`, `pai-learn` |
 | `hearing/turn` | latest | no period (every 100 ms while a line is open), good for 500 ms | `pai-voice`; until it does, `pai-world` says it from today's voice topics (merged on the branch) | `pai-expression`, `pai-world` |
 | `hearing/line` | event | none | `pai-voice`; until it does, `pai-world` says it from today's voice topics (merged on the branch) | `pai-attention`, `pai-world`, `pai-learn` |
 | `skills/impulses` | latest | no period (each second while any stands), good for 3 s | `pai-skills` (merged, #11808 in Brain train 1). `pai-mood`'s needs say theirs, in the same type, on `mood/impulses` (merged on the branch), until the needs join this topic; `pai-choice` reads both | `pai-choice`, `pai-world` |
@@ -810,7 +810,7 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | Service | Served by | Callers it names | On the bus | Still on a socket |
 |---|---|---|---|---|
 | `voice/say` (action) | pai-voice, root | pai-voice and pai-mind as root; pai-control, pai-cloud, pai-body, pai-skills and pai-seen as `pai` | pai-mind's moments, the hello and the lamp's own line (Brain v3, #11867). A goal may carry Brain v3's optional `cause` and `claim` (within the caller's priority, as pai-body takes a claim: pai-mind up to `conversation` or `person` with a cause, pai-skills up to `skill`, pai-controls any; no other unit carries one, and the app's bridge is not named yet), and such an ask ends with one `robot/outcome` ([speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); pai-body's seat line (#11755); pai-seen's opt-in line (#11752); pai-cloud's onboarding lines (#11757) | `/run/pai-say/say.sock`: pai-control and pai-skills (`--say-socket`); pai-cloud's voice preview and its `clear_mute` (`PAI_SAY_SOCKET`); pai-setup, its Wi-Fi helper as root and the setup steps that speak (`setup/src/wifi_change.rs` `SayService::product`, `PAI_SAY_SOCKET`): the voice gives the Wi-Fi helper powers of its own (`say.rs` `Caller::WifiHelper`, the shutdown line), and `voice/say` names no pai-setup unit yet; `pai-body-measure`, the factory's tool (`--say-socket`). pai-seen's unit still passes `--say-socket`, taken and ignored |
-| `tasks/run` (action) and `tasks/<op>`, one service per op | pai-tasks, `pai` | pai-voice as root, for every op but the app's and `answer`; pai-control as `pai` for `status` and `targets`; pai-cloud as `pai` for `app_engine_default` and `app_engine_default_state`, and `lamp-update` and `lamp-update-harness` as root for the latter; pai-skills as `pai` for `answer` | pai-cloud, the app's default agent (#11769) | `request.sock`: pai-voice; pai-control's `agent.task`, with `app.sock` (#11758). `voice.sock`: pai-voice (`forget_sessions`, #11772). `app.sock`: pai-cloud's Harness sign-in (`harness_sign_in.rs`); lamp-update. `skill-task.sock`: pai-skills |
+| `tasks/run` (action) and `tasks/<op>`, one service per op | pai-tasks, `pai` | pai-voice as root, for every op but the app's and `answer`; pai-mind as root for `status`, `prepare` and `run` (#11875); pai-control as `pai` for `status` and `targets`; pai-cloud as `pai` for `app_engine_default` and `app_engine_default_state`, and `lamp-update` and `lamp-update-harness` as root for the latter; pai-skills as `pai` for `answer` | pai-cloud, the app's default agent (#11769) | `request.sock`: pai-voice; pai-control's `agent.task`, with `app.sock` (#11758). `voice.sock`: pai-voice (`forget_sessions`, #11772). `app.sock`: pai-cloud's Harness sign-in (`harness_sign_in.rs`); lamp-update. `skill-task.sock`: pai-skills |
 | `actions/call` | pai-actions, `pai` | pai-voice as root; pai-control, pai-skills and pai-cloud as `pai` | pai-cloud, the app's volume (#11754) | `/run/pai-actions/call.sock`: pai-voice (`PAI_ACTIONS_DIR`); pai-control (`--actions-socket`, #11773); pai-skills (`--actions-socket`) |
 | `schedule/call` | pai-schedule, `pai` | pai-actions and pai-cloud as `pai`; pai-voice as root | none | `/run/pai-schedule/call.sock`: pai-actions' reminder tools (#11756); pai-voice (`PAI_SCHEDULE_SOCKET`, #11766); pai-cloud's timers page (#11761) |
 | `memory/remember`, `memory/recall` | pai-memory, `pai-memory` | pai-voice as root | none | `/run/pai-memory/memory.sock`: pai-voice (`PAI_MEMORY_SOCKET`); pai-cloud's face removal, a tool run as root by hand (`face_remove.rs`): its ask is memory's `forget_person`, a forget, so it moves to `memory/forget` |
@@ -1115,7 +1115,7 @@ that owns it:
 | `name/step` | `pai-name`, only with `--steps SCORE` ([name.md](name.md)): each step's score at that bar or over, about every 80 ms while the score is up. The product's `pai-name.service` does not pass it | the voice's second route, only with `PAI_NAME_WORDS=on` (the words rule, [second-voice.md](second-voice.md)) |
 | `name/quiet` | the voice's coordinator, only with `PAI_NAME_WORDS=on` and `PAI_NAME_QUIET=on`: a hearing of the name in no line that the quiet path rules a call ([second-voice.md](second-voice.md), "The quiet path"), a `NameHeard` with its top score. Never declared with the switch unset | the voice's second route, with the same two switches: the next line with words is that call's question |
 | `stop/heard` | Reserved. The name listener no longer publishes this topic. | No product input |
-| `voice/remarked` | Voice can publish a request number for a held remark. | No expression response |
+| `voice/remarked` | No longer published (Brain v3: no program read it; its publisher was never used). | No expression response |
 | `voice/line` | the voice, one for each line the lamp says: a reply once it has played out (`cut` when it was talked over or stopped: the words are then what the model wrote, not all of what was said; `scope: owner` when the owner was alone in view throughout, `voice/src/said_scope.rs`), a computer's or a skill's word-for-word `say` or a cached phrase, as it begins to play; recordings and failure notices are not on it yet | pai-control, for `lamp.said` to a computer holding `speech` |
 | `light/test` | the self-test (#812) | the voice's ring worker |
 | `light/drawn` | the voice's ring worker, from its own write receipts ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the self-test |
@@ -1142,7 +1142,8 @@ service, and keeps trying`, with for how long.
 The new `pai-expression` process subscribes to existing context and new
 `voice/timing`, `voice/activity` and `voice/playout` messages. It publishes `expression/state` and
 its `diagnostics`, and only with `--enable` may publish leased
-`expression/body` and `expression/light` requests. It does not publish on
+`expression/body` requests. (`expression/light` is no longer published, Brain
+v3: no program read it.) It does not publish on
 the existing Actions-owned `light/command`. Their types, periods and
 lifespans are in [msgs.md](msgs.md), with the contract in
 [expression.md](expression.md). The voice publishes its three since
@@ -1297,13 +1298,11 @@ the service installed the topic is never made.
 
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
-| `addon/proposal` | event, no period, no lifespan | `pai-skills`, with `PAI_ADDONS=on` | `pai-addons`, the add-ons' judge ([addons.md](addons.md)) |
-| `addon/ask` | event, no period, no lifespan | `pai-addons`, with `PAI_ADDONS=on` | `pai-policy` with `--gate --addons`: an add-on's say to judge, with no words |
-| `addon/decision` | event, no period, no lifespan | `pai-addons`, with `PAI_ADDONS=on` | People, the journal and the app: each proposal kept or dropped, and why |
-| `mood/nudge` | event, no period, no lifespan | `pai-addons`, with `PAI_ADDONS=on` | `pai-mood`: a kept add-on's mood, held inside Mood's own bounds until its end (#2530) |
+| `addon/proposal`, `addon/ask`, `addon/decision`, `mood/nudge` | none since 20 Dec 2026 | nobody | nobody |
 
-[`AddonProposal`](msgs.md): what a partner's add-on suggests, never an
-order. Without `PAI_ADDONS=on` the topic is never made.
+These four went with `pai-addons`, the add-ons' judge, removed on `first/brain-v3`
+(Brain v3, [addons.md](addons.md)): no program writes or reads them. Their types stay in
+`pai_msgs` (an add-on's `propose` step is still read when it installs).
 
 ## Optional arrival topic (second builder, 2026-10-15)
 
@@ -1425,6 +1424,11 @@ defines the payloads, ownership and proof. No readiness reader treats ordinary
 
 ## `robot/did`: what the lamp did, and why (#7757)
 
+**No longer said (Brain v3).** `pai-skills`, its one writer, tells each run on
+`robot/outcome` instead, and no program read `robot/did`. The name stays
+reserved: never a skill's to read and never through the bridge. What follows is
+what it carried.
+
 An event for each outward action (spoke, moved, lit, started a task): who decided
 (the part, and the skill or rule), a short fact in plain words as the reason (at
 most 120 characters, what the lamp measured or decided, never a word a person
@@ -1444,6 +1448,8 @@ words. The voice keeps no action history.
 Version 2 (#8830) is for the lamp's recorder, and pai-control tells an app version 1's fields only (`TurnRecord::APP_FIELDS`). Its key is `(epoch, seq)`: a random epoch drawn as the ledger starts, and a sequence from 1 for every record finalized, told or not, so a gap is a loss; a new epoch is drawn when the sequence runs out, never reusing a key. Unknown stays unknown: `terminal` is `completed` only when the provider's audio was written to the speaker (`speaker_first_write`), the output settled and the request completed, never from the legacy `audio_written*` outcome's name, which `had_audio` sets when the provider's audio arrives. A cancel's reason reads through one map (`turn_ledger::CANCEL_REASONS`, one reason not on it reads `cancelled_other`); there is no assertion at run time, because tests pass arbitrary reasons to `cancel_reply`. Tests list every reason passed at a call site of `cancel_reply`, `cancel_lapsed_reply` and `record_cancelled_reply`, the constants the receipts name, and the reasons both say guards cut with (the unplug proof's and `owner_not_alone`, all `cancelled_privacy`); a reason that reaches them through a variable and is on none of those lists is not seen by a test. Each sound turn's origin comes from its basis (`turn_ledger::SOUND_ORIGINS`): an app's or a computer's say, stream or skill sound is `app`, an offline timer or reminder ring is `task`, the lamp's own cues are `system`. The clock's trust is `pai_ipc::clock_synced()` read once as the record is finalized; the build and its id are read once by the publishing thread from `lamp-update`'s `state.json`. No value says the answer was right or that anyone heard it.
 
 ## `voice/turn_accounting`: the voice's account of its turn records (#8830)
+
+**No longer on the bus (Brain v3: no program read it).** With `PAI_DOCTOR_TURNS=on` the same snapshot goes to the journal as one line, `pai-voice: turn accounting: {…}`, at the same times. The topic and type are kept for what follows.
 
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|

@@ -18,12 +18,13 @@ use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
 use pai_bus::service::Writer;
-use pai_msgs::{Claim, Priority};
+use pai_msgs::{Claim, Priority, RobotOutcome};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::io;
+use std::sync::Arc;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The name the mind's words go to the voice under (`voice/say`'s `skill`).
 pub const SAY_SKILL: &str = "mind";
@@ -80,13 +81,30 @@ pub trait Actors: Send + Sync + 'static {
     /// The settings' functions `pai-actions` offers now, in its `tools.json` shape
     /// (`{name, description, parameters}`); none when it offers none or is away.
     fn settings(&self) -> Vec<Value>;
-    /// Words said through the voice (`voice/say`): the goal's id once the voice has taken them,
-    /// within `within` (the ask's own deadline: past it the voice never starts them).
-    fn say(&self, _call_id: &str, _text: &str, _within: Duration) -> Result<String, String> {
+    /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
+    /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
+    /// the voice never starts them).
+    fn say(
+        &self,
+        _call_id: &str,
+        _cause: &str,
+        _text: &str,
+        _within: Duration,
+    ) -> Result<String, String> {
         Err("not_there".to_owned())
     }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
+    /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
+    /// `until`: none by default, or when it hasn't.
+    fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
+        None
+    }
+    /// Which of `decisions` had its words cut by the person, as the voice ended them
+    /// (`crate::repair`): none by default.
+    fn cut(&self, _decisions: &[String]) -> Option<String> {
+        None
+    }
     /// Now on the host's monotonic clock, and the kernel's boot id, for a claim. Always the host's,
     /// whatever clock the mind runs on: a claim is judged by its actor, on the actor's clock, and
     /// the actors run on the host's (contract, "An ask, a claim, an outcome"; Reviewer 4's HOLD on
@@ -288,6 +306,8 @@ pub struct BusActors {
     /// The voice's say action, kept between asks.
     voice: Mutex<Option<pai_bus::action::Client>>,
     clients: Mutex<HashMap<&'static str, Client>>,
+    /// The actors' outcomes, as `robot/outcome` brings them.
+    outcomes: Arc<crate::outcomes::Kept>,
 }
 
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
@@ -306,11 +326,23 @@ fn servers(service: Service) -> &'static [Writer] {
 }
 
 impl BusActors {
+    /// The actors on `bus`, and their outcomes read from it: without them every act the model
+    /// asks is told as started, never as done.
     pub fn new(bus: Bus) -> Self {
+        let outcomes = Arc::new(crate::outcomes::Kept::default());
+        if let Err(error) = crate::outcomes::read(&bus, Arc::clone(&outcomes)) {
+            eprintln!("pai-mind: robot/outcome not read: {error}");
+        }
+        Self::with_outcomes(bus, outcomes)
+    }
+
+    /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them.
+    pub fn with_outcomes(bus: Bus, outcomes: Arc<crate::outcomes::Kept>) -> Self {
         Self {
             bus,
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
+            outcomes,
         }
     }
 
@@ -374,7 +406,13 @@ impl Actors for BusActors {
     /// Every setting `pai-actions` can offer, from its own catalog as a library: no other
     /// program's file is read. One it doesn't offer now (no mixer, the light not its own yet) is
     /// refused by `pai-actions`, and the model words that.
-    fn say(&self, call_id: &str, text: &str, within: Duration) -> Result<String, String> {
+    fn say(
+        &self,
+        call_id: &str,
+        cause: &str,
+        text: &str,
+        within: Duration,
+    ) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
         if voice.is_none() {
             let client = pai_bus::action::Client::new_private(
@@ -391,8 +429,19 @@ impl Actors for BusActors {
         // On the voice's own host clock, which the voice judges it by, whatever clock the mind
         // runs on.
         let start_before_us = pai_bus::monotonic_us().saturating_add(SAY_START_WITHIN_US);
+        // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
+        // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,
+        // the lamp's own line at an opening, on the host's clock as every claim.
+        let (now, clock_id) = self.clock();
+        let claim = Claim {
+            source: "pai-mind".to_owned(),
+            priority: Priority::Skill,
+            clock_id,
+            until_us: now.saturating_add(CLAIM_US),
+        };
         let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true,
-            "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us});
+            "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
+            "cause": cause, "claim": claim});
         match client.goal(call_id, &asked, within) {
             Ok(Ok(goal)) => Ok(goal),
             Ok(Err(why)) => Err(if named(&why) {
@@ -417,6 +466,14 @@ impl Actors for BusActors {
         {
             eprintln!("pai-mind: words taken too late not stopped: the voice may say them");
         }
+    }
+
+    fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
+        self.outcomes.wait(ask, until)
+    }
+
+    fn cut(&self, decisions: &[String]) -> Option<String> {
+        self.outcomes.cut_of(decisions)
     }
 
     fn settings(&self) -> Vec<Value> {

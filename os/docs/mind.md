@@ -18,6 +18,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
 | The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
+| How each act went (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-skills`; and the end of the mind's own words: `pai-voice` (a say) and `pai-world` (a reply the voice said for a line) | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told; and, on the line after a cut-in, a note that the person cut in |
 | What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
 
 ## What it asks
@@ -29,13 +30,29 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only | `{id, cause, claim, skill, args}` |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep | `{op: remember, at_unix_ms, text}` |
 | `memory/recall` (private) | `pai-memory` | above | |
-| `voice/say` (private action) | `pai-voice` | a moment's words | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s}` |
+| `voice/say` (private action) | `pai-voice` | a moment's words, each piece an ask the voice ends with one `robot/outcome` naming the decision | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s, cause: the decision's id, claim}` (claim at `skill`, the lamp's own line at an opening; its `clock_id` is the kernel's boot id, or `host` where there is none, as on a Mac: the real voice refuses that one, `claim_other_clock`, and only the virtual lamp's stand-in voice takes it) |
 | the fast model | the relay | one round to answer and act, one more to word what the acts came to | see "The model" |
 
 Every ask to an actor carries the act's id (`<decision>-a<n>`), its cause (the line) and a claim at
 the person's priority for 10 s on the host's monotonic clock. An actor that refuses, isn't there or
 doesn't answer within 1.5 s is told to the model as a short code (`not_there`, `no_answer`,
 `not_allowed`, its own `why`), and the model words that.
+
+An act its actor took is said to have worked only when its outcome says so (`robot/outcome`, the
+mind's checklist test 35, `src/outcomes.rs`). After a round's acts, the mind waits for their
+outcomes together, at most 1.5 s in all, and tells the model each act's `state`: `done` on `did`;
+`failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or `started` while no outcome
+has come (a nod still going, a long skill), which is worded as under way, never as done. An ask its
+actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
+`pai-body`, `pai-actions`, `pai-skills`, `pai-voice` and `pai-world`.
+
+When the person cuts in on the mind's words, the next line is answered knowing it (the mind's
+checklist test 161, `src/repair.rs`). The mind keeps the decisions whose words went out, the newest
+8, each for 20 s. The voice ends those words with a `robot/outcome`: the mind's own say, `cut` by
+`person`, or the reply the voice said for a line, which pai-world ends `cut`. A cut by a higher
+claim names that claim, and is no cut-in. The next line within 20 s is given one note, once: the
+person may not have heard the rest, what they say now comes first, and what was cut is repeated
+only if they ask, briefly.
 
 Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do; `pai-actions`
 doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only (#11841). Agents
@@ -127,13 +144,18 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | The model's first piece | at most 8 s, the request included (a ceiling: the target is a first word at about 2 s, decision 7) |
 | Each later piece | at most 10 s |
 | An actor's answer to an ask | at most 1.5 s |
+| A round's acts' outcomes | waited for together, at most 1.5 s, before the words after the acts |
 | A claim | holds 10 s |
 | A moment's first words | ready inside `deadline_ms` less 150 ms and taken by the voice inside `deadline_ms`, both counted from the ask's stamp on the bus (the choice sends 2,000 ms, less any time the ask waited in its queue) |
 | A moment's words begin | within 3 s (`start_before_us`), kept by the voice at most 10 s |
 | The model connection | read to its end after `[DONE]` (at most 2 s) so it is kept; opened again ahead of a line when the world view's `open` turns to `arrived`, `to_me` or `paused` after 20 s idle |
 | A request on the chat door | whole within 5 s, head at most 16 KiB, body at most 256 KiB |
 
-Each line's journal line says how it ended, when its first words went and when it ended, in ms.
+Each line's journal line says how it ended, when its first words went and when it ended, in ms. It
+then gives each ask of the model: when it was asked, when its first words came (or its acts, when it said
+none before them) and when it was done, all counted from when the line came. The acts are asked once an
+ask is done, so a slow answer says whether the time went before the first ask, in the model, or in the
+acts between one ask's end and the next. An ask's time includes opening a connection when none is warm.
 
 ## The model
 
@@ -158,5 +180,7 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 - `memory/ahead` in the call (waits for memory to confirm the line's person at hand-over) and `world/doing` (waits for #11858; on the lamp only).
 - The voice's set address is still the chat door. It goes once `bus:mind/hear` is proven on a lamp: both of
   the virtual lamp's voices, real and stand-in, already ask this way.
-- `mind/thread` (memory's side of the talk) and `repair` decisions.
+- `mind/thread` (memory's side of the talk), and `repair` decisions: one of the mind's own when a
+  cut-in leaves no words in a quiet room (test 120). Where the words were cut isn't told: the
+  voice doesn't say it on `robot/outcome`.
 - Settings need `pai-actions` to take the mind; remembering needs memory's owner to let it write.

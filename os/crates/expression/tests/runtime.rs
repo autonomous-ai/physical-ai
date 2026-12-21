@@ -1255,7 +1255,8 @@ fn paused_by_the_keeper_nothing_is_asked_of_the_body_or_the_light_until_resumed(
     let resumed = service.step(|| 10_100_000, wall);
     assert!(resumed.body.is_some() && resumed.light.is_some());
     assert!(bus.latest(ExpressionBody::TOPIC).unwrap().is_some());
-    assert!(bus.latest(ExpressionLight::TOPIC).unwrap().is_some());
+    // Planned, and never published (Brain v3): nothing reads it.
+    assert!(bus.latest(ExpressionLight::TOPIC).unwrap().is_none());
 }
 
 #[test]

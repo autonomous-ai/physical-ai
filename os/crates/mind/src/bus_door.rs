@@ -33,6 +33,29 @@ pub const CALLERS: &[Writer] = &[VOICE, Writer::same_user()];
 /// Memory's word that what it knows of the line's speaker is kept, recalled
 /// when the line opened (`docs/memory.md`, "Recall ahead of the turn").
 pub const AHEAD_TOPIC: &str = "memory/ahead";
+/// Each skill's brief as `pai-skills` answered it, with when.
+type Briefs = std::collections::HashMap<String, (Option<String>, std::time::Instant)>;
+
+/// `pai-skills`, the one server whose briefs are taken.
+pub const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
+/// How long `pai-skills` has to give a brief: off the answer's path only by being kept.
+pub const BRIEF_LIMIT: Duration = Duration::from_millis(300);
+/// A skill's brief is kept this long: a skill's manifest changes rarely, and no topic says so.
+pub const BRIEF_KEPT: Duration = Duration::from_secs(600);
+/// The most bytes of a brief (contract 0.7).
+pub const BRIEF_MOST: usize = 300;
+
+/// A brief as `skills/brief` answered it: one line of at most [`BRIEF_MOST`] bytes, else none.
+pub fn brief_of(reply: &Value) -> Option<String> {
+    reply["brief"]
+        .as_str()
+        .map(str::trim)
+        .filter(|brief| {
+            !brief.is_empty() && brief.len() <= BRIEF_MOST && !brief.contains(['\n', '\r'])
+        })
+        .map(str::to_owned)
+}
+
 /// How long memory has to answer a recall, inside [`crate::RECALL_WITHIN`].
 pub const RECALL_LIMIT: Duration = Duration::from_millis(350);
 /// The most recalled entries the model is told, and their bytes of text.
@@ -43,10 +66,13 @@ pub const RECALL_BYTES: u64 = 1_500;
 pub struct BusSenses {
     /// The topics read (the world view, the impulses), on the mind's clock.
     bus: Bus,
-    /// Memory's ask, on the host's clock, as `pai-memory` judges a request's time on its own.
+    /// Memory's ask and the skills' brief, on the host's clock, as their servers judge a request's
+    /// time on their own.
     asks: Bus,
     recall: Mutex<Option<Client>>,
     calls: AtomicU64,
+    /// `skills/brief`'s client, and each skill's brief as it answered, with when.
+    briefs: Mutex<(Option<Client>, Briefs)>,
 }
 
 impl BusSenses {
@@ -63,7 +89,24 @@ impl BusSenses {
             asks,
             recall: Mutex::new(None),
             calls: AtomicU64::new(0),
+            briefs: Mutex::new((None, std::collections::HashMap::new())),
         }
+    }
+
+    /// On the host's clock, as `recall`: `pai-skills` judges a request's time on its own.
+    fn brief_client(&self) -> io::Result<Client> {
+        #[cfg(target_os = "linux")]
+        let client = Client::new_private_from(
+            &self.asks,
+            "skills/brief",
+            "pai_msgs/SkillsBrief",
+            SOURCE,
+            &[SKILLS],
+        );
+        #[cfg(not(target_os = "linux"))]
+        let client =
+            Client::new_private(&self.asks, "skills/brief", "pai_msgs/SkillsBrief", SOURCE);
+        client
     }
 
     fn client(&self) -> io::Result<Client> {
@@ -188,6 +231,35 @@ impl Senses for BusSenses {
         let doing = message.parse::<pai_msgs::WorldDoing>().ok()?;
         (doing.check().is_ok() && doing.kind != pai_msgs::WorldDoing::NONE)
             .then_some((doing.kind, doing.sure))
+    }
+
+    fn brief(&self, skill: &str) -> Option<String> {
+        let Ok(mut held) = self.briefs.lock() else {
+            return None;
+        };
+        let (client, kept) = &mut *held;
+        if let Some((brief, at)) = kept.get(skill)
+            && at.elapsed() < BRIEF_KEPT
+        {
+            return brief.clone();
+        }
+        if client.is_none() {
+            *client = self.brief_client().ok();
+        }
+        let asked = client.as_mut()?.call(
+            &crate::new_id("brief"),
+            &json!({"skill": skill}),
+            BRIEF_LIMIT,
+        );
+        match asked {
+            Ok(reply) => {
+                let brief = brief_of(&reply);
+                kept.insert(skill.to_owned(), (brief.clone(), std::time::Instant::now()));
+                brief
+            }
+            // Not served, or late: none this time, and asked again next moment.
+            Err(_) => None,
+        }
     }
 
     fn recall(&self, line: &str, words: &str) -> Vec<String> {

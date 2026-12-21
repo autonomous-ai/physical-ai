@@ -68,7 +68,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
 `consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
-A skill never reads `humans/seems`, `humans/doing_now` or `world/doing` (`NEVER_READ`).
+A skill never reads `humans/seems`, `humans/doing_now`, `world/doing` or `robot/outcome` (`NEVER_READ`).
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -614,7 +614,7 @@ Its own process, its own owner, like every part
 
 As built on 2026-10-16 (#938, `crates/skills`, not yet run on a lamp):
 
-    pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] [--tools-dir DIR] [--state-dir DIR] [--clock-control PATH] [--zone system|NAME | --utc-offset-minutes N]
+    pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] [--tools-dir DIR] [--state-dir DIR] [--clock-control PATH] [--clock-file FILE --clock-boot-id ID] [--zone system|NAME | --utc-offset-minutes N]
     pai-skills test SKILL_DIR...
     pai-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar
     pai-skills remove [--dir DIR] [--state-dir DIR] NAME
@@ -930,55 +930,16 @@ skills".)
   the renewal thread has armed its next wait. The paused-light test keeps
   the original 500 ms allowance after light-on as an explicit no-text
   observation, followed by the original 300 ms check after the next visit.
-  The add-on process pair in `crates/skills/tests/it/addon.rs` also replaces
-  settling sleeps with acknowledgements (#1806). With `PAI_ADDONS=on`, each
-  of three resting-state publications waits up to 10 s for `quiet-say`'s
-  `done` event before publishing the next; every event is kept for the
-  assertions. This observes each proposal or limit refusal separately,
-  without coalescing the latest-state triggers. Without the switch, the
-  fixture waits for the loaded announcement, then asks for a zero-duration
-  clock skip: the next main-loop skip handler is after startup subscription
-  setup, so its acknowledgement precedes the subscriber absence check. A
-  zero skip after each publication also lets the loop consume pending input.
-  These skips advance no time and do not promise that a run has completed;
-  the enabled case uses `done`, with no clock-control flag. Both cases keep
-  their final 500 ms proposal and 100 ms event absence drains, and all
-  original assertions, including the real 10 s proposal limit.
-  Timings and regression controls are recorded in the
+  The add-on tests in `crates/skills/tests/it/addon.rs`, since `pai-addons`
+  was removed (Brain v3, 20 Dec 2026): the `addon` kind's load-time
+  refusals and grants are kept (the documents' examples load, the loader
+  refuses an add-on anything but proposing, a say needs the quoted grant,
+  only an add-on proposes), and the program test checks that no add-on is
+  loaded and nothing is written, with `PAI_ADDONS=on` or not. The
+  proposal, hour-budget (`a_fifth_say`) and quoted-say
+  (`a_say_decided_told`) fixtures went with the add-on runtime; how they
+  were timed is in the
   [add-on completion verification](verification/skills-addon-completion-20261021/README.md).
-  The add-on hour-budget fixture (`a_fifth_say`, #1806) waits for new,
-  complete Done journal lines before sending another trigger. One byte
-  cursor advances across every phase, so a preceding phase's lines are
-  consumed once. After dropping four says, it waits until all four report
-  their actual 300 s drop hold before asking a fifth add-on. One eight-second
-  host watchdog starts before the first proposals, below the unchanged
-  ten-second proposal allowance; expiry fails the fixture. The observer
-  checks the child and compares observed bytes with the previous prefix,
-  limiting each pending read to one MiB. The fixture owns a regular file
-  without rotation; a same-prefix replacement or truncate-and-rewrite
-  between polls is not detected. It polls only while a phase lacks its
-  expected completions. Final diagnostics and local I/O remain subject to
-  the outer process watchdog. The fixture's
-  proposal-only runs report Done through the main loop, which clears their
-  busy state before consuming the next voice input. This test observes its
-  journal assertions; it does not require delivery of nondurable bus events.
-  The undecided case retains its full three-second no-proposal observation;
-  the product's hour budget and drop hold are unchanged. Neither event loss
-  nor any other historical failure cause has been established.
-  The quoted-say fixture (`a_say_decided_told`, #1806) owns its stand-in
-  listener on the test thread, with no detached accept worker. A complete
-  request still has two seconds after the decision is published; a late
-  request fails. Positive cases answer it and wait for both complete
-  journal lines naming that exact add-on and proposal: the SAY outcome and
-  Main's `Done: proposed say as ... on addon/proposal`. These writers may
-  finish in either order; both are observed before closing the child,
-  rather than sleeping 200 ms.
-  The observation envelope remains two seconds plus 200 ms. Negative cases
-  watch all of it for an unexpected request, retaining the original full
-  two-second absence check and the privacy snapshot boundary. Partial input
-  and output keep those same deadlines. The original quoted fields, wrong
-  judge/drop refusals, unsaid outcome and no-words assertions are unchanged;
-  the child is closed before the final journal snapshot.
 
 `lamp-update install` puts it on a home lamp (#811): the product unit
 `deploy/product/pai-skills.service`, every product skill in
@@ -2695,10 +2656,10 @@ installable skill, but it only proposes. It says its version; its
 `note`) and topics from the add-on allowlist alone
 (`pai_msgs::ADDON_TOPICS`), and nothing else; it starts by its triggers
 alone, with no `[ask]`, tool, `[history]` or other tool's tables; and its
-steps are `propose = { act, why, sure, holds, ... }` only. `pai-skills`
-writes each proposal on `addon/proposal`, stamped with the add-on's name
-and version and held to the add-on limits, for a judge. Without
-`PAI_ADDONS=on` an add-on is not loaded, and the journal says so.
+steps are `propose = { act, why, sure, holds, ... }` only. Since their
+judge, `pai-addons`, was removed (Brain v3, 20 Dec 2026, [addons.md](addons.md)),
+an add-on installs but is never loaded, `PAI_ADDONS` or not, and the journal
+says so.
 
 | Skill | Kind | Why |
 |---|---|---|
@@ -2718,6 +2679,7 @@ and version and held to the add-on limits, for a judge. Without
 | Startle (#2822) | core | A creature glances at a sudden sound, a bang or something dropped, then lets it go. Its move is this skill's own file (`[startle]`), which `pai-expression serve` reads once when it starts ([expression.md](expression.md), "The startle: a glance at a sudden sound") |
 | Watch you leave (#1669 (e)) | core | A pet watches you go: a small base turn toward the side the sitter left by, held about 2 s, then back; on in the product since #2834, with the eyes' `PAI_ACTIVITY=place` ([creature.md](creature.md), "You leave") |
 | Music sway (#1669) | core | Once, a slight sway when music has played a while, never while the lamp speaks or listens, at night, or more than twice an hour. On `ears/classes`, which the product's ears say with the YAMNet released with the update (#6232); on in the product since #5770 ([creature.md](creature.md), "Music") |
+| Company lean (`company-lean`), Company look (`company-look`) | core | The lamp's own want for company (Brain v3), never asked for and never on a trigger: Mood raises each on `mood/impulses` ([mood.md](mood.md), "The lamp's own impulse for company") and the choice starts it by name on `skills/run` at an opening. The lean is the body's speaking lean (45 and 60 counts), in over 1.5 s, held 1.5 s and back; the look is a look at the face, refused with no face in view. No words, no light, `core = ["own_move"]` |
 | Look for things | installable | "Where are my keys?" (#1685): the owner's call, 19 Oct: an installable skill, and the whole search is fine since a person asked. The desk first, then two places either side, five looks at most, the head down over the desk throughout; the model's look finds the thing, since the eyes find faces only. Not in the product's install: not yet tried on a lamp, and a session past its 32 functions without `PAI_USE_SKILL=on` |
 | Guard mode (#1685) | installable | Turned on by voice while the person is out; texts them about visits to the desk ([guard-mode.md](guard-mode.md)). From the Skills Store, never the product's install (`NOT_PRODUCT_SKILLS`); its texts reach the phone only with `PAI_SKILL_MESSAGES=on` (or `PAI_MESSAGES=on`) in `pai-cloud`, which the product's unit sets since #5752 ([messages.md](messages.md), "Unasked texts") |
 | A sip of water, Rest your eyes, Stand up, Wind down (#1685) | installable | The wellbeing nudges beyond Stretch break, each with one short line the voice words (the owner, 25 Oct: "talk to the user"), only when nothing has been heard or said for 5 s and the lamp itself has been quiet 10 s (30 s until the owner, 27 Nov), beside: a slow blue breath after 30 minutes at the desk (`cooldown` 30 minutes); a small tilt and a shade softer light after 30 (again 45 minutes on while they stay, held to the wellbeing lines' hour, its own included, #9053); a turn and a tilt after 70 minutes of Stretch break's sitting (`cooldown` 75 minutes); a droop and a shade of dim until they leave, in the hour before bedtime (its `[active]`, 22:00 to 23:00 as it comes, never from bedtime on, the night then Bedtime and Morning's; once a sitting). The owner, 27 Nov ("drop all the max-per-day", "drop all the quiet hour", "there should be no shared budget"): no `most_a_day`, no `[quiet]` or `[active]` hours but Wind down's, no `[rest]` and no `[budget]`, so a person working late is nudged as by day. Each has Stretch break's `[[while]]` on `room/activity` (never while someone reads or writes head down, #1678; nothing without the eyes' `PAI_ACTIVITY`), a second on its `sitting_s` (above the trigger's `for`, `unknown = "holds"`: the sitting is the sitter's own, since the eyes begin it again when someone else sits down, so a face in the chair for 30 minutes that was two people is no 30-minute sitting; cases `a-sip-when-the-eyes-say-the-same-sitting` and `not-when-someone-else-sat-down`), and one shared `[stop]`, `wellbeing_nudges` (the one that came last for "that one", or `all` for "the nudges", #7473), shared by its `[stop] group = "wellbeing"`, in no budget, never within an hour of another wellbeing line's start, whichever kind, and at most 6 wellbeing lines a day between them (`apart = "60m"`, `per_day = 6`, #9053, the owner, 30 Nov; 10 minutes earlier that day, a minute since the owner's 27 Nov before). Available separately since #10603. |
@@ -3421,7 +3383,10 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   on the onboarding invitation trigger, and that trigger's first snapshot;
   the grant also requires checked `[onboarding]` walk data, activated once per
   Voice service invocation ([onboarding.md](onboarding.md#installed-walk-data));
-  `"prepare_unplug"`, `body = { prepare_unplug = true }`, its completion
+  `"own_move"` (Brain v3), a small move the lamp's own need asks for: the
+  choice alone starts it, by name on `skills/run`, so it has no trigger,
+  tool, `asks`, `[ask]` or `[[while]]`, and it only moves (no `speak` or
+  `light`); `"prepare_unplug"`, `body = { prepare_unplug = true }`, its completion
   reads and the reserved `stay_plugged_in` tool; `"sleep"` (#940, Night
   sleep), the night's sleep: its runs ask nobody (no `[ask]`, whatever
   `PAI_SKILLS_ASK` says), it has only `rest` steps and no tool, pai-skills
@@ -3452,7 +3417,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `pai-skills: not loaded: /var/lib/pai/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are sixteen: `tasks/step`, an agent's
+  whatever it lists (#7267). There are eighteen: `tasks/step`, an agent's
   steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
   tools a turn called for what was said; `robot/did`, what the lamp did and
   why (#7757); `voice/exchange`, a turn's exchange with the model, its
@@ -3467,8 +3432,10 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   the brain's setup by its files; `humans/seems`, how the near face seems,
   read on the lamp for Mood (#1671); `humans/doing_now`, what the person at
   the desk is doing as the lamp's eyes read it, which stays on the lamp
-  (#10529); and `world/doing`, the same kind as Brain v3's world passes it to
-  the mind alone (contract 0.5). Since #9211 none of them
+  (#10529); `world/doing`, the same kind as Brain v3's world passes it to
+  the mind alone (contract 0.5); and `robot/outcome`, how each act went, which
+  every run ends with, so a skill triggered by it would be triggered by its
+  own runs. Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to
   pai-peek's own socket in monitor mode ([peek.md](peek.md)). The
   steps, decisions and exchanges are shown only on the owner's dev
@@ -10727,6 +10694,25 @@ are byte for byte as before. Tests: `make_core_offer::tests`
 `the_judge_is_shown_at_most_forty_skills`,
 `the_switch_off_changes_nothing`).
 
+## Held by the gate (Brain v3)
+
+`pai-skills` obeys `gate/hold` ([the contract](brain-v3-contract.md)): a run of the lamp's that the gate holds is not started (`src/gate.rs`, `start` in `main.rs`). Its end is said on `skills/events` as `not made: the gate holds it`, and its `robot/outcome` is `dropped`, with `why: "held"` and `by: "pai-gate"`. The rule is the contract's (`GateHold::holds`).
+
+**An ask on `skills/run`** is weighed before it is taken: one the gate holds is refused `held`, and nothing is left open. A moment it holds stays raised, for the choice to let through later.
+
+| Scope | What it holds |
+|---|---|
+| `own` (the lamp asleep), `all` | Every run of the lamp's own |
+| `speak`, `move`, `light` | A run of the lamp's own that would speak, move or light. A reminder it would set (`remind`) counts as speaking, as `pai-actions` counts it as sound; its outcome still never says the skill spoke |
+
+**What is owed is never held,** by any scope: an owed impulse's run, and a run that says what is owed (a reminder due, a task's news, an onboarding invitation: `say_from`).
+
+**What a person asked for is never held:** the owner's spoken ask (`run_now`), a model's call in a conversation (a skill's tool), and a `skills/run` ask whose claim says `person` (the mind, for a line said to the lamp). A trigger's run is the lamp's.
+
+**A warning is never held**, by any scope: Smoky air (`gate::WARNINGS`). Its manifest says smoke at night matters most, and the contract keeps a warning as it is today until its rule is calibrated for the product.
+
+The hold is read from the bus as a run begins: one read of a kept topic. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it.
+
 ## V1's moves and emotions: what we take
 
 The owner, 08:00: "evaluate carefully to pick the good stuff from V1, not
@@ -10835,11 +10821,14 @@ Reminders and Welcome back no longer run when their triggers hold: their run is 
 - **Seen drink** (`seen-drink`) raises the lamp's **own** idea **with words**: the choice asks the mind to word it at an opening (`mind/moment`), and the skill only turns to the face (`args.say = false`). Its one fact is what was seen (`seen: drink`), with no count, and it has no plain words (nothing is owed: the mind late is silence). It lives three minutes (`SEEN_FOR_US`, the skill's own `wait = "3m"`). Its cooldown and the wellbeing group's hour and day are spent when the trigger holds, as before, and given back only when a say is never begun; a remark the choice never lets through keeps its spend. Its feed is off on product lamps today (`install::NOT_PRODUCT_SKILLS`).
 - **Seen eat** (`seen-eat`) is raised as Seen drink is, its fact `seen: eat` (`impulses::seen_of`, one table for the seen reactions). **Seen tired** (`seen-tired`) too, its fact the trigger that fired: `seen: yawn` or `seen: stretch` (`tired` only when neither is known), so the mind names what was seen. And **Seen celebrate** (`seen-celebrate`), its fact `seen: celebrate`.
 - **`skills/brief`** (private, asked by `pai-mind` alone: `pai-mind.service` as root, and off Linux or in the virtual lamp's container pai-skills' own user; contract 0.7): `{skill}` gives `{brief}`, the skill's manifest `brief` as loaded now, or `{"brief": null}` for a skill with none or not loaded; an ask not in the contract's shape is refused `bad_request`. Its thread passes each ask to the main loop, which answers within a second or the ask is answered `busy` (a reply is kept by its call's id, so a caller asks again with a fresh one). Only the skill's name is journalled, never the brief.
+- **Four never raise an impulse and ask their actor directly** (contract 0.7, `impulses::direct`): Laugh glance (a reflex, `look`), Watch you leave (`move`) and Light out (`light`), which act for nobody, and Smoky air, a warning (`say`, priority `safety`, its exact words). Each run its trigger makes is given its own id (`<skill>-<start>-<n>`) and ends with one `robot/outcome` whose `ask` and `cause` are that id. `gate/hold` is read once, where every run of the lamp's begins (`start()`, `pai_skills::gate::holds`, the gate's one rule in pai-skills): it holds the four as it holds any run of the lamp's, a warning never. One it holds is told once, `dropped`, `held`, `by` `pai-gate`, under its own id as ask and cause, and its did isn't told again. Its id waits as pending until its run begins (`start()`), and only then is its ask open: a run the Policy holds back or never starts leaves nothing open, and the skill's next trigger takes its place. One at a time: one of the four that fires while its last run is open isn't run, `dropped`, `under_way`. Both outcomes are built as `pai_msgs::RobotOutcome` and checked before they go. **One outcome per act:** a run the impulse side tells (a `skills/run` let through, or one of the four) has its dids not told again as outcomes of their own (`RUN_TOLD`), and a direct act refused at its start is ended there, `dropped`, so its ask isn't left open. Their claims still go through today's entrances: the light's request claim, the body's `skill:<name>` source, the say socket's priority. `body/move` takes only the body's named moves, not a skill's own clip, the gaze takes no claim, and `voice/say` has no priority yet; those are the body's and the voice's to add.
 - **`skills/run`** (private; from `pai-choice.service` as pai and `pai-mind.service` as root, and off Linux or in the virtual lamp's container from pai-skills' own user): `{id, cause, claim, skill, impulse, args}`. Its claim is checked first (`impulses::claim_refused`). A held run is let through, its steps made again where the face is now: a reminder's is its look and `from = "schedule"`, so the voice says it, and stays raised until said. `args.say: false` leaves out the say for the mind. An ask with no impulse, or another part's impulse, runs that loaded skill once, never one with a task, a write or a read (they wait for the owner's yes). One run a skill: a second ask while one is under way is refused `under_way`. The ask wakes the main loop at once (5 to 8 ms in the program test).
 - The hello goes once an hour to each person, kept here by the memory's id for the face at the lamp (never on a topic). Every face the memory doesn't know shares one person (`SOMEONE`, as the old gate had it), so a stranger's hello goes once an hour too, never at every arrival. Words said for one of these impulses, the voice's or the mind's (`robot/outcome`, and `mind/decision` for the mind's moment), let it go.
 - Each run it lets through ends with a `robot/outcome`: the ask's id, its cause, `who: skills`, `what: say` when the run had a say (`did` only when spoken; a say that ended with no outcome is `failed`, `unsaid`), and ends the impulse it said.
 
 Tests: `cargo test -p pai-skills --lib impulses`, and `--test it impulses::` (the program with the shipped Reminders skill: raised, renewed, nothing said by itself, then `skills/run`'s go said once through the voice's own reminder, its outcome, the impulse let go).
+
+**On a scene's clock** (`--clock-file FILE --clock-boot-id ID`, the virtual lamp's `pai-sim scene-clock`; `docs/brain-v3-contract.md`, "On a scene's clock"): the program's own clock (`clock.rs`) is that file's, so a trigger's `for`, `absent_for` and `wait` count the scene's time, and its topics take the scene's messages as this boot's. `skills/impulses` and every `robot/outcome` the program says (a run `skills/run` let through, told once by the impulse side, and the shared teller's for every other run and held act, `robot_outcome::start_on_bus_clock`) are stamped on the scene's clock and boot, and an impulse's `until_us` is counted from the scene's now. The freshness of what others said (`voice/state` within 3 s) and the time of day (quiet hours, daily windows, a watch's minute, a read's day) are read on the scene's wall clock (`clock::wall_ms`), since its publishers stamp theirs on it. `skills/run` itself stays on the host's clock, as caller and server, and so do a light's claim (`--boot-id`, which is the claim's boot, not the scene's) and the socket timeouts. The two flags go together; on a lamp there is no file and nothing changes. The program test `impulses::on_a_scene_clock_the_impulse_and_its_outcome_are_the_scenes_and_the_ask_the_hosts` plays a scene five minutes behind the host's clock and checks every `robot/outcome` the run gives, until a quiet second; `pai-ipc`'s `tests/robot_outcome_clock.rs` checks the shared teller on a bus's clock.
 
 ## The first skills
 
@@ -10904,7 +10893,7 @@ the lamp` for a watch reset's why: `skills/events` leaves the lamp through the d
 kit's bridge, and `low chance dropped` would tell a laptop the lamp felt low (#1671).
 A run one of its triggers held says only `made: what it did stays on the lamp`
 (`pai_skills::HIDDEN_DONE`) on `skills/events` when it is done, its whole line going to
-the journal and `robot/did`; its moves are sent to the body under `unnamed`
+the journal; its moves are sent to the body under `unnamed`
 (`pai_skills::UNNAMED`), which `body/gesture` then says, and its light is asked as
 `skill:unnamed`. The same skill's run no trigger held (its owner's by voice, a tool's)
 is said as ever. Its name on `skills/events`, a breath's period on `light/request` and

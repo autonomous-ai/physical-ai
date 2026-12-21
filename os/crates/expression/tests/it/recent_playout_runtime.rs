@@ -205,12 +205,12 @@ fn real_bus_tracks_successive_ended_levels_and_shadow_never_publishes_actuators(
                 if enabled {
                     let expected = if recent { 0.3 + 0.4 * level * 0.8 } else { 0.3 };
                     assert!((output.light.unwrap().brightness - expected).abs() < 0.000_002);
-                    assert!(bus.latest(ExpressionLight::TOPIC).unwrap().is_some());
                 } else {
                     assert!(output.light.is_none() && output.body.is_none());
-                    assert!(bus.latest(ExpressionLight::TOPIC).unwrap().is_none());
                     assert!(bus.latest(ExpressionBody::TOPIC).unwrap().is_none());
                 }
+                // Planned, and never published (Brain v3): nothing reads it.
+                assert!(bus.latest(ExpressionLight::TOPIC).unwrap().is_none());
             }
             assert_eq!(service.counts.accepted, if recent { 7 } else { 4 });
             assert_eq!(service.counts.refused, if recent { 0 } else { 3 });
