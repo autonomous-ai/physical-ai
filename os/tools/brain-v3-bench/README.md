@@ -219,6 +219,7 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - the verdict at each boundary and its bounds;
 - the real calls: a line's start kept, each call's class at the bar, near or missed, a call well into a line at its own hearing and listed once, a request number used again after a restart, and a played call and a pass's call;
 - the recording day's windows: a recording's blocks cut at their own times with a gap as silence, overlapping segments' blocks taken once, each hearing's window and its label (`called`, `not_called`, `no_words`, `no_line`), a window written with its row and not written twice, and a run stopped part way stopping its recorders and leaving no segments;
+- candidate 3's inputs: bench windows told apart by request and by play time, a request used again after a restart, a second try, the lists written only to a private folder, a dry run writing nothing, and only window files taken from the lamp's tar;
 - that no words come back.
 
 ### The real calls, as positives (`wake_positives.py`)
@@ -253,6 +254,26 @@ The label comes from the voice's lines up to 20 s after the hearing began:
 - `no_line`: none of these.
 
 The windows overlap the live test's calls. To tell a played call from a person's, join `windows.tsv` with `live-N.json`'s `played` times; both are on the lamp's clock. About 70 name events an hour came in the midday hours of 21 Dec, so about 10 MB an hour.
+
+### Candidate 3's inputs (`wake_inputs.py`)
+
+The PM's 19:04 on #12233 (21 Dec): this step brings the recording day's windows from the lamp into the wake data folder on the office machine. It tells the bench's calls apart from people's and writes the lists Hear 2 trains from. It's root-only on both ends, and nothing goes to any shared place. On the office machine, as root:
+
+    wake_inputs.py --lamp-ssh SSH --remote-dir /var/lib/pai-wake-windows --live LIVE_OUT --live-tz +07:00 --dest WAKE_DATA_DIR
+
+- **The copy:** the lamp's folder comes over as a tar read with `sudo -n`. Only `windows.tsv` and `w-*.wav` are unpacked, at 0600. `--dest` is made 0700 and is refused when it's another user's or writable by others.
+- **`--dry-run`:** reads `windows.tsv` alone and prints the counts. It copies and writes nothing.
+- **`--windows DIR`:** reads a folder already on this machine instead.
+
+Each window is joined to the live test's passes (`live.tsv`, `live-N.json`):
+- **`bench`:** it began within a line the bench played (with play times, #12142), or its request is one of a pass's lines. Every bench line opens with "Hey Lamp", so all of these are **positives**, the ones the voice didn't call included.
+- **`in_pass`:** in a pass with no play times, a line numbered between the pass's own lines, or a hearing no line followed. These go to **unsure**.
+- **`person`:**
+  - a `called` window is a **positive**;
+  - `not_called`, `no_words` and `no_line` are **negatives**;
+  - a `not_called` or `no_line` window followed within 30 s by a person's `called` one is **unsure**, a likely missed call and its second try.
+
+The lists are `positives.tsv`, `negatives.tsv` and `unsure.tsv`. Each row gives the file, when it began, the hearing's kind and score, the label, the source and why. The voice also calls on a tap or a computer's turn, so a person's `called` window can rarely be one of those.
 
 ## Its test
 
