@@ -1707,13 +1707,14 @@ impl Changes {
 /// The languages the voice speaks (#4473), as setup writes them.
 pub const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
-/// `system.info`'s `host.language` from `text` (setup's file): its code,
-/// else `en`, the voice's own reading of no file or one it doesn't know.
-pub fn language(text: &str) -> &'static str {
-    let code = text.lines().next().unwrap_or("").trim();
+/// `system.info`'s `host.language` from setup's kept `setup/language`
+/// (#10709's A41): its code, else `en`, the voice's own reading of no
+/// language or one it doesn't know.
+pub fn language(kept: Option<&pai_msgs::SetupLanguage>) -> &'static str {
+    let code = kept.and_then(|kept| kept.language.as_deref());
     LANGUAGES
         .into_iter()
-        .find(|known| *known == code)
+        .find(|known| Some(*known) == code)
         .unwrap_or("en")
 }
 
@@ -2305,16 +2306,21 @@ mod tests {
         assert!(pai_setup::change::CLOSE_LOCK_MOST < WAIT);
     }
 
-    /// #4473: `host.language` is the file's code, else `en`, the voice's
-    /// own reading; the codes are setup's.
+    /// #4473: `host.language` is setup's kept code, else `en`, the voice's
+    /// own reading; the codes are setup's (#10709's A41: from the bus).
     #[test]
     fn the_language_reads_as_its_code_else_english() {
         assert_eq!(LANGUAGES, pai_setup::serve::LANGUAGES);
+        assert_eq!(LANGUAGES, pai_msgs::SetupLanguage::CODES);
+        let kept = |code: Option<&str>| pai_msgs::SetupLanguage {
+            language: code.map(str::to_owned),
+        };
         for code in LANGUAGES {
-            assert_eq!(language(&format!("{code}\n")), code);
+            assert_eq!(language(Some(&kept(Some(code)))), code);
         }
-        for other in ["", "\n", "de", "JA", "ja-JP"] {
-            assert_eq!(language(other), "en", "{other:?}");
+        assert_eq!(language(None), "en", "none kept");
+        for other in [None, Some(""), Some("de"), Some("JA"), Some("ja-JP")] {
+            assert_eq!(language(Some(&kept(other))), "en", "{other:?}");
         }
     }
 

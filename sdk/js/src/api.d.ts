@@ -53,7 +53,7 @@ export declare const topics: {
   readonly body_mood_command: Topic<"body/mood_command", unknown>;
   /** `accepted`, or not with a `why`. */
   readonly body_move_reply: Topic<"body/move/reply", BodyMoveReply>;
-  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move` */
+  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`… */
   readonly body_move_request: Topic<"body/move/request", BodyMoveRequest>;
   /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… */
   readonly body_posture: Topic<"body/posture", BodyPosture>;
@@ -276,6 +276,8 @@ export declare const topics: {
   readonly selftest_speaker: Topic<"selftest/speaker", SpeakerCheck>;
   /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
   readonly selftest_speaker_request: Topic<"selftest/speaker/request", SpeakerCheckRequest>;
+  /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
+  readonly setup_language: Topic<"setup/language", SetupLanguage>;
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
   readonly skills_ask: Topic<"skills/ask", SkillAsk>;
   /** One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`… */
@@ -528,7 +530,7 @@ export type BodyLimits = { joints: Array<JointLimits>; speed: number; accelerati
 export type BodyMoveReply = { accepted: boolean; why?: string | null };
 
 /** Play a named move (`body/move`, asked by `pai-mind` and `pai-skills`, served by `pai-body`). */
-export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string };
+export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null };
 
 /** Offsets in radians, not servo counts or absolute readback positions. */
 export type BodyOffsets = { base_yaw: number; shoulder: number; elbow: number; head_roll: number; head_pitch: number };
@@ -673,6 +675,9 @@ export type Doing = "drinking" | "eating" | "break" | "none";
 
 /** One activity newly seen: an event, once each time, for Policy and logs. */
 export type DoingSeen = { what: Doing; confidence: number };
+
+/** A move sent whole on `BodyMoveRequest`: how far each joint is from the lamp's pose at each step, in servo counts (pitch, roll, yaw, shoulder, elbow), beginning and ending at nothing. */
+export type DrawnMove = { step_ms: number; frames: Array<Array<number>>; hand_over_at_ms?: number | null };
 
 /** The level kept now. */
 export type Energy = { level: number; chosen: boolean };
@@ -1088,6 +1093,9 @@ export type SelfTest = { occasion: Occasion; started: number; took: number; verd
 export type ServiceCall = { started_us: number; duration_us: number; result: ServiceResult };
 
 export type ServiceResult = 0 | 1 | 2 | 3;
+
+/** The owner's language as setup keeps it. */
+export type SetupLanguage = { language?: string | null };
 
 /** "Turn the lamp off", on `ShutdownRequest::TOPIC`. */
 export type ShutdownRequest = { stamp: ClockStamp; source: ShutdownSource; reason: string };

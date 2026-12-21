@@ -153,8 +153,9 @@ A program that sweeps a room unasked reads as a machine (CLAUDE.md's rule
 this list (the schema's gesture `examples`) in step with the clips.
 
 **Feelings** (`express`, `crates/control/src/feelings.rs`): the `feelings`
-skill's three, each its `[[do]]` (`skills/feelings/skill.toml`). `glad` is
-the `glad-lift` move, and the light breathing every 6 s for 12 s; `lively` is
+skill's three moves (`skills/feelings/skill.toml`), each with the light
+`pai-expression` shows that feeling in (`crates/expression/src/glow.rs`). `glad`
+is the `glad-lift` move, and the light breathing every 6 s for 12 s; `lively` is
 `perk`, breathing every 4 s for 8 s; `low` is `low-droop`, steady for 20 s.
 - **The move** is compiled in from `skills/feelings/moves` (pai-control's
   unit reads no skills folder) and sent whole on `mood.sock` as `move` is, at
@@ -170,9 +171,9 @@ the `glad-lift` move, and the light breathing every 6 s for 12 s; `lively` is
   goes no smaller than three quarters, so that lift back keeps the lead a
   head needs to come up (about 47 counts on lamp-06c1).
 - **The light** is one step warmer (white to warm) and one level dimmer than
-  the person's own, as `pai_skills::glow::relative` makes the skill's: a
+  the person's own, as `pai_skills::glow::relative` makes a skill's: a
   breath from their level down one and back, or steady one down. It lapses at
-  the skill's `for`, and `stop` gives it back. It takes the place of a light
+  the end of the feeling's time, and `stop` gives it back. It takes the place of a light
   this computer asked for, so when the feeling lapses the ring goes back to
   the person's own light, not to that one: a client re-sends its light if it
   wants it back. At level 1 `glad` and `lively` warm a white light alone,
@@ -422,9 +423,9 @@ on every connection is a welcome, carrying a nonce of 32 random bytes made for
 that connection, which pairing's proof and hello's signature cover:
 `{"ev":"welcome","at":"…","nonce":"<base64>","lamp":{"id":"lamp-75c9","name":"…","v":1,"language":"en"}}`.
 The hello's answer carries the same `lamp` (and, when known, `build`: below). `language` is the owner's language (`en`, `vi`,
-`ja`, `zh` or `ko`) from the file the setup writes (`/etc/pai/setup/language`, or the
-file `PAI_LANGUAGE_FILE` names), read at each welcome and hello, so a change shows on the
-next connection; a missing, empty or unknown value says `en`, as the voice reads it
+`ja`, `zh`, `ko`, `fr`, `da` or `es`) from setup's kept `setup/language` on the bus (#10709's A41;
+[setup.md](setup.md), "The owner's language on the bus"), read at each welcome and hello, so a change shows on the
+next connection; with no bus, none kept or an unknown value it says `en`, as the voice reads no file
 (`crate::language`). A program's own lines follow it (`lamp.language` in the SDKs).
 **The build** (#5299, decided on #7415): the hello's `lamp` also carries `build`, **only in hello's
 answer, after the signature check, never in the welcome** (the welcome goes to any connection

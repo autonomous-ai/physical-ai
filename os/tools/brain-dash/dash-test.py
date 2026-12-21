@@ -488,6 +488,13 @@ class ProgramsView(unittest.TestCase):
         snap["topics"]["faces"]["senders"]["pai-eyes"]["age"] = 2_500
         self.assertFalse({x["p"]: x for x in progview.live(d, progview.layout(d), snap, ["mic2/"])["programs"]}["pai-eyes"]["lit"])
 
+    def test_a_role_shows_without_its_markdown_link(self):
+        d = a_design()
+        d["programs"]["pai-world"]["role"] = "one picture ([world.md](world.md))"
+        d["programs"]["pai-eyes"]["role"] = "sees, as [the eyes](eyes.md) say"
+        p = {x["p"]: x for x in progview.live(d, progview.layout(d), self.snap())["programs"]}
+        self.assertEqual((p["pai-world"]["role"], p["pai-eyes"]["role"]), ("one picture", "sees, as the eyes say"))
+
     def test_nothing_but_names_states_and_the_designs_words_reaches_the_view(self):
         d = a_design()
         allowed = set(d["programs"]) | {"faces", "world/state", "robot/outcome", "mic2/audio", "eyes/extra", "memory/recall",
