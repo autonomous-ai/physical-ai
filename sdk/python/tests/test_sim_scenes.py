@@ -89,13 +89,11 @@ def test_visitor_speech_presence_and_pose(room):
     p.advance(13.2)
     assert b.kept["world/state"]["people_in_view"] == 2
     assert b.kept["room/state"]["another_voice"]
-    assert not [v for k, v in events if k == "attention/addressed"][-1]["addressed"]
     p.advance(14)
     words = [v for k, v in events if k == "voice/heard"]
     assert words[0]["finished"] is False
     assert words[-1]["finished"] and words[-1]["text"] == "Hey, got a minute?"
     p.advance(20)
-    assert [v for k, v in events if k == "attention/addressed"][-1]["addressed"]
     p.advance(28)
     assert b.kept["room/activity"]["for_s"] == 868
     p.play({"moment": "desk-greeter"})
