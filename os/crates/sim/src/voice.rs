@@ -155,6 +155,7 @@ fn standing(
                         timing,
                         audio_generation: 1,
                         held: false,
+                        ring: pai_msgs::RingTurn::default(),
                     };
                     let _ = progress.publish_json(at_us, &said);
                 }
