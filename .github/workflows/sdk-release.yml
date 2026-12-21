@@ -73,10 +73,13 @@ jobs:
           PYTHONPATH=../src python -c 'import test_version; print("digest", test_version.digest())' | tee -a "$GITHUB_STEP_SUMMARY"
       - name: the changed files, for the release pull request
         run: |
-          git status --porcelain=v1 -uall | tee changed.txt
-          cut -c4- changed.txt > files.txt
-          tar czf "$RUNNER_TEMP/sdk-prepare.tgz" -T files.txt
-          echo "base $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Added or changed files go in the archive; a file the build removed (Mirror empties its
+          # dist) is listed, for the release pull request to delete too.
+          git status --porcelain=v1 -uall > "$RUNNER_TEMP/changed.txt"
+          { echo "base $(git rev-parse HEAD)"; echo '```'; cat "$RUNNER_TEMP/changed.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -v '^ D \|^D  ' "$RUNNER_TEMP/changed.txt" | cut -c4- > "$RUNNER_TEMP/files.txt" || true
+          grep '^ D \|^D  ' "$RUNNER_TEMP/changed.txt" | cut -c4- > "$RUNNER_TEMP/deleted.txt" || true
+          tar czf "$RUNNER_TEMP/sdk-prepare.tgz" -T "$RUNNER_TEMP/files.txt" -C "$RUNNER_TEMP" --transform 's#^deleted.txt$#DELETED#' deleted.txt
       - uses: actions/upload-artifact@v4
         with:
           name: sdk-prepare-${{ inputs.commit || github.sha }}
@@ -122,8 +125,27 @@ jobs:
           path: ${{ runner.temp }}/dist/
           retention-days: 30
 
-  publish:
+  smoke:
     needs: build
+    name: a clean install of the built wheel (before any upload)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts/sdk-smoke.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-dist-${{ needs.build.outputs.version }}
+          path: dist/
+      - run: bash .github/scripts/sdk-smoke.sh "$(ls "$PWD"/dist/*.whl)"
+
+  publish:
+    needs: [build, smoke]
     # Only a run on main that asks for it, in this repository; the environment holds no secret.
     if: >-
       inputs.stage == 'release' && inputs.publish
@@ -136,10 +158,34 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      # Pinned by full commit, as every job here that holds an id-token is (Reviewer 4's P2 on #12103).
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
           name: sdk-dist-${{ needs.build.outputs.version }}
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
         with:
           packages-dir: dist/
+
+  smoke-pypi:
+    needs: [build, publish]
+    name: a clean install from PyPI (after the upload)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts/sdk-smoke.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: wait until PyPI serves it, then the smoke
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS "https://pypi.org/pypi/physical-ai-sdk/$VERSION/json" >/dev/null && break
+            sleep 20
+          done
+          bash .github/scripts/sdk-smoke.sh "physical-ai-sdk==$VERSION"
