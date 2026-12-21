@@ -294,14 +294,14 @@ impl Mind {
         // late. The choice waits for this answer before it runs the skill itself, so words the
         // voice took by the choice's deadline are taken; any it took past it are stopped: the lamp
         // never says a hello twice.
-        // Another moment said these meanwhile: nothing more is said of them.
-        if taken.iter().all(|impulse| self.said_before(&impulse.id)) {
+        // Reserved, all at once, just before they are said: if another moment said any of them
+        // meanwhile, or is saying it now, these words (which name it) are not said, and only what
+        // was said is answered taken, so the choice still has the rest (Reviewer 4's P3 on
+        // #12205). The reservation is let go if the voice doesn't take the words.
+        let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
+        if let Err(said) = self.reserve(&ids) {
             let again = Taken {
-                taken: before
-                    .iter()
-                    .cloned()
-                    .chain(taken.iter().map(|impulse| impulse.id.clone()))
-                    .collect(),
+                taken: before.iter().cloned().chain(said).collect(),
                 said: false,
             };
             return self
@@ -310,21 +310,26 @@ impl Mind {
         }
         let within = by.saturating_duration_since(Instant::now());
         let said = self.say(&id, 1, first, within).await;
-        let why = match said {
+        // No answer from the voice: whether it took the words isn't known, and the answer may only
+        // have been lost, so the reservation is kept: at most a hello not said, never two
+        // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
+        let (why, unknown) = match said {
             Ok(goal) if Instant::now() > by => {
                 self.unsay(&id, 1, goal).await;
-                Some(quiet::LATE)
+                (Some(quiet::LATE), false)
             }
-            Ok(_) => None,
-            Err(why) if why == "no_answer" => Some(quiet::LATE),
-            Err(_) => Some(quiet::VOICE),
+            Ok(_) => (None, false),
+            Err(why) if why == "no_answer" => (Some(quiet::LATE), true),
+            Err(_) => (Some(quiet::VOICE), false),
         };
         if let Some(why) = why {
+            if !unknown {
+                self.let_go(&ids);
+            }
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
-        self.mark_said(taken.iter().map(|impulse| impulse.id.clone()));
         reply(Taken {
             taken: taken
                 .iter()
@@ -418,22 +423,40 @@ impl Mind {
         .unwrap_or_default()
     }
 
-    /// Whether an earlier moment's words for this impulse were taken by the voice.
+    /// Whether an earlier moment said this impulse, or is saying it now.
     fn said_before(&self, impulse: &str) -> bool {
         self.said_impulses
             .lock()
             .is_ok_and(|said| said.iter().any(|id| id == impulse))
     }
 
-    /// These impulses said: kept, the newest [`SAID_KEPT`].
-    fn mark_said(&self, impulses: impl Iterator<Item = String>) {
-        if let Ok(mut said) = self.said_impulses.lock() {
-            for id in impulses {
-                said.push_back(id);
-                while said.len() > SAID_KEPT {
-                    said.pop_front();
-                }
+    /// These impulses reserved as said, under one lock, kept the newest [`SAID_KEPT`]: or, when
+    /// any was said or is being said already, none reserved and those given back.
+    pub(crate) fn reserve(&self, impulses: &[String]) -> Result<(), Vec<String>> {
+        let Ok(mut said) = self.said_impulses.lock() else {
+            return Err(Vec::new());
+        };
+        let already: Vec<String> = impulses
+            .iter()
+            .filter(|id| said.contains(id))
+            .cloned()
+            .collect();
+        if !already.is_empty() {
+            return Err(already);
+        }
+        for id in impulses {
+            said.push_back(id.clone());
+            while said.len() > SAID_KEPT {
+                said.pop_front();
             }
+        }
+        Ok(())
+    }
+
+    /// A reservation let go: the voice didn't take these words, so the impulses may be said again.
+    pub(crate) fn let_go(&self, impulses: &[String]) {
+        if let Ok(mut said) = self.said_impulses.lock() {
+            said.retain(|id| !impulses.contains(id));
         }
     }
 
