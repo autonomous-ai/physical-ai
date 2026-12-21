@@ -113,11 +113,17 @@ def sign_in(args, logout):
         else:
             url = f"{site()}/auth/cli"
             print(f"Get your one-time code at {url}", file=sys.stderr, flush=True)
-            try:
-                webbrowser.open(url)
-            except (OSError, webbrowser.Error):
-                pass  # The link above also works in a browser on another device.
-            code = getpass.getpass("Paste the code here: ").strip()
+            if sys.stdin is None:
+                raise EOFError
+            if sys.stdin.isatty():
+                try:
+                    webbrowser.open(url)
+                except (OSError, webbrowser.Error):
+                    pass  # The link also works in a browser on another device.
+                code = getpass.getpass("Paste the code here: ").strip()
+            else:
+                # Windows getpass reads the console even when stdin is a pipe.
+                code = sys.stdin.readline(64).strip()
             if not re.fullmatch("[A-Za-z0-9_-]{20}", code):
                 raise ValueError("Paste the code from the sign-in page.")
             answer = request("POST", "/api/cli/token", code)

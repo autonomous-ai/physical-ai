@@ -52,6 +52,7 @@ def test_submit(folder, monkeypatch, capsys, url):
 
     monkeypatch.setattr(site, "request", request)
     monkeypatch.setattr(site.time, "sleep", lambda _: None)
+    monkeypatch.setattr(site.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(site.getpass, "getpass", lambda _: "c" * 20)
     opened = []
     monkeypatch.setattr(site.webbrowser, "open", opened.append)
@@ -201,6 +202,7 @@ def test_local_logout_even_if_revoke_fails(folder, monkeypatch, capsys, saved):
 def test_bad_exchange_preserves_existing_login(folder, monkeypatch, capsys, response):
     site.store.save_token("x" * 43, site.site_account())
     monkeypatch.setattr(site, "request", lambda *args: response)
+    monkeypatch.setattr(site.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(site.getpass, "getpass", lambda _: "c" * 20)
     monkeypatch.setattr(site.webbrowser, "open", lambda _: True)
     assert cli.main(["login"]) != 0
@@ -240,3 +242,23 @@ def test_failed_replace_cleans_up_new_credential(folder, monkeypatch):
         site.store.save_token("y" * 43, site.site_account())
     assert site.credential() == "x" * 43
     assert [p.name for p in (folder / ".config").iterdir()] == ["store.json"]
+
+@pytest.mark.parametrize("value", ["", "x" * 20 + "\n", "x" * 21])
+def test_login_reads_one_piped_code_without_console_or_browser(folder, monkeypatch, capsys, value):
+    import io
+    monkeypatch.setattr(site.sys, "stdin", io.StringIO(value + "ignored" if "\n" in value else value))
+    monkeypatch.setattr(site.getpass, "getpass", lambda *_: pytest.fail("console read"))
+    monkeypatch.setattr(site.webbrowser, "open", lambda *_: pytest.fail("browser opened"))
+    calls = []
+
+    def request(method, path, code):
+        calls.append((method, path, code))
+        return {"handle": "tester", "token": "a" * 43}
+
+    monkeypatch.setattr(site, "request", request)
+    result = cli.main(["login", "--json"])
+    valid = value.endswith("\n")
+    assert (result == 0) == valid
+    assert calls == ([("POST", "/api/cli/token", "x" * 20)] if valid else [])
+    out, err = capsys.readouterr()
+    assert "x" * 20 not in out + err and "a" * 43 not in out + err
