@@ -2441,8 +2441,9 @@ fn another_persons_yes_note_never_names_the_held_thing() {
 /// With `PAI_CALL_WORDS_OVER_WAIT` its words past the name are the
 /// answer: asked as they are, never told `CALLED_NOTE`; the yes runs the
 /// forget once, "Lamp, no." runs none. A bare "Lamp." is still a call.
-/// With the switch off, "Lamp, no." is told the model as a call (the fix's
-/// bite); "Lamp, yes." off still runs the forget in code, as a plain yes
+/// With the switch off, "Lamp, no." is still never told as a call: words
+/// past the name are no call by `call_only` (#10887 on first/rebuild-voice,
+/// ported); "Lamp, yes." off still runs the forget in code, as a plain yes
 /// does, and the model is then told the forget's outcome, not the call.
 #[tokio::test]
 async fn a_called_lines_words_past_the_name_answer_a_held_forget() {
@@ -2453,7 +2454,7 @@ async fn a_called_lines_words_past_the_name_answer_a_held_forget() {
         ("Lamp, yes.", true, false, 1),
         ("Lamp, no.", true, false, 0),
         ("Lamp.", true, true, 0),
-        ("Lamp, no.", false, true, 0),
+        ("Lamp, no.", false, false, 0),
         ("Lamp, yes.", false, false, 1),
     ] {
         CALL_WORDS.with(|switch| switch.set(on));
