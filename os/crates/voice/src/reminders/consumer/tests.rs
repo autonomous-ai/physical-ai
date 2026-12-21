@@ -138,8 +138,8 @@ impl Socket {
             worker: Some(worker),
         }
     }
-    fn path(&self) -> PathBuf {
-        self.root.0.join("call.sock")
+    fn path(&self) -> Link {
+        Link::Socket(self.root.0.join("call.sock"))
     }
     fn requests(&self) -> Vec<Request> {
         self.requests.lock().unwrap().clone()
@@ -3044,4 +3044,79 @@ fn a_late_timer_is_never_joined_to_a_reminders_line() {
     let timer = timer.expect("the timer offered in its own line");
     assert_eq!(timer.text, "Tea");
     assert!(timer.timer && timer.also.is_empty());
+}
+
+/// #10152: the consumer asks Schedule on `schedule/call` (as `voice`), the
+/// request as the call's body and Schedule's answer as the reply's; with
+/// no service there, an error at once, never a wait past its deadline.
+#[test]
+fn on_the_bus_the_consumer_asks_schedule_call() {
+    use pai_bus::service::{Caller, Calls, Server, Writer};
+    const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "root")];
+    const SCHEDULE: &[Writer] = &[Writer::new("pai-schedule.service", "root")];
+    fn named(unit: &str) -> Caller {
+        Caller {
+            pid: std::process::id(),
+            uid: 0,
+            unit: Some(unit.into()),
+        }
+    }
+    let root = std::fs::canonicalize("/tmp")
+        .unwrap()
+        .join(format!("rc-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = Bus::new(root.join("b")).unwrap();
+    let calls = || {
+        Calls::new_private_from_naming(
+            &bus,
+            client::SERVICE,
+            client::TYPE,
+            "voice",
+            SCHEDULE,
+            std::sync::Arc::new(|| Box::new(|_| Some(named("pai-schedule.service")))),
+        )
+    };
+    let nobody = Link::Bus(calls());
+    let started = Instant::now();
+    assert!(exchange(&nobody, &Request::Status {}, started + REQUEST_BUDGET).is_err());
+    assert!(
+        started.elapsed() < REQUEST_BUDGET,
+        "{:?}",
+        started.elapsed()
+    );
+    let mut server = Server::bind_private_for_test(
+        &bus,
+        client::SERVICE,
+        client::TYPE,
+        "schedule",
+        VOICE,
+        named("pai-voice.service"),
+    )
+    .unwrap();
+    let serving = std::thread::spawn(move || {
+        let request = loop {
+            if let Some(request) = server.recv(Duration::from_secs(5)).unwrap() {
+                break request;
+            }
+        };
+        let asked = request.body.clone();
+        server
+            .reply(
+                request,
+                Ok(serde_json::json!({"ok":true,"store_id":"s","revision":3})),
+            )
+            .unwrap();
+        asked
+    });
+    let link = Link::Bus(calls());
+    let answer = exchange(
+        &link,
+        &Request::Status {},
+        Instant::now() + Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(answer["revision"], 3, "{answer}");
+    assert_eq!(serving.join().unwrap()["op"], "status");
+    let _ = std::fs::remove_dir_all(&root);
 }
