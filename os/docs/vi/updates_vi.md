@@ -238,6 +238,13 @@ thay đổi. Khi Auto update tắt, lần thử vẫn kết thúc `not-quiet`, v
 đang chờ người dùng bấm Update now. Nội dung lý do hoãn vẫn chỉ nằm trong
 nhật ký của lamp-update, dạng `automatic migration deferred: …`.
 
+Quy trình thiết lập giữ lại một lần thử chuyển đổi tự động như cách nó giữ
+một vòng cập nhật thường (#3689): tối đa `walk::MOST_HELD` lần thử, đếm
+trong cùng tệp `walk-held`, sau đó lần thử tiếp tục. Vòng lặp chỉ dành cho
+trình cập nhật không chạy vòng thường nào, nên việc chuyển đổi tự đếm số
+lần thử của mình; nếu không, một quy trình thiết lập bỏ dở sẽ giữ việc
+chuyển đổi mãi mãi (#12192).
+
 Lần chuyển đã giữ (`migration-kept.json`), trình cập nhật đang chờ
 (`self.json`) hoặc lần hoàn tác sau rào chắn (`migration-reversed.json` ở
 Stopping, Graph, Settings hay Switch) dừng hẳn việc chuyển đổi tự động.

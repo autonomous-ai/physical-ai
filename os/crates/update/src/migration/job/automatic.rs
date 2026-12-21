@@ -142,6 +142,23 @@ pub struct Said {
     pub waits: Option<Build>,
 }
 
+/// [`policy`] for one try, `Ok(true)` with Auto update off. The setup walk
+/// holds a try at most [`crate::walk::MOST_HELD`] times, counted as an
+/// ordinary round counts it (#3689). The updater-only loop runs no ordinary
+/// round, so without this count a walk left unfinished would hold the
+/// migration for good, every try, and say nothing (#12192). Once the count
+/// is spent, or can't be kept, the try goes on, as a round does.
+fn held_policy(config: &Config, records: &Records) -> Result<bool, String> {
+    match policy(config, None) {
+        Err(why) if why == crate::auto::OFF_WAITS => Ok(true),
+        Err(why) if why == crate::walk::UNDER_WAY => match crate::walk::hold(records.folder()) {
+            Some(_) => Err(why),
+            None => Ok(false),
+        },
+        other => other.map(|()| false),
+    }
+}
+
 /// Called outside round's records lock. A rollback never needs a live feed.
 /// `now`: the owner's Update now, vouched for, started this try. How far it
 /// got is put in `said`, for `update/status`, whether it ends well or not.
@@ -201,10 +218,7 @@ fn advance_once(
         return Err("check recovery before continuing".into());
     }
     // Auto update off: read on to the build that waits, nothing written.
-    let off = match policy(config, None) {
-        Err(why) if why == crate::auto::OFF_WAITS => true,
-        other => other.map(|()| false)?,
-    };
+    let off = held_policy(config, &records)?;
     let state = ready(&config.root, &records)?;
     let product = state.installed.as_ref().ok_or("missing product")?;
     let hop = intermediate(product)?;
@@ -425,6 +439,42 @@ mod tests {
         for phase in ["checking", "fetching", "switching"] {
             assert!(pai_msgs::UpdateResult::REASONS.contains(&phase), "{phase}");
         }
+    }
+
+    /// A setup walk left unfinished holds the migration for at most
+    /// `walk::MOST_HELD` tries, as it holds ordinary rounds, then lets it go
+    /// (#12192). Auto update off still comes first.
+    #[test]
+    fn an_unfinished_walk_holds_the_migration_for_its_rounds_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let config = config(&root);
+        let records = Records::new(config.on(&config.records));
+        fs::create_dir_all(records.folder()).unwrap();
+        let setup = root.join("var/lib/lampos-setup");
+        fs::create_dir_all(&setup).unwrap();
+        fs::write(setup.join("done"), "").unwrap();
+        let units = root.join("etc/systemd/system");
+        fs::create_dir_all(&units).unwrap();
+        // The walk is on and its progress file not written: under way.
+        fs::write(
+            units.join(crate::round::VOICE_UNIT),
+            "[Service]\nEnvironment=LAMP_ONBOARDING=on\n",
+        )
+        .unwrap();
+        assert!(crate::walk::under_way(&config));
+        for _ in 0..crate::walk::MOST_HELD {
+            assert_eq!(
+                held_policy(&config, &records),
+                Err(crate::walk::UNDER_WAY.into())
+            );
+        }
+        assert_eq!(held_policy(&config, &records), Ok(false));
+        assert_eq!(policy(&config, None), Ok(()));
+        let off = root.join(crate::auto::OFF.trim_start_matches('/'));
+        fs::create_dir_all(off.parent().unwrap()).unwrap();
+        fs::write(&off, "off\n").unwrap();
+        assert_eq!(held_policy(&config, &records), Ok(true));
     }
 
     fn config(root: &Path) -> Config {
