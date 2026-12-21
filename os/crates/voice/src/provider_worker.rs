@@ -12133,11 +12133,17 @@ pub(crate) mod tests {
             typed_with(crate::tools::Settings {
                 exec: Some(home.path.clone()),
                 use_skill: true,
+                // On first/brain-v3 the worker's boot, and with it any
+                // spoken request's context, is kept only with requested
+                // audio on (`desk.worker_boot`); first/rebuild-voice kept it
+                // always.
+                requested_audio: true,
                 ..Default::default()
             }),
         );
         let mut dial = rig.ready().await;
         let request = rig.speak(&mut dial, false, true).await;
+        let sent_us = monotonic_us();
         dial.service
             .send(json!({"toolCall":{"functionCalls":[{"id":"c8","name":"use_skill","args":{"skill":"check_my_work"}}]}}))
             .await;
@@ -12149,9 +12155,25 @@ pub(crate) mod tests {
                     crate::use_skill::RAN: "This call has already run check_my_work. Do not call use_skill for check_my_work again in this turn."}}
             ]}})
         );
+        // The skill receives the spoken request context even when it
+        // asks for a look. Only its response reaches the model above.
+        let wire = skill.join().unwrap();
+        let context: pai_msgs::RequestedAudioContext =
+            serde_json::from_value(wire["requested_audio_context"].clone()).unwrap();
+        context.check().unwrap();
+        assert!((sent_us..=monotonic_us()).contains(&context.issued_us));
+        let expected = pai_msgs::RequestedAudioContext {
+            worker_boot: crate::process::boot_text(BootId::new([9; 16]).unwrap()),
+            provider_session: dial.session.get(),
+            request,
+            privacy_generation: rig.snapshot.microphone_generation(),
+            call_id: "c8".into(),
+            issued_us: context.issued_us,
+        };
         assert_eq!(
-            skill.join().unwrap(),
-            json!({"op":"call","spoken_ask":false,"name":"check_my_work","args":{}})
+            wire,
+            json!({"op":"call","spoken_ask":false,"name":"check_my_work","args":{},
+                "requested_audio_context":expected})
         );
         let asked = loop {
             match rig.output().await {
