@@ -27,7 +27,7 @@ def test_invalid_list(value):
 
 def test_filter(monkeypatch, capsys):
     monkeypatch.setattr(data, "catalog", lambda: {"entries": {"a": {"info": BOTH}, "b": {"info": dict(name="old")}}})
-    env_cli.run(SimpleNamespace(action="ls", target=None, kind="reachy-mini", json=True))
+    env_cli.run(SimpleNamespace(action="ls", target=None, kind="reachy-mini", all=True, json=True))
     row, = json.loads(capsys.readouterr().out)
     assert row["name"] == "night" and row["robots"] == BOTH["robots"]
 
