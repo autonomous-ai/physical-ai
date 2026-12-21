@@ -4584,9 +4584,11 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
     assert!(!newer_line_pending(Some(&open), held, "l", heard, now));
     let lapsed = (at("n", TurnState::Speaking, 11_000_000), true);
     assert!(!newer_line_pending(Some(&lapsed), None, "l", heard, now));
-    let just = (at("n", TurnState::Ended, now - within + 1), true);
-    assert!(newer_line_pending(Some(&just), None, "l", heard, now));
-    assert!(!newer_line_pending(Some(&just), held, "l", heard, now));
+    // Ended after this line was heard, and less than `within` ago.
+    let just = (at("n", TurnState::Ended, 11_000_000), true);
+    let soon = 11_000_000 + within - 1;
+    assert!(newer_line_pending(Some(&just), None, "l", heard, soon));
+    assert!(!newer_line_pending(Some(&just), held, "l", heard, soon));
     let long_ago = (at("n", TurnState::Ended, 10_500_000), true);
     let (later, answered) = (10_500_000 + within, Some(TurnVerdict::Answered));
     assert!(!newer_line_pending(
