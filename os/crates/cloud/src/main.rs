@@ -284,6 +284,13 @@ fn main() -> ExitCode {
     let who_bus = bus.as_ref().map(|bus| bus.root().to_path_buf());
     // So is Schedule, for the app's timers page (`schedule/call`).
     let schedule_bus = bus.clone();
+    // The app's skills page (#1722), its desk-noticing yes followed on
+    // `consent/state` with the seen_more switch on.
+    let skills_page = skills::on_from_environment().then(|| {
+        let mut places = skills::Places::product();
+        skills::follow_consent(&mut places, bus.as_ref());
+        places
+    });
     let mut lamp = Real {
         places: Places::default(),
         bus,
@@ -296,8 +303,7 @@ fn main() -> ExitCode {
             .carrying_skill_lines(pai_cloud::unasked::on_from_environment())
             .checking_names_at(who_bus.clone()),
         reports: shared,
-        // The app's skills page (#1722).
-        skills: skills::on_from_environment().then(skills::Places::product),
+        skills: skills_page,
         // Names and the zone after setup (#1959): only with PAI_SETTINGS_CHANGE=on too.
         // The Wi-Fi too only with PAI_SETTINGS_WIFI=on (#1959's second piece).
         // A person's own keys only with PAI_OWN_KEYS=on (#2094).

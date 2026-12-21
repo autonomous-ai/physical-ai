@@ -1406,8 +1406,12 @@ between the look and the open fails the same way). The app shows FILES for every
   file); false when not, or when that file can't be read. A core skill
   needs the yes too, but the four seen reactions (`seen-drink`,
   `seen-eat`, `seen-tired`, `seen-celebrate`, core), which are true while
-  the owner's desk-noticing yes stands (`seen-activity.json`, the owner's
-  call, 23 Nov on #7668), as `pai-skills` then gives them the topic.
+  the owner's desk-noticing yes stands (the owner's call, 23 Nov on
+  #7668), as `pai-skills` then gives them the topic. That yes is taken
+  from `consent/state` as `pai-skills` takes it (`pai_msgs::ConsentFollow`,
+  the voice's service alone, subscriber `cloud_consent`, followed from
+  pai-cloud's start with the switch on; #10709), never from
+  `seen-activity.json`: none heard, run out or a no is false.
   Left out of every other row, and of every row with the switch off, so
   the page is then as before.
 - **`loads`** and **`why`**: whether the running `pai-skills` loads it, and

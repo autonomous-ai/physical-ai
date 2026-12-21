@@ -110,6 +110,30 @@ themselves run on fixed timers, and "make a skill by voice" (marked to go in
 [brain-v3-voice-rules.md](brain-v3-voice-rules.md), row 91) is the slow, worded path to the same end. Habits are the quick one: no words, closed settings only, and
 nothing kept without a yes.
 
+## Beside memory's habits (#9425)
+
+The lamp already has habits of another kind: **memory's**, in Days ([memory-days.md](memory-days.md),
+"Habits in a person's note"). They are worded patterns ("winds down with music after work") that
+the nightly pass finds over at least 3 days spanning at least 14. They're told to the model only
+on the lamp owner's own open, as a hint, and #12116 has the model offer the one that fits as a
+talk opens. They never act by themselves.
+
+This note's habits are the other half: **acts with closed settings** that the lamp does by itself
+once someone has said yes, with no words kept and no model to find them. The two must not offer
+the same thing twice:
+
+- **One offer a day for one act.** The mind already gets the owner's habits from memory. When it
+  words a routine offer, `skills/brief` tells it that this offer is the habit's offer, and the
+  talk opening's hint passes over the same act that day. The mind holds both, so it settles this
+  in its prompt, not by matching words.
+- **Owner only, as #9425.** Memory tells habits only on the owner's open, so another known
+  person, a guest and the room never meet one. This note's first version counts per lamp (see
+  the open questions), so a routine is offered only when the person there is the lamp's owner
+  and nobody else is: `world/state.people` holds one, and that one is the owner. Today
+  `people[]` says only `known`, so the proposed rows add `owner: bool` to it (pai-world, from
+  the owner the voice and memory already know, as a flag and never an id). Until it is there, no
+  offer is raised.
+
 ## How it is measured with a real person at a lamp
 
 - **On the virtual lamp first:** a multi-day scene (`scene-clock --at` for each day) where the
@@ -128,20 +152,25 @@ nothing kept without a yes.
 
 ## Open questions for the PM
 
-1. **Whose habit:** this note keeps habits per lamp, not per person. `robot/outcome` doesn't say
-   who asked, and a person's memory id never travels on a topic. Two people with different
-   evenings would mix. Per person needs the voice's `who` (as hear-m2 laid out for reminders on #11876, 21 Dec 00:42)
-   and is a later step.
+1. **Whose habit:** this note counts habits per lamp, not per person. `robot/outcome` doesn't say
+   who asked, and a person's memory id never travels on a topic, so two people with different
+   evenings would mix. It offers only to the owner alone, as #9425 tells habits only to the owner
+   (above). Per person needs the voice's `who` (as hear-m2 laid out for reminders on #11876,
+   21 Dec 00:42) and is a later step.
 2. **Holds:** a routine is held like the lamp's own acts. The other reading is that the yes made
    it the person's ask, which would pass every hold.
 3. **The numbers:** 3 days in 14, a 60-minute window, a 60 s yes, 3 days of offering, and two
-   undos running.
+   undos running. #9425's agreed rule for memory's habits is the other way round: 3 days
+   *spanning at least* 14, so nothing is told before two weeks. That's safer for words told at
+   every open. A routine waits for a yes, so "asked three times" ([brain.md](brain.md)) can come
+   sooner. Which one, or #9425's for both?
 
 ## Contract rows (proposed, for the next version)
 
 | Name | Kind | Writer | Readers | Shape |
 |---|---|---|---|---|
 | `learn/notes` | event | `pai-learn` | `pai-choice`, `pai-mood`, **`pai-skills`** (added: a habit counts only an act its note says `went_on`) | unchanged |
+| `world/state` | kept | `pai-world` | every program | `people[]` gains `owner: bool`: this person is the lamp's owner. A flag, never an id, so a routine is offered only to the owner alone (as #9425's habits are told) |
 | `skills/impulses` | kept | `pai-skills` | `pai-choice` | unchanged. The `routines` skill raises offers (`own`, `words: true`, `plain: false`, facts `{offer, habit, actor, verb, setting, at_min, days}`) and runs (`own`, `words: false`, facts `{run, routine}`), each with the impulse side's own fresh id (`routines-<tag>-<count>`) |
 
 | Name | Provided by | Called by | Shape |

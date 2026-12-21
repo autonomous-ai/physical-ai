@@ -26,7 +26,7 @@ use pai_skills::routine::Permit;
 use pai_skills::watch::{self, Out, Outs, Watches};
 use pai_skills::{
     Admission, BODY_REQUESTS_ENVIRONMENT, CLIP_GAP_US, Call, Engine, Permissions, Run, body_ask,
-    clock, duration_us, load_all_with, package, run_tests, told, tools_file,
+    clock, duration_us, load_all_with, named_on_bus, package, run_tests, told, tools_file,
 };
 use serde_json::json;
 use std::{
@@ -158,7 +158,7 @@ const MOST_WAITING: usize = 16;
 struct Sockets {
     gaze: PathBuf,
     mood: PathBuf,
-    actions: PathBuf,
+    actions: pai_skills::actions::Actions,
     say: PathBuf,
     /// Whose run these are for, and what that skill may use: checked where
     /// each call is sent. The program's own, before a run, may use nothing.
@@ -238,7 +238,7 @@ fn main() -> ExitCode {
     let mut sockets = Sockets {
         gaze: "/run/pai-body/gaze.sock".into(),
         mood: "/run/pai-body/mood.sock".into(),
-        actions: "/run/pai-actions/call.sock".into(),
+        actions: pai_skills::actions::Actions::socket("/run/pai-actions/call.sock".into()),
         say: "/run/pai-say/say.sock".into(),
         may: May::default(),
     };
@@ -295,7 +295,7 @@ fn main() -> ExitCode {
             "--bus-root" => root = Some(value),
             "--gaze-socket" => sockets.gaze = value,
             "--mood-socket" => sockets.mood = value,
-            "--actions-socket" => sockets.actions = value,
+            "--actions-socket" => sockets.actions.socket = value,
             "--say-socket" => sockets.say = value,
             "--tools-dir" => tools = Some(value),
             "--state-dir" => state = Some(value),
@@ -1302,6 +1302,13 @@ fn serve(
     // actor runs on: a server drops unseen a request stamped on another
     // boot's clock (`docs/brain-v3-contract.md`, "On a scene's clock").
     let asks = bus.clone();
+    // The actions part on `actions/call` where pai-actions names this
+    // program, else on its socket (#10709), on the host's clock as any ask.
+    let sockets = &Sockets {
+        actions: sockets.actions.clone().on(&asks),
+        ..sockets.clone()
+    };
+    eprintln!("{}", sockets.actions.route());
     // On a scene's clock the topics take the scene's messages as this boot's
     // and are stamped on it, and the program's own clock is the scene's.
     if let Some((file, boot)) = &options.scene_clock {
@@ -4761,7 +4768,7 @@ fn tool_call(
     {
         eprintln!(
             "pai-skills: {name} with {args} not run: the body has no measured gaze to turn toward a place (nothing takes {})",
-            if gaze_on_bus() {
+            if named_on_bus() {
                 pai_body::gaze::Seen::TOPIC.to_owned()
             } else {
                 sockets.gaze.display().to_string()
@@ -8788,10 +8795,10 @@ fn stand(share: u8, bus: &Bus) -> String {
 
 /// A look at the face at `x`, `y` (-1 to 1 from the middle) of height
 /// `size` asked of the body: on `body/gaze_command` where pai-body can name
-/// this program as its sender ([`gaze_on_bus`], #10709), else, as before, a
+/// this program as its sender ([`named_on_bus`], #10709), else, as before, a
 /// datagram on its gaze socket `gaze`, as pai-eyes still sends its faces.
 fn look(bus: &Bus, gaze: &Path, sight: (f32, f32, f32)) -> io::Result<()> {
-    if gaze_on_bus() {
+    if named_on_bus() {
         return look_on_bus(bus, sight);
     }
     let (x, y, size) = sight;
@@ -8801,31 +8808,10 @@ fn look(bus: &Bus, gaze: &Path, sight: (f32, f32, f32)) -> io::Result<()> {
         .map(drop)
 }
 
-/// Whether pai-body takes this program's look on `body/gaze_command`: it
-/// takes the topic only from a sender the kernel names as
-/// `pai_body::targets::SKILLS` (`pai-skills.service` as `pai`), which the
-/// kernel names only on Linux and in that system service. The simulator,
-/// the virtual lamp and a Mac run pai-skills as no such unit, so there a
-/// look goes on the gaze socket, which the body still binds. Read once.
-fn gaze_on_bus() -> bool {
-    static NAMED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *NAMED.get_or_init(|| {
-        use std::os::unix::fs::MetadataExt;
-        let writer = pai_body::targets::SKILLS;
-        let unit = std::fs::read_to_string("/proc/self/cgroup")
-            .ok()
-            .and_then(|cgroup| pai_bus::caller::unit_of(&cgroup));
-        let uid = std::fs::metadata("/proc/self").ok().map(|own| own.uid());
-        unit.as_deref() == Some(writer.unit)
-            && uid.is_some()
-            && uid == pai_bus::caller::uid_named(writer.user)
-    })
-}
-
-/// The journal's line for where a skill's look goes ([`gaze_on_bus`]), said
+/// The journal's line for where a skill's look goes ([`named_on_bus`]), said
 /// at the start, so a lamp's journal shows the route taken.
 fn look_route(gaze: &Path) -> String {
-    if gaze_on_bus() {
+    if named_on_bus() {
         format!(
             "pai-skills: a skill's look goes on {}",
             pai_body::gaze::Seen::TOPIC
@@ -8865,10 +8851,10 @@ fn look_on_bus(bus: &Bus, (x, y, size): (f32, f32, f32)) -> io::Result<()> {
 
 /// Whether the body turns toward a place: pai-body takes a look only with
 /// a measured gaze (`--gaze`), on the topic ([`body_subscribed`]) where it
-/// names this program ([`gaze_on_bus`]), else on its gaze socket, which it
+/// names this program ([`named_on_bus`]), else on its gaze socket, which it
 /// binds only then.
 fn body_gazes(bus: &Bus, gaze: &Path) -> bool {
-    if gaze_on_bus() {
+    if named_on_bus() {
         body_subscribed(bus)
     } else {
         UnixDatagram::unbound()
@@ -8893,22 +8879,28 @@ fn body_subscribed(bus: &Bus) -> bool {
         })
 }
 
-/// One action on the actions part's socket: one line each way. Only one the
-/// run's skill may call: the light's with `light = true`, any other only as
-/// its `[permissions]` actions name it.
+/// One action of the actions part's ([`pai_skills::actions::Actions`]): on
+/// `actions/call`, or a line each way on its socket. Only one the run's
+/// skill may call: the light's with `light = true`, any other only as its
+/// `[permissions]` actions name it.
 fn action(sockets: &Sockets, name: &str, args: serde_json::Value) -> io::Result<String> {
     if let Some(refused) = sockets.may.refuses_action(name) {
         return Ok(refused);
     }
-    let mut stream = UnixStream::connect(&sockets.actions)?;
-    stream.set_read_timeout(Some(ACTIONS_TIMEOUT))?;
-    stream.set_write_timeout(Some(ACTIONS_TIMEOUT))?;
     let call = json!({"op": "call", "name": name, "args": args});
-    writeln!(stream, "{call}")?;
-    let mut line = String::new();
-    BufReader::new(stream.take(8_193)).read_line(&mut line)?;
-    let answer: serde_json::Value = serde_json::from_str(&line)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    let answer = match sockets.actions.on_bus(&call, ACTIONS_TIMEOUT) {
+        Some(answer) => answer?,
+        None => {
+            let mut stream = UnixStream::connect(&sockets.actions.socket)?;
+            stream.set_read_timeout(Some(ACTIONS_TIMEOUT))?;
+            stream.set_write_timeout(Some(ACTIONS_TIMEOUT))?;
+            writeln!(stream, "{call}")?;
+            let mut line = String::new();
+            BufReader::new(stream.take(8_193)).read_line(&mut line)?;
+            serde_json::from_str::<serde_json::Value>(&line)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?
+        }
+    };
     Ok(if answer["ok"] == true {
         "done".into()
     } else {
@@ -10118,7 +10110,7 @@ mod tests {
     /// virtual lamp), a look is the gaze socket's datagram, as before.
     #[test]
     fn off_a_named_unit_a_look_is_the_gaze_sockets_datagram() {
-        assert!(!gaze_on_bus(), "a test never runs as pai-skills.service");
+        assert!(!named_on_bus(), "a test never runs as pai-skills.service");
         let dir = tempfile::tempdir().unwrap();
         let bus = Bus::new(dir.path().join("bus")).unwrap();
         let sockets = nowhere(dir.path(), Permissions::default());
@@ -10243,13 +10235,49 @@ mod tests {
         );
     }
 
+    /// #10709: where pai-actions names pai-skills, a light's call and its
+    /// level steps go on `actions/call`, each the socket's line as it was,
+    /// the socket never dialled.
+    #[test]
+    fn a_light_and_its_steps_go_on_actions_call_where_named() {
+        let dir = tempfile::Builder::new()
+            .prefix("ac")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let served = pai_ipc::actions_call::fake_actions(
+            &bus,
+            "pai-skills.service",
+            3,
+            |_| json!({"ok": true}),
+        );
+        let may_light = Permissions {
+            light: true,
+            ..Permissions::default()
+        };
+        let mut sockets = nowhere(dir.path(), may_light);
+        sockets.actions.calls = Some(pai_ipc::actions_call::calls_for_test(&bus, "skills"));
+        let red = action(&sockets, "light_colour", json!({"colour": "red"}));
+        assert_eq!(red.unwrap(), "done");
+        assert_eq!(step(3, 5, &sockets), ["done", "done"]);
+        let brighter = json!({"op": "call", "name": "light_brighter", "args": {}});
+        assert_eq!(
+            served.join().unwrap(),
+            [
+                json!({"op": "call", "name": "light_colour", "args": {"colour": "red"}}),
+                brighter.clone(),
+                brighter,
+            ]
+        );
+    }
+
     /// Sockets where nothing answers, for a run of a skill that may use
     /// `permissions`: a call the gate lets through fails to connect.
     fn nowhere(dir: &Path, permissions: Permissions) -> Sockets {
         Sockets {
             gaze: dir.join("gaze.sock"),
             mood: dir.join("mood.sock"),
-            actions: dir.join("actions.sock"),
+            actions: pai_skills::actions::Actions::socket(dir.join("actions.sock")),
             say: dir.join("say.sock"),
             may: May {
                 skill: "test".into(),
