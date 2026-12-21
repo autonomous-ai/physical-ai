@@ -4,6 +4,7 @@ use crate::{
     body::Glimpse,
     bus_out::ToldNews,
     clips::{self, Clip},
+    gate_in::{self, GateIn},
     moves::{self, Loaded, MoveTag, Priority, Sent, Source},
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
@@ -519,7 +520,7 @@ impl SceneClock {
     }
 
     /// `bus` on this clock and boot id.
-    fn bus(&self, bus: Bus) -> Bus {
+    pub(crate) fn bus(&self, bus: Bus) -> Bus {
         let (wall, monotonic) = (Arc::clone(&self.reading), Arc::clone(&self.reading));
         bus.clocks(move || wall.now().1, move || monotonic.now().0)
             .boot_id(Some(&self.boot))
@@ -577,6 +578,7 @@ impl Door {
             Some(scene) => Outcomes::on_scene(Bus::from_environment()?, scene)?,
             None => Outcomes::on(&bus)?,
         };
+        let gate = GateIn::from_environment(scene)?;
         let callers = [Writer::same_user()];
         let server = Server::bind(
             &bus,
@@ -594,6 +596,7 @@ impl Door {
             sent,
             simulated,
             outcomes,
+            gate,
         )
     }
 
@@ -605,7 +608,8 @@ impl Door {
         simulated: bool,
     ) -> io::Result<Self> {
         let sent = Sent::besides(&moves);
-        Self::start_with(server, moves, sent, simulated, Outcomes::on(bus)?)
+        let gate = GateIn::on(bus.clone());
+        Self::start_with(server, moves, sent, simulated, Outcomes::on(bus)?, gate)
     }
 
     pub(crate) fn start_with(
@@ -614,6 +618,7 @@ impl Door {
         mut sent: Sent,
         simulated: bool,
         mut outcomes: Outcomes,
+        gate: GateIn,
     ) -> io::Result<Self> {
         let (send, asks) = mpsc::sync_channel(LIMIT);
         let (results, ends) = mpsc::sync_channel::<End>(LIMIT);
@@ -747,6 +752,26 @@ impl Door {
                             }
                             let mut motion = admitted(&ask, &moves, &mut sent, ticket, now, unit)?;
                             let id = ask.id.clone();
+                            // Weighed as it begins: a move under way is let
+                            // finish, so its renewals are.
+                            if ask.renews.is_none() && gate.keeps(unit, ask.claim.priority) {
+                                publish(
+                                    End {
+                                        motion: Motion {
+                                            name: motion.0.name,
+                                            ticket: None,
+                                            since: now,
+                                        },
+                                        outcome: Went::Dropped,
+                                        why: Some(gate_in::HELD),
+                                        by: Source::new(gate_in::BY),
+                                        at: now,
+                                    },
+                                    Some((ask, now)),
+                                );
+                                recent.push_back(id);
+                                return Err(gate_in::HELD);
+                            }
                             if let Some(first) = &ask.renews {
                                 let Some((&key, act)) =
                                     accepted.iter_mut().find(|(_, a)| a.ask.id == *first)

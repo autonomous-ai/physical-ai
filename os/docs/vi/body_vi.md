@@ -39,8 +39,8 @@ tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầ
 của chính đèn này, giới hạn tốc độ của các động tác có sẵn, dài từ 1,5 đến 10
 giây, bắt đầu và kết thúc ở độ lệch bằng 0. Body từ chối tên trùng với động tác
 của chính nó, kể cả bảy tên ở trên. Động tác Body không chơi được thì trả lời
-`unplayable` và ghi lý do vào nhật ký. Mọi trường hợp từ chối khác trả lời
-`refused`. Khi gia hạn phải gửi lại đúng các khung cũ. Yêu cầu bị từ chối vì đã
+`unplayable` và ghi lý do vào nhật ký. Yêu cầu bị cổng giữ lại thì trả lời
+`held` (xem bên dưới). Mọi trường hợp từ chối khác trả lời `refused`. Khi gia hạn phải gửi lại đúng các khung cũ. Yêu cầu bị từ chối vì đã
 đủ tám yêu cầu hoặc vì gia hạn sai thì Body không lưu động tác. `body/move` lưu
 các động tác nhận được riêng với socket, mỗi bên có giới hạn riêng (`MOST_MOVES`
 tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
@@ -71,6 +71,32 @@ Khi đợi người đặt lại tư thế hoặc tạm dừng để rút điệ
 `dropped` cho động tác nhận được và giải phóng chỗ giữ kết quả. Khi đợi đặt tư thế,
 Body báo `waiting` và không quy cho người nào. Cử chỉ từ socket của Voice
 thua yêu cầu `conversation` và cao nhất chỉ ngang mức `skill`.
+
+### Khi cổng giữ lại
+
+Body tuân theo `gate/hold` ([hợp đồng](../brain-v3-contract.md), mục "What a hold
+holds"; `gate_in.rs`). Khi cổng giữ các động tác tự phát của đèn (`own`, `move`
+hoặc `all`):
+
+- **`body/move` không bắt đầu động tác tự phát nào.** Yêu cầu được trả lời
+  `held`, và `robot/outcome` duy nhất của nó là `dropped`, với `why: "held"` và
+  `by: "pai-gate"`. Yêu cầu gia hạn vẫn được nhận: động tác đang chạy được chạy
+  cho hết.
+- **Lúc nghỉ, đèn không tự cựa mình,** và nếu đang cựa thì dừng dần. Body xem
+  lại việc này mỗi giây một lần.
+
+| Yêu cầu của ai | Bên gửi | Có bị giữ không? |
+|---|---|---|
+| Của người dùng | `pai-mind` ở mức `person` | không bao giờ |
+| Một lượt chạy của skill | `pai-skills` | không giữ ở đây: skill đã được cân nhắc trước khi chạy |
+| Lệnh đã được duyệt của `pai-choice` | `pai-mind` ở mức `skill` | không giữ ở đây: `pai-choice` đã cân nhắc |
+| Của chính đèn | `pai-mind` ở mọi mức khác | có |
+
+Lệnh giữ đã hết hạn (3 giây), không đọc được hoặc không phải do `pai-gate` gửi
+thì không giữ gì, nên đèn không có cổng vẫn cử động như trước. Những thứ không
+giữ ở đây: độ lệch của Expression, vì nó tự giữ; cử chỉ đi qua socket và
+`body/request`, là cử chỉ trong lượt nói hoặc của skill đã được cân nhắc; cái
+liếc nhìn khi nghe gọi tên, vì có người gọi; và việc đứng, ngồi, nhường tay người.
 
 Body giữ kết quả khi đọc trượt lúc thả lỏng, khi khởi động lại vì có tay
 di chuyển đèn đang nghỉ và khi đèn rũ xuống làm mất động tác đang chờ.

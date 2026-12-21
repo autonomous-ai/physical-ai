@@ -1944,6 +1944,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         .ok()
         .map(pai_body::pause_in::PauseIn::on);
     let paused = std::cell::Cell::new(false);
+    // What the gate holds of the lamp's own moves (`gate/hold`).
+    let mut gate = pai_body::gate_in::GateIn::from_environment(scene.as_ref()).ok();
     // The stand a person asked for by voice (`body/stand_asked`, #4135),
     // in place of `--stand-share`.
     let mut stand_asked = pai_bus::Bus::from_environment()
@@ -2887,7 +2889,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 called: name.as_mut().is_some_and(|name| name.called()),
                 still: expression
                     .as_ref()
-                    .is_some_and(|asked| asked.holding(now_us)),
+                    .is_some_and(|asked| asked.holding(now_us))
+                    || gate.as_mut().is_some_and(|gate| gate.still()),
                 paused: false,
                 stand_share: stand_asked.as_mut().and_then(|stand| stand.share()),
                 asleep: false,

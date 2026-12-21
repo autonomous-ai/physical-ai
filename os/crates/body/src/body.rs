@@ -999,7 +999,8 @@ pub struct Asked {
     /// was fresh when it came. Taken only under `Limits::look_at_name`.
     pub called: bool,
     /// Stillness is asked: Expression holds the lamp still for someone
-    /// working under it, or the lamp is paused. No shift at rest.
+    /// working under it, the gate holds the lamp's own moves
+    /// (`crate::gate_in`), or the lamp is paused. No shift at rest.
     pub still: bool,
     /// Paused by the keeper (`robot/pause`): a gesture asked is dropped and
     /// said, and nothing else is taken.

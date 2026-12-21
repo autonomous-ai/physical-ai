@@ -4793,8 +4793,9 @@ if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
 send one. It is held to what the mood socket holds one to: this lamp's reach,
 the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
 name the body plays itself, the seven above included, is refused. A drawn move
-the body can't play is answered `unplayable`, and the journal says why. Every
-other refusal is answered `refused`. A renewal sends the same frames again. An
+the body can't play is answered `unplayable`, and the journal says why. An ask
+the gate holds is answered `held` (below). Every other refusal is answered
+`refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's, each with its
 own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
@@ -4822,6 +4823,32 @@ A move received while waiting for a hand to set the pose or paused for
 unplugging ends as `dropped` and frees its result slot. Waiting for a pose
 reports `waiting` without naming a person. A Voice socket gesture loses
 to a `conversation` claim and ties a `skill` claim at most.
+
+### Held by the gate
+
+The body obeys `gate/hold` ([the contract](brain-v3-contract.md), "What a hold
+holds"; `gate_in.rs`). While it holds the lamp's own moves (`own`, `move` or
+`all`):
+
+- **`body/move` starts none of the lamp's own.** The ask is answered `held`, and
+  its one `robot/outcome` is `dropped`, with `why: "held"` and
+  `by: "pai-gate"`. Its renewal is let through: a move under way is let finish.
+- **A lamp at rest makes no shift of its own,** and one playing eases out. The
+  hold is looked at once a second for this.
+
+| Whose ask | Who | Held? |
+|---|---|---|
+| A person's | `pai-mind` at `person` | never |
+| A skill's run | `pai-skills` | not here: it weighs each run before it begins |
+| The choice's go | `pai-mind` at `skill` | not here: the choice weighed it |
+| The lamp's own | `pai-mind` at any other priority | yes |
+
+A hold that has lapsed (3 s), can't be read or wasn't said by `pai-gate` holds
+nothing, so a lamp without the gate moves as before. Not held here: Expression's
+offsets, which it holds itself; what comes by the mood socket and
+`body/request`, a turn's own gestures and skills' runs already weighed; the
+glance for its name, as a person called it; and the stand, the seat and giving
+way to a hand.
 
 Body keeps results through missed limp reads, a restart after a hand moved
 the resting lamp, and a slump that clears a waiting move. If no result

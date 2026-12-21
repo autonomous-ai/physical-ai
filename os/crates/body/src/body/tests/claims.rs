@@ -6,7 +6,7 @@ use pai_bus::{
     Bus as TestBus, Writer,
     service::{Caller, Client, Server},
 };
-use pai_msgs::{Actor, BodyMoveReply, BodyMoveRequest as Request, RobotOutcome, Went};
+use pai_msgs::{Actor, BodyMoveReply, BodyMoveRequest as Request, GateHold, RobotOutcome, Went};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
@@ -1093,4 +1093,59 @@ fn limp_rest_reports_a_pending_slump_and_an_ask_from_a_missed_read_once() {
             .unwrap()
             .is_none()
     );
+}
+
+/// While the gate holds the lamp's own moves, one the mind asks for the lamp
+/// itself is answered `held` and never reaches a servo, with one outcome that
+/// names the gate. A person's, one a go was given for, and the renewal of one
+/// under way are let through.
+#[test]
+fn the_gate_holds_only_the_lamps_own_moves() {
+    let mut f = Fixture::new("pai-mind.service");
+    let clock = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 20_000_000;
+    // Begun before the gate held anything.
+    let sooner = until - 1_000_000;
+    assert!(f.ask("begun", "nod", Priority::Conversation, clock, sooner));
+    assert!(f.door.borrow().take().is_some());
+    let mut gate = f
+        ._cleanup
+        .0
+        .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), "gate")
+        .unwrap();
+    let hold = GateHold {
+        scopes: vec!["move".into()],
+        why: Some("asleep".into()),
+    };
+    gate.publish_json(1, &hold).unwrap();
+
+    let own = |id: &str, more: Value| {
+        let mut body = serde_json::json!({"id":id,"cause":"line-1","move":"nod",
+        "claim":{"source":"mind","priority":"conversation","clock_id":clock,"until_us":until}});
+        for (key, value) in more.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        body
+    };
+    let mut call = |id: &str, body: Value| -> BodyMoveReply {
+        let reply = f.client.call(id, &body, Duration::from_secs(2)).unwrap();
+        serde_json::from_value(reply).unwrap()
+    };
+    let held = call("own", own("own", serde_json::json!({})));
+    assert_eq!((held.accepted, held.why.as_deref()), (false, Some("held")));
+    let renewed = call("again", own("again", serde_json::json!({"renews":"begun"})));
+    assert!(renewed.accepted, "{renewed:?}");
+    let end = f.next();
+    assert_eq!((end.ask.as_str(), end.what.as_str()), ("own", "move.nod"));
+    assert_eq!(end.cause.as_deref(), Some("line-1"));
+    assert_eq!(end.outcome, Went::Dropped);
+    assert_eq!(
+        (end.why.as_deref(), end.by.as_deref()),
+        (Some("held"), Some("pai-gate"))
+    );
+    assert!(f.door.borrow().take().is_none(), "nothing moved");
+
+    assert!(f.ask("person", "nod", Priority::Person, clock, until));
+    assert!(f.ask("go", "nod", Priority::Skill, clock, until));
+    assert!(f.door.borrow().take().is_some());
 }
