@@ -430,6 +430,79 @@ impl SkillsBriefReply {
     }
 }
 
+/// `pai-skills`' running totals of skill runs, for `pai-cloud`'s opt-in
+/// health report (`skills/runs`, #10709's B7, served by `pai-skills`, asked
+/// by `pai-cloud`): the totals file stays `pai-skills`' own, and the report
+/// asks for what it keeps. A private service (`Server::bind_private`,
+/// `Client::new_private`): only the report asks. The ask carries nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsRunsRequest {}
+
+impl SkillsRunsRequest {
+    pub const TYPE: &str = "pai_msgs/SkillsRunsRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "skills/runs";
+    pub const STEM: &str = "pai_msgs/SkillsRuns";
+    pub const TOPIC: &str = "skills/runs/request";
+    /// Only the report asks.
+    pub const PRIVATE: bool = true;
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The runs counted since the totals began, by where each skill came from
+/// (`pai_skills::usage::Totals`): numbers, and a Store package's SHA-256,
+/// never a skill's name, words or files.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsRunsReply {
+    pub core: u64,
+    pub store: u64,
+    pub made_voice: u64,
+    pub made_app: u64,
+    /// Made here before the maker was written on the card.
+    pub made_unknown: u64,
+    pub pushed: u64,
+    pub other: u64,
+    /// By the Store package's SHA-256 (64 lowercase hex), at most
+    /// [`SkillsRunsReply::STORE_IDS_MOST`].
+    #[serde(default)]
+    pub store_ids: BTreeMap<String, u64>,
+}
+
+impl SkillsRunsReply {
+    pub const TYPE: &str = "pai_msgs/SkillsRunsReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/runs/reply";
+    /// The most Store packages told (`pai_skills::usage::MOST_IDS`).
+    pub const STORE_IDS_MOST: usize = 256;
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let sha256 = |id: &str| {
+            id.len() == 64
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        };
+        if self.store_ids.len() > Self::STORE_IDS_MOST {
+            return invalid(format!("at most {} Store packages", Self::STORE_IDS_MOST));
+        }
+        if !self.store_ids.keys().all(|id| sha256(id)) {
+            return invalid("a Store package is told by its SHA-256 alone".to_owned());
+        }
+        Ok(())
+    }
+}
+
 /// The asks' request and reply topics.
 pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
     vec![
@@ -443,5 +516,7 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
         (BodyMoveReply::TOPIC, BodyMoveReply::declaration()),
         (SkillsBriefRequest::TOPIC, SkillsBriefRequest::declaration()),
         (SkillsBriefReply::TOPIC, SkillsBriefReply::declaration()),
+        (SkillsRunsRequest::TOPIC, SkillsRunsRequest::declaration()),
+        (SkillsRunsReply::TOPIC, SkillsRunsReply::declaration()),
     ]
 }

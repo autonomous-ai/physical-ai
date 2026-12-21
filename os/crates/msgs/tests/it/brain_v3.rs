@@ -1276,6 +1276,66 @@ fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
     declared("skills/brief/reply", SkillsBriefReply::declaration());
 }
 
+/// #10709's B7: `skills/runs` is a private ask of nothing, answered with
+/// the runs' totals: numbers and Store packages by SHA-256 alone.
+#[test]
+fn a_skills_runs_ask_is_private_and_its_answer_counts_only() {
+    let ask: SkillsRunsRequest = contract(json!({}), &[]);
+    assert_eq!(ask.check(), Ok(()));
+    const { assert!(SkillsRunsRequest::PRIVATE) };
+    let sha = "a".repeat(64);
+    let mut told = json!({"core": 4, "store": 2, "made_voice": 1, "made_app": 0,
+        "made_unknown": 0, "pushed": 0, "other": 3, "store_ids": {}});
+    told["store_ids"][sha.as_str()] = json!(2);
+    let runs: SkillsRunsReply = contract(
+        told,
+        &[
+            "core",
+            "store",
+            "made_voice",
+            "made_app",
+            "made_unknown",
+            "pushed",
+            "other",
+        ],
+    );
+    assert_eq!(runs.check(), Ok(()));
+    assert_eq!(runs.store_ids.get(&sha), Some(&2));
+    // None yet: every total is 0, and no package.
+    let none: SkillsRunsReply = serde_json::from_value(json!({"core": 0, "store": 0,
+        "made_voice": 0, "made_app": 0, "made_unknown": 0, "pushed": 0, "other": 0}))
+    .unwrap();
+    assert_eq!(none, SkillsRunsReply::default());
+    // A package by anything but its SHA-256 is refused, so is a name.
+    let upper = "A".repeat(64);
+    let short = "a".repeat(63);
+    for id in ["reminders", upper.as_str(), short.as_str()] {
+        let told = SkillsRunsReply {
+            store_ids: BTreeMap::from([(id.to_owned(), 1)]),
+            ..SkillsRunsReply::default()
+        };
+        assert!(told.check().is_err(), "{id}");
+    }
+    let many = SkillsRunsReply {
+        store_ids: (0..=SkillsRunsReply::STORE_IDS_MOST)
+            .map(|n| (format!("{n:064x}"), 1))
+            .collect(),
+        ..SkillsRunsReply::default()
+    };
+    assert!(many.check().is_err());
+    assert_eq!(SkillsRunsRequest::SERVICE, "skills/runs");
+    assert_eq!(
+        SkillsRunsRequest::declaration(),
+        Declaration::new("pai_msgs/SkillsRunsRequest", 1, Kind::Event)
+    );
+    assert_eq!(
+        SkillsRunsReply::declaration(),
+        Declaration::new("pai_msgs/SkillsRunsReply", 1, Kind::Event)
+    );
+    declared("skills/runs/request", SkillsRunsRequest::declaration());
+    declared("skills/runs/reply", SkillsRunsReply::declaration());
+}
+
 /// Contract 0.9: `gate/hold`'s scopes are `own`, `speak`, `move`, `light` and
 /// `all`, and no scope ever holds what is owed or what a person asked.
 #[test]

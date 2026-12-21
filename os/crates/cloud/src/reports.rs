@@ -2333,6 +2333,12 @@ pub struct Lamp {
 
 impl Lamp {
     pub fn new(bus: Option<pai_bus::Bus>) -> Self {
+        // The runs are asked on the lamp's bus (`skills/runs`), else the
+        // bus's own default root.
+        let skills = skills::Places::product(
+            bus.as_ref()
+                .map_or(Path::new(pai_bus::DEFAULT_ROOT), pai_bus::Bus::root),
+        );
         Self {
             bus,
             systemctl: "/usr/bin/systemctl".into(),
@@ -2342,7 +2348,7 @@ impl Lamp {
             requests_refused: false,
             state: None,
             units_read: None,
-            skills: Some(skills::Places::product()),
+            skills: Some(skills),
             turn_times: None,
             running: None,
         }
@@ -3716,7 +3722,7 @@ pub(crate) mod tests {
             .kept
             .skills
             .add(NOW - 86_400, &skills::read(&skill_places, NOW).unwrap());
-        fs::write(&skill_places.runs, runs_file(9, 7).to_string()).unwrap();
+        fs::write(skill_places.runs.file(), runs_file(9, 7).to_string()).unwrap();
         reports
             .kept
             .skills
@@ -3823,7 +3829,7 @@ pub(crate) mod tests {
             timezone: runs_file.with_file_name("no-timezone"),
             folder: page.folder,
             off: page.off,
-            runs: runs_file,
+            runs: skills::RunsFrom::File(runs_file),
             voice,
             manage: page.manage,
             addons: false,
@@ -3867,7 +3873,7 @@ pub(crate) mod tests {
         let skill_places = planted_skills("canary", &runs_file(5, 3));
         let first = skills::read(&skill_places, NOW).unwrap();
         reports.kept.skills.add(NOW - 86_400, &first);
-        fs::write(&skill_places.runs, runs_file(9, 7).to_string()).unwrap();
+        fs::write(skill_places.runs.file(), runs_file(9, 7).to_string()).unwrap();
         let second = skills::read(&skill_places, NOW).unwrap();
         reports.kept.skills.add(NOW - 86_340, &second);
         let mut seen = planted();

@@ -1536,6 +1536,13 @@ fn serve(
             "pai-skills: impulses not raised, Reminders and Welcome back run on their own: {error}"
         ),
     }
+    // The runs' totals, for pai-cloud's opt-in health report: asked on the
+    // bus (`skills/runs`, #10709's B7), the file kept this part's own.
+    if let Some(state) = options.state.clone()
+        && let Err(error) = serve_runs(&asks, state)
+    {
+        eprintln!("pai-skills: skills/runs not served: {error}");
+    }
     // Runs waiting for the Policy's answer, by the ask's number.
     let mut asking = Asking {
         gate,
@@ -2691,6 +2698,77 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
     };
     reply.check().map_err(|_| "bad_brief".to_owned())?;
     serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
+}
+
+/// `skills/runs` on its own thread (#10709's B7): private, asked by
+/// `pai-cloud` alone for its opt-in health report, and answered from the
+/// runs' totals in `state` ([`pai_skills::usage::RUNS_FILE`]) as last
+/// written, read on this thread: no ask waits for the main loop, and no run
+/// waits for an ask.
+fn serve_runs(bus: &Bus, state: PathBuf) -> io::Result<()> {
+    let mut server = pai_bus::service::Server::bind_private(
+        bus,
+        pai_msgs::SkillsRunsRequest::SERVICE,
+        pai_msgs::SkillsRunsRequest::STEM,
+        "skills",
+        &skills_runs_callers(),
+    )?;
+    std::thread::Builder::new()
+        .name("skills-runs".into())
+        .spawn(move || {
+            loop {
+                match server.recv(Duration::from_millis(200)) {
+                    Ok(Some(request)) => {
+                        let answer = runs_answer(&state, &request.body);
+                        if let Err(error) = server.reply(request, answer) {
+                            eprintln!("pai-skills: skills/runs not answered: {error}");
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("pai-skills: skills/runs: {error}");
+                        std::thread::sleep(Duration::from_secs(1));
+                    }
+                }
+            }
+        })?;
+    Ok(())
+}
+
+/// The answer to one `skills/runs` ask: the totals as `state`'s file keeps
+/// them (all 0 before the first is written), or a refusal for an ask not
+/// in the contract's shape or a file that can't be read.
+fn runs_answer(state: &Path, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let ask: pai_msgs::SkillsRunsRequest =
+        serde_json::from_value(body.clone()).map_err(|_| "bad_request".to_owned())?;
+    ask.check().map_err(|_| "bad_request".to_owned())?;
+    let totals = pai_skills::usage::read(&state.join(pai_skills::usage::RUNS_FILE))
+        .ok_or_else(|| "unreadable".to_owned())?;
+    let reply = pai_msgs::SkillsRunsReply {
+        core: totals.core,
+        store: totals.store,
+        made_voice: totals.made_voice,
+        made_app: totals.made_app,
+        made_unknown: totals.made_unknown,
+        pushed: totals.pushed,
+        other: totals.other,
+        store_ids: totals.store_ids,
+    };
+    reply.check().map_err(|_| "bad_runs".to_owned())?;
+    serde_json::to_value(reply).map_err(|_| "bad_runs".to_owned())
+}
+
+/// Who may ask `skills/runs`: the health report, in `pai-cloud` (its unit
+/// runs as `pai`); off Linux or in the virtual lamp's container, pai-skills'
+/// own user too, as `skills/brief` takes it.
+fn skills_runs_callers() -> Vec<pai_bus::Writer> {
+    let mut callers = vec![pai_bus::Writer::new("pai-cloud.service", "pai")];
+    if cfg!(not(target_os = "linux"))
+        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
+    {
+        callers.push(pai_bus::Writer::same_user());
+    }
+    callers
 }
 
 /// Who may ask `skills/brief`: the mind (its unit runs as root, #11810);
@@ -8995,6 +9073,30 @@ fn moment_marked(mut ask: serde_json::Value, call: &Call, moment: bool) -> serde
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #10709's B7: `skills/runs` answers the totals as the state folder's
+    /// file keeps them, all 0 before one is written, and refuses an ask
+    /// not in the contract's shape.
+    #[test]
+    fn skills_runs_answers_the_totals_kept_in_the_state_folder() {
+        let state = tempfile::tempdir().unwrap();
+        let read = |body: serde_json::Value| {
+            runs_answer(state.path(), &body)
+                .map(|told| serde_json::from_value::<pai_msgs::SkillsRunsReply>(told).unwrap())
+        };
+        assert_eq!(read(json!({})), Ok(pai_msgs::SkillsRunsReply::default()));
+        let counting = pai_skills::usage::Counting::default();
+        counting
+            .counter(pai_skills::usage::Source::Core)
+            .fetch_add(3, std::sync::atomic::Ordering::Relaxed);
+        counting
+            .flush(&state.path().join(pai_skills::usage::RUNS_FILE))
+            .unwrap();
+        let told = read(json!({})).unwrap();
+        assert_eq!((told.core, told.store), (3, 0));
+        assert_eq!(told.check(), Ok(()));
+        assert_eq!(read(json!("runs")), Err("bad_request".to_owned()));
+    }
 
     /// #10683: only a skill's own trigger run's note is asked as a moment;
     /// a run a person asked for, exact words and a made skill's say never.

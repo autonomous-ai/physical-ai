@@ -9,8 +9,9 @@
 //!   reads them. A made skill's maker is the one on its own card
 //!   (`made_by`, [`pai_skills::usage::made_by`]), so nothing else is asked.
 //! - **Runs**, by [`Source`], and by Store package: `pai-skills`' running
-//!   totals ([`pai_skills::usage::RUNS_FILE`] in its `--state-dir`), made
-//!   skills' split by the same card.
+//!   totals, asked of it on the bus (`skills/runs`, a private service, #10709's
+//!   B7) and kept in its own `--state-dir`, made skills' split by the same
+//!   card.
 //! - **Made-skill asks, by voice and from the app**, by [`Outcome`]: the
 //!   voice's running totals per maker, asked on its app-make socket
 //!   (`{"counts": {}}`, `pai_voice::made_counts`). The app's makes are
@@ -44,6 +45,12 @@ const DAY_STORE_MOST: usize = 64;
 const DAYS_MOST: u64 = 7;
 /// How long the voice has to answer `counts`: a health report waits on it.
 const VOICE_WITHIN: Duration = Duration::from_secs(1);
+/// How long `pai-skills` has to answer `skills/runs`: a health report waits
+/// on it too.
+const RUNS_WITHIN: Duration = Duration::from_secs(1);
+/// The only server `skills/runs`' answers are taken from: pai-skills' unit,
+/// which runs as `pai`.
+pub const RUNS_SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-skills.service", "pai")];
 const DAY_S: u64 = 86_400;
 
 /// Where a skill came from. Sent as a map's keys, so a source a later build
@@ -155,8 +162,8 @@ pub struct Places {
     pub folder: PathBuf,
     /// Its off file, in its `--state-dir`.
     pub off: PathBuf,
-    /// Its runs' totals, in the same folder.
-    pub runs: PathBuf,
+    /// Where its runs' totals are asked.
+    pub runs: RunsFrom,
     /// The voice's app-make socket.
     pub voice: PathBuf,
     /// The manage helper's socket, which deletes the counts after a no
@@ -172,12 +179,37 @@ pub struct Places {
     pub timezone: PathBuf,
 }
 
+/// Where the runs' totals are asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunsFrom {
+    /// Of `pai-skills` on the bus at this root (`skills/runs`): private,
+    /// sent only to a socket its user owns, and taken only from
+    /// [`RUNS_SERVER`] on Linux.
+    Bus(PathBuf),
+    /// A totals file as `pai-skills` writes it, read in place: this crate's
+    /// tests, which plant one.
+    #[cfg(test)]
+    File(PathBuf),
+}
+
+#[cfg(test)]
+impl RunsFrom {
+    /// The planted totals file.
+    pub fn file(&self) -> &Path {
+        match self {
+            Self::File(path) => path,
+            Self::Bus(_) => panic!("the runs are asked on the bus"),
+        }
+    }
+}
+
 impl Places {
-    /// The product's, as the skills page reads them.
-    pub fn product() -> Self {
+    /// The product's, as the skills page reads them; the runs are asked on
+    /// the bus at `bus_root`.
+    pub fn product(bus_root: &Path) -> Self {
         let page = crate::skills::Places::product();
         Self {
-            runs: page.off.with_file_name(pai_skills::usage::RUNS_FILE),
+            runs: RunsFrom::Bus(bus_root.to_owned()),
             folder: page.folder,
             off: page.off,
             voice: crate::make_skill::SOCKET.into(),
@@ -253,7 +285,7 @@ pub fn read(places: &Places, now_s: u64) -> Option<Reading> {
         };
         *counts.entry(source).or_default() += 1;
     }
-    reading.runs = pai_skills::usage::read(&places.runs).map(|totals| Runs {
+    reading.runs = ask_runs(&places.runs).map(|totals| Runs {
         by_source: BTreeMap::from([
             (Source::Core, totals.core),
             (Source::Store, totals.store),
@@ -278,6 +310,71 @@ pub fn read(places: &Places, now_s: u64) -> Option<Reading> {
     reading.asks = outcomes("made_by_voice");
     reading.app_asks = outcomes("made_by_app");
     Some(reading)
+}
+
+/// `pai-skills`' runs' totals, within [`RUNS_WITHIN`]; nothing when it does
+/// not answer (not running, no `--state-dir`, a totals file it can't read)
+/// or answers out of the contract's shape. Said nowhere: a report without
+/// runs is the usual case before the first is counted.
+fn ask_runs(from: &RunsFrom) -> Option<pai_msgs::SkillsRunsReply> {
+    let reply = match from {
+        RunsFrom::Bus(root) => {
+            let bus = pai_bus::Bus::new(root).ok()?;
+            #[cfg(target_os = "linux")]
+            let client = pai_bus::service::Client::new_private_from(
+                &bus,
+                pai_msgs::SkillsRunsRequest::SERVICE,
+                pai_msgs::SkillsRunsRequest::STEM,
+                crate::lamp::SOURCE,
+                RUNS_SERVER,
+            );
+            #[cfg(not(target_os = "linux"))]
+            let client = pai_bus::service::Client::new_private(
+                &bus,
+                pai_msgs::SkillsRunsRequest::SERVICE,
+                pai_msgs::SkillsRunsRequest::STEM,
+                crate::lamp::SOURCE,
+            );
+            runs_asked(&mut client.ok()?)?
+        }
+        #[cfg(test)]
+        RunsFrom::File(path) => {
+            let totals = pai_skills::usage::read(path)?;
+            pai_msgs::SkillsRunsReply {
+                core: totals.core,
+                store: totals.store,
+                made_voice: totals.made_voice,
+                made_app: totals.made_app,
+                made_unknown: totals.made_unknown,
+                pushed: totals.pushed,
+                other: totals.other,
+                store_ids: totals.store_ids,
+            }
+        }
+    };
+    reply.check().is_ok().then_some(reply)
+}
+
+/// One `skills/runs` ask on `client`, its answer read as the contract's.
+fn runs_asked(client: &mut pai_bus::service::Client) -> Option<pai_msgs::SkillsRunsReply> {
+    let body = serde_json::to_value(pai_msgs::SkillsRunsRequest {}).ok()?;
+    let told = client.call(&runs_call_id(), &body, RUNS_WITHIN).ok()?;
+    serde_json::from_value(told).ok()
+}
+
+/// A `skills/runs` call id no other call has, this process's or an earlier
+/// one's with the same pid: a reply is kept by its call's id.
+fn runs_call_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    let started = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    format!(
+        "cloud.runs.{}.{started}.{}",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 /// The off file's names; none when there is none or it can't be read.
@@ -712,6 +809,73 @@ mod tests {
         assert_eq!(later.runs, BTreeMap::from([(Source::Core, 6)]));
     }
 
+    /// #10709's B7: the runs are asked of pai-skills on the bus
+    /// (`skills/runs`), answered by a stand-in here, each answer named as
+    /// pai-skills' own in the kernel's place (pai-skills as root: `pai` is
+    /// no user on a test machine); an answer out of the contract's shape, or
+    /// none, reads no runs.
+    #[test]
+    fn the_runs_are_asked_of_pai_skills_on_the_bus() {
+        use pai_bus::service::{Caller, Client, Server, Writer};
+        const SKILLS: &[Writer] = &[Writer::new("pai-skills.service", "root")];
+        let caller = |unit: &str| Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.into()),
+        };
+        let root = tempfile::Builder::new()
+            .prefix("rr")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let mut client = Client::new_private_from_naming(
+            &bus,
+            pai_msgs::SkillsRunsRequest::SERVICE,
+            pai_msgs::SkillsRunsRequest::STEM,
+            crate::lamp::SOURCE,
+            SKILLS,
+            Box::new(move |_| Some(caller("pai-skills.service"))),
+        )
+        .unwrap();
+        // Nobody serves it yet: no runs.
+        assert_eq!(runs_asked(&mut client), None);
+        let mut skills = Server::bind_private_for_test(
+            &bus,
+            pai_msgs::SkillsRunsRequest::SERVICE,
+            pai_msgs::SkillsRunsRequest::STEM,
+            "skills",
+            &[Writer::new("pai-cloud.service", "root")],
+            caller("pai-cloud.service"),
+        )
+        .unwrap();
+        let sha = "c".repeat(64);
+        let answers = [
+            json!({"core": 4, "store": 2, "made_voice": 1, "made_app": 0,
+                   "made_unknown": 0, "pushed": 0, "other": 3}),
+            json!({"core": 1}),
+        ];
+        let serving = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for mut answer in answers {
+                let request = skills.recv(Duration::from_secs(10)).unwrap().unwrap();
+                asked.push(request.body.clone());
+                if answer.get("store").is_some() {
+                    answer["store_ids"] = json!({});
+                    answer["store_ids"][sha.as_str()] = json!(2);
+                }
+                skills.reply(request, Ok(answer)).unwrap();
+            }
+            asked
+        });
+        let told = runs_asked(&mut client).unwrap();
+        assert_eq!((told.core, told.store, told.other), (4, 2, 3));
+        assert_eq!(told.store_ids.get(&"c".repeat(64)), Some(&2));
+        // Not the contract's shape: no runs.
+        assert_eq!(runs_asked(&mut client), None);
+        // Each ask carries nothing.
+        assert_eq!(serving.join().unwrap(), [json!({}), json!({})]);
+    }
+
     /// The zone is the system's; a lamp whose zone can't be read counts
     /// by UTC.
     #[test]
@@ -720,7 +884,7 @@ mod tests {
         let places = |name: &str| Places {
             localtime: folder.path().join(name),
             timezone: folder.path().join("timezone"),
-            ..Places::product()
+            ..Places::product(Path::new(pai_bus::DEFAULT_ROOT))
         };
         assert_eq!(offset_minutes(&places("none"), NOW), 0);
         let (_, zone) = jiff_tzdb::get("Asia/Ho_Chi_Minh").unwrap();
@@ -743,7 +907,7 @@ mod tests {
         let silent = Places {
             folder: page.folder.clone(),
             off: page.off.clone(),
-            runs: runs.clone(),
+            runs: RunsFrom::File(runs.clone()),
             // Nothing listens: the voice doesn't answer.
             voice: page.off.with_file_name("none.sock"),
             manage: page.manage.clone(),
