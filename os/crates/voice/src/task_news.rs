@@ -169,6 +169,41 @@ pub(crate) fn begun(request: u64, keys: &[String]) {
     });
 }
 
+thread_local! {
+    /// The task news a line cut before any of it played, with that line's
+    /// turn ([`cut_unplayed_by`]), until the line's words are back
+    /// ([`line_words`], #10162). Of the coordinator's own thread.
+    static CUT_BY: std::cell::RefCell<Option<(u64, NotHeard, Vec<String>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The news `keys` none of which played, cut as the person's line `turn`
+/// was admitted, and offered once more for it ([`NotHeard::not_heard`]):
+/// held here until that line's words are back ([`line_words`]).
+pub(crate) fn cut_unplayed_by(turn: u64, not_heard: NotHeard, keys: Vec<String>) {
+    let keys: Vec<String> = keys
+        .into_iter()
+        .filter(|key| offered_once_more(key))
+        .collect();
+    CUT_BY.with(|cut| *cut.borrow_mut() = (!keys.is_empty()).then_some((turn, not_heard, keys)));
+}
+
+/// A line's finished words `text`, back while the voice's turn is `turn`
+/// (the line they are joined to, as the turn ledger joins them): when that
+/// line cut news before any of it played ([`cut_unplayed_by`]) and has no
+/// words, the cut was a sound, and the news keeps its offer once more
+/// ([`Wake::RetryKept`], #10162). Words, or another line's, leave the cut
+/// counted, as before.
+pub(crate) fn line_words(turn: Option<u64>, text: &str) {
+    let Some((by, not_heard, keys)) = CUT_BY.with(|cut| cut.borrow_mut().take()) else {
+        return;
+    };
+    if turn == Some(by) && crate::not_speech::plain_words(text).is_empty() {
+        for key in keys {
+            let _ = not_heard.0.send(Wake::RetryKept(key));
+        }
+    }
+}
+
 /// The news begun since the last call ([`begun`]), each with its request.
 pub(crate) fn take_begun() -> Vec<(u64, String)> {
     BEGUN.with(|begun| std::mem::take(&mut *begun.borrow_mut()))
@@ -338,6 +373,11 @@ pub(crate) enum Wake {
     /// more at the next read though kept as told. None of it played the
     /// second time either, it is let go.
     Unplayed(String),
+    /// A task's news [`Self::Unplayed`] whose cut came from a line that
+    /// then ended with no words, its key (#10162): a sound, not the person,
+    /// so that cut does not count, and the news keeps its offer once more
+    /// ([`line_words`]).
+    RetryKept(String),
     /// A task's news heard whole or begun on some turn, its key
     /// ([`TaskNews::heard`], [`TaskNews::begun`]): one offered once more
     /// ([`Self::Unplayed`]) is told no more, as when it is told again (the
@@ -534,6 +574,23 @@ fn offer_once_more(
     offered.remove(&key);
     unplayed.insert(key);
     true
+}
+
+/// [`Wake::RetryKept`] at the reader: the cut of the news `key` by a line
+/// with no words is not counted (#10162). Let go at that cut (none of it
+/// played a second time), it is offered once more after all. Whether a
+/// read is due now.
+fn retry_kept(
+    key: String,
+    once: &mut BTreeSet<String>,
+    offered: &mut BTreeSet<String>,
+    unplayed: &mut BTreeSet<String>,
+) -> bool {
+    if !once.remove(&key) {
+        return false;
+    }
+    eprintln!("pai-voice: task news ({key}) cut by a line with no words: the retry is kept");
+    !unplayed.contains(&key) && offer_once_more(key, once, offered, unplayed)
 }
 
 pub struct TaskNews {
@@ -1881,6 +1938,9 @@ fn read_forever(
                 Wake::Unplayed(key) => {
                     woken |= offer_once_more(key, &mut once, &mut offered, &mut unplayed);
                 }
+                Wake::RetryKept(key) => {
+                    woken |= retry_kept(key, &mut once, &mut offered, &mut unplayed);
+                }
                 Wake::Heard(key) => {
                     unplayed.remove(&key);
                 }
@@ -1980,6 +2040,12 @@ fn read_forever(
                 // offered again by the next pause.
                 Ok(Wake::Unplayed(key)) => {
                     if offer_once_more(key, &mut once, &mut offered, &mut unplayed) {
+                        woken = true;
+                        next = next.min(read_at + woken_gap);
+                    }
+                }
+                Ok(Wake::RetryKept(key)) => {
+                    if retry_kept(key, &mut once, &mut offered, &mut unplayed) {
                         woken = true;
                         next = next.min(read_at + woken_gap);
                     }
@@ -7028,6 +7094,74 @@ mod tests {
                 Wake::Unplayed("s:4:joined".into())
             ]
         );
+    }
+
+    /// #10162: news none of which played, cut by a line that ends with no
+    /// words, keeps its offer once more: offered again, and a later cut by
+    /// a line with words is then its one retry. A line with words spends it
+    /// at once, as before (#11410), and a second unplayed cut lets it go,
+    /// unless that cut's line had no words either.
+    #[test]
+    fn a_cut_by_a_line_with_no_words_keeps_the_retry() {
+        let key = || "s1:3:1".to_owned();
+        let mut sets = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        // Told again before each cut, as news offered once more is.
+        let cut = |(once, offered, unplayed): &mut Sets| {
+            unplayed.remove(&key());
+            offer_once_more(key(), once, offered, unplayed)
+        };
+        let kept =
+            |(once, offered, unplayed): &mut Sets| retry_kept(key(), once, offered, unplayed);
+        // Cut by a sound: offered once more, and the cut not counted.
+        assert!(cut(&mut sets));
+        assert!(!kept(&mut sets));
+        assert!(sets.2.contains(&key()) && sets.0.is_empty());
+        // Cut by words: the retry it kept, spent; the next cut lets it go.
+        assert!(cut(&mut sets));
+        assert!(!cut(&mut sets));
+        // That last cut's line had no words: offered once more after all.
+        assert!(kept(&mut sets));
+        assert!(sets.2.contains(&key()));
+        // A line with words cut it once more: let go.
+        assert!(!cut(&mut sets));
+        // A retry kept for news never cut is nothing.
+        let mut never = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        assert!(!kept(&mut never));
+        assert!(never.2.is_empty());
+    }
+
+    type Sets = (BTreeSet<String>, BTreeSet<String>, BTreeSet<String>);
+
+    /// #10162: the cut is joined to the line that made it by its turn; only
+    /// that line's words back with none in them keep the retry, and only
+    /// for a task's news offered once more.
+    #[test]
+    fn only_the_cutting_lines_own_empty_words_keep_the_retry() {
+        let (news, _offer, wakes) = waiting_news();
+        let keys = || vec!["s1:3:1".to_owned(), "sign-in-1-asking".to_owned()];
+        for (turn, text, kept) in [
+            (Some(7), "", true),
+            (Some(7), " . ", true),
+            (Some(7), "Turn the light on.", false),
+            (Some(8), "", false),
+            (None, "", false),
+        ] {
+            cut_unplayed_by(7, news.not_heard_by(), keys());
+            line_words(turn, text);
+            let expected: Vec<Wake> = if kept {
+                vec![Wake::RetryKept("s1:3:1".into())]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(
+                wakes.try_iter().collect::<Vec<_>>(),
+                expected,
+                "{turn:?} {text:?}"
+            );
+            // Taken by the first words back: the next line's keep nothing.
+            line_words(Some(7), "");
+            assert!(wakes.try_recv().is_err());
+        }
     }
 
     /// #11410: news offered once more because none of it played, and heard
