@@ -173,6 +173,22 @@ def heard_share(played, heard):
     return round(100 * sum(w in got for w in want) / len(want))
 
 
+def answers(messages, keep):
+    """The answers on voice/said that `keep(ms, payload)` takes, each whole. The voice says an answer a piece at
+    a time (`bus_out.rs` `said`): each piece is its own message holding only its own words, and only the last is
+    marked `finished`. So the pieces are joined per request (those with none, a mind's words, as one stream) up
+    to each finished one. An answer whose finished piece never came isn't counted."""
+    pending, whole = {}, []
+    for ms, t, pl in messages:
+        if t != "voice/said" or not keep(ms, pl):
+            continue
+        key = pl.get("request")
+        pending.setdefault(key, []).append(pl.get("text") or "")
+        if pl.get("finished"):
+            whole.append("".join(pending.pop(key)))
+    return whole
+
+
 def names_the_hour(text, unix_ms, tz_min):
     """Whether `text` names the hour it was at `unix_ms` on the lamp's clock, or the next one
     (a time said as "ten to eight"), by digits or by word."""
@@ -495,9 +511,8 @@ def analyze(recording_lines, journal_rows, played, spec):
                 r["heard_pct"] = heard_share(p.get("said", ""), heard[0].get("text"))
         # What was said in answer: the voice's words tied to the request, or, when they carry
         # none (a mind's words), every finished thing said before the next played line.
-        said = [pl.get("text") for ms, t, pl in messages if t == "voice/said" and pl.get("finished")
-                and p["end_ms"] <= ms < nxt
-                and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"])]
+        said = answers(messages, lambda ms, pl: p["end_ms"] <= ms < nxt
+                       and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"]))
         r["said_n"] = len(said)
         r["said_ok"] = said_matches(expect, said, p["end_ms"], p.get("tz_min", 0))
         r["said_expected"] = bool(expect.get("said_time") or expect.get("said_any"))

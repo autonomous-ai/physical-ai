@@ -54,6 +54,22 @@ class RecordedRound(unittest.TestCase):
         self.assertIs(r["said_ok"], True)
         self.assertEqual(r["heard_pct"], 100)
 
+    def test_an_answer_said_in_pieces_is_judged_whole(self):
+        # The voice publishes each piece with only its own words, the last one finished (bus_out.rs `said`): the hour
+        # in an early piece was missed when only the finished piece was read (time said wrong 3 of 3 on B build 8).
+        at = 1_797_819_300_000  # 09:15 on 21 Dec 2026 at +07
+        pieces = [(1, " It's a quarter past nine", False), (2, " in the morning,", False), (3, " Monday.", True)]
+        msgs = [(ms, "voice/said", {"text": text, "finished": done, "request": 7}) for ms, text, done in pieces]
+        msgs += [(4, "voice/said", {"text": "Later words.", "finished": True, "request": 8})]
+        said = side.answers(msgs, lambda ms, pl: pl.get("request") == 7)
+        self.assertEqual(said, [" It's a quarter past nine in the morning, Monday."])
+        self.assertIs(side.said_matches({"said_time": True}, said, at, 420), True)
+        self.assertIs(side.said_matches({"said_time": True}, [pieces[-1][1]], at, 420), False)
+        # an answer whose finished piece never came isn't counted, and a mind's words (no request) join as one
+        self.assertEqual(side.answers(msgs[:2], lambda ms, pl: True), [])
+        mind = [(1, "voice/said", {"text": "Ten", "finished": False}), (2, "voice/said", {"text": " to ten.", "finished": True})]
+        self.assertEqual(side.answers(mind, lambda ms, pl: True), ["Ten to ten."])
+
     def test_words_with_no_request_are_taken_in_the_line_window(self):
         # A mind's words reach voice/said without the request: the window before the next line holds them.
         r = self.by["posture"]
