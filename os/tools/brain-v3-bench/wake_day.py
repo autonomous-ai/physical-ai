@@ -107,9 +107,10 @@ def total(windows):
     """The windows read, summed: hours seen, counts, and the models that ran."""
     t = {"windows": len(windows), "hours": 0.0, "played_calls": 0, "played_heard": 0, "wakes": 0,
          "wakes_by": {}, "false_by_began": {}, "played_missed_near": {}, "shadow_lines": 0, "pai_name_starts": 0,
-         "models": [], "first_ms": None, "last_ms": None}
+         "models": [], "first_ms": None, "last_ms": None, "void_hours": 0.0}
     for w in windows:
         t["hours"] += (w["seen_to_ms"] - w["seen_from_ms"]) / 3.6e6
+        t["void_hours"] += w.get("void_ms", 0) / 3.6e6
         for key in ("played_calls", "played_heard", "wakes", "shadow_lines", "pai_name_starts"):
             t[key] += w[key]
         for key in ("wakes_by", "false_by_began", "played_missed_near"):
@@ -160,9 +161,11 @@ def verdict(t):
         warnings.append("pai-name started %d time(s): if the model changed, split at the swap" % t["pai_name_starts"])
     if t["first_ms"] is not None:
         span = (t["last_ms"] - t["first_ms"]) / 3.6e6
-        if span - hours > 0.1:
+        if t["void_hours"] > 0:
+            warnings.append("%.1f h of voided live passes were left out" % t["void_hours"])
+        if span - hours - t["void_hours"] > 0.1:
             warnings.append("%.1f h between %s and %s were not seen (the journal had rotated past them): read "
-                            "more often" % (span - hours, stamp(t["first_ms"]), stamp(t["last_ms"])))
+                            "more often" % (span - hours - t["void_hours"], stamp(t["first_ms"]), stamp(t["last_ms"])))
     out["warnings"] = warnings
     return out
 
@@ -233,7 +236,48 @@ def spans(reads):
     return out
 
 
-def judge(reads, folders, from_ms, to_ms, saved_ms):
+def void_spans(folders):
+    """The spans of live passes that voided, from the start in live.tsv (this Mac's local time) to when
+    their live-N.json was written: a pass that voided after it began playing kept no `played`, so its
+    calls can't be told from other wakes, and its time is left out."""
+    out = []
+    for folder in folders:
+        try:
+            with open(os.path.join(folder, "live.tsv")) as f:
+                rows = [line.rstrip("\n").split("\t") for line in f]
+        except OSError:
+            continue
+        for row in rows:
+            if len(row) < 2 or not row[1].isdigit():
+                continue
+            path = os.path.join(folder, "live-%s.json" % row[1])
+            try:
+                with open(path) as f:
+                    voided = bool(json.load(f).get("void"))
+                end = os.path.getmtime(path) * 1000
+                begin = datetime.datetime.strptime(row[0], "%Y-%m-%d %H:%M:%S").timestamp() * 1000
+            except (OSError, ValueError):
+                continue
+            if voided and end > begin:
+                out.append((int(begin), int(end)))
+    return sorted(out)
+
+
+def without(a, b, holes):
+    """[a, b) less the holes, as pieces."""
+    pieces = []
+    for ha, hb in holes:
+        if hb <= a or ha >= b:
+            continue
+        if ha > a:
+            pieces.append((a, ha))
+        a = max(a, hb)
+    if b > a:
+        pieces.append((a, b))
+    return pieces
+
+
+def judge(reads, folders, from_ms, to_ms, saved_ms, voids=None):
     """The windows judged: each covered span, from --from to --to, ending a minute before its last
     read and at the newest saved pass."""
     ev = side.merge(reads)
@@ -247,9 +291,16 @@ def judge(reads, folders, from_ms, to_ms, saved_ms):
             b = a  # no pass saved: no call can be counted yet
         if b <= a:
             continue
-        w = side.count(ev, a, b, played_calls(folders, a, b))
-        w["models"] = list(models)
-        windows.append(w)
+        pieces = without(a, b, void_spans(folders) if voids is None else voids)
+        for x, y in pieces:
+            w = side.count(ev, x, y, played_calls(folders, x, y))
+            w["models"] = list(models)
+            windows.append(w)
+        left_out = (b - a) - sum(y - x for x, y in pieces)
+        if left_out and windows:
+            windows[-1]["void_ms"] = windows[-1].get("void_ms", 0) + left_out
+        elif left_out:
+            windows.append(dict(side.count(ev, a, a, []), models=list(models), void_ms=left_out))
     return windows
 
 
