@@ -144,6 +144,21 @@ pub(crate) fn wins(new: Owner, old: Owner, external: bool) -> Option<bool> {
 
 pub type Move = (&'static Clip, Priority, Source);
 
+/// What each caller may claim: the mind up to `conversation` (`person` with
+/// the line as its cause); the skills and the choice (a go without words
+/// that names its move, contract 0.25) up to `skill`; no one else.
+fn permitted(unit: Option<&str>, ask: &BodyMoveRequest) -> bool {
+    let c = &ask.claim;
+    match unit {
+        Some("pai-mind.service") => {
+            c.priority <= Priority::Conversation
+                || (c.priority == Priority::Person && ask.cause.is_some())
+        }
+        Some("pai-skills.service" | "pai-choice.service") => c.priority <= Priority::Skill,
+        _ => false,
+    }
+}
+
 fn admitted(
     ask: &BodyMoveRequest,
     moves: &Loaded,
@@ -152,15 +167,7 @@ fn admitted(
     unit: Option<&str>,
 ) -> Option<Move> {
     let c = &ask.claim;
-    let permitted = match unit {
-        Some("pai-mind.service") => {
-            c.priority <= Priority::Conversation
-                || (c.priority == Priority::Person && ask.cause.is_some())
-        }
-        Some("pai-skills.service") => c.priority <= Priority::Skill,
-        _ => false,
-    };
-    if !permitted
+    if !permitted(unit, ask)
         || ask.check().is_err()
         || !pai_msgs::is_code(&c.source)
         || !c.holds_at(pai_bus::kernel_boot_id()?, now)
@@ -841,6 +848,41 @@ impl Drop for Door {
 #[cfg(test)]
 mod simulated_tests {
     use super::*;
+
+    /// The choice's go without words that names its move (contract 0.25) is
+    /// taken at `skill`, as the skills' are; never above it, and no unit the
+    /// caller list doesn't name (peter-actor's HOLD on #12186: `pai-choice`
+    /// was let call and then refused every move).
+    #[test]
+    fn the_choice_and_the_skills_may_claim_up_to_skill_and_no_higher() {
+        let ask = |priority| BodyMoveRequest {
+            id: "c-1".into(),
+            cause: Some("company-look-t-1".into()),
+            claim: Claim {
+                source: "policy".into(),
+                priority,
+                clock_id: "boot".into(),
+                until_us: 1,
+            },
+            renews: None,
+            r#move: "look_at_face".into(),
+        };
+        for unit in ["pai-choice.service", "pai-skills.service"] {
+            assert!(permitted(Some(unit), &ask(Priority::Idle)), "{unit}");
+            assert!(permitted(Some(unit), &ask(Priority::Skill)), "{unit}");
+            assert!(
+                !permitted(Some(unit), &ask(Priority::Conversation)),
+                "{unit}"
+            );
+            assert!(!permitted(Some(unit), &ask(Priority::Person)), "{unit}");
+        }
+        assert!(permitted(
+            Some("pai-mind.service"),
+            &ask(Priority::Conversation)
+        ));
+        assert!(!permitted(Some("pai-voice.service"), &ask(Priority::Skill)));
+        assert!(!permitted(None, &ask(Priority::Skill)));
+    }
     /// On a scene the body's outcome is the scene's: its time, and stamped as
     /// its boot's, so the scene's checks see one clock (`one-clock`). An end
     /// the body timed on the host's clock is said at the scene's now.
