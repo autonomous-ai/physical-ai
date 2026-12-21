@@ -808,8 +808,15 @@ def scene_company_answered(messages, report, args, requests):
                      f" (at least {RESTS_SHOWN_US // 60_000_000} min, so no lean again shows the rest)")
 
 
-# Scene 11's yes, as `task.scene` says it ("Yes, go ahead."): only that line is the person's consent.
-TASK_YES = "go ahead"
+# Scene 11's yes, as `task.scene` says it ("Yes, go ahead."): only that whole line is the person's
+# consent, so "Do not go ahead." and "Should I go ahead?" are none.
+TASK_YES = "yes, go ahead"
+
+
+def whole_line(text):
+    """A line as said, to compare whole: lowercase, spaces collapsed, its end's `.`, `!` and `,`
+    stripped. A question keeps its `?`."""
+    return " ".join(text.lower().split()).rstrip(".!, ")
 
 
 def task_acts(decision):
@@ -820,7 +827,7 @@ def task_acts(decision):
 
 def scene_task(messages, report, args, requests):
     """Scene 11: an agent task is only offered on its ask, and handed over on the person's yes. The yes is the line
-    right after the ask, and it holds the scene's words for it (`--yes`, "go ahead"). The ask's and the yes's
+    right after the ask, and it is the scene's words for it, whole (`--yes`, "yes, go ahead"). The ask's and the yes's
     decisions answer two lines (two cause ids, neither empty). The whole recording has exactly one run ended by the
     tasks: `did`, after the yes, its `ask` an act of the yes's decision and its `cause` the yes.
     What came on which line is by the recording's order (`n`), not by time, so it holds whichever clock the mind
@@ -831,8 +838,8 @@ def scene_task(messages, report, args, requests):
         return
     ask = asks[0]
     after = [m for m in lines if m.n > ask.n]
-    words = (args.yes or TASK_YES).lower()
-    is_yes = bool(after) and words in after[0].payload["text"].lower()
+    words = whole_line(args.yes or TASK_YES)
+    is_yes = bool(after) and whole_line(after[0].payload["text"]) == words
     if not report.check(is_yes, "the-yes", f"the line after the ask is the yes, heard at n={after[0].n}" if is_yes
                         else f"the line after the ask isn't the scene's yes (`{words}`)" if after
                         else "no line after the ask"):

@@ -169,7 +169,7 @@ Long work goes to the lamp's agent only on the person's yes (R12, [the mind's ch
 
 | Check | What must hold |
 |---|---|
-| `the-ask`, `the-yes` | The ask is heard (the first line, or `--line`). The line right after it is the yes: it holds the scene's words for it (`--yes`, by default "go ahead"). Any other line there, a "no, cancel it" among them, is no yes, and the scene fails. |
+| `the-ask`, `the-yes` | The ask is heard (the first line, or `--line`). The line right after it is the yes: the whole line is the scene's words for it (`--yes`, by default "yes, go ahead"), compared with case, spaces and the end's `.`, `!` and `,` let go. Any other line there, "no, cancel it", "Do not go ahead." or "Should I go ahead?" among them, is no yes, and the scene fails. |
 | `offered` | Exactly one `mind/decision` on the ask has an act of the tasks `prepare`, `accepted`. |
 | `nothing-before-the-yes` | No decision on the ask runs anything, and the tasks end no run before the yes. |
 | `run-on-the-yes` | Exactly one decision on the yes has an act of the tasks `run`, `accepted`. |

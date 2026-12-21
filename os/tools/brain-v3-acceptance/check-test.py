@@ -610,7 +610,13 @@ def main():
     expect("task: a second run, of the ask's decision, ended after the yes, fails",
            task_scene(run_of_the_ask=True).run("task"), 1, "FAIL task-did")
     expect("task: the yes in other words given by --yes passes",
-           task_scene(yes="Sure, do it.").run("task", "--yes", "do it"), 0, "PASS the-yes")
+           task_scene(yes="Sure, do it.").run("task", "--yes", "sure, do it"), 0, "PASS the-yes")
+    # Reviewer 1's HOLD (c7895936124 on #12071): the yes is compared whole, never as a substring.
+    expect("task: 'Do not go ahead.' is no yes", task_scene(yes="Do not go ahead.").run("task"), 1, "FAIL the-yes")
+    expect("task: 'Should I go ahead?' is no yes", task_scene(yes="Should I go ahead?").run("task"), 1,
+           "FAIL the-yes")
+    expect("task: the yes in another case and spacing passes", task_scene(yes="YES,  go ahead!").run("task"), 0,
+           "PASS the-yes")
     r = task_scene()
     for row in r.rows:
         if row.get("header", {}).get("topic") == "mind/decision":
