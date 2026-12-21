@@ -67,8 +67,6 @@ owner's rules for this part:
 | `--rules` | The progress and hello questions, and with `--gate` the moment question, obey what the people at the lamp asked about it speaking first (`memory/rules`, [above](#a-persons-rules-about-speaking-first-813)). Needs `--progress` or `--hello` | not listened to |
 | `--gate` | Also answer a skill that asks (`skills/ask`) whether the lamp may say hello, tell news or start something itself ([below](#hello-on-arrival-say-hello-now-752)). Needs `--hello` and `--act hello` | not listened to |
 | `--gate-by-rule` | Every skill's ask (and add-on say) is decided by the rules alone, with no model asked (the core loop, #9152, [below](#the-core-loops-goals-and-nudge-budget-9152)): never while anyone talks to the lamp; with the lamp's local time known, nothing the lamp would start itself inside the person's quiet hours or a focus window (`goals/state`), a greeting included and a reminder they set aside; a nudge (`unprompted`, every skill and add-on counted) past the budget, 1 an hour and 6 a day unless `goals/set` changes it; the kept rules with `--rules`; then the rule. Needs `--gate` | the model is asked; no goals are read, kept, published or obeyed, and no nudge is counted |
-| `--addons` | Also answer an add-on's say past its judge (`addon/ask`, [addons.md](addons.md), #2530 part 2) by the moment question ([below](#hello-on-arrival-say-hello-now-752)), `about` `addon`. Needs `--gate` | not listened to |
-| `--act addon` | An add-on's say decisions act (`shadow` false). Needs `--addons` | shadow |
 
 A wrong or missing option prints the usage and exits with 2. So does a
 `--log-dir` that cannot be made, or that its group or everyone can enter. A
@@ -1284,8 +1282,7 @@ holds a greeting by the same goals.
 
   Then the rule ([`fallback`](../crates/policy/src/moment.rs)) decides. A nudge
   spends the budget only when it is said for real (`say_now`, not shadow), so one
-  held while someone talked and said after the pause counts once, and an add-on's
-  say decided in shadow (without `--act addon`) spends nothing. Only the nudges
+  held while someone talked and said after the pause counts once. Only the nudges
   said in the last day are remembered, at most 255 (the largest budget a day).
 - **A greeting** (a skill's `hello`, such as welcome-back) is the lamp's own
   initiative too: after the hello question's own holds (`talking`,
@@ -2077,20 +2074,7 @@ and for a hello its minutes away and seconds there), and is answered by a
   `moment_journal_tests::a_moment_decision_is_one_journal_line_with_its_act_and_hold`.
 - An ask that fails its check (a skill's name, a known act, a hello
   without its minutes and seconds) is passed over.
-- **An add-on's say** (`--addons`, #2530 part 2): the add-ons' judge
-  (`pai-addons`) puts a say that passed its own rules to the policy as an
-  `AddonAsk` on `addon/ask`: the proposal's number, the add-on's name, its
-  `why` and how `sure` it is, never its words. It is put to the moment
-  question as something `unprompted`, with the same hard rule, kept rules,
-  question and fallback, shown the add-on's name and "say one short line an
-  add-on on the lamp suggests, about: `why`". Its decision has `about`
-  `addon`, names the `proposal` (no `ask`) and is `shadow` unless
-  `--act addon`. The judge acts only on `say_now` that is not shadow.
-  Counted as `addon_asks` in the diagnostics, with `--addons` only, and
-  the start line says `addons=true`. Like `skills/ask`, any publisher's
-  message is read; one not from the judge names no proposal it waits for,
-  so its answer acts on nothing. Tests: `moment::tests::an_add_ons_say_is_decided_about_addon_naming_its_proposal`,
-  `add_ons_are_answered_with_the_gate_and_act_when_asked`.
+- **An add-on's say**: gone with `pai-addons`, the add-ons' judge (Brain v3, 20 Dec 2026, [addons.md](addons.md)): `--addons` and `--act addon` are refused as unknown options, and `addon/ask` is not read.
 
 The diagnostics add `skill_asks` (asks taken), and `moment_decided`,
 `moment_said`, `moment_held_talking` and `moment_late`, with `--gate` only
@@ -2161,17 +2145,10 @@ greeting and counted once, not twice; and that the voice's own greeting
 begins its turn within those 5 s (it holds the hello up to 2 s for the
 decision, then begins).
 
-## Brain v3: the choice (`choice`, always on)
+## Brain v3: the choice
 
-What the lamp would start by itself is raised as an impulse (`skills/impulses` from pai-skills, `mood/impulses` from pai-mood), and one function, `choice::decide`, says go, wait or dropped on `policy/decisions` (today's `pai_msgs/Decision` with `about: "impulse"`, the contract's fields added: `impulse`, `verdict`, `why`, `to`, `opening`, `deadline_ms`, `skill`). It runs on its own thread in this process from its start, with no flag, and only listens while nothing is raised (`docs/brain-v3.md`, piece 5).
-
-- **The rule.** The hello (`moment`) goes when someone has arrived or is settled, waits through talk and pauses, and is dropped when they leave, and once an hour to each person. The lamp's own idea (`own`) goes only to someone settled. Something owed to a person (`owed`, a due reminder) goes at any quiet, never over someone talking to the lamp, and over others' talk only after 120 s.
-- **Holds hold their own scope.** `gate/hold` and `world/state.hold[]` are asked of `pai_msgs::GateHold::holds` (contract 0.9, "What a hold holds"), never weighed here. An impulse is the lamp's own act (the hello too) on one output: `speak` when it has words, a move when it has none. `own` and `all` hold it whatever its output, each other scope only its own output (a `light` hold holds no move), a scope this version doesn't know is passed over, and nothing holds what is owed. The voice's mute and the slide hold speaking. The gate starts shut: nothing of the lamp's own goes before `gate/senses` and `gate/hold` are heard. The people's kept rules (`memory/rules`, as `rules.rs` reads them) hold the hello and the lamp's own. **What a person asked for passes every hold** (the voice keeps its own mute for a reminder, as it always has).
-- **Where a go goes.** With words, to the mind (`mind/moment`, every words impulse at one opening in one call, the hello first, a 2 s deadline the mind may not begin after); without, to its skill (`skills/run`, private, one at a time, each ask with its id, its cause and today's `Claim` at priority `skill`). With the mind not there (a call never sent, or refused unread), the go goes to the skill: a reminder to its own run, the hello to Welcome back's own hello; the mind is then skipped for 30 s. One `go` is told an impulse, whatever tries follow (a cut, a refusal, the mind leaving it to its skill): the skill's ask names the impulse as its cause. Each try that ends without it said doubles the wait before the next, from 5 s to 5 minutes at most, so a muted voice is not asked every 5 s. **One deadline for the choice, the mind and the voice:** the ask's `deadline_ms` is what is left of the 2 s window as it is sent (time it waited in the choice's queue counts), the mind counts it from the ask's stamp on the bus, and its ask of the voice expires with it. **The plain way goes only on the mind's answer, never on the choice's own clock,** so a taken answer late on its way is never passed over for a plain way already gone. The answer comes by the deadline; one not had 1.5 s past it is asked again under the same call id for 500 ms, and the bus gives back what that mind's server kept under the id, or the answer still to come. The second ask names no impulse, so a mind restarted since (fresh tables), or one that never had the first, refuses it unread and begins nothing. **Anything but that kept answer may have begun the words** (no answer, no server, a refusal): no plain way goes, and the impulse waits as begun for its own outcome (through the mind's decision, or its skill's), or 30 s without one decides it again; the mind is then skipped for 30 s. **A moment with a plain way goes plain once** (contract 0.8): the hello the mind has not begun in its window, or answers without taking, goes to Welcome back's own hello, once; not said then (refused, cut, no outcome), its moment has passed. The plain way goes on the mind's answer (by 2 s), so an impulse is never started twice. A moment with no plain way the mind leaves waits with the same doubling. A decision is the contract's `ImpulseDecision`: `to` and `deadline_ms` only for a go (2000 ms for the mind or the skill), `opening` one of the six (`away` with no world view). An impulse its skill let go is forgotten once its act ends.
-- **Said once.** An owed impulse is ended only by words said (`robot/outcome` from the voice or a skill's `say`, matched by its cause, or by a `mind/decision` on that moment, or the kept `world/state.self.last`), whenever they come. A nod never ends it. A cut or refusal puts it back to wait for the next opening.
-- **The voice is a reminder's one speaker.** With the product's `PAI_SCHEDULE_SPEAK=skill`, the voice holds each due reminder for its skill's ask; the choice's go makes Reminders' own run (its look, `say = { from = "schedule" }`), which the voice says on its own reminder path and tells Schedule of. Not asked within 10 s, the voice says it itself, and the impulse ends as Schedule moves on. Never two speakers.
-
-Tests: `cargo test -p pai-policy --lib choice` (the rule, each fallback, the gate, holds, the kept rules, the hello's hour), `--test it choice::` (scenes in `tests/fixtures/choice` on a fresh bus).
+The choice is its own program now, `pai-choice` ([choice.md](choice.md)),
+split out of `pai-policy` on 20 Dec 2026, unchanged.
 
 ## Not shown
 

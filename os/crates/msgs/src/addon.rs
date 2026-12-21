@@ -268,7 +268,8 @@ impl AddonDecision {
 }
 
 /// An add-on's say, past the judge's rules, put to the policy (#2530 part
-/// 2, `addon/ask`): written only by the add-ons' judge (`pai-addons`), and
+/// 2, `addon/ask`): written only by the add-ons' judge (`pai-addons`, removed
+/// on Brain v3, 20 Dec 2026, so nothing writes it now), and was
 /// answered by a [`crate::Decision`] with `about` `addon` naming the
 /// `proposal`. It carries no words: the note stays with the judge, and the
 /// decision model is shown only why and how sure, as a skill's ask is.
@@ -318,7 +319,8 @@ impl AddonAsk {
 }
 
 /// A kept add-on's nudge of Mood (`mood/nudge`, #2530): written only by the
-/// add-ons' judge (`pai-addons`), read only by Mood. It moves energy both
+/// add-ons' judge (`pai-addons`, removed on Brain v3, 20 Dec 2026, so
+/// nothing writes it now), read only by Mood. It moves energy both
 /// ways and warmth up only, each by [`ADDON_MOOD_AT_MOST`] at most,
 /// inside Mood's own bounds, until `until_us`, fading over its last minute.
 /// The newest replaces the last. Manner only, as the mood itself.

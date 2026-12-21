@@ -21,6 +21,8 @@ pai-model-standin = { path = "../model-standin" }
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
+# The lamp's local time (`scene-clock DIR --at HH:MM`): the hour of the day as the parts read it, from the system's zone.
+pai-local-time = { path = "../local-time" }
 serde.workspace = true
 getrandom = "0.4"
 serde_json.workspace = true
@@ -53,6 +55,11 @@ objc2-avf-audio = { version = "=0.3.2", default-features = false, features = ["s
 
 [lints]
 workspace = true
+
+[features]
+# The virtual lamp's caller names (pai-bus's `sim-paths`, #11774), for the
+# tests of pai-sim's side of them; the bundle turns on pai-bus's own.
+sim-paths = ["pai-bus/sim-paths"]
 
 [dev-dependencies]
 pai-tasks = { path = "../tasks" }

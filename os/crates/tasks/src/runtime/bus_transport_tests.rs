@@ -41,6 +41,10 @@ fn fixture(bus: &Bus) -> (Bridge, Mutex<Report>) {
         confirmations: vec![],
         active: BTreeMap::new(),
         answers: VecDeque::new(),
+        outcomes: bus
+            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "tasks")
+            .ok(),
+        asks: BTreeMap::new(),
     };
     let current = Mutex::new(Report {
         actions: BTreeMap::from([(3, ("question", Some(9))), (4, ("answered", Some(10)))]),
@@ -223,5 +227,83 @@ fn delayed_confirmation(started: bool) {
     } else {
         assert_eq!(outcome.unwrap_err(), "timeout");
         assert!(bridge.active.is_empty());
+    }
+}
+
+/// Each `tasks/run` ask ends with one `robot/outcome` whose `ask` is the
+/// goal's call id: refused by the owner is `dropped` with its code (never
+/// its words); taken, it is `did`, `failed` or `cut` as the task ends.
+#[test]
+fn each_run_ask_ends_with_one_outcome() {
+    let confirm = |id: u64| json!({"op":"confirm","id":id,"guard":{"store_id":"store","revision":1,"request_id":"r"},"prepared_digest":"digest","session_id":"private-session","cause":"l-7"});
+    let outcome = |outcomes: &mut pai_bus::Subscriber| {
+        let message = outcomes.recv(WAIT).unwrap().expect("an outcome");
+        let outcome: RobotOutcome = serde_json::from_value(message.json().unwrap()).unwrap();
+        outcome.check().unwrap();
+        assert!(
+            outcomes.recv(Duration::from_millis(50)).unwrap().is_none(),
+            "one"
+        );
+        outcome
+    };
+    // (the task, the owner's refusal, how it ends, why)
+    for (id, refused, went, why) in [
+        (4, Some("stale_guard"), Went::Dropped, Some("stale_guard")),
+        (4, Some("storage"), Went::Failed, Some("uncertain")),
+        (4, Some("uncertain"), Went::Failed, Some("uncertain")),
+        (4, None, Went::Did, None),
+        (5, None, Went::Failed, Some("failed")),
+        (6, None, Went::Cut, Some("cancelled")),
+    ] {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let mut outcomes = bus
+            .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
+            .unwrap();
+        let (mut bridge, current) = fixture(&bus);
+        let mut report = current.lock().unwrap();
+        report.actions.insert(5, ("failed", None));
+        report.actions.insert(6, ("cancelled", None));
+        drop(report);
+        let (owner, rx) = mpsc::sync_channel(1);
+        let client = thread::spawn(move || {
+            let mut run =
+                action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "mind")
+                    .unwrap();
+            let taken = run.goal("mind-1-d-1-t0", &confirm(id), WAIT).unwrap();
+            assert_eq!(taken.is_ok(), refused.is_none());
+            if refused.is_none() {
+                run.result(WAIT).unwrap().expect("a result");
+            }
+        });
+        while !client.is_finished() {
+            bridge.tick(&owner, &current);
+            if let Ok(work) = rx.try_recv() {
+                assert!(matches!(work.request, Request::Confirm { .. }));
+                let answer = match refused {
+                    Some(code) => Err(EngineError {
+                        code,
+                        message: "private words",
+                    }),
+                    None => Ok(json!({"ok":true,"id":id})),
+                };
+                work.response.send(answer).unwrap();
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+        client.join().unwrap();
+        let told = outcome(&mut outcomes);
+        assert_eq!(
+            (
+                told.ask.as_str(),
+                told.who,
+                told.what.as_str(),
+                told.outcome,
+                told.why.as_deref()
+            ),
+            ("mind-1-d-1-t0", Actor::Tasks, "run", went, why),
+        );
+        // The confirm's cause, carried to its outcome.
+        assert_eq!((told.cause.as_deref(), told.by), (Some("l-7"), None));
     }
 }

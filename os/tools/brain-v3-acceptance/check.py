@@ -6,15 +6,19 @@ of the scenes in docs/brain-v3-acceptance.md, whether what must be on the
 bus afterwards is there. Every check prints PASS, FAIL or WARN with the line
 numbers (`n`) it rests on; any FAIL makes the exit status 1.
 
-    check.py SCENE RECORDING [--asked model.asked.jsonl] [--line TEXT] [--stand standing]
+    check.py SCENE RECORDING [--asked model.asked.jsonl] [--line TEXT] [--stand standing] [--speed 10]
 
 SCENE is one of: line, posture, reminder, reminder-stalled, hello,
 company-unanswered, company-answered, hello-asleep.
 Times are the bus header's `at_us` (the scene's clock); `recv_us` when a
 header has none. Shapes are the contract's (docs/brain-v3-contract.md).
+`--speed` is the one the scene was played at (`pai-sim scene --speed`): a
+bound the contract gives in real time is that many times longer on the
+scene's clock.
 """
 import argparse
 import base64
+import bisect
 import json
 import os
 import sys
@@ -46,11 +50,24 @@ GO_AT = {
     "own": ("arrived", "settled"),
 }
 OWED_WAITS_AT_MOST_US = 120_000_000
+# The head's aim (`body/gaze_command`, docs/attention-focus.md, "Aiming the head"): pai-attention says one after
+# each look of the eyes, within this of real time (`--speed` times this on a played scene's clock); the eyes' own
+# aim took a face this near (its height a share of the picture's); a skill's look is the topic's other writer; and an
+# aim's sight is the focused face's box to this.
+AIM_WITHIN_US = 200_000
+NEAR = 0.15
+AIM_WRITERS = ("attention", "skills")
+AIM_CLOSE = 0.01
+# The focus is said at most every 100 ms (pai-attention's least gap), so an aim may name a face a focus says
+# up to that much later: real time, as the aim's bound (`--speed` times this on a played scene's clock).
+FOCUS_LAG_US = 100_000
 
 
 class Message:
-    def __init__(self, n, at_us, topic, payload, gap, clock):
+    def __init__(self, n, at_us, topic, payload, gap, clock, source=None, seq=None, boot=None):
         self.n, self.at_us, self.topic, self.payload, self.gap, self.clock = n, at_us, topic, payload, gap, clock
+        # The publisher's own count of what it said (`seq`), under its `boot`: a number skipped was said and isn't here.
+        self.source, self.seq, self.boot = source, seq, boot
 
 
 def read(path):
@@ -69,7 +86,8 @@ def read(path):
             except (ValueError, UnicodeDecodeError):
                 continue
             at = header.get("at_us") or row.get("recv_us") or 0
-            messages.append(Message(row.get("n"), at, header.get("topic"), payload, row.get("gap", 0), header.get("clock")))
+            messages.append(Message(row.get("n"), at, header.get("topic"), payload, row.get("gap", 0), header.get("clock"),
+                                    header.get("source"), header.get("seq"), header.get("boot")))
     messages.sort(key=lambda m: (m.at_us, m.n or 0))
     return messages
 
@@ -88,8 +106,43 @@ class Report:
         return ok
 
 
+# The recording's messages by topic, made once (a scene's recording holds half a million): by `id` of the list, the
+# list itself (so that id stays its own while kept), its length when sorted out, and its topics.
+_TOPICS = {}
+
+
+class Times:
+    """One topic's messages, in the recording's order, and their times when those are in order (else None): a time's
+    place is then found by bisection, with the same answer as reading them all."""
+
+    def __init__(self, found):
+        self.found = found
+        times = [m.at_us for m in found]
+        self.times = times if all(a <= b for a, b in zip(times, times[1:])) else None
+
+    def at_or_before(self, at_us):
+        """How many of them are at `at_us` or before, when in order."""
+        return bisect.bisect_right(self.times, at_us)
+
+
+def topic_times(messages, topic):
+    """`topic`'s messages in `messages`, kept: never changed by a caller (`on` gives a copy)."""
+    kept = _TOPICS.get(id(messages))
+    if kept is None or kept[0] is not messages or kept[1] != len(messages):
+        by = {}
+        for m in messages:
+            by.setdefault(m.topic, []).append(m)
+        kept = (messages, len(messages), by, {})
+        _TOPICS.clear()  # one recording at a time: an earlier one is let go
+        _TOPICS[id(messages)] = kept
+    _, _, by, made = kept
+    if topic not in made:
+        made[topic] = Times(by.get(topic, []))
+    return made[topic]
+
+
 def on(messages, topic):
-    return [m for m in messages if m.topic == topic]
+    return list(topic_times(messages, topic).found)
 
 
 def ns(found):
@@ -97,7 +150,11 @@ def ns(found):
 
 
 def latest_before(messages, topic, at_us):
-    found = [m for m in on(messages, topic) if m.at_us <= at_us]
+    kept = topic_times(messages, topic)
+    if kept.times is not None:
+        n = kept.at_or_before(at_us)
+        return kept.found[n - 1] if n else None
+    found = [m for m in kept.found if m.at_us <= at_us]
     return found[-1] if found else None
 
 
@@ -129,8 +186,19 @@ def voice_did(messages):
             if m.payload.get("who") == "voice" and m.payload.get("outcome") == "did"]
 
 
-def started(outcome):
-    return outcome.at_us - int(outcome.payload.get("took_ms") or 0) * 1000
+def words_began(messages, outcome):
+    """When the voice began the words `outcome` ended: the last change of
+    `voice/state` to speaking recorded before it, or None. Never the
+    outcome's `at_us` minus `took_ms`: that is when the words were asked for."""
+    start, speaking = None, False
+    for m in on(messages, "voice/state"):
+        if (m.n or 0) > (outcome.n or 0):
+            continue
+        now = m.payload.get("state") == "speaking"
+        if now and not speaking:
+            start = m.at_us
+        speaking = now
+    return start
 
 
 def heard_lines(messages):
@@ -216,8 +284,8 @@ def goes_fit_the_opening(messages, report):
                  else "a go the contract's table doesn't allow: " + "; ".join(bad))
 
 
-def common(messages, report):
-    timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic == "voice/heard"]
+def common(messages, report, speed=1.0):
+    timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
     for m in timed:
         clocks.setdefault(m.clock or "wall", set()).add(m.topic)
@@ -241,6 +309,109 @@ def common(messages, report):
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
+    aims_the_focus(messages, report, speed)
+
+
+def near(face):
+    return (face.get("ymax", 0) - face.get("ymin", 0)) >= NEAR
+
+
+def sight_of(face):
+    """The sight pai-attention makes of a face's box (0 to 1 of the picture): its middle from the picture's
+    middle, -1 to 1, and its height."""
+    return (face["xmin"] + face["xmax"] - 1, face["ymin"] + face["ymax"] - 1, face["ymax"] - face["ymin"])
+
+
+def aims_the_focus(messages, report, speed=1.0):
+    """The head's aim: one after each look, from pai-attention alone (or a skill's look), at the focused face
+    when the look has it near, else no face. Run only when a look has a near face. `speed`: the scene's, so the
+    bound in real time is `speed` times longer on its clock."""
+    looks = on(messages, "humans/faces/tracked")
+    if not any(near(f) for m in looks for f in m.payload.get("faces") or []):
+        return
+    gazes = on(messages, "body/gaze_command")
+    others = [m for m in gazes if m.source not in AIM_WRITERS]
+    report.check(not others, "one-aim-writer",
+                 f"every `body/gaze_command` is pai-attention's or a skill's look ({len(gazes)})" if not others
+                 else f"another writer aims the head: {sorted({str(m.source) for m in others})} ({ns(others)})")
+    aims = [m for m in gazes if m.source == "attention"]
+    end = messages[-1].at_us if messages else 0
+    within_us = int(AIM_WITHIN_US * speed)
+    # Whether an aim came within the bound after a look, by bisection on the aims' times (a recording holds tens of
+    # thousands of each). pai-attention aims once each time it reads, from the newest look read, so one aim may
+    # follow two looks. The scene's clock moves a look's step (200 ms) at a time: at ten times, a look read a step
+    # late is aimed two steps after it, 40 ms of real time.
+    by_time = sorted(aims, key=lambda a: (a.at_us, a.n or 0))
+    aim_times = [a.at_us for a in by_time]
+
+    def aimed(look):
+        i = bisect.bisect_left(aim_times, look.at_us)
+        return i < len(aim_times) and aim_times[i] <= look.at_us + within_us
+
+    # An aim said and not recorded: the recorder's subscriber passes over a message read more than 50 ms after its
+    # `expires_ms` (an aim's 250 ms is 25 ms of real time at ten times), so a recorder a moment behind loses aims that
+    # pai-attention said. It numbers them (`seq`, under its `boot`): where the aims recorded either side of a look skip
+    # a number, an aim the recording doesn't hold was said between them, and a look there isn't judged on it.
+    def skipped(i):
+        before, after = by_time[i - 1], by_time[i]
+        return (before.boot == after.boot and isinstance(before.seq, int) and isinstance(after.seq, int)
+                and after.seq - before.seq - 1)
+
+    # Each number skipped excuses one look of its gap, the earliest first: one lost aim never covers a part that then
+    # stopped aiming.
+    missing = sum(max(skipped(i), 0) for i in range(1, len(by_time)))
+    late = [look for look in looks if look.at_us + within_us <= end and not aimed(look)]
+    unaimed, unknown, excused = [], [], {}
+    for look in late:
+        i = bisect.bisect_left(aim_times, look.at_us)
+        if 0 < i < len(by_time) and excused.get(i, 0) < max(skipped(i), 0):
+            excused[i] = excused.get(i, 0) + 1
+            unknown.append(look)
+        else:
+            unaimed.append(look)
+    bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
+                                             if speed != 1 else "")
+    lost = f"; {missing} aims said aren't in the recording" if missing else ""
+    report.check(not unaimed, "aim-each-look",
+                 f"each of {len(looks) - len(unknown)} looks had pai-attention's aim within {bound}{lost}"
+                 if not unaimed else f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)})")
+    if unknown:
+        report.say("WARN", "aim-each-look",
+                   f"{len(unknown)} looks with no aim in the recording within {bound}, where pai-attention's aims skip"
+                   f" a number: aimed by one the recorder passed over as expired, so not judged ({ns(unknown)})")
+    focuses = topic_times(messages, "attention/focus")
+    lag_us = int(FOCUS_LAG_US * speed)
+
+    def tracks_at(at_us):
+        """The focus as it stood at `at_us`, then each one said within the least gap after it."""
+        if focuses.times is not None:
+            i, j = focuses.at_or_before(at_us), focuses.at_or_before(at_us + lag_us)
+            said = focuses.found[i - 1:j] if i else focuses.found[:j]
+            return [f.payload.get("track") for f in said]
+        return [f.payload.get("track") for f in focuses.found
+                if f.at_us <= at_us][-1:] + [f.payload.get("track") for f in focuses.found
+                                             if at_us < f.at_us <= at_us + lag_us]
+    wrong = []
+    for aim in aims:
+        look = latest_before(messages, "humans/faces/tracked", aim.at_us)
+        if look is None:
+            continue
+        faces = {f.get("id"): f for f in look.payload.get("faces") or []}
+        # The focus as it stood at the aim, or one said within the least gap after it.
+        tracks = tracks_at(aim.at_us)
+        wanted = [sight_of(faces[t]) for t in tracks if t in faces and near(faces[t])]
+        face = (aim.payload or {}).get("face")
+        if face is None:
+            ok = not wanted or len(tracks) > 1
+        else:
+            got = (face.get("x"), face.get("y"), face.get("size"))
+            ok = any(all(isinstance(g, (int, float)) and abs(g - w) <= AIM_CLOSE for g, w in zip(got, want))
+                     for want in wanted)
+        if not ok:
+            wrong.append(aim)
+    report.check(not wrong, "aims-the-focus",
+                 f"each of {len(aims)} aims is the focused face's place, or none when it isn't near in the look"
+                 if not wrong else f"{len(wrong)} aims aren't the focused face ({ns(wrong)})")
 
 
 def answered_line(messages, report, text, requests):
@@ -257,10 +428,11 @@ def answered_line(messages, report, text, requests):
                  f"`mind/decision` for the line: {len(decisions)} ({ns(decisions)})")
     said = [m for m in decisions if m.payload.get("said")]
     report.check(bool(said), "decided-to-speak", "the decision says `said: true`" if said else "no decision with `said: true`")
-    answers = [m for m in voice_did(messages) if line.at_us <= started(m) < until]
-    if report.check(bool(answers), "spoken", f"the voice's outcome `did` at n={answers[0].n}" if answers
-                    else "no `robot/outcome` from the voice with `did` after the line"):
-        late_ms = (started(answers[0]) - line.at_us) / 1000
+    answers = [(m, at_us) for m in voice_did(messages) for at_us in [words_began(messages, m)]
+               if at_us is not None and line.at_us <= at_us < until]
+    if report.check(bool(answers), "spoken", f"the voice's outcome `did` at n={answers[0][0].n}" if answers
+                    else "no `robot/outcome` from the voice with `did` for words `voice/state` shows begun after the line"):
+        late_ms = (answers[0][1] - line.at_us) / 1000
         report.check(late_ms <= ANSWER_MS, "in-time", f"speech began {late_ms:.0f} ms after the line (at most {ANSWER_MS})")
     if requests is not None:
         sent = [r for r in requests if line.payload["text"].lower() in request_text(r)]
@@ -319,6 +491,20 @@ def owed_said(messages, report, kind, pick):
     return ident, first, impulses[ident], decisions, caused
 
 
+def sayings(messages, caused):
+    """The sayings among `did` speaking outcomes. The mind says a moment in pieces, each its own ask of the voice
+    and each caused by its decision (`mind/decision`'s id): one saying. Any other outcome is a saying of its own, so
+    a line said by the mind and again by the plain way is said twice."""
+    minds = {d.payload.get("id") for d in on(messages, "mind/decision")}
+    keys = []
+    for m in caused:
+        cause = m.payload.get("cause")
+        key = ("decision", cause) if cause in minds else ("ask", m.payload.get("ask"))
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
 def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     spans = speaking_spans(messages)
     got = owed_said(messages, report, kind, pick)
@@ -335,9 +521,14 @@ def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     report.check(len(goes) == 1, "one-go", f"`policy/decisions` go: {len(goes)} ({ns(goes)})")
     bad = [m for m in goes if inside(spans, m.at_us)]
     report.check(not bad, "go-at-an-opening", "every go came while nobody spoke" if not bad else f"a go while the person spoke ({ns(bad)})")
-    report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by it: {len(caused)} ({ns(caused)})")
-    over = [m for m in caused if inside(spans, started(m))]
-    report.check(not over, "not-over-the-person", "not said over the person" if not over else f"said while the person spoke ({ns(over)})")
+    report.check(len(sayings(messages, caused)) == 1, "said-once",
+                 f"sayings caused by it: {len(sayings(messages, caused))}, in `did` speaking outcomes {ns(caused)}")
+    began = [(m, words_began(messages, m)) for m in caused]
+    unseen = [m for m, at_us in began if at_us is None]
+    over = [m for m, at_us in began if at_us is not None and inside(spans, at_us)]
+    report.check(not over and not unseen, "not-over-the-person",
+                 f"said while the person spoke ({ns(over)})" if over
+                 else f"`voice/state` never shows when the words began ({ns(unseen)})" if unseen else "not said over the person")
     if caused:
         after = [m for m in renewals if m.at_us > caused[0].at_us + RENEW_GRACE_US]
         report.check(not after, "not-kept-after", "the impulse stopped once it was said" if not after
@@ -349,9 +540,13 @@ def scene_reminder(messages, report, args, requests):
     said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
 
 
-def plain_in_time(report, goes, caused):
+def plain_in_time(messages, report, goes, caused):
     if goes and caused:
-        ms = (started(caused[0]) - goes[0].at_us) / 1000
+        at_us = words_began(messages, caused[0])
+        if at_us is None or at_us < goes[0].at_us:
+            report.check(False, "plain-in-time", f"`voice/state` shows no words begun after the go ({ns(goes[:1])})")
+            return
+        ms = (at_us - goes[0].at_us) / 1000
         report.check(ms <= ANSWER_MS, "plain-in-time", f"the plain words began {ms:.0f} ms after the go (at most {ANSWER_MS})")
 
 
@@ -359,7 +554,7 @@ def scene_reminder_stalled(messages, report, args, requests):
     """The mind never words a reminder (its words stay with its skill), so no model call is looked for."""
     got = said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
     if got:
-        plain_in_time(report, got[1], got[2])
+        plain_in_time(messages, report, got[1], got[2])
 
 
 def came_back(messages, report):
@@ -371,7 +566,8 @@ def came_back(messages, report):
                         f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}")
 
 
-def scene_hello(messages, report, args, requests):
+def hello_said(messages, report):
+    """Scenes 5 and 9: the person came back, and one hello was said at an opening."""
     if not came_back(messages, report):
         return None
     got = said_once_at_an_opening(messages, report, "moment",
@@ -386,9 +582,29 @@ def scene_hello(messages, report, args, requests):
     return got
 
 
+def scene_hello(messages, report, args, requests):
+    """Scene 5: the hello is the mind's words. A plain hello is scene 9's way, when the model stalls; here it
+    would mean the mind was never let word it (on a Mac, `mind/moment` refusing the choice, #12053)."""
+    got = hello_said(messages, report)
+    if not got:
+        return
+    ident, _, caused = got
+    mind = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == ident]
+    worded = [m for m in mind if m.payload.get("said") and not m.payload.get("quiet")]
+    report.check(len(mind) == 1 and len(worded) == 1, "mind-worded",
+                 f"`mind/decision` for the hello: {[(m.payload.get('said'), m.payload.get('quiet')) for m in mind]} "
+                 f"({ns(mind)}; want one, `said` with no `quiet`)")
+    ids = {m.payload.get("id") for m in worded}
+    plain = [m for m in caused if m.payload.get("cause") not in ids]
+    report.check(bool(caused) and not plain, "said-by-the-mind",
+                 "the hello said is the mind's decision's" if caused and not plain
+                 else f"the hello said is not the mind's: cause {[m.payload.get('cause') for m in plain]} ({ns(plain)})"
+                 if plain else "no hello said")
+
+
 def scene_hello_stalled(messages, report, args, requests):
     """Scene 5's hello with a model that never answers: the mind gives up in time, and the skill says it plain."""
-    got = scene_hello(messages, report, args, requests)
+    got = hello_said(messages, report)
     if not got:
         return
     ident, goes, caused = got
@@ -397,7 +613,7 @@ def scene_hello_stalled(messages, report, args, requests):
     report.check(bool(late) and len(late) == len(mind), "mind-was-late",
                  f"`mind/decision` for the hello: {[m.payload.get('quiet') for m in mind]} (want only `{MIND_LATE}`; "
                  "anything else, and the scene doesn't make the case)")
-    plain_in_time(report, goes, caused)
+    plain_in_time(messages, report, goes, caused)
     if requests is not None:
         sent = [r for r in requests if HELLO_SKILL in request_text(r)]
         report.check(len(sent) == 1, "mind-was-asked", f"the scripted model was asked for the hello {len(sent)} time(s) (it stalls)")
@@ -612,7 +828,8 @@ def scene_company_answered(messages, report, args, requests):
     caused = [m for m in on(messages, "robot/outcome")
               if m.payload.get("outcome") == "did" and says(m)
               and m.payload.get("cause") in {line} | {d.payload.get("id") for d in moments}]
-    report.check(len(caused) == 1, "said-once", f"`did` speaking outcomes caused by the line: {len(caused)} ({ns(caused)})")
+    report.check(len(sayings(messages, caused)) == 1, "said-once",
+                 f"sayings caused by the line: {len(sayings(messages, caused))}, in `did` speaking outcomes {ns(caused)}")
     if caused:
         after = [m for m in lines[line] if m.at_us > caused[0].at_us + RENEW_GRACE_US]
         report.check(not after, "not-kept-after", "the line stopped once it was said" if not after
@@ -633,10 +850,14 @@ def main(argv):
     parser.add_argument("--asked", help="the scripted model's model.asked.jsonl")
     parser.add_argument("--line", help="the line the scene says (default: the first heard)")
     parser.add_argument("--stand", default="standing", help="the posture the posture scene expects")
+    parser.add_argument("--speed", type=float, default=1.0,
+                        help="the speed the scene was played at (pai-sim scene --speed); default 1")
     args = parser.parse_args(argv)
+    if not args.speed > 0:
+        parser.error("--speed must be more than 0")
     messages = read(args.recording)
     report = Report()
-    common(messages, report)
+    common(messages, report, args.speed)
     goes_fit_the_opening(messages, report)
     globals()["scene_" + args.scene.replace("-", "_")](messages, report, args, asked(args.asked))
     print("FAIL" if report.failed else "PASS", args.scene)

@@ -59,6 +59,11 @@ turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `ac
 - Real, unchanged, on the host: `pai-control`, `pai-bus`, `pai-msgs`, `pai-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
+- `pai-bus` is built with `sim-paths` for the virtual lamp: pai-sim writes a table of the parts it starts
+  (`sim-units.tsv` in the bus root, each pid with the lamp unit and user it stands for; the container's entry script adds the
+  parts it starts itself with `pai-sim units started BUS PID PROGRAM`), and a checked bus service or writer
+  takes a part the table names as that unit, as a lamp's kernel names it (#11774, [bus.md](bus.md), "On a
+  developer's machine"). No lamp build has it.
 - Real body logic: `pai-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by pai-sim, the V1 map with the virtual lamp's frame), the app's reach and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
   Its core `MotorControl<P: BusPort, C: Clock>` is generic over a 3-method `BusPort`; its
   supervised runtime (runtime/native, linux/motion.rs, worker) is Linux-only. Two ways:
@@ -95,7 +100,10 @@ turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `ac
   makes this sitting that old. A program that senses these has not been tried on a real room.
 - The stand-in voice (`crates/sim/src/voice.rs`, only where the real voice does not run) says `voice/state`
   (`speaking` while it plays, else `resting`), each word-for-word line on `voice/line`, and a `voice/privacy` lease
-  every 10 ms saying the lamp is not private.
+  every 10 ms saying the lamp is not private. It serves `voice/say` on the bus as well (`voice/say_action.rs`), as the
+  real voice does, to this computer's user: a line asked there is said in its turn with the say socket's, and an ask
+  with a `cause` or a `claim` (the mind's words at a moment) is checked as the real voice checks one and ended with one
+  `robot/outcome`, on the scene's clock on a scene.
 - A MuJoCo body (`pai-sim run DIR --mujoco SOCKET`, `crates/sim/src/mujoco.rs`, off unless given): the five
   simulated servos keep their registers, goals and speed caps, and after each step take their present position
   and load from a MuJoCo world (`tools/mujoco`) listening on SOCKET. So the real `pai-body` reads what the
@@ -332,7 +340,7 @@ A lamp with no relay key talks with Phonon, a voice with no key (not started wit
 
 What runs today, beside pai-sim (the entrypoint starts each as the product's unit does, with the unit's `PAI_*` lines it can use; the lines left out are named in the entrypoint's comments and in PR #9474): the lamp's 45 built-in skills are installed (`pai-skills install`, as lamp-update does) and `pai-skills` serves them, so the voice offers them through `use_skill`; `pai-actions` is the executive, which offers the voice's light functions (`set_light`, `light_colour`) while the ring's owner says what it shows, and `pai-schedule` keeps timers and reminders (`set_timer`, `set_reminder`), which the voice says when due. pai-sim sets the voice's matching switches (`PAI_USE_SKILL`, `PAI_SKILLS_DIR`, `PAI_ACTIONS_DIR`, the `PAI_SCHEDULE_*` ones) only when the entrypoint passes `--services-outside`, that is when it started those three; tests read `deploy/product/pai-voice.service` and fail when a switch differs. Not run: pai-eyes (the kit's `eyes/who` is answered on the bus by `pai-sim kit-who`, as eyes that know nobody, #10152), the mood service (the voice's mood goes straight to the body's socket), linked services, updates, apps and setup; and the unit lines for a task network, an unplug socket and the lamp's unprompted nudges (`PAI_NUDGES_PRESENT`, `PAI_DESK_TIME`, `PAI_NOTICING_BY_DEFAULT`), none of which a demo container has behind it.
 
-The container also runs `pai-expression` as its unit does, with the body's `PAI_EXPRESSION_BODY` and the voice's `PAI_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `PAI_UNPLUG` and the energy level. Without the voice nothing draws its light cues (`expression/light`).
+The container also runs `pai-expression` as its unit does, with the body's `PAI_EXPRESSION_BODY` and the voice's `PAI_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `PAI_UNPLUG` and the energy level. Nothing draws its light cues, which it plans but no longer publishes.
 
 **Parity limit (8 Dec).** The developer kit's silent programs were compared with a real lamp's on this container with no relay key: 16 and 17 of 21 matched in two runs. With a key the lamp also moves on its own (the breath, the drift, the sleep above), and how close it stays to a real lamp then has not been measured.
 

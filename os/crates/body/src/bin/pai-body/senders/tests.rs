@@ -36,7 +36,6 @@ fn only_root_and_the_five_parts_as_the_lamp_user_are_let_in() {
         ("pai-voice.service", Unit::Voice),
         ("pai-control.service", Unit::Control),
         ("pai-skills.service", Unit::Skills),
-        ("pai-addons.service", Unit::Addons),
         ("pai-bridge.service", Unit::Bridge),
     ] {
         assert_eq!(
@@ -85,14 +84,15 @@ fn a_unit_name_that_only_looks_like_a_part_is_refused() {
 }
 
 #[test]
-fn voice_and_addons_may_not_send_a_whole_move() {
+fn the_voice_may_not_send_a_whole_move() {
     let mut judge = Judge::with(Some(LAMPOS), None, false);
-    for unit in ["pai-voice.service", "pai-addons.service"] {
-        assert_eq!(
-            judge.allow(caller(LAMPOS, Some(unit)).as_ref(), Kind::Move),
-            Err(Refusal::Kind)
-        );
-    }
+    assert_eq!(
+        judge.allow(
+            caller(LAMPOS, Some("pai-voice.service")).as_ref(),
+            Kind::Move
+        ),
+        Err(Refusal::Kind)
+    );
     assert_eq!(
         judge.allow(caller(0, None).as_ref(), Kind::Move),
         Err(Refusal::Kind)
@@ -109,10 +109,11 @@ fn voice_and_addons_may_not_send_a_whole_move() {
 #[test]
 fn a_claim_above_the_senders_ceiling_is_lowered() {
     let mut judge = Judge::with(Some(LAMPOS), None, false);
-    let addons = Who::Part(Unit::Addons);
+    // The voice's claim of `person` and `replace` comes back as the
+    // conversation's, with no `replace`.
     assert_eq!(
-        judge.clamp(addons, Priority::Person, true),
-        (Priority::Idle, false, true)
+        judge.clamp(Who::Part(Unit::Voice), Priority::Person, true),
+        (Priority::Conversation, false, true)
     );
     let skills = Who::Part(Unit::Skills);
     // A request with no priority is the conversation's, as before; a claim
@@ -328,13 +329,7 @@ fn every_lamps_deployed_parts_run_as_a_user_the_judge_lets_in() {
         let Some(body) = user(&folder.join("pai-body.service")) else {
             continue;
         };
-        for unit in [
-            "pai-voice",
-            "pai-control",
-            "pai-skills",
-            "pai-addons",
-            "pai-bridge",
-        ] {
+        for unit in ["pai-voice", "pai-control", "pai-skills", "pai-bridge"] {
             let Some(runs_as) = user(&folder.join(format!("{unit}.service"))) else {
                 continue;
             };

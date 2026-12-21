@@ -12,12 +12,32 @@ set -eu
 BIN=/opt/pai-brain-trial/bin
 U=/run/systemd/system
 SWAP="@SWAP@"   # A's, run from B's binaries while B is on
-swapped() { case " $SWAP " in *" $1 "*) return 0;; esac; return 1; }
+among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word of $2
+swapped() { among "$1" "$SWAP"; }
 NEW="@NEW@"   # B's own, added
+STOP="@STOP@"   # A's, not run while B is on: B has no such program, or another does its job
 TOOLS="@TOOLS@"   # carried, no unit (pai-bus: `record-all` records the bench)
+HEAR="@HEAR@"   # how the voice hands a line to the mind: its chat door, or bus:mind/hear
+# What a B arm left on the lamp, whatever its lists were: the units it added, and the programs it
+# swapped or stopped. An earlier build's set can differ from this one's.
+on_lamp_added() { for f in "$U"/*.service; do if grep -qs "^ExecStart=$BIN/" "$f"; then basename "$f" .service; fi; done; }
+on_lamp_held() {
+  for f in "$U"/*.service.d/zz-b-arm.conf "$U"/*.service.d/b-arm.conf; do
+    if [ -f "$f" ]; then basename "$(dirname "$f")" .service.d; fi
+  done | sort -u
+}
+strangers() {   # those of them this script's lists don't name
+  for b in $(on_lamp_added); do among "$b" "$NEW" || echo "$b"; done
+  # An earlier script kept the voice's own lines in a file of this name.
+  for b in $(on_lamp_held); do among "$b" "$SWAP $STOP pai-voice" || echo "$b"; done
+}
 case "${1:-}" in
 on)
   SRC=$2
+  # 0. A program an earlier build swapped, stopped or added, and this one doesn't name, would stay
+  # on the old build's files beside this one's.
+  left=$(strangers | tr '\n' ' ')
+  [ -z "$left" ] || { echo "an earlier B is still on for: $left- run back first; nothing changed" >&2; exit 1; }
   # 1. Each binary is the one the run built: the SHA-256 list is filled in from the run's artifact.
   ( cd "$SRC" && sha256sum -c - ) <<'SUMS'
 @SUMS@
@@ -36,13 +56,22 @@ SUMS
     rm -f "$d/b-arm.conf"   # an earlier script's name
     printf '[Service]\nExecStart=\n%s\n' "$exec_line" > "$d/zz-b-arm.conf"
   done
+  # A's programs in STOP stay down. Their units are in /etc, which wins over a mask in /run, so a
+  # condition that is never met holds them: a start by anything does nothing. Same file name as a
+  # swap's, so a program swapped by an earlier build and stopped by this one keeps only this.
+  for b in $STOP; do
+    systemctl cat "$b" >/dev/null 2>&1 || { echo "$b: not on this lamp, nothing to stop"; continue; }
+    d=$U/$b.service.d; install -d "$d"; rm -f "$d/b-arm.conf"
+    printf '[Unit]\nConditionPathExists=/run/pai-b-arm/never\n' > "$d/zz-b-arm.conf"
+  done
   # 3. B's own units, as built, pointed at $BIN.
 @UNITS@
-  # 4. The voice's second line goes to the mind, on loopback.
+  # 4. The voice's second line goes to the mind.
   install -d $U/pai-voice.service.d
-  printf '[Service]\nEnvironment=PAI_SECOND_CHAT=agent\nEnvironment=PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1\n' > $U/pai-voice.service.d/zz-b-arm-mind.conf
+  printf '[Service]\nEnvironment=PAI_SECOND_CHAT=agent\nEnvironment=PAI_SECOND_AGENT_URL=%s\n' "$HEAR" > $U/pai-voice.service.d/zz-b-arm-mind.conf
   rm -f $U/pai-voice.service.d/b-arm-mind.conf
   systemctl daemon-reload
+  for b in $STOP; do systemctl stop "$b" 2>/dev/null || true; done   # before B's own start; check confirms it
   systemctl restart $SWAP
   # restart, not start: on a second `on` the running units take the new binaries too.
   systemctl restart $NEW
@@ -50,20 +79,39 @@ SUMS
   echo "B is on: post PLAYING on the lamp's issue"
   ;;
 back)
-  systemctl stop $NEW || true
-  for b in $NEW; do rm -f $U/$b.service; done
+  # By what is on the lamp, so this script also takes off a B with other lists than its own.
+  added="$NEW $(on_lamp_added | tr '\n' ' ')"
+  held="$SWAP $(on_lamp_held | tr '\n' ' ')"
+  for b in $STOP; do among "$b" "$held" || held="$held $b"; done
+  among pai-voice "$held" || held="$held pai-voice"
+  systemctl stop $added || true
+  for b in $added; do rm -f $U/$b.service; done
   rm -f $U/pai-voice.service.d/zz-b-arm-mind.conf $U/pai-voice.service.d/b-arm-mind.conf $U/pai-voice.service.d/b-arm.conf
-  for b in $SWAP; do rm -f $U/$b.service.d/zz-b-arm.conf $U/$b.service.d/b-arm.conf; done
+  for b in $held; do rm -f $U/$b.service.d/zz-b-arm.conf $U/$b.service.d/b-arm.conf; done
   # The emptied drop-in folders go too; a folder still holding another drop-in stays.
-  for b in $SWAP pai-voice; do rmdir $U/$b.service.d 2>/dev/null || true; done
+  for b in $held; do rmdir $U/$b.service.d 2>/dev/null || true; done
   systemctl daemon-reload
-  systemctl restart $SWAP
-  swapped pai-voice || systemctl restart pai-voice
+  up=""
+  for b in $held; do
+    if among "$b" "$up"; then :
+    elif systemctl cat "$b" >/dev/null 2>&1; then up="$up $b"
+    else echo "$b: not on this lamp"; fi
+  done
+  # Every start counts towards a unit's start limit, one its condition skips too: begin afresh.
+  systemctl reset-failed $up || true
+  down=""
+  if ! systemctl restart $up; then
+    for b in $up; do if systemctl is-failed "$b" >/dev/null; then down="$down $b"; fi; done
+    down=${down:- a program, named above}
+  fi
   rm -rf "$BIN"
+  # The bench scores the next round as A on this exit code.
+  [ -z "$down" ] || { echo "A is not fully back: did not start:$down" >&2; exit 1; }
   echo "A is back: post QUIET on the lamp's issue"
   ;;
 check)
-  # Exits 1 unless each of B's programs is active and running from $BIN, and the voice has both lines:
+  # Exits 1 unless each of B's programs is active and running from $BIN, none in STOP runs, and the voice
+  # has both lines:
   # the bench puts A back when this fails.
   bad=0
   all="$SWAP $NEW"; swapped pai-voice || all="$all pai-voice"
@@ -76,10 +124,17 @@ check)
     # Every program runs from $BIN, but an unswapped voice runs today's binary.
     if [ "$b" = pai-voice ] && ! swapped pai-voice; then :; else [ "$exe" = "$BIN/$b" ] || bad=1; fi
   done
+  for b in $STOP; do
+    systemctl cat "$b" >/dev/null 2>&1 || { echo "$b: not on this lamp; is the name right?"; continue; }
+    st=$(systemctl is-active "$b" || true); printf '%-14s %s (stopped for B)\n' "$b" "$st"
+    case "$st" in active|activating|reloading) bad=1;; esac
+  done
+  left=$(strangers | tr '\n' ' ')
+  [ -z "$left" ] || { echo "an earlier B is still on for: $left" >&2; bad=1; }
   env=$(systemctl show -p Environment --value pai-voice | tr ' ' '\n')
   echo "$env" | grep -E 'PAI_SECOND_(CHAT|AGENT_URL)' || true
   echo "$env" | grep -qx 'PAI_SECOND_CHAT=agent' || bad=1
-  echo "$env" | grep -qx 'PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1' || bad=1
+  echo "$env" | grep -qxF "PAI_SECOND_AGENT_URL=$HEAR" || bad=1
   # The mind's own word on its model (#11951): why it won't start (the file it can't read, named),
   # or whether its model answered when it started. Only its latest start is read, so a bench's
   # second B round never quotes the first. Quoted, so a failed check says why.

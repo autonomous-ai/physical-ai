@@ -9,8 +9,9 @@ said. What it prints is verdicts, times and counts, never words.
     state                          which arm runs, the parts' restarts, health, and hearing (open, muted or private)
     record PAI_BUS FILE SECONDS    start `pai-bus record-all FILE` in the background; prints its pid
     stop PID                       stop that recorder
-    analyze FILE SPEC_B64 PLAYED_B64
-                                   one round's verdicts, as JSON (see `analyze`)
+    analyze FILE SPEC_B64 PLAYED_B64 [PAI_BUS DESIGN_B64]
+                                   one round's verdicts, as JSON (see `analyze`), and with a design the
+                                   state of each of its links on this lamp (see `design_now`)
     forget DIR                     remove a run's folder under /var/lib/pai-bench
 
 FILE and DIR must be under /var/lib/pai-bench, which is root's alone (0700).
@@ -19,6 +20,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -40,6 +42,8 @@ HEARD = re.compile(r"request (\d+) heard (\d+) words, the last (\d+) ms after th
 FIRST_AUDIO = re.compile(r"request (\d+) first answer audio (\d+) ms after the words were heard")
 PLAYED = re.compile(r"request (\d+): its answer is played")
 HELD = re.compile(r"request (\d+): its answer is held back")
+# The voice heard the words and took them as said to nobody: no call word in them, and no conversation going on.
+NOT_CALLED = re.compile(r"request (\d+): its answer is held back: not .*no conversation going on")
 CUT = re.compile(r"request (\d+): (\d+) of its answer's (\d+) words were played, .*before it was cut")
 CALLED = re.compile(r"request (\d+) chat round \d+ called ([a-z_]+)")
 ASKED_FOR = re.compile(r"request (\d+) asked for ([a-z_]+);")
@@ -60,6 +64,15 @@ POSTURE_WORDS = {"standing": ["stand", "upright"], "rising": ["stand", "upright"
 # A carried reminder: how long after it falls due its saying is looked for.
 CARRY_SAY_MS = 45000
 REMINDER_ACTS = {"set_reminder", "set_timer"}
+# The topics whose payloads the verdicts read. Of every other topic only who sent on it is kept, so a
+# pass's recording (about 0.3 MB a second on lamp-dbda) is not all held in the lamp's memory.
+READ_TOPICS = {"body/posture", "hearing/line", "light/state", "mind/decision", "robot/outcome", "schedule/due",
+               "skills/impulses", "voice/heard", "voice/said"}
+# record-all stops for good at its size limit, 64 MiB unless told: lamp-dbda reached that in 212 s, before a
+# live pass's look and task. So the limit follows the round's length, well over that rate, within the disk.
+RECORD_MB_PER_S, RECORD_MB_LEAST, RECORD_MB_MOST, DISK_MB_LEFT = 1.0, 64, 2048, 2048
+# A line is judged only if the recording reached this near the end of what the line waits for.
+RECORDED_WITHIN_MS = 5000
 
 
 def under_home(path):
@@ -70,11 +83,21 @@ def under_home(path):
 # ---------------------------------------------------------------- reading
 
 
-def read_recording(lines):
-    """The recording's messages as (unix_ms, topic, payload dict), and how many lines could not be read.
+class Recording:
+    """A round's recording, read.
 
-    Times are the wall clock: the recording's first line ties `recv_us` to it."""
-    out, unreadable, base = [], 0, None
+    messages: READ_TOPICS' messages as (unix_ms, topic, payload dict), in order of time;
+    unreadable: how many lines could not be read;
+    last_ms: when its last message came, whatever the topic (None when it has none);
+    senders: {topic: {the bus name that sent on it: how many messages}}, every topic's."""
+
+    def __init__(self):
+        self.messages, self.unreadable, self.last_ms, self.senders = [], 0, None, {}
+
+
+def read_recording(lines):
+    """Times are the wall clock: the recording's first line ties `recv_us` to it."""
+    out, base = Recording(), None
     for raw in lines:
         raw = raw.strip()
         if not raw:
@@ -82,30 +105,37 @@ def read_recording(lines):
         try:
             row = json.loads(raw)
         except ValueError:
-            unreadable += 1  # a line cut off when the recorder stopped
+            out.unreadable += 1  # a line cut off when the recorder stopped
             continue
         if not isinstance(row, dict):
-            unreadable += 1
+            out.unreadable += 1
             continue
         if "recording" in row:
             head = row["recording"] or {}
             base = (head.get("recv_us") or 0, head.get("recv_unix_ms") or 0)
             continue
         header = row.get("header")
-        if not isinstance(header, dict) or "payload_b64" not in row:
-            continue  # declarations, notices, payloads left out
-        try:
-            payload = json.loads(base64.b64decode(row["payload_b64"]))
-        except (ValueError, TypeError, UnicodeDecodeError):
-            unreadable += 1
-            continue
+        if not isinstance(header, dict):
+            continue  # declarations, notices
+        topic, source = header.get("topic"), header.get("source")
         if base and row.get("recv_us") is not None:
             ms = base[1] + (row["recv_us"] - base[0]) / 1000.0
         else:
             ms = header.get("at_unix_ms") or 0
-        out.append((ms, header.get("topic"), payload))
-    out.sort(key=lambda m: m[0])
-    return out, unreadable
+        out.last_ms = ms if out.last_ms is None else max(out.last_ms, ms)
+        if topic and source:
+            sent = out.senders.setdefault(topic, {})
+            sent[source] = sent.get(source, 0) + 1
+        if topic not in READ_TOPICS or "payload_b64" not in row:
+            continue
+        try:
+            payload = json.loads(base64.b64decode(row["payload_b64"]))
+        except (ValueError, TypeError, UnicodeDecodeError):
+            out.unreadable += 1
+            continue
+        out.messages.append((ms, topic, payload))
+    out.messages.sort(key=lambda m: m[0])
+    return out
 
 
 def read_journal(rows):
@@ -166,6 +196,14 @@ def said_matches(expect, texts, unix_ms, tz_min):
     if pats:
         return any(re.search(r"\b" + re.escape(p.lower()), (t or "").lower()) for t in texts for p in pats)
     return None
+
+
+def not_called(voice, end_ms):
+    """Whether the voice heard the words played to `end_ms` and took them as not said to the lamp."""
+    for ms, _, pid, msg in voice:
+        if (m := HEARD.search(msg)) and end_ms - TAKE_BEFORE_MS <= ms <= end_ms + TAKE_AFTER_MS and int(m.group(2)):
+            return any(p2 == pid and (h := NOT_CALLED.search(other)) and h.group(1) == m.group(1) for _, _, p2, other in voice)
+    return False
 
 
 def posture_at(messages, end_ms):
@@ -334,6 +372,40 @@ def look_done(messages, line, heard, start_ms, end_ms):
     return False
 
 
+# pai-tasks' acts that start a task: `run` is the bus goal's (the mind's and, later, the voice's), `work` and
+# `confirm` its socket's (os/crates/tasks, TASK_ACTS). Its `cancel` and `stop` end one.
+TASK_STARTS = {"run", "work", "confirm"}
+
+
+def task_chain(messages, lines, heard, start_ms, end_ms, voice_asked):
+    """How far this line's agent task went, from Brain v3's own topics.
+
+    lines: the hearing/line ids of the line and of the person's yes after it; heard: the voice took the line. A
+    line never heard has no task.
+    - `asks`: the mind's tasks acts in its decisions on those lines, in order: [verb, setting], where the
+      setting is `accepted` or the refusal's code;
+    - `ended`: [outcome, why] of the task's robot/outcome from pai-tasks, or None. It is this line's when its
+      ask is an act (`<decision>-a<n>`) of one of those decisions or its cause is one of those lines, or, with
+      neither, when the voice itself called for the task on this line. A `did` is kept over any other."""
+    if not lines and not heard:
+        return [], None
+    decisions = set()
+    for line in lines or {None}:
+        decisions |= decisions_on(messages, line, start_ms, end_ms)
+    asks, ended = [], None
+    for ms, t, pl in messages:
+        if not start_ms <= ms < end_ms:
+            continue
+        if t == "mind/decision" and pl.get("id") in decisions:
+            asks += [[a.get("verb"), a.get("setting")] for a in pl.get("acts") or [] if a.get("actor") == "tasks"]
+        elif t == "robot/outcome" and pl.get("who") == "tasks" and act_name(pl.get("what"))[0] in TASK_STARTS:
+            ask = re.fullmatch(r"(.+)-a\d+", pl.get("ask") or "")
+            mine = (ask and ask.group(1) in decisions) or (pl.get("cause") and pl["cause"] in lines)
+            if (mine or (voice_asked and not pl.get("cause"))) and not (ended and ended[0] == "did"):
+                ended = [pl.get("outcome"), pl.get("why")]
+    return asks, ended
+
+
 def light_changed(messages, start_ms, end_ms):
     before = None
     for ms, topic, payload in messages:
@@ -356,23 +428,27 @@ def analyze(recording_lines, journal_rows, played, spec):
 
     played: [{"id", "start_ms", "end_ms", "said"}...] on the lamp's clock, plus "tz_min" on each.
     spec:   lines.json's lines, by id.
-    Returns {"lines": [...], "unreadable": N}; each line: id, request, heard_pct, turn_end_ms,
+    Returns {"lines": [...], "unreadable": N, "senders": ...}; each line: id, request, heard_pct, turn_end_ms,
     first_sound_ms, outcome (played / held / cut / no answer / not taken), cut_words, said_n, said_ok, act,
-    act_done, and for a reminder: reminder_set, due, said_after_due."""
-    messages, unreadable = read_recording(recording_lines)
+    act_done, and for a reminder: reminder_set, due, said_after_due. A line the recording ended before is
+    `recorded: false`: what was not seen then is not known, so its act is not judged not done."""
+    recording = read_recording(recording_lines)
+    messages = recording.messages
     journal = read_journal(journal_rows)
     voice = [e for e in journal if e[1] == VOICE]
     actions = [e for e in journal if e[1] == ACTIONS]
     by_id = {s["id"]: s for s in spec}
-    taken, results = set(), []
+    taken, results, waited = set(), [], []  # waited: until when each line's window needs the recording
     for i, p in enumerate(played):
         if p.get("kind") == "due":
+            waited.append(p["end_ms"])
             results.append(carried_due(messages, journal, p) if not p.get("void") else {"id": p["id"], "kind": "due", "void": p["void"]})
             continue
         s = by_id.get(p["id"], {})
         expect = s.get("expect", {})
         # The line's window: to the next played line, or for the last, its own window_s (default 60 s).
         nxt = played[i + 1]["start_ms"] if i + 1 < len(played) else p["end_ms"] + 1000 * expect.get("window_s", 60)
+        waited.append(nxt if i + 1 < len(played) or "window_s" in expect else p["end_ms"])
         r = {"id": p["id"], "request": None, "heard_pct": None, "turn_end_ms": None,
              "first_sound_ms": None, "outcome": "not taken", "cut_words": None,
              "said_n": 0, "said_ok": None, "act": expect.get("act"), "act_done": None}
@@ -407,6 +483,7 @@ def analyze(recording_lines, journal_rows, played, spec):
                 r["outcome"], r["cut_words"] = "cut", cut
             elif held:
                 r["outcome"] = "held"
+                r["not_called"] = any(m.group(1) == req for _, msg in mine if (m := NOT_CALLED.search(msg)))
             elif audio is not None or played_:
                 r["outcome"] = "played"
             else:
@@ -445,14 +522,18 @@ def analyze(recording_lines, journal_rows, played, spec):
             r["act_done"] = by_voice or look_done(messages, r["line"], r["request"] is not None, p["end_ms"], nxt)
             r["act_by"] = "voice call" if by_voice else ("robot/outcome" if r["act_done"] else None)
         elif act == "task":
-            # A: the voice's calls and its hand-over and news lines. B: pai-tasks' robot/outcome (who: tasks).
+            # A: the voice's calls and its hand-over and news lines. B: the mind's asks and pai-tasks' robot/outcome.
             mine = [msg for ms, _, _, msg in voice if p["end_ms"] <= ms < nxt]
-            by_tasks = [o for who, _, o in outcomes if who == "tasks"]
-            r["task_started"] = "start_agent_task" in calls or bool(by_tasks)
-            r["task_handed"] = any(TASK_HANDED.search(m) for m in mine) or "did" in by_tasks
+            lines = {line_of(messages, p["end_ms"]), line_of(messages, p["then_ms"]) if p.get("then_ms") else None} - {None}
+            asks, ended = task_chain(messages, lines, r["request"] is not None, p["end_ms"], nxt, "start_agent_task" in calls)
+            r["task_asks"], r["task_ended"] = asks, ended
+            r["yes_not_called"] = bool(p.get("then_ms")) and not_called(voice, p["then_ms"])
+            r["task_started"] = "start_agent_task" in calls or bool(asks) or bool(ended)
+            by_tasks = bool(ended) and ended[0] == "did"
+            r["task_handed"] = any(TASK_HANDED.search(m) for m in mine) or by_tasks
             r["task_news"] = any(TASK_NEWS.search(m) for m in mine)
             r["act_done"] = r["task_handed"]
-            r["act_by"] = "robot/outcome" if "did" in by_tasks else ("voice" if r["task_handed"] else None)
+            r["act_by"] = "robot/outcome" if by_tasks else ("voice" if r["task_handed"] else None)
         elif act == "reminder":
             set_at = [ms for ms, a in done if a in REMINDER_ACTS]
             set_at += [ms for ms, t, pl in messages if t == "robot/outcome" and p["end_ms"] <= ms < nxt
@@ -473,10 +554,123 @@ def analyze(recording_lines, journal_rows, played, spec):
             else:
                 r["said_after_due"] = None
         results.append(r)
-    return {"lines": results, "unreadable": unreadable}
+    for r, until in zip(results, waited):
+        r["recorded"] = recording.last_ms is not None and recording.last_ms >= until - RECORDED_WITHIN_MS
+        if not r["recorded"]:
+            for k in ("act_done", "said_ok"):
+                if r.get(k) is False:
+                    r[k] = None
+    return {"lines": results, "unreadable": recording.unreadable, "senders": recording.senders}
+
+
+# ---------------------------------------------------------------- the design, against this lamp
+
+
+def bus_info(text):
+    """`pai-bus info TOPIC`'s text as ({publisher's bus name: pid}, [(subscriber's bus name, pid)] listening)."""
+    pubs, subs = {}, []
+    for line in text.splitlines():
+        if m := re.match(r"publisher (\S+) pid=(\d+)", line):
+            pubs[m.group(1)] = int(m.group(2))
+        elif m := re.match(r"subscriber (\S+)\.(\d+)\.\d+ listening", line):
+            subs.append((m.group(1), int(m.group(2))))
+    return pubs, subs
+
+
+def program_named(name, programs):
+    """The design's program a bus name stands for when no entry on the bus gives its process: the one whose
+    short name is the bus name or one of its words (`world_hearing` is pai-world's), if only one is."""
+    found = {p for p in programs if p[4:] == name or p[4:] in name.split("_")}
+    return found.pop() if len(found) == 1 else None
+
+
+def judge_links(design, senders, infos, on_bus, unit_of, active):
+    """The state of each link of the design on this lamp.
+
+    design: {"programs": [...], "links": [[topic, writer, reader, flag, kept, named]...]}, brain_design.py's
+    (`named`: the reader's own code names the topic; an older design without it is taken as not named);
+    senders: the recording's {topic: {bus name: count}}; infos: {topic: bus_info's}; on_bus: the topics the bus
+    has; unit_of: pid -> program or None; active: the programs running.
+    The states are the PM's dashboard's, where "sends" here is "sent in this pass":
+    - not_yet: the design itself says so, and it isn't there;
+    - no_publisher: the writer isn't running, or one the design doesn't name as a writer sends in its place, or
+      the topic isn't on the bus. Another of the design's own writers sending (robot/outcome has many) is no sign
+      against this one, which may have had nothing to say in the pass;
+    - no_reader: the reader has no listening socket on it. `maybe` marks a kept topic, whose value may be read
+      when it's needed, which the bus doesn't show. A kept topic the reader's code names is read when needed:
+      judged as if read (flowing or silent), with `when_needed` set and counted under `read_when_needed`;
+    - flowing: sent in this pass, with the reader listening; silent: neither sent nor anything above wrong."""
+    names = {}
+    for pubs, subs in infos.values():
+        for name, pid in list(pubs.items()) + subs:
+            if program := unit_of(pid):
+                names.setdefault(name, set()).add(program)
+
+    def program(name):
+        known = names.get(name) or set()
+        return next(iter(known)) if len(known) == 1 else program_named(name, design["programs"])
+
+    links, unknown, writers = [], set(), {}
+    for topic, w, *_ in design["links"]:
+        writers.setdefault(topic, set()).add(w)
+    for topic, w, r, flag, kept, *rest in design["links"]:
+        named = bool(rest and rest[0])
+        sent = {}
+        for name in senders.get(topic, {}):
+            p = program(name)
+            if p is None:
+                unknown.add(name)
+            sent[p or name] = True
+        readers = {unit_of(pid) for _, pid in infos.get(topic, ({}, []))[1]}
+        sends, reads = w in sent, r in readers
+        maybe = when_needed = False
+        if not reads and kept and named and r in active:
+            reads = when_needed = True
+        if flag == "awaited" and not (sends and reads):
+            state = "not_yet"
+        elif w not in active or (not sends and (set(sent) - writers[topic] or topic not in on_bus)):
+            state = "no_publisher"
+        elif not reads:
+            state, maybe = "no_reader", bool(kept)
+        else:
+            state = "flowing" if sends else "silent"
+        links.append({"topic": topic, "w": w, "r": r, "state": state, "maybe": maybe, "when_needed": when_needed})
+    counts = {k: sum(x["state"] == k for x in links) for k in DESIGN_STATES}
+    counts["no_reader_maybe"] = sum(x["maybe"] for x in links)
+    counts["read_when_needed"] = sum(x["when_needed"] for x in links)
+    return {"counts": counts, "links": links, "unknown_senders": sorted(unknown)}
+
+
+DESIGN_STATES = ("flowing", "silent", "no_publisher", "no_reader", "not_yet")
+
+
+def design_now(pai_bus, design, senders):
+    """`judge_links` with what this lamp's bus and systemd say now. Reads only."""
+    def run(*a):
+        return subprocess.run(a, capture_output=True, text=True, timeout=20).stdout
+
+    def unit_of(pid):
+        try:
+            with open("/proc/%d/cgroup" % pid) as f:
+                m = re.search(r"/(pai-[a-z0-9-]+)\.service", f.read())
+        except OSError:
+            return None
+        return m.group(1) if m else None
+
+    on_bus = {line.split()[0] for line in run(pai_bus, "topics").splitlines() if line.strip()}
+    infos = {t: bus_info(run(pai_bus, "info", t)) for t in sorted({x[0] for x in design["links"]} & on_bus)}
+    units = run("systemctl", "list-units", "pai-*.service", "--state=active", "--no-legend", "--plain").splitlines()
+    active = {line.split()[0][:-len(".service")] for line in units if line.strip()}
+    return judge_links(design, senders, infos, on_bus, unit_of, active)
 
 
 # ---------------------------------------------------------------- commands
+
+
+def record_mb(seconds, free_bytes):
+    """The recorder's size limit for a round of `seconds`, leaving DISK_MB_LEFT of the lamp's disk."""
+    room = int(free_bytes / 2**20) - DISK_MB_LEFT
+    return max(1, min(room, RECORD_MB_MOST, max(RECORD_MB_LEAST, int(seconds * RECORD_MB_PER_S))))
 
 
 def latest(topic):
@@ -520,8 +714,9 @@ def main(argv):
             return 2
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         os.chmod(HOME, 0o700)
+        most = record_mb(int(secs), shutil.disk_usage(HOME).free)
         with open(os.devnull, "wb") as null:
-            proc = subprocess.Popen([pai_bus, "record-all", path, "--seconds", str(int(secs))],
+            proc = subprocess.Popen([pai_bus, "record-all", path, "--seconds", str(int(secs)), "--max-mb", str(most)],
                                     stdout=null, stderr=null, start_new_session=True)
         time.sleep(1.0)
         if proc.poll() is not None:
@@ -535,7 +730,7 @@ def main(argv):
         except ProcessLookupError:
             pass
         return 0
-    if cmd == "analyze" and len(argv) == 4:
+    if cmd == "analyze" and len(argv) in (4, 6):
         path = argv[1]
         if not under_home(path):
             print("not under %s" % HOME, file=sys.stderr)
@@ -549,6 +744,13 @@ def main(argv):
                               capture_output=True, text=True).stdout.splitlines()
         with open(path, encoding="utf-8", errors="replace") as f:
             out = analyze(f, rows, played, spec)
+        senders = out.pop("senders")
+        if len(argv) == 6:
+            # The design's counts are beside the verdicts: a failure here leaves them out, never the pass.
+            try:
+                out["design"] = design_now(argv[4], json.loads(base64.b64decode(argv[5])), senders)
+            except (OSError, ValueError, subprocess.SubprocessError) as e:
+                out["design"] = {"failed": type(e).__name__}
         print(json.dumps(out))
         return 0
     if cmd == "forget" and len(argv) == 2:

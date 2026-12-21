@@ -544,7 +544,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
 | `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
-| `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second. `own` holds what the lamp would start itself, `move` the body, `light` the light, `all` both (below) |
+| `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second, asked of `GateHold::holds` for the lamp's own acts by output: `own` and `all` hold its own moves and light, `move` its moves, `light` its light. What a person does is never held, and the requests go on (below) |
 | `expression/rest_request`, `expression/sleep_claim` | A part's rest asked for, and the `night-sleep` skill's claim on the night (#940) |
 | `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 
@@ -661,8 +661,8 @@ as speech ends, the following of played sound and the rest are quiet-room
 behaviours by the catalogue and did not come in a busy room, as written.
 Its refusals since its start: four, one stale at start and three of
 person activity while no listening input was kept. Not yet seen: any of
-the quiet-room behaviours on the lamp, the light taking its requests (the
-ring does not read `expression/light` yet), and how it looks.
+the quiet-room behaviours on the lamp, the light taking its requests (no
+program draws Expression's light), and how it looks.
 
 Since 14:36 it reads lamp-4ace's own copy of the rest catalogue,
 `deploy/lamp-4ace/expression-rest-lamp-4ace.json`, the same in every
@@ -733,8 +733,7 @@ from the task 18 host implementation:
   resume), the voice goes on saying "speaking", and says `Interrupted`
   only when the turn is given up. The voice's own ring and body show
   listening from the first moment of a yield, as they did before; a
-  consumer of `expression/light` and `expression/body` inside the voice or
-  the body must let that local knowledge win. The new progress/sound pair
+  consumer of `expression/body` in the body, or of its light later, must let that local knowledge win. The new progress/sound pair
   above supplies the missing "paused, may resume" contract, and this
   publisher sends it.
 - **The turn that cuts the lamp off begins in the same moment.** On the lamp
@@ -854,13 +853,13 @@ channel and does not change type or ownership.
 | Topic / type | Subscriber and action |
 |---|---|
 | `expression/body` / `ExpressionBody` | Body: bounded relative offsets or a stillness request. The current consumer takes head pitch/roll and base yaw, ignores arms and the optional normalized gaze, and stirs settled rest only with `--rest-glance on` (the product's) |
-| `expression/light` / `ExpressionLight` | Meant for Voice's ring owner, which does not read it yet (above): draw the face and brightness multiplier using the included persistent `Light` setting; preserve off and explicit settings |
+| `expression/light` / `ExpressionLight` | **No longer published (Brain v3):** no program read it. Expression still plans the face and the brightness multiplier (`Output::light`, `expression/state`'s `light`), for its `light/request` to `pai-light` once there is one |
 | `expression/rest_state` / `ExpressionRestState` | The receipt for each rest asked for, taken or refused with a reason |
 | `expression/unplug_state` | With `PAI_UNPLUG=on`: Expression's answer to the unplug ([unplug.md](unplug.md)) |
 | `expression/state` / `ExpressionState` | Operator/model/recorder: enabled/shadow, planned behaviors, missing inputs and warnings; not proof of execution |
 | `diagnostics` / `Diagnostic` | Health: readiness, accepted/refused input, transport losses/errors and measured host service-loop time |
 
-Both actuator requests carry the boot clock, Expression process session,
+An actuator request carries the boot clock, Expression process session,
 Voice session/turn/request, sequence, issue/apply time and expiry. A lease is
 at most 200 ms and is renewed on a 20 ms planner step. At the final output
 boundary, Body and Voice must validate the message, boot identity, producer
@@ -875,8 +874,8 @@ expression request, not permission to override a stop or safety inhibit.
 
 While the keeper has paused the lamp (`robot/pause`, read as the body reads
 it, at most once a second; [keeper.md](keeper.md), "Named states and the
-pause"), the service publishes neither `expression/body` nor
-`expression/light`, and the returned and recorded output has neither.
+pause"), the service doesn't publish `expression/body`, and the returned and
+recorded output has no body and no light.
 The planner still takes its inputs and says its state, and what it sent
 before runs out with its lease. Nothing kept on the topic, or a bus it
 cannot reach, is not paused.
@@ -891,14 +890,23 @@ on the body is followed within a tenth of a second:
   layer. What is under way ends as it would. The breath goes on, as a
   sleeping creature's does. A tap, a hand on the head and a person's turn
   are a person's, and are answered as before.
-- **`move`**: no `expression/body`. **`light`**: no `expression/light`.
-  **`all`**: neither. As with the keeper's pause, what was sent runs out with
-  its lease.
+- **`move`**: the same for the lamp's own moves alone (no glance, rest clip
+  or drift begins, and the feeling in the head gives the head back, as it is
+  an own move too). **`light`**: no rest clip of its own begins (a rest clip
+  lights as well as moves); a glance still does. **`all`**: as `own`.
+  **`speak`**: nothing, as Expression does not speak.
+- Expression asks each of these of `GateHold::holds(ActFor::Own, output)`,
+  never weighing the scopes itself (#11791's whole read, point 1). Before
+  that, `move` and `light` dropped every `expression/body` or
+  `expression/light`, a tap's look up and a hand's lean among them, which are
+  a person's and never held. Now the requests go on under every hold, as
+  under `own`: the breath and the turn's signs. A scope this lamp does not
+  know holds nothing.
 
 A hold that has lapsed (the gate says it each second, and it lasts 3 s, by
 the clock its header names), can't be read, or wasn't said by `pai-gate`
 holds nothing, as `pai-world` reads it. A lamp without the gate is held as
-before. Each change is said once in the journal: `the gate holds own`.
+before. Each change is said once in the journal: `the gate holds its own moves, its own light`.
 
 The planner publishes light before body, but the bus promises no cross-topic
 ordering. Compare requested apply times and actual ring/joint observations;
@@ -1322,10 +1330,9 @@ after publication can still expire an input. The test neither retries a step
 nor refreshes an input until the desired output appears.
 
 With `PAI_UNPLUG=on`, a matching fresh body Ready produces the resting face
-and `asleep` behaviour. Expression acknowledges its publication, or, with no
-light of its own to send (a cancelled voice turn, no fresh voice timing), that
-it presents asleep and asks nothing of the body; the active
+and `asleep` behaviour. Expression acknowledges that it presents asleep and
+asks nothing of the body; the active
 voice ring worker separately acknowledges an actual permitted asleep-frame
 write. The skill requires both, plus Body's live proof. This opt-in path does
-not make ordinary `expression/light` a general ring input or change privacy.
+not make Expression's planned light a ring input or change privacy.
 See [preparing to unplug](unplug.md).

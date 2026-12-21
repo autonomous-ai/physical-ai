@@ -31,7 +31,7 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "usage: pai-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR [--endpoint URL] [--model NAME] [--deadline-ms N] [--hedge-after-ms N] [--bus-root ABSOLUTE_DIR] [--progress] [--hello] [--utc-offset-minutes N | --zone system|NAME] [--act progress] [--act hello] [--hello-by-rule] [--hello-quiet to-the-lamp] [--rules] [--act attention] [--attention-next] [--rule-decides KIND[;KIND...]] [--gate] [--gate-by-rule] [--addons] [--act addon]";
+const USAGE: &str = "usage: pai-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR [--endpoint URL] [--model NAME] [--deadline-ms N] [--hedge-after-ms N] [--bus-root ABSOLUTE_DIR] [--progress] [--hello] [--utc-offset-minutes N | --zone system|NAME] [--act progress] [--act hello] [--hello-by-rule] [--hello-quiet to-the-lamp] [--rules] [--act attention] [--attention-next] [--rule-decides KIND[;KIND...]] [--gate] [--gate-by-rule]";
 const HELP: &str = "The lamp's policy, in shadow mode: judges whether each thing the voice hears was said to\n\
 the lamp, publishes the decision on the bus (policy/decisions) and writes it down. Nothing\n\
 acts on it. See docs/policy.md.\n\
@@ -139,10 +139,6 @@ struct Arguments {
     /// Skills' asks are decided by the rules alone (`--gate-by-rule`,
     /// #9152): off unless set.
     gate_by_rule: bool,
-    /// Add-ons' says are answered (`--addons`, #2530 part 2), and act
-    /// (`--act addon`): off unless set.
-    addons: bool,
-    act_addon: bool,
     /// The second attention judgement, in shadow (`--attention-next`,
     /// #1040): off unless set.
     attention_next: bool,
@@ -166,7 +162,6 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
     let mut zone = None;
     let mut gate = false;
     let mut gate_by_rule = false;
-    let (mut addons, mut act_addon) = (false, false);
     let mut attention_next = false;
     let mut rule_decides: Option<Vec<pai_policy::replay::Kind>> = None;
     let mut hedge_after = None;
@@ -180,7 +175,6 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
             || option == "--hello"
             || option == "--rules"
             || option == "--gate"
-            || option == "--addons"
             || option == "--attention-next"
             || option == "--hello-by-rule"
             || option == "--gate-by-rule"
@@ -190,7 +184,6 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
                 "--hello" => &mut hello,
                 "--rules" => &mut rules,
                 "--attention-next" => &mut attention_next,
-                "--addons" => &mut addons,
                 "--hello-by-rule" => &mut hello_by_rule,
                 "--gate-by-rule" => &mut gate_by_rule,
                 _ => &mut gate,
@@ -237,10 +230,9 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
                 "progress" => std::mem::replace(&mut act_progress, true),
                 "hello" => std::mem::replace(&mut act_hello, true),
                 "attention" => std::mem::replace(&mut act_attention, true),
-                "addon" => std::mem::replace(&mut act_addon, true),
                 _ => {
                     return Err(
-                        "--act takes progress, hello, attention or addon, the questions that may act"
+                        "--act takes progress, hello or attention, the questions that may act"
                             .into(),
                     );
                 }
@@ -330,14 +322,6 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
     if gate && !act_hello {
         return Err("--gate needs --hello and --act hello".into());
     }
-    // An add-on's say is put to the moment question, which runs with the
-    // gate only (#2530 part 2).
-    if addons && !gate {
-        return Err("--addons needs --gate".into());
-    }
-    if act_addon && !addons {
-        return Err("--act addon needs --addons".into());
-    }
     Ok(Some(Arguments {
         key_file: key_file.ok_or("--key-file is required")?,
         log_dir: log_dir.ok_or("--log-dir is required")?,
@@ -357,8 +341,6 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
         rules,
         gate,
         gate_by_rule,
-        addons,
-        act_addon,
         attention_next,
         rule_decides: rule_decides.unwrap_or_default(),
         hedge_after,
@@ -396,9 +378,6 @@ fn questions(arguments: &Arguments) -> String {
     if arguments.gate_by_rule {
         said.push_str(" gate_by_rule=true");
     }
-    if arguments.addons {
-        said.push_str(" addons=true");
-    }
     if arguments.attention_next {
         said.push_str(" attention_next=true");
     }
@@ -412,7 +391,6 @@ fn questions(arguments: &Arguments) -> String {
         (arguments.act_progress, "progress"),
         (arguments.act_hello, "hello"),
         (arguments.act_attention, "attention"),
-        (arguments.act_addon, "addon"),
     ]
     .into_iter()
     .filter_map(|(acts, name)| acts.then_some(name))
@@ -453,11 +431,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             .as_ref()
             .map_or_else(String::new, |zone| format!(" zone={zone}")),
     ));
-    // Brain v3's choice, always on beside the rest: it only listens until a
-    // skill raises an impulse (`pai_policy::choice`).
-    pai_policy::choice::run::spawn(bus.clone(), local.clone(), |line| {
-        log(&format!("choice: {line}"))
-    })?;
     let options = Options {
         log_dir: arguments.log_dir.clone(),
         deadline: arguments.deadline,
@@ -484,7 +457,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         let options = hello::Options {
             act: arguments.act_hello,
             gate: arguments.gate,
-            addons: arguments.addons,
             rules: arguments.rules,
             quiet_to_the_lamp: arguments.hello_quiet_to_the_lamp,
             by_rule: arguments.hello_by_rule,
@@ -495,7 +467,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         // own (#939).
         Some(if arguments.gate {
             let options = moment::Options {
-                act_addon: arguments.act_addon,
                 by_rule: arguments.gate_by_rule,
                 reminder_at_a_pause: false,
                 ..moment::Options::new(arguments.deadline, local)
@@ -592,8 +563,6 @@ mod tests {
                 rules: false,
                 gate: false,
                 gate_by_rule: false,
-                addons: false,
-                act_addon: false,
                 attention_next: false,
                 rule_decides: Vec::new(),
                 hedge_after: None,
@@ -621,8 +590,6 @@ mod tests {
                 rules: false,
                 gate: false,
                 gate_by_rule: false,
-                addons: false,
-                act_addon: false,
                 attention_next: false,
                 rule_decides: Vec::new(),
                 hedge_after: None,
@@ -831,20 +798,6 @@ mod tests {
         ] {
             assert!(with(refused).is_err(), "{refused:?}");
         }
-    }
-
-    /// #2530 part 2: an add-on's say is answered with the gate, and acts
-    /// only with `--act addon`.
-    #[test]
-    fn add_ons_are_answered_with_the_gate_and_act_when_asked() {
-        let gated = "--key-file /k --log-dir /d --hello --act hello --gate";
-        let answered = of(&format!("{gated} --addons")).unwrap().unwrap();
-        assert!(answered.addons && !answered.act_addon);
-        let acting = of(&format!("{gated} --addons --act addon"))
-            .unwrap()
-            .unwrap();
-        assert!(acting.addons && acting.act_addon);
-        assert!(questions(&acting).contains(" addons=true"));
     }
 
     #[test]

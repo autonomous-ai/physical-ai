@@ -211,28 +211,15 @@ fn answer<S: Mixer, L: Light>(
             .and_then(|request| request.get("op"))
             .and_then(Value::as_str)
             .filter(|op| crate::caps_service::is_operation(op));
-        // Brain v3: an act the gate holds is not started, unless a person
-        // asked for it. The caller's unit is looked up only while something
-        // is held.
+        // Brain v3: an act the gate holds is not started (`gate::holds`). The
+        // caller's unit is looked up only while something is held.
         let held = call
             .filter(|(name, _)| cap_op.is_none() && !OUTCOME_READS.contains(&operation_code(name)))
             .and_then(|(name, _)| {
-                let hold = crate::gate::held();
-                if !hold.any() {
-                    return None;
-                }
+                let hold = crate::gate::held()?;
                 let priority = request.as_ref().and_then(crate::gate::priority);
                 let (unit, root) = caller_unit(&incoming);
-                let person = crate::gate::for_a_person(unit.as_deref(), root, priority);
-                let warning = request.as_ref().is_some_and(|request| {
-                    crate::gate::live_warning(
-                        request,
-                        unit.as_deref(),
-                        pai_bus::kernel_boot_id(),
-                        pai_ipc::monotonic_us(),
-                    )
-                });
-                crate::gate::holds(hold, operation_code(name), person || warning, priority)
+                crate::gate::holds(&hold, operation_code(name), unit.as_deref(), root, priority)
                     .then(|| name.to_owned())
             });
         let (name, response, outcome) = if let Some(name) = held {
@@ -265,11 +252,16 @@ fn answer<S: Mixer, L: Light>(
                     // The voice names its line's caller beside the call
                     // (#4527's P2); a call without one is nobody's.
                     let fields = request.as_ref().and_then(Value::as_object);
+                    // Any ask may say its id, its cause and its claim (Brain
+                    // v3's contract), as the light's and the volume's do.
                     let exact = fields.is_some_and(|r| {
-                        (3..=4).contains(&r.len())
-                            && r.contains_key("args")
-                            && r.keys()
-                                .all(|k| matches!(k.as_str(), "op" | "name" | "args" | "caller"))
+                        r.contains_key("args")
+                            && r.keys().all(|k| {
+                                matches!(
+                                    k.as_str(),
+                                    "op" | "name" | "args" | "caller" | "id" | "cause" | "claim"
+                                )
+                            })
                     });
                     let caller = fields
                         .and_then(|r| r.get("caller"))
@@ -458,6 +450,13 @@ const OUTCOME_READS: [&str; 5] = [
     "caps_put",
     "caps_remove",
 ];
+
+/// Whether the operation `name` ends with a `robot/outcome`: every one but
+/// [`OUTCOME_READS`]. `pai-mind` waits for an act's outcome only where one
+/// comes (hear-m2's HOLD on #12040).
+pub fn has_outcome(name: &str) -> bool {
+    !OUTCOME_READS.contains(&operation_code(name))
+}
 
 fn operation_code(name: &str) -> &'static str {
     pai_msgs::ActionServer::Actions

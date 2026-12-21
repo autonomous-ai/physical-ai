@@ -8,6 +8,10 @@
 //! its line may start, and a claimed ask below a claim another say holds
 //! now is refused, `outranked`, and told `dropped` by the holder.
 //!
+//! A goal `gate/hold` holds is refused, [`gate::HELD`], and a Brain v3 ask
+//! told `dropped` by the gate ([`gate`]): only the lamp's own say, never a
+//! person's, one owed, or one its asker weighed already.
+//!
 //! A goal whose call has less than [`ANSWER_MARGIN`] left is refused,
 //! [`TOO_LATE`], whatever it carries: its answer could reach the caller after
 //! it stopped waiting, with the line said all the same.
@@ -16,6 +20,7 @@ use super::{
     STOPPED_BY_ASKER, TURN_SKILL, Watch, Words, owner_seen_alone, parse_from, prepare,
 };
 use ask::{Ask, End, Teller};
+use gate::Gate;
 use pai_bus::{
     Bus,
     action::{Outcome as ResultKind, Server},
@@ -52,6 +57,7 @@ pub(super) const ANSWER_MARGIN: Duration = Duration::from_millis(20);
 pub(super) const TOO_LATE: &str = "too_late";
 
 mod ask;
+mod gate;
 
 #[derive(Clone)]
 pub(super) struct Lines {
@@ -92,6 +98,7 @@ impl Endpoint {
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = stop.clone();
         let teller = Teller::start(bus);
+        let gate = Gate::new(bus);
         let worker = thread::Builder::new()
             .name("voice-say-action".into())
             .spawn(move || {
@@ -115,7 +122,8 @@ impl Endpoint {
                             // A line that ended during the wait holds no
                             // claim the goal must give way to.
                             active.retain_mut(|pending| !pending.finished(&mut server, &teller));
-                            if let Some(pending) = lines.accept(&mut server, goal, &active, &teller)
+                            if let Some(pending) =
+                                lines.accept(&mut server, goal, &active, &teller, &gate)
                             {
                                 active.push(pending);
                             }
@@ -195,14 +203,15 @@ fn line(body: &Value, unit: &str) -> Result<Request, &'static str> {
 
 impl Lines {
     /// Take `goal` or refuse it, with `held` the says taken and not ended;
-    /// a Brain v3 ask refused for a claim held above it is told on
-    /// `teller`.
+    /// a Brain v3 ask refused for a claim held above it, or for what `gate`
+    /// holds, is told on `teller`.
     fn accept(
         &self,
         server: &mut Server,
         goal: pai_bus::action::Goal,
         held: &[Pending],
         teller: &Teller,
+        gate: &Gate,
     ) -> Option<Pending> {
         if too_late(goal.deadline, Instant::now()) {
             let _ = server.refuse(goal, TOO_LATE);
@@ -218,15 +227,28 @@ impl Lines {
                 let (body, cause, claim) = ask::split(&goal.body)?;
                 let request = line(&body, unit)?;
                 let ask = Ask::admit(&goal.call_id, cause, claim, unit, read_at_us)?;
-                Ok((request, ask))
+                // Brain v3: the lamp's own say is not taken while the gate
+                // holds its speech (`gate`). Read here, on the action's own
+                // thread, never on the speaking path.
+                let priority = ask
+                    .as_ref()
+                    .and_then(|ask| ask.claim.as_ref())
+                    .map(|claim| claim.priority);
+                let kept = gate.keeps(unit, priority);
+                Ok((request, ask, kept))
             });
-        let (mut request, ask) = match taken {
+        let (mut request, ask, kept) = match taken {
             Ok(taken) => taken,
             Err(why) => {
                 let _ = server.refuse(goal, why);
                 return None;
             }
         };
+        // Its line names the ask on `voice/line`, so that its one outcome is
+        // the voice's own.
+        if let Some(ask) = &ask {
+            request.line.ask = Some(ask.id.as_str().into());
+        }
         // A claim lapses at its `until_us`: its line may start no later,
         // as an asker's own start deadline only shortens the expiry.
         if let Some(until_us) = ask
@@ -243,6 +265,13 @@ impl Lines {
         let expires_at_us = request.expires_at_us(read_at_us);
         if expires_at_us <= read_at_us {
             let _ = server.refuse(goal, "expired");
+            return None;
+        }
+        if kept {
+            let _ = server.refuse(goal, gate::HELD);
+            if let Some(ask) = &ask {
+                teller.tell(ask.ended(End::held(), read_at_us, pai_ipc::monotonic_us()));
+            }
             return None;
         }
         if let Some(ask) = &ask

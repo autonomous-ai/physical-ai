@@ -4398,6 +4398,24 @@ pub fn owner_snapshot() -> Option<OwnerSnapshot> {
     }
 }
 
+/// The owner's memory ids, the face's first (the id the person's own memory
+/// is kept under once their face is), then the typed name's and any other
+/// (`person::owner_ids`), each once.
+pub fn owners_face_first() -> Vec<String> {
+    let face = owner_snapshot();
+    let mut ids: Vec<String> = face
+        .as_ref()
+        .and_then(|face| face.person.clone())
+        .into_iter()
+        .collect();
+    for id in crate::person::owner_ids_with_face(face.as_ref()) {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
 pub fn owner_state() -> OwnerState {
     #[cfg(test)]
     if let Some(owner) = OWNER_FOR_TEST.with(|cell| cell.borrow().clone()) {

@@ -1609,6 +1609,16 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   5.8 starts a minute by its code (an emotion clip per answer and `idle.csv` after each). At rest
   nothing is added at any level: the shifts at rest as in the first table, no clip of its own, and
   no V1-style return clip after a gesture (a lamp that fidgets alone reads as a machine).
+- **Held while it answers (the PM's finding on #11876, 20 Dec).** While the voice thinks or speaks,
+  the body holds the lamp's own fills: an acknowledge, a curious, a lively nod and the turn to a call
+  that the voice asks on the mood socket as its own (`conversation`, naming no asker; a skill's, a
+  person's claim or a paired computer's is never held here) are dropped as asked, said `held: it answers` (a `robot/outcome` `dropped`, `held`). On the main
+  test lamp a `curious` met resistance in the same second the voice cut its own answer, taking the
+  motor's sound for someone speaking. A plain nod (the small nod on its own voice), a headshake for
+  a no and a skill's or a person's gesture play as before (`body::held_while_answering`, test
+  `the_lamp_holds_its_own_fills_while_it_answers`, `only_the_voices_own_fill_is_held_while_it_answers`).
+  A fill already playing when the answer begins
+  plays out.
 - **Clip size and pace (#8153).** A built-in clip (`clips::ALL`) asked of the body under the switch
   is played at the level's `clip_size` and `clip_pace` (`energy::livelier`, from the level taken when
   it is asked): each joint that many times as far, held to the gesture's reach (`GESTURE_REACH`,
@@ -1822,7 +1832,7 @@ self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{
   so a holder's look, pose and limp wait.
 - **The face is still followed** whenever the lamp listens or speaks, as before.
 
-Only the voice sends it. The socket lets in root and the five units named in
+Only the voice sends it. The socket lets in root and the four units named in
 [Who may ask: `senders`](#who-may-ask-senders-goal-9), and none of them passes a skill's or an app's
 words through as a datagram. The bridge, in whose cgroup every app program runs, is let in for a
 mood and a named gesture, so an app can reach the socket through it; it has no path that sends this
@@ -1876,13 +1886,13 @@ The declarations are
 
 | Topic and type | Example | Effect |
 |---|---|---|
-| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. Subscribed only with the gaze socket configured; pai-skills sends a skill's `look_at` here when it runs as `pai-skills.service` as `pai` (the one sender pai-body can name; on the gaze socket elsewhere), and reads pai-body's own live subscriber (socket named `body`, `pai_body::ask::SOURCE`) as a measured gaze; a tap, a recording or the bridge does not count (#10709). |
+| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. Subscribed only with the gaze socket configured; pai-attention sends the head's aim here after each look of the eyes, as `pai-attention.service` as `pai` ([attention-focus.md](attention-focus.md)); pai-skills sends a skill's `look_at` here when it runs as `pai-skills.service` as `pai` (the one sender pai-body can name; on the gaze socket elsewhere), and reads pai-body's own live subscriber (socket named `body`, `pai_body::ask::SOURCE`) as a measured gaze; a tap, a recording or the bridge does not count (#10709). |
 | `body/mood_command` · `pai_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` or `reading`, level 0–255. Only reading uses an optional horizontal target in −1 to 1. |
 
 The body checks each datagram's kernel credentials against both the systemd
 unit and its user. Gaze accepts pai-eyes and pai-skills as `pai`.
-Mood accepts pai-voice as `root` and pai-skills as `pai`. Control and
-Addons send moves or gestures on the socket, outside these target streams.
+Mood accepts pai-voice as `root` and pai-skills as `pai`. Control sends
+moves or gestures on the socket, outside these target streams.
 While Connect SDK is on (the default after setup), the bridge (pai-bridge.service as `pai`)
 can publish both, using the same type and lifetime even on the first send.
 A claimed source alone grants nothing. An unknown sender or unavailable
@@ -1894,7 +1904,14 @@ takes the newest valid target from each bounded drain (up to 32 messages per
 topic: what is already queued is read whatever the clock says, so a preempted
 step does not act on an older target, and a 500 µs deadline bounds only the
 look for what arrived meanwhile), then reads the sockets. The socket wins
-a same-step tie and reading retains its usual priority. A topic failure
+a same-step tie and reading retains its usual priority, except for the gaze:
+while `body/gaze_command` has said anything (a face, or no face) in the last
+second, its word is the only one, and the gaze socket's datagrams are read
+and dropped (`targets::Aims`). The gaze turns to the middle of its last three
+sights, so two sources taking turns (the eyes' datagram and pai-attention's
+aim) would swing the head between two people, or let one stray look fill two
+of the three places. A lamp whose pai-attention is missing or stopped takes
+the eyes' datagram again a second after its last word. A topic failure
 leaves the other inputs available. Gestures, whole moves and quiet holds
 remain socket commands. The body lease remains a separate lock. All
 motion still goes through the body's readiness and movement checks.
@@ -1909,7 +1926,7 @@ With `--gaze-socket PATH` and `--gaze YAW,PITCH` the body takes where a face
 is from `pai-eyes` ([eyes.md](eyes.md)) on that socket: one datagram a look,
 `{"face":{"x":..,"y":..,"size":..,"turned":..}}` or `{"face":null}`. Anything
 else is ignored, and only the newest waiting counts. With that socket it also
-takes `body/gaze_command` (pai-eyes, pai-skills or pai-bridge, named by the
+takes `body/gaze_command` (pai-attention, pai-skills or pai-bridge, named by the
 kernel), where a skill's look comes on a lamp (#10709).
 
 The eyes normally send the largest near face. During an answer they send
@@ -2494,7 +2511,6 @@ that has already gone names none and is refused (a lamp's 5.15 kernel has no
 | root (`pai-voice` runs as root today, and so does every root tool: they get the voice's rights, no more) | yes | no | conversation | no |
 | `pai-voice` as `pai`, should it ever | yes | no | conversation | no |
 | `pai-control`, `pai-skills` as `pai` | yes | yes | conversation (what a request with no priority gets today) | yes |
-| `pai-addons` as `pai` | yes | no | idle | no |
 | `pai-bridge` as `pai` (the PhysicalAI SDK's bridge: `body/mood`, tutorial 6's `lamp.move`) | yes | yes | conversation | yes |
 | anyone else, or no sender named | no | no | | |
 
@@ -4758,6 +4774,23 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip alongside the existing
 socket. The [contract](brain-v3-contract.md) defines the request and reply.
+The seven contract names are `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down` and `look_at_face`. A claimed look takes precedence over a
+recording of the same name. A directional look turns the base up to 60 counts or pitches
+the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
+at nominal pace. The claimed `look_up` is separate from the idle shift.
+The socket's list of gestures is unchanged.
+
+For `look_at_face`, Body uses the face already selected by the gaze feed,
+with the same camera calibration and six-second sight limit as the lease.
+An explicit empty sight clears it immediately. Without a usable sight or
+calibration the claim ends once as `dropped` with reason `no_face`. Body
+never searches. It samples the direction once, rounds to 20-count steps
+within 240 counts of yaw and 200 of pitch, and checks the resulting clip
+like any other move. It turns for 0.6 s, holds for 0.4 s and returns for
+0.6 s at nominal pace. Completion means the move played through, without
+a guarantee of eye contact.
+
 Body checks the caller's unit, the boot clock and a deadline at most 30 seconds
 away. Skills may ask up to `skill`. Mind may ask up to `conversation`, or
 `person` with a cause. A stronger claim wins and a tie leaves the holder in
