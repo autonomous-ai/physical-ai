@@ -6,7 +6,7 @@ use pai_msgs::{
     ExpressionLease, ExpressionLight, ExpressionState, Faces, JointState, Light, NameHeard,
     PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, Speech, SuddenSound, TouchEvent,
     TouchState, Voice, VoiceEvent, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
-    VoiceTiming,
+    VoiceTiming, WorldView,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
@@ -25,7 +25,7 @@ pub const MAX_PLAYOUT_FRAMES: usize = 128;
 /// that is still running could come back, and `pai-voice.service` (one unit,
 /// `KillMode=mixed`) does not allow that.
 pub const MAX_VOICE_SESSIONS: usize = 32;
-const STREAMS: usize = 22;
+const STREAMS: usize = 23;
 const CONTEXT_BYTES: usize = 16 * 1024;
 
 /// Arrival time is supplied separately to ingest. Stamps retain the source
@@ -58,6 +58,13 @@ pub enum Input {
     Room {
         stamp: ClockStamp,
         value: RoomState,
+    },
+    /// Brain v3's one picture (`world/state`, `docs/brain-v3.md`'s
+    /// `pai-expression` row): kept beside the senses this part still reads
+    /// itself, until each sense it reads comes from here.
+    World {
+        stamp: ClockStamp,
+        value: Box<WorldView>,
     },
     Light {
         stamp: ClockStamp,
@@ -142,6 +149,7 @@ impl Input {
             | Self::Joints { stamp, .. }
             | Self::Faces { stamp, .. }
             | Self::Room { stamp, .. }
+            | Self::World { stamp, .. }
             | Self::HeadDown { stamp, .. }
             | Self::Light { stamp, .. }
             | Self::Heard { stamp, .. }
@@ -170,6 +178,7 @@ impl Input {
             Self::Joints { .. } => JointState::TOPIC,
             Self::Faces { .. } => Faces::TOPIC,
             Self::Room { .. } => RoomState::TOPIC,
+            Self::World { .. } => WorldView::TOPIC,
             Self::Light { .. } => Light::TOPICS[0],
             Self::Heard { .. } => Speech::TOPICS[0],
             Self::Said { .. } => Speech::TOPICS[1],
@@ -209,6 +218,7 @@ impl Input {
             Self::HeadHand { .. } => 19,
             Self::VoiceMute { .. } => 20,
             Self::Turn { .. } => 21,
+            Self::World { .. } => 22,
         }
     }
 
@@ -220,6 +230,7 @@ impl Input {
             Self::Progress(v) => v.check()?,
             Self::Activity(v) => v.check()?,
             Self::Turn { value, .. } => value.check()?,
+            Self::World { value, .. } => value.check()?,
             Self::Playout(v) => v.check()?,
             Self::Sound(v) => v.check()?,
             Self::HeadDown { stamp, .. } => stamp.check()?,
@@ -367,6 +378,8 @@ pub struct Engine {
     joints_at: Option<u64>,
     faces: Option<(ClockStamp, Faces)>,
     room: Option<(u64, Room)>,
+    /// The newest world view, and when it was seen.
+    world: Option<(u64, WorldView)>,
     light: Option<Light>,
     /// When the last `room/activity` was observed, and whether it said head
     /// down (held a few seconds); stale after `context_stale_us`.
@@ -429,6 +442,12 @@ fn glance_once(
 }
 
 impl Engine {
+    /// The newest world view seen (`world/state`) and when, on the engine's
+    /// clock: none until `pai-world` has said one.
+    pub fn world(&self) -> Option<(u64, &WorldView)> {
+        self.world.as_ref().map(|(at, view)| (*at, view))
+    }
+
     pub fn new(
         catalogue: Catalogue,
         enabled: bool,
@@ -482,6 +501,7 @@ impl Engine {
             joints_at: None,
             faces: None,
             room: None,
+            world: None,
             light: None,
             head_down: None,
             rest_since: None,
@@ -1097,6 +1117,7 @@ impl Engine {
                 self.faces = Some((stamp, value));
             }
             Input::Room { stamp, value } => self.room = Some((stamp.at_us, value.state)),
+            Input::World { stamp, value } => self.world = Some((stamp.at_us, *value)),
             Input::Light { value, .. } => self.light = Some(value),
             // These are context only. No word is invented as a pause, readiness,
             // a timing cue or proof that anything has reached the loudspeaker.
