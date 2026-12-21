@@ -2539,9 +2539,12 @@ topic requests and 500 datagrams one step's intake took under 1.1 ms
 again every second) go there as events, the mood socket's JSON byte for byte,
 wherever the body can name it as `pai-skills.service` as `pai`, the same one
 check (`pai_skills::named_on_bus`) that sends its look on `body/gaze_command`.
-The topic's name and the body's subscriber name on it (`pai_body`) are
-`pai_msgs::body_command::REQUESTS_TOPIC` and `REQUESTS_READER`, read by both
-ends. Only that subscriber counts as the body: a tap, a recording or the
+The topic's name, its type (`pai_msgs/BodyRequest`, an event, declared by
+`pai_msgs::body_command::request`) and the body's subscriber name on it
+(`pai_body`) are `pai_msgs::body_command::REQUESTS_TOPIC`, `REQUESTS_TYPE` and
+`REQUESTS_READER`, read by both ends: pai-skills publishes it declared, and
+pai-body subscribes expecting that type
+(`Bus::subscribe_typed_passing_callers`). Only that subscriber counts as the body: a tap, a recording or the
 bridge on the topic does not. When the body is not on the topic (a body that
 could not open the bus reads the socket alone), the same JSON goes to the mood
 socket; when it is on it and its queue did not take the request, the run says

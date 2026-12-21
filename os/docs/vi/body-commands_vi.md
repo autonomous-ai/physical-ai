@@ -21,8 +21,8 @@ cung cấp cho từng bản tin. Hướng nhìn nhận từ pai-eyes và pai-ski
 chạy bằng `pai`. Tư thế nhận từ pai-voice chạy bằng `root` và
 pai-skills chạy bằng `pai`. Control và Addons vẫn gửi động tác và
 cử chỉ qua socket. Cử chỉ, động tác gửi nguyên cả bài và tư thế giữ của
-một skill thì pai-skills gửi thành sự kiện trên `body/request`, đúng JSON
-của socket mood, khi chạy dưới `pai-skills.service` với user `pai` (cùng
+một skill thì pai-skills gửi thành sự kiện trên `body/request` (kiểu
+`pai_msgs/BodyRequest` được khai báo), đúng JSON của socket mood, khi chạy dưới `pai-skills.service` với user `pai` (cùng
 một phép kiểm `pai_skills::named_on_bus` với `look_at`); ở nơi khác
 (simulator, đèn ảo, máy Mac) vẫn gửi qua socket mood (#10709). Chỉ
 subscriber của chính pai-body (tên `pai_body`) được tính là thân đèn; tap,

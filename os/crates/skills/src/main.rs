@@ -8542,8 +8542,8 @@ fn ask_body(bus: &Bus, text: &str, mood: &Path, on_bus: bool) -> io::Result<()> 
 /// the topic (`pai_msgs::body_command::REQUESTS_READER`; a tap, a recording
 /// or the bridge is no body), and an error when it is and did not take it.
 fn ask_body_on_bus(bus: &Bus, text: &str) -> io::Result<bool> {
-    use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TOPIC};
-    let mut out = bus.publisher(REQUESTS_TOPIC, Kind::Event, "skills")?;
+    use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TOPIC, request};
+    let mut out = bus.publisher_declared(REQUESTS_TOPIC, &request(), "skills")?;
     out.publish_bytes(pai_ipc::monotonic_us(), pai_bus::JSON, text.as_bytes())?;
     let Some(body) = out
         .subscribers()
