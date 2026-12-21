@@ -31,9 +31,64 @@ LIT_MS = 2000            # a box or a program lights when it has published withi
 FLOW_MS = 60_000         # an ask counts as flowing when called within this
 
 DIAGRAM_START = "## 2. How the parts work together"
-NODE = r"(\w+)(?:\[\"([^\"]*)\"\])?"
-EDGE = re.compile(r"^\s*" + NODE + r"\s*(-->|-\.->)\s*\|([^|]*)\|\s*" + NODE + r"\s*$")
 PROGRAM = re.compile(r"\bpai-[a-z0-9-]+")
+# The diagram is a mermaid flowchart. What this reads of it: a box, `ID`, with its words in any of mermaid's
+# shapes (`ID["words"]`, `ID(words)`, `ID{words}`, ...), quoted or not, with or without `:::class`; an arrow,
+# solid (`-->`, `---`, thick `==>`) or dashed (`-.->`, `-.-`), with its words as `|words|`, inside the arrow
+# (`-- words -->`, `-. words .->`, `== words ==>`) or none; chains (`A --> B --> C`) and `&` (`A & B --> C`);
+# and subgraphs, whose boxes are drawn as boxes (the subgraph is kept as each box's group). Styling lines are
+# passed over. Any other line is an error, so a drawing this cannot read fails dash-test.py, never the page.
+_SHAPES = [("[[", "]]"), ("[(", ")]"), ("([", "])"), ("((", "))"), ("{{", "}}"), ("[/", "/]"), ("[\\", "\\]"),
+           ("[", "]"), ("(", ")"), ("{", "}"), (">", "]")]
+_NODE_ID = re.compile(r"\s*([A-Za-z_][\w-]*)")
+_LINK = re.compile(r"""\s*(?:
+      (?P<plain>-->|---|==>|===|-\.->|-\.-)(?:\s*\|(?P<pw>[^|]*)\|)?
+    | --\s+(?P<sw>[^>]*?)\s*(?P<sa>-->|---)
+    | -\.\s+(?P<dw>.*?)\s*(?P<da>\.->|\.-)
+    | ==\s+(?P<tw>.*?)\s*(?P<ta>==>|===)
+    )\s*""", re.X)
+_SKIP = ("flowchart", "graph", "direction", "classDef", "class ", "style ", "linkStyle", "click ", "%%")
+
+
+def _label(raw):
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+        raw = raw[1:-1]
+    return re.sub(r"\s*<br\s*/?>\s*", " ", raw).strip()
+
+
+def _node(line, at):
+    """One box at `at`: (id, its words or None, where it ends), or None."""
+    m = _NODE_ID.match(line, at)
+    if not m:
+        return None
+    nid, at = m.group(1), m.end()
+    words = None
+    for o, c in _SHAPES:
+        if line.startswith(o, at):
+            end = line.find('"' + c, at) + 1 if line.startswith('"', at + len(o)) else line.find(c, at + len(o))
+            if end <= 0:
+                return None
+            words, at = _label(line[at + len(o):end]), end + len(c)
+            break
+    m = re.match(r":::[\w-]+", line[at:])
+    if m:
+        at += m.end()
+    return nid, words, at
+
+
+def _group(line, at):
+    """`A & B & C` at `at`: ([(id, words)...], where it ends), or None."""
+    out = []
+    while True:
+        n = _node(line, at)
+        if n is None:
+            return None
+        out.append(n[:2])
+        m = re.match(r"\s*&\s*", line[n[2]:])
+        if not m:
+            return out, n[2]
+        at = n[2] + m.end()
 
 
 def parse(text):
@@ -44,30 +99,62 @@ def parse(text):
     m = re.search(r"```mermaid\n(.*?)```", text[at:], re.S)
     if not m:
         raise ValueError("no diagram in the design's section 2")
-    boxes, edges = {}, []
+    boxes, edges, groups = {}, [], []
+
+    def name(nid, words):
+        if words is not None:
+            if boxes.get(nid) and boxes[nid]["label"] != words:
+                raise ValueError("box %s has two labels" % nid)
+            title, _, detail = words.partition(":")
+            boxes[nid] = {"id": nid, "label": words, "title": title.strip(), "detail": detail.strip(),
+                          "named": sorted(set(PROGRAM.findall(words)), key=words.find),
+                          "group": groups[-1] if groups else None}
+        else:
+            boxes.setdefault(nid, None)
+            if boxes[nid] is None and groups:
+                boxes[nid] = None
+
     for line in m.group(1).splitlines():
-        line = line.strip()
-        if not line or line.startswith(("flowchart", "%%")):
+        line = line.strip().rstrip(";").strip()
+        if not line or line.startswith(_SKIP):
             continue
-        e = EDGE.match(line)
-        if not e:
+        if line == "end":
+            if not groups:
+                raise ValueError("an `end` with no subgraph open")
+            groups.pop()
+            continue
+        if line.startswith("subgraph "):
+            g = _node(line, len("subgraph "))
+            if g is None:
+                raise ValueError("a line of the diagram not read: %s" % line[:80])
+            groups.append(g[1] or g[0])
+            continue
+        first = _group(line, 0)
+        if first is None:
             raise ValueError("a line of the diagram not read: %s" % line[:80])
-        a, alabel, arrow, words, b, blabel = e.groups()
-        for nid, label in ((a, alabel), (b, blabel)):
-            if label is not None:
-                if nid in boxes and boxes[nid]["label"] != label:
-                    raise ValueError("box %s has two labels" % nid)
-                title, _, detail = label.partition(":")
-                boxes[nid] = {"id": nid, "label": label, "title": title.strip(), "detail": detail.strip(),
-                              "named": sorted(set(PROGRAM.findall(label)), key=label.find)}
-            else:
-                boxes.setdefault(nid, None)
-        edges.append({"from": a, "to": b, "words": words.strip(), "dashed": arrow == "-.->"})
+        left, at = first
+        for nid, words in left:
+            name(nid, words)
+        while at < len(line):
+            k = _LINK.match(line, at)
+            nxt = _group(line, k.end()) if k else None
+            if not k or nxt is None:
+                raise ValueError("a line of the diagram not read: %s" % line[:80])
+            arrow = k.group("plain") or k.group("sa") or k.group("da") or k.group("ta")
+            words = next((w for w in (k.group("pw"), k.group("sw"), k.group("dw"), k.group("tw")) if w is not None), "")
+            right, at = nxt
+            for nid, w in right:
+                name(nid, w)
+            for a, _ in left:
+                for b, _ in right:
+                    edges.append({"from": a, "to": b, "words": _label(words), "dashed": "." in arrow})
+            left = right
+    if groups:
+        raise ValueError("a subgraph with no `end`: %s" % groups[-1])
     unnamed = [k for k, v in boxes.items() if v is None]
     if unnamed:
         raise ValueError("boxes with no words: %s" % ", ".join(unnamed))
-    order = list(boxes)
-    return {"boxes": [boxes[k] for k in order], "edges": edges}
+    return {"boxes": [boxes[k] for k in boxes], "edges": edges}
 
 
 def ranks(diagram):

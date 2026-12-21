@@ -345,10 +345,47 @@ class TheDiagram(unittest.TestCase):
         self.assertEqual(boxes.drawing(SMALL, ["pai-eyes", "pai-new"], {}, [])["unplaced"], ["pai-new"])
 
     def test_a_line_it_cannot_read_is_an_error_not_a_box_dropped(self):
+        line = '    X -->|how it went| W'
+        for broken in ('    X ~~>|how it went| W', '    X -->|how it went| W["The world', '    X -->|how it went| W -->',
+                       '    X -->|how it went|', '    end'):
+            with self.assertRaises(ValueError, msg=broken):
+                boxes.parse(SMALL.replace(line, broken))
         with self.assertRaises(ValueError):
-            boxes.parse(SMALL.replace("-->|features|", "==>|features|"))
+            boxes.parse(SMALL.replace("flowchart LR", "flowchart LR\n    subgraph lamp"))
         with self.assertRaises(ValueError):
             boxes.parse("# no diagram here")
+
+    def test_a_redrawn_diagram_in_mermaids_other_ways_reads_the_same(self):
+        # the design may be redrawn (parallel parts, groups, styling): what it says is read the same way
+        redrawn = """# x
+
+## 2. How the parts work together
+
+```mermaid
+flowchart TB
+    %% a comment
+    classDef live fill:#000
+    subgraph lamp["On the lamp"]
+        direction LR
+        S(["Senses: pai-eyes"]):::live
+        W{{The world: pai-world}}
+    end
+    X[Actors: pai-body];
+    S -- features --> W
+    W -. asks .-> X --> Y("Learning: pai-learn")
+    X & Y ==> W
+    style X stroke:#f00
+    linkStyle 0 stroke:#0f0
+```
+"""
+        d = boxes.parse(redrawn)
+        self.assertEqual([(b["id"], b["title"], b["named"], b["group"]) for b in d["boxes"]],
+                         [("S", "Senses", ["pai-eyes"], "On the lamp"), ("W", "The world", ["pai-world"], "On the lamp"),
+                          ("X", "Actors", ["pai-body"], None), ("Y", "Learning", ["pai-learn"], None)])
+        self.assertEqual([(e["from"], e["to"], e["words"], e["dashed"]) for e in d["edges"]],
+                         [("S", "W", "features", False), ("W", "X", "asks", True), ("X", "Y", "", False),
+                          ("X", "W", "", False), ("Y", "W", "", False)])
+        self.assertEqual(boxes.parse(SMALL)["edges"], boxes.parse(SMALL.replace("\n    X", ";\n    X"))["edges"])
 
 
 class LiveBoxes(unittest.TestCase):
