@@ -1,0 +1,145 @@
+name: PhysicalAI SDK release
+
+# The SDK's release, by hand, in two runs (the product owner, 21 Dec: our tab releases the SDK).
+#   1. stage `prepare` on the main commit the release starts from: Mirror's pages and opening
+#      pictures are built and checked, and the build's digest is printed. Its artifact holds the
+#      changed files, which go into the release pull request with the five version files.
+#   2. stage `release` on the release commit, once that pull request has landed: the wheel and
+#      sdist are built there, with Git metadata, and checked. With `publish`, and only on main,
+#      they go to PyPI by trusted publishing: GitHub's own identity, no token stored anywhere.
+#      PyPI's `physical-ai-sdk` project must name this file and the environment `pypi`.
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'prepare (Mirror and the digest, at commit) or release (the wheel and sdist, at this run''s commit)'
+        type: choice
+        options: [prepare, release]
+        default: prepare
+      commit:
+        description: 'prepare only: the main commit to build from (empty: this run''s)'
+        type: string
+        default: ''
+      publish:
+        description: 'release only: upload the wheel and sdist to PyPI (main only)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: inputs.stage == 'prepare'
+    name: Mirror's pages and opening pictures, and the digest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: the SDK's own dependencies
+        run: python -m pip install -q -e 'sdk/python[test]'
+      # Customize's steps for the laptop release (#12096): Mirror first, then the opening pictures,
+      # then the check, all with no environments folder named, as a first install has none.
+      - name: build Mirror
+        working-directory: sdk/apps/mirror
+        run: |
+          unset PAI_ENVIRONMENTS
+          npm ci
+          npm run build
+      - name: the opening pictures (Chrome, on the runner)
+        run: |
+          unset PAI_ENVIRONMENTS
+          PYTHONPATH=sdk/python/src python sdk/apps/mirror/scripts/opening_cards.py
+      - name: check the build
+        run: |
+          unset PAI_ENVIRONMENTS
+          python sdk/apps/mirror/check_build.py
+      - name: the build's digest
+        run: |
+          cd sdk/python/tests
+          PYTHONPATH=../src python -c 'import test_version; print("digest", test_version.digest())' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: the changed files, for the release pull request
+        run: |
+          git status --porcelain=v1 -uall | tee changed.txt
+          cut -c4- changed.txt > files.txt
+          tar czf "$RUNNER_TEMP/sdk-prepare.tgz" -T files.txt
+          echo "base $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-prepare-${{ inputs.commit || github.sha }}
+          path: ${{ runner.temp }}/sdk-prepare.tgz
+          retention-days: 7
+
+  build:
+    if: inputs.stage == 'release'
+    name: the wheel and sdist, at the release commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: a release commit's version, digest and changelog line
+        id: version
+        run: |
+          python -m pip install -q -e 'sdk/python[test]'
+          # test_version holds the release commit to its rules: no .dev, RELEASED names this
+          # version and these files' digest, and the changelog names it.
+          (cd sdk/python && python -m pytest -q tests/test_version.py)
+          v=$(python -c 'import tomllib; print(tomllib.load(open("sdk/python/pyproject.toml", "rb"))["project"]["version"])')
+          case "$v" in *dev*) echo "::error::$v is a development version, not a release"; exit 1;; esac
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "version $v at $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: build
+        working-directory: sdk/python
+        run: |
+          python -m pip install -q build twine
+          python -m build --outdir "$RUNNER_TEMP/dist"
+          python -m twine check --strict "$RUNNER_TEMP"/dist/*
+          ls -l "$RUNNER_TEMP/dist" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$RUNNER_TEMP/dist" && sha256sum *) | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-dist-${{ steps.version.outputs.version }}
+          path: ${{ runner.temp }}/dist/
+          retention-days: 30
+
+  publish:
+    needs: build
+    # Only a run on main that asks for it, in this repository; the environment holds no secret.
+    if: >-
+      inputs.stage == 'release' && inputs.publish
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && github.repository_id == '1259624583' && github.repository_owner_id == '98006261'
+    name: upload to PyPI (trusted publishing)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-dist-${{ needs.build.outputs.version }}
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
