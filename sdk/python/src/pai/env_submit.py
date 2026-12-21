@@ -144,6 +144,8 @@ def sign_in(args, logout):
 
 
 def pack(root):
+    from .upload_guard import credential_error
+
     out = io.BytesIO()
     left, count = LIMIT, 0
     if not (root / "main.py").is_file():
@@ -173,7 +175,10 @@ def pack(root):
                 left -= len(data)
                 if left < 0 or count > 60:
                     raise ValueError("Move extra files out of this folder, then retry pai env submit with at most 60 files and 5 MB.")
-                archive.writestr(file.relative_to(root).as_posix(), data)
+                relative = file.relative_to(root).as_posix()
+                if error := credential_error(relative, data):
+                    raise ValueError(error)
+                archive.writestr(relative, data)
     return out.getvalue()
 
 

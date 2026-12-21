@@ -276,3 +276,26 @@ def test_dry_run_identifies_destination_and_skips_nested_projects(folder, capsys
     (nested / ".pai-env.json").write_text("{}")
     with pytest.raises(ValueError, match="nested environment"):
         site.pack(folder)
+
+
+def test_upload_guard(folder):
+    fake = "sk-" + "x" * 36
+    (folder / ".env.local").write_text(fake)
+    (folder / ".env").write_text(fake)
+    with zipfile.ZipFile(io.BytesIO(site.pack(folder))) as archive:
+        assert not any(".env" in name for name in archive.namelist())
+    (folder / "code.py").write_text("pass\n# " + fake)
+    with pytest.raises(ValueError) as failure:
+        site.pack(folder)
+    assert "code.py:2:" in str(failure.value)
+    assert fake not in str(failure.value)
+
+
+def test_submit_refuses_before_request(folder, monkeypatch, capsys):
+    fake = "0123456789aBcDeFgHiJkLmN"
+    (folder / "main.py").write_text(f'pass\nMY_KEY = "{fake}"')
+    monkeypatch.setattr(site, "credential", lambda: "fake")
+    monkeypatch.setattr(site, "request", lambda *a, **kw: pytest.fail("attempted upload"))
+    assert cli.main(["env", "submit"]) != 0
+    output = capsys.readouterr()
+    assert "main.py:2:" in output.err and fake not in output.err + output.out
