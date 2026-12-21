@@ -1,6 +1,6 @@
 name: lampOS brain v3 tools
 
-# Brain v3's test rig tools (os/tools/brain-v3-*) are Python, run on a Mac or
+# Brain v3's test rig tools (os/tools/brain-v3-*, and its live dashboard os/tools/brain-dash) are Python, run on a Mac or
 # on a lamp. On a pull request into first/brain-v3 that changes one, or the two
 # docs whose tables brain-v3-design reads, or a file holding an allow list it checks against the contract
 # (brain_design.ALLOW_LISTS), each tool's own tests run here. Python only: nothing is built.
@@ -10,6 +10,7 @@ on:
     branches: ['first/brain-v3']
     paths:
       - 'os/tools/brain-v3-*/**'
+      - 'os/tools/brain-dash/**'
       - 'os/docs/brain-v3.md'
       - 'os/docs/brain-v3-contract.md'
       - 'os/crates/mind/src/outcomes.rs'
@@ -40,3 +41,5 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-why/why-test.py
       - name: the B arm's switch script
         run: python3 -B -I os/tools/brain-v3-arm/arm-test.py
+      - name: the live dashboard (its Turns rows, journal rules, field lists, no words)
+        run: python3 -B -I os/tools/brain-dash/dash-test.py
