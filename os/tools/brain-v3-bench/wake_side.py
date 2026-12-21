@@ -10,7 +10,7 @@ prints, as one JSON line, what pai-name's and pai-voice's journal logged from FR
 lamp's clock) to now: each hearing at pai-name's bar and near it (when it began, its score), each
 name-words shadow line of the voice (PAI_NAME_WORDS_SHADOW=on: when, band, score and what the words
 began with, as a class), each start of pai-name, when each of the voice's lines had its words back
-and when one was known as a call (request numbers and times), when the two units' rows begin in the journal, the
+and when one was known as a call, and when each line's speech began (request numbers and times), when the two units' rows begin in the journal, the
 time read, and the running name model's SHA-256. Times, scores and classes only, never words, and
 nothing is kept on the lamp.
 
@@ -52,6 +52,10 @@ LINE_HEARD = re.compile(r"request (\d+) heard \d+ words")
 LINE_CALLED = re.compile(r"request (\d+): (?:its answer is played: a detector wake, direct greeting, tap or computer turn "
                          r"called the lamp|only the lamp's name: its answer waits)")
 CALL_PARTWAY = re.compile(r"request (\d+): a call came (\d+) ms into the line")
+# A line's speech at its confirming moment, as spans in ms before it, oldest first (line_speech.rs): the
+# line began its first span's start before the log, when no older span was dropped.
+LINE_SPEECH = re.compile(r"request (\d+): its line's speech at the confirming moment: spans_ms_before=(\d+)-\d+\S* "
+                         r"speech_ms=(\d+) dropped=(\d+)")
 CALL_BEGAN = ("greeting_lamp", "greeting_lam_or_lamb")
 NAME_REFUSED = ("ok_lamp",)
 # A played call's window: the name is its first words, and pai-name dates a hearing from its start.
@@ -59,7 +63,7 @@ PLAYED_BEFORE_MS, PLAYED_AFTER_MS = 500, 1500
 # The shadow is written when the voice judges the line, after its words are back: a line may run long.
 SHADOW_WITHIN_MS = 60000
 NEAR_BANDS = ((0.8, "0.8-0.9"), (0.65, "0.65-0.8"), (0.5, "0.5-0.65"))
-KEYS = ("wakes", "nears", "shadows", "starts", "lines_heard", "lines_called", "calls_partway")
+KEYS = ("wakes", "nears", "shadows", "starts", "lines_heard", "lines_called", "calls_partway", "line_starts")
 
 
 def read_journal(rows):
@@ -113,6 +117,11 @@ def events(rows, from_ms=None):
         m = CALL_PARTWAY.search(msg)
         if m:
             ev["calls_partway"].append([at, int(m.group(1)), int(m.group(2))])
+            continue
+        m = LINE_SPEECH.search(msg)
+        if m:
+            # When it began, its request, its speech in ms, and how many older spans were dropped.
+            ev["line_starts"].append([at - int(m.group(2)), int(m.group(1)), int(m.group(3)), int(m.group(4))])
     return ev
 
 

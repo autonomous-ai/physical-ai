@@ -331,10 +331,6 @@ pub struct Files {
     /// line, not asked of the model (`--spoken-stop-ends`,
     /// `PAI_SPOKEN_STOP_ENDS`, [`crate::spoken_stop`], #3985).
     pub spoken_stop_ends: bool,
-    /// Whether a misheard cut-in gets the lamp's "hm?" rather than a model
-    /// turn, and the model is told with the next request (`--misheard-hum`,
-    /// `PAI_MISHEARD_HUM`, [`crate::misheard_hum`], #828).
-    pub misheard_hum: bool,
     /// Whether texts from the Autonomous app are answered in text, on the
     /// second route's model (`--messages`, `PAI_MESSAGES`,
     /// [`crate::messages`], #1673). Only the second route's worker answers.
@@ -396,10 +392,6 @@ pub struct Files {
     /// something shows it was said to the lamp (`--sounds-checked`,
     /// `crate::not_speech::CHECKED`). Only with `attention`.
     pub sounds_checked: bool,
-    /// Whether, in a conversation, a turn heard in another script or as a
-    /// number alone is asked again (`--ask-unclear`, #926). Only with
-    /// `attention`.
-    pub ask_unclear: bool,
     /// The language hint for the service's transcript of what it hears
     /// (`--transcription-language`, `PAI_TRANSCRIPTION_LANGUAGE`, #926).
     pub transcription_language: Option<String>,
@@ -495,7 +487,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (bus_root, flags) = crate::bus_out::take_root(flags)?;
     let (first_output, flags) = crate::first_output::take(flags)?;
     let (sounds_checked, flags) = crate::not_speech::take_checked(flags);
-    let (ask_unclear, flags) = crate::not_speech::take_unclear(flags);
     let (transcription_language, flags) = crate::not_speech::take_transcription(flags);
     let (policy_holds, flags) = crate::policy_holds::take(flags);
     let (follows_run, flags) = crate::policy_holds::take_follows(flags);
@@ -503,7 +494,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (provider_patience, flags) = crate::config::take_patience(flags);
     let (cut_in_told, flags) = crate::cut_in_told::take(flags);
     let (spoken_stop_ends, flags) = crate::spoken_stop::take(flags);
-    let (misheard_hum, flags) = crate::misheard_hum::take(flags);
     let (holding_answer, flags) = crate::holding_answer::take(flags);
     let (messages, flags) = crate::messages::take(flags);
     let (going_on_same_one, flags) = crate::going_on_same_one::take(flags);
@@ -548,7 +538,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         bus_root,
         first_output,
         sounds_checked,
-        ask_unclear,
         transcription_language,
         policy_holds,
         follows_run,
@@ -556,7 +545,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         provider_patience,
         cut_in_told,
         spoken_stop_ends,
-        misheard_hum,
         holding_answer,
         messages,
         going_on_same_one,
@@ -1625,10 +1613,6 @@ pub(crate) struct Options {
     /// something shows it was said to the lamp (`--sounds-checked`, #800).
     /// Only with `attention`.
     pub(crate) sounds_checked: bool,
-    /// In a conversation, a turn heard in another script or as a number
-    /// alone is held and asked again (`--ask-unclear`, #926). Only with
-    /// `attention`.
-    pub(crate) ask_unclear: bool,
     /// "The lamp" said in passing is no call for the rule
     /// ([`crate::attention::called_by_name`], #829).
     pub(crate) name_in_passing_ignored: bool,
@@ -1636,8 +1620,6 @@ pub(crate) struct Options {
     pub(crate) cut_in_told: bool,
     /// A line goes only into its admitted person's session ([`crate::scoped_session`]).
     pub(crate) scoped_session: bool,
-    /// A misheard cut-in's next request is told so ([`crate::misheard_hum`]).
-    pub(crate) misheard_hum: bool,
     /// The bus the Policy's decisions are read from when the lamp's actions
     /// wait for them ([`crate::policy_holds`], #800). `None`: they run at
     /// once.
@@ -1692,11 +1674,9 @@ impl Options {
             tools: crate::tools::Settings::default(),
             attention: None,
             sounds_checked: false,
-            ask_unclear: false,
             name_in_passing_ignored: false,
             cut_in_told: false,
             scoped_session: false,
-            misheard_hum: false,
             policy_holds: None,
             follows_run: false,
             wait_for_room: false,
@@ -2023,12 +2003,10 @@ pub async fn run_with_continuation(
         tools: files.tools,
         attention: files.attention.then_some(attention_now),
         sounds_checked: files.attention && files.sounds_checked,
-        ask_unclear: files.attention && files.ask_unclear,
         name_in_passing_ignored: files.attention && files.name_in_passing_ignored,
         follows_run: files.policy_holds && files.follows_run,
         cut_in_told: files.cut_in_told,
         scoped_session: files.scoped_session,
-        misheard_hum: files.attention && files.ask_unclear && files.misheard_hum,
         policy_holds: match (files.policy_holds, &files.bus_root) {
             (true, Some(root)) => Some(root.clone()),
             (true, None) => {
@@ -2123,7 +2101,6 @@ async fn serve_with_visual<C: Connect>(
     intake.handoff.reminders.enabled = options.tools.schedule_speak;
     intake.handoff.cut_in_told = options.cut_in_told;
     intake.handoff.scoped_session = options.scoped_session;
-    intake.handoff.misheard_hum = options.misheard_hum;
     // The same-voice check (#829), only beside the rule that plays only for
     // a lamp spoken to.
     intake.handoff.voices = options
@@ -2379,7 +2356,6 @@ async fn serve_with_visual<C: Connect>(
     // last line only if it spoke lately (#1054).
     let mut lamp_spoke_us: Option<u64> = None;
     attention.check_sounds(sounds_checked);
-    attention.ask_again_when_unclear(options.attention.is_some() && options.ask_unclear);
     attention.ignore_name_in_passing(options.name_in_passing_ignored);
     attention.speak_when_spoken_to(spoken_to);
     attention.judge_by_day(SPOKEN_TO_BY_DAY.load(std::sync::atomic::Ordering::Relaxed));
@@ -2521,9 +2497,6 @@ async fn serve_with_visual<C: Connect>(
                     if attention.judges_by_day() && night_read.is_none_or(|(of, _)| of != request) {
                         night_read = Some((request, crate::local_time::night_here()));
                     }
-                    if intake.handoff.ended_cut_in == Some(request) {
-                        attention.ended_as_cut_in(request);
-                    }
                     if intake.handoff.ended_as_sound == Some(request) {
                         attention.ended_as_sound(request);
                     }
@@ -2637,21 +2610,6 @@ async fn serve_with_visual<C: Connect>(
                         ),
                         Err(error) => eprintln!(
                             "pai-voice provider: request {}: the model could not be told the person cut in over it: {error}",
-                            request.get()
-                        ),
-                    }
-                }
-                // The first request after a misheard cut-in's "hm?": the
-                // model is told it didn't catch what was said (#828, the
-                // first builder at 05:07 on 19 October).
-                if let Some(request) = intake.handoff.take_misheard() {
-                    match add_note(&provider, &mut intake.handoff.noted, request, crate::misheard_hum::NOTE) {
-                        Ok(()) => eprintln!(
-                            "pai-voice provider: request {}: the model is told it didn't catch the cut-in before it",
-                            request.get()
-                        ),
-                        Err(error) => eprintln!(
-                            "pai-voice provider: request {}: the model could not be told it didn't catch the cut-in before it: {error}",
                             request.get()
                         ),
                     }
@@ -3526,16 +3484,6 @@ async fn serve_with_visual<C: Connect>(
                                     "pai-voice provider: request {request}: its output came with request {} in hand, and is not judged",
                                     attention.in_hand_request()
                                 );
-                            }
-                            // Held as unclear: the coordinator asks again. Said
-                            // once, when the verdict is given, never again for
-                            // the request's later output (lamp-4ace 06:42: eight
-                            // in 0.32 s).
-                            if verdict.is_some()
-                                && let Some(why) = attention.unclear(request)
-                            {
-                                let cut_in = intake.handoff.misheard_held(request, monotonic_us());
-                                output.push_back(Outbound::Output(ProviderOutput::Unclear { request, why: why.to_owned(), cut_in }));
                             }
                             // A request whose answer is held is not talk
                             // between people (#829), but one held as another
@@ -5585,12 +5533,6 @@ struct InputHandoff {
     /// `PAI_PERSON_NAME_OWNER_ONLY=on` (#2602): a line that may not have
     /// it is not put into a session that may hold it.
     setup: Option<(String, pai_bus::Bus)>,
-    /// Whether a misheard cut-in's next request is told so
-    /// ([`crate::misheard_hum`]); when the newest such cut-in was held; and
-    /// the request to tell, until the model has been told.
-    misheard_hum: bool,
-    misheard_at_us: Option<u64>,
-    misheard: Option<RequestId>,
     /// A request begun soon after the lamp's words finished, until its End:
     /// the model is then told it may follow on ([`crate::follows_on::NOTE`]),
     /// unless the End says it was a sound.
@@ -5613,9 +5555,6 @@ struct InputHandoff {
     /// The newest request ended as a short sound let through
     /// (`ProviderInput::End { sound: true }`, #800).
     ended_as_sound: Option<u64>,
-    /// The newest request ended as a cut-in over the lamp's own answer
-    /// (`ProviderInput::End { cut_in: true }`, #926).
-    ended_cut_in: Option<u64>,
     /// A request that was only the lamp's name, and when it ended, for the
     /// request that follows it (#829, the first builder at 16:32).
     bare_call: Option<(u64, u64)>,
@@ -5771,27 +5710,6 @@ impl InputHandoff {
         self.visual_turn()
             .filter(|turn| turn.request == request)
             .map(|_| request)
-    }
-
-    /// The open request that is the first after a misheard cut-in's "hm?",
-    /// once: the model is to be told so beside what it hears
-    /// ([`crate::misheard_hum`]).
-    fn take_misheard(&mut self) -> Option<RequestId> {
-        let request = self.misheard.take()?;
-        self.visual_turn()
-            .filter(|turn| turn.request == request)
-            .map(|_| request)
-    }
-
-    /// `request` was held as misheard at `at_us`. Whether the lamp hums for
-    /// it: a cut-in over the lamp's answer, with the switch. Then the next
-    /// request is told so.
-    fn misheard_held(&mut self, request: u64, at_us: u64) -> bool {
-        let hum = self.misheard_hum && self.ended_cut_in == Some(request);
-        if hum {
-            self.misheard_at_us = Some(at_us);
-        }
-        hum
     }
 
     /// The open request that is the first after a Stop, once: the model is
@@ -6217,13 +6135,6 @@ impl InputHandoff {
                 // after a stop, which is told that instead (#828).
                 self.cut_in =
                     (self.cut_in_told && over_the_lamps_voice && !after_stop).then_some(request);
-                // The first request begun after a misheard cut-in was held,
-                // soon enough to be the answer to it (#828).
-                self.misheard = self
-                    .misheard_at_us
-                    .take()
-                    .filter(|held| crate::misheard_hum::answers_the_hum(*held, monotonic_us()))
-                    .map(|_| request);
                 self.follows_on = follows_on.then_some(request);
             }
             ProviderInput::Audio {
@@ -6326,7 +6237,7 @@ impl InputHandoff {
                 self.require_open(request)?;
                 self.opened = Some(request.get());
             }
-            ProviderInput::End { sound, cut_in, .. } => {
+            ProviderInput::End { sound, .. } => {
                 self.require_open(request)?;
                 if self.called.take() == Some(request.get()) {
                     self.bare_call = Some((request.get(), now_us));
@@ -6354,9 +6265,6 @@ impl InputHandoff {
                 self.ended = Some((request.get(), now_us));
                 if sound {
                     self.ended_as_sound = Some(request.get());
-                }
-                if cut_in {
-                    self.ended_cut_in = Some(request.get());
                 }
                 if let Some(submitted) = self.submitted.as_mut() {
                     submitted.open = false;
@@ -10743,11 +10651,9 @@ pub(crate) mod tests {
             tools,
             attention: None,
             sounds_checked: false,
-            ask_unclear: false,
             name_in_passing_ignored: false,
             cut_in_told: false,
             scoped_session: false,
-            misheard_hum: false,
             policy_holds: None,
             follows_run: false,
             wait_for_room: false,
@@ -10780,11 +10686,9 @@ pub(crate) mod tests {
                 tools: crate::tools::Settings::default(),
                 attention: Some(busy),
                 sounds_checked: false,
-                ask_unclear: false,
                 name_in_passing_ignored: false,
                 cut_in_told: false,
                 scoped_session: false,
-                misheard_hum: false,
                 policy_holds: None,
                 follows_run: false,
                 wait_for_room: false,
@@ -11812,11 +11716,9 @@ pub(crate) mod tests {
                 },
                 attention: Some(busy),
                 sounds_checked: false,
-                ask_unclear: false,
                 name_in_passing_ignored: false,
                 cut_in_told: false,
                 scoped_session: false,
-                misheard_hum: false,
                 policy_holds: None,
                 follows_run: false,
                 wait_for_room: false,
@@ -12133,11 +12035,17 @@ pub(crate) mod tests {
             typed_with(crate::tools::Settings {
                 exec: Some(home.path.clone()),
                 use_skill: true,
+                // On first/brain-v3 the worker's boot, and with it any
+                // spoken request's context, is kept only with requested
+                // audio on (`desk.worker_boot`); first/rebuild-voice kept it
+                // always.
+                requested_audio: true,
                 ..Default::default()
             }),
         );
         let mut dial = rig.ready().await;
         let request = rig.speak(&mut dial, false, true).await;
+        let sent_us = monotonic_us();
         dial.service
             .send(json!({"toolCall":{"functionCalls":[{"id":"c8","name":"use_skill","args":{"skill":"check_my_work"}}]}}))
             .await;
@@ -12149,9 +12057,25 @@ pub(crate) mod tests {
                     crate::use_skill::RAN: "This call has already run check_my_work. Do not call use_skill for check_my_work again in this turn."}}
             ]}})
         );
+        // The skill receives the spoken request context even when it
+        // asks for a look. Only its response reaches the model above.
+        let wire = skill.join().unwrap();
+        let context: pai_msgs::RequestedAudioContext =
+            serde_json::from_value(wire["requested_audio_context"].clone()).unwrap();
+        context.check().unwrap();
+        assert!((sent_us..=monotonic_us()).contains(&context.issued_us));
+        let expected = pai_msgs::RequestedAudioContext {
+            worker_boot: crate::process::boot_text(BootId::new([9; 16]).unwrap()),
+            provider_session: dial.session.get(),
+            request,
+            privacy_generation: rig.snapshot.microphone_generation(),
+            call_id: "c8".into(),
+            issued_us: context.issued_us,
+        };
         assert_eq!(
-            skill.join().unwrap(),
-            json!({"op":"call","spoken_ask":false,"name":"check_my_work","args":{}})
+            wire,
+            json!({"op":"call","spoken_ask":false,"name":"check_my_work","args":{},
+                "requested_audio_context":expected})
         );
         let asked = loop {
             match rig.output().await {
@@ -15394,11 +15318,9 @@ pub(crate) mod tests {
                     tools: crate::tools::Settings::default(),
                     attention: Some(busy),
                     sounds_checked: false,
-                    ask_unclear: false,
                     name_in_passing_ignored: false,
                     cut_in_told: false,
                     scoped_session: false,
-                    misheard_hum: false,
                     policy_holds: None,
                     follows_run: false,
                     wait_for_room: false,
@@ -15469,11 +15391,9 @@ pub(crate) mod tests {
                     tools: crate::tools::Settings::default(),
                     attention: Some(busy),
                     sounds_checked: false,
-                    ask_unclear: false,
                     name_in_passing_ignored: ignored,
                     cut_in_told: false,
                     scoped_session: false,
-                    misheard_hum: false,
                     policy_holds: None,
                     follows_run: false,
                     wait_for_room: false,

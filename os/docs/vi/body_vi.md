@@ -51,7 +51,11 @@ Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi so với yêu cầu
 Body giới hạn mức ưu tiên chưa xác minh từ socket ở `skill`. Hai cử chỉ từ
 socket vẫn dùng quy tắc cũ. Nếu phải dừng, gập lại hoặc ngồi xuống để bảo vệ
 khớp giữa chừng, Body báo `cut`. Chỉ khi chạy hết các khung mới có thể báo
-`did`. Khi hết hạn, động tác đang chờ
+`did`, và đèn phải thật sự làm được động tác. Nếu mọi khớp được yêu cầu đi từ 20
+đơn vị trở lên đều đi chưa tới một nửa, Body báo `failed` với `why` là `servo` và
+ghi tên khớp vào nhật ký (`travel.rs`). Vì vậy `look_up` khi đầu đèn đã ở mức cao
+nhất là `failed`, còn `nod` lúc đó vẫn cúi xuống được nên là `did`. Phần Body tự
+cắt bớt khi đế đã xoay tới giới hạn của chính nó thì không tính là được yêu cầu. Khi hết hạn, động tác đang chờ
 bị bỏ, còn động tác đang chạy thì dừng dần. Các kiểm tra khi có tay giữ,
 tạm dừng, giới hạn tầm với và chống lật vẫn áp dụng.
 Khi đợi người đặt lại tư thế hoặc tạm dừng để rút điện, Body báo
