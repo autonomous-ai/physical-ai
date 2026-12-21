@@ -301,10 +301,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // unchanged. #10529 group 5 (#11513) drops `PAI_MEMORY_OVERALL_SPAN`,
         // product only.
         // #10152's last units step sets PAI_EYES_WHO_SOCKET to `eyes/who`, the
-        // service it names, no path, with its comment, product only.
+        // service it names, no path, with its comment, product only. Brain
+        // v3 (#12118) drops `PAI_CUT_IN_WORDLESS_ASKS` and its comment, off
+        // under the simple call, product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "4ae0a29307cbb6a14c137f8be7d88a5f9452747a3bc4f7dd79fc631430d5e949",
+            "906b2207c7454b407f8a559957228065800d33c1c0428fc9b4fe007b4a6e7efa",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
