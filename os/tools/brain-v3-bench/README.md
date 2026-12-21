@@ -220,6 +220,7 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - the real calls: a line's start kept, each call's class at the bar, near or missed, a call well into a line at its own hearing and listed once, a request number used again after a restart, and a played call and a pass's call;
 - the recording day's windows: a recording's blocks cut at their own times with a gap as silence, overlapping segments' blocks taken once, each hearing's window and its label (`called`, `not_called`, `no_words`, `no_line`), a window written with its row and not written twice, and a run stopped part way stopping its recorders and leaving no segments;
 - candidate 3's inputs: bench windows told apart by request and by play time, a request used again after a restart, a second try, the lists written only to a private folder, a dry run writing nothing, and only window files taken from the lamp's tar;
+- the wake gate: two models through a stand-in `pai-name` on all three sets, the same file name in two sets, a call heard by its highest score, the verdict's three states, and a table from output already run;
 - that no words come back.
 
 ### The real calls, as positives (`wake_positives.py`)
@@ -274,6 +275,24 @@ Each window is joined to the live test's passes (`live.tsv`, `live-N.json`):
   - a `not_called` or `no_line` window followed within 30 s by a person's `called` one is **unsure**, a likely missed call and its second try.
 
 The lists are `positives.tsv`, `negatives.tsv` and `unsure.tsv`. Each row gives the file, when it began, the hearing's kind and score, the label, the source and why. The voice also calls on a tap or a computer's turn, so a person's `called` window can rarely be one of those.
+
+### The wake candidate's go or no-go (`wake_gate.py`)
+
+The PM's 20:04 on #12233 (21 Dec): one run scores each model on three sets at once and gives the verdict. It runs where the models and the sound are, with Hear 2's candidate and the installed model side by side:
+
+    wake_gate.py --pai-name BIN --models DIR --candidate installed=/abs/name.onnx --candidate c3=/abs/c3.onnx \
+        --heldout HELDOUT_DIR --people WAKE_DATA_DIR --office OFFICE_DIR --exclusions EX.json --busy FILE,FILE
+
+- **The sets:**
+  - `--heldout`: the held-out synthetic voices, one call a WAV.
+  - `--people`: the recording day's windows, as `wake_inputs.py` left them. People's calls, the bench's played calls and people's near-misses come from its lists.
+  - `--office`: the office's sound with no call in it. Its `starts.tsv` gives each file's first and last frame, less `wake_exclude.py`'s stretches. `--busy` names the busy room's files.
+- **Scoring:** each model runs as `pai-name check` set by set, at `--step-ms 10`, the product's. A call is heard when the model says the name was heard in it, or its highest score is at the bar.
+- **The verdict:**
+  - **no-go:** held-out voices or people's calls under 95%, or false wakes over 1 a day even at their 95% low;
+  - **not shown:** no people's calls, no office sound, or too little office time. With no false wake, showing 1 a day at the 95% high takes 72 h of kept time;
+  - **go:** neither.
+- **A model already scored:** `--scored NAME:SET=FILE` reads its `pai-name check` output, and `--given NAME:SET=HEARD/OF` takes calls as numbers. Candidate 2's NO-GO (#11876 c7905422140) comes back this way.
 
 ## Its test
 
