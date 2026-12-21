@@ -435,6 +435,56 @@ impl HearingLine {
     }
 }
 
+/// Whether a line was meant for the lamp (`call/verdict`), decided before
+/// its words are known: by the lamp's name heard in its sound, a tap on the
+/// head, or the conversation's window. Written by `pai-call`, once for each
+/// line; read by `pai-voice`, which sends a line to be transcribed only
+/// once it is called, and by `pai-attention`. A paired computer's turn is
+/// no heard line, so `why` is never `computer` here.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CallVerdict {
+    /// The line's id, as `hearing/turn` carries it.
+    pub line: String,
+    pub called: Called,
+    /// The best hearing of the name in the line's window, 0 to 1, at the
+    /// bar or not: a near miss shows, for the detector's tuning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<f32>,
+    /// From the line's start to the verdict, in milliseconds: what the
+    /// voice held the line's sound for.
+    pub waited_ms: u32,
+    pub at_us: u64,
+}
+
+impl CallVerdict {
+    pub const TYPE: &str = "pai_msgs/CallVerdict";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "call/verdict";
+
+    /// Kept: the newest verdict stays, so a reader that is busy or starts
+    /// late still finds the line's. One for each line, and none between.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("line", &self.line)?;
+        self.called.check()?;
+        if self.called.why == Some(CalledWhy::Computer) {
+            return invalid("a computer's turn is no heard line".into());
+        }
+        if let Some(score) = self.score
+            && !(0.0..=1.0).contains(&score)
+        {
+            return invalid(format!("score is {score}: 0 to 1"));
+        }
+        if self.at_us == 0 {
+            return invalid("at_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
 /// What kind of thing a skill would start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -932,6 +982,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
+        (CallVerdict::TOPIC, CallVerdict::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
         (Impulses::MOOD_TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),

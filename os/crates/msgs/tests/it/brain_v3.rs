@@ -254,6 +254,56 @@ fn a_line_carries_no_words_and_says_why_exactly_when_called() {
     declared("hearing/line", HearingLine::declaration());
 }
 
+fn verdict() -> Value {
+    json!({"line": "l-7", "called": {"open": true, "why": "name"}, "score": 0.93,
+           "waited_ms": 840, "at_us": 5})
+}
+
+#[test]
+fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
+    let read: CallVerdict = contract(verdict(), &["line", "called", "waited_ms", "at_us"]);
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(read.called.why, Some(CalledWhy::Name));
+    // Not called: no why, and no score when no hearing counted.
+    let not: CallVerdict = contract(
+        json!({"line": "l-8", "called": {"open": false}, "waited_ms": 2000, "at_us": 6}),
+        &["line", "called"],
+    );
+    assert_eq!(not.check(), Ok(()));
+    for bad in [
+        CallVerdict {
+            called: Called {
+                open: true,
+                why: None,
+            },
+            ..read.clone()
+        },
+        CallVerdict {
+            called: Called {
+                open: true,
+                why: Some(CalledWhy::Computer),
+            },
+            ..read.clone()
+        },
+        CallVerdict {
+            score: Some(1.2),
+            ..read.clone()
+        },
+        CallVerdict {
+            score: Some(f32::NAN),
+            ..read.clone()
+        },
+        CallVerdict {
+            line: String::new(),
+            ..read.clone()
+        },
+        CallVerdict { at_us: 0, ..read },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    declared("call/verdict", CallVerdict::declaration());
+}
+
 fn reminder() -> Value {
     json!({"id": "imp-1", "skill": "reminders", "kind": "owed", "words": true,
            "plain": true, "person": 0, "since_us": 10, "until_us": 90,
