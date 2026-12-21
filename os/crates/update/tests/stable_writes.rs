@@ -266,7 +266,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("2dbde2617113b06dc349bec7fec7d8cd6455d5ac30b49591a2c3357acd06df81")
         }
         "product/pai-gate.service" => {
-            Some("3920801e59fe6ef57b0692e16dfcdba1bd0e0c807d727051f540b1d14913958f")
+            Some("37bb8a880e8e3f3ae9b91d0af09640a12996932b74ed7ad9ac7e6317de447534")
         }
         "product/pai-attention.service" => {
             Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")
@@ -458,6 +458,15 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
+    // mute, closed to the bridge as every part's is.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n",
+        "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n\
+         # A person's mute, kept by the gate (brain-v3-contract.md 0.19).\n\
+         InaccessiblePaths=-/var/lib/pai-gate\n",
+    ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
     (

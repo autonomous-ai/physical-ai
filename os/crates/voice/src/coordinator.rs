@@ -28,7 +28,7 @@ use crate::{
     provider_link::{ProviderLink, ProviderLinkState},
     provider_worker::{ProviderInput, ProviderOutput},
     ring_wire::{RingBlankReason, RingFeedback},
-    service_privacy::{self, PhysicalMute, SoftwareMute},
+    service_privacy::{self, GateShut, PhysicalMute, SoftwareMute},
     session_lifetime::{Lifetime, SessionClock},
     session_state::{SessionState, YieldInterval},
     termination::Termination,
@@ -1350,6 +1350,28 @@ fn privacy_started(worker: io::Result<Worker>, controls: bool) -> io::Result<Wor
     })
 }
 
+/// The gate's shut at `now_us`, if it holds a run's capture shut
+/// ([`crate::gate_senses::Senses::holds`]): a run ends on it, and one doesn't
+/// start. None where the gate isn't asked, and for the first second of a shut
+/// the voice's own reading closes on too, which ends the run as the slide's
+/// or the person's mute.
+fn gate_shut(senses: &crate::gate_senses::Senses, now_us: u64) -> Option<GateShut> {
+    senses.holds(now_us).then(|| GateShut {
+        observed_at_us: now_us,
+        word: senses.word(now_us).said(),
+    })
+}
+
+/// Why the wait waits, the gate's word beside the voice's own: only where the
+/// voice's own reading is open (`Opening`) does a gate that isn't say why
+/// (`Gate`); the slide, a mute or a sleep stay the reason they are.
+fn waiting_on_gate(waiting: crate::bus_out::Waiting, gate_open: bool) -> crate::bus_out::Waiting {
+    match waiting {
+        crate::bus_out::Waiting::Opening if !gate_open => crate::bus_out::Waiting::Gate,
+        waiting => waiting,
+    }
+}
+
 /// Whether the Controls privacy route's wait owns the ring: with a slide
 /// (`on`), whose wait paints the physical-mute indication. A lamp with no
 /// slide (`no-slide`) has no LOW to paint, so its ring is as with the route
@@ -1444,6 +1466,9 @@ fn muted_wait_pulsing<
     ) -> Result<crate::service_privacy::WaitOutcome>,
 ) -> Result<crate::service_privacy::WaitOutcome> {
     let trace = RefCell::new(trace);
+    // The gate's word on capture (`gate_senses`): not asked off the Controls
+    // route, where it always says open.
+    let gate = crate::gate_senses::Senses::process();
     // The slide's last state from the wait: closed is muted too, whatever
     // the software mute says (the reviewer on #1288).
     let slide = std::cell::Cell::new(None);
@@ -1535,6 +1560,9 @@ fn muted_wait_pulsing<
                     }
                     let (allowed, observation) = controls.quiescent_observation()?;
                     record_hand_pats(&mut trace.borrow_mut(), observation.pets)?;
+                    // A tap shows the muted face while the gate holds the
+                    // microphones shut too, never a lamp that seems to hear.
+                    let gate_open = gate.open(monotonic_us());
                     // A hand's sleep shows the asleep face (#1362), and a
                     // tap's face is not drawn over it.
                     let sleeping = match sleep_face.borrow_mut().as_mut() {
@@ -1552,7 +1580,7 @@ fn muted_wait_pulsing<
                     answer_muted_tap(
                         tap_face.borrow_mut().as_mut(),
                         &observation,
-                        may_hear(allowed, slide.get()),
+                        may_hear(allowed && gate_open, slide.get()),
                         sleeping,
                         &mut trace.borrow_mut(),
                     )?;
@@ -1567,7 +1595,11 @@ fn muted_wait_pulsing<
             let unreadable = unread_since.get().is_some_and(|since| {
                 now.saturating_sub(since) >= crate::bus_out::WAIT_UNREADABLE_AFTER_US
             });
-            let waiting = crate::bus_out::Waiting::of(slide.get(), unreadable, allowed, asleep);
+            let gate_open = gate.open(now);
+            let waiting = waiting_on_gate(
+                crate::bus_out::Waiting::of(slide.get(), unreadable, allowed, asleep),
+                gate_open,
+            );
             // A due reminder is kept offered while it waits, and said once
             // the microphones open; meanwhile the journal, the trace and the
             // health say it is owed (#1545). Only while the wait is closed:
@@ -1594,7 +1626,10 @@ fn muted_wait_pulsing<
                 health.report(now, waiting, owed.is_some());
                 pass.done();
             }
-            Ok(allowed)
+            // And, never instead (`gate_senses`): the wait opens only when
+            // the voice's own yes and a fresh open from `pai-gate` both say
+            // so. Its own closes first; only an opening waits on the gate.
+            Ok(allowed && gate_open)
         },
     );
     // The next wait reads the slide afresh: one left mid-settle, or closed
@@ -2949,12 +2984,15 @@ fn run_source(
             // Not with the Controls privacy route's slide: its wait paints the
             // physical-mute indication, and the ring has one writer (#795).
             // With no slide there is no indication, and the faces stay.
-            let privacy_controls = privacy_ring(
-                crate::privacy_bus::from_environment()
-                    .ok()
-                    .flatten()
-                    .map(|(_, route)| route),
-            );
+            let privacy_route = crate::privacy_bus::from_environment().ok().flatten();
+            // Capture also waits on `gate/senses` where the gate can open:
+            // the Controls route, slide or none (`gate_senses`, contract
+            // 0.29). On the direct GPIO route the voice alone reads the
+            // slide and the gate never says open, so nothing is asked of it.
+            if let Some((root, _)) = &privacy_route {
+                crate::gate_senses::Senses::process().start(root.clone());
+            }
+            let privacy_controls = privacy_ring(privacy_route.map(|(_, route)| route));
             let asleep_ceiling = options.ring_channel_ceiling.filter(|_| {
                 asleep_face_allowed(
                     crate::ring_asleep::enabled_from_environment(),
@@ -4906,6 +4944,7 @@ fn released_if_never_listened(
     };
     let privacy = error.is::<PhysicalMute>()
         || error.is::<SoftwareMute>()
+        || error.is::<GateShut>()
         || service_privacy::is_unavailable(&*error);
     if privacy {
         return Err(error);
@@ -4951,6 +4990,11 @@ fn run_cycle(
     reminders: &mut Option<crate::reminders::Reminders>,
 ) -> Result<()> {
     termination.check()?;
+    // The gate shut since the wait opened (`gate_senses`): closed before any
+    // worker opens, as a mute is, and the wait opens again on its open.
+    if let Some(shut) = gate_shut(&crate::gate_senses::Senses::process(), monotonic_us()) {
+        return Err(Box::new(shut));
+    }
     if let Some(controls) = controls.as_mut() {
         controls.fence_clear()?;
         let observation = controls.poll()?;
@@ -5099,10 +5143,9 @@ fn run_cycle(
             reminders,
         )
     })();
-    let privacy_mute = result
-        .as_ref()
-        .err()
-        .is_some_and(|error| error.is::<PhysicalMute>() || error.is::<SoftwareMute>());
+    let privacy_mute = result.as_ref().err().is_some_and(|error| {
+        error.is::<PhysicalMute>() || error.is::<SoftwareMute>() || error.is::<GateShut>()
+    });
     // A stop systemd asked for (an update, a restart) that the conversation
     // ended cleanly: whatever cleanup then says, it was no crash (#960).
     // A signal may also end it at a `termination.check()`, as Interrupted.
@@ -5301,6 +5344,12 @@ fn finish_active_run(
             .is_some_and(|error| error.downcast_ref::<PhysicalMute>().is_some())
         {
             "privacy_muted"
+        } else if result
+            .as_ref()
+            .err()
+            .is_some_and(|error| error.downcast_ref::<GateShut>().is_some())
+        {
+            "gate_shut"
         } else {
             "runtime_failed"
         };
@@ -7036,6 +7085,25 @@ fn conversation_with_gate_inner(
                     return Err(lost("physical privacy unavailable; not a user mute".into()));
                 }
                 _ => {}
+            }
+            // The gate's word, beside the voice's own (`gate_senses`): shut,
+            // unheard for its 3 s, or not `pai-gate`'s, and capture closes by
+            // the mute's own path. Its own reading went first above, so a
+            // slide or a person's mute still closes as fast as before.
+            if let Some(shut) = gate_shut(&crate::gate_senses::Senses::process(), monotonic_us()) {
+                let revoked = revoke_for_mute(owner, reply, |snapshot| rig.publish(snapshot));
+                tell_eyes_no(eyes_link.as_mut(), "gate/senses shut");
+                record_mute_revocation(trace, revoked);
+                gap_ended(&gap_ride, trace, "gate shut")?;
+                record(
+                    trace,
+                    json!({"kind":"gate_shut","at_us":shut.observed_at_us,"gate":shut.word}),
+                )?;
+                if let Some(walk) = onboarding.as_mut() {
+                    walk.invalidate_privacy(crate::onboarding::privacy::Invalidation::SoftwareMute);
+                }
+                control_turns.cancelled(crate::control_turn::MUTED);
+                return Err(Box::new(shut));
             }
         }
         service::poll_storage(trace);
@@ -18412,6 +18480,52 @@ fn handle_playback_gap(
 
 #[cfg(test)]
 mod tests {
+    /// The wait says the gate is why only where the voice's own reading is
+    /// open; a slide, a mute or a sleep stays its own reason (0.29).
+    #[test]
+    fn the_wait_names_the_gate_only_over_an_opening() {
+        use crate::bus_out::Waiting;
+        assert_eq!(
+            super::waiting_on_gate(Waiting::Opening, false),
+            Waiting::Gate
+        );
+        assert_eq!(
+            super::waiting_on_gate(Waiting::Opening, true),
+            Waiting::Opening
+        );
+        for own in [
+            Waiting::Switch,
+            Waiting::Muted,
+            Waiting::Asleep,
+            Waiting::Unreadable,
+            Waiting::Reading,
+        ] {
+            assert_eq!(super::waiting_on_gate(own, false), own);
+        }
+    }
+
+    /// A run ends, or doesn't start, on a gate that holds capture shut, with
+    /// its word; never where the gate isn't asked or says open (0.29).
+    #[test]
+    fn a_run_ends_on_a_gate_that_holds_it_shut() {
+        use crate::gate_senses::Senses;
+        assert!(super::gate_shut(&Senses::default(), 1_000).is_none());
+        let asked = Senses::asked_for_test();
+        let shut = super::gate_shut(&asked, 1_000).expect("unheard holds");
+        assert_eq!(shut.word, "unheard");
+        assert_eq!(shut.observed_at_us, 1_000);
+        asked.heard(
+            Some(&pai_msgs::GateSenses {
+                open: true,
+                why: None,
+            }),
+            2_000,
+        );
+        assert!(super::gate_shut(&asked, 2_001).is_none());
+        let stale = super::gate_shut(&asked, 2_000 + 3_000_000).expect("stale holds");
+        assert_eq!(stale.word, "stale");
+    }
+
     /// #4332: only a held turn whose lease, clipped to the last kept
     /// frame's, ends within the margin is cut ahead of it; with no turn the
     /// lease is the full 250 ms and nothing is cut.
