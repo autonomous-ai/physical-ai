@@ -237,6 +237,8 @@ mod heat;
 pub use heat::*;
 mod account;
 pub use account::*;
+mod setup_language;
+pub use setup_language::*;
 mod peek_monitor;
 pub use peek_monitor::*;
 mod eyes_near;
@@ -3221,6 +3223,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(heat_topics())
         .chain(reports_topics())
         .chain(account_topics())
+        .chain(setup_language_topics())
         .chain(peek_monitor_topics())
         .chain(eyes_near_topics())
         .chain(eyes_light_topics())

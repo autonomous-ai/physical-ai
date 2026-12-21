@@ -277,6 +277,12 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-choice.service" => {
             Some("514ef1995e96cd75a89694dfb3bbedae11c0f6f1c86eb3b7150740d5954a7b97")
         }
+        // #10709's A41: setup's one-shot that publishes the owner's
+        // language on the bus at each start of the lamp, added as Brain
+        // v3's parts are.
+        "product/pai-setup-language.service" => {
+            Some("1a5f297bd51485a5dcd142fa63f0436bc30c354124965ca7950352a65975cfd3")
+        }
         _ => None,
     }
 }
@@ -639,6 +645,15 @@ const EDITED: &[(&str, &str, &str)] = &[
     // no longer expects the `policy` part, which no build has now (Builder 4
     // on #11999).
     ("product/pai-health.service", " --expect policy", ""),
+    // #10709's A41: pai-skills reads the owner's language from setup's kept
+    // `setup/language`, so its unit no longer names the language file.
+    (
+        "product/pai-skills.service",
+        "# The owner's language, as the voice reads it (#4473): the turn-off's spoken yes is heard by English words only, so\n\
+         # an owner who speaks another language is never asked for one, and the lamp stays (#5777, unplug.md step 7).\n\
+         Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language\n",
+        "",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.
@@ -1110,7 +1125,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Both original updater slices survive alongside the renamed product ones.
     // Brain v3's five new parts on `first/brain-v3` (`added_digest`), and
     // `pai-addons.service` and `pai-policy.service` gone (#11935, #11999).
-    assert_eq!(install::PRODUCT.len(), 69);
+    // #10709's A41: `pai-setup-language.service` (`added_digest`).
+    assert_eq!(install::PRODUCT.len(), 70);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {

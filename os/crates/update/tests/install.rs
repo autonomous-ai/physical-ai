@@ -1708,7 +1708,7 @@ fn every_start_of_the_voice_starts_the_waking_face() {
 #[test]
 fn root_units_write_only_what_their_work_needs() {
     // (unit, what it writes, its own /tmp)
-    let rows: [(&str, &[&str], bool); 2] = [
+    let rows: [(&str, &[&str], bool); 3] = [
         // The release socket, in its runtime directory, and the ring's
         // device: nothing else (crates/setup/src/wake.rs). No PrivateTmp:
         // it would order this early unit after the /tmp mounts and
@@ -1718,6 +1718,9 @@ fn root_units_write_only_what_their_work_needs() {
         // Its subscriber's socket under the bus; the reset is detached
         // (below), so the wipe is not this unit's to write.
         ("pai-setup-reset.service", &["/run/pai-bus"], true),
+        // The kept `setup/language` under the bus, and nothing else
+        // (#10709's A41).
+        ("pai-setup-language.service", &["/run/pai-bus"], true),
     ];
     // The reset's wipe, stop and reboot run in a unit of their own
     // (`start_reset`), so watch-reset's sandbox never has to hold them.
@@ -3859,25 +3862,47 @@ fn the_product_keeps_a_role_a_seen_person_gives() {
 /// readiness needs all four, so every one of their units sets it.
 #[test]
 fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
-    // #5777's P3: Skills reads the owner's language as the voice does, so
-    // an owner who speaks another language is never asked for an English yes.
-    let language = |name: &str| {
-        let unit = install::PRODUCT
+    // #5777's P3: Skills knows the owner's language, so an owner who speaks
+    // another language is never asked for an English yes. Since #10709's A41
+    // it reads setup's kept `setup/language`, never the file: the product
+    // publishes it at each start of the lamp, from the configuration the
+    // change helper (which publishes each new language) reads too.
+    let unit_text = |name: &str| {
+        install::PRODUCT
             .iter()
             .find(|(unit, _)| *unit == name)
             .unwrap()
-            .1;
-        section(unit, "Service")
+            .1
+    };
+    let language = |name: &str| {
+        section(unit_text(name), "Service")
             .into_iter()
             .find(|line| line.starts_with("Environment=PAI_LANGUAGE_FILE="))
             .map(str::to_owned)
     };
     assert!(language("pai-voice.service").is_some());
+    assert_eq!(language("pai-skills.service"), None);
+    let config = |name: &str, command: &str| {
+        let exec = section(unit_text(name), "Service")
+            .into_iter()
+            .find(|line| line.starts_with("ExecStart="))
+            .unwrap();
+        assert!(exec.contains(&format!("/pai-setup {command} ")), "{exec}");
+        exec.split_once(" --config ")
+            .unwrap()
+            .1
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .to_owned()
+    };
     assert_eq!(
-        language("pai-skills.service"),
-        language("pai-voice.service"),
-        "pai-skills reads no owner's language"
+        config("pai-setup-language.service", "language"),
+        config("pai-setup-change@.service", "change")
     );
+    let publish = unit_text("pai-setup-language.service");
+    assert!(section(publish, "Service").contains(&"Type=oneshot"));
+    assert!(section(publish, "Install").contains(&"WantedBy=pai.target"));
     for name in [
         "pai-body.service",
         "pai-expression.service",

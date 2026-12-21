@@ -153,6 +153,9 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // set up (#806, #811).
     embedded!("pai-setup.service"),
     embedded!("pai-setup-reset.service"),
+    // The owner's language on the bus at each start of the lamp (#10709's
+    // A41): a one-shot in the target, setup/language kept for pai-skills.
+    embedded!("pai-setup-language.service"),
     embedded!("pai-setup-done.path"),
     // Root's helpers for what the app changes after setup, without a reset
     // (#1959, #2853): the names' and zone's, and the Wi-Fi's with its boot
