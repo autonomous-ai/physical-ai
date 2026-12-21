@@ -1586,7 +1586,7 @@ class FakeRing:
         return source, light
 
     def _set_own(self, light: Any) -> None:
-        """light/command, the person's own light set (the app's Light row, pai pub): light/state
+        """light/command, the person's own light set (the app's Light row, pai topic pub): light/state
         says it, and the ring draws it unless a program's light covers it."""
         if not (isinstance(light, dict) and isinstance(light.get("on"), bool) and light.get("colour") in COLOURS
                 and type(light.get("level")) is int and 1 <= light["level"] <= 5):

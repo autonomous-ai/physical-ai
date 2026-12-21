@@ -6,7 +6,7 @@ The key is found as pai-sim finds it (os/crates/sim/README.md, "Your own voice k
 variable, then ``.env`` in the folder ``the simulator`` started in, then ``~/.lampos/.env``. The
 relay's address counts only from the same place as the key, so a cloned folder's ``.env`` cannot
 send an exported key to its host. The key is never printed, never sent on a redirect and never
-given to a program ``pai deploy`` runs here.
+given to a program ``pai program deploy`` runs here.
 """
 
 from __future__ import annotations

@@ -86,6 +86,7 @@ def matches_recording(program: Program, recorded: str, current: str) -> bool:
                      ("program ls", "apps"), ("program logs", "logs"), ("robot doctor", "doctor"),
                      ("think --slow", "slow"), ("think", "fast"), ("robot start", "sim")):
         text = re.sub(r"\bpai " + re.escape(new) + r"(?=\W|$)", "pai " + old, text)
+    text = text.replace("# a lamp, or the SDK simulator, without the room's level", "# a lamp, or pai sim, without the room's level")
     if program.cli:
         text = text.replace("pai ls\npai service ls\n", "pai ls\n")
         text = text.replace("pai env open live --robot kitchen-lamp\n", "pai mirror --no-open\n")

@@ -1,6 +1,6 @@
 # The `pai` command
 
-[Install the SDK](../README.md#1-set-up), then run `pai --version`.
+Run `pai --version` first. These commands require 0.1.113rc10 or later. If you have rc9 or earlier, follow the [checkout instructions](../README.md#1-set-up).
 Use `pai COMMAND --help` for options. Start with `pai robot ls` to see your robots.
 
 ## Choose a robot

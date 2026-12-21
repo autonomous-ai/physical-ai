@@ -6,7 +6,7 @@ line names the same one. The pages on a branch can describe a newer kit than tha
 which version first has a thing.
 
 **Your lamp.** On current builds the bridge starts after setup on the robot’s own network.
-`pai doctor` compares your kit with the library on your lamp, and `pai deploy` takes yours along when
+`pai robot doctor` compares your kit with the library on your lamp, and `pai program deploy` takes yours along when
 the lamp's is older.
 
 **An app's `min_build`** (in `app.json`) is the oldest lamp build your app runs on, not something the
@@ -24,12 +24,12 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `pai hello`, `start.sh` | 0.1.53 |
 | `pai echo --seconds`, `pai mirror` on `pai sim` | 0.1.50 |
 | `say` for think fast and think slow | 0.1.48 |
-| `pai deploy` takes the library along to an older lamp | 0.1.46 |
+| `pai program deploy` takes the library along to an older lamp | 0.1.46 |
 
 ## 0.1.113rc10.dev0 · not released
 
 - Select a named robot with `pai robot use NAME` or `--robot NAME`. A virtual lamp is ready by default.
-  Use `pai robot new reachy-mini desk` to start Reachy Mini.
+  Use `pai robot new reachy-mini desk` to start Reachy Mini. The first start fetches and verifies the upstream model, then caches it locally.
 - Practice FILAMENT and submit runs with either model. Use `pai env fork dj-club my-club`
   to edit a copy or `pai env open live --robot NAME` for a real robot.
 - Commands now live under `env`, `robot`, `program`, `skill`, `topic` and `service`.

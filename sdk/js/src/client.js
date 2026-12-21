@@ -96,9 +96,9 @@ async function localRobot() {
 }
 
 /**
- * Connect to the bridge on the robot at `host` (ws://host:8765), or in Node use ROBOT, the robot selected with pai robot use.
+ * Connect to the bridge on the robot at `host` (ws://host:8765), or in Node use ROBOT or the robot selected with pai robot use.
  * A program deployed to a lamp that has not migrated is given its address as LAMP (beside its app's name), read when ROBOT is unset.
- * `host` may carry its own port, as `pai robot start` prints it ("127.0.0.1:53817").
+ * `host` may carry its own port, as `pai robot info` prints it ("127.0.0.1:53817").
  * Resolves once the bridge has said what it serves.
  */
 export async function connect(host, { port = DEFAULT_PORT, timeout = 5, onStatus } = {}) {
@@ -108,7 +108,7 @@ export async function connect(host, { port = DEFAULT_PORT, timeout = 5, onStatus
   checkSeconds(timeout, "timeout", false);
   const env = globalThis.process?.env;
   const where = host ?? (env?.ROBOT?.trim() || ((env?.PAI_APP || env?.LAMP_APP) && env.LAMP?.trim()) || await localRobot());
-  if (!where) throw new RobotError("Pass a host to pai.connect() or set ROBOT to the address printed by pai robot start");
+  if (!where) throw new RobotError("Pass a host to pai.connect(), set ROBOT or select a running robot with pai robot use NAME");
   const url = robotUrl(where, port);
   const robot = new Robot(url, onStatus);
   await robot._opened(timeout);
@@ -202,7 +202,7 @@ export class Robot {
     this._ws.binaryType = "arraybuffer";
     this._ws.addEventListener("message", (event) => this._message(event.data));
     this._ws.addEventListener("close", (event) => this._end(new NotConnected(`the connection to ${url} closed${event.reason ? `: ${event.reason}` : ""}`)));
-    this._ws.addEventListener("error", () => this._end(new NotConnected(`no connection to ${url}: check ROBOT, then run pai robot doctor with the same address; for pai robot start, keep it running and copy its export ROBOT line`)));
+    this._ws.addEventListener("error", () => this._end(new NotConnected(`no connection to ${url}: check ROBOT or run pai robot doctor --robot NAME for the selected robot`)));
   }
 
   /** Whether the connection has ended. */
