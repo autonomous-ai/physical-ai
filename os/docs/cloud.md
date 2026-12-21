@@ -4004,7 +4004,9 @@ adds the key itself (`pai_cloud::hermes_llm`).
   DeepSeek turns; it can't tell the two apart.
 - **The relay's day used** (#7342): the forwarder reads each answer's `X-Usage-Day-Used` and each
   chat answer's `usage` and keeps them in `day-used.json` in its state
-  folder, for pai-skills' bound on skills' runs, with one journal line a
+  folder, and pai-cloud answers that reading on the bus's private
+  `cloud/day_used` (#10709 A43; `pai_skills::relay_share::serve`, pai-skills
+  as `pai` its one caller), for pai-skills' bound on skills' runs, with one journal line a
   chat answer of its numbers. It still forwards every request as before
   (docs/tasks.md, "Skills' runs and the voice's share of the day").
 - **The relay:** `<relay>` is the voice's DeepSeek: `second.json`'s
