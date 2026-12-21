@@ -19092,7 +19092,7 @@ async fn a_name_only_line_between_a_read_back_and_its_yes_keeps_the_write() {
 fn a_call_mark_vetoes_a_write_only_for_a_call_only_line() {
     // `called` as `spoken` reads it from the mark, the switch, and the words.
     let called_as = |text: &str, marked: bool, words_over_wait: bool| {
-        marked && !(words_over_wait && !super::call_stands(text)) && !super::whole_already(text)
+        marked && (!words_over_wait || super::call_stands(text)) && !super::whole_already(text)
     };
     let before = |text: &str, called: bool| {
         called
