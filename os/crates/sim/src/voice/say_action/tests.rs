@@ -14,6 +14,28 @@ fn minds_words(cause: &str, claim: Value, start_within_us: u64) -> Value {
         "cause": cause, "claim": claim})
 }
 
+/// The first goal of a door just started: asked again while the door isn't bound yet. The client
+/// opens before the stand-in's thread has bound `voice/say`, and on a loaded machine (the full
+/// suite, 8x5090) the first ask then found no server (`NotConnected`).
+fn first_goal(
+    mind: &mut pai_bus::action::Client,
+    call_id: &str,
+    body: &Value,
+) -> Result<String, String> {
+    let began = std::time::Instant::now();
+    loop {
+        match mind.goal(call_id, body, Duration::from_secs(3)) {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotConnected
+                    && began.elapsed() < Duration::from_secs(10) =>
+            {
+                thread::sleep(Duration::from_millis(20));
+            }
+            answered => return answered.unwrap(),
+        }
+    }
+}
+
 #[test]
 fn an_ask_is_checked_at_the_door_as_the_real_voice_checks_it() {
     let now = pai_ipc::monotonic_us();
@@ -135,8 +157,11 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
         .unwrap();
     // One line at a time across this whole process (`SPEAKING`): in the full suite these lines
     // can wait behind other tests', so the windows and waits are wide (21 Dec).
-    let asked = minds_words("d-1", minds_claim("skill", 25_000_000), 20_000_000);
-    let goal = mind.goal("d-1-s1", &asked, Duration::from_secs(3)).unwrap();
+    let mut asked = minds_words("d-1", minds_claim("skill", 25_000_000), 20_000_000);
+    // Its own expiry too, which `speak` judges from the take whatever the start window allows
+    // (Reviewer 4 on #12195).
+    asked["expires_in_ms"] = json!(25_000);
+    let goal = first_goal(&mut mind, "d-1-s1", &asked);
     assert!(goal.is_ok(), "{goal:?}");
     let line: SaidLine = heard
         .recv(Duration::from_secs(25))
@@ -251,8 +276,11 @@ fn the_minds_say_on_the_hosts_clock_is_taken_while_the_voice_speaks_on_a_scenes(
     // the full suite this line can wait behind other tests' lines: its start window and the wait
     // for it are wide (1 run in 4 on 8x5090, 3 in 12 here at 3 s, 21 Dec). What it tests is the
     // two clocks, not how soon.
-    let asked = minds_words("d-9", minds_claim("skill", 25_000_000), 20_000_000);
-    let goal = mind.goal("d-9-s1", &asked, Duration::from_secs(3)).unwrap();
+    let mut asked = minds_words("d-9", minds_claim("skill", 25_000_000), 20_000_000);
+    // Its own expiry too, which `speak` judges from the take whatever the start window allows
+    // (Reviewer 4 on #12195).
+    asked["expires_in_ms"] = json!(25_000);
+    let goal = first_goal(&mut mind, "d-9-s1", &asked);
     assert!(goal.is_ok(), "{goal:?}");
     let line: SaidLine = heard
         .recv(Duration::from_secs(25))
