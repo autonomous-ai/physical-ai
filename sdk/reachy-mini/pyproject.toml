@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "physical-ai-reachy-mini"
+version = "1.16.0"
+description = "Pollen Robotics Reachy Mini model data for local Physical AI simulation"
+readme = "README.md"
+requires-python = ">=3.11"
+license-files = ["LICENSE", "NOTICE"]
+
+[project.urls]
+Upstream = "https://pypi.org/project/reachy-mini/1.16.0/"
+
+[tool.setuptools]
+include-package-data = false
+packages = ["physical_ai_reachy_mini"]
+package-dir = {"" = "src"}
+
+[tool.setuptools.package-data]
+physical_ai_reachy_mini = ["assets/*.json", "descriptions/reachy_mini/mjcf/*.xml", "descriptions/reachy_mini/mjcf/assets/**/*.stl"]
