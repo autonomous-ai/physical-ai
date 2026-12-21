@@ -2,7 +2,8 @@ name: lampOS brain v3 tools
 
 # Brain v3's test rig tools (os/tools/brain-v3-*) are Python, run on a Mac or
 # on a lamp. On a pull request into first/brain-v3 that changes one, or the two
-# docs whose tables brain-v3-design reads, each tool's own tests run here. Python only: nothing is built.
+# docs whose tables brain-v3-design reads, or a file holding an allow list it checks against the contract
+# (brain_design.ALLOW_LISTS), each tool's own tests run here. Python only: nothing is built.
 
 on:
   pull_request:
@@ -11,6 +12,7 @@ on:
       - 'os/tools/brain-v3-*/**'
       - 'os/docs/brain-v3.md'
       - 'os/docs/brain-v3-contract.md'
+      - 'os/crates/mind/src/outcomes.rs'
       - '.github/workflows/lampos-brain-v3-tools.yml'
 
 permissions:

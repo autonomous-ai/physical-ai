@@ -538,6 +538,46 @@ def git(repo, *args):
         return ""
 
 
+# The allow lists in code: a reader that takes a topic only from named units
+# (`subscribe_from`). Each must be the list the contract's row gives that reader,
+# "`reader` (only from the units it names: ...)", and every unit on it the topic's
+# writer by the contract. A new allow list gets a line here.
+ALLOW_LISTS = [
+    ("robot/outcome", "pai-mind", "os/crates/mind/src/outcomes.rs", "ACTORS"),
+]
+
+
+def allow_list_drift(repo=REPO, lists=None):
+    """Each way an allow list in code differs from the contract's rows, as text; [] when none."""
+    with open(os.path.join(repo, CONTRACT), encoding="utf-8") as fh:
+        rows = table_after(fh.read().splitlines(), "| Name | Kind |")
+    out = []
+    for topic, reader, path, const in ALLOW_LISTS if lists is None else lists:
+        row = next((r for r in rows if len(r) >= 4 and topic in TICK.findall(r[0])), None)
+        if row is None:
+            out.append("%s: no row in the contract" % topic)
+            continue
+        writers = {p for p in TICK.findall(row[2]) if PROG.match(p)}
+        m = re.search(r"`%s` \(only from the units it names: ([^)]*)\)" % re.escape(reader), row[3])
+        named = {p for p in TICK.findall(m.group(1)) if PROG.match(p)} if m else None
+        with open(os.path.join(repo, path), encoding="utf-8") as fh:
+            code = fh.read()
+        block = re.search(r"const %s: &\[[^\]]*Writer\] = &\[(.*?)\];" % re.escape(const), code, re.S)
+        if block is None:
+            out.append("%s: %s has no allow list %s" % (topic, path, const))
+            continue
+        units = set(re.findall(r'Writer::new\("(pai-[a-z]+)\.service"', block.group(1)))
+        if named is None:
+            out.append("%s: the contract's row doesn't say %s takes it only from named units" % (topic, reader))
+        elif units != named:
+            out.append("%s: %s's %s takes it from %s, the contract's row from %s"
+                       % (topic, reader, const, sorted(units), sorted(named)))
+        for u in sorted(units - writers):
+            out.append("%s: %s's %s takes it from %s, which the contract doesn't name as a writer"
+                       % (topic, reader, const, u))
+    return out
+
+
 def design(repo=REPO):
     """The design of the checkout at `repo`."""
     del warnings[:]
