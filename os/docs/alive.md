@@ -198,7 +198,13 @@ shows in both at once, from one planner (Brain v3's amygdala,
 - **Theirs comes first.** It asks on `light/request` at `idle`, under every
   other asker. A person who changes their light ends it.
 - **Once for each feeling,** however long Mood goes on feeling it, and never
-  from 21:00 to 08:00 or with no time of day known.
+  from 21:00 to 08:00. Without the lamp's time zone (`--local`) the time of day
+  isn't known, and the ring shows none; the head still does.
+- **Seldom.** The head's small pose shows every feeling. The ring keeps the
+  `feelings` skill's limits, so it never reads as a notification light: glad
+  once in 20 minutes, lively and low once in 30, two in any hour and six in any
+  24 hours. One felt too soon is passed over, not shown late. A restart
+  forgets the count.
 
 The request's source is `expression`, and names no feeling. Its colour and its
 breath can still be read from it on the bus, as with a skill's

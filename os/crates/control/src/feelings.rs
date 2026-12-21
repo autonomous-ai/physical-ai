@@ -290,6 +290,28 @@ mod tests {
         }
     }
 
+    /// How often the ring may show a feeling is the skill's own limits: its
+    /// `cooldown`s, its `[budget]` and its `most_a_day`.
+    #[test]
+    fn the_rings_limits_are_the_skills() {
+        use pai_expression::glow;
+        use pai_msgs::FeltKind;
+        let text = std::fs::read_to_string(skill().join("skill.toml")).unwrap();
+        let file: toml::Value = toml::from_str(&text).unwrap();
+        let triggers = file["trigger"].as_array().unwrap();
+        let kinds = [FeltKind::Glad, FeltKind::Lively, FeltKind::Low];
+        assert_eq!(triggers.len(), kinds.len());
+        for (trigger, kind) in triggers.iter().zip(kinds) {
+            assert_eq!(json!(trigger["equals"].as_str()), json!(kind));
+            let minutes = glow::rests_us(kind) / 60_000_000;
+            let cooldown = trigger["cooldown"].as_str();
+            assert_eq!(cooldown, Some(format!("{minutes}m").as_str()));
+        }
+        let most = |value: &toml::Value| value.as_integer().unwrap() as usize;
+        assert_eq!(most(&file["budget"]["per_hour"]), glow::AN_HOUR);
+        assert_eq!(most(&file["most_a_day"]), glow::A_DAY);
+    }
+
     /// It is also what pai-skills makes of a skill's `relative` light, for
     /// every light a person may have on (`pai_skills::glow::relative`).
     #[test]

@@ -13,7 +13,9 @@
 //! one level down, breathing or steady. Never brighter than the person's
 //! light, and nothing over a light they put out. A person who changes their
 //! light ends it. Each feeling glows once, however long Mood goes on feeling
-//! it, and none glows at night ([`QUIET`]).
+//! it, and none glows at night ([`QUIET`]). The head's small pose shows every
+//! feeling; the ring keeps the skill's limits ([`rests_us`], [`AN_HOUR`],
+//! [`A_DAY`]), so in a lively room it doesn't read as a notification light.
 use pai_msgs::{Claim, FeltKind, Light, LightPattern, LightRequest, PatternKind, Priority};
 
 /// The asker's name in its claim. It names no feeling: the bus is read by
@@ -28,6 +30,21 @@ pub const FADE_MS: u32 = (crate::feeling::IN_US / 1_000) as u32;
 /// No glow from 21:00 until 08:00, in minutes since local midnight: the
 /// skill's own quiet hours. With no time of day known, none either.
 pub const QUIET: (u16, u16) = (21 * 60, 8 * 60);
+
+/// At most this many glows in any hour, all feelings together.
+pub const AN_HOUR: usize = 2;
+/// And this many in any 24 hours.
+pub const A_DAY: usize = 6;
+const HOUR_US: u64 = 3_600_000_000;
+const DAY_US: u64 = 24 * HOUR_US;
+
+/// How long after a glow of a feeling began the same one may glow again.
+pub fn rests_us(kind: FeltKind) -> u64 {
+    match kind {
+        FeltKind::Glad => 20 * 60_000_000,
+        FeltKind::Lively | FeltKind::Low => 30 * 60_000_000,
+    }
+}
 
 /// How long the glow of a feeling lasts.
 pub fn lasts_us(kind: FeltKind) -> u64 {
@@ -106,9 +123,30 @@ pub struct Glow {
     lit: Option<Lit>,
     /// This feeling has had its glow, or had none to show.
     spent: bool,
+    /// The glows of the last 24 hours, each when it began: [`A_DAY`] at most.
+    /// A restart forgets them.
+    began: Vec<(FeltKind, u64)>,
 }
 
 impl Glow {
+    /// Whether the limits leave room for a glow of `kind` now.
+    fn has_room(&mut self, kind: FeltKind, now_us: u64) -> bool {
+        self.began
+            .retain(|(_, at_us)| now_us.saturating_sub(*at_us) < DAY_US);
+        let since = |at_us: u64| now_us.saturating_sub(at_us);
+        let this_hour = self
+            .began
+            .iter()
+            .filter(|(_, at_us)| since(*at_us) < HOUR_US)
+            .count();
+        self.began.len() < A_DAY
+            && this_hour < AN_HOUR
+            && !self
+                .began
+                .iter()
+                .any(|(shown, at_us)| *shown == kind && since(*at_us) < rests_us(kind))
+    }
+
     /// The request to publish at `now_us`, if one is due. `person` is the
     /// person's own light, `None` while it isn't known.
     pub fn step(
@@ -120,10 +158,9 @@ impl Glow {
         person: Option<&Light>,
     ) -> Option<LightRequest> {
         if felt != self.felt {
-            *self = Self {
-                felt,
-                ..Self::default()
-            };
+            self.felt = felt;
+            self.lit = None;
+            self.spent = false;
         }
         let kind = felt.filter(|_| !self.spent)?;
         let person = person?;
@@ -135,6 +172,12 @@ impl Glow {
                 self.spent = true;
                 return None;
             };
+            // One felt too soon is passed over, never shown late.
+            if !self.has_room(kind, now_us) {
+                self.spent = true;
+                return None;
+            }
+            self.began.push((kind, now_us));
             self.lit = Some(Lit {
                 person: person.clone(),
                 light,
@@ -254,7 +297,8 @@ mod tests {
     }
 
     /// Asked at once, renewed without a gap, never past its end, and once
-    /// for a feeling Mood goes on feeling. The next feeling glows again.
+    /// for a feeling Mood goes on feeling. Felt again after its rest, it
+    /// glows again.
     #[test]
     fn a_feeling_glows_once_renewed_without_a_gap_until_its_end() {
         let person = light("white", 3);
@@ -272,15 +316,76 @@ mod tests {
         }));
         // Mood stops, then feels it again.
         assert!(run(&mut glow, 90 * S, 91 * S, None, YES, &person).is_empty());
-        let again = run(
-            &mut glow,
-            91 * S,
-            92 * S,
-            Some(FeltKind::Glad),
-            YES,
-            &person,
+        let later = rests_us(FeltKind::Glad);
+        let glad = Some(FeltKind::Glad);
+        let again = run(&mut glow, later, later + S, glad, YES, &person);
+        assert_eq!(again[0].0, later);
+    }
+
+    /// One feeling, felt for 90 s from `at`: whether the ring showed it.
+    fn felt_at(glow: &mut Glow, at: u64, kind: FeltKind) -> bool {
+        let person = light("white", 3);
+        let shown = run(glow, at, at + 90 * S, Some(kind), YES, &person);
+        assert!(run(glow, at + 90 * S, at + 91 * S, None, YES, &person).is_empty());
+        !shown.is_empty()
+    }
+
+    /// The skill's limits: glad five minutes after glad is passed over, and
+    /// not shown late when its rest ends; the third in an hour is too,
+    /// whatever it is.
+    #[test]
+    fn a_feeling_felt_again_too_soon_is_passed_over() {
+        const MIN: u64 = 60 * S;
+        use FeltKind::{Glad, Lively, Low};
+        let mut glow = Glow::default();
+        assert!(felt_at(&mut glow, 0, Glad));
+        assert!(!felt_at(&mut glow, 5 * MIN, Glad));
+        // Felt from just before its rest ends until after it.
+        assert!(!felt_at(&mut glow, 19 * MIN + 30 * S, Glad));
+        assert!(felt_at(&mut glow, 25 * MIN, Low));
+        assert!(
+            !felt_at(&mut glow, 40 * MIN, Lively),
+            "the third in an hour"
         );
-        assert_eq!(again[0].0, 91 * S);
+        assert!(!felt_at(&mut glow, 58 * MIN, Glad), "still the third");
+        assert!(felt_at(&mut glow, 60 * MIN, Lively));
+        // What was passed over is not counted: low's hour is over at 85.
+        assert!(felt_at(&mut glow, 85 * MIN, Glad));
+        for kind in [Lively, Low] {
+            let mut glow = Glow::default();
+            assert!(felt_at(&mut glow, 0, kind));
+            assert!(!felt_at(&mut glow, 28 * MIN, kind), "{kind:?}");
+            assert!(felt_at(&mut glow, 30 * MIN, kind), "{kind:?}");
+        }
+    }
+
+    /// A lamp that feels something every ten minutes, two days long.
+    #[test]
+    fn a_lively_day_has_six_glows_at_most() {
+        const EVERY: u64 = 600 * S;
+        let mut glow = Glow::default();
+        let person = light("white", 3);
+        let mut began = Vec::new();
+        for (at, kind) in (0..288).map(|turn| turn * EVERY).zip(
+            [FeltKind::Glad, FeltKind::Low, FeltKind::Lively]
+                .into_iter()
+                .cycle(),
+        ) {
+            if glow
+                .step(at, "boot", Some(kind), YES, Some(&person))
+                .is_some()
+            {
+                began.push(at);
+            }
+            glow.step(at + 90 * S, "boot", None, YES, Some(&person));
+        }
+        assert_eq!(began.len(), 2 * A_DAY);
+        for day in began.windows(A_DAY + 1) {
+            assert!(day[A_DAY] - day[0] >= DAY_US, "{day:?}");
+        }
+        for hour in began.windows(AN_HOUR + 1) {
+            assert!(hour[AN_HOUR] - hour[0] >= HOUR_US, "{hour:?}");
+        }
     }
 
     /// It waits for the head to begin, goes on through a nod, and once the

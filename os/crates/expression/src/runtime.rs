@@ -731,15 +731,18 @@ impl Service {
 
     /// Show the feeling in the ring too, together with the head (Brain v3,
     /// the amygdala's row): asked on `light/request` at `idle`, so any other
-    /// light asked for comes before it.
-    pub fn with_feeling_light(mut self, bus: &Bus) -> io::Result<Self> {
-        let asks = bus.publisher_declared(
+    /// light asked for comes before it. Where the light can't be asked for,
+    /// the head still shows it.
+    pub fn with_feeling_light(mut self, bus: &Bus) -> Self {
+        match bus.publisher_declared(
             pai_msgs::LightRequest::TOPIC,
             &pai_msgs::LightRequest::declaration(),
             crate::glow::SOURCE,
-        )?;
-        self.glow = Some((asks, crate::glow::Glow::default()));
-        Ok(self)
+        ) {
+            Ok(asks) => self.glow = Some((asks, crate::glow::Glow::default())),
+            Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
+        }
+        self
     }
 
     /// `PAI_REST_THROUGH_SOUNDS=on` (#1672): asleep for the night, only the
