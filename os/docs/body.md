@@ -4794,7 +4794,8 @@ send one. It is held to what the mood socket holds one to: this lamp's reach,
 the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
 name the body plays itself, the seven above included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
-other refusal is answered `refused`. A renewal sends the same frames again.
+other refusal is answered `refused`. A renewal sends the same frames again. An
+ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's, each with its
 own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 

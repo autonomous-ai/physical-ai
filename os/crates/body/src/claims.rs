@@ -100,7 +100,6 @@ impl Active {
         if self.unit.as_deref() != unit
             || old.cause != next.cause
             || old.r#move != next.r#move
-            || old.drawn != next.drawn
             || old.claim.priority != next.claim.priority
             || old.claim.source != next.claim.source
             || old.claim.clock_id != next.claim.clock_id
@@ -731,6 +730,19 @@ impl Door {
                                 || accepted.values().any(|a| a.ask.id == ask.id)
                                 || std::time::Instant::now() >= request.deadline
                             {
+                                return Err(REFUSED);
+                            }
+                            // Before a drawn move is kept, so that an ask refused
+                            // for these keeps nothing.
+                            let open = match &ask.renews {
+                                Some(first) => accepted.values().any(|a| {
+                                    a.ask.id == *first
+                                        && a.ask.r#move == ask.r#move
+                                        && a.ask.drawn == ask.drawn
+                                }),
+                                None => accepted.len() < LIMIT,
+                            };
+                            if !open {
                                 return Err(REFUSED);
                             }
                             let mut motion = admitted(&ask, &moves, &mut sent, ticket, now, unit)?;

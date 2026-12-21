@@ -338,7 +338,16 @@ fn a_drawn_move_is_held_to_the_bodys_own_checks_and_to_who_may_draw() {
     other["frames"][10] = json!([5, 0, 0, 0, 0]);
     claim["until_us"] = json!(until + 1_000_000);
     let renews = json!({"renews": "wave-1", "claim": claim});
-    assert_eq!(why(f.draw("wave-3", "wave", &other, renews)), "refused");
+    assert_eq!(
+        why(f.draw("wave-3", "wave", &other, renews.clone())),
+        "refused"
+    );
+    // A refused ask keeps no move: the names the body has room for are left.
+    for n in 0..crate::moves::MOST_MOVES {
+        let name = format!("other-{n}");
+        assert_eq!(why(f.draw(&name, &name, &still, renews.clone())), "refused");
+    }
+    assert!(f.draw("last", "last", &still, json!({})).accepted);
     // The mind asks by name only.
     let mut f = Fixture::new("pai-mind.service");
     assert_eq!(why(f.draw("mind", "wave", &still, json!({}))), "refused");
