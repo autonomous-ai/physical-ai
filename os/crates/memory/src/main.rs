@@ -108,6 +108,7 @@ mod tests {
                 bus_root: None,
                 forget: None,
                 scene_clock: None,
+                owner_file: None,
             }))
         );
         assert_eq!(
@@ -131,6 +132,7 @@ mod tests {
                 bus_root: None,
                 forget: None,
                 scene_clock: None,
+                owner_file: None,
             }))
         );
         let west = arguments(&[
@@ -265,6 +267,29 @@ mod tests {
         }
     }
 
+    /// #10709's A42: `--owner-file` names memory's credential for
+    /// `memory/person`, an absolute path, once.
+    #[test]
+    fn the_owner_file_is_one_absolute_path() {
+        let base = ["--dir", "/m", "--socket", "/s"];
+        let with = |more: &[&str]| arguments(&[&base[..], more].concat());
+        assert_eq!(
+            with(&["--owner-file", "/run/credentials/pai-memory.service/owner"])
+                .unwrap()
+                .unwrap()
+                .owner_file,
+            Some("/run/credentials/pai-memory.service/owner".into())
+        );
+        assert_eq!(with(&[]).unwrap().unwrap().owner_file, None);
+        for bad in [
+            &["--owner-file"][..],
+            &["--owner-file", "owner"],
+            &["--owner-file", "/a", "--owner-file", "/a"],
+        ] {
+            assert!(with(bad).is_err(), "{bad:?}");
+        }
+    }
+
     #[test]
     fn a_scenes_clock_is_both_its_file_and_its_boot_id_and_needs_the_bus() {
         let base = ["--dir", "/m", "--socket", "/s"];
@@ -297,10 +322,16 @@ mod tests {
         let start = unit
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
-            .unwrap();
+            .unwrap()
+            // systemd gives `%d` as the unit's credentials folder, an absolute path.
+            .replace("%d", "/run/credentials/pai-memory.service");
         let parsed = arguments(&start.split_whitespace().skip(1).collect::<Vec<_>>())
             .unwrap()
             .unwrap();
+        assert_eq!(
+            parsed.owner_file,
+            Some("/run/credentials/pai-memory.service/owner".into())
+        );
         assert_eq!(
             parsed.forget,
             Some(("/run/pai-memory/forget.sock".into(), "pai".into()))

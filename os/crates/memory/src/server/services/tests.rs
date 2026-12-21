@@ -155,6 +155,14 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
     let mut remember = client(&bus, Operation::Remember);
     let mut recall = client(&bus, Operation::Recall);
     let mut forget = client(&bus, Operation::Forget);
+    // #10709's A42: a person's name goes to `pai-skills` alone; this test's
+    // callers are all the voice's, so it is refused, with nothing said.
+    let mut person = client(&bus, Operation::Person);
+    assert!(
+        person
+            .call("name1", &pai_msgs::memory_person::ask_owner(), WAIT)
+            .is_err()
+    );
     let keep = json!({"person":PERSON,"text":"private apricot","at_unix_ms":NOW});
     let read = json!({"person":PERSON,"query":"private"});
     assert_eq!(
@@ -547,4 +555,38 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     world_said.join().unwrap();
     stop.stop();
     worker.join().unwrap();
+}
+
+/// #10709's A42: the owner's name is read from memory's credential at each
+/// ask, a fit name or none, and `memory/person` names `pai-skills` alone.
+#[test]
+fn the_owners_name_is_memorys_credential_and_only_skills_asks_it() {
+    let root = PathBuf::from(format!("/tmp/lmp{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let (name, ty, callers) = Operation::Person.descriptor();
+    assert_eq!(
+        (name, ty),
+        (
+            pai_msgs::memory_person::SERVICE,
+            pai_msgs::memory_person::TYPE
+        )
+    );
+    assert_eq!(callers.len(), 1);
+    assert_eq!(callers[0].unit, "pai-skills.service");
+    let server = Server::bind(&scratch.0.join("m")).unwrap();
+    assert_eq!(
+        server.owner_person(),
+        pai_msgs::memory_person::Person::default()
+    );
+    let file = scratch.0.join("owner");
+    let server = server.owner_file(file.clone());
+    assert_eq!(server.owner_person().name, None, "no file yet");
+    fs::write(&file, "Mai\n").unwrap();
+    assert_eq!(server.owner_person().name.as_deref(), Some("Mai"));
+    fs::write(&file, "\n").unwrap();
+    assert_eq!(server.owner_person().name, None, "setup's blank fallback");
+    fs::write(&file, "Mai\nAn\n").unwrap();
+    assert_eq!(server.owner_person().name, None, "two lines");
 }

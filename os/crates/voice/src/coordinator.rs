@@ -9024,7 +9024,7 @@ fn conversation_with_gate_inner(
                         parked.started(request);
                     }
                     // What is heard from here on is told as this turn's
-                    // (#800, `crate::policy_holds`).
+                    // (#800).
                     if let Some(bus) = bus_out.as_mut() {
                         bus.input_started(request);
                     }

@@ -10398,8 +10398,8 @@ poem about the sea" got a poem of its own. The session note, read at 22:35:20
 before the session opened at 22:35:22, named both of the staff. The model
 had what it needed and did the work itself all the same.
 
-Always on (the provider worker's `--staff-note`, after
-`--policy-holds-actions`, always given; only with the tasks part),
+Always on (the provider worker's `--staff-note`, always given; only with
+the tasks part),
 `crate::staff_note`:
 
 - **What is matched:** the service's transcript of the request whose input
@@ -10475,9 +10475,9 @@ Always on (the provider worker's `--staff-note`, after
 - **The Live route only.** The second voice (`crate::second_provider`)
   parses the same flags and so has the clause in its `start_agent_task`, but
   it never sends the note. The clause says "may", so that is harmless.
-- **The switch:** `--staff-note` is taken after `--policy-holds-actions` and
+- **The switch:** `--staff-note` is taken after the tasks part's flag and
   also sets the tasks part's `Place::staff_note`, which the description reads
-  (`the_staff_note_is_read_after_the_policy_holds_and_reaches_the_tasks_part`).
+  (`the_staff_note_is_read_after_the_tasks_flag_and_reaches_the_tasks_part`).
 
 Without the switch nothing is matched or sent, a name in the words or not
 (`no_note_without_a_name_or_without_the_switch`); the matching is
