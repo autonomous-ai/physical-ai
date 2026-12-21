@@ -4,7 +4,18 @@ name: lampOS published Surround candidate readers
 # runtime executes it and the two pinned published Surround artifacts.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: ['lamp-voice', 'main']
+    paths:
+      - 'os/crates/surround/tests/release_pair*'
+      - 'os/crates/surround/tests/release_pair/**'
+      - 'os/crates/surround/Cargo.toml'
+      - 'os/Cargo.toml'
+      - 'os/Cargo.lock'
+      - '.github/workflows/lampos-surround-candidate-pair.yml'
+  # Brain v3's branch after each merge; its drafts don't run it.
+  push:
+    branches: ['first/brain-v3']
     paths:
       - 'os/crates/surround/tests/release_pair*'
       - 'os/crates/surround/tests/release_pair/**'
@@ -19,10 +30,11 @@ permissions:
 
 concurrency:
   group: lampos-surround-candidate-pair-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   published-pair:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: published 6408 and 6498 Surround candidate readers on ARM64
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 45

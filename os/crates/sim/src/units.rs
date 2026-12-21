@@ -97,6 +97,10 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/pai-mood.service"),
     ),
     (
+        "pai-choice",
+        include_str!("../../../deploy/product/pai-choice.service"),
+    ),
+    (
         "pai-learn",
         include_str!("../../../deploy/product/pai-learn.service"),
     ),
@@ -336,7 +340,7 @@ mod tests {
         {
             let (folder, bus) = (dir.join("tasks"), bus.clone());
             std::thread::spawn(move || {
-                let _ = crate::tasks::serve(&folder, &bus);
+                let _ = crate::tasks::serve(&folder, &bus, &bus);
             });
         }
         let served = root.join("tasks/status/request/subs/service.sock");

@@ -20,7 +20,6 @@ lamp-schedule.service pai-schedule.service
 lamp-air.service pai-air.service
 lamp-air-clock.service pai-air-clock.service
 lamp-tasks.service pai-tasks.service
-lamp-addons.service pai-addons.service
 lamp-services.service pai-services.service
 lamp-mood.service pai-mood.service
 lamp-world.service pai-world.service
@@ -62,3 +61,4 @@ lamp-posture.service pai-posture.service
 lamp-gate.service pai-gate.service
 lamp-attention.service pai-attention.service
 lamp-learn.service pai-learn.service
+lamp-choice.service pai-choice.service

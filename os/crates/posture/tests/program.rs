@@ -289,3 +289,103 @@ fn a_clock_file_without_its_boot_id_is_refused() {
         .unwrap();
     assert_eq!(status.code(), Some(2));
 }
+
+/// On the scene clock only the scene's body is read. The virtual lamp's real
+/// pai-body says its own servos too, stamped with no clock: at the scene's
+/// speed 1 the bus can't pass those over by age, and they came in between
+/// the scene's (`lamp stands` read as folded). Here, after each standing the
+/// scene says, an unstamped body says folded five times, and every posture
+/// said is standing. Folded would be the newest reading: with the scene's
+/// last, the test passed without the check 7 times in 10 (#11936).
+#[test]
+fn on_the_scene_clock_only_the_scenes_body_is_read() {
+    const BOOT: &str = "pai-sim-scene";
+    const AT_US: u64 = 5_000_000_000;
+    let root = root("pso");
+    let clock = root.path().join("scene-clock");
+    std::fs::write(&clock, format!("{AT_US} 1766000000000\n")).unwrap();
+    let file = clock.clone();
+    let read = move || -> (u64, u64) {
+        let text = std::fs::read_to_string(&file).unwrap();
+        let mut words = text.split_whitespace();
+        (
+            words.next().unwrap().parse().unwrap(),
+            words.next().unwrap().parse().unwrap(),
+        )
+    };
+    let (wall, monotonic) = (read.clone(), read.clone());
+    let bus = Bus::new(root.path().join("bus"))
+        .unwrap()
+        .clocks(move || wall().1, move || monotonic().0)
+        .boot_id(Some(BOOT));
+    let mut said = bus
+        .subscribe_typed(BodyPosture::TOPIC, "test", BodyPosture::TYPE)
+        .unwrap();
+    // The scene's body, stamped as the scene clock's.
+    let mut scene_limits = bus
+        .publisher_declared(BodyLimits::TOPIC, &BodyLimits::declaration(), "body")
+        .unwrap();
+    let mut scene_joints = bus
+        .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+        .unwrap();
+    scene_limits.stamp_monotonic_clock();
+    scene_joints.stamp_monotonic_clock();
+    // The real body, stamped with no clock, as pai-body publishes.
+    let mut real_joints = bus
+        .publisher_declared(JointState::TOPIC, &JointState::declaration(), "realbody")
+        .unwrap();
+    let mut folded = standing();
+    folded.position = [2_028.0, 2_048.0, 1_946.0, 2_085.0, 1_817.0]
+        .map(radians)
+        .to_vec();
+    scene_limits.publish_json(AT_US, &limits()).unwrap();
+    let mut posture = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-posture"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .arg("--clock-file")
+            .arg(&clock)
+            .args(["--boot-id", BOOT])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut postures = Vec::new();
+    // The scene moves its clock a look at a time, 200 ms, as `pai-sim
+    // scene` does, so the posture is said again each scene second.
+    let mut look = 0u64;
+    while postures.len() < 5 {
+        look += 1;
+        let at = AT_US + look * 200_000;
+        std::fs::write(&clock, format!("{at} {}\n", 1_766_000_000_000 + look * 200)).unwrap();
+        // The scene first, then the real body: pai-posture keeps the newest
+        // of each batch, so only passing the real body over keeps it standing.
+        scene_joints.publish_json(at, &standing()).unwrap();
+        for _ in 0..5 {
+            real_joints.publish_json(at, &folded).unwrap();
+        }
+        while let Some(message) = said.recv(Duration::from_millis(40)).unwrap() {
+            postures.push(message.parse::<BodyPosture>().unwrap());
+        }
+        if let Some(status) = posture.0.try_wait().unwrap() {
+            panic!(
+                "pai-posture ended at its start, {status}: {}",
+                posture.stderr()
+            );
+        }
+        assert!(
+            Instant::now() < deadline,
+            "too few postures in 20 s: {postures:?}"
+        );
+    }
+    assert!(
+        postures
+            .iter()
+            .all(|posture| (posture.stand, posture.share) == (Stand::Standing, 100)),
+        "{postures:?}"
+    );
+}

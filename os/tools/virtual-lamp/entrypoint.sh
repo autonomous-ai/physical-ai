@@ -177,7 +177,7 @@ if [ -x /usr/local/bin/pai-schedule ]; then
 fi
 # Expression as pai-expression.service runs it: it plans what the lamp shows while it listens, thinks and speaks, moves a little on its own while idle, sleeps by
 # the system zone's night (all of that only while the voice runs, which needs a relay key), and says expression/state (the clock `pai.light()` asks by). Left out: the unit's PAI_UNPLUG (set on four parts
-# together). With no voice nothing draws its light cues (expression/light): the ring here takes light requests and the person's light only.
+# together). Nothing draws its light cues (it no longer publishes them): the ring here takes light requests and the person's light only.
 EXPRPID=""
 if [ "${PAI_EXPRESSION_BODY-${LAMP_EXPRESSION_BODY-}}" = on ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done

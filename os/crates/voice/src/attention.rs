@@ -3054,6 +3054,11 @@ impl Attention {
     }
 
     /// A direct greeting can also call the lamp without a detector score.
+    /// BRIDGE, to remove when pai-name alone is the gate (the contract's
+    /// "Fitting a lamp that runs today's build"): it needs every line's words
+    /// transcribed before the lamp knows it was called. On the main test lamp
+    /// at 07:50 on 21 Dec it called 4 lines whose pai-name score was under
+    /// its bar (0.665 to 0.811).
     pub fn simple_called(&self, heard: &str) -> bool {
         self.tapped || self.opened || self.named_near_the_start || explicit_greeting(heard)
     }

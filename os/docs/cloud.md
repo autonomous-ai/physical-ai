@@ -3263,7 +3263,9 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
   a dance or a colour not in it: "That's your first skill. Tap Next in the
   app." A turn said to the lamp (`voice/turn`, answered; never its words)
   that changes no light within 8 s gets, once per Try page: "Want to try a
-  skill? Say turn blue."
+  skill? Say turn blue.", never while a dance is under way. Runs and turns
+  are events, of which the bus keeps no last value, so the page subscribes
+  to both as it opens and lets go as it ends (`onboarding_page::Heard`).
 - **add.** One message per tap, `{"page": "add", "added": ["<id>"]}`. The
   lamp says the skill by its own name from its installed skills (the
   `title` `skills.list` gives, never the app's words): the page's first

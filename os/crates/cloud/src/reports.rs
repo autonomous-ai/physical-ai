@@ -115,7 +115,6 @@ pub const SELFTEST_PARTS: &[&str] = &[
 /// (`deploy/product/`). A test holds the two the same.
 pub const UNITS: &[&str] = &[
     "pai-actions.service",
-    "pai-addons.service",
     "pai-air-clock.service",
     "pai-air.service",
     "pai-apps-folders.service",
@@ -125,6 +124,7 @@ pub const UNITS: &[&str] = &[
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
+    "pai-choice.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",
