@@ -244,6 +244,9 @@ pub struct RingLight {
     /// person's light.
     showed_at_us: Option<u64>,
     person_at_ms: Option<u64>,
+    /// The stamp of a light the ring took itself, until `light/show` has
+    /// that one or a later one.
+    took_alone: Option<u64>,
     shown: Publisher,
     tests: Subscriber,
     drawn: Publisher,
@@ -354,6 +357,7 @@ impl RingLight {
                 show,
                 showed_at_us: None,
                 person_at_ms: None,
+                took_alone: None,
                 shown,
                 tests,
                 drawn,
@@ -458,12 +462,19 @@ impl RingLight {
             self.showed_at_us = Some(now_us);
             // Said again each second: only another light, or the same one
             // asked for again, is the person asking. None since the lamp
-            // started: the ring goes on with the one it has.
+            // started: the ring goes on with the one it has. Nor is one from
+            // before a light the ring took itself, which `pai-light` missed;
+            // the one still unanswered is newer, whatever its stamp says
+            // after the clock was set back.
             if let Some((person, at)) = show.person.zip(show.person_at_ms)
-                && (person != self.now || Some(at) != self.person_at_ms)
+                && (self.took_alone.is_none_or(|mine| at >= mine)
+                    || self.unanswered.as_ref().is_some_and(|asked| asked.1 == at))
             {
-                changed = self.person(person, at).or(changed);
-                self.person_at_ms = Some(at);
+                self.took_alone = None;
+                if person != self.now || Some(at) != self.person_at_ms {
+                    changed = self.person(person, at).or(changed);
+                    self.person_at_ms = Some(at);
+                }
             }
             if self
                 .unanswered
@@ -515,6 +526,7 @@ impl RingLight {
         let (light, at, _) = self.unanswered.take_if(|(_, _, read)| {
             !settled || now_us.saturating_sub(*read) >= ANSWERED_WITHIN_US
         })?;
+        self.took_alone = Some(at);
         self.person(light, at)
     }
 
@@ -2003,6 +2015,10 @@ mod tests {
         // And it settles what comes next: the person's light, and a request.
         person.publish_json(3, &light(true, "green", 4)).unwrap();
         assert_eq!(taken(&mut both, &mut at), Lit::of(true, "green", 4));
+        // An asker that has looked for its readers since `pai-light` started.
+        let mut skills = bus
+            .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+            .unwrap();
         skills.publish_json(2, &glow("red", 20_000_000)).unwrap();
         assert_eq!(taken(&mut both, &mut at), Lit::of(true, "red", 3));
         assert_eq!(both.asking.as_ref().unwrap().0.claim.source, "skill:glow");
@@ -2068,6 +2084,56 @@ mod tests {
         at = asked + ANSWERED_WITHIN_US;
         assert_eq!(ring.tick(at), Lit::of(true, "pink", 5));
         assert_eq!(state(&bus), Some(light(true, "pink", 5)));
+    }
+
+    /// A light the ring took itself, as `pai-light` missed it, stays: what
+    /// `light/show` still says from before it is not the person asking again.
+    /// Once `pai-light` has it, or a later one, `light/show` settles it.
+    #[test]
+    fn a_light_taken_alone_is_not_undone_by_the_one_before_it() {
+        let root = Root::new("light-behind");
+        let bus = Bus::new(&root.0).unwrap();
+        let (mut ring, _) = super::rig::ring(&root.0, None).unwrap();
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        let mut show = bus
+            .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+            .unwrap();
+        let mut say = |light: Light, at_ms: u64| {
+            let show_now = LightShow {
+                person: Some(light),
+                person_at_ms: Some(at_ms),
+                request: None,
+                taken_at_us: None,
+            };
+            show.publish_json(1, &show_now).unwrap();
+        };
+        let mut at = STEP_US;
+        say(light(false, "blue", 2), 1_000);
+        assert_eq!(ring.tick(at), Lit::of(false, "blue", 2));
+        person.publish_json(1, &light(true, "green", 4)).unwrap();
+        at += STEP_US;
+        assert_eq!(ring.tick(at), None);
+        at += ANSWERED_WITHIN_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "green", 4));
+        let green_at = ring.asked_at_ms;
+        for _ in 0..3 {
+            say(light(false, "blue", 2), 1_000);
+            at += STEP_US;
+            assert_eq!(ring.tick(at), None, "the light before it, said again");
+        }
+        assert_eq!(ring.now(), &light(true, "green", 4));
+        say(light(true, "green", 4), green_at);
+        at += STEP_US;
+        assert_eq!(ring.tick(at), None, "the same light, settled");
+        say(light(true, "pink", 5), green_at + 1);
+        at += STEP_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "pink", 5));
+        // A wall clock set back since: `light/show` is followed again.
+        say(light(true, "red", 1), 500);
+        at += STEP_US;
+        assert_eq!(ring.tick(at), Lit::of(true, "red", 1));
     }
 
     /// On a lamp `light/show` is drawn from `pai-light.service` alone: said

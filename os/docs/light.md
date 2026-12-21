@@ -61,7 +61,10 @@ no request then. One already shown ends at its own time or once `light/show`
 is 3 s old, whichever is first.
 
 A person who asks just as `pai-light` stops waits 0.2 s: a `light/command` it
-doesn't answer within that is taken by the voice.
+doesn't answer within that is taken by the voice. The same holds for one
+`pai-light` missed, as a program can in its first moments on the bus. That light
+stays: `light/show` goes on naming the one before it until `pai-light` has the
+new one, and the voice doesn't go back to it.
 
 When `pai-light` starts again, it reads the person's light from the bus and
 nothing changes on the ring. Requests come back as their askers renew them.
