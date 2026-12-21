@@ -11,20 +11,26 @@ name: PhysicalAI SDK release
 #      own identity, no token stored anywhere), and a draft pre-release on GitHub takes all
 #      three, as rc8's did. The `pypi` and `npm` environments, main only with a reviewer, must
 #      exist first, and PyPI's and npm's projects must name this file and their environment.
+#   reachy-model: physical-ai-reachy-mini, Pollen Robotics' unchanged Reachy Mini model data for
+#      the SDK's [reachy] extra, in its own run and before the SDK release that needs it. Its
+#      wheel and sdist are built from the official reachy-mini wheel, whose hash prepare.py pins,
+#      checked file by file against it, and installed on Python 3.11 to 3.14. With `publish`, and
+#      only on main, they go to PyPI from the same `pypi` environment, and PyPI's project for that
+#      name must name this file and `pypi` too.
 on:
   workflow_dispatch:
     inputs:
       stage:
-        description: 'prepare (Mirror and the digest, at commit) or release (the wheel and sdist, at this run''s commit)'
+        description: 'prepare (Mirror and the digest, at commit), release (the SDK, at this run''s commit) or reachy-model (physical-ai-reachy-mini, at this run''s commit)'
         type: choice
-        options: [prepare, release]
+        options: [prepare, release, reachy-model]
         default: prepare
       commit:
         description: 'prepare only: the main commit to build from (empty: this run''s)'
         type: string
         default: ''
       publish:
-        description: 'release only: upload the wheel and sdist to PyPI (main only)'
+        description: 'release or reachy-model: upload to PyPI (main only)'
         type: boolean
         default: false
 
@@ -308,3 +314,100 @@ jobs:
             sleep 20
           done
           bash .github/scripts/sdk-smoke.sh "physical-ai-sdk==$VERSION" "$VERSION" rooms
+
+  reachy-build:
+    if: inputs.stage == 'reachy-model'
+    name: physical-ai-reachy-mini's wheel and sdist, from the pinned upstream wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: version
+        working-directory: sdk/reachy-mini
+        run: |
+          v=$(python -I -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "physical-ai-reachy-mini $v" | tee -a "$GITHUB_STEP_SUMMARY"
+      # The upstream wheel once, so prepare.py and verify.py read the same bytes; both check its hash.
+      - name: the official reachy-mini wheel, then the model files from it
+        working-directory: sdk/reachy-mini
+        run: |
+          python -m pip download -q --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/upstream" "reachy-mini==${{ steps.version.outputs.version }}"
+          set -- "$RUNNER_TEMP"/upstream/*.whl
+          echo "UPSTREAM=$1" >> "$GITHUB_ENV"
+          python prepare.py "$1"
+      - name: build, check against upstream, twine check
+        working-directory: sdk/reachy-mini
+        run: |
+          python -m pip install -q build twine
+          python -m build
+          python verify.py "$UPSTREAM"
+          python -m twine check --strict dist/*
+          (cd dist && sha256sum * | tee -a "$GITHUB_STEP_SUMMARY")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reachy-model-dist-${{ steps.version.outputs.version }}
+          path: sdk/reachy-mini/dist/
+          retention-days: 30
+
+  reachy-smoke:
+    needs: reachy-build
+    name: a clean install of physical-ai-reachy-mini, Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: reachy-model-dist-${{ needs.reachy-build.outputs.version }}
+          path: dist/
+      - name: install the wheel alone and read its model
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          set -- dist/*.whl
+          "$RUNNER_TEMP/venv/bin/python" -m pip install -q --no-index "$1"
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/venv/bin/python" -I - <<'PYCHECK'
+          from importlib.resources import files
+          import xml.etree.ElementTree as ET
+          root = files("physical_ai_reachy_mini")
+          mjcf = root / "descriptions/reachy_mini/mjcf"
+          meshes = {m.attrib["file"] for m in ET.fromstring((mjcf / "reachy_mini.xml").read_bytes()).iter("mesh")}
+          missing = [m for m in meshes if not (mjcf / "assets" / m).is_file()]
+          assert len(meshes) == 49 and not missing, (len(meshes), missing)
+          assert (root / "assets/kinematics_data.json").is_file()
+          print(f"reachy_mini.xml and its {len(meshes)} meshes are installed")
+          PYCHECK
+
+  reachy-publish:
+    needs: [reachy-build, reachy-smoke]
+    # As the SDK's publish: only a run on main that asks for it, in this repository.
+    if: >-
+      inputs.stage == 'reachy-model' && inputs.publish
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && github.repository_id == '1259624583' && github.repository_owner_id == '98006261'
+    name: upload physical-ai-reachy-mini to PyPI (trusted publishing)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: reachy-model-dist-${{ needs.reachy-build.outputs.version }}
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          packages-dir: dist/
