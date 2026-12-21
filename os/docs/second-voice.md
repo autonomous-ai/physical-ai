@@ -881,7 +881,10 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
     results. With no bus, or no `pai-search`, the search fails and the model
     is told so in today's words, within the same 3 s. `provider-check` still
     times DeepSeek's own `POST <deepseek>/v1/tools/search`
-    (`{"query", "count": 3}`). `fetch_page(url)`
+    (`{"query", "count": 3}`). The voice still holds DeepSeek's key and client
+    for `fetch_page` and for that timing; a page read is to move to
+    `pai-search` too, and the voice's last DeepSeek client go with it.
+    `fetch_page(url)`
     is `POST <deepseek>/v1/tools/fetch` with `{"url"}`; the page's title and
     its Markdown cut at 2,000 characters go back. $0.75 a thousand
     successful calls of each from 1 Nov 2026; 5 a second an account.
