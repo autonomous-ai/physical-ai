@@ -170,7 +170,10 @@ jobs:
           name: sdk-dist-${{ needs.build.outputs.version }}
           path: dist/
       # The rooms (15 environments, dj-club, a fork that renders) once, on the version CI uses most.
-      - run: bash .github/scripts/sdk-smoke.sh "$(ls "$PWD"/dist/*.whl)" "${{ needs.build.outputs.version }}" ${{ matrix.python == '3.12' && 'rooms' || '' }}
+      - env:
+          VERSION: ${{ needs.build.outputs.version }}
+          ROOMS: ${{ matrix.python == '3.12' && 'rooms' || '' }}
+        run: bash .github/scripts/sdk-smoke.sh "$(ls "$PWD"/dist/*.whl)" "$VERSION" $ROOMS
 
   smoke-js:
     needs: build
@@ -226,7 +229,8 @@ jobs:
           packages-dir: dist/
 
   npm:
-    needs: [build, smoke, smoke-js]
+    # After PyPI's upload (Reviewer 4's P3 on #12103): a failed one stops this too.
+    needs: [build, smoke, smoke-js, publish]
     if: >-
       inputs.stage == 'release' && inputs.publish
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
@@ -255,7 +259,8 @@ jobs:
           npm publish release/*.tgz --provenance --access public --tag "$TAG"
 
   github-release:
-    needs: [build, smoke, smoke-js]
+    # After PyPI's upload (Reviewer 4's P3 on #12103): a failed one stops this too.
+    needs: [build, smoke, smoke-js, publish]
     if: >-
       inputs.stage == 'release' && inputs.publish
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
