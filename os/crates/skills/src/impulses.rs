@@ -445,8 +445,9 @@ impl Impulses {
         };
         self.count += 1;
         let id = format!("{skill}-{}-{}", self.tag, self.count);
+        let key = held_key(&run);
         self.held.insert(
-            skill.clone(),
+            key,
             Raised {
                 impulse: Impulse {
                     id: id.clone(),
@@ -482,11 +483,12 @@ impl Impulses {
         let run = raised.run.take();
         // A moment let through is over; an owed one waits to be said.
         if raised.impulse.kind != Kind::Owed {
-            let skill = raised.impulse.skill.clone();
             if let Some(person) = raised.greets.take() {
                 self.greeting.insert(id.to_owned(), person);
             }
-            self.held.remove(&skill);
+            if let Some(key) = self.key_of(id) {
+                self.held.remove(&key);
+            }
             self.changed = true;
         }
         run
@@ -498,8 +500,8 @@ impl Impulses {
         if let Some(person) = self.greeting.remove(id) {
             self.greeted.insert(person, now_us);
         }
-        if let Some(skill) = self.skill_of(id) {
-            if let Some(raised) = self.held.remove(&skill) {
+        if let Some(key) = self.key_of(id) {
+            if let Some(raised) = self.held.remove(&key) {
                 if let Some(person) = raised.greets {
                     self.greeted.insert(person, now_us);
                 }
@@ -523,9 +525,17 @@ impl Impulses {
         self.greeting.remove(id);
     }
 
-    /// Let go of `skill`'s impulse, if it has one.
-    pub fn withdraw(&mut self, skill: &str) {
-        if self.held.remove(skill).is_some() {
+    /// Let go of the impulse `id`, if it is raised.
+    pub fn withdraw_id(&mut self, id: &str) {
+        if let Some(key) = self.key_of(id) {
+            self.withdraw(&key);
+        }
+    }
+
+    /// Let go of the impulse held under `key` (its skill, or its skill and
+    /// item), if there is one.
+    pub fn withdraw(&mut self, key: &str) {
+        if self.held.remove(key).is_some() {
             self.changed = true;
         }
     }
@@ -548,19 +558,20 @@ impl Impulses {
         }
     }
 
-    /// The skills whose impulse is a moment, with its id: the program lets
-    /// one go when its trigger no longer holds.
+    /// The impulses that are a moment, each by the key it is held under
+    /// (its skill), with its id: the program lets one go when its trigger
+    /// no longer holds.
     pub fn moments(&self) -> Vec<(String, String)> {
         self.held
-            .values()
-            .filter(|raised| raised.impulse.kind == Kind::Moment)
-            .map(|raised| (raised.impulse.skill.clone(), raised.impulse.id.clone()))
+            .iter()
+            .filter(|(_, raised)| raised.impulse.kind == Kind::Moment)
+            .map(|(key, raised)| (key.clone(), raised.impulse.id.clone()))
             .collect()
     }
 
-    /// The run held for a moment, to ask the engine whether it still holds.
-    pub fn run_of(&self, skill: &str) -> Option<&Run> {
-        self.held.get(skill).and_then(|raised| raised.run.as_ref())
+    /// The run held under `key`, to ask the engine whether it still holds.
+    pub fn run_of(&self, key: &str) -> Option<&Run> {
+        self.held.get(key).and_then(|raised| raised.run.as_ref())
     }
 
     /// The message to publish now, if it is time: at a change, and each
@@ -585,8 +596,22 @@ impl Impulses {
         json!({ "impulses": impulses })
     }
 
-    fn skill_of(&self, id: &str) -> Option<String> {
-        self.get(id).map(|raised| raised.impulse.skill.clone())
+    /// The key the impulse `id` is held under.
+    fn key_of(&self, id: &str) -> Option<String> {
+        self.held
+            .iter()
+            .find(|(_, raised)| raised.impulse.id == id)
+            .map(|(key, _)| key.clone())
+    }
+}
+
+/// The key an impulse is held under: its skill, so a skill's newer impulse
+/// takes the place of its last; and for an item's run (`trigger.each`, one
+/// task's news) its skill and item, so one item's never takes another's place.
+fn held_key(run: &Run) -> String {
+    match &run.from {
+        Some((_, Some(item))) => format!("{}#{item}", run.skill),
+        _ => run.skill.clone(),
     }
 }
 

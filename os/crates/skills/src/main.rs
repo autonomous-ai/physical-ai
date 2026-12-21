@@ -2301,6 +2301,16 @@ impl ImpulseSide {
         // One run a skill: a second ask while one is under way (a restart
         // of the asker, a renewal gap) starts nothing.
         if self.running.contains_key(skill) || runs.busy.contains(skill) {
+            // Said as a run not made always was: the skill's events show it.
+            publish(
+                out,
+                SkillEvent {
+                    skill: skill.to_owned(),
+                    stage: SkillStage::Done,
+                    why: "not made: its last run is still under way".into(),
+                    allowed: None,
+                },
+            );
             return refuse("under_way");
         }
         let Some(id) = body["impulse"].as_str() else {
@@ -2343,9 +2353,33 @@ impl ImpulseSide {
             let Some(held) = raised.run.as_ref() else {
                 return refuse("no_run");
             };
-            let calls = engine
-                .still(held, clock::now_us())
-                .unwrap_or_else(|| held.calls.clone());
+            // A reminder is owed for as long as Schedule offers it, its
+            // trigger or not. Any other owed run (an item's news) is made
+            // only while its item still holds, as a queued item's was.
+            let still = engine.still(held, clock::now_us());
+            let calls = match still {
+                Some(calls) => calls,
+                None if raised.due.is_some() => held.calls.clone(),
+                None => {
+                    let item = matches!(held.from, Some((_, Some(_))));
+                    self.impulses.withdraw_id(id);
+                    publish(
+                        out,
+                        SkillEvent {
+                            skill: skill.to_owned(),
+                            stage: SkillStage::Done,
+                            why: if item {
+                                "not made: its item no longer holds as its turn came"
+                            } else {
+                                "not made: its trigger no longer holds as it was let through"
+                            }
+                            .into(),
+                            allowed: None,
+                        },
+                    );
+                    return refuse("no_longer_holds");
+                }
+            };
             (Run::made(skill, Vec::new(), calls.clone()), calls)
         } else {
             let Some(run) = self.impulses.take_run(id) else {
@@ -2353,6 +2387,22 @@ impl ImpulseSide {
             };
             let Some(calls) = engine.still(&run, clock::now_us()) else {
                 self.impulses.forget_greeting(id);
+                // Said as a queued item's was: its item (or its trigger) no
+                // longer holds when the choice lets it through.
+                let why = if matches!(run.from, Some((_, Some(_)))) {
+                    "not made: its item no longer holds as its turn came"
+                } else {
+                    "not made: its trigger no longer holds as it was let through"
+                };
+                publish(
+                    out,
+                    SkillEvent {
+                        skill: skill.to_owned(),
+                        stage: SkillStage::Done,
+                        why: why.into(),
+                        allowed: None,
+                    },
+                );
                 return refuse("no_longer_holds");
             };
             (run, calls)

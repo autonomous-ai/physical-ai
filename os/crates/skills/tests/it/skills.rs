@@ -2371,7 +2371,10 @@ fn a_dim_until_it_ends_stays_past_the_says_outcome_until_the_trigger_ends() {
 #[test]
 fn a_skill_runs_once_at_a_time_and_says_so_when_it_cannot() {
     // Present and no cooldown: every list with a face triggers it, while the
-    // first say still waits on the voice.
+    // first say still waits on the voice. Each trigger raises an impulse that
+    // takes the place of the skill's last, and the choice lets one through at
+    // a time, after the last run's outcome: never a second run while the
+    // first is under way, so none is refused for it.
     let present = AT_ONCE.replace("when = \"appears\"", "when = \"present\"");
     let seen = the_program_with(
         &present,
@@ -2386,7 +2389,15 @@ fn a_skill_runs_once_at_a_time_and_says_so_when_it_cannot() {
         .iter()
         .filter(|event| event.why == "not made: its last run is still under way")
         .count();
-    assert_eq!(refused, 2, "{:?}", seen.events);
+    assert_eq!(refused, 0, "{:?}", seen.events);
+    // The newest impulse ran once the first was done.
+    let done: Vec<&str> = seen
+        .events
+        .iter()
+        .filter(|event| event.stage == SkillStage::Done)
+        .map(|event| event.why.as_str())
+        .collect();
+    assert!(!done.is_empty(), "{:?}", seen.events);
 }
 
 fn stages(events: &[SkillEvent]) -> Vec<SkillStage> {
