@@ -53,7 +53,11 @@ impl Port {
         // Whether a body has had the slave open since the port was made.
         let mut opened = false;
         let mut buffer = [0u8; 512];
+        let mut held = Held::default();
         while !stop() {
+            if let Some(line) = held.round_starts(Instant::now()) {
+                eprintln!("{line}");
+            }
             match self.master.read(&mut buffer) {
                 Ok(n) if n > 0 => {
                     let reply = bus.feed(&buffer[..n]);
@@ -68,6 +72,7 @@ impl Port {
                 Err(e) => return Err(e),
             }
             let now = Instant::now();
+            held.worked_until(now);
             bus.step(now.duration_since(last).as_secs_f64());
             last = now;
             // Wake the moment the body writes (a reply must not wait for a
@@ -82,6 +87,7 @@ impl Port {
                     tv_nsec: 2_000_000,
                 }),
             );
+            held.waited_until(Instant::now());
             let hung_up = fds[0].revents().contains(PollFlags::HUP);
             if waited.is_ok() && !hung_up {
                 opened = true;
@@ -101,6 +107,60 @@ impl Port {
             }
         }
         Ok(())
+    }
+}
+
+/// How long a round of the serving loop may take before pai-sim says the servos were not served: pai-body ends its run when
+/// 25 reads in a row (half a second) get no reply, so a loop held off for 700 ms stops the body ("a reply did not come in
+/// time", peter-actor, 21 Dec). A round is a read, the bus's step and the wait for the body's next write (at most 2 ms).
+const HELD: Duration = Duration::from_millis(250);
+
+/// The three parts of the serving loop's last round, so that a round held past [`HELD`] says where the time went: in the
+/// read and the bus (our own work), or in the wait (the thread was not given the CPU back after its poll).
+#[derive(Default)]
+struct Held {
+    start: Option<Instant>,
+    worked: Duration,
+    waited: Duration,
+    worked_at: Option<Instant>,
+    said: Option<Instant>,
+}
+
+impl Held {
+    /// A round starts at `now`: the one before it is judged by the time since its own start, and a line says it if it
+    /// was held (at most one a second).
+    fn round_starts(&mut self, now: Instant) -> Option<String> {
+        let mut line = None;
+        if let Some(start) = self.start {
+            let round = now.duration_since(start);
+            let quiet = self
+                .said
+                .is_none_or(|at| now.duration_since(at) >= Duration::from_secs(1));
+            if round >= HELD && quiet {
+                line = Some(format!(
+                    "pai-sim: the servo bus was not served for {} ms (the read and the bus's step took {} ms, the wait for the body {} ms): pai-body ends its run when its reads go unanswered for half a second",
+                    round.as_millis(),
+                    self.worked.as_millis(),
+                    self.waited.as_millis()
+                ));
+                self.said = Some(now);
+            }
+        }
+        self.start = Some(now);
+        line
+    }
+
+    fn worked_until(&mut self, now: Instant) {
+        if let Some(start) = self.start {
+            self.worked = now.duration_since(start);
+        }
+        self.worked_at = Some(now);
+    }
+
+    fn waited_until(&mut self, now: Instant) {
+        if let Some(at) = self.worked_at {
+            self.waited = now.duration_since(at);
+        }
     }
 }
 
@@ -160,5 +220,31 @@ mod tests {
             }
         }
         assert_eq!(got, packet);
+    }
+
+    #[test]
+    fn a_round_held_past_250_ms_is_said_once_a_second_with_where_the_time_went() {
+        let t0 = Instant::now();
+        let mut held = Held::default();
+        assert!(
+            held.round_starts(t0).is_none(),
+            "the first round has no one before it"
+        );
+        held.worked_until(t0 + Duration::from_millis(1));
+        held.waited_until(t0 + Duration::from_millis(701));
+        let t1 = t0 + Duration::from_millis(702);
+        let line = held.round_starts(t1).expect("a 702 ms round is said");
+        assert!(
+            line.contains("702 ms") && line.contains("took 1 ms") && line.contains("body 700 ms"),
+            "{line}"
+        );
+        // A round of 2 ms is not said, and a second held round within a second of the first is not either.
+        assert!(held.round_starts(t1 + Duration::from_millis(2)).is_none());
+        assert!(held.round_starts(t1 + Duration::from_millis(600)).is_none());
+        let late = t1 + Duration::from_millis(1100);
+        assert!(
+            held.round_starts(late).is_some(),
+            "said again after a second"
+        );
     }
 }
