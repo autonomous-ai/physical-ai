@@ -442,6 +442,11 @@ fn here(engine: &mut Engine, from_s: u64, to_s: u64, someone: bool) -> Vec<u64> 
         if runs.iter().any(|run| !run.calls.is_empty()) {
             ran.push(at);
         }
+        // Each run is raised for the choice, and made once it lets it
+        // through, as the program does.
+        for run in runs.iter().filter(|run| run.ask.is_some()) {
+            engine.made(&run.skill, at * 1_000_000);
+        }
         engine.keep_holds(at * 1_000_000);
     }
     ran

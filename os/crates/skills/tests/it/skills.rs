@@ -1063,7 +1063,8 @@ fn a_read_that_came_due_says_one_line_however_long_its_trigger_holds() {
         }
         lines
     };
-    // The ask skipped: made at its first second held.
+    // Raised for the choice at its first second held, and made once the
+    // choice lets it through: triggered and asked, its answer the choice's.
     let mut engine = Engine::new(vec![skill()]);
     engine.clock(0, 0, MORNING_MS);
     at(&mut engine, 0, true);
@@ -1072,7 +1073,9 @@ fn a_read_that_came_due_says_one_line_however_long_its_trigger_holds() {
         matches!(runs[0].calls.as_slice(), [Call::ServiceRead(_)]),
         "{runs:?}"
     );
-    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(runs[0].ask.is_some(), "{runs:?}");
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    engine.made(&runs[0].skill, SECOND);
     // Its gate waits: 600 ticks, one line.
     assert_eq!(
         held(&mut engine, 2, 600),
@@ -10773,12 +10776,18 @@ const ONCE: &str = "rearm = { below = 1000, for = \"10m\" }";
 
 /// The skills a stuffy-room reading at `at_ms` starts.
 fn stuffy(engine: &mut Engine, at_ms: u64) -> Vec<String> {
-    engine
+    let ran: Vec<String> = engine
         .observe("air/indoor", at_ms * 1_000, br#"{"co2":1200}"#, None)
         .into_iter()
         .filter(|run| !run.calls.is_empty())
         .map(|run| run.skill)
-        .collect()
+        .collect();
+    // Each run is raised for the choice, and made once it lets it through,
+    // as the program does.
+    for skill in &ran {
+        engine.made(skill, at_ms * 1_000);
+    }
+    ran
 }
 
 /// #1685: `most_a_day` lets a skill start itself that many times a local
