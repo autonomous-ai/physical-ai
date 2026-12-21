@@ -7,7 +7,7 @@
 //! is told as a task (`tasks/step`, `tasks/status`) and, once that has ended,
 //! finished `succeeded` and told `did`. The mind never cancels a run (it is
 //! no caller of `tasks/cancel`), so a cancel is not served.
-use super::{Store, reply, tell};
+use super::{RUN, Store, reply, tell};
 use pai_bus::action::{Goal, Outcome, Server};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{Actor, RobotOutcome, Went};
@@ -119,6 +119,7 @@ impl Door {
         };
         match self.server.accept(goal) {
             Ok(key) => {
+                eprintln!("pai-sim: --tasks: {RUN} answered: a run begins");
                 let told = self.told.0.clone();
                 let ended = key.clone();
                 self.asks.push((key, ask));
@@ -133,6 +134,7 @@ impl Door {
     }
 
     fn refuse(&mut self, goal: Goal, ask: &Ask, code: &str) {
+        eprintln!("pai-sim: --tasks: {RUN} refused: {code}");
         let _ = self.server.refuse(goal, code);
         self.tell(ask, Went::Dropped, Some(code));
     }

@@ -4539,6 +4539,54 @@ async fn memory_told_on_the_early_words_keeps_the_prepared_round() {
     );
 }
 
+/// RL's P2-1 on #12152: the early words' memory hook runs inline on the
+/// worker's runtime, so it is given its own short wait,
+/// `EARLY_HITS_WITHIN` from its ask, never the final words' `CUE_AFTER`
+/// nor a first round: a memory that never answers (here the hook holds
+/// to the instant it is given, as `remember::turn_hits_told` lets a search
+/// go there) gives the line back within it.
+#[tokio::test(start_paused = true)]
+async fn the_early_words_memory_wait_is_short() {
+    // A request id of its own: the turn's memory wait is kept process-wide.
+    const REQUEST: u64 = 12_152;
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("What's my name?".to_owned())].into()),
+        early: Mutex::new([vec![net::Early::Words("what's my name".to_owned())]].into()),
+        chats: Mutex::new([vec![text("You're Ossa."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let held = Arc::new(Mutex::new(Vec::new()));
+    let saw = held.clone();
+    let mut engine = engine
+        .preparing(true)
+        .remembering(Arc::new(move |request, _, _| {
+            let asked = Instant::now();
+            let left = crate::tools::recall_wait_set(request)
+                .map(|until| until.saturating_duration_since(asked))
+                .unwrap_or(Duration::MAX);
+            if left <= EARLY_HITS_WITHIN {
+                std::thread::sleep(left);
+            }
+            saw.lock().unwrap().push((left, asked.elapsed()));
+            Some(crate::remember::HITS_SLOW_NOTE.to_owned())
+        }));
+    engine.submit(start(REQUEST));
+    engine.submit(audio(REQUEST, 1));
+    engine.submit(end(REQUEST));
+    turn(&mut engine).await;
+    let held = held.lock().unwrap();
+    let (left, took) = held[0];
+    assert!(
+        left <= EARLY_HITS_WITHIN && left + Duration::from_millis(100) > EARLY_HITS_WITHIN,
+        "{held:?}"
+    );
+    assert!(
+        took < EARLY_HITS_WITHIN + Duration::from_millis(100),
+        "{held:?}"
+    );
+}
+
 #[test]
 fn first_piece_length_depends_on_the_voice() {
     assert_eq!(first_words_for(false), 4);
@@ -4769,6 +4817,151 @@ async fn a_slow_first_round_makes_one_soft_sound_and_waits_longer() {
     let mut written = waiting(Some(Duration::from_millis(2_000)), answer());
     written.submit(written_turn(2, "What time is it?"));
     assert_eq!(before_words(&sent(&mut written).await), 0);
+}
+
+/// A spoken turn's engine with the wait sound, its chat beginning
+/// `first_event_after` its ask (never: `None`), and a memory hook that
+/// tells the turn's searches let go: it records the instant the turn set
+/// for them, from the hook's start, says it began (`began`), waits for the
+/// test (`release`, while the test steps the paused clock: a blocking hook
+/// holds that clock still), and answers `HITS_SLOW_NOTE` as
+/// `remember::turn_hits_told` does for a search not answered by then.
+struct SlowMemoryTurn {
+    engine: Engine,
+    script: Arc<Script>,
+    seen: Arc<Mutex<Option<Duration>>>,
+    began: tokio::sync::mpsc::UnboundedReceiver<()>,
+    release: std::sync::mpsc::Sender<()>,
+}
+
+fn slow_memory_turn(first_event_after: Option<Duration>) -> SlowMemoryTurn {
+    let chats = match first_event_after {
+        Some(_) => vec![vec![text("It is noon."), Ok(ChatEvent::Done)]],
+        None => vec![vec![]],
+    };
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("What time is it?".to_owned())].into()),
+        chats: Mutex::new(chats.into()),
+        first_event_after,
+        hold_chat: first_event_after.is_none(),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let seen = Arc::new(Mutex::new(None));
+    let saw = seen.clone();
+    let (begun, began) = tokio::sync::mpsc::unbounded_channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = Mutex::new(released);
+    let engine = engine
+        .waiting_with_a_sound(true)
+        .remembering(Arc::new(move |request, _, _| {
+            let left = crate::tools::recall_wait(request)
+                .map(|until| until.saturating_duration_since(Instant::now()));
+            *saw.lock().unwrap() = left;
+            let _ = begun.send(());
+            let _ = released.lock().unwrap().recv();
+            Some(crate::remember::HITS_SLOW_NOTE.to_owned())
+        }));
+    SlowMemoryTurn {
+        engine,
+        script,
+        seen,
+        began,
+        release,
+    }
+}
+
+impl SlowMemoryTurn {
+    /// The turn `request`, its memory searches held until `CUE_AFTER` from
+    /// its words on the paused clock, then let go; what it sent.
+    async fn run(&mut self, request: u64) -> Vec<String> {
+        spoken_turn_as(&mut self.engine, request);
+        self.began.recv().await.expect("the memory hook runs");
+        tokio::time::advance(CUE_AFTER).await;
+        self.release.send(()).unwrap();
+        sent(&mut self.engine).await
+    }
+}
+
+/// #10529 (the Lead's ruling (b) as corrected): a spoken turn's memory
+/// searches end at `CUE_AFTER` on one clock from the words, and one still
+/// running then is let go with `HITS_SLOW_NOTE` told to round 1, which
+/// keeps the rest of the same clock: the wait sound plays once (while the
+/// searches ran, never again in the round), and a chat that never begins
+/// is given up at `CUE_AFTER` + `BEGIN_WITHIN_AFTER_CUE` from the words,
+/// not from the round's ask. No duration of their own.
+#[tokio::test(start_paused = true)]
+async fn the_turns_memory_searches_end_at_the_cue_and_the_round_keeps_the_clock() {
+    // One sound, as a slow first round with no memory hook makes it.
+    let mut alone = waiting(
+        Some(Duration::from_millis(2_000)),
+        vec![vec![text("It is noon."), Ok(ChatEvent::Done)]],
+    );
+    spoken_turn(&mut alone);
+    let one_sound = before_words(&sent(&mut alone).await);
+    assert!(one_sound > 0);
+
+    // Request ids of their own: the turn's memory wait is kept by request,
+    // process-wide, and other tests' turns are request 1.
+    let mut answered = slow_memory_turn(Some(Duration::from_millis(2_000)));
+    let heard = answered.run(10_529).await;
+    let left = answered
+        .seen
+        .lock()
+        .unwrap()
+        .expect("the turn's wait is set");
+    assert!(
+        left <= CUE_AFTER && left + Duration::from_millis(500) > CUE_AFTER,
+        "{left:?}"
+    );
+    assert_eq!(
+        before_words(&heard),
+        one_sound,
+        "exactly one sound: {heard:?}"
+    );
+    assert!(heard.contains(&"said".to_owned()), "{heard:?}");
+    {
+        let asked = answered.script.asked.lock().unwrap();
+        assert!(
+            asked[0].contains(&Message::system(crate::remember::HITS_SLOW_NOTE.to_owned())),
+            "{:?}",
+            asked[0]
+        );
+    }
+
+    let mut never = slow_memory_turn(None);
+    let words = tokio::time::Instant::now();
+    let heard = never.run(10_530).await;
+    let took = words.elapsed();
+    let bound = CUE_AFTER + BEGIN_WITHIN_AFTER_CUE;
+    assert!(!heard.contains(&"said".to_owned()), "{heard:?}");
+    assert!(
+        took >= bound && took < bound + Duration::from_millis(100),
+        "{took:?}"
+    );
+}
+
+/// Reviewer 4 on #11323: a turn's memory hook that does not come back (its
+/// work never began, the blocking pool busy) holds the turn no later than
+/// round 1's own end on the turn's clock, `CUE_AFTER` +
+/// `BEGIN_WITHIN_AFTER_CUE` from the words, never past it.
+#[tokio::test(start_paused = true)]
+async fn the_turns_memory_wait_is_bounded_by_round_ones_end() {
+    let mut stuck = slow_memory_turn(Some(Duration::from_millis(2_000)));
+    let words = tokio::time::Instant::now();
+    spoken_turn_as(&mut stuck.engine, 11_323);
+    stuck.began.recv().await.expect("the memory hook runs");
+    let bound = CUE_AFTER + BEGIN_WITHIN_AFTER_CUE;
+    // A held blocking task stops the paused clock's own advance.
+    tokio::time::advance(bound + Duration::from_millis(1)).await;
+    let heard = sent(&mut stuck.engine).await;
+    let took = words.elapsed();
+    stuck.release.send(()).unwrap();
+    assert!(
+        took > bound && took < bound + Duration::from_millis(100),
+        "{took:?}"
+    );
+    assert!(!heard.contains(&"said".to_owned()), "{heard:?}");
 }
 
 /// A first round that begins 6 s after the words is still answered (#10046).

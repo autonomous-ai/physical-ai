@@ -302,9 +302,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // product only.
         // #10152's last units step sets PAI_EYES_WHO_SOCKET to `eyes/who`, the
         // service it names, no path, with its comment, product only.
+        // #10529 (#11323's redo) drops PAI_MEMORY_HITS_WITHIN_MS and its
+        // comment, product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "4ae0a29307cbb6a14c137f8be7d88a5f9452747a3bc4f7dd79fc631430d5e949",
+            "52f793bb96d9905f7f63123a8ba3e1aad0bcc7818f836d022d861b779f0e2e99",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -442,6 +444,15 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // pai-cloud's state folder closed to pai-skills, which asks the relay's
+    // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
+    (
+        "product/pai-skills.service",
+        "InaccessiblePaths=-/var/lib/pai/consent\n",
+        "InaccessiblePaths=-/var/lib/pai/consent\n\
+         # pai-cloud's state folder is its own: this part asks the relay's day used on cloud/day_used (#10709 A43).\n\
+         InaccessiblePaths=-/var/lib/pai-cloud\n",
+    ),
     // #10152, the eyes' known files retired (#10686): who is known is asked on
     // the who socket. pai-eyes takes an old line's --known-file once and
     // ignores it; pai-cloud asks the eyes, not `tellable`; pai-skills is
