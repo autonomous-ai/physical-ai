@@ -2478,9 +2478,10 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
             "{owner}"
         );
     }
-    // The owner's setup name, for the read's gate, in pai-skills alone:
-    // a blank fallback first, so a lamp whose name setup removed skips the
-    // read ("no owner") and still starts the unit. One newline, never empty:
+    // The owner's setup name, in pai-memory alone (#10709's A42: pai-skills
+    // asks it on `memory/person`, a private service, for the read's gate):
+    // a blank fallback first, so a lamp whose name setup removed answers no
+    // name and still starts the unit. One newline, never empty:
     // systemd 252 fails an empty SetCredential= at CREDENTIALS with the file
     // missing (lamp-75c9, 5 Nov), so no product unit has one.
     for (unit, text) in install::PRODUCT {
@@ -2497,17 +2498,23 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
         let owner = [
             "SetCredential=owner:\\n",
             "LoadCredential=owner:/etc/pai/person/name",
-            "Environment=PAI_SKILLS_OWNER_FILE=%d/owner",
         ]
         .map(|line| service.iter().filter(|set| **set == line).count());
-        let wanted = usize::from(*unit == "pai-skills.service");
-        assert_eq!(owner, [wanted; 3], "{unit}");
+        let wanted = usize::from(*unit == "pai-memory.service");
+        assert_eq!(owner, [wanted; 2], "{unit}");
         assert_eq!(
             service
                 .iter()
-                .filter(|line| line.contains("PAI_SKILLS_OWNER_FILE"))
+                .filter(|line| line.starts_with("ExecStart=")
+                    && line.ends_with(" --owner-file %d/owner"))
                 .count(),
             wanted,
+            "{unit}"
+        );
+        assert!(
+            !service
+                .iter()
+                .any(|line| line.contains("PAI_SKILLS_OWNER_FILE")),
             "{unit}"
         );
     }

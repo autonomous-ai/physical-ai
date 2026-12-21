@@ -108,6 +108,7 @@ mod tests {
                 bus_root: None,
                 forget: None,
                 scene_clock: None,
+                owner_file: None,
             }))
         );
         assert_eq!(
@@ -131,6 +132,7 @@ mod tests {
                 bus_root: None,
                 forget: None,
                 scene_clock: None,
+                owner_file: None,
             }))
         );
         let west = arguments(&[
@@ -260,6 +262,29 @@ mod tests {
             ],
             &["--forget-socket"],
             &["--forget-group", "g", "--help"],
+        ] {
+            assert!(with(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    /// #10709's A42: `--owner-file` names memory's credential for
+    /// `memory/person`, an absolute path, once.
+    #[test]
+    fn the_owner_file_is_one_absolute_path() {
+        let base = ["--dir", "/m", "--socket", "/s"];
+        let with = |more: &[&str]| arguments(&[&base[..], more].concat());
+        assert_eq!(
+            with(&["--owner-file", "/run/credentials/pai-memory.service/owner"])
+                .unwrap()
+                .unwrap()
+                .owner_file,
+            Some("/run/credentials/pai-memory.service/owner".into())
+        );
+        assert_eq!(with(&[]).unwrap().unwrap().owner_file, None);
+        for bad in [
+            &["--owner-file"][..],
+            &["--owner-file", "owner"],
+            &["--owner-file", "/a", "--owner-file", "/a"],
         ] {
             assert!(with(bad).is_err(), "{bad:?}");
         }
