@@ -13,8 +13,11 @@ records `mic2/audio` in short segments into DIR/.segments (`pai-bus record`), an
 past a segment, reads pai-name's and pai-voice's rows for it (wake_side.events: times, scores and
 classes only, never words). For each hearing at the bar (`heard`) or near it (`near`), from PRE_S
 before it began to POST_S after, it writes DIR/w-<began_ms>.wav (16 kHz mono 16-bit) and a row in
-DIR/windows.tsv. Then the segment before it is deleted, so no more than the last three segments of the room's
-sound (about three minutes) are ever on the disk at once, and only the windows stay.
+DIR/windows.tsv. Then that segment is deleted, keeping only its last PRE_S in memory for the next one's
+first window. So at most three minutes of the room's sound (three one-minute segments, and the one
+just begun) are ever on the disk. Only the windows stay. On any stop (the hours
+done, an error, Ctrl-C or SIGTERM) the recorders are stopped and DIR/.segments is removed; one left by a
+run that was killed outright is removed when the next starts.
 
 A window's label, from the voice's lines around it:
 - `called`: a line the voice let out as a call, or found a call partway into, whose words came back
@@ -28,6 +31,9 @@ The live test's played calls aren't known on the lamp: join windows.tsv with its
 """
 import argparse
 import base64
+import shutil
+import signal
+import stat
 import json
 import os
 import re
@@ -152,10 +158,20 @@ def not_called(rows, ev):
     return ev
 
 
+def private_file(path, flags=0):
+    """A new file only root reads, never through a link; FileExistsError if it's there."""
+    return os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | flags, 0o600)
+
+
 def write(out_dir, w, found):
+    """Writes the window's WAV; None if a window of that name is already there (a run started again)."""
     data, lost = cut(found, w["start_ms"], w["end_ms"])
     name = "w-%d.wav" % w["began_ms"]
-    with wave.open(os.path.join(out_dir, name), "wb") as f:
+    try:
+        fd = private_file(os.path.join(out_dir, name))
+    except FileExistsError:
+        return None, lost
+    with os.fdopen(fd, "wb") as raw, wave.open(raw, "wb") as f:
         f.setnchannels(1)
         f.setsampwidth(2)
         f.setframerate(RATE)
@@ -183,7 +199,8 @@ def take(out_dir, raw_rows, found, from_ms, to_ms):
     rows = []
     for w in windows(ev, from_ms, to_ms):
         name, lost = write(out_dir, w, found)
-        rows.append(row(w, name, lost))
+        if name:
+            rows.append(row(w, name, lost))
     return rows
 
 
@@ -194,6 +211,28 @@ def remove(folder):
         os.rmdir(folder)
 
 
+def out_dir(path):
+    """--out, made if missing, kept to its owner; SystemExit if it is another's or others may write it."""
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    st = os.stat(path)
+    if st.st_uid != os.geteuid() or st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise SystemExit("wake_windows: %s must be this user's own and not writable by others" % path)
+    os.chmod(path, 0o700)
+    return path
+
+
+def stop(pending):
+    for _, _, rec in pending:
+        if rec.poll() is None:
+            rec.terminate()
+    for _, _, rec in pending:
+        try:
+            rec.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            rec.kill()
+            rec.wait()
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--out", required=True)
@@ -201,49 +240,60 @@ def main(argv=None):
     p.add_argument("--segment-s", type=int, default=60)
     p.add_argument("--pai-bus", default="pai-bus")
     args = p.parse_args(argv)
-    seg_dir = os.path.join(args.out, ".segments")
-    os.makedirs(seg_dir, exist_ok=True)
-    index = os.path.join(args.out, "windows.tsv")
-    if not os.path.exists(index):
-        with open(index, "w") as f:
+    os.umask(0o077)
+    out = out_dir(args.out)
+    seg_dir = os.path.join(out, ".segments")
+    if os.path.lexists(seg_dir):
+        print("wake_windows: removing %s, left by a run that was stopped" % seg_dir, file=sys.stderr)
+        shutil.rmtree(seg_dir)
+    os.mkdir(seg_dir, 0o700)
+    index = os.path.join(out, "windows.tsv")
+    try:
+        with os.fdopen(private_file(index), "w") as f:
             f.write("\t".join(HEAD) + "\n")
+    except FileExistsError:
+        pass
     until = time.time() + args.hours * 3600
     pending = []  # [(dir, started_ms, recorder)], oldest first
-    prev = None  # the segment cut last: it holds the pre-roll of a hearing early in the next
+    tail = []  # the last PRE_S of the segment cut last: the pre-roll of a hearing early in the next
     done_to_ms = None
     n = 0
-    while True:
-        if time.time() < until:
-            d = os.path.join(seg_dir, "s%06d" % n)
-            n += 1
-            # Each segment runs OVERLAP_S past the next one's start, so no sound falls between them.
-            rec = subprocess.Popen([args.pai_bus, "record", d, "mic2/audio", "--seconds", str(args.segment_s + OVERLAP_S)],
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            pending.append((d, time.time() * 1000, rec))
-            time.sleep(args.segment_s)
-        elif not pending:
-            break
-        else:
-            pending[0][2].wait()
-            time.sleep(LINE_AFTER_S + JOURNAL_LAG_S)
-        # The oldest segment is cut once it and the next have ended (the next holds a window's tail) and the
-        # journal has logged its lines' verdicts.
-        while pending and pending[0][2].poll() is not None and (len(pending) == 1 and time.time() >= until
-                                                                 or len(pending) > 1 and pending[1][2].poll() is not None):
-            d, started, _ = pending.pop(0)
-            to_ms = pending[0][1] if pending else time.time() * 1000 - (LINE_AFTER_S + JOURNAL_LAG_S) * 1000
-            from_ms = started if done_to_ms is None else done_to_ms
-            paths = [folder and os.path.join(folder, "mic2_audio.jsonl") for folder in (prev, d, pending[0][0] if pending else None)]
-            found = merged(*[blocks(path) for path in paths if path and os.path.exists(path)])
-            raw = journal(from_ms - LINE_AFTER_S * 1000, to_ms + (LINE_AFTER_S + JOURNAL_LAG_S) * 1000)
-            rows = take(args.out, raw, found, from_ms, to_ms)
-            with open(index, "a") as f:
-                f.writelines("\t".join(r) + "\n" for r in rows)
-            done_to_ms = to_ms
-            remove(prev)
-            prev = d
-    remove(prev)
-    os.rmdir(seg_dir) if not os.listdir(seg_dir) else None
+    before = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        while True:
+            if time.time() < until:
+                d = os.path.join(seg_dir, "s%06d" % n)
+                n += 1
+                # Each segment runs OVERLAP_S past the next one's start, so no sound falls between them.
+                rec = subprocess.Popen([args.pai_bus, "record", d, "mic2/audio", "--seconds", str(args.segment_s + OVERLAP_S)],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                pending.append((d, time.time() * 1000, rec))
+                time.sleep(args.segment_s)
+            elif not pending:
+                break
+            else:
+                pending[0][2].wait()
+                time.sleep(LINE_AFTER_S + JOURNAL_LAG_S)
+            # The oldest segment is cut once it and the next have ended (the next holds a window's tail) and
+            # the journal has logged its lines' verdicts.
+            while pending and pending[0][2].poll() is not None and (len(pending) == 1 and time.time() >= until
+                                                                     or len(pending) > 1 and pending[1][2].poll() is not None):
+                d, started, _ = pending.pop(0)
+                to_ms = pending[0][1] if pending else time.time() * 1000 - (LINE_AFTER_S + JOURNAL_LAG_S) * 1000
+                from_ms = started if done_to_ms is None else done_to_ms
+                paths = [folder and os.path.join(folder, "mic2_audio.jsonl") for folder in (d, pending[0][0] if pending else None)]
+                found = merged(tail, *[blocks(path) for path in paths if path and os.path.exists(path)])
+                raw = journal(from_ms - LINE_AFTER_S * 1000, to_ms + (LINE_AFTER_S + JOURNAL_LAG_S) * 1000)
+                rows = take(out, raw, found, from_ms, to_ms)
+                with open(index, "a") as f:
+                    f.writelines("\t".join(r) + "\n" for r in rows)
+                done_to_ms = to_ms
+                tail = [b for b in found if to_ms - PRE_S * 1000 - 1000 <= b[0] <= to_ms + 1000]
+                remove(d)
+    finally:
+        signal.signal(signal.SIGTERM, before)
+        stop(pending)
+        shutil.rmtree(seg_dir, ignore_errors=True)
     return 0
 
 

@@ -218,7 +218,7 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - a run reading on from the last read, and `--no-read`;
 - the verdict at each boundary and its bounds;
 - the real calls: a line's start kept, each call's class at the bar, near or missed, a call well into a line at its own hearing and listed once, a request number used again after a restart, and a played call and a pass's call;
-- the recording day's windows: a recording's blocks cut at their own times with a gap as silence, overlapping segments' blocks taken once, each hearing's window and its label (`called`, `not_called`, `no_words`, `no_line`), and a window written with its row;
+- the recording day's windows: a recording's blocks cut at their own times with a gap as silence, overlapping segments' blocks taken once, each hearing's window and its label (`called`, `not_called`, `no_words`, `no_line`), a window written with its row and not written twice, and a run stopped part way stopping its recorders and leaving no segments;
 - that no words come back.
 
 ### The real calls, as positives (`wake_positives.py`)
@@ -243,7 +243,8 @@ The PM's 17:12 on #12233 (21 Dec): real calls become candidate 3's positives thr
 
 - **How it records:** `mic2/audio` in one-minute segments (`pai-bus record`), each running 30 s into the next, so no sound falls between them. A segment is cut once the next one has ended and the journal has logged its lines' verdicts.
 - **What it keeps:** for each `pai-name` hearing at the bar or near it, the sound from 1.5 s before it began to 3 s after, as `w-<began_ms>.wav` (16 kHz mono). Each window also gets a row in `windows.tsv`: its span, label, the hearing's kind and score, the voice's request, every hearing inside it, and the milliseconds the bus lost in it.
-- **What it deletes:** the segment before the one just cut. So at most three minutes of the room's sound are ever on the disk, and only the windows stay.
+- **What it deletes:** each segment as soon as it's cut, keeping its last 1.5 s in memory for the next one's first window. So at most three minutes of the room's sound are ever on the disk (three segments, and the one just begun), and only the windows stay.
+- **On any stop** (the hours done, an error, Ctrl-C or `SIGTERM`), it stops its recorders and removes `.segments`. A `.segments` left by a run killed outright is removed when the next run starts, and it says so.
 
 The label comes from the voice's lines up to 20 s after the hearing began:
 - `called`: a line let out as a call, or a call found partway into a line;

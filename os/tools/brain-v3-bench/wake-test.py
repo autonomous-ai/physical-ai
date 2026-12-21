@@ -487,6 +487,78 @@ class Windows(unittest.TestCase):
         self.assertEqual(len(got[0]), len(win.HEAD))
 
 
+FAKE_BUS = """#!/usr/bin/env python3
+import os, sys, time
+d = sys.argv[2]
+os.makedirs(d, exist_ok=True)
+open(os.path.join(d, "mic2_audio.jsonl"), "w").close()
+time.sleep(float(sys.argv[sys.argv.index("--seconds") + 1]))
+"""
+
+
+class WindowsRun(unittest.TestCase):
+    """main() with a stand-in pai-bus that records nothing and a journal with nothing in it."""
+
+    def run_main(self, out, take=None):
+        self.procs = procs = []
+        real_popen = win.subprocess.Popen
+
+        def popen(*a, **k):
+            procs.append(real_popen(*a, **k))
+            return procs[-1]
+        bus = os.path.join(os.path.dirname(out), "bus")
+        with open(bus, "w") as f:
+            f.write(FAKE_BUS)
+        os.chmod(bus, 0o755)
+        saved = (win.LINE_AFTER_S, win.JOURNAL_LAG_S, win.OVERLAP_S)
+        win.LINE_AFTER_S, win.JOURNAL_LAG_S, win.OVERLAP_S = 0.1, 0.1, 1
+        try:
+            with mock.patch.object(win.subprocess, "Popen", popen), mock.patch.object(win, "journal", lambda a, b: []), \
+                    mock.patch.object(win, "take", take or (lambda *a: [])):
+                win.main(["--out", out, "--hours", str(2.5 / 3600), "--segment-s", "1", "--pai-bus", bus])
+        finally:
+            win.LINE_AFTER_S, win.JOURNAL_LAG_S, win.OVERLAP_S = saved
+            self.stopped = all(p.poll() is not None for p in procs)
+            for p in procs:
+                if p.poll() is None:
+                    p.kill()
+                    p.wait()
+        return procs
+
+    def test_a_stop_part_way_stops_the_recorders_and_leaves_no_sound_behind(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+
+            def fail(*a):
+                raise RuntimeError("an unreadable row")
+            with self.assertRaises(RuntimeError):
+                self.run_main(out, take=fail)
+            self.assertTrue(self.procs and self.stopped)  # every recorder it started had ended when main returned
+            self.assertFalse(os.path.exists(os.path.join(out, ".segments")))
+
+    def test_a_run_s_files_are_its_own_and_a_leftover_is_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+            os.makedirs(os.path.join(out, ".segments", "s000003"))
+            self.run_main(out)
+            self.assertTrue(self.procs and self.stopped)
+            self.assertEqual(sorted(os.listdir(out)), ["windows.tsv"])
+            self.assertEqual(os.stat(out).st_mode & 0o777, 0o700)
+            self.assertEqual(os.stat(os.path.join(out, "windows.tsv")).st_mode & 0o777, 0o600)
+            os.chmod(out, 0o770)
+            with self.assertRaises(SystemExit):
+                win.main(["--out", out, "--hours", "0"])
+
+    def test_a_window_already_there_is_kept_and_not_listed_twice(self):
+        s = 1000
+        rows = [wake(T0 + 2 * s, 0.97, ago=0)]
+        found = [(T0 + k * 10.0, k, b"\x00\x00" * 160) for k in range(1, 801)]
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(len(win.take(d, rows, found, T0, T0 + 6 * s)), 1)
+            self.assertEqual(os.stat(os.path.join(d, "w-%d.wav" % (T0 + 2 * s))).st_mode & 0o777, 0o600)
+            self.assertEqual(win.take(d, rows, found, T0, T0 + 6 * s), [])
+
+
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=1).result
     sys.exit(0 if result.wasSuccessful() else 1)
