@@ -91,6 +91,15 @@ pub struct SelfPosture {
     pub share: u8,
 }
 
+/// Whether a hand is pushing the lamp, as `body/hand` last said it from
+/// `pai-body` (contract 0.10). `since_us` is when it began to be so, on the
+/// host's monotonic clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfHand {
+    pub pushed: bool,
+    pub since_us: u64,
+}
+
 /// Something the lamp is waiting on: an impulse held, an answer from the
 /// mind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,6 +128,9 @@ pub struct WorldSelf {
     pub posture: Option<SelfPosture>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting: Vec<Waiting>,
+    /// A hand on the body: absent (null) while the body says nothing fresh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand: Option<SelfHand>,
 }
 
 impl WorldSelf {
@@ -326,6 +338,10 @@ pub enum WorldEventKind {
     Paused,
     Touch,
     Outcome,
+    /// A hand began to push the body (`body/hand`, contract 0.10).
+    HandOn,
+    /// The hand let go.
+    HandOff,
 }
 
 /// Something that happened (`world/events`). Each also shows in the kept
@@ -431,12 +447,76 @@ impl GateSenses {
     }
 }
 
-/// What every actor and the choice must hold (`gate/hold`). Written by
-/// `pai-gate` (later).
+/// A scope of `gate/hold` (contract 0.9): what of the lamp's own acts is
+/// held. No scope ever holds what is owed (a reminder, a timer, a task's
+/// news) or what a person asked: [`GateHold::holds`] says so for every
+/// reader.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GateScope {
+    /// Everything the lamp would start by itself, on every output: what
+    /// `pai-gate` holds while the lamp sleeps.
+    Own,
+    /// The lamp's own speech and sound.
+    Speak,
+    /// The lamp's own moves.
+    Move,
+    /// The lamp's own light.
+    Light,
+    /// Every output of the lamp's own: as `own`, named for a reader that
+    /// holds outputs.
+    All,
+}
+
+impl GateScope {
+    pub const EVERY: [Self; 5] = [Self::Own, Self::Speak, Self::Move, Self::Light, Self::All];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Own => "own",
+            Self::Speak => "speak",
+            Self::Move => "move",
+            Self::Light => "light",
+            Self::All => "all",
+        }
+    }
+
+    pub fn parse(scope: &str) -> Option<Self> {
+        Self::EVERY
+            .into_iter()
+            .find(|known| known.as_str() == scope)
+    }
+}
+
+/// Whose an act is, as the gate weighs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActFor {
+    /// Something the lamp starts by itself: the only kind a hold holds.
+    Own,
+    /// Something owed: never held.
+    Owed,
+    /// Something a person asked: never held. Every act the mind calls in
+    /// answer to a line said to the lamp is one, whatever its output.
+    Person,
+}
+
+/// An output an act uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Output {
+    Speak,
+    Move,
+    Light,
+}
+
+/// What every actor and the choice must hold (`gate/hold`), written by
+/// `pai-gate`. A reader asks [`GateHold::holds`], never the scopes itself,
+/// so that no reader holds what is owed or what a person asked. Every act
+/// the mind calls in answer to a person's line is [`ActFor::Person`]
+/// (contract 0.9).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateHold {
-    /// What is held, as short codes (`speak`, `move`, `light`); none when
-    /// nothing is.
+    /// What is held, by [`GateScope`]'s names (`own`, `speak`, `move`,
+    /// `light`, `all`); none when nothing is.
     pub scopes: Vec<String>,
     /// Why, as a short code; always given when anything is held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -463,6 +543,9 @@ impl GateHold {
                 Self::SCOPES_MOST
             ));
         }
+        // A scope this version does not know is passed over by
+        // `scope_list`, not refused: a newer gate's scope never makes this
+        // reader drop the whole hold (contract 0.9).
         for scope in &self.scopes {
             check_code("scope", scope)?;
         }
@@ -471,6 +554,30 @@ impl GateHold {
             None if self.scopes.is_empty() => Ok(()),
             None => invalid("a hold says why".into()),
         }
+    }
+
+    /// The scopes held, by name; any it does not know left out.
+    pub fn scope_list(&self) -> Vec<GateScope> {
+        self.scopes
+            .iter()
+            .filter_map(|scope| GateScope::parse(scope))
+            .collect()
+    }
+
+    /// Whether this hold holds an act `for` someone on `output` (contract
+    /// 0.9): only the lamp's own acts are ever held, by `own` or `all`
+    /// whatever their output, or by their output's own scope. What is owed
+    /// and what a person asked are never held, under any scope.
+    pub fn holds(&self, act: ActFor, output: Output) -> bool {
+        if act != ActFor::Own {
+            return false;
+        }
+        self.scope_list().into_iter().any(|scope| match scope {
+            GateScope::Own | GateScope::All => true,
+            GateScope::Speak => output == Output::Speak,
+            GateScope::Move => output == Output::Move,
+            GateScope::Light => output == Output::Light,
+        })
     }
 }
 
@@ -564,8 +671,9 @@ pub enum AheadState {
 /// Whether memory holds a recall for the line now open (`memory/ahead`,
 /// contract 0.5): kept, from `pai-memory`, for `pai-mind`. No words and no
 /// person's id: what was recalled is fetched by the private ask
-/// `memory/recall {ahead: true}`, answered at once from what is kept. Only
-/// for a known person in view.
+/// `memory/recall {ahead: line}`, the caller's own line, answered at once
+/// from what is kept. Only for a line placed on the one known person in
+/// view, while the eyes still know them there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryAhead {
     /// The line's id; null when no line is kept.

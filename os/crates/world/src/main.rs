@@ -29,6 +29,10 @@ const USAGE: &str = "usage: pai-world [--bus-root ABSOLUTE_DIR] [--zone system|Z
   then; with --check, only those that differ, and status 1 if any does";
 /// Nothing waiting on any topic: rest this long before looking again.
 const REST: Duration = Duration::from_millis(50);
+/// The same on the desk's clock (`--clock-file`), which can run many times
+/// faster than real time: at 30 times, 50 ms is 1.5 s of the desk's time, and
+/// the voice's slide reading (a 50 ms lease) would be over before each look.
+const DESK_REST: Duration = Duration::from_millis(1);
 /// How often pai-world says how it is on `diagnostics`: once a second, as
 /// the topic asks. pai-health takes a part not heard from for 5 s as stale.
 const DIAGNOSTIC_US: u64 = 1_000_000;
@@ -224,7 +228,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             said_at = Some(now);
         }
         if !any {
-            thread::sleep(REST);
+            thread::sleep(if on_desk { DESK_REST } else { REST });
         }
     }
     // Stopped on purpose: pai-health forgets the part rather than count

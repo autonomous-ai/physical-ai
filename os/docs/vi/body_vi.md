@@ -25,6 +25,24 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 ## Chuyển động trong Brain v3
 
 Khi bật bus, `body/move` nhận tên động tác song song với socket hiện có.
+Bảy tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down` và `look_at_face`. Trên dịch vụ này, động tác nhìn được ưu tiên
+hơn bản ghi cùng tên. Khi nhìn theo hướng, đế xoay tối đa 60 đơn vị hoặc đầu ngẩng hay cúi
+tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầu trong tổng cộng
+1,2 giây ở tốc độ chuẩn. Động tác `look_up` theo yêu cầu tách biệt với
+động tác lúc nghỉ. Danh sách cử chỉ qua socket không thay đổi.
+
+Với `look_at_face`, Body dùng khuôn mặt đã được chọn trong luồng điều khiển
+hướng nhìn, với cùng hiệu chuẩn camera và giới hạn sáu giây như khi giữ
+quyền điều khiển. Nếu luồng báo không có mặt, Body bỏ ngay vị trí đã lưu.
+Khi thiếu dữ liệu hợp lệ hoặc hiệu chuẩn, yêu cầu kết thúc một lần với
+`dropped` và lý do `no_face`. Body không quét tìm. Hướng được lấy một lần,
+làm tròn theo bước 20 đơn vị, tối đa 240 đơn vị xoay ngang và 200 đơn vị
+ngẩng hoặc cúi. Động tác vẫn qua các kiểm tra như mọi cử chỉ khác. Ở tốc
+độ chuẩn, đèn quay trong 0,6 giây, giữ 0,4 giây rồi trở về trong 0,6 giây.
+Hoàn tất chỉ xác nhận đèn đã chạy hết động tác, không đảm bảo giao tiếp
+bằng mắt.
+
 [Hợp đồng](../brain-v3-contract.md) quy định yêu cầu và phản hồi. Body kiểm tra
 dịch vụ gửi, đồng hồ của lần khởi động này và thời hạn tối đa 30 giây.
 Skills được yêu cầu đến mức `skill`. Mind được yêu cầu đến mức
@@ -67,3 +85,17 @@ nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn k
 `by` ghi nguồn của yêu cầu đó. Động tác từ socket, cử động lúc nghỉ, quay
 nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
 servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.
+
+## Giữ yên khi đèn trả lời
+
+Theo phát hiện của PM trên #11876 (20/12): khi Voice đang nghĩ hoặc đang nói, Body giữ các cử
+chỉ lấp chỗ của chính đèn: `acknowledge`, `curious`, cái gật đầu sôi nổi (`lively`) và cái quay
+nhìn khi được gọi mà Voice yêu cầu qua socket mood như của chính nó (`conversation`, không nêu bên
+yêu cầu; của skill, yêu cầu có quyền của người hay của máy tính ghép đôi thì không bao giờ bị giữ ở
+đây) đều bị bỏ ngay khi được yêu cầu, báo `held: it answers` (`robot/outcome` là
+`dropped`, lý do `held`). Trên đèn thử chính, một `curious` gặp lực cản đúng giây mà Voice tự cắt
+câu trả lời của mình, vì tưởng tiếng động cơ là có người đang nói. Một cái gật đầu thường (cái gật
+nhỏ theo giọng của chính đèn), cái lắc đầu cho câu "không" và cử chỉ do skill hay người yêu cầu vẫn
+chạy như cũ (`body::held_while_answering`, kiểm thử `the_lamp_holds_its_own_fills_while_it_answers` và
+`only_the_voices_own_fill_is_held_while_it_answers`).
+Cử chỉ lấp chỗ đã chạy trước khi câu trả lời bắt đầu thì chạy hết.

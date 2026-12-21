@@ -45,7 +45,8 @@ notifications. Callers that still use sockets need no changes.
 | Service | Type stem | Allowed unit and user | Body |
 |---|---|---|---|
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
-| `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request |
+| `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
+| `memory/recall` | same | pai-mind.service as root (Brain v3) | The same; never remember or forget |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
@@ -217,6 +218,55 @@ host watchdog fails a stuck fixture; it is not the release condition.
 Joining a failed worker propagates its failure on the normal path and
 avoids a second panic during an existing assertion unwind. Rule listing,
 unlinked-journal rejection, forgetting and empty recall checks remain.
+
+## Recall ahead of the turn (`memory/ahead`, Brain v3)
+
+With `--bus-root`, memory recalls when a person's line opens, so the mind
+reads what it knows of them at the end of the line with no search on the
+answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
+
+- **A line opens** on `hearing/line`, a line id not seen before: the id
+  `mind/hear` carries for the same line.
+- **For whom:** only the person the line is placed on. `hearing/line`'s
+  `who` is that person's slot, and the voice gives it only for the one seen
+  saying the line (the contract). The slot must be the one person in view
+  and known in `world/state` (`people_in_view` and `known_in_view` both 1,
+  and `people[who].known`), and the eyes must know them at the lamp
+  (`eyes/who` `{"known": true}`, asked as `pai-memory.service` within
+  300 ms; their memory id, or the id of their name as the voice keys it).
+  A line placed on nobody (someone speaking off camera), a room of more
+  than one, no world view or no eyes' answer: nothing is recalled. A line
+  placed only after it opened is recalled then; a later message of the line
+  that takes its placement back, or moves it to another slot, drops what was
+  kept (and recalls again for the new slot). Until the voice says
+  `hearing/line`, nothing is recalled ahead. The name is read and never
+  kept or said; the id stays in pai-memory.
+- **Still them:** while a recall is kept, memory asks the eyes again every
+  0.5 s, on its watcher's thread (never the store's loop), with the same
+  world view check. Another person or nobody at that slot drops what was
+  kept at once.
+- **The recall** is the person's own `about_me` (their summary and newest
+  kept, preference and profile lines), sent on memory's own socket, so the
+  one loop that owns the store serves it in order with every other request.
+- **Kept** in pai-memory until the next line opens or 60 s pass. Any forget
+  drops it, and drops the person named too.
+- **Said** on `memory/ahead` (kept, on change and each second; type
+  `pai_msgs/MemoryAhead`): `{line, known, state: "recalling" | "ready" |
+  "none", entries, took_ms, at_us}`. No words and no id: the recall is a
+  person's words, and no topic carries those.
+- **On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual
+  lamp's `DIR/scene-clock` and `pai-sim-scene`): the lines and the world
+  view it reads, its times above and what it says follow the scene. Every
+  service, the store's days and `memory/forgot` stay on the lamp's own
+  clock. A clock file that can't be read ends the start.
+- **Taken** with `memory/recall` and `{"ahead": "<line>"}`, the caller's
+  own line: the kept `about_me` answer with `"ahead": "<line>"` added, only
+  while the eyes said within the last 1.5 s that it is still the same
+  person. Otherwise the error `none` (nothing kept for that line, another
+  line's id, `{"ahead": true}`, or not confirmed lately), `not_ready` (still
+  recalling) or `bad_ahead`. A caller that names whose turn it is
+  (`"person": "<id>"`, as the voice can) gets it only if it is that same
+  person. The store is not asked. pai-voice and pai-mind may ask.
 
 ## Forgets told on the bus (`memory/forgot`)
 

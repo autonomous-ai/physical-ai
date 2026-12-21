@@ -402,7 +402,7 @@ pub enum RunsAs {
 
 /// The most each part's caller may ask at, by its systemd unit (phase 0 of
 /// the lamp programming protocol, #3504): a claim above it is held to it.
-pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 7] = [
+pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 6] = [
     ("pai-voice.service", RunsAs::Root, Priority::Person),
     // The app's light preview asks at conversation (`cloud/src/lamp.rs`).
     ("pai-cloud.service", RunsAs::Lampos, Priority::Conversation),
@@ -415,7 +415,6 @@ pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 7] = [
     ("pai-skills.service", RunsAs::Lampos, Priority::Skill),
     // The programming door (#3715), not `pai-controls`, the touch pads.
     ("pai-control.service", RunsAs::Lampos, Priority::Skill),
-    ("pai-addons.service", RunsAs::Lampos, Priority::Idle),
     ("pai-expression.service", RunsAs::Lampos, Priority::Idle),
 ];
 
@@ -449,7 +448,6 @@ mod tests {
         assert_eq!(most(Some("pai-actions.service"), 990), Some(Conversation));
         assert_eq!(most(Some("pai-skills.service"), 990), Some(Skill));
         assert_eq!(most(Some("pai-control.service"), 990), Some(Skill));
-        assert_eq!(most(Some("pai-addons.service"), 990), Some(Idle));
         assert_eq!(most(Some("pai-expression.service"), 990), Some(Idle));
         // Root's own helpers keep what they ask.
         assert_eq!(most(Some("pai-waking.service"), 0), None);

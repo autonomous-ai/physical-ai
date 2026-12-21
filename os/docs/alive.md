@@ -132,7 +132,7 @@ Tests: `alive.rs` `with_the_switch_the_nights_sleep_says_it_rests_through_sounds
 and `only_expressions_state_says_it_rests_through_sounds`.
 `expression/state` names it `stirring`. The ring is not lifted: the
 voice's ring worker owns the ring at night and reads nothing of
-Expression's (`expression/light` has no reader), so a lift there would
+Expression's (it publishes no light), so a lift there would
 show nowhere; a ring half is the ring worker's, after a lamp look at the
 head's. Tests in `night_sleep.rs`:
 `with_the_switch_a_sound_of_no_words_ending_in_thinking_does_not_wake_the_lamp`,
@@ -242,8 +242,13 @@ fresh Expression, no answer in time, a spent bound). A refusal that passes
 with the moment (the voice in a turn, a hand, a lean) or an admitted rest
 clears it. Otherwise it says nothing, the last claim goes stale within
 180 s, and Expression's own sleep takes the night; a person's `on: false`
-is still said. pai-skills' journal says each change once (`night sleep
-cannot rest (...)`, `night sleep can rest again`); the test is
+is still said. pai-skills' journal says `night sleep cannot rest (...)`
+once a renewal is missed while it cannot, a minute after the last claim
+said (at once if none was), whatever its reasons do meanwhile, so a
+lasting outage is told before the last claim goes stale; a moment of
+stale receipts between renewals changes nothing and says nothing (Kai
+lamp-52e6, 20 Dec: a pair every few minutes by day). `night sleep can
+rest again` only follows it (`routine::ClaimClock`); the test is
 `a_rest_always_refused_gives_the_night_to_the_fallback`, which fails with
 the claim read from the file alone. The journal says each change once:
 `pai-expression: no skill claims the night's sleep: Expression sleeps by

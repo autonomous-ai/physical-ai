@@ -166,7 +166,12 @@ fn admitted(
     {
         return None;
     }
-    let clip = clips::named(&ask.r#move).or_else(|| moves.named(&ask.r#move))?;
+    let clip = clips::LOOKS
+        .iter()
+        .find(|clip| clip.name == ask.r#move)
+        .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
+        .or_else(|| clips::named(&ask.r#move))
+        .or_else(|| moves.named(&ask.r#move))?;
     if crate::idle::is_move(clip) || clip.name == clips::CALLED.name {
         return None;
     }
@@ -194,7 +199,9 @@ struct End {
 }
 
 fn reason(why: &str) -> &'static str {
-    if why == "dropped: waiting for a hand" {
+    if why == "dropped: no face in view" {
+        "no_face"
+    } else if why == "dropped: waiting for a hand" {
         "waiting"
     } else if why.contains("would tip") {
         "anti_tip"
@@ -373,6 +380,28 @@ pub fn simulated_port(unit: &str, device: &std::path::Path) -> bool {
         })
 }
 
+/// A scene's clock is the virtual lamp's: `pai-sim`'s unit, with a device that
+/// is a PTY (`/dev/pts/N` on Linux, `/dev/ttysNNN` on a Mac), in a container
+/// or not. No product unit is `pai-sim`, and a real servo line is no PTY
+/// (`/dev/ttyUSB0`, `/dev/ttyACM0`, `/dev/ttyS0`, a by-id link to one). Only
+/// `--clock-file` asks this: who may call the door stays `simulated_port`'s.
+pub fn scene_port(unit: &str, device: &std::path::Path) -> bool {
+    unit == "pai-sim" && device.canonicalize().is_ok_and(|p| is_pty(&p))
+}
+
+/// A PTY's own name: `/dev/pts/N` (Linux) or `/dev/ttysNNN` (a Mac).
+fn is_pty(path: &std::path::Path) -> bool {
+    let digits = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    let name = path.file_name().and_then(|n| n.to_str());
+    match path.parent().and_then(|p| p.to_str()) {
+        Some("/dev/pts") => name.is_some_and(digits),
+        Some("/dev") => name
+            .and_then(|n| n.strip_prefix("ttys"))
+            .is_some_and(digits),
+        _ => false,
+    }
+}
+
 // The container has no service manager. The bus checks credentials, and
 // on the worker we compare the kernel's executable to the installed peer.
 // Neither the claimed source nor the process name grants authority.
@@ -391,9 +420,124 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
     })
 }
 
+/// The virtual lamp's scene clock (`pai-sim scene-clock`): a file the scene
+/// player moves, `MONOTONIC_US WALL_MS`, read at each use, and its boot id.
+/// On a scene only the body's `robot/outcome` follows it (the contract's
+/// "On a scene's clock": topics only), so the scene's checks see one clock.
+/// Its door and its claims stay the host's, and so do its pose and joints:
+/// `pai-posture` takes a scene's joints from the scene, not from the real
+/// body (#11936).
+pub struct SceneClock {
+    reading: Arc<SceneReading>,
+    boot: String,
+}
+
+/// The scene clock's file, its last good reading kept: a file gone or half
+/// written mid-run holds the time where it was (as `pai-posture`).
+struct SceneReading {
+    path: std::path::PathBuf,
+    last: std::sync::Mutex<(u64, u64)>,
+}
+
+impl SceneReading {
+    fn read(path: &std::path::Path) -> Option<(u64, u64)> {
+        let text = std::fs::read_to_string(path).ok()?;
+        let mut words = text.split_whitespace();
+        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+    }
+
+    /// `(monotonic_us, wall_ms)` now, or the last good reading.
+    fn now(&self) -> (u64, u64) {
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(read) = Self::read(&self.path) {
+            *last = read;
+        }
+        *last
+    }
+}
+
+impl SceneClock {
+    /// The clock in `path`, under the boot id `boot`; refused unless the file
+    /// holds a clock now.
+    pub fn new(path: &std::path::Path, boot: &str) -> io::Result<Self> {
+        let first = SceneReading::read(path).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
+                    path.display()
+                ),
+            )
+        })?;
+        Ok(Self {
+            reading: Arc::new(SceneReading {
+                path: path.to_owned(),
+                last: std::sync::Mutex::new(first),
+            }),
+            boot: boot.to_owned(),
+        })
+    }
+
+    /// The scene's monotonic time now.
+    pub fn now_us(&self) -> u64 {
+        self.reading.now().0
+    }
+
+    /// `bus` on this clock and boot id.
+    fn bus(&self, bus: Bus) -> Bus {
+        let (wall, monotonic) = (Arc::clone(&self.reading), Arc::clone(&self.reading));
+        bus.clocks(move || wall.now().1, move || monotonic.now().0)
+            .boot_id(Some(&self.boot))
+    }
+}
+
+/// Where the body's outcomes go: `robot/outcome`, stamped on the host's
+/// clock, or on a scene's ([`SceneClock`]).
+pub struct Outcomes {
+    publisher: pai_bus::Publisher,
+    scene: Option<Arc<SceneReading>>,
+}
+
+impl Outcomes {
+    /// On `bus`'s own clock.
+    pub fn on(bus: &Bus) -> io::Result<Self> {
+        Ok(Self {
+            publisher: bus.publisher_declared(
+                RobotOutcome::TOPIC,
+                &RobotOutcome::declaration(),
+                "body",
+            )?,
+            scene: None,
+        })
+    }
+
+    /// On `scene`'s clock: its time, stamped as its boot's, on `bus`'s root.
+    pub fn on_scene(bus: Bus, scene: &SceneClock) -> io::Result<Self> {
+        let bus = scene.bus(bus);
+        let mut outcomes = Self::on(&bus)?;
+        outcomes.publisher.stamp_monotonic_clock();
+        outcomes.scene = Some(Arc::clone(&scene.reading));
+        Ok(outcomes)
+    }
+
+    /// `value`, of an end at `at` on the host's clock, said then, or at the
+    /// scene's now.
+    fn publish(&mut self, value: &mut RobotOutcome, at: u64) -> io::Result<()> {
+        value.at_us = self.scene.as_ref().map_or(at, |scene| scene.now().0);
+        self.publisher.publish_json(value.at_us, value).map(drop)
+    }
+}
+
 impl Door {
-    pub fn open(moves: &Loaded, simulated: bool) -> io::Result<Self> {
+    pub fn open(moves: &Loaded, simulated: bool, scene: Option<&SceneClock>) -> io::Result<Self> {
         let bus = Bus::from_environment()?;
+        let outcomes = match scene {
+            Some(scene) => Outcomes::on_scene(Bus::from_environment()?, scene)?,
+            None => Outcomes::on(&bus)?,
+        };
         let callers = [Writer::same_user()];
         let server = Server::bind(
             &bus,
@@ -402,25 +546,33 @@ impl Door {
             "body",
             if simulated { &callers } else { CALLERS },
         )?;
-        Self::start(
-            &bus,
+        Self::start_with(
             server,
             Loaded {
                 moves: moves.moves.clone(),
                 refused: vec![],
             },
             simulated,
+            outcomes,
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn start(
         bus: &Bus,
-        mut server: Server,
+        server: Server,
         moves: Loaded,
         simulated: bool,
     ) -> io::Result<Self> {
-        let mut publisher =
-            bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "body")?;
+        Self::start_with(server, moves, simulated, Outcomes::on(bus)?)
+    }
+
+    pub(crate) fn start_with(
+        mut server: Server,
+        moves: Loaded,
+        simulated: bool,
+        mut outcomes: Outcomes,
+    ) -> io::Result<Self> {
         let (send, asks) = mpsc::sync_channel(LIMIT);
         let (results, ends) = mpsc::sync_channel::<End>(LIMIT);
         let (legacy, events) = mpsc::sync_channel::<End>(256);
@@ -441,7 +593,7 @@ impl Door {
                         |(a, start)| (a.id, a.cause, start),
                     );
                     let what = format!("move.{}", end.motion.name);
-                    let value = RobotOutcome {
+                    let mut value = RobotOutcome {
                         ask: id,
                         cause,
                         who: Actor::Body,
@@ -457,7 +609,7 @@ impl Door {
                         took_ms: end.at.saturating_sub(since) / 1000,
                     };
                     debug_assert!(value.check().is_ok());
-                    if publisher.publish_json(end.at, &value).is_err() {
+                    if outcomes.publish(&mut value, end.at).is_err() {
                         eprintln!("pai-body: outcome publish failed");
                     }
                 };
@@ -687,6 +839,87 @@ impl Drop for Door {
 #[cfg(test)]
 mod simulated_tests {
     use super::*;
+    /// On a scene the body's outcome is the scene's: its time, and stamped as
+    /// its boot's, so the scene's checks see one clock (`one-clock`). An end
+    /// the body timed on the host's clock is said at the scene's now.
+    #[test]
+    fn on_a_scene_an_outcome_is_said_at_the_scene_s_time_and_stamped_as_its() {
+        let root = std::env::temp_dir().join(format!("bs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("b")).unwrap();
+        let file = root.join("scene-clock");
+        std::fs::write(&file, "5000000 1000").unwrap();
+        let scene = SceneClock::new(&file, "pai-sim-scene").unwrap();
+        let mut outcomes = Outcomes::on_scene(Bus::new(root.join("b")).unwrap(), &scene).unwrap();
+        let reader = scene.bus(Bus::new(root.join("b")).unwrap());
+        let mut told = reader
+            .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
+            .unwrap();
+        let mut value = RobotOutcome {
+            ask: "body-1-1".into(),
+            cause: None,
+            who: Actor::Body,
+            what: "move.company-lean".into(),
+            outcome: pai_msgs::Went::Did,
+            why: None,
+            by: None,
+            at_us: 0,
+            took_ms: 600,
+        };
+        outcomes.publish(&mut value, 123).unwrap();
+        let message = told.recv(Duration::from_secs(3)).unwrap().unwrap();
+        assert_eq!(
+            (message.header.clock.as_deref(), message.header.at_us),
+            (Some("pai-sim-scene"), 5_000_000)
+        );
+        assert_eq!(message.parse::<RobotOutcome>().unwrap().at_us, 5_000_000);
+        // Not a clock: refused at start.
+        std::fs::write(&file, "soon").unwrap();
+        assert!(SceneClock::new(&file, "pai-sim-scene").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A scene's clock goes with pai-sim's PTY, on Linux (`/dev/pts/N`) and on
+    /// a Mac (`/dev/ttysNNN`), in a container or not; never with a serial line.
+    #[test]
+    fn a_scene_port_is_pai_sim_s_pty_on_linux_and_on_a_mac() {
+        assert!(is_pty(std::path::Path::new("/dev/pts/3")));
+        assert!(is_pty(std::path::Path::new("/dev/ttys003")));
+        for real in [
+            "/dev/ttyS0",
+            "/dev/ttyUSB0",
+            "/dev/ttyACM0",
+            "/dev/pts/ptmx",
+            "/dev/ttys",
+            "/dev/tty.usbserial-10",
+            "/dev/cu.usbmodem1101",
+            "/tmp/pts/3",
+        ] {
+            assert!(!is_pty(std::path::Path::new(real)), "{real}");
+        }
+    }
+
+    #[test]
+    fn pai_sim_s_own_pty_takes_a_scene_s_clock_and_a_product_unit_does_not() {
+        use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+        grantpt(&master).unwrap();
+        unlockpt(&master).unwrap();
+        let name = ptsname(&master, Vec::new()).unwrap();
+        let device = std::path::PathBuf::from(name.to_str().unwrap());
+        // the link pai-sim gives the body, as a lamp's by-id link would be
+        let root = std::env::temp_dir().join(format!("body-pty-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir(&root).unwrap();
+        let link = root.join("servo");
+        std::os::unix::fs::symlink(&device, &link).unwrap();
+        assert!(scene_port("pai-sim", &device), "{}", device.display());
+        assert!(scene_port("pai-sim", &link));
+        assert!(!scene_port("pai-body", &device));
+        assert!(!scene_port("pai-sim", &root));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn only_an_installed_peer_can_speak_for_a_simulated_unit() {
         let root = std::env::temp_dir().join(format!("body-peer-{}", std::process::id()));

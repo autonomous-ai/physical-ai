@@ -1,6 +1,6 @@
 # Brain v3: the twelve rules that stay in code
 
-Part of [Brain v3](brain-v3.md), step one. The design keeps twelve rules in code when the thinking moves to `pai-mind` (section 1, prefrontal cortex). This page names them, says where each lives today (file and line, on this branch's base, main `87324dc266`), and which program owns it in v3. The mind's checklist (every rule around the voice's model call, each one's fate) points here by number when a rule's fate is "stays in code".
+Part of [Brain v3](brain-v3.md), step one. The design keeps twelve rules in code when the thinking moves to `pai-mind` (section 1, prefrontal cortex). This page names them, says where each lives today (file and line, on this branch's base, main `87324dc266`), and which program owns it in v3. The mind's checklist (every rule around the voice's model call, each one's fate) points here by number when a rule's fate is "stays in code". [The voice's rule hooks](brain-v3-voice-rules.md) gives the file and line of each hook that keeps one of them.
 
 **What makes a rule one of the twelve.** A model must never be able to talk the lamp out of it: a person's safety, the lamp's own safety, a person's privacy, or the lamp hearing and speaking at all. Each one is decided in a few milliseconds with no model, and none waits on the mind. The design names stop, mute, the slide, safety and not hearing itself. The rest are read from the design's sections 1, 3 and 5 and from the KEEP rows of [the old-rules audit](cleanup-1214/old-rules-audit.md). Nowhere else in the repo lists the twelve, so this list is a proposal until the PM confirms it.
 
@@ -24,8 +24,9 @@ Part of [Brain v3](brain-v3.md), step one. The design keeps twelve rules in code
 None of the twelve moves into `pai-mind`, and the mind must never be the way round one. So `pai-mind` checks its side in code before every ask (`crates/mind/src/rules.rs`, and its README's "The twelve rules"):
 
 - **R1, R4, R5:** a stop ends the acts too. Once the voice stops reading the answer, or a newer line comes, nothing more is asked.
-- **R5's motion, R9:** an act whose scope `gate/hold` holds (`move`, `light`, `all`) is not asked. The gate's `own` never holds a person's line.
-- **R11, R12:** the model is given only the lamp's own settings (volume, light, timers), through `pai-actions`, which keeps the night's limits. No act in a person's name is offered to it.
+- **R5's motion, R9:** each act is asked of `GateHold::holds` as a person's (contract 0.9, 0.10). Every act in answer to a line is the person's, and no scope holds one, so a person's turn is never held in part; the body and the voice keep their own reflexes to a hand.
+- **R11, R12:** the model is given only the lamp's own settings (volume, light, timers), through `pai-actions`, which keeps the night's limits. No other act in a person's name from `pai-actions` is offered to it.
+- **R12, a task for an agent:** the one act in a person's name the mind offers (`crates/mind/src/tasks.rs`, #11875). `start_agent_task` only prepares the work; `confirm_agent_task` starts it only on a later line, within 120 s, with no check of who said it (as today's voice; the contract's consent), and is offered to the model only while such a yes could count. A plain no drops it. `pai-tasks`' own guard on the confirm stays as it is.
 
 ## Close, but not in the twelve
 

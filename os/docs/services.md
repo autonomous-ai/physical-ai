@@ -143,7 +143,7 @@ the line, so `PAI_SECOND_SPEAKING_FACE=on` and `PAI_EYES_SPEAKING=on` in
 refused and every read is brief.
 
 `pai-services.service` is in `lamp-update install`'s list and enabled on
-every lamp, as `pai-addons.service` is, but `pai-services` opens no socket
+every lamp, but `pai-services` opens no socket
 unless `PAI_SERVICES=on` is in its environment (or it is started with
 `--enable`, which its unit does not pass): off, it says one line and exits 0
 at once, so the unit stays inactive and is not restarted. It starts only once
