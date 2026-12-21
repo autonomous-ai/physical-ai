@@ -7464,8 +7464,7 @@ fn conversation_with_gate_inner(
             // unheard for its 3 s, or not `pai-gate`'s, and capture closes by
             // the mute's own path. Its own reading went first above, so a
             // slide or a person's mute still closes as fast as before.
-            if let Some(shut) = gate_shut(&crate::gate_senses::Senses::process(), monotonic_us())
-            {
+            if let Some(shut) = gate_shut(&crate::gate_senses::Senses::process(), monotonic_us()) {
                 let revoked = revoke_for_mute(owner, reply, |snapshot| rig.publish(snapshot));
                 tell_eyes_no(eyes_link.as_mut(), "gate/senses shut");
                 record_mute_revocation(trace, revoked);
@@ -19124,8 +19123,14 @@ mod tests {
     #[test]
     fn the_wait_names_the_gate_only_over_an_opening() {
         use crate::bus_out::Waiting;
-        assert_eq!(super::waiting_on_gate(Waiting::Opening, false), Waiting::Gate);
-        assert_eq!(super::waiting_on_gate(Waiting::Opening, true), Waiting::Opening);
+        assert_eq!(
+            super::waiting_on_gate(Waiting::Opening, false),
+            Waiting::Gate
+        );
+        assert_eq!(
+            super::waiting_on_gate(Waiting::Opening, true),
+            Waiting::Opening
+        );
         for own in [
             Waiting::Switch,
             Waiting::Muted,

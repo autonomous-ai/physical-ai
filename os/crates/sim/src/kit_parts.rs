@@ -518,7 +518,10 @@ mod tests {
         let dir = folder("gate-voice");
         let refused = gate_for_real_voice(&dir).unwrap_err();
         assert!(refused.contains("--real-voice needs pai-gate"), "{refused}");
-        assert!(refused.contains("cargo build --release -p pai-gate"), "{refused}");
+        assert!(
+            refused.contains("cargo build --release -p pai-gate"),
+            "{refused}"
+        );
         std::fs::write(dir.join("pai-gate"), "").unwrap();
         assert!(gate_for_real_voice(&dir).is_ok());
     }
