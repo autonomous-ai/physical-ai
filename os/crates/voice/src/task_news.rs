@@ -576,19 +576,36 @@ fn offer_once_more(
     true
 }
 
+/// How many cuts by a line with no words a task's news keeps its retry
+/// through ([`retry_kept`], #10162); a later one counts, as a line with
+/// words does. A sound that comes with every telling (a motor's click, the
+/// wait cue's echo) would otherwise offer the news again for as long as it
+/// waits.
+const RETRIES_KEPT_MOST: usize = 2;
+
 /// [`Wake::RetryKept`] at the reader: the cut of the news `key` by a line
-/// with no words is not counted (#10162). Let go at that cut (none of it
-/// played a second time), it is offered once more after all. Whether a
-/// read is due now.
+/// with no words is not counted (#10162), at most [`RETRIES_KEPT_MOST`]
+/// times a key (`kept`). Let go at that cut (none of it played a second
+/// time), it is offered once more after all. Whether a read is due now.
 fn retry_kept(
     key: String,
     once: &mut BTreeSet<String>,
+    kept: &mut BTreeMap<String, usize>,
     offered: &mut BTreeSet<String>,
     unplayed: &mut BTreeSet<String>,
 ) -> bool {
-    if !once.remove(&key) {
+    if !once.contains(&key) {
         return false;
     }
+    let times = kept.entry(key.clone()).or_default();
+    if *times >= RETRIES_KEPT_MOST {
+        eprintln!(
+            "pai-voice: task news ({key}) cut by a line with no words: {RETRIES_KEPT_MOST} retries kept already, so this cut counts"
+        );
+        return false;
+    }
+    *times += 1;
+    once.remove(&key);
     eprintln!("pai-voice: task news ({key}) cut by a line with no words: the retry is kept");
     !unplayed.contains(&key) && offer_once_more(key, once, offered, unplayed)
 }
@@ -1918,6 +1935,9 @@ fn read_forever(
     // ponytail: `once` grows by one key a cut news for the voice's life; a
     // bounded list like `BEGUN_KEPT` if that ever counts.
     let (mut once, mut unplayed) = (BTreeSet::new(), BTreeSet::new());
+    // Retries kept through cuts by a line with no words, by key (#10162):
+    // as long-lived as `once`, which it bounds; let go of only once heard.
+    let mut kept = BTreeMap::new();
     // The first pass reads; with `events_live`, so does a woken one.
     let mut first = true;
     let mut woken = false;
@@ -1939,9 +1959,10 @@ fn read_forever(
                     woken |= offer_once_more(key, &mut once, &mut offered, &mut unplayed);
                 }
                 Wake::RetryKept(key) => {
-                    woken |= retry_kept(key, &mut once, &mut offered, &mut unplayed);
+                    woken |= retry_kept(key, &mut once, &mut kept, &mut offered, &mut unplayed);
                 }
                 Wake::Heard(key) => {
+                    kept.remove(&key);
                     unplayed.remove(&key);
                 }
             }
@@ -2045,7 +2066,7 @@ fn read_forever(
                     }
                 }
                 Ok(Wake::RetryKept(key)) => {
-                    if retry_kept(key, &mut once, &mut offered, &mut unplayed) {
+                    if retry_kept(key, &mut once, &mut kept, &mut offered, &mut unplayed) {
                         woken = true;
                         next = next.min(read_at + woken_gap);
                     }
@@ -2053,6 +2074,7 @@ fn read_forever(
                 // Heard while offered once more: kept as told again now,
                 // for the voice's waiting news, though nothing is read.
                 Ok(Wake::Heard(key)) => {
+                    kept.remove(&key);
                     if unplayed.remove(&key) {
                         next = next.min(read_at + woken_gap);
                     }
@@ -7104,33 +7126,65 @@ mod tests {
     #[test]
     fn a_cut_by_a_line_with_no_words_keeps_the_retry() {
         let key = || "s1:3:1".to_owned();
-        let mut sets = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-        // Told again before each cut, as news offered once more is.
-        let cut = |(once, offered, unplayed): &mut Sets| {
-            unplayed.remove(&key());
-            offer_once_more(key(), once, offered, unplayed)
-        };
-        let kept =
-            |(once, offered, unplayed): &mut Sets| retry_kept(key(), once, offered, unplayed);
+        let mut sets = Sets::default();
+        let (cut, kept) = (cut_at_telling, retry_kept_at_cut);
         // Cut by a sound: offered once more, and the cut not counted.
         assert!(cut(&mut sets));
         assert!(!kept(&mut sets));
-        assert!(sets.2.contains(&key()) && sets.0.is_empty());
+        assert!(sets.3.contains(&key()) && sets.0.is_empty());
         // Cut by words: the retry it kept, spent; the next cut lets it go.
         assert!(cut(&mut sets));
         assert!(!cut(&mut sets));
         // That last cut's line had no words: offered once more after all.
         assert!(kept(&mut sets));
-        assert!(sets.2.contains(&key()));
+        assert!(sets.3.contains(&key()));
         // A line with words cut it once more: let go.
         assert!(!cut(&mut sets));
         // A retry kept for news never cut is nothing.
-        let mut never = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        let mut never = Sets::default();
         assert!(!kept(&mut never));
-        assert!(never.2.is_empty());
+        assert!(never.3.is_empty());
     }
 
-    type Sets = (BTreeSet<String>, BTreeSet<String>, BTreeSet<String>);
+    /// The reader's `once`, `kept`, `offered` and `unplayed`.
+    type Sets = (
+        BTreeSet<String>,
+        BTreeMap<String, usize>,
+        BTreeSet<String>,
+        BTreeSet<String>,
+    );
+
+    /// A telling of "s1:3:1" cut before any of it played: told again
+    /// first, as news offered once more is ([`offer_once_more`]).
+    fn cut_at_telling((once, _, offered, unplayed): &mut Sets) -> bool {
+        unplayed.remove("s1:3:1");
+        offer_once_more("s1:3:1".into(), once, offered, unplayed)
+    }
+
+    /// That cut's line ended with no words ([`retry_kept`]).
+    fn retry_kept_at_cut((once, kept, offered, unplayed): &mut Sets) -> bool {
+        retry_kept("s1:3:1".into(), once, kept, offered, unplayed)
+    }
+
+    /// #10162, P1 on its review: a sound that comes with every telling
+    /// keeps the retry [`RETRIES_KEPT_MOST`] times only; then its cuts
+    /// count, and the news is let go, never offered again by a later one.
+    #[test]
+    fn a_sound_at_every_telling_keeps_the_retry_only_so_often() {
+        let mut sets = Sets::default();
+        let mut tellings = 1;
+        while cut_at_telling(&mut sets) {
+            tellings += 1;
+            retry_kept_at_cut(&mut sets);
+            assert!(tellings <= 10, "offered again without end");
+        }
+        // Each kept retry is one telling more than #11410's two, and the
+        // first cut past them is the news's one retry.
+        assert_eq!(tellings, RETRIES_KEPT_MOST + 2);
+        assert!(!retry_kept_at_cut(&mut sets));
+        assert!(!cut_at_telling(&mut sets));
+        assert!(!sets.3.contains("s1:3:1"));
+    }
 
     /// #10162: the cut is joined to the line that made it by its turn; only
     /// that line's words back with none in them keep the retry, and only
