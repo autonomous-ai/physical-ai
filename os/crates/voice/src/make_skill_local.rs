@@ -6515,32 +6515,37 @@ pub const JUDGE_WITHIN: Duration = Duration::from_millis(6_000);
 /// The most bytes of the judge's answer read, about 300 tokens.
 const JUDGE_MOST_BYTES: usize = 1_200;
 
-/// The judge's system prompt. It tells the judge what a watch's parts
-/// mean (#11340, 22385): conditional "tell me if/when" asks were judged
-/// unrelated, the middle form's own clock watch granted `net`
-/// (`make_no_cannot::skill_text_told`) among them, which a judge told only
-/// of colours and times can't read: a `task` step,
-/// a `clock/local` trigger's `known` and its cooldown or one-minute
-/// `during` (on its `days` when it names them), and
-/// [`crate::make_no_cannot::TELL_ONCE`]. It rules on what the skill does
-/// and when, never on its grants or whether the lamp can reach the data:
-/// the lamp's own checks and routes do (#8079's watch, the middle form's
-/// `net`), and a no here would end the make before them.
-const JUDGE_SYSTEM: &str = "You check whether a voice assistant made the skill a person asked \
-                            for. The made skill is its name and its skill.toml: judge what it \
-                            does and when it runs, however its words differ from the ask (a \
-                            colour as a code, a time as a trigger). A [[do]] task step is the \
-                            lamp's agent doing the task's words each time the skill runs. Do \
-                            not rule on its grants or on whether the lamp can reach the data it \
-                            needs: the lamp's own checks do that. A trigger on clock/local with field known runs on the \
-                            lamp's clock: with a cooldown and no during, every cooldown; with a \
-                            one-minute during, once at that time each day, or only on its days \
-                            when it names them. tell = \
-                            \"once_while_holding\" tells the person once each time what the task \
-                            checks comes to hold. So \"tell me if\" or \"tell me when\" \
-                            something happens asks for a watch: a skill that checks it on the \
-                            clock or on an event and tells when it holds does what was asked. \
-                            Answer yes or no, one word.";
+/// The judge's system prompt: how to read a skill.toml (#11340's watch
+/// parts; #10680's `asks`, presence and light steps, and the two changes
+/// the lamp itself makes, a one-word phrase's added word and a colour's
+/// nearest, each judged no on 23756). It rules on what the skill does and
+/// when, never on its grants or reach: the lamp's own checks do.
+const JUDGE_SYSTEM: &str = "You check whether a voice assistant made the skill a person asked for. \
+                            The made skill is its name and its skill.toml: judge what it does and \
+                            when it runs, however its words differ from the ask. asks lists \
+                            phrases that start it: it runs each time the person says one, so a \
+                            skill with asks and no trigger does \"when I say ...\" asks. A phrase \
+                            needs two words, so when the person named one word, asks holds that \
+                            word with one more (\"party time\" for \"party\", \"ocean time\" for \
+                            \"ocean\") and the lamp tells them to say that: count it as their \
+                            phrase. A trigger on room/presence or humans/faces/tracked runs when \
+                            someone is at the desk (\"when I sit down\"). A trigger on clock/local \
+                            with field known runs on the lamp's clock: with a cooldown and no \
+                            during, every cooldown (\"1h\" is hourly); with a one-minute during, \
+                            once at that time each day, or only on its days when it names them. A \
+                            light step's colour is the nearest the lamp has: white stands for \
+                            \"warm white\" or \"cool white\", and a colour may be a code. Its \
+                            level is its brightness from 1 to 5, dim lowers it, out = true turns \
+                            it off, and for is how long the step holds, never when it runs; light \
+                            steps in a row flash, fade or flicker. cue = \"hum\" hums. A [[do]] \
+                            task step is the lamp's agent doing the task's words each time the \
+                            skill runs. tell = \"once_while_holding\" tells the person once each \
+                            time what the task checks comes to hold, so \"tell me if\" or \"tell \
+                            me when\" something happens asks for a watch: a skill that checks it \
+                            on the clock or on an event and tells when it holds does what was \
+                            asked. Do not rule on its grants or on whether the lamp can reach the \
+                            data it needs: the lamp's own checks do that. Answer yes or no, one \
+                            word.";
 
 /// The judge's answer to `question` ([`made_skill::judge_ask`]) from the
 /// make's own chat, on a thread of its own, within [`JUDGE_WITHIN`]: yes,
@@ -8224,16 +8229,19 @@ light = { dim = 1 }
                                 example.com web page and tell me what it says";
 
     /// #7621: moon-time, made of Fourteen's line, is
-    /// judged in one more call of the make's chat; its no refuses it with
-    /// no repair and no agent, nothing kept or put on, and the voice model
+    /// judged in one more call of the make's chat; its no, given again when
+    /// asked once more (#10680), refuses it with no repair and no agent, nothing kept or put on, and the voice model
     /// is told to say exactly the ask-again line, never the skill's name.
     #[test]
     fn a_make_judged_not_what_was_asked_is_asked_again_with_no_repair() {
         made_skill::set_english_here(Some(true));
         made_skill::set_asks_here(Some(true));
         let (root, keeping) = keeping("unrelated-judged");
-        let (url, served) =
-            service_sent(vec![(200, MOON_TIME.to_owned()), (200, "No.".to_owned())]);
+        let (url, served) = service_sent(vec![
+            (200, MOON_TIME.to_owned()),
+            (200, "No.".to_owned()),
+            (200, "No.".to_owned()),
+        ]);
         let told = make_with(
             7,
             Some(FOURTEEN),
@@ -8244,8 +8252,9 @@ light = { dim = 1 }
             || None,
         );
         let sent = served.join().unwrap();
-        assert_eq!(sent.len(), 2, "the make and its judge alone: {told}");
+        assert_eq!(sent.len(), 3, "the make and its judge, twice: {told}");
         assert!(sent[1].contains("Does the made skill do what was asked?"));
+        assert_eq!(sent[1], sent[2], "the same question asked once more");
         assert_eq!(told["error"], made_skill::UNRELATED, "{told}");
         assert_eq!(
             told["next"],
@@ -8325,6 +8334,15 @@ light = { dim = 1 }
             "Do not rule on its grants",
             "\"tell me if\"",
             "watch",
+            // #10680 (23756): a spoken phrase's start, the lamp's added
+            // word, presence, a colour's nearest and an off light.
+            "asks lists phrases that start it",
+            "\"party time\" for \"party\"",
+            "room/presence",
+            "\"when I sit down\"",
+            "white stands for \"warm white\"",
+            "out = true turns it off",
+            "never when it runs",
         ] {
             assert!(system.contains(meaning), "{meaning}: {system}");
         }
@@ -17821,7 +17839,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     #[test]
     fn a_draft_a_check_refuses_goes_to_its_repair_and_only_the_kept_watch_is_judged() {
         let (told, sent, _, copy, root) =
-            a_conditional_ask_judged("judged-after-checks-yes", "Yes.");
+            a_conditional_ask_judged("judged-after-checks-yes", &["Yes."]);
         assert_eq!(sent.len(), 4, "{told}");
         assert!(
             sent[1].contains(made_skill::REPAIR_MARK),
@@ -17850,16 +17868,16 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// #11340 (b): the same make, its kept clock watch judged no, is
+    /// #11340 (b): the same make, its kept clock watch judged no twice, is
     /// refused with the ask-again line and nothing kept: the judge still
     /// decides the card that would be kept (#7621).
     #[test]
     fn a_kept_watch_judged_no_is_refused_and_nothing_kept() {
         let (told, sent, keeping, _, root) =
-            a_conditional_ask_judged("judged-after-checks-no", "No.");
-        assert_eq!(sent.len(), 4, "{told}");
+            a_conditional_ask_judged("judged-after-checks-no", &["No.", "No."]);
+        assert_eq!(sent.len(), 5, "{told}");
         assert!(
-            sent[3].contains("Does the made skill do what was asked?"),
+            sent[3].contains("Does the made skill do what was asked?") && sent[3] == sent[4],
             "{}",
             sent[3]
         );
@@ -17889,6 +17907,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             (200, untriggered(&watch)),
             (200, route_answer(&presence_say(), "sip-at-desk")),
             (200, "No.".to_owned()),
+            (200, "No.".to_owned()),
         ]);
         let told = make_with_by(
             0,
@@ -17903,7 +17922,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let sent = served.join().unwrap();
         lamp_c0a4_here(None);
         made_skill::set_english_here(None);
-        assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
+        assert_eq!((sent.len(), tasks.hand_overs()), (4, 0), "{told}");
         assert!(
             sent[1].contains(made_skill::REPAIR_MARK),
             "the draft's repair: {}",
@@ -18028,7 +18047,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// keeping, the checked watch's copy and the root to remove.
     fn a_conditional_ask_judged(
         name: &str,
-        verdict: &str,
+        verdicts: &[&str],
     ) -> (Value, Vec<String>, Keeping, PathBuf, PathBuf) {
         made_skill::set_english_here(Some(true));
         lamp_c0a4_here(Some(true));
@@ -18039,12 +18058,13 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             ..tasks.agent()
         };
         let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
-        let (url, served) = service_sent(vec![
+        let mut answers = vec![
             (200, untriggered(&watch)),
             (200, watch),
             (200, the_watch_answer()),
-            (200, verdict.to_owned()),
-        ]);
+        ];
+        answers.extend(verdicts.iter().map(|verdict| (200, (*verdict).to_owned())));
+        let (url, served) = service_sent(answers);
         let told = make_with_by(
             0,
             Some(BTC_RIGHT_AWAY),

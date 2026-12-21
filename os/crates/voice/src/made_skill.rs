@@ -400,29 +400,15 @@ pub fn set_off_said_here(on: Option<bool>) {
 }
 
 /// The removed switch for a made skill that has nothing to do with what was
-/// asked (#7621: "every day at four fifteen in the morning, look up the
-/// title of the example dot com web page and tell me what it says" was made
-/// as `moon-time`, a say on "moon time", from an old ask the voice model
-/// wrote into `make_skill`'s `request`, and as `morning-skip`, a dance at
-/// 04:15). Always on since 11 Dec 2026 (the owner: features ship on): with
-/// the lamp in English, a voice make's skill that [`keep_asked`] would keep
-/// is judged in one short call ([`made_for_judge`], [`Judge`],
-/// [`judge_ask`]), once the lamp's own checks have passed (#11340); a clear
-/// no refuses it, before anything is kept, and the person is asked again
-/// ([`UNRELATED`]). A make kept by another path (the model's cannot made a
-/// task only asked for, `keep_agent_asked`) is not judged. Yes, an unclear answer, a
-/// timeout or an error keeps it (Leo's ruling (b), 17 Dec, #10680), and its
-/// say-back ([`on_line`]) tells what was made: when it runs and what it
-/// moves, so the person can remove it with one plain ask.
-/// Kept only as the name `process`'s pass list still gives the workers;
-/// nothing reads it.
+/// asked (#7621: Fourteen's line on c0a4 made as `moon-time` and
+/// `morning-skip`). Always on since 11 Dec 2026 (the owner: features ship
+/// on): an English voice make that [`keep_asked`] would keep is judged once
+/// the lamp's own checks have passed ([`judged_unrelated_as`], #11340); a
+/// make kept by another path (`keep_agent_asked`) is not. Yes, an unclear
+/// answer, a timeout or an error keeps it (Leo's ruling (b), 17 Dec,
+/// #10680), and its say-back ([`on_line`]) tells what was made. Kept only as
+/// the name `process`'s pass list still gives the workers; nothing reads it.
 pub const UNRELATED_ENVIRONMENT: &str = "PAI_MADE_UNRELATED_REFUSED";
-
-/// Once the removed switch for the calling thread alone; the check is
-/// always on now and this does nothing. Kept for `second_provider/worker/made_line.rs`'s
-/// tests, which still call it.
-#[doc(hidden)]
-pub fn set_unrelated_here(_on: Option<bool>) {}
 
 thread_local! {
     /// The lamp's language as a test of this thread sets it: `Some(true)`
@@ -592,7 +578,8 @@ impl Judged {
 }
 
 impl Judged {
-    /// Whether this answer refuses the skill: a clear no alone. A lost
+    /// Whether this answer refuses the skill: a clear no alone, given twice
+    /// ([`judged_unrelated_as`]). A lost
     /// judge (a timeout or an error) keeps it and its say-back tells what
     /// was made (Leo's ruling (b), 17 Dec, #10680, replacing the 18 Nov
     /// rule that asked again of a skill that runs on its own or moves the
@@ -632,8 +619,11 @@ fn judged_unrelated(files: &Files, request: &Asked<'_>) -> bool {
 
 /// Whether a made skill is refused as unrelated to what was asked (#7621):
 /// a clear no of `judge` ([`made_for_judge`]) of the `skill.toml` that
-/// would be kept, `toml`, under `card`'s name, alone; none without a judge.
-/// Asked only in the keep ([`packed_and_kept`], #11340).
+/// would be kept, `toml`, under `card`'s name, twice; none without a judge.
+/// Asked only in the keep ([`packed_and_kept`], #11340). A first no is
+/// asked once more and the second answer decides (#10680: on 23756 the
+/// judge said no, then yes, to the same make, s08 and f09), so one bare no
+/// never ends a make every check passed.
 fn judged_unrelated_as(card: &str, toml: &str, request: &Asked<'_>) -> bool {
     let Some(judge) = request.judge else {
         return false;
@@ -641,26 +631,31 @@ fn judged_unrelated_as(card: &str, toml: &str, request: &Asked<'_>) -> bool {
     let Some(made) = made_for_judge(card, toml) else {
         return false;
     };
-    let began = std::time::Instant::now();
-    let judged = (judge.ask)(&judge_ask(judge.line, &made));
-    let ms = began.elapsed().as_millis();
+    let question = judge_ask(judge.line, &made);
+    let asked = || {
+        let began = std::time::Instant::now();
+        ((judge.ask)(&question), began.elapsed().as_millis())
+    };
+    let (mut judged, mut ms) = asked();
+    if judged.refuses() {
+        eprintln!("{}", judged_line(judged, ms, ": judged once more"));
+        (judged, ms) = asked();
+    }
     let refused = judged.refuses();
-    eprintln!("{}", judged_line(judged, ms, refused));
+    let then = match refused {
+        true => ": asked again, nothing kept or put on",
+        false => ": kept",
+    };
+    eprintln!("{}", judged_line(judged, ms, then));
     refused
 }
 
-/// The journal line of a judged voice make ([`judged_unrelated_as`]): what the
-/// judge answered, `judge=timeout` and `judge=error` for a lost one, and the
-/// call's time in ms, answered or lost; counts only, never words.
-fn judged_line(judged: Judged, ms: u128, refused: bool) -> String {
-    format!(
-        "pai-voice: a made skill judged in {ms} ms: judge={}{}",
-        judged.journaled(),
-        match refused {
-            true => ": asked again, nothing kept or put on",
-            false => ": kept",
-        }
-    )
+/// The journal line of one judge answer ([`judged_unrelated_as`]): what
+/// it answered, `judge=timeout` and `judge=error` for a lost one, the
+/// call's time in ms, and what `then` came of it; counts only, never words.
+fn judged_line(judged: Judged, ms: u128, then: &str) -> String {
+    let answer = judged.journaled();
+    format!("pai-voice: a made skill judged in {ms} ms: judge={answer}{then}")
 }
 
 /// The most phrases a made skill's `asks` lists ([`made_asks`]): fewer than
@@ -22267,7 +22262,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     }
 
     /// #7621, its switch on: moon-time and morning-skip, made of Fourteen's
-    /// line, go to the judge; its clear no refuses them before
+    /// line, go to the judge; its clear no, given twice, refuses them before
     /// anything is kept, with no repair, and the person is asked again with
     /// no word of what was nearly made.
     #[test]
@@ -22310,12 +22305,12 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         .unwrap_err();
         assert_eq!(refused, Refused(UNRELATED.into(), None));
         let questions = questions.into_inner();
-        assert_eq!(questions.len(), 3, "{questions:?}");
+        assert_eq!(questions.len(), 6, "each asked twice: {questions:?}");
         assert!(questions[0].starts_with(&format!("Asked: {FOURTEEN}. Made: moon-time:")));
         assert!(
-            questions[1].contains("morning-skip: ") && questions[1].contains("dance_hype"),
+            questions[2].contains("morning-skip: ") && questions[2].contains("dance_hype"),
             "{}",
-            questions[1]
+            questions[2]
         );
         assert!(index(&keeping.directory).is_empty(), "nothing kept");
         set_asks_here(None);
@@ -22695,22 +22690,61 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         set_english_here(None);
     }
 
-    /// #10680: a judged make's one journal line carries the judge's time
-    /// in ms, answered or lost, and which loss: a timeout or an error.
+    /// #10680: a judge answer's journal line carries the judge's time
+    /// in ms, answered or lost, which loss (a timeout or an error), and what
+    /// came of it.
     #[test]
     fn judged_line_carries_the_judge_time() {
         assert_eq!(
-            judged_line(Judged::Yes, 412, false),
+            judged_line(Judged::Yes, 412, ": kept"),
             "pai-voice: a made skill judged in 412 ms: judge=yes: kept"
         );
         assert_eq!(
-            judged_line(Judged::Timeout, 6100, false),
+            judged_line(Judged::Timeout, 6100, ": kept"),
             "pai-voice: a made skill judged in 6100 ms: judge=timeout: kept"
         );
         assert_eq!(
-            judged_line(Judged::Failed, 37, false),
+            judged_line(Judged::Failed, 37, ": kept"),
             "pai-voice: a made skill judged in 37 ms: judge=error: kept"
         );
+        assert_eq!(
+            judged_line(Judged::No, 900, ": judged once more"),
+            "pai-voice: a made skill judged in 900 ms: judge=no: judged once more"
+        );
+    }
+
+    /// #10680 (23756: s08 and f09 judged no, then yes, on the same make): a
+    /// first no is asked once more, the same question, and the second
+    /// answer decides; a first yes, unclear or lost answer is asked once.
+    #[test]
+    fn a_first_no_is_asked_once_more_and_the_second_answer_decides() {
+        set_english_here(Some(true));
+        let line = "when I say ocean, turn the light blue";
+        let files = made_files(
+            "ocean",
+            "asks = [\"ocean time\"]\n[[do]]\nlight = { colour = \"blue\" }\n",
+        );
+        for (answers, refused) in [
+            (vec![Judged::No, Judged::Yes], false),
+            (vec![Judged::No, Judged::No], true),
+            (vec![Judged::No, Judged::Timeout], false),
+            (vec![Judged::Yes], false),
+            (vec![Judged::Unclear], false),
+            (vec![Judged::Failed], false),
+        ] {
+            let questions = std::cell::RefCell::new(Vec::new());
+            let ask = |question: &str| {
+                let mut asked = questions.borrow_mut();
+                asked.push(question.to_owned());
+                answers[asked.len() - 1]
+            };
+            let asked = judged_by(line, line, &ask);
+            assert_eq!(judged_unrelated(&files, &asked), refused, "{answers:?}");
+            let questions = questions.into_inner();
+            assert_eq!(questions.len(), answers.len(), "{answers:?}");
+            assert!(questions.iter().all(|question| *question == questions[0]));
+        }
+        set_english_here(None);
     }
 
     /// #7245: a made skill started by its asks alone that plays a light

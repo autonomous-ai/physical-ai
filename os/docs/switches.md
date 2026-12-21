@@ -1173,7 +1173,8 @@ kept with a reader that returns true, and nothing reads the variable.
   #7621): with the lamp in English, a voice make that `keep_asked` would
   keep is judged in one short call from its name and whole skill.toml,
   once the lamp's own checks have passed (#11340; no word-overlap pass
-  since #10680); a clear no refuses it and the person is asked again; a
+  since #10680); a clear no, asked once more and given again (#10680),
+  refuses it and the person is asked again; a
   timeout or an error keeps it and its say-back tells when it runs and what
   it moves (Leo's ruling (b), 17 Dec, #10680) (skills.md).
 - **The day's tally** (was `PAI_VOICE_DAY_TALLY`, #7347): the voice and its
