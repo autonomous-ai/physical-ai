@@ -341,10 +341,17 @@ impl Ledger {
             .is_some_and(|(a, b)| a.name == b.name && a.ticket == b.ticket);
         if !same && let Some(motion) = old {
             let cut = !glimpse.gesture_finished || glimpse.hand || current.is_some();
+            let (outcome, why) = if cut {
+                (Went::Cut, Some("interrupted"))
+            } else if glimpse.gesture_short {
+                (Went::Failed, Some("servo"))
+            } else {
+                (Went::Did, None)
+            };
             emit(End {
                 motion,
-                outcome: if cut { Went::Cut } else { Went::Did },
-                why: cut.then_some("interrupted"),
+                outcome,
+                why,
                 by: if glimpse.hand {
                     Source::new("person")
                 } else {
