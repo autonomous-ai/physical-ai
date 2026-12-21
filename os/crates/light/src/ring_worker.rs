@@ -20,7 +20,7 @@ pub const INITIAL_AUTHORITY_US: u64 = 250_000;
 // The active directed clock starts after this worker. Reserve time for privacy
 // worker startup, input readiness and cooperative shutdown. Authority still
 // expires independently; this ceiling does not extend any permission lease.
-// 30 s past the longest directed run, which the voice holds it to (`crate::ring_link`).
+// 30 s past the longest directed run, which the voice holds it to (`ring_link` in `pai-voice`).
 pub const MAX_RUNTIME_US: u64 = 630 * 1_000_000;
 const TICK_US: u64 = 2_000;
 /// A resting frame is painted this often: forty a second, enough for a slow
@@ -46,7 +46,7 @@ fn now() -> MonoTime {
 #[derive(Default)]
 pub struct Senses {
     /// Dark from the start until the first [`RingControl::RingHold`]: whoever starts the ring says so on every
-    /// startup (`crate::ring_link::capture_barrier`), and a host test may.
+    /// startup (`pai-voice` by its `ring_link::capture_barrier`), and a host test may.
     pub capture_barrier: bool,
     /// Enabled cap intake, dark until a complete valid snapshot is accepted.
     pub caps: Option<crate::ring_caps::RingCaps>,
@@ -278,7 +278,7 @@ pub struct RingOptions<'a> {
 /// kept on the head dims it, a countdown to sleep ([`crate::ring_head`]).
 /// With a bus, the face at rest breathes the lamp's one breath where Mood
 /// keeps it on that bus ([`crate::ring_mood`]). With `light_requests`, lights asked for that lapse are shown over the
-/// person's (`pai_light::requests`, #940). With `light_keep`, the
+/// person's (`crate::requests`, #940). With `light_keep`, the
 /// person's light is kept there across a restart ([`crate::ring_light`]).
 #[cfg(target_os = "linux")]
 pub fn run_continuous(
@@ -745,7 +745,7 @@ fn service(
     let mut peak_said_at = monotonic_us();
     // A pass of this loop, or a gap between two, of
     // 50 ms or more is recorded, against its lease (#1178).
-    let mut stalls = crate::stalls::Stalls::from_environment("ring");
+    let mut stalls = pai_ipc::stalls::Stalls::from_environment("ring");
     loop {
         // A late SPI write (the SD/MMC host re-tuning holds the bus) is a
         // late frame; only a run of them lasting 2 s ends the ring (#911,
@@ -1396,7 +1396,7 @@ mod drawn_tests {
     }
 
     fn ring_with(permission: Permission, turn: bool) -> GuardedRing<Sink> {
-        let boot = crate::process::new_boot().unwrap();
+        let boot = crate::test_rig::new_boot().unwrap();
         let mut controller = Controller::new(boot, now());
         controller
             .set_microphone_permission(now(), Permission::Allowed)
@@ -1426,7 +1426,7 @@ mod drawn_tests {
 
     /// A frame of a new turn's waiting phase, the hum's when `listening`.
     fn turn_frame(listening: bool) -> RingFrame {
-        let boot = crate::process::new_boot().unwrap();
+        let boot = crate::test_rig::new_boot().unwrap();
         let mut controller = Controller::new(boot, now());
         controller
             .set_microphone_permission(now(), Permission::Allowed)

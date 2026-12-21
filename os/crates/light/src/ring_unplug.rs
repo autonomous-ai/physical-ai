@@ -259,7 +259,7 @@ mod tests {
                 serde_json::to_value(pai_msgs::Light::new(false, "warm", 2).unwrap()).unwrap(),
             );
         }
-        let boot = crate::process::new_boot().unwrap();
+        let boot = crate::test_rig::new_boot().unwrap();
         let mut controller = Controller::new(boot, now());
         controller
             .set_microphone_permission(now(), Permission::Allowed)

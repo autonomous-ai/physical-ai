@@ -109,7 +109,7 @@ nothing changes on the ring. Requests come back as their askers renew them.
 - `crates/light/src/requests.rs`: the order, and how each ask ends.
 - `crates/light/tests/program.rs`: the real program on a bus, killed and
   started again.
-- `crates/voice/src/ring_light.rs`: the ring with `pai-light`, without it, and
+- `crates/light/src/ring_light.rs`: the ring with `pai-light`, without it, and
   with one that dies while a request is shown.
 - `crates/cloud/tests/it/ring.rs`: the app's preview through both.
 

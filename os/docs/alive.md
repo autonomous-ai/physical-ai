@@ -26,7 +26,7 @@ works under the light (Apple's ELEGNT).
 dim, warm breath (5.2 s)" and, with `PAI_RING_EYE=on`, blinks every 7 to
 16 s ([ring-choreography.md](ring-choreography.md)). Its breath is a pure
 function of the boot clock: `0.5 - 0.5 cos(2 pi s / 5.2)` with `s` the
-seconds of `CLOCK_MONOTONIC` within the hour (`crates/voice/src/ring_face.rs`).
+seconds of `CLOCK_MONOTONIC` within the hour (`crates/light/src/ring_face.rs`).
 
 - Taken: the body's breath is the same function of the same clock, so the
   head lifts as the ring brightens, with no message between them. The

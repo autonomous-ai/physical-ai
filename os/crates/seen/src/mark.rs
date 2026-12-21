@@ -49,7 +49,7 @@ use std::{io, time::Duration};
 /// ring shows a blink for 0.6 s of it.
 pub const HOLD_US: u64 = 1_000_000;
 /// The ring's blink: the dot for this long from when it takes the ask, as
-/// the voice's `ring_mark::BLINK_US` (`crates/voice/src/ring_mark.rs`).
+/// the voice's `ring_mark::BLINK_US` (`crates/light/src/ring_mark.rs`).
 pub const BLINK_US: u64 = 600_000;
 /// No frame is asked for until this long after the ring first drew the
 /// mark: about one frame at the camera's 25 fps, so that a request that

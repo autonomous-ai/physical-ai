@@ -515,7 +515,7 @@ publishes `Speech`, `VoiceState` and `RoomState`
 publishes `Decision` ([policy.md](policy.md)). The body publishes
 `JointState` and its own `Diagnostic` (`crates/body/src/bus_out.rs`). The
 actions program asks for a `Light` and the voice's ring worker says the
-one it shows (`crates/voice/src/ring_light.rs`). The health program
+one it shows (`crates/light/src/ring_light.rs`). The health program
 publishes `Health`, `BoardState`, `BoardHeat` and the board's own `Diagnostic`
 ([health.md](health.md)). The ears publish `Audio` on `mic1/audio`
 (`crates/ears/src/pcm.rs`) and the voice on `mic2/audio`, with `VoiceLink`

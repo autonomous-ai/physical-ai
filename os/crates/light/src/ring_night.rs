@@ -428,7 +428,7 @@ mod tests {
         )
         .unwrap();
         let light = crate::ring_light::RingLight::on(&root).unwrap();
-        let boot = crate::process::new_boot().unwrap();
+        let boot = crate::test_rig::new_boot().unwrap();
         let mut controller = Controller::new(boot, now());
         controller
             .set_microphone_permission(now(), Permission::Allowed)

@@ -293,12 +293,12 @@ const SETTLE_US: u64 = 600_000;
 /// itself, which the eye reads as an even dimming, like falling asleep.
 const FADE_EASES: f32 = 4.0;
 /// How long a tap on the head is listened for at rest: the attention rule's
-/// own window for a tap ([`crate::attention::TAPPED_BEFORE_US`]), so the
+/// own window for a tap (`attention::TAPPED_BEFORE_US` in the voice, which checks it is the same), so the
 /// face is shown as long as a request may begin as a call. It runs from the
 /// hum's first frame, after the voice has heard the tap and decided to hum
 /// (not measured on a lamp, `docs/ring-choreography.md`). Speech that begins
 /// in it is a turn, whose own listening face goes on from there.
-pub const TAP_LISTENS_US: u64 = crate::attention::TAPPED_BEFORE_US;
+pub const TAP_LISTENS_US: u64 = 8_000_000;
 const BLINK_EVERY_US: (u64, u64) = (7_000_000, 9_000_000);
 
 /// One face. It keeps what is on the ring now, so that a change of mood, or
@@ -2294,7 +2294,7 @@ mod tests {
             AdmissionState, CaptureState, Controller, MonoTime, OutputKind, Permission,
         };
         let now = || MonoTime::from_micros(monotonic_us());
-        let boot = crate::process::new_boot().unwrap();
+        let boot = crate::test_rig::new_boot().unwrap();
         let mut controller = Controller::new(boot, now());
         controller
             .set_microphone_permission(now(), Permission::Allowed)

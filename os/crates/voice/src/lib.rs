@@ -169,7 +169,12 @@ pub mod silent_capture;
 pub mod spoken_stop;
 pub mod turned_away;
 pub mod untied_going_on;
-pub use pai_ipc::log_relay;
+pub use pai_ipc::{log_relay, stalls};
+// The ring of light is `pai-light`'s; the voice runs its loop (`ring_link`) until that program does.
+pub use pai_light::{
+    ring_asleep, ring_caps, ring_face, ring_head, ring_light, ring_mark, ring_mood, ring_night,
+    ring_sight, ring_unplug, ring_update, ring_wire, ring_worker,
+};
 pub use termination::{exits_clean, is_sigterm_stop};
 pub mod head_cue;
 pub mod name_bright;
@@ -212,20 +217,7 @@ pub mod reminders;
 mod replay;
 pub mod reports_stop;
 pub mod requested_audio;
-pub mod ring_asleep;
-pub mod ring_caps;
-pub mod ring_face;
-pub mod ring_head;
-pub mod ring_light;
 pub mod ring_link;
-pub mod ring_mark;
-pub mod ring_mood;
-pub mod ring_night;
-pub mod ring_sight;
-pub mod ring_unplug;
-pub mod ring_update;
-pub mod ring_wire;
-pub mod ring_worker;
 pub mod room_floor;
 pub mod room_told;
 pub mod rules;
@@ -265,7 +257,6 @@ pub mod speaker_stream;
 pub mod speaking_faces;
 pub mod staff_note;
 pub mod stage_cost;
-pub mod stalls;
 pub mod stop_scope;
 pub mod stop_words;
 pub mod task_news;

@@ -299,7 +299,7 @@ struct Moving {
 
 /// At most this many askers' pulses are remembered: more than a minute's
 /// worth of every asker the ring keeps.
-const MOST_PULSES: usize = 2 * pai_light::requests::MOST_SOURCES;
+const MOST_PULSES: usize = 2 * crate::requests::MOST_SOURCES;
 
 /// A request's light the face shows: its asker, the light, since when
 /// resting frames have shown it running, the last such frame, whether it
@@ -672,7 +672,7 @@ impl RingLight {
             .is_none_or(|at| now_us.saturating_sub(at) >= SAY_EVERY_US);
         if changed.is_some() || due {
             self.said_at_us = Some(now_us);
-            crate::bus_out::loud(
+            crate::loud(
                 self.shown.publish_json(now_us, &self.now),
                 self.shown.topic(),
             );
@@ -785,7 +785,7 @@ impl RingLight {
         reaching.said = true;
         reaching.renewed = false;
         if let Some(reached) = self.reached.as_mut() {
-            crate::bus_out::loud(
+            crate::loud(
                 reached.publish_json(
                     drawn_at_us,
                     &LightReached {
@@ -811,7 +811,7 @@ impl RingLight {
         }) {
             return;
         }
-        crate::bus_out::loud(
+        crate::loud(
             self.drawn.publish_json(drawn_at_us, &light),
             self.drawn.topic(),
         );
@@ -824,7 +824,7 @@ impl RingLight {
 #[cfg(test)]
 pub(crate) mod rig {
     use super::*;
-    use pai_light::Asks;
+    use crate::Asks;
     use std::ops::{Deref, DerefMut};
 
     /// The clock the claims in these tests are on.
@@ -2036,7 +2036,7 @@ mod tests {
         assert_eq!(ring.tick(at), Lit::of(false, "blue", 2));
         assert_eq!(ring.held(), None, "no request without pai-light");
         // It starts: the same light, nothing changed on the ring.
-        let asks = pai_light::Asks::on(&bus, super::rig::CLOCK).unwrap();
+        let asks = crate::Asks::on(&bus, super::rig::CLOCK).unwrap();
         let mut both = Rig {
             ring,
             asks: Some(asks),

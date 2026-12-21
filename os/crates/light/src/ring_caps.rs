@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn real_bus_intake_keeps_restrictions_across_silence_and_accepts_a_new_session_release() {
-        let directory = crate::process::SessionDirectory::create().unwrap();
+        let directory = crate::test_rig::SessionDirectory::create().unwrap();
         let bus = Bus::new(&directory.path).unwrap();
         let mut reader = RingCaps::on(&directory.path, HOST).unwrap();
         assert_eq!(reader.tick(pai_ipc::monotonic_us()), 0);

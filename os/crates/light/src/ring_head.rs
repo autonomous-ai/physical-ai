@@ -196,7 +196,7 @@ mod tests {
             );
             // The hand's last 10 ms tick is 30 ms after `touched`: stamped now.
             let (state, _) =
-                crate::hand_controls::test_head_touch("boot", pai_ipc::monotonic_us() - 30_000);
+                crate::test_rig::test_head_touch("boot", pai_ipc::monotonic_us() - 30_000);
             let held_us = state.sources[0].held_us;
             assert!(held_us.is_some());
             let sent = std::time::Instant::now();

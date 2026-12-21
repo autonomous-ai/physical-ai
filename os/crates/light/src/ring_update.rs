@@ -337,13 +337,23 @@ pub fn scaled(pixels: &[Rgb; PIXEL_COUNT], share: f32, ceiling: u8) -> [Rgb; PIX
     })
 }
 
+/// The lamp's own zone, opened at its first use, and at each later one until
+/// it opens; nothing while it can't be read.
+fn lamps_zone() -> Option<&'static pai_local_time::LocalTime> {
+    static ZONE: std::sync::OnceLock<pai_local_time::LocalTime> = std::sync::OnceLock::new();
+    if let Some(zone) = ZONE.get() {
+        return Some(zone);
+    }
+    let zone = pai_local_time::LocalTime::zone("system").ok()?;
+    Some(ZONE.get_or_init(|| zone))
+}
+
 /// The end kept in `path`, if one can be read.
 /// Whether it is the lamp's quiet hours now (`pai_local_time::quiet_hours`,
 /// the one definition pai-control and pai-skills keep); a local time that
 /// can't be read is not.
 fn quiet_hours_now() -> bool {
-    crate::local_time::system()
-        .is_some_and(|zone| pai_local_time::quiet_hours(zone.minute_of_day(unix_ms())))
+    lamps_zone().is_some_and(|zone| pai_local_time::quiet_hours(zone.minute_of_day(unix_ms())))
 }
 
 fn read_kept(path: &Path) -> Option<u64> {

@@ -3291,6 +3291,7 @@ dependencies = [
  "libc",
  "nix 0.29.0",
  "pai-bus",
+ "pai-env",
  "pai-msgs",
  "rustix",
  "serde",
@@ -3340,9 +3341,18 @@ name = "pai-light"
 version = "0.1.0"
 dependencies = [
  "nix 0.29.0",
+ "pai-body",
  "pai-bus",
+ "pai-controls",
  "pai-env",
+ "pai-expression",
+ "pai-ipc",
+ "pai-local-time",
  "pai-msgs",
+ "pai-ring",
+ "pai-turn-owner",
+ "serde",
+ "serde_json",
  "signal-hook",
  "tempfile",
 ]

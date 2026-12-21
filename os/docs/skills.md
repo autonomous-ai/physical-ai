@@ -10839,7 +10839,7 @@ answer begins as `body.md` lists. A skill's `do.body.gesture` names them
 too (#999), as any of the body's clips but `idle`. The body plays the clip from the pose it is in
 (`crates/body/src/clips/data.rs`). The ring shows the accent for 1.6 s
 over the speaking face, never above the light's ceiling
-(`crates/voice/src/ring_face.rs`, `accent_scale`). The accent is in the lamp's
+(`crates/light/src/ring_face.rs`, `accent_scale`). The accent is in the lamp's
 own light only, a little brighter, warmer, dimmer or moved, never another
 colour.
 
