@@ -99,13 +99,13 @@ The PM's c7907629237 (#11876, 21 Dec): the live test plays some lines as the har
 - `plain`: the `say` voice, as always.
 - `busy`: four other `say` voices talking about everyday things underneath, never the lamp's name. They start 1 s before the line and stop 1 s after it, each 16 dB under the line, so about 10 dB under it together: a conversation one desk away. The office is one room for sound, so `busy_due` lets a pass play it at most once an hour.
 - `far`: the line played 11 dB lower, a call from 2.5 m against the desk's 0.7 m. On 1 Dec the product owner put calls from across the room out of the wake model's scope ([name.md](../../docs/name.md)), so these rows are measured, not held to the 95%.
-- `real`: a person's own "Hey Lamp" clip, then the rest of the line in the `say` voice.
+- `heldout`: a "Hey Lamp" clip in one of the kept set's voices that training never saw, then the rest of the line in the `say` voice. The clips are taken in turn from `~/heldout-calls` on the iMac (or `PAI_HELDOUT_CALLS`). No person's own voice is played in the office (the PM's 17:12 on #12233), so its rows say "held-out voice", never "real".
 
 The levels come from `say`'s own output, not from a measurement at the lamp: the pass's `room_db` says what the lamp heard. To hear a case on the iMac:
 
     python3 -I os/tools/brain-v3-bench/room_sound.py try busy "Hey Lamp, what time is it?"
 
-Its test, `room-sound-test.py`, checks each case's commands in order, without playing anything. It checks that the room stops even when the line fails, that the room's talk never holds the name, the levels, and the hour between busy rooms.
+Its test, `room-sound-test.py`, checks each case's commands in order, without playing anything. It checks that the room stops even when the line fails, the held-out clips taken in turn, that the room's talk never holds the name, the levels, and the hour between busy rooms.
 
 ## How a run goes
 
