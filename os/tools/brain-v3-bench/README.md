@@ -185,7 +185,7 @@ This prints, in Unix ms on the lamp's clock (the recording's own), the merged st
 - a live pass whose calls aren't known, whole: one voided after it began playing, or one from a `bench.py` before #12142, which kept no play times (pass 29's reminder call scored 0.24, so no hearing covered it);
 - any hour no read covered, whole.
 
-It also prints the counts of each kind, and the minutes left out and kept.
+It also prints the counts of each kind, and the minutes left out and kept. `--near-pad-s 3` pads near hearings 3 s each side instead of 10 s (Hear 2's rule for the midday negatives, #11876 c7901889856: they are the room's hardest sounds, and 3 s still covers a call's own "Lamp"). `--bar-only` leaves them in.
 
 Two limits:
 - **Cut the recording by each frame's wall-clock time, never `at_us`.** The stretches are Unix ms. Programs' `at_us` bases differ on these lamps (`name_*` against `voice_*` were 21603.9 s apart on 10 Dec), so cut by the frame's `at_unix_ms`, or by the recorder's receive time.
