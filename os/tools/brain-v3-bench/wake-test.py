@@ -12,6 +12,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -304,6 +305,58 @@ class Exclude(unittest.TestCase):
         # Words that never came back: LINE_BEFORE_S after the call.
         ev = side.events(side.read_journal(rows[:1]))
         self.assertEqual(ex.called_lines(ev), [(T0 - 6_200 - 10_000, T0 + 40_000)])
+
+
+pos = load("wake_positives", "wake_positives.py")
+
+
+def speech(at_ms, request, first_ms, dropped=0):
+    return row(at_ms, "pai-voice.service",
+               "pai-voice: request %d: its line's speech at the confirming moment: spans_ms_before=%d-%d,900-300 "
+               "speech_ms=2100 dropped=%d end_sent_early=false at_us=99 (shadow, #9697)"
+               % (request, first_ms, first_ms - 800, dropped))
+
+
+class Positives(unittest.TestCase):
+    def test_a_line_s_start_is_kept(self):
+        r = read_of([speech(T0 + 10_000, 7, 4_200)], T0, T0 + 60_000)
+        self.assertEqual(r["line_starts"], [[T0 + 5_800, 7, 2100, 0]])
+
+    def test_real_calls_by_how_the_name_model_heard_them(self):
+        m = 60_000
+        rows = []
+        # Request 1: began at 1 min, heard at the bar. Request 2: began at 3 min, only near. Request 3: missed.
+        for req, began, hearing in ((1, 1 * m, wake(T0 + 1 * m + 900, 0.95, ago=0)),
+                                    (2, 3 * m, near(T0 + 3 * m + 1_200, 0.56, ago=0)), (3, 5 * m, None)):
+            rows.append(speech(T0 + began + 4_000, req, 4_000))
+            rows += line(T0 + began + 6_000, req, True)
+            if hearing:
+                rows.append(hearing)
+        # A hearing 3 s into request 3's line is past the call's first 2.5 s: request 3 is still missed.
+        rows.append(wake(T0 + 5 * m + 3_000, 0.97, ago=0))
+        # Request 4 was called, but its line's start was never logged; request 5 a call found 1.5 s into its line.
+        rows += line(T0 + 7 * m, 4, True)
+        rows.append(row(T0 + 9 * m, "pai-voice.service",
+                        "pai-voice: request 5: a call came 1500 ms into the line: said on voice/state (PAI_SIMPLE_CALL, #8875)"))
+        rows += line(T0 + 9 * m + 2_000, 5, True)  # the same call, listed once
+        reads = [read_of(rows, T0, T0 + 10 * m, units_from=T0 - H)]
+        with tempfile.TemporaryDirectory() as out:
+            found = pos.calls(reads, [out], T0, T0 + 10 * m)
+        got = [(c["source"], c["class"], c["start_ms"] and c["start_ms"] - T0, c["score"]) for c in found]
+        self.assertEqual(got, [("person", "bar", 1 * m, 0.95), ("person", "near", 3 * m, 0.56), ("person", "missed", 5 * m, None),
+                               ("person", "no_start", None, None), ("partway", "missed", 9 * m - 1_500, None)])
+        self.assertEqual(pos.counts(found), {"person": {"bar": 1, "near": 1, "missed": 1, "no_start": 1}, "partway": {"missed": 1}})
+
+    def test_a_played_call_is_listed_once_and_a_pass_s_calls_are_the_bench_s(self):
+        m = 60_000
+        rows = [speech(T0 + 1 * m + 4_000, 1, 4_000)] + line(T0 + 1 * m + 6_000, 1, True)
+        rows += [speech(T0 + 5 * m + 4_000, 2, 4_000)] + line(T0 + 5 * m + 6_000, 2, True)
+        reads = [read_of(rows, T0, T0 + 10 * m, units_from=T0 - H)]
+        with tempfile.TemporaryDirectory() as out:
+            live(out, [("time", T0 + 1 * m, T0 + 1 * m + 2_000)])
+            with mock.patch.object(pos.wake_day, "void_spans", return_value=[(T0 + 4 * m, T0 + 6 * m)]):
+                found = pos.calls(reads, [out], T0, T0 + 10 * m)
+        self.assertEqual([(c["source"], c["start_ms"] - T0) for c in found], [("played", 1 * m), ("pass", 5 * m)])
 
 
 class Tally(unittest.TestCase):
