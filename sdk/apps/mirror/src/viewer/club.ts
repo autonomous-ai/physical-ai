@@ -1,17 +1,20 @@
-import type { RoomReady } from './Room';
+import type { LiveLamp } from './lamp';
 import type { Stage } from './people';
-import { ClubTrack, TRACK_S, type Track } from './clubtrack';
+import { ClubTrack, SOUNDS_LIKE, TRACK_S, type Track } from './clubtrack';
 
 type Song = {
   state: string; title?: string; cue?: number; bpm?: number; drops_at_s?: number[];
-  started_s?: number; position_s?: number; length_s?: number;
+  energy?: number[]; started_s?: number; position_s?: number; length_s?: number;
 };
 
 type RecordInfo = { title: string; energy?: number[] };
 
 // The simulator owns the transport. A repeated "playing" message announces
 // the next cue while the current song is still playing.
-export function connectClub({ link, lamp }: RoomReady) {
+export function connectClub({ link, lamp }: {
+  lamp: LiveLamp;
+  link: { subscribe(topic: string, on: (message: unknown) => void): () => void };
+}) {
   let context: AudioContext | undefined, output: GainNode | undefined;
   let current: ClubTrack | undefined, song: Song | undefined;
   let crate: RecordInfo[] = [];
@@ -31,9 +34,9 @@ export function connectClub({ link, lamp }: RoomReady) {
     const offset = position();
     if (offset >= (song.length_s ?? TRACK_S)) return;
     const title = song.title;
-    const energy = crate.find(item => item?.title === title)?.energy;
+    const energy = song.energy ?? crate.find(item => item?.title === title)?.energy;
     const track: Track = {
-      title, feel: 'lift',
+      title, feel: Object.hasOwn(SOUNDS_LIKE, title) ? SOUNDS_LIKE[title] : 'lift',
       bpm: song.bpm && song.bpm > 30 && song.bpm < 260 ? song.bpm : 120,
       drops: Array.isArray(song.drops_at_s) ? song.drops_at_s.filter(Number.isFinite) : [],
       energy: Array.isArray(energy) && energy.every(Number.isFinite) ? energy : undefined,

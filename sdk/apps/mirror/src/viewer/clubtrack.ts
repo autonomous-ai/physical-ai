@@ -1,4 +1,4 @@
-// The club's own tracks, out loud: a track of the crate is a title, a feel, a beat and its drops, and nobody heard it. Each is
+// The club's own tracks, out loud (#428): a track of the crate is a title, a feel, a beat and its drops, and nobody heard it. Each is
 // made here as it plays: its key, chords, bass and tune from its title, so a track always sounds like itself; its manner from its
 // feel; on its beat from the first second, gathering before each drop and all of it after. No file, and nothing to load.
 //   notesOf(track)                    what is played, in order
@@ -10,6 +10,13 @@ export type Track = { title: string; feel: string; bpm: number; drops: number[];
 type Kind = 'kick' | 'clap' | 'hat' | 'open' | 'bass' | 'chord' | 'pluck' | 'lead' | 'rise' | 'boom';
 export type Note = { t: number; kind: Kind; hz?: number; for?: number; gain: number; pan?: number; tone?: number };
 export const TRACK_S = 30;
+
+/** The manner each of the club's records is played in. */
+export const SOUNDS_LIKE: Record<string, string> = {
+  'Low Sun': 'warm', 'Glass Harbour': 'warm', 'Paper Lanterns': 'warm', 'Slow Tram Home': 'warm', 'Copper Lights': 'lift', 'Neon Tide': 'lift', 'Second Wind': 'lift', 'Open Window': 'lift',
+  'Thunder Floor': 'peak', 'Hands to the Ceiling': 'peak', 'Red Siren': 'peak', 'Ten Thousand Volts': 'peak', 'Easy Now': 'breather', 'Cool Water': 'breather', 'Cotton Sky': 'breather', 'Long Exhale': 'breather',
+  'Lights Up, Doors Open': 'closer', 'Goodnight Filament': 'closer', 'One for the Walk': 'closer', 'Homeward Smiling': 'closer', 'Static Garden': 'breather', 'Salt and Wire': 'lift', 'Heavy Feather': 'peak', 'Brick Dust': 'peak',
+};
 
 /** Numbers from a title: the same title, the same numbers. */
 function chance(title: string): () => number {

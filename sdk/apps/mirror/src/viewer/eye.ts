@@ -35,14 +35,18 @@ function jpegWorker(): Worker | null {
   try { return new Worker(new URL('./eye-jpeg.worker.ts', import.meta.url), { type: 'module' }); } catch { return null; }
 }
 
+// Local DJ practice can show the JPEG it publishes without subscribing to
+// its own large messages on the same socket as guest lines and music cues.
+export type EyePreview = { busy: boolean; frame?: { src: string; at: number } };
+
 /** Sends the lamp's view to the sim on `link` while the page shows; returns the way to stop (and let the camera go). */
-export function lampEye(link: Link, stage: Sees, inRoom: () => boolean): () => void {
+export function lampEye(link: Link, stage: Sees, inRoom: () => boolean, preview?: EyePreview): () => void {
   const canvas = document.createElement('canvas');
   let wide = EYE_WIDE, high = EYE_HIGH;
   canvas.width = wide;
   canvas.height = high;
   const context = canvas.getContext('2d');
-  let id = '', ours = false, others = false, asked = 0, kept = 0, stopped = false, ready = false;
+  let id = '', ours = false, others = false, asked = preview ? -Infinity : 0, kept = 0, stopped = false, ready = false;
   const small = () => { wide = SMALL_WIDE; high = SMALL_HIGH; canvas.width = wide; canvas.height = high; };
   let worker = stage.seeInto ? jpegWorker() : null, busy = false, spare: Uint8Array | null = null, asked2 = 0;
   const waiting = new Map<number, (data: string | null, pixels: ArrayBuffer) => void>();
@@ -77,6 +81,7 @@ export function lampEye(link: Link, stage: Sees, inRoom: () => boolean): () => v
     try {
       link.publish('camera/jpeg', { timestamp: { sec: Math.floor(now / 1000), nsec: (now % 1000) * 1e6 }, frame_id: 'lamp',
         data, format: 'jpeg' });
+      if (preview) preview.frame = { src: 'data:image/jpeg;base64,' + data, at: performance.now() };
     } catch { ours = false; }                           // (the bridge stopped taking messages: asked again in two seconds)
   };
   // (one frame at a time: the next waits for this one, so a slow computer sends fewer, never a queue of them)
@@ -120,6 +125,8 @@ export function lampEye(link: Link, stage: Sees, inRoom: () => boolean): () => v
     const was = ours;
     ours = now?.source === 'webcam' && !!id && now.id === id;
     others = now?.source === 'webcam' && !ours;          // (another page of this sim has it: a second tab, or Mirror)
+    if (others) id = ''; // Closing this tab must not release the new owner’s camera.
+    if (preview) { preview.busy = others; if (!ours) preview.frame = undefined; }
     if (ours && !was) send();                           // (the camera given: the room at once, not at the next tick: #170)
   });
 

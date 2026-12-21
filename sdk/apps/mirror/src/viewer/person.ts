@@ -50,13 +50,14 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, roam 
     if (next === 'walk') up = 1;
   }
 
-  function update(seconds: number) {
+  function update(seconds: number, replayTime?: number) {
     const dt = clamp(seconds,0,.1);
-    elapsed += dt;
-    if (!reduced) clock += dt;
+    // Scrubbing must also stop the walking cycle and the idle animation.
+    elapsed = replayTime === undefined ? elapsed + dt : replayTime % 2.6;
+    if (!reduced) clock = replayTime ?? clock + dt;
     const t = clock;
-    const ease = reduced ? 1 : 1 - Math.exp(-8*dt);
-    up = reduced ? +standing : clamp(up + (standing ? dt : -dt) / 1.35, 0, 1);
+    const ease = reduced || replayTime !== undefined ? 1 : 1 - Math.exp(-8*dt);
+    up = reduced || replayTime !== undefined ? +standing : clamp(up + (standing ? dt : -dt) / 1.35, 0, 1);
     const rise = smoothstep(up, .16, 1);
     const bend = sin(PI*up);
     lean = lerp(lean, +(action === 'lean'), ease);
@@ -64,7 +65,7 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, roam 
     wave = lerp(wave, action === 'wave' ? 1-smoothstep(elapsed,2,2.6) : 0, ease);
     talk = lerp(talk, +(action === 'talk'), ease);
     const walk = action === 'walk' && !reduced ? (roam ? 1 : 1-smoothstep(elapsed,1.7,2.25)) : 0;
-    const stride = elapsed*PI*2;
+    const stride = (replayTime ?? elapsed)*PI*2;
     chair.position.copy(seat).addScaledVector(forward, -.35*smoothstep(up,0,.55));
     model.position.copy(seat).addScaledVector(forward, roam && standing ? 0 : .035+.065*rise+.105*bend);
     if (!roam) model.position.x += walk*Math.max(0,2-elapsed)*.86;

@@ -14,7 +14,7 @@ export interface StagePerson {
   at: number[] | string; move?: { from: number[]; to: number[]; t0: number; takes: number };
 }
 export interface Stage {
-  scene?: string; elapsed_s?: number; playing?: boolean; paused?: boolean; speed?: number; people?: StagePerson[];
+  replay?: boolean; scene?: string; elapsed_s?: number; playing?: boolean; paused?: boolean; speed?: number; people?: StagePerson[];
 }
 
 // The sim's poses, as Mirror's person can show them.
@@ -23,7 +23,7 @@ const ACTIONS: Record<string, Action> = {
   write: 'type', laugh: 'talk', toast: 'wave', clap: 'wave',
 };
 const RAD = Math.PI / 180;
-const LAMP = new T.Vector3(-0.42, 0.3, -0.1);   // (the lamp's head, on the desk at DESK_POSITION)
+const LAMP = new T.Vector3(-0.42, 0.3, -0.1);   // (the lamp's head, on the desk: lamp-school/stage.ts LAMP_AT)
 
 interface Figure {
   model: T.Group; body: ReturnType<typeof place>; seen: StagePerson; heading: number; head: T.Object3D;
@@ -191,7 +191,7 @@ export class People {
   }
 
   update(seconds: number) {
-    const dt = Math.min(0.1, Math.max(0, seconds));
+    const dt = this.stage.replay ? 1 : Math.min(0.1, Math.max(0, seconds));
     // Who is drawn, and where, for tests (as data-place says the room).
     const shown = [...this.figures].map(([id, f]) => `${id}@${f.model.position.x.toFixed(2)},${f.model.position.z.toFixed(2)}:${f.body.action}`).join(' ');
     if (this.renderer.domElement.dataset.people !== shown) this.renderer.domElement.dataset.people = shown;
@@ -214,7 +214,7 @@ export class People {
       body.spot(new T.Vector3(x, this.floor, z), figure.heading);
       this.act(figure, seen);
       body.lookAt(this.lookAt(seen));
-      body.update(dt);
+      body.update(dt, this.stage.replay ? this.now() : undefined);
       figure.copy?.();
       figure.fade = T.MathUtils.clamp(figure.fade + (figure.leaving ? -dt : dt) / 0.6, 0, 1);
       // (fading in and out as they come and go; their own look once there: the hair keeps its own blending)
@@ -238,11 +238,11 @@ export class People {
     const seated = ['sit', 'lean', 'read', 'write'].includes(pose) || (pose === 'type' && !!figure.seated);
     let action = this.action(person);
     if (action === 'type' && !seated) action = 'stand';
-    if (first || seated !== figure.seated) {
+    if (this.stage.replay || first || seated !== figure.seated) {
       figure.seated = seated;
       if (['talk', 'wave', 'look'].includes(action)) figure.body.play(seated ? 'sit' : 'stand');
     }
-    if (first || action !== figure.body.action) figure.body.play(action);
+    if (this.stage.replay || first || action !== figure.body.action) figure.body.play(action);
   }
 
   /** Whom a person looks at: the lamp, another person's head, or ahead. */

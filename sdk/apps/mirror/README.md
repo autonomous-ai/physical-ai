@@ -143,3 +143,24 @@ On software WebGL the environment viewer keeps its hemisphere fill and omits
 panorama processing and shader precompilation. It also skips drawing the
 temporary office behind the loading card. Hardware rendering keeps the room's
 panorama and material precompilation.
+
+### Build the environment viewer for a Python release
+
+From this directory run `npm ci && npm run build`, then `python check_build.py`.
+Build from the same checkout as the SDK and its trusted environment folders.
+The manifest covers the viewer, room sources, metadata and physics definitions.
+The kit tests install `setuptools>=77` because they exercise both packaging
+commands with the kit interpreter.
+
+For a release that includes FILAMENT, generate the editable example and both
+opening pictures with Chrome installed. After the viewer build, run the
+following from the repository root in a Python environment with the SDK
+dependencies installed.
+
+```sh
+PYTHONPATH=sdk/python/src python sdk/apps/mirror/scripts/opening_cards.py
+python sdk/apps/mirror/check_build.py
+```
+
+The card generator validates the existing build before adding the two JPEGs
+to its manifest. Rebuild and regenerate them after changing any input.

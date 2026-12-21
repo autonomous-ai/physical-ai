@@ -31,7 +31,7 @@ def check(root=Path(__file__).resolve().parent):
             inputs.extend(files(directory))
         env = repo / "environments"
         inputs.extend(p for p in files(env)
-                      if re.fullmatch(r"[^/]+/(environment\.json|room/[^/]+\.ts)", p.relative_to(env).as_posix()))
+                      if re.fullmatch(r"[^/]+/((?:environment|physics)\.json|room/[^/]+\.ts)", p.relative_to(env).as_posix()))
         expected = {
             "inputs": {Path(os.path.relpath(p, root)).as_posix(): digest(p) for p in inputs},
             "outputs": {p.relative_to(dist).as_posix(): digest(p) for p in files(dist) if p != manifest},

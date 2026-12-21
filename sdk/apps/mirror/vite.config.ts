@@ -2,6 +2,49 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { defineConfig, type Plugin } from 'vite';
+import ts from 'typescript';
+
+// Strip types once when packaging the reviewed example. The installed
+// viewer only loads ordinary browser JS, including newly edited files.
+function editableClub() {
+  const dir = resolve('../../../environments/dj-club/room');
+  if (!existsSync(dir)) return;
+  const source = (name: string) => ts.transpileModule(readFileSync(resolve(dir, name + '.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, removeComments: false },
+  }).outputText.replace(/^import .*$/gm, '').replace(/^export \{\};?$/gm, '').trim();
+  const room = source('dj-club');
+  const crowd = source('dj-club-crowd');
+  if (!room.includes('export async function build(ctx)') || !crowd.includes('export async function crowd(')) {
+    throw new Error('Update the FILAMENT authoring adapters for the new builders');
+  }
+  const indent = (code: string) => code.split('\n').map(line => line ? '  ' + line : '').join('\n');
+  return {
+    room: `import { makeCrowd } from './dj-club-crowd'
+
+export async function build(ctx) {
+  const T = ctx.THREE
+  const world = ctx.kit.world
+  const { box, footprint, merge, panel, part, release, sign, surface } = ctx.kit.common
+  const crowd = makeCrowd(ctx)
+${indent(room.replace('export async function build(ctx)', 'async function buildClub(ctx)'))}
+  const club = await buildClub(ctx)
+  // Add kit pieces here, before finish(). They join the room automatically.
+  // ctx.kit.sofa({ id: 'terrace-seat', position: [1.7, -1.15, -2] })
+  // Then run pai env check . --write-physics to sync their bodies.
+  const extra = ctx.kit.finish(club)
+  for (const piece of [...extra.root.children]) club.root.add(piece)
+  return { ...extra, root: club.root }
+}
+`,
+    crowd: `export function makeCrowd(ctx) {
+  const T = ctx.THREE
+  const { clone, characterModel } = ctx.kit
+${indent(crowd.replace('export async function crowd(', 'async function crowd('))}
+  return crowd
+}
+`,
+  };
+}
 
 // Environment folders share the viewer's geometry and types without copying helpers into each folder.
 export const environmentImports: Plugin = {
@@ -40,7 +83,7 @@ export default defineConfig({
       const inputs = ['vite.config.ts', 'index.html', 'package.json', 'package-lock.json',
         ...files('src'), ...files('public'), ...files('../../../sdk/apps/lamp-school/src/lamp'),
         ...files('../../../environments').filter(p =>
-          /^[^/]+\/(environment\.json|room\/[^/]+\.ts)$/.test(relative('../../../environments', p).replaceAll('\\', '/')))];
+          /^[^/]+\/((?:environment|physics)\.json|room\/[^/]+\.ts)$/.test(relative('../../../environments', p).replaceAll('\\', '/')))];
       const outputs = files(out).filter(p => p !== resolve(out, 'mirror-build.json'));
       writeFileSync(resolve(out, 'mirror-build.json'), JSON.stringify({
         inputs: hashes('.', inputs), outputs: hashes(out, outputs),
@@ -63,6 +106,8 @@ export default defineConfig({
           }
         }
         this.emitFile({ type: 'asset', fileName: 'room-sources.json', source: JSON.stringify(sources) });
+        const example = editableClub();
+        if (example) this.emitFile({ type: 'asset', fileName: 'editable-club.json', source: JSON.stringify(example) });
         const hash = createHash('sha256');
         for (const name of Object.keys(bundle).sort()) {
           const file = bundle[name];

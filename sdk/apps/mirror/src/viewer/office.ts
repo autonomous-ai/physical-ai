@@ -6,7 +6,7 @@ import { Morning, dust, steam } from '../morning';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
-import { FrameBudget, type Quality } from '../quality';
+import { ClubBudget, FrameBudget, type Quality } from '../quality';
 import { onePass, ownSkinned } from './skinned';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
@@ -188,6 +188,9 @@ class Glow extends UnrealBloomPass {
 
 export class Office implements StageView {
   private readonly morningFrame = { height: 0.308, width: 0.365, offset: 0.26, centerY: 0.155 };
+  // A guest approaching the DJ must not swing the camera across the booth.
+  // A stable overview still leaves manual orbit, zoom and authored shots alone.
+  private readonly booth = { x: -.16, z: -.22, azimuth: -.1, down: .87 };
   private readonly liveFrame = { height: .285, width: .245, offset: 0, centerY: .166, front: true };
   /** How much of the room shows around the lamp: 1 is Mirror's own frame; more steps the camera back. The mirror
       shows the room behind its panes and chat, so it stands further back and lets more of the room in. */
@@ -195,7 +198,13 @@ export class Office implements StageView {
   get framing() {
     if (this.asked === 'live') return this.liveFrame;
     const { height, width, offset, centerY } = this.morningFrame, { back, up, see } = this.build?.view ?? { back: 1, up: 0 }, k = this.roomy * back;
-    return { height: height * k, width: width * k, offset, centerY: centerY + 0.06 * (k - 1) + up, see, overview: this.build?.view?.overview };
+    const room = roomOf(this.asked);
+    const booth = !this.build?.view?.overview && see && (this.asked === 'dj-club' || (room && 'club' in room && room.club));
+    // Fit the full span from the left deck to the water bottle even beside
+    // the panes. An elevated sightline clears the three request positions.
+    if (booth) return { width: .725 * back, height: .67 * back, centerY: .32 + up, offset, see, overview: this.booth };
+    return { height: height * k, width: width * k, offset, centerY: centerY + 0.06 * (k - 1) + up,
+      see, overview: this.build?.view?.overview };
   }
   readonly hdr: boolean;
   private readonly software: boolean;
@@ -210,6 +219,10 @@ export class Office implements StageView {
   private builtAt = 0;
   private request = 0;
   waitForGuests = false;
+  get openingDone() {
+    return !this.afterRoomDraw && !this.renderer.domElement.dataset.loading;
+  }
+
   private afterRoomDraw?: () => void;
   private asked = '';
   private shown = '';
@@ -283,7 +296,11 @@ export class Office implements StageView {
   /** Skip drawing: the last picture stays on screen (the clip panel covers it). */
   resting = false;
   /** Draw every refresh while a recording follows the room. */
-  busy = false;
+  private recording = false;
+  // The crowd, loose objects and decks move even while the arm holds still.
+  get busy() { return this.recording || !!roomOf(this.asked)?.loose; }
+  set busy(value: boolean) { this.recording = value; }
+  clubFrame?: (root: T.Object3D) => void;
   private lightStarted = performance.now();
   private lastFrame = performance.now();
   private head?: T.Object3D;
@@ -315,7 +332,10 @@ export class Office implements StageView {
     this.level = this.hdr ? forced === 'medium' ? 'medium' : 'high' : 'low';
   }
 
-  get pixelRatio() { return this.level === 'high' ? 2 : this.level === 'medium' ? 1.25 : 1; }
+  get pixelRatio() {
+    if (!this.fixed && this.budget instanceof ClubBudget && this.level === 'low') return this.budget.constrained ? .65 : .85;
+    return this.level === 'high' ? 2 : this.level === 'medium' ? 1.25 : 1;
+  }
 
   furnish(scene: T.Scene, renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, wood: T.Texture, mount: Mount) {
     this.scene = scene;
@@ -391,20 +411,40 @@ export class Office implements StageView {
     this.select(HOME);
   }
 
+  private shadowFrame = 0;
+
   private quality(level: Quality) {
     this.level = level;
     this.renderer.domElement.dataset.quality = level;
-    this.renderer.shadowMap.enabled = level !== 'low';
-    this.key.castShadow = level !== 'low';
+    this.notice();
+    // Changing the light or shadow count recompiles every lit material.
+    // Thin shadow updates instead and keep the club's existing lights.
+    const club = this.budget instanceof ClubBudget && this.hdr && !this.fixed;
+    const lights: T.Light[] = [];
+    if (club && level === 'low') this.build?.root.traverseVisible(node => {
+      if (node instanceof T.Light) lights.push(node);
+    });
+    this.renderer.shadowMap.enabled = club || level !== 'low';
+    this.key.castShadow = this.renderer.shadowMap.enabled;
+    this.shadowFrame = 0;
     this.key.shadow.map?.dispose();
     this.key.shadow.map = null;
-    this.key.shadow.mapSize.setScalar(level === 'high' ? 2048 : 1024);
+    this.key.shadow.mapSize.setScalar(level === 'high' ? 2048 : level === 'medium' ? 1024 : 512);
     this.motes.geometry.setDrawRange(0, level === 'high' ? 250 : level === 'medium' ? 80 : 60);
     if (this.ao && this.air && this.bloom) {
       this.bloom.enabled = level === 'high';
-      this.renderer.setEffects(level === 'low' ? [] : [this.ao, this.air, this.bloom]);
+      const basic = level === 'low' || (this.budget instanceof ClubBudget && level === 'medium');
+      this.renderer.setEffects(basic ? [] : [this.ao, this.air, this.bloom]);
     }
     this.build?.quality?.(level);
+    for (const light of lights) light.visible = true;
+  }
+
+  private notice() {
+    const canvas = this.renderer.domElement;
+    if (this.budget instanceof ClubBudget && !this.fixed && this.level !== 'high') {
+      canvas.dataset.reduced = this.level;
+    } else delete canvas.dataset.reduced;
   }
 
   private daylight() {
@@ -437,6 +477,10 @@ export class Office implements StageView {
     this.build.root.removeFromParent();
     this.build.dispose();
     this.build = undefined;
+    if (this.budget instanceof ClubBudget) {
+      this.budget = new FrameBudget();
+      this.quality(this.level);
+    }
   }
 
   /** Show a room by its place id: the morning office, Live, or a lazy pack from src/rooms. Unknown ids are ignored,
@@ -458,17 +502,37 @@ export class Office implements StageView {
         .then(async build => {
           // The lamp and guests can draw even when the room itself is empty.
           // Count only a room mesh rendered by the main camera in a check.
-          if (current() && new URLSearchParams(location.search).has('checkRoom')) {
+          const query = new URLSearchParams(location.search);
+          const checking = query.has('checkRoom');
+          if (current() && build?.root?.isObject3D && room.loose && !(checking && query.has('exportPhysics'))) {
+            for (const name of room.loose) {
+              const matches = build.root.children.filter(child => child.name === name);
+              if (matches.length !== 1) {
+                build.dispose();
+                throw new Error(`physics.json loose "${name}" needs one direct child of root named "${name}" in room/${id}.ts. Found ${matches.length}.`);
+              }
+            }
+          }
+          if (current() && checking) {
             if (!build?.root?.isObject3D || typeof build.dispose !== 'function') {
               throw new Error('build(ctx) must return a Three.js root and dispose()');
             }
             const currentCamera = this.pickCamera;
+            const seen = new Set<string>();
+            canvas.dataset.drawnLoose = '[]';
             build.root.traverse(object => {
               if (!(object instanceof T.Mesh)) return;
+              let owner: T.Object3D = object;
+              while (owner.parent && owner.parent !== build.root) owner = owner.parent;
+              const loose = room.loose?.has(owner.name) ? owner.name : undefined;
               const after = object.onAfterRender;
               object.onAfterRender = function (...args) {
                 after.apply(this, args);
                 if (args[2] === currentCamera && args[4].opacity > 0 && args[3].attributes.position?.count) {
+                  if (loose && !seen.has(loose)) {
+                    seen.add(loose);
+                    canvas.dataset.drawnLoose = JSON.stringify([...seen]);
+                  }
                   if (canvas.dataset.drawn !== id) canvas.dataset.drawn = id;
                 }
               };
@@ -499,11 +563,13 @@ export class Office implements StageView {
           this.build = build;
           this.builtAt = performance.now();
           // A new room's first seconds (uploads, the first frames of each pass) say nothing about its steady cost.
-          this.budget = new FrameBudget();
-          this.settleUntil = this.builtAt + 3000;
+          const club = id === 'dj-club' || ('club' in room && room.club);
+          this.budget = club ? new ClubBudget() : new FrameBudget();
+          this.settleUntil = this.builtAt + (club ? 1000 : 3000);
           this.scene.add(build.root);
           this.furnishRoom(build, env);
-          build.quality?.(this.level);
+          if (club) this.quality(this.level);
+          else build.quality?.(this.level);
           this.hear();
           this.shown = canvas.dataset.place = id;
           this.afterRoomDraw = () => {
@@ -513,6 +579,7 @@ export class Office implements StageView {
         }).catch(error => {
           console.warn(`Could not load the room ${id}`, error);
           if (!current()) return;
+          room.onError?.(error);
           this.asked = this.shown;
           window.dispatchEvent(new CustomEvent('mirror:room-error', {detail: this.shown}));
           finishRoom(true);
@@ -610,6 +677,7 @@ export class Office implements StageView {
     if (this.headBone) this.head ??= scene.getObjectByName(this.headBone);
     const t = this.motion.matches ? 0 : (start - this.lightStarted) / 1000;
     if (this.build) {
+      this.clubFrame?.(this.build.root);
       this.build.update?.(this.motion.matches ? 0 : (start - this.builtAt) / 1000, Math.min(0.1, (start - this.lastFrame) / 1000));
       // The shafts of sun belong to the morning office's window.
       this.air?.focus(camera, this.level === 'high', this.head, 0);
@@ -626,7 +694,13 @@ export class Office implements StageView {
     this.sky.map!.offset.x = .11 * Math.sin(.026*t);
     this.eye.copy(camera.position);
     if (!this.live && this.drift && t) camera.translateX(.014 * Math.sin(.19*t));
-    renderer.render(scene, camera);
+    const shadows = renderer.shadowMap;
+    const auto = shadows.autoUpdate;
+    if (this.budget instanceof ClubBudget && this.level === 'low' && this.shadowFrame++ % 3) {
+      shadows.autoUpdate = false;
+    }
+    try { renderer.render(scene, camera); }
+    finally { shadows.autoUpdate = auto; }
     // Keep the opening picture until the first fully populated frame has
     // rendered. A disconnected simulator or stalled asset must not trap it.
     if (this.afterRoomDraw && (!this.waitForGuests || this.people?.openingReady() || start - this.builtAt >= 10_000)) {
@@ -638,7 +712,7 @@ export class Office implements StageView {
     camera.position.copy(this.eye);
     camera.updateMatrixWorld();
     if (!this.hdr || this.fixed) return;
-    if (start < this.settleUntil) return this.budget.skip(start);
+    if (document.hidden || start < this.settleUntil) return this.budget.skip(start);
     const next = this.budget.sample(start, performance.now() - start, this.level, idleSkips);
     if (this.level !== next) this.quality(next);
   }

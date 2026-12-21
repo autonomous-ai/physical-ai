@@ -2,16 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Link, type LinkState } from '../link';
-import { lampEye } from './eye';
+import { LiveMotion, type JointSample } from './clubMotion';
+import { lampEye, type EyePreview } from './eye';
 import type { LiveLamp } from './lamp';
 import type { Room as Insets } from './lamp-school/stage';
+import { practiceCast } from './practiceCast';
 import { profile } from './profile';
 import { HOME, roomOf } from './rooms';
 import { onRoomLoading } from './rooms/transition';
 import { painter } from '../customize/paint';
 import { paintOf, ringOf, type LampLook } from './look';
 
-export type RoomReady = { link: Link; lamp: LiveLamp };
+export type RoomReady = { link: Link; lamp: LiveLamp; eye?: EyePreview; cast?: (message: unknown) => unknown };
 
 const wsOf = (path: string) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`;
 
@@ -22,9 +24,10 @@ const AWAY_MS = 8000;
 export const LIVE_ROOM = 'this-computer';
 const placeOf = (room: string) => room === LIVE_ROOM ? 'live' : roomOf(room) ? room : HOME;
 
-export function Room({ room, link, insets, connectRoom, onLamp, onReady, onAway, look = null, still = false, roomy = 1.35, className = '' }: {
+export function Room({ room, practice = false, link, insets, connectRoom, onLamp, onReady, onAway, look = null, still = false, roomy = 1.35, className = '' }: {
   /** A room's id (rooms/index.ts), the sim's scene. */
   room: string;
+  practice?: boolean;
   /** Where the sim is read, or null while it starts: the room shows, the robot waits. */
   link: string | null;
   insets?: Partial<Insets>;
@@ -135,35 +138,68 @@ export function Room({ room, link, insets, connectRoom, onLamp, onReady, onAway,
     if (still || !link) { setState('starting'); return; }
     const sim = new Link(wsOf(link));
     sim.onState = (now) => setState(now.phase);
+    const loose = roomOf(requestedPlace.current)?.loose;
+    const club = loose ? lamp.current : null;
+    const motion = club ? new LiveMotion(loose) : null;
+    let scene: unknown, stage: unknown;
+    const cast = (message: unknown) => practice ? practiceCast(scene, message) : message;
+    const showCast = () => {
+      const one = lamp.current, people = one?.office.people;
+      if (!one || !people || !stage) return;
+      people.follow(cast(stage));
+      one.stage.company(people.spots());
+    };
     const stops = [
-      sim.subscribe('body/joint_states', (message) => lamp.current?.joints(message as object)),
+      sim.subscribe('body/joint_states', message => {
+        const sample = message as JointSample;
+        if (!motion || !Number.isFinite(sample?.t) || !Array.isArray(sample.position)) {
+          lamp.current?.joints(message as object);
+          return;
+        }
+        motion.pushJoints(sample);
+      }),
       sim.subscribe('body/limits', (message) => lamp.current?.limits(message as object)),
       sim.subscribe('light/state', (message) => lamp.current?.light(message as object)),
       sim.subscribe('light/drawn', (message) => lamp.current?.light(message as object)),
       // (the sim's people: who walks in, where they stand, whom they talk to: people.ts)
-      sim.subscribe('sim/scene', (message) => lamp.current?.office.people?.place(message)),
+      sim.subscribe('sim/scene', (message) => {
+        scene = message;
+        lamp.current?.office.people?.place(message);
+        if (practice) showCast();
+      }),
       sim.subscribe('sim/stage', (message) => {
-        const one = lamp.current, people = one?.office.people;
-        if (!one || !people) return;
-        people.follow(message);
-        one.stage.company(people.spots());
+        stage = message;
+        showCast();
+        motion?.setSpeed((message as { speed: number })?.speed);
       }),
     ];
     // (the lamp's camera: the room as it faces it, from the drawn room, for the sim's camera/jpeg: eye.ts)
     const current = lamp.current;
-    if (current) stops.push(lampEye(sim, current.stage, () => current.office.room === requestedPlace.current));
+    const eye: EyePreview | undefined = club || practice ? { busy: false } : undefined;
+    if (current) stops.push(lampEye(sim, current.stage, () => current.office.room === requestedPlace.current && (!practice || current.office.openingDone), eye));
     // (what the room itself reacts to: its music, its bell, its clock)
     const office = lamp.current?.office;
+    if (office && club && motion) {
+      club.stage.beforeMove = () => {
+        const pose = motion.advance();
+        if (!pose) return;
+        club.joints(pose);
+        club.stage.snapToTarget();
+      };
+      office.clubFrame = root => motion.draw(root);
+      stops.push(sim.subscribe('world/poses', message => motion.pushBodies(message)));
+      stops.push(() => { office.clubFrame = undefined; club.stage.beforeMove = undefined; });
+    }
     if (connectRoom && current) stops.push(connectRoom({ link: sim, lamp: current }));
     else office?.listen((topic, on) => sim.subscribe(topic, on));
     stops.push(() => office?.listen());
-    if (lamp.current) ready.current?.({ link: sim, lamp: lamp.current });
+    if (lamp.current) ready.current?.({ link: sim, lamp: lamp.current, eye, cast });
     return () => {
       ready.current?.(null);
       for (const stop of stops) stop();
       sim.close();
     };
-  }, [link, still, connectRoom]);
+  }, [link, still, connectRoom, practice]);
 
   const words = failed || (still ? '' : state === 'starting' ? 'Starting your robot…'
     : state === 'connecting' ? 'Reaching your robot…'
@@ -172,9 +208,10 @@ export function Room({ room, link, insets, connectRoom, onLamp, onReady, onAway,
   return (
     <div className={`pg-room ${className}`}>
       <canvas ref={canvas} className="pg-room-canvas" aria-label={`${roomOf(room)?.label ?? 'The room'}, with your robot in it`} />
+      {!loading && <span className="pg-detail" role="status">Reduced detail</span>}
       {loading && (
-        <div className="pg-room-loading" aria-busy="true">
-          <img src={loading.picture} alt="" />
+        <div className="pg-room-loading" style={practice ? { background: '#10111a' } : undefined} aria-busy="true">
+          {!practice && <img src={loading.picture} alt="" />}
           <div className="pg-room-loading-bar"><span style={{ width: `${loading.percent}%` }} /></div>
           <p>{loading.label}</p>
         </div>

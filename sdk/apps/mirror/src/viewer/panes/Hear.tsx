@@ -111,7 +111,7 @@ function People() {
   const [busy, setBusy] = useState<'' | 'in' | 'out'>('');
   const [problem, setProblem] = useState('');
   useTopic(live?.link, 'sim/stage', (message) => {
-    const stage = message as { people?: unknown; playing?: unknown };
+    const stage = (live?.cast?.(message) ?? message) as { people?: unknown; playing?: unknown };
     if (Array.isArray(stage?.people)) setHere(stage.people.length);
     setPlaying(stage?.playing === true);
   });

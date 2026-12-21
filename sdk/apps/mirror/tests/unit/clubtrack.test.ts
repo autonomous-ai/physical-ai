@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { notesOf, TRACK_S } from '../../src/viewer/clubtrack.ts';
+import { notesOf, SOUNDS_LIKE, TRACK_S } from '../../src/viewer/clubtrack.ts';
 
 test('each club title produces a repeatable, ordered set of playable notes', () => {
-  for (const [title, feel] of Object.entries({ A: 'warm', B: 'lift', C: 'peak', D: 'closer', E: 'breather' })) {
+  for (const [title, feel] of Object.entries(SOUNDS_LIKE)) {
     const song = { title, feel, bpm: 118, drops: [14], energy: Array(30).fill(6) };
     const notes = notesOf(song);
     assert.deepEqual(notesOf(song), notes);

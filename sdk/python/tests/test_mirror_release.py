@@ -13,7 +13,7 @@ def test_release_requires_current_viewer(tmp_path):
     root = tmp_path / "sdk/apps/mirror"
     dist = root / "dist"
     inputs = ["index.html", "vite.config.ts", "package.json", "package-lock.json",
-              "src/viewer/local.tsx", "../../../environments/lobby/room/lobby.ts"]
+              "../../../environments/lobby/physics.json", "src/viewer/local.tsx", "../../../environments/lobby/room/lobby.ts"]
     outputs = ["index.html", "assets/mirror.js", "assets/local.js", "room-sources.json"]
     for base, names in [(root, inputs), (dist, outputs)]:
         for name in names:
@@ -27,7 +27,7 @@ def test_release_requires_current_viewer(tmp_path):
     (dist / "mirror-build.json").write_text(json.dumps(manifest))
     (root / inputs[-1]).write_bytes(b"original\r\n")
     check(root)
-    for path in (root / inputs[-1], root / inputs[-2], dist / "assets/local.js"):
+    for path in (root / inputs[-1], root / inputs[-2], root / inputs[-3], dist / "assets/local.js"):
         path.write_bytes(b"changed")
         with pytest.raises(SystemExit, match="Stale"):
             check(root)
