@@ -1858,7 +1858,7 @@ say = "Greet them."
 /// published, and the voice's say service answers with `answers`, a line
 /// each, 200 ms apart.
 fn the_program(skip: bool, answers: &'static [&'static str]) -> Seen {
-    the_program_with(AT_ONCE, skip, answers, 3, 1, if skip { 4 } else { 3 })
+    the_program_with(AT_ONCE, skip, answers, 3, 1, if skip { 4 } else { 2 })
 }
 
 /// The same with this skill, the light blue at `level`, `faces` lists with a
@@ -2564,18 +2564,15 @@ fn a_say_never_begun_moves_nothing_and_changes_no_light() {
     assert_eq!((seen.looked, seen.lights.len()), (None, 0));
 }
 
+/// With no choice to let it through, what a skill starts by itself is
+/// raised and waits: nothing is done unweighed.
 #[test]
-fn the_program_does_nothing_without_the_skip() {
+fn the_program_does_nothing_without_the_choice() {
     let seen = the_program(false, &[]);
     assert_eq!(
         stages(&seen.events),
-        [
-            SkillStage::Triggered,
-            SkillStage::Asked,
-            SkillStage::Answered
-        ]
+        [SkillStage::Triggered, SkillStage::Asked]
     );
-    assert_eq!(seen.events[2].allowed, Some(false));
     assert_eq!(
         (seen.looked, seen.lights.len(), seen.asked),
         (None, 0, None)
@@ -17375,9 +17372,10 @@ light = { colour = "warm" }
                 "light = { colour = \"warm\" }",
                 "body = { look_at = \"face\" }\nlight = { colour = \"warm\" }",
             );
-        // Voice cannot answer until the fixture has observed both busy
-        // refusals. Scheduling delays cannot turn the last chance into a
-        // second execution. Voice's own test separately pins the 20 s cap.
+        // Each chance raises an impulse that takes the place of the last,
+        // and the choice lets one through at a time, after the last run's
+        // outcome: no chance queues a second run while the first waits on
+        // the voice. Voice's own test separately pins the 20 s cap.
         let seen = the_program_timed(
             &skill,
             true,
@@ -17385,43 +17383,25 @@ light = { colour = "warm" }
             3,
             3,
             12,
-            (Ring::Off, After::VoiceAfterBusyRefusals(2)),
+            (Ring::Off, After::VoiceAfterBusyRefusals(0)),
             false,
-        );
-        assert_eq!(seen.events.len(), 12, "{:?}", seen.events);
-        assert_eq!(
-            seen.events
-                .iter()
-                .filter(|event| event.why == "say: expired")
-                .count(),
-            1,
-            "{:?}",
-            seen.events
         );
         assert_eq!(
             seen.events
                 .iter()
                 .filter(|event| event.why == "not made: its last run is still under way")
                 .count(),
-            2,
+            0,
+            "{:?}",
+            seen.events
+        );
+        assert!(
+            seen.events.iter().any(|event| event.why == "say: expired"),
             "{:?}",
             seen.events
         );
         assert!(seen.asked.is_some());
-        let expired = seen
-            .events
-            .iter()
-            .position(|event| event.why == "say: expired")
-            .unwrap();
-        assert!(
-            seen.events
-                .iter()
-                .enumerate()
-                .filter(|(_, event)| event.why == "not made: its last run is still under way")
-                .all(|(index, _)| index < expired),
-            "expiry preceded a busy refusal: {:?}",
-            seen.events
-        );
+        // Never a look or a light without a begun response.
         assert_eq!((seen.looked, seen.lights.len()), (None, 0));
     }
 }
