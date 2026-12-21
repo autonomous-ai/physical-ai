@@ -72,8 +72,8 @@ impl Port {
                 Err(e) => return Err(e),
             }
             let now = Instant::now();
-            held.worked_until(now);
-            bus.step(now.duration_since(last).as_secs_f64());
+            // The step is work, so it is timed with the read: `work` counts the round's time up to the step's end.
+            held.work(|| bus.step(now.duration_since(last).as_secs_f64()));
             last = now;
             // Wake the moment the body writes (a reply must not wait for a
             // timer: under load the body's deadline is missed), else after 2 ms
@@ -150,6 +150,12 @@ impl Held {
         line
     }
 
+    /// Runs `step` (the bus's) as the last of the round's own work: its time counts as work, not as the wait.
+    fn work(&mut self, step: impl FnOnce()) {
+        step();
+        self.worked_until(Instant::now());
+    }
+
     fn worked_until(&mut self, now: Instant) {
         if let Some(start) = self.start {
             self.worked = now.duration_since(start);
@@ -220,6 +226,25 @@ mod tests {
             }
         }
         assert_eq!(got, packet);
+    }
+
+    #[test]
+    fn a_slow_step_counts_as_work_not_as_the_wait_for_the_body() {
+        let mut held = Held::default();
+        let t0 = Instant::now();
+        held.round_starts(t0);
+        // The bus's step takes 300 ms (a held process); the wait after it is nothing.
+        held.work(|| std::thread::sleep(Duration::from_millis(300)));
+        held.waited_until(Instant::now());
+        let line = held
+            .round_starts(t0 + Duration::from_millis(305))
+            .expect("a 305 ms round is said");
+        let took = held.worked.as_millis();
+        assert!(
+            (300..305).contains(&took),
+            "the step is work: {took} ms, {line}"
+        );
+        assert!(held.waited.as_millis() < 5, "not the wait: {line}");
     }
 
     #[test]
