@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! pai-control serve [--state-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
-//!                    [--mood-socket PATH] [--say-socket PATH] [--actions-socket PATH]
+//!                    [--mood-socket PATH] [--say-socket PATH]
 //!                    [--bus-root DIR] [--boot-id ID]
 //!                    [--camera-image-folder PATH|off] [--remote on|off]
 //!                    [--camera-opens-on-demand]
@@ -20,9 +20,8 @@
 //! `--state-dir` (`/var/lib/pai-control`), listens on `--listen`
 //! (`0.0.0.0:7731`) and answers the owner's side on `--admin-socket`
 //! (`/run/pai-control/admin.sock`, 0600). Actions go to the body's
-//! `--mood-socket`, the voice's `--say-socket`, the speaker's volume to
-//! pai-actions' `--actions-socket` (`/run/pai-actions/call.sock`) and the
-//! ring's light requests
+//! `--mood-socket`, the voice's `--say-socket`, and the speaker's volume
+//! (pai-actions' `actions/call`) and the ring's light requests
 //! on the bus at `--bus-root` (docs/control.md, "Routing"); a part not given
 //! is refused with a why. The `camera` grant's pictures are the frames the
 //! eyes say on the bus's `camera/image` (#10152), read from their folder for
@@ -269,7 +268,15 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             pai_msgs::NpuApp::NAME
         );
     }
-    let actions = option(arguments, "--actions-socket").map(PathBuf::from);
+    // The speaker's volume, asked of pai-actions on the bus's
+    // `actions/call`; a unit from before it still passes `--actions-socket`,
+    // taken and ignored.
+    if option(arguments, "--actions-socket").is_some() {
+        eprintln!(
+            "pai-control: --actions-socket is no longer used: the volume is asked on the bus's {}",
+            pai_control::parts::ACTIONS_SERVICE
+        );
+    }
     let bus = match option(arguments, "--bus-root") {
         Some(root) => Some(pai_bus::Bus::new(root).map_err(|e| format!("bus: {e}"))?),
         None => None,
@@ -514,6 +521,10 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     };
     // `pose`, asked of pai-npu on the bus's npu/app, only with a bus.
     let npu = bus.as_ref().map(pai_control::npu::Npu::new);
+    // The `volume` op, asked of pai-actions on the bus's actions/call, only with a bus.
+    let volume = bus.as_ref().map(pai_control::parts::actions_calls);
+    // agent.task's `status` and `targets` asked on the bus, with one (#10152).
+    let tasks_bus = bus.clone();
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {
         let lamp = parts::Lamp::new(body, light, say, clock_id, events)
             .watching(watching)
@@ -529,8 +540,11 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             lamp = lamp.telling_motions(gestures);
         }
         lamp = lamp.telling_tasks(tasks_dir, task_news);
-        if let Some(actions) = actions {
-            lamp = lamp.volume_through(actions);
+        if let Some(bus) = &tasks_bus {
+            lamp = lamp.tasks_read_on_bus(bus);
+        }
+        if let Some(volume) = volume {
+            lamp = lamp.volume_through(volume);
         }
         if let Some(npu) = npu {
             eprintln!(

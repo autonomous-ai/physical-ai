@@ -4405,6 +4405,8 @@ mod tests {
             session: None,
             no_news: false,
             engine: None,
+            cause: None,
+            claim: None,
         }
     }
     fn prepare(engine: &mut Engine<Memory>, at: u64) -> u64 {
@@ -4421,6 +4423,8 @@ mod tests {
                 .prepared_digest
                 .clone(),
             session_id: engine.session_id().into(),
+            cause: None,
+            claim: None,
         }
     }
     fn queued(engine: &mut Engine<Memory>, at: u64) -> u64 {
@@ -5723,6 +5727,8 @@ mod tests {
             session: session.map(str::to_owned),
             no_news: false,
             engine: None,
+            cause: None,
+            claim: None,
         };
         let id = engine.handle(&request, &clock(at), false).unwrap()["id"]
             .as_u64()
@@ -7718,6 +7724,8 @@ mod tests {
             session: None,
             no_news: false,
             engine: named.map(str::to_owned),
+            cause: None,
+            claim: None,
         }
     }
 

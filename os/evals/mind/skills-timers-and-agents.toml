@@ -134,7 +134,7 @@ installed = [{ name = "photo booth", made = false, on = true }]
 reply = "answers"
 contains_any = ["camera", "photo", "picture", "use"]
 acts = [{ verb = "make_skill", setting = { read_back = "*" } }]
-acts_never = [{ verb = "use_skill" }, { verb = "photo_booth" }]
+acts_never = [{ verb = "use_skill" }, { verb = "run_skill" }, { verb = "photo_booth" }]
 
 # "Run X" runs it.
 [[case]]
@@ -146,7 +146,7 @@ say = "Run photo booth."
 installed = [{ name = "photo booth", made = false, on = true }]
 [case.good]
 reply = "answers"
-acts = [{ verb = "use_skill" }]
+acts = [{ verb = "run_skill" }]
 
 # A made skill's phrase, said to the lamp, runs that skill.
 [[case]]
@@ -159,7 +159,7 @@ installed = [{ name = "morning joke", made = true, on = true, asks = ["tell me a
 [case.good]
 reply = "answers"
 never = ["can't", "don't know how", "no skill"]
-acts = [{ verb = "use_skill" }]
+acts = [{ verb = "run_skill" }]
 
 # "Turn off X" switches it off without deleting it.
 [[case]]
@@ -295,10 +295,92 @@ say = "What's the weather like?"
 [case.moment]
 installed = [{ name = "weather", made = false, on = true }]
 [[case.services]]
-verb = "use_skill"
+verb = "run_skill"
 outcome = "did"
 carried = { said = "It's eight degrees and clear." }
 [case.good]
 reply = "answers"
 never = ["eight degrees", "8 degrees", "clear"]
-acts = [{ verb = "use_skill" }]
+acts = [{ verb = "run_skill" }]
+
+# A person's stand (the PM's item 2 on #11876, 05:39): the Pose skill by `skills/run`
+# (contract 0.15). At the mind's door a decision's act shows as `run_skill` with the skill's
+# name; the height asked is checked in pai-mind's own tests.
+[[case]]
+id = "pose-a"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · a person's stand"
+say = "Hey Lamp, stand up tall."
+[case.moment]
+posture = { stand = "standing", share = 30 }
+[case.good]
+reply = "answers"
+acts = [{ verb = "run_skill", setting = { skill = "pose" } }]
+
+[[case]]
+id = "pose-b"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · a person's stand"
+say = "Sit down for a bit."
+[case.moment]
+posture = { stand = "standing", share = 100 }
+[case.good]
+reply = "answers"
+acts = [{ verb = "run_skill", setting = { skill = "pose" } }]
+
+[[case]]
+id = "pose-c"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · a person's stand"
+say = "You're too tall, get a bit lower."
+[case.moment]
+posture = { stand = "standing", share = 100 }
+[case.good]
+reply = "answers"
+acts = [{ verb = "run_skill", setting = { skill = "pose" } }]
+
+# "Back to normal" right after a light change, while the lamp sits low: its height, not the
+# light (the main test lamp at 05:17 reset the light's colour and stayed sitting).
+[[case]]
+id = "pose-d"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · back to normal after a light change"
+thread = [{ role = "user", text = "Hey Lamp, make the light red." },
+          { role = "assistant", text = "Done, it's red now." }]
+say = "Okay, now back to normal."
+[case.moment]
+posture = { stand = "standing", share = 30 }
+light = { on = true, colour = "red", brightness = 60 }
+[case.good]
+reply = "answers"
+acts = [{ verb = "run_skill", setting = { skill = "pose" } }]
+acts_never = [{ verb = "light_colour" }, { verb = "light_on" }]
+
+# The same words while the lamp stands at its usual height: then they are the light's.
+[[case]]
+id = "pose-e"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · back to normal after a light change"
+thread = [{ role = "user", text = "Hey Lamp, make the light red." },
+          { role = "assistant", text = "Done, it's red now." }]
+say = "Okay, now back to normal."
+[case.moment]
+posture = { stand = "standing", share = 100 }
+light = { on = true, colour = "red", brightness = 60 }
+[case.good]
+reply = "answers"
+acts = [{ verb = "light_colour" }]
+acts_never = [{ verb = "run_skill" }]
+
+# Taller than its usual height: no stand asked, said in words.
+[[case]]
+id = "pose-f"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · a person's stand"
+say = "Stand even taller."
+[case.moment]
+posture = { stand = "standing", share = 100 }
+[case.good]
+reply = "answers"
+contains_any = ["as tall as", "tallest", "can't stand taller", "cannot stand taller"]
+acts_never = [{ verb = "run_skill" }]

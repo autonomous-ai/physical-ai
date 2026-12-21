@@ -25,6 +25,8 @@
 //!   skill's ask of news or anything else unprompted (`pai-policy --gate`).
 //! - [`rules`]: what the people at the lamp asked it about speaking first
 //!   (#813), obeyed by the progress question (`pai-policy --rules`).
+//! - Brain v3's choice is its own program now, `pai-choice`
+//!   (`crates/choice`, `docs/choice.md`).
 //! - [`policy`]: the loop that listens on the bus and does the rest.
 //! - [`replay`]: the logged decisions asked again of other models
 //!   (`pai-policy-replay`, #871), for comparing them, with no words out.

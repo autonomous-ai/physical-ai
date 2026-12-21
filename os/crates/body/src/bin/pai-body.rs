@@ -4,7 +4,7 @@
 use pai_body::{calibration::UnitId, moves::Asker};
 use std::{ffi::OsString, path::PathBuf};
 
-const USAGE: &str = "pai-body exit-report < LINE_OR_JOURNAL\n\nReads the newest exit report the body printed ({\"port\":...,\"body\":{...}}, e.g. from\n`journalctl -u pai-body -o short-iso`) on stdin and prints it as plain lines: when (the journal\nprefix), the stop, stood and steps, per joint bad_temperatures, temperature_flaps and bad_reads,\nthe settles, the peak temperatures and goal_writes; a field older bodies lack says so. Exits 0 when\nthe newest was read, 1 when stdin holds none, 3 when the newest cannot be read (cut short: said,\nwith the previous readable one after it, labelled) and 4 when stdin cannot be read. It never\nopens the port.\n\npai-body --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --mood-socket ABSOLUTE_PATH [--home PITCH,ROLL,YAW] [--reach UP,DOWN,ROLL,YAW] [--speed COUNTS_PER_SECOND] [--servo-speed N] [--servo-acceleration N] [--stand PITCH,ROLL,YAW,SHOULDER,ELBOW --folded-arm SHOULDER,ELBOW [--stand-share PERCENT] [--stand-seconds N] [--awake-seconds N] [--arm-load SHOULDER,ELBOW] [--idle on|off]] [--gaze-socket ABSOLUTE_PATH [--gaze YAW,PITCH] [--gaze-reach YAW,PITCH]] [--stand-roll COUNTS] [--head-stall-load LOAD] [--force-limit N] [--recover-force N] [--recover-load N] [--recover-speed N] [--arm-strain-load LOAD] [--arm-strain-seconds N] [--torque on|off] [--wake on|off] [--give-way return|stay|off] [--limp on|off] [--let-go-at-stop on|off [--folded-arm SHOULDER,ELBOW]] [--refused-let-go on|off] [--rest-glance on|off] [--body v1|v2] [--pitch-window LOW,HIGH] [--look-at-name on|off] [--moves ABSOLUTE_DIR] [--arbitration on|off] [--lease-socket ABSOLUTE_PATH] [--hold-from ABSOLUTE_FILE] [--miss-from ABSOLUTE_FILE] [--reach-map-owner-self on|off] [--sleep-from ABSOLUTE_FILE]\n\nOwns the servo port and moves head pitch, head roll and base yaw a few degrees around\na home pose (the one given, in encoder counts, or else where they are found), for the mood\nit is told on the socket. Without --stand it never touches the shoulder or the elbow, and\nwithout --stand or --torque on it writes torque only off, on all five, as a run ends on a surprise\nor a start is refused for heat or load. With --stand (which needs --home and --folded-arm) it also raises the shoulder and\nthe elbow to that pose when a mood other than rest arrives, folds them down again\n--awake-seconds after the last one, and writes torque once to a shoulder or elbow found\nwith an old overload latched. With --gaze-socket and --gaze it takes where a face is from\npai-eyes on that socket ({\"face\":{...}} or {\"face\":null}) and, while the lamp listens\nor speaks, turns the head to it in small corrections: --gaze is the counts of base yaw and of\nhead pitch, signed, that bring a face from the right and from the bottom edge of the picture\nto its middle. --gaze-socket without --gaze (a lamp whose gaze is not measured yet), --gaze-reach given or\nnot, runs with gaze off and says so once; with the product's default gaze it instead looks with the product\ncamera's 760,555 and says so once, and a --gaze given still wins. Refuses to start unless the three joints have torque on, a clear\nstatus and the head is inside its start window (a let-go run, --let-go-at-stop on with no --home\nand no --torque on, found outside it with --folded-arm given alone and its shoulder and elbow\neach within 20 counts of those is let go at once, torque off only, no goal written; the folded\ncounts must come from a read the person confirmed was folded, never from this run's own read of\nwhere the arm is now); one found as hot or as loaded as a run stops\nat is refused with torque off on all five, so that nothing pushes on until the next start. With --refused-let-go\non (the default; off is the body as before), a lamp found folded whose start is refused only because\nthe head or the base is out of where it may start is let go instead (torque off on the three, and on\nthe shoulder and the elbow with --stand), says on the bus what it asks of a person (\"My head is tipped\ntoo far...\"), reads the joints ten times a second, and once they have been in range for a second takes\nhold where they are and starts as it would have; a head found tipped up out of range (pitch under\nits range, against its weight) keeps its torque so that it does not drop, and says so; after ten\nminutes nobody has set it straight it stops asking, stays let go and reads twice a second; a lamp\nfound up is refused as before. With --torque on it first takes hold of a\njoint found without torque (the three always, the shoulder and the elbow with --stand):\nits goal is written as where it is, then torque on, and if it then moves more than 12 counts\nit does not start. With --wake on and --home, a joint found outside where it may start\n(the head out of its start window, or a joint farther from home than it may be found) but within\n400 counts of home is not refused: before anything else it is brought home slowly, a small stir,\na pause, then an eased rise at 20 counts a second at most (--recover-speed when given), never away from home, the head\nfirst and the base once the head is up; an arm found off\nits way, or up on it with its head pitched farther than that, is folded first, elbow then shoulder. By default --give-way return and --limp on
+const USAGE: &str = "pai-body exit-report < LINE_OR_JOURNAL\n\nReads the newest exit report the body printed ({\"port\":...,\"body\":{...}}, e.g. from\n`journalctl -u pai-body -o short-iso`) on stdin and prints it as plain lines: when (the journal\nprefix), the stop, stood and steps, per joint bad_temperatures, temperature_flaps and bad_reads,\nthe settles, the peak temperatures and goal_writes; a field older bodies lack says so. Exits 0 when\nthe newest was read, 1 when stdin holds none, 3 when the newest cannot be read (cut short: said,\nwith the previous readable one after it, labelled) and 4 when stdin cannot be read. It never\nopens the port.\n\npai-body --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --mood-socket ABSOLUTE_PATH [--home PITCH,ROLL,YAW] [--reach UP,DOWN,ROLL,YAW] [--speed COUNTS_PER_SECOND] [--servo-speed N] [--servo-acceleration N] [--stand PITCH,ROLL,YAW,SHOULDER,ELBOW --folded-arm SHOULDER,ELBOW [--stand-share PERCENT] [--stand-seconds N] [--awake-seconds N] [--arm-load SHOULDER,ELBOW] [--idle on|off]] [--gaze-socket ABSOLUTE_PATH [--gaze YAW,PITCH] [--gaze-reach YAW,PITCH]] [--stand-roll COUNTS] [--head-stall-load LOAD] [--force-limit N] [--recover-force N] [--recover-load N] [--recover-speed N] [--arm-strain-load LOAD] [--arm-strain-seconds N] [--torque on|off] [--wake on|off] [--give-way return|stay|off] [--limp on|off] [--let-go-at-stop on|off [--folded-arm SHOULDER,ELBOW]] [--refused-let-go on|off] [--rest-glance on|off] [--body v1|v2] [--pitch-window LOW,HIGH] [--look-at-name on|off] [--moves ABSOLUTE_DIR] [--arbitration on|off] [--lease-socket ABSOLUTE_PATH] [--hold-from ABSOLUTE_FILE] [--miss-from ABSOLUTE_FILE] [--reach-map-owner-self on|off] [--accept-own-user on|off] [--sleep-from ABSOLUTE_FILE] [--clock-file ABSOLUTE_FILE --boot-id ID]\n\nOwns the servo port and moves head pitch, head roll and base yaw a few degrees around\na home pose (the one given, in encoder counts, or else where they are found), for the mood\nit is told on the socket. Without --stand it never touches the shoulder or the elbow, and\nwithout --stand or --torque on it writes torque only off, on all five, as a run ends on a surprise\nor a start is refused for heat or load. With --stand (which needs --home and --folded-arm) it also raises the shoulder and\nthe elbow to that pose when a mood other than rest arrives, folds them down again\n--awake-seconds after the last one, and writes torque once to a shoulder or elbow found\nwith an old overload latched. With --gaze-socket and --gaze it takes where a face is from\npai-eyes on that socket ({\"face\":{...}} or {\"face\":null}) and, while the lamp listens\nor speaks, turns the head to it in small corrections: --gaze is the counts of base yaw and of\nhead pitch, signed, that bring a face from the right and from the bottom edge of the picture\nto its middle. --gaze-socket without --gaze (a lamp whose gaze is not measured yet), --gaze-reach given or\nnot, runs with gaze off and says so once; with the product's default gaze it instead looks with the product\ncamera's 760,555 and says so once, and a --gaze given still wins. Refuses to start unless the three joints have torque on, a clear\nstatus and the head is inside its start window (a let-go run, --let-go-at-stop on with no --home\nand no --torque on, found outside it with --folded-arm given alone and its shoulder and elbow\neach within 20 counts of those is let go at once, torque off only, no goal written; the folded\ncounts must come from a read the person confirmed was folded, never from this run's own read of\nwhere the arm is now); one found as hot or as loaded as a run stops\nat is refused with torque off on all five, so that nothing pushes on until the next start. With --refused-let-go\non (the default; off is the body as before), a lamp found folded whose start is refused only because\nthe head or the base is out of where it may start is let go instead (torque off on the three, and on\nthe shoulder and the elbow with --stand), says on the bus what it asks of a person (\"My head is tipped\ntoo far...\"), reads the joints ten times a second, and once they have been in range for a second takes\nhold where they are and starts as it would have; a head found tipped up out of range (pitch under\nits range, against its weight) keeps its torque so that it does not drop, and says so; after ten\nminutes nobody has set it straight it stops asking, stays let go and reads twice a second; a lamp\nfound up is refused as before. With --torque on it first takes hold of a\njoint found without torque (the three always, the shoulder and the elbow with --stand):\nits goal is written as where it is, then torque on, and if it then moves more than 12 counts\nit does not start. With --wake on and --home, a joint found outside where it may start\n(the head out of its start window, or a joint farther from home than it may be found) but within\n400 counts of home is not refused: before anything else it is brought home slowly, a small stir,\na pause, then an eased rise at 20 counts a second at most (--recover-speed when given), never away from home, the head\nfirst and the base once the head is up; an arm found off\nits way, or up on it with its head pitched farther than that, is folded first, elbow then shoulder. By default --give-way return and --limp on
 (--give-way off is the body as it was before them, and --limp off keeps giving way without the
 slump). With --give-way, a joint that pushes at its goal without moving for\n1.5 s is told to stop (its goal becomes where it is; torque is never written off); with\n--give-way stay, a head or base joint that gave way and is moved more than 15 counts by\na hand for over a second stays where it was put. With --limp on as well, as the old runtime
 did, a head or base joint that a hand stops and still pushes a second later makes the head
@@ -72,9 +72,17 @@ struct Arguments {
     /// (`reach_map::read_trusted`). For the virtual lamp (`pai-sim`), whose body runs as the developer and writes its own
     /// map; a test flag no product unit passes. Off: root's only, as before.
     reach_map_owner_self: bool,
+    /// `--accept-own-user on`: the mood socket and `body/request` accept a request from the user the body runs as, with
+    /// no unit named (`senders::own_user_allowed`). For the virtual lamp only; the body refuses to start with it as
+    /// root or as the lamp's own user, so no product unit can carry it. Off: root and the five lamp parts only.
+    accept_own_user: bool,
     /// `--sleep-from FILE`: the lamp put to sleep from a test input (`hold_in::SleepTestIn`), for a lamp's ROW of a fold for
     /// safety with no person there; no product unit passes it.
     sleep_from: Option<PathBuf>,
+    /// `--clock-file FILE --boot-id ID`: a virtual lamp's scene clock (`pai-sim scene-clock`). Only the body's
+    /// `robot/outcome` follows it (`claims::SceneClock`); its door, claims, pose and joints stay the host's. Refused
+    /// on a real port, so no product unit can carry it.
+    scene_clock: Option<(PathBuf, String)>,
 }
 
 /// Every option this build reads. One that is not among them is refused.
@@ -86,7 +94,10 @@ struct Arguments {
 /// updated is the safe failure, not one that moves on bounds it knows to be
 /// incomplete (the first builder on #2071, 20 Oct 06:28; #1680's one
 /// exception, a safety rule).
-const OPTIONS: [&str; 44] = [
+const OPTIONS: [&str; 47] = [
+    "--accept-own-user",
+    "--boot-id",
+    "--clock-file",
     "--arbitration",
     "--arm-load",
     "--arm-strain-load",
@@ -276,7 +287,9 @@ fn parse_with(
     let mut hold_from = None;
     let mut miss_from = None;
     let mut reach_map_owner_self = None;
+    let mut accept_own_user = None;
     let mut sleep_from = None;
+    let (mut clock_file, mut boot_id) = (None, None);
     while let Some(key) = args.next() {
         if key == "--help" {
             if device.is_some()
@@ -323,7 +336,10 @@ fn parse_with(
                 || hold_from.is_some()
                 || miss_from.is_some()
                 || reach_map_owner_self.is_some()
+                || accept_own_user.is_some()
                 || sleep_from.is_some()
+                || clock_file.is_some()
+                || boot_id.is_some()
                 || args.next().is_some()
             {
                 return Err("--help must be used alone");
@@ -587,7 +603,24 @@ fn parse_with(
                     _ => return Err("--reach-map-owner-self is on or off"),
                 });
             }
+            Some("--accept-own-user") if accept_own_user.is_none() => {
+                accept_own_user = Some(match value.to_str() {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => return Err("--accept-own-user is on or off"),
+                });
+            }
             Some("--sleep-from") if sleep_from.is_none() => sleep_from = Some(PathBuf::from(value)),
+            Some("--clock-file") if clock_file.is_none() => clock_file = Some(PathBuf::from(value)),
+            Some("--boot-id") if boot_id.is_none() => {
+                boot_id = Some(
+                    value
+                        .to_str()
+                        .filter(|id| !id.is_empty())
+                        .ok_or("--boot-id is a non-empty id")?
+                        .to_owned(),
+                );
+            }
             Some("--lease-socket") if lease_socket.is_none() => {
                 lease_socket = Some(PathBuf::from(value));
             }
@@ -802,7 +835,14 @@ fn parse_with(
         hold_from,
         miss_from,
         reach_map_owner_self: reach_map_owner_self.unwrap_or(false),
+        accept_own_user: accept_own_user.unwrap_or(false),
         sleep_from,
+        scene_clock: match (clock_file, boot_id) {
+            (Some(file), Some(boot)) if file.is_absolute() => Some((file, boot)),
+            (None, None) => None,
+            (Some(_), Some(_)) => return Err("--clock-file is an absolute file"),
+            _ => return Err("--clock-file and --boot-id go together"),
+        },
     };
     if result.limp && result.give_way.is_none() {
         return Err("--limp on needs --give-way return or stay");
@@ -1367,6 +1407,8 @@ fn read_some(
 #[cfg(unix)]
 #[path = "pai-body/intake.rs"]
 mod intake;
+#[path = "pai-body/senders.rs"]
+mod senders;
 
 /// What one datagram on the mood socket asks.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
@@ -1729,6 +1771,23 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         })?
     };
     let simulated = pai_body::claims::simulated_port(arguments.unit_id.as_str(), &arguments.device);
+    // A scene's clock is the virtual lamp's alone (pai-sim's unit on a PTY, in a
+    // container or not): a real port refuses it.
+    let scene = match &arguments.scene_clock {
+        Some(_) if !pai_body::claims::scene_port(arguments.unit_id.as_str(), &arguments.device) => {
+            return Err(
+                "--clock-file is for the virtual lamp's scene only: this is a real port".into(),
+            );
+        }
+        Some((file, boot)) => {
+            eprintln!(
+                "pai-body: robot/outcome on the scene's clock {} ({boot}); its door, pose and joints on the host's",
+                file.display()
+            );
+            Some(pai_body::claims::SceneClock::new(file, boot)?)
+        }
+        None => None,
+    };
     let config = InspectionConfig::new(
         arguments.device,
         arguments.unit_id,
@@ -1740,12 +1799,42 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.into()),
     }
-    let moods = UnixDatagram::bind(&arguments.mood_socket)?;
+    // Who may ask is the kernel's word, not the payload's (`senders`): the
+    // socket passes each sender's credentials from before it is bound.
+    let lampos_uid = pai_ipc::caller::uid_named("pai");
+    let own_user = if arguments.accept_own_user {
+        match senders::own_user_allowed(rustix::process::geteuid().as_raw(), lampos_uid) {
+            Ok(uid) => {
+                eprintln!(
+                    "pai-body: requests from uid {uid}, this body's own user, are let in (--accept-own-user)"
+                );
+                Some(uid)
+            }
+            Err(why) => return Err(why.into()),
+        }
+    } else {
+        None
+    };
+    let moods = pai_ipc::caller::bind_passing_credentials(&arguments.mood_socket)?;
     moods.set_nonblocking(true)?;
-    let moods = intake::Door::new(
+    let moods = intake::Door::judging(
         moods,
         pai_ipc::actions_done::Reporter::from_environment(pai_msgs::ActionServer::BodyMood),
+        senders::Judge::new(lampos_uid, own_user)
+            .serving_body_user(rustix::process::geteuid().as_raw()),
     );
+    // The same requests on the bus, with the sender the kernel names for each.
+    let mut requests =
+        match pai_bus::Bus::from_environment().and_then(|bus| intake::Requests::on(&bus)) {
+            Ok(requests) => Some(requests),
+            Err(error) => {
+                eprintln!(
+                    "pai-body: no bus: requests on {} are not read: {error}",
+                    intake::Requests::TOPIC
+                );
+                None
+            }
+        };
     // `--lease-socket` (#3504, phase 0): pai-control may hold the body,
     // and the lamp's own life stands back while it does. What ends or
     // suspends it is read from the last step (the mood, a hand) and the
@@ -1932,9 +2021,33 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             }
             moods_heard.push((target.mood, target.level));
         }
-        for _ in 0..32 {
+        // The socket's 32, then the topic's 16: a flood on either leaves the
+        // other its share, and the step's intake is bounded by their sum (48).
+        // With fewer than 32 waiting on the socket, the rest of the 48 goes
+        // to the topic, so 16 is its share, not its cap.
+        let mut socket_done = false;
+        for round in 0..(intake::SOCKET_EACH_STEP + intake::TOPIC_EACH_STEP) {
             let held = gesture_asked.get();
-            let received = moods.mood(&mut datagram, &moves, &mut moves_sent, arbitration, held);
+            let from_socket = round < intake::SOCKET_EACH_STEP && !socket_done;
+            let received = if from_socket {
+                moods.mood(&mut datagram, &moves, &mut moves_sent, arbitration, held)
+            } else {
+                match requests
+                    .as_mut()
+                    .map(|requests| requests.next(&mut datagram))
+                {
+                    Some(Ok(Some((length, caller)))) => moods.mood_from(
+                        &datagram[..length],
+                        caller,
+                        &moves,
+                        &mut moves_sent,
+                        arbitration,
+                        held,
+                    ),
+                    Some(Ok(None)) | None => break,
+                    Some(Err(error)) => Err(error),
+                }
+            };
             match received {
                 Ok(intake::MoodIntake {
                     length,
@@ -2043,8 +2156,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                         eprintln!("{line}");
                     }
                 }
+                Err(_) if from_socket => socket_done = true,
                 Err(_) => break,
             }
+        }
+        if let Some(line) = moods.said(std::time::Instant::now()) {
+            eprintln!("{line}");
         }
         let reading = reading_at.is_some_and(|at| at.elapsed() < pai_body::body::MOOD_STALE);
         let latest = of_this_step(&moods_heard, reading);
@@ -2259,7 +2376,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         eprintln!("pai-body: strain guard on: {:?}", limits.strain_guard);
     }
     let move_door = std::cell::RefCell::new(bus.as_ref().and_then(|_| {
-        pai_body::claims::Door::open(&moves, simulated)
+        pai_body::claims::Door::open(&moves, simulated, scene.as_ref())
             .inspect_err(|e| eprintln!("pai-body: move service unavailable: {e}"))
             .ok()
     }));
@@ -2639,20 +2756,24 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             .inspect_err(|error| eprintln!("pai-body: gaze command topic unavailable: {error}"))
             .ok()
     });
+    // One aim a step: the topic's while it speaks (pai-attention's aim, a
+    // skill's look), else the eyes' datagram (`targets::Aims`).
+    let mut aims = pai_body::targets::Aims::default();
     let mut eyes = || {
         // Everything waiting, and only the newest of it counts.
         let sights = sights.as_ref()?;
-        let mut latest = gaze_targets.as_mut().and_then(Targets::newest);
+        let topic = gaze_targets.as_mut().and_then(Targets::newest);
+        let mut socket = None;
         let mut datagram = [0u8; 160];
         for _ in 0..32 {
             match sights.gaze(&mut datagram) {
-                Ok(intake::GazeIntake::Seen(seen)) => latest = Some(seen),
+                Ok(intake::GazeIntake::Seen(seen)) => socket = Some(seen),
                 Ok(intake::GazeIntake::Invalid) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
                 Err(_) => break,
             }
         }
-        latest
+        aims.pick(pai_ipc::monotonic_us(), topic, socket)
     };
     let standing = arguments
         .standing
@@ -3123,6 +3244,37 @@ mod tests {
         assert!(!parse(args(&line)).unwrap().unwrap().reach_map_owner_self);
         for bad in ["yes", "1", ""] {
             let line = [&FULL[..], &["--reach-map-owner-self", bad]].concat();
+            assert!(parse(args(&line)).is_err(), "{bad:?}");
+        }
+    }
+
+    /// `--clock-file` and `--boot-id` (a virtual lamp's scene clock) go together, the file absolute; off unless given.
+    #[test]
+    fn a_scene_clock_is_an_absolute_file_with_its_boot_id_and_off_unless_given() {
+        let off = parse(args(&FULL)).unwrap().unwrap();
+        assert_eq!(off.scene_clock, None);
+        let line = [
+            &FULL[..],
+            &[
+                "--clock-file",
+                "/l/scene-clock",
+                "--boot-id",
+                "pai-sim-scene",
+            ],
+        ]
+        .concat();
+        let on = parse(args(&line)).unwrap().unwrap();
+        assert_eq!(
+            on.scene_clock,
+            Some((PathBuf::from("/l/scene-clock"), "pai-sim-scene".to_owned()))
+        );
+        for bad in [
+            &["--clock-file", "/l/scene-clock"][..],
+            &["--boot-id", "pai-sim-scene"][..],
+            &["--clock-file", "scene-clock", "--boot-id", "pai-sim-scene"][..],
+            &["--clock-file", "/l/scene-clock", "--boot-id", ""][..],
+        ] {
+            let line = [&FULL[..], bad].concat();
             assert!(parse(args(&line)).is_err(), "{bad:?}");
         }
     }

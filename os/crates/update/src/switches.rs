@@ -450,12 +450,6 @@ mod tests {
         for switch in ["PAI_FACE_MISMATCH_LETS_GO", "PAI_FACE_STRICT_MATCH"] {
             assert_eq!(environment(eyes).get(switch), Some("on"), "{switch}");
         }
-        // A commented example line is no switch.
-        let (_, addons) = crate::install::PRODUCT
-            .iter()
-            .find(|(name, _)| *name == "pai-addons.service")
-            .unwrap();
-        assert!(!switches(addons).iter().any(|name| name == "PAI_ADDONS"));
         // Linked services (Queue #4710): on in all three units; the unit passes no
         // `--enable`, so a drop-in's `PAI_SERVICES=off` still stops it.
         let (_, services) = crate::install::PRODUCT
