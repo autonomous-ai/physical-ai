@@ -623,7 +623,7 @@ danh sách lời nhắc) không tính, kể cả khi đã xong: “What's the we
 
 Đèn dùng quy trình hỏi lại khi có xung đột hoặc yêu cầu xóa chưa rõ.
 Cấu hình cũ không bỏ qua bước này. Đèn không tự báo tiến độ theo thời gian.
-Chỉ giá trị `on` của `PAI_PROGRESS_NEWS` cho phép thông báo từ chính sách.
+`PAI_PROGRESS_NEWS` đã bị bỏ cùng Policy cũ.
 
 ## Độ giống giọng của câu tiếp lời chỉ dùng để đo (#10529)
 
@@ -1611,7 +1611,8 @@ về true, và không gì đọc biến đó nữa.
   tạo bằng giọng nói mà `keep_asked` sẽ giữ được xét bằng một lời gọi ngắn
   từ tên và toàn bộ skill.toml, sau khi các bước kiểm tra của chính đèn đã
   qua (#11340; không còn bước đối chiếu từ từ #10680); câu trả lời "không" rõ
-  ràng sẽ từ chối nó và hỏi lại người dùng; hết giờ hay lỗi thì giữ nó và câu
+  ràng, được hỏi lại một lần và vẫn là "không" (#10680), sẽ từ chối nó và hỏi
+  lại người dùng; hết giờ hay lỗi thì giữ nó và câu
   nói lại cho biết nó chạy khi nào và cử động gì (phán quyết (b) của Leo,
   17/12, #10680).
 - **Sổ đếm trong ngày** (trước là `PAI_VOICE_DAY_TALLY`, #7347): giọng nói và

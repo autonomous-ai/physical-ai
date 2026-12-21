@@ -1596,9 +1596,18 @@ fn serve(
             retaken: HashMap::new(),
         }),
     };
+    let host_bus = asks;
     let (ask, asks) = waking::<ToolAsk>(&waker);
     if let Some(tools) = tools {
         listen(tools, ask.clone(), audio.clone(), runner.bus.clone())?;
+        // The voice's own calls, on the bus (#10709 F4 F5), on the host's
+        // clock as any ask.
+        if let Err(error) = serve_voice_calls(&host_bus, ask.clone(), audio.clone()) {
+            eprintln!(
+                "pai-skills: {} not served: {error}",
+                pai_ipc::skills_call::SKILLS_CALL
+            );
+        }
     }
     let (skip, skips) = waking::<Skip>(&waker);
     if let Some(path) = &options.clock_control {
@@ -4085,7 +4094,9 @@ type ToolAsk = (
 );
 
 /// The name a made skill's run now is asked by on the main loop, from the
-/// call socket's `run` op alone ([`listen`]): no tool's call can name it.
+/// voice's `run` op alone, which comes on `skills/call` ([`answer_call`],
+/// served by both [`serve_voice_calls`] and [`listen`]): no tool's call can
+/// name it.
 const RUN_NOW: &str = "skills.run_now";
 
 /// Marks `skill`'s run, its steps `calls`, as asked by voice at `now_ms`
@@ -4173,8 +4184,9 @@ fn run_now_refused(
 }
 
 /// A skill made on this lamp run once now, as its owner asked by voice
-/// (the call socket's `run` op, the voice's alone, which asked whose line
-/// it was: `pai_voice::made_run`). Only a made skill's (`made: here`),
+/// (the `run` op on `skills/call`, [`answer_call`], the voice's alone,
+/// which asked whose line it was: `pai_voice::made_run`). Only a made
+/// skill's (`made: here`),
 /// loaded, on, not under way, its steps as its trigger would make them
 /// ([`pai_skills::Engine::run_now`]) and nothing [`run_now_refused`]
 /// refuses; then started as a trigger's run is ([`start`]), so every bound
@@ -4870,11 +4882,228 @@ impl Drop for CallReceipt<'_> {
     }
 }
 
+/// One call line answered, as `DIR/call.sock` ([`listen`]) and the voice's
+/// private `skills/call` ([`serve_voice_calls`]) both answer it: the answer
+/// line, and whether the call reached the main loop and was given up there
+/// (late). `voice`: the caller is pai-voice's unit, by the kernel's naming
+/// (the socket's [`peer_unit`], or the bus's named caller).
+fn answer_call(
+    call: serde_json::Value,
+    voice: bool,
+    asks: &Waking<ToolAsk>,
+    audio: &Mutex<Authority>,
+    bus: &Bus,
+) -> (serde_json::Value, bool) {
+    if matches!(
+        call["op"].as_str(),
+        Some("audio_authorize" | "audio_finish")
+    ) {
+        if !voice {
+            eprintln!(
+                "pai-skills: {} refused: the peer is not the voice",
+                call["op"].as_str().unwrap_or_default()
+            );
+            return (json!({"ok": false, "error": watch::NOT_THE_VOICE}), false);
+        }
+        let result = serde_json::from_value::<RequestedAudioOperation>(call)
+            .map_err(|_| "invalid private audio operation".to_owned())
+            .and_then(|op| audio.lock().unwrap().operation(op, pai_ipc::monotonic_us()));
+        let answer = match result {
+            Ok(result) => json!({"ok":true,"result":result}),
+            Err(error) => json!({"ok":false,"error":error}),
+        };
+        return (answer, false);
+    }
+    let context = match call.get("requested_audio_context") {
+        None => None,
+        // Another program's context is no receipt of the voice:
+        // dropped, so the call answers as with none.
+        Some(_) if !voice => {
+            eprintln!(
+                "pai-skills: a requested audio context from a peer that is not the voice dropped"
+            );
+            None
+        }
+        Some(context) => match serde_json::from_value::<RequestedAudioContext>(context.clone()) {
+            Ok(context) if context.check().is_ok() => Some(context),
+            _ => {
+                return (
+                    json!({"ok":false,"error":"invalid requested audio context"}),
+                    false,
+                );
+            }
+        },
+    };
+    // Another program's call is served only on a fresh privacy
+    // reading that permits capture: a missing or stale one is
+    // private too. The voice holds its own turns to privacy.
+    if !voice
+        && call["op"].as_str() == Some("call")
+        && let Some(why) = pai_skills::routine::private_for_others(bus)
+    {
+        eprintln!("pai-skills: a call from a peer that is not the voice refused: {why}");
+        let error = format!("{}: {why}", watch::PRIVATE_FOR_OTHERS);
+        return (json!({"ok": false, "error": error}), false);
+    }
+    // The skill run under way stopped, as the person asked by
+    // voice (#8475 part 2): only the voice's, as a run now is;
+    // answered here, never through the main loop.
+    if call["op"].as_str() == Some(pai_skills::task::CANCEL_OP) {
+        let answer = cancel_run(
+            voice,
+            call["skill"].as_str(),
+            TASKS_SOCKET.get().map(PathBuf::as_path),
+        );
+        return (answer, false);
+    }
+    let (reply, told) = mpsc::channel();
+    let admission = Admission::default();
+    // The owner named the skill.
+    // the voice's word alone, which reads its own record of the
+    // owner's spoken asks; never another peer's, never `args`.
+    // Or it is the owner's newest make (#10046): it runs, never
+    // as asked aloud.
+    let named = pai_skills::Named::of(
+        voice && call[pai_voice::tools::SPOKEN_ASK].as_bool() == Some(true),
+        call[pai_voice::tools::JUST_MADE].as_str().filter(|_| voice),
+    );
+    let mut args = call["args"].clone();
+    let name = match call["op"].as_str() {
+        // A made skill run now, as its owner asked by voice
+        // (`pai_voice::made_run`): only the voice's, which
+        // asked whose line it was.
+        Some(pai_voice::made_run::OP) => {
+            if !voice {
+                eprintln!("pai-skills: a run asked by a peer that is not the voice refused");
+                return (
+                    json!({"ok": false, "error": pai_voice::made_run::NOT_THE_VOICE}),
+                    false,
+                );
+            }
+            args = json!({ "skill": call["skill"] });
+            Some(RUN_NOW.to_owned())
+        }
+        Some("call") => call["name"]
+            .as_str()
+            .filter(|name| !matches!(*name, "guard.on" | "guard.off" | RUN_NOW))
+            .map(str::to_owned),
+        _ => None,
+    };
+    // Whether the call reached the main loop: one that never
+    // did (no name, a name refused here) is `refused`, not late.
+    let mut sent = false;
+    let result = name
+        .filter(|name| {
+            sent = asks
+                .send((
+                    name.clone(),
+                    args.clone(),
+                    context.clone(),
+                    reply,
+                    admission.clone(),
+                    voice,
+                    named,
+                ))
+                .is_ok();
+            sent
+        })
+        .and_then(|_| match told.recv_timeout(TOOL_TIMEOUT) {
+            Ok(result) => Some(result),
+            // Late: given up, unless the loop committed first,
+            // whose answer is then being sent.
+            Err(_) if admission.cancel() => None,
+            Err(_) => told.recv_timeout(TOOL_TIMEOUT).ok(),
+        });
+    let late = sent && result.is_none();
+    let line = match result {
+        Some(result) => match result.get("error") {
+            Some(error) => json!({"ok": false, "error": error}),
+            None => json!({"ok": true, "result": result}),
+        },
+        None => json!({"ok": false, "error": "My skills did not answer in time."}),
+    };
+    (line, late)
+}
+
+/// pai-voice's calls to the skills (#10709 F4 F5) on the private
+/// `skills/call` ([`pai_ipc::skills_call`]): the voice's tool
+/// calls, its made runs and its stops, as it sent them on `call.sock`, with
+/// the answer line its socket gave as the reply. Only pai-voice's unit, as
+/// root, is taken ([`skills_call_callers`]), so every call is the voice's.
+/// One call at a time, as the socket's listener answers. A body over the
+/// socket's line bound ([`pai_ipc::skills_call::MOST_CALL_BYTES`]) is the
+/// socket's cut line. `audio_authorize` and `audio_finish` stay on
+/// `call.sock` alone ([`AUDIO_ON_THE_SOCKET`]).
+fn serve_voice_calls(
+    bus: &Bus,
+    asks: Waking<ToolAsk>,
+    audio: Arc<Mutex<Authority>>,
+) -> io::Result<()> {
+    let mut server = pai_bus::service::Server::bind_private(
+        bus,
+        pai_ipc::skills_call::SKILLS_CALL,
+        pai_ipc::skills_call::SKILLS_CALL_TYPE,
+        "skills",
+        &skills_call_callers(),
+    )?;
+    let bus = bus.clone();
+    std::thread::Builder::new()
+        .name("skills-call".into())
+        .spawn(move || {
+            loop {
+                match server.recv(Duration::from_millis(200)) {
+                    Ok(Some(mut request)) => {
+                        let call = std::mem::take(&mut request.body);
+                        let most = pai_ipc::skills_call::MOST_CALL_BYTES;
+                        let call = if call.to_string().len() as u64 > most {
+                            serde_json::Value::Null
+                        } else {
+                            call
+                        };
+                        let audio_op = matches!(
+                            call["op"].as_str(),
+                            Some("audio_authorize" | "audio_finish")
+                        );
+                        let line = match audio_op {
+                            true => json!({"ok": false, "error": AUDIO_ON_THE_SOCKET}),
+                            false => answer_call(call, true, &asks, &audio, &bus).0,
+                        };
+                        if let Err(error) = server.reply(request, Ok(line)) {
+                            eprintln!("pai-skills: skills/call not answered: {error}");
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("pai-skills: skills/call: {error}");
+                        std::thread::sleep(Duration::from_secs(1));
+                    }
+                }
+            }
+        })?;
+    Ok(())
+}
+
+/// `skills/call`'s refusal of the requested audio's own ops, which are the
+/// voice's socket receipts and stay on `call.sock`.
+const AUDIO_ON_THE_SOCKET: &str = "audio_authorize and audio_finish are taken on call.sock alone";
+
+/// Who may ask `skills/call`: pai-voice's unit, which runs as root. Off
+/// Linux and in the virtual lamp's container, this program's own user too,
+/// as [`skills_run_callers`]: no kernel names a unit there, and every call
+/// taken is the voice's (`voice` true in [`answer_call`]), as a socket peer
+/// is with `PAI_SKILLS_ANY_ASKER=on`. No product unit runs so.
+fn skills_call_callers() -> Vec<pai_bus::Writer> {
+    pai_skills::with_own_user(pai_ipc::skills_call::CALLERS.to_vec())
+}
+
 /// Listens on `dir/call.sock` as the actions part does: one line in
 /// (`{"op":"call","name":...,"args":{...}}`), one line out, the main loop
 /// answering. On a lamp `dir` is the unit's `--tools-dir`, so this is
-/// /run/pai-skills/call.sock, which pai-voice and pai-tasks dial (a private
-/// path between programs, still to go onto the bus: paths.tsv, `move`).
+/// /run/pai-skills/call.sock, which pai-tasks dials, and pai-voice for its
+/// `audio_authorize` and `audio_finish` alone (a private path between
+/// programs, still to go onto the bus: paths.tsv, `move`). The voice's
+/// calls, made runs and stops are on `skills/call` ([`serve_voice_calls`],
+/// #10709 F4 F5), answered by the same [`answer_call`].
 /// The path guard (os/tools/private-path-check) finds that whole path only
 /// on the line above, as the code joins it at run time: keep it there until
 /// the socket moves onto the bus.
@@ -4906,7 +5135,8 @@ fn listen(
                 stream.set_read_timeout(Some(TOOL_TIMEOUT))?;
                 stream.set_write_timeout(Some(TOOL_TIMEOUT))?;
                 let mut line = String::new();
-                BufReader::new((&stream).take(8_192)).read_line(&mut line)?;
+                BufReader::new((&stream).take(pai_ipc::skills_call::MOST_CALL_BYTES))
+                    .read_line(&mut line)?;
                 let call: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
                 let (voice, unit) = peer_unit(&stream);
                 // A brain's call (another program's `call`) said on
@@ -4915,153 +5145,7 @@ fn listen(
                     .then_some(())
                     .and(receipts.as_ref())
                     .map(|receipts| CallReceipt::new(receipts, unit.as_deref(), line.len()));
-                if matches!(
-                    call["op"].as_str(),
-                    Some("audio_authorize" | "audio_finish")
-                ) {
-                    if !voice {
-                        eprintln!(
-                            "pai-skills: {} refused: the peer is not the voice",
-                            call["op"].as_str().unwrap_or_default()
-                        );
-                        return writeln!(
-                            &stream,
-                            "{}",
-                            json!({"ok": false, "error": watch::NOT_THE_VOICE})
-                        );
-                    }
-                    let result = serde_json::from_value::<RequestedAudioOperation>(call)
-                        .map_err(|_| "invalid private audio operation".to_owned())
-                        .and_then(|op| {
-                            audio.lock().unwrap().operation(op, pai_ipc::monotonic_us())
-                        });
-                    let answer = match result {
-                        Ok(result) => json!({"ok":true,"result":result}),
-                        Err(error) => json!({"ok":false,"error":error}),
-                    };
-                    return writeln!(&stream, "{answer}");
-                }
-                let context = match call.get("requested_audio_context") {
-                    None => None,
-                    // Another program's context is no receipt of the voice:
-                    // dropped, so the call answers as with none.
-                    Some(_) if !voice => {
-                        eprintln!(
-                            "pai-skills: a requested audio context from a peer that is not the voice dropped"
-                        );
-                        None
-                    }
-                    Some(context) => {
-                        match serde_json::from_value::<RequestedAudioContext>(context.clone()) {
-                            Ok(context) if context.check().is_ok() => Some(context),
-                            _ => {
-                                return writeln!(
-                                    &stream,
-                                    "{}",
-                                    json!({"ok":false,"error":"invalid requested audio context"})
-                                );
-                            }
-                        }
-                    }
-                };
-                // Another program's call is served only on a fresh privacy
-                // reading that permits capture: a missing or stale one is
-                // private too. The voice holds its own turns to privacy.
-                if !voice
-                    && call["op"].as_str() == Some("call")
-                    && let Some(why) = pai_skills::routine::private_for_others(&bus)
-                {
-                    eprintln!(
-                        "pai-skills: a call from a peer that is not the voice refused: {why}"
-                    );
-                    let error = format!("{}: {why}", watch::PRIVATE_FOR_OTHERS);
-                    let line = json!({"ok": false, "error": error}).to_string();
-                    let written = writeln!(&stream, "{line}");
-                    if let Some(receipt) = receipt.as_mut() {
-                        receipt.answered("refused", &line, &written);
-                    }
-                    return written;
-                }
-                // The skill run under way stopped, as the person asked by
-                // voice (#8475 part 2): only the voice's, as a run now is;
-                // answered here, never through the main loop.
-                if call["op"].as_str() == Some(pai_skills::task::CANCEL_OP) {
-                    let answer = cancel_run(
-                        voice,
-                        call["skill"].as_str(),
-                        TASKS_SOCKET.get().map(PathBuf::as_path),
-                    );
-                    return writeln!(&stream, "{answer}");
-                }
-                let (reply, told) = mpsc::channel();
-                let admission = Admission::default();
-                // The owner named the skill.
-                // the voice's word alone, which reads its own record of the
-                // owner's spoken asks; never another peer's, never `args`.
-                // Or it is the owner's newest make (#10046): it runs, never
-                // as asked aloud.
-                let named = pai_skills::Named::of(
-                    voice && call[pai_voice::tools::SPOKEN_ASK].as_bool() == Some(true),
-                    call[pai_voice::tools::JUST_MADE].as_str().filter(|_| voice),
-                );
-                let mut args = call["args"].clone();
-                let name = match call["op"].as_str() {
-                    // A made skill run now, as its owner asked by voice
-                    // (`pai_voice::made_run`): only the voice's, which
-                    // asked whose line it was.
-                    Some(pai_voice::made_run::OP) => {
-                        if !voice {
-                            eprintln!(
-                                "pai-skills: a run asked by a peer that is not the voice refused"
-                            );
-                            return writeln!(
-                                &stream,
-                                "{}",
-                                json!({"ok": false, "error": pai_voice::made_run::NOT_THE_VOICE})
-                            );
-                        }
-                        args = json!({ "skill": call["skill"] });
-                        Some(RUN_NOW.to_owned())
-                    }
-                    Some("call") => call["name"]
-                        .as_str()
-                        .filter(|name| !matches!(*name, "guard.on" | "guard.off" | RUN_NOW))
-                        .map(str::to_owned),
-                    _ => None,
-                };
-                // Whether the call reached the main loop: one that never
-                // did (no name, a name refused here) is `refused`, not late.
-                let mut sent = false;
-                let result = name
-                    .filter(|name| {
-                        sent = asks
-                            .send((
-                                name.clone(),
-                                args.clone(),
-                                context.clone(),
-                                reply,
-                                admission.clone(),
-                                voice,
-                                named,
-                            ))
-                            .is_ok();
-                        sent
-                    })
-                    .and_then(|_| match told.recv_timeout(TOOL_TIMEOUT) {
-                        Ok(result) => Some(result),
-                        // Late: given up, unless the loop committed first,
-                        // whose answer is then being sent.
-                        Err(_) if admission.cancel() => None,
-                        Err(_) => told.recv_timeout(TOOL_TIMEOUT).ok(),
-                    });
-                let late = sent && result.is_none();
-                let line = match result {
-                    Some(result) => match result.get("error") {
-                        Some(error) => json!({"ok": false, "error": error}),
-                        None => json!({"ok": true, "result": result}),
-                    },
-                    None => json!({"ok": false, "error": "My skills did not answer in time."}),
-                };
+                let (line, late) = answer_call(call, voice, &asks, &audio, &bus);
                 let text = line.to_string();
                 let written = writeln!(&stream, "{text}");
                 if let Some(receipt) = receipt.as_mut() {
@@ -7879,8 +7963,9 @@ fn quiet_stop(skill: &str, sent: &Result<String, pai_skills::service_write::Unru
 /// answer (#8475 part 2): the voice's own call waits on it.
 const CANCEL_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// The call socket's [`pai_skills::task::CANCEL_OP`] (#8475 part 2): the
-/// voice's alone (`voice`), as a run now is; any other peer is refused
+/// The voice's [`pai_skills::task::CANCEL_OP`] on `skills/call`
+/// ([`answer_call`], #8475 part 2): the voice's alone (`voice`), as a run
+/// now is; any other peer is refused
 /// ([`pai_skills::task::CANCEL_NOT_THE_VOICE`]) and nothing is sent. No
 /// `skill` named: nothing is sent or stopped. One
 /// `{"op":"cancel","skill":"<name>"}` line to pai-tasks at `socket`, its answer

@@ -1385,7 +1385,9 @@ lamp): `tool = "check_my_work"` in `skill.toml`, described to the model with
 (the units give `/run/pai-skills`, pai-skills' own `RuntimeDirectory`),
 `pai-skills` keeps `DIR/tools.json`, written whole at each load and
 removed when no skill has a tool, and answers on `DIR/call.sock` the way
-the actions part does ([tools.md](tools.md#the-skills)). At its start it
+the actions part does ([tools.md](tools.md#the-skills)); the voice's own
+calls come on the private `skills/call` instead (#10709, "The call socket
+tells its caller apart" below). At its start it
 says where the file is on the bus's `skills/tools` (#10709, the path, never
 the file, which may be over the bus's cap), and the voice reads the skills'
 tools from that path (`tools::skills_catalog`): only a `tools.json` in its
@@ -1731,7 +1733,9 @@ camera, so I can't take photos…" with `calls=none`.
 
 ### The call socket tells its caller apart (#6128)
 
-`DIR/call.sock` is the voice's path to the skills, but any program that can
+`DIR/call.sock` was the voice's path to the skills; the voice now asks the
+skills' private `skills/call`, and keeps the socket for its requested audio
+(`audio_authorize`, `audio_finish`) alone (below). Any program that can
 reach the folder may connect: pai-tasks' `skill call NAME` does, and so may
 the lamp's own Hermes, which lamp-update shows the folder with
 `LAMP_HERMES_SKILLS`, on by default on a product lamp ([install.md](install.md),
@@ -1771,6 +1775,43 @@ call's path: a full queue drops the receipt, never the call
 Peer credentials are read on Linux only; elsewhere no peer is the voice.
 `PAI_SKILLS_ANY_ASKER=on` in pai-skills' own environment (no unit sets
 it) takes any peer as the voice, for the tests that drive the socket.
+
+**The voice's calls are on the bus (#10709 F4 F5).** pai-voice no longer
+dials `call.sock` for its tool calls, its made runs (`run`) or its stops
+(`cancel`): it sends the same line on the private `skills/call`
+(`pai_ipc::skills_call`), which `pai-skills` serves with the same handler
+as the socket (`answer_call`), and takes the answer line as the reply:
+the same bytes, the same refusals in the same words.
+
+- **Who.** The service takes calls only from `pai-voice.service` as root,
+  so each is the voice's. Off Linux and in the virtual lamp's container
+  (`LAMPOS_CONTAINER=1`), where no kernel names a unit, it takes
+  `pai-skills`' own user too, and each such call is taken as the voice's,
+  as a socket peer is with `PAI_SKILLS_ANY_ASKER=on`; no product unit runs
+  so. The voice takes answers only from `pai-skills.service` as `pai`
+  (`pai_ipc::private_call`, the one pinning rule).
+- **No wait added.** The voice makes its caller once, on a thread of its
+  own, as it first reads the skills' tools
+  (`pai_ipc::skills_call::make_soon`): making one takes milliseconds,
+  which no turn waits for. With no `pai-skills` serving it, a call fails at
+  once, as with no socket, and the caller is kept for the next. The
+  provider and second workers, which make the calls, are given the bus
+  folder (`PAI_BUS_ROOT`) as the capture and speaker workers are.
+- **The same bounds.** A call over the socket's 8,192-byte line, even one
+  past the bus's 60,000-byte message, is sent as the socket's cut line and
+  answered in its words ("My skills did not answer in time."); an answer
+  over the voice's 8,192-byte read is none, as on the socket.
+- **Why not `skills/run`.** It takes the choice's and the mind's asks of an
+  impulse and answers accepted or refused, with no tool's result.
+- **What stays on `call.sock`.** pai-tasks' `skill call` (a brain's), the
+  lamp's Hermes, and the voice's `audio_authorize` and `audio_finish` (a
+  security boundary, out of the count), which `skills/call` refuses.
+- **Not the SDK's `skills/call`.** The developer kit's bridge has a service
+  of the same name for apps (`sdk/reference/services.md`), a socket in the
+  kit; this one is pai-skills' private bus service for the voice alone.
+
+`tests/it/skills_call.rs` checks the answers byte for byte; its ignored
+`skills_call_timing` gives the waits.
 
 ### A hold kept across a restart
 
@@ -6791,7 +6832,7 @@ description adds " To answer a question about any skill on the lamp, call
 it with about alone." (`skill_about::USE_SKILL_TOLD`). As many skills are
 offered within the link's bound as without it. Such a call runs no skill:
 it is answered before `use_skill::translate`, in the spoken route and the
-generic one (`tools::run_spoken_call_inner`, `tools::run_call_with_scope`), and its
+generic one (`tools::run_spoken_call_inner`, `tools::run_call_routed`), and its
 words are never kept in a later turn's history (a kept `use_skill` call
 needs its `skill`). Whether a line asks about a skill (on, off or resting,
 what it does or starts it, when it last ran, whether it waits for a yes) is
@@ -6840,7 +6881,7 @@ no network:
   water reminder on or off?" called `list_reminders`, not `use_skill`, and
   with no reminder set the lamp said "No water reminder is set", while Sip
   of water and Drink water reminder were on. With the switch, every
-  `list_reminders` answer through the schedule (`tools::run_call_with_scope`,
+  `list_reminders` answer through the schedule (`tools::run_call_routed`,
   which both routes' calls reach; `skill_about::with_reminders`) carries,
   beside the schedule's own words, `skills_on_the_lamp`: every skill's line
   as above, and `skills_note`: "A reminder they ask about may be one of the
@@ -6869,7 +6910,7 @@ no network:
   a `make_skill` answer that tells the person about their skills without
   making or asking anything (`skill_about::tells_their_skills`) carries
   `skills_on_the_lamp` and `skills_note` the same way, through
-  `make_skill`'s route (`tools::run_call_with_scope`): the list of those
+  `make_skill`'s route (`tools::run_call_routed`): the list of those
   they made (`made`), whatever it says, and a run, a remove or a read-back
   (`run`, `remove`, `read_back`) answered with an `error` (none found by
   that name, more than one, not theirs, not here) and no `approve_id`
@@ -6955,8 +6996,9 @@ first."). Then, in code (`made_run::asked`):
   (`skill_task_yes::asks_by`) is "it waits for
   their yes to what it uses"; neither yes can be told, "I can't tell now
   whether …". Nothing runs, and no wait starts: the yes is given as before,
-  by asking what it sends or uses. Otherwise pai-skills is asked on its
-  call socket, one line, at most 1.5 s (`{"op":"run","skill":NAME}`,
+  by asking what it sends or uses. Otherwise pai-skills is asked on the
+  skills' private `skills/call` (`call.sock` stays for the audio ops,
+  pai-tasks and Hermes), one line, at most 1.5 s (`{"op":"run","skill":NAME}`,
   `made_run::OP`; any peer but the voice's unit is refused,
   `made_run::NOT_THE_VOICE`, and a `call` can't name the run's internal
   name). pai-skills runs only a skill made here (`made: here`, never a
@@ -7023,9 +7065,10 @@ first."). Then, in code (`made_run::asked`):
   coordinator hears over the lamp (`PAI_STOP_WORDS`), and the second
   route's stop answer (`StopAnswered`, also for a stop said to the lamp
   while it is quiet: not-speech.md, "A stop always gets one line") take it
-  as stopped, once, and ask pai-skills on its call socket, on a thread of
-  their own after the reply's cut, which never waits for it, in the
-  voice's `PAI_SKILLS_DIR`: `{"op":"cancel","skill":"<name>"}`, the
+  as stopped, once, and ask pai-skills on the skills' private `skills/call`
+  (`call.sock` stays for the audio ops, pai-tasks and Hermes), on a thread of
+  their own after the reply's cut, which never waits for it:
+  `{"op":"cancel","skill":"<name>"}`, the
   skill it asked to run (`made_run::CANCEL_OP`,
   pai-skills' `task::CANCEL_OP`), at most 1.5 s
   (`tools::ASK_DEADLINE`). Only the voice's unit may ask it; another peer
@@ -7280,7 +7323,7 @@ keeps its word in quiet hours. On lamp-9adf at 02:28 on 16 Nov a run now
 was answered "Running … now", and its agent's answer then waited behind
 the lamp's quiet hours, with nothing said, until it was skipped an hour
 later. Only a run started by the owner's own spoken ask: a run now
-(`made_run`, the voice's alone on the call socket, which asked whose line
+(`made_run`, the voice's alone on the skills' private `skills/call`, which asked whose line
 it was) of a skill with a task marks it (`task::asked_by_voice`), taken once by that run's
 hand-over (`task::take_asked_by_voice`), so a trigger's run, the app's or a
 schedule's after it keeps the quiet as before. Only if the agent's answer
@@ -10405,8 +10448,11 @@ voice make's skill is held to the person's own line for it
 in `made_skill::keep_asked`, before anything is kept, a said start too:
 
 - A make that reaches the keep, once every check of the lamp's and
-  pai-skills' has passed, is judged in one short call to the make's own DeepSeek
-  chat, bound to 6 seconds and about 300 tokens
+  pai-skills' has passed, is judged in one short call to the make's own
+  chat (the lamp's `llm_model`, gpt-4.1-mini on the product unit, at its
+  default temperature; a person's own model, #8362, changes the voice's
+  chat, not this one: `make_skill_local::own_chat` reads `llm_*` alone),
+  bound to 6 seconds and about 300 tokens
   (`make_skill_local::JUDGE_WITHIN`, a measuring bound for #10680's ROW,
   to be set to the judge's p90 plus room from the journal line below; the
   1.5 s it was copied the voice's Live-era tool deadline and cut the very
@@ -10426,14 +10472,32 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   when it names them;
   `tell = "once_while_holding"` tells the person once each time what the
   task checks comes to hold; so "tell me if" or "tell me when" something
-  happens asks for a watch. The judge does not route a make: a draft with a
+  happens asks for a watch. Since #10680 it is also told how to read the
+  rest of a made skill, each misread into a no on 23756 (the run in
+  `~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-4ace-live-1221-170416`): `asks` lists phrases that start it, so a skill with `asks`
+  and no trigger does "when I say ..." and its phrase must be the person's
+  own words ("study time" for "study hour" is not what was asked); a light
+  step's colour must be the one named, or a code for it, and no other
+  colour stands for a white, and a `# written "..."` note beside a colour
+  is the name the maker wrote; a `room/presence` or
+  `humans/faces/tracked` trigger runs when someone is at the desk ("when I
+  sit down"); a light step's `level` is 1 to 5, `dim` lowers it, `out =
+  true` turns it off and `for` is how long it holds, never when it runs;
+  `cue = "hum"` hums. The lamp's own two-word phrase for the person's one
+  word ("party time" for "party", `one_word_asks_kept`) is shown to the
+  judge as their word, on the `asks` line alone, and a colour the lamp
+  renamed (`colour_named`: "warm white" kept as `white`, the lamp's own
+  warm white) is shown as kept with its written name beside it, so neither
+  rename is held against the make. The judge does not route a make: a draft with a
   trigger, no `net` and no script (#8079's "no watch on the web") whose
   task step has no code, or whose say has a number, is refused by the
   lamp's checks and repaired, and a repair that is a web watch becomes the
   middle form's clock watch granted `net`; a constant say ("Time to check
   the Bitcoin price.") passes every check and is kept as made on a yes
   (`make_skill_local::tests::a_no_net_watch_draft_judged_yes_goes_where_the_lamps_checks_send_it`).
-  A clear no refuses it; a yes or any other answer
+  A clear no is asked once more, the same question, and the second answer
+  decides (#10680: on 23756 s08 and f09 were judged no, then yes, on the
+  same make), so two noes refuse it; a yes or any other answer
   keeps it; a timeout or an error keeps it too, whatever the skill does
   (Leo's ruling (b), 17 Dec, #10680, replacing the 18 Nov rule that asked
   again of a skill that runs on its own or moves the body): its say-back
@@ -10442,7 +10506,8 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   arm"), so the person can remove it with one plain ask. Journaled in one
   line per judged answer with the call's time in ms, answered or lost
   (`pai-voice: a made skill judged in <ms> ms: judge=yes|no|unclear|timeout|error: kept`,
-  or, for a no, `: asked again, nothing kept or put on`), counts only,
+  a first no `: judged once more`, a second `: asked again, nothing kept or
+  put on`), counts only,
   never words; the ROW reports the judge's p50/p90 and its lost rate
   (timeout, error) from it. So a paraphrase ("remind me to drink water"
   made as `hydration-nudge`) is kept. The person's own line and the whole
@@ -10454,7 +10519,7 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   the card that would be kept is judged, and only when its say-back was
   said plainly (a `[[while]]` that can't be goes to its repair first): one
   journal line and at most about 6 seconds (the bound, plus 0.1 s of
-  slack) each; a card whose try fails is judged again after its repair. A
+  slack) per answer, two answers on a first no; a card whose try fails is judged again after its repair. A
   make kept by another path (the model's cannot made a task only asked
   for, `keep_agent_asked`) is not judged. Until #11340 every answer that
   reached `keep_asked` was judged first, before those checks, and the
@@ -10469,7 +10534,11 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   `a_kept_watch_judged_no_is_refused_and_nothing_kept`,
   `a_repair_judged_no_is_asked_again_and_never_handed_to_the_agent`,
   `the_judges_prompt_says_what_a_watch_means`;
-  `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`).
+  `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`,
+  `a_first_no_is_asked_once_more_and_the_second_answer_decides`,
+  `the_judge_sees_the_persons_one_word_never_the_lamps_added_one`,
+  `the_judge_sees_a_renamed_colour_beside_the_name_written`,
+  `keep_asked_shows_the_judge_the_colour_written_on_both_paths`).
 - The word-overlap fast pass that once kept a skill sharing a content word
   with the line uncalled, judged only one sharing none (and only its name
   and step words), and skipped lines of fewer than three content words, was

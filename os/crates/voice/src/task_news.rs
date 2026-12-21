@@ -18,19 +18,16 @@
 //! `PAI_TASKS_TOLD` names the file of what was told, [`DEFAULT_TOLD`]
 //! unless set.
 //!
-//! **Progress** while an agent works (#732, #752) is told too, only with
-//! [`PROGRESS_ENVIRONMENT`] `on`: the policy decides on `policy/decisions`
-//! whether a change of the agent's progress line is worth telling now
-//! (`pai-policy --progress --act progress`), and a `say_now` that is fresh,
-//! of this store and about the newest change on `tasks/status` is fetched
-//! (`get_progress`) and offered here like any other news, under the same
-//! gates.
+//! **Progress** while an agent works (#732, #752) was told on the old
+//! Policy's word (`PAI_PROGRESS_NEWS`, a `say_now` about `progress` on
+//! `policy/decisions`); that went with the old Policy (the PM's "the voice
+//! only shrinks"). The still-working beats ([`Still`]) remain.
 //!
 //! Tasks marked `no_news` stay available to explicit task reads and their
 //! delivery bridge, but never become unsolicited news here, including progress.
 use crate::skill_words::{NewsWords, fill};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{AgentState, Decision, Sign, TaskStatus};
+use pai_msgs::{AgentState, Sign, TaskStatus};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -263,8 +260,6 @@ pub fn someone_there(
         said_at_us,
     )
 }
-/// Only a policy decision can enable progress news.
-pub const PROGRESS_ENVIRONMENT: &str = "PAI_PROGRESS_NEWS";
 /// The still-working beats (`still`): while a task's agent works, a fixed
 /// line ([`note_beat`]) at `first` after the hand-over, then at gaps that
 /// begin at `every` and grow ([`beat_after`]), at most `most`, with no
@@ -276,25 +271,11 @@ pub struct Still {
     pub most: u32,
 }
 
-/// What progress news tells: the policy's, and the beats. `true` is the
-/// policy's alone, as before the beats.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What progress news tells: the still-working beats, when given.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Progress {
-    pub policy: bool,
     pub still: Option<Still>,
 }
-
-impl From<bool> for Progress {
-    fn from(policy: bool) -> Self {
-        Self {
-            policy,
-            still: None,
-        }
-    }
-}
-/// A decision to say progress is let go this long after it was made: told
-/// later, it would be old news.
-pub const PROGRESS_FRESH_MS: u64 = 60_000;
 /// The most of the agent's progress line put before the model.
 pub(crate) const MOST_ABOUT_CHARS: usize = 400;
 /// How long the progress reader waits for a decision before it looks again
@@ -639,11 +620,6 @@ impl Drop for TaskNews {
     fn drop(&mut self) {
         self.stopping.store(true, Ordering::Relaxed);
     }
-}
-
-/// Retired timer values cannot enable progress announcements.
-pub fn progress_on(value: Option<&str>) -> bool {
-    value == Some("on")
 }
 
 /// The file of what was told.
@@ -1166,21 +1142,19 @@ impl ForTexts {
 
 impl TaskNews {
     /// Reading starts on a thread of its own when the tasks part is set,
-    /// woken by a task newly settled on the lamp's bus (#560); progress
-    /// too, with [`PROGRESS_ENVIRONMENT`] `on`.
+    /// woken by a task newly settled on the lamp's bus (#560).
     pub fn from_environment() -> Option<Self> {
         let directory = pai_env::var_os(crate::agent_tasks::ENVIRONMENT)
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())?;
-        let switch = pai_env::var(PROGRESS_ENVIRONMENT).ok();
-        let progress = Progress::from(progress_on(switch.as_deref()));
+        let progress = Progress::default();
         let bus = match Bus::from_environment() {
             Ok(bus) => Some(bus),
             Err(error) => {
                 eprintln!(
                     "pai-voice: task news cannot use the bus, so it reads every {} s{}: {error}",
                     READ_EVERY.as_secs(),
-                    if progress.policy || progress.still.is_some() {
+                    if progress.still.is_some() {
                         " and tells no progress"
                     } else {
                         ""
@@ -1292,22 +1266,11 @@ impl TaskNews {
                 ),
             }
         }
-        if let Some(bus) = bus.filter(|_| progress.policy || progress.still.is_some()) {
+        if let Some(bus) = bus.filter(|_| progress.still.is_some()) {
             // Subscribed before this returns: nothing published after it is
-            // missed, and `tasks/status`'s kept value comes first. The
-            // beats alone take no decision.
-            let made = progress
-                .policy
-                .then(|| bus.subscribe_typed(Decision::TOPIC, "voice", Decision::TYPE))
-                .transpose()
-                .and_then(|decisions| {
-                    Ok((
-                        decisions,
-                        bus.subscribe_typed(TaskStatus::TOPIC, "voice", TaskStatus::TYPE)?,
-                    ))
-                });
-            match made {
-                Ok((decisions, statuses)) => {
+            // missed, and `tasks/status`'s kept value comes first.
+            match bus.subscribe_typed(TaskStatus::TOPIC, "voice", TaskStatus::TYPE) {
+                Ok(statuses) => {
                     let reader = ProgressReader {
                         socket: directory.join("request.sock"),
                         offer: offer.clone(),
@@ -1318,7 +1281,7 @@ impl TaskNews {
                     };
                     std::thread::Builder::new()
                         .name("pai-voice-progress-news".into())
-                        .spawn(move || reader.run(decisions, statuses))
+                        .spawn(move || reader.run(statuses))
                         .ok()?;
                 }
                 Err(error) => {
@@ -3035,99 +2998,6 @@ pub(crate) fn waiting(words: &NewsWords, who: &str, computer: &str, answer: &str
     fill(line, &[("who", who), ("computer", computer)])
 }
 
-/// A progress decision that is to be told: what it is about.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Wanted {
-    store: String,
-    task: u64,
-    change: u32,
-    /// The run of the tasks part that counted the change.
-    run: u64,
-    /// Seconds the agent has been at it, as `tasks/status` says.
-    working_s: Option<u64>,
-}
-
-impl Wanted {
-    /// What is kept as told. The run is in it: a restart of the tasks part
-    /// keeps the store and the task numbers and counts changes from
-    /// nothing, and its change 1 is not the last run's (#765 review,
-    /// 2026-10-15).
-    fn key(&self) -> String {
-        format!(
-            "{}:{}:progress-{}-{}",
-            self.store, self.task, self.run, self.change
-        )
-    }
-}
-
-/// Whether `decision`, made `age_ms` ago, is progress to tell: `progress`,
-/// `say_now`, acting (not shadow), at most [`PROGRESS_FRESH_MS`] old, of
-/// the store and the run `tasks/status` is of, and about that task's
-/// newest change while its agent still works. Its `task` is
-/// `<store>:<task>:<change>@<run>`. Why not, in one word, if not.
-fn wanted(
-    decision: &Decision,
-    age_ms: u64,
-    status: Option<&TaskStatus>,
-) -> Result<Wanted, &'static str> {
-    if decision.about != "progress" {
-        return Err("not_progress");
-    }
-    if decision.choice != "say_now" {
-        return Err("wait");
-    }
-    if decision.shadow {
-        return Err("shadow");
-    }
-    let parts: Vec<&str> = decision
-        .task
-        .as_deref()
-        .unwrap_or_default()
-        .split(':')
-        .collect();
-    let [store, task, change_of_run] = parts[..] else {
-        return Err("no_task");
-    };
-    let Some((change, run)) = change_of_run.split_once('@') else {
-        return Err("no_task");
-    };
-    let (Ok(task), Ok(change), Ok(run)) = (
-        task.parse::<u64>(),
-        change.parse::<u32>(),
-        run.parse::<u64>(),
-    ) else {
-        return Err("no_task");
-    };
-    if age_ms > PROGRESS_FRESH_MS {
-        return Err("stale");
-    }
-    let Some(status) = status else {
-        return Err("no_status");
-    };
-    if status.store_id != store {
-        return Err("other_store");
-    }
-    if status.run != run {
-        return Err("other_run");
-    }
-    let Some(entry) = status.tasks.iter().find(|entry| entry.task == task) else {
-        return Err("not_watched");
-    };
-    if entry.changes > change {
-        return Err("older_change");
-    }
-    if entry.state != AgentState::Working {
-        return Err("not_working");
-    }
-    Ok(Wanted {
-        store: store.to_owned(),
-        task,
-        change,
-        run,
-        working_s: entry.working_s,
-    })
-}
-
 /// A sign in the words the person would use.
 fn sign_words(words: &NewsWords, sign: Sign) -> &str {
     match sign {
@@ -3472,25 +3342,14 @@ fn unix_ms() -> u64 {
 }
 
 impl ProgressReader {
-    fn run(self, mut decisions: Option<Subscriber>, mut statuses: Subscriber) {
+    fn run(self, mut statuses: Subscriber) {
         let mut status: Option<TaskStatus> = None;
-        // The signs already put in a note, for each store and task: a note
-        // names only those not told yet.
-        let mut mentioned: BTreeMap<(String, u64), BTreeSet<Sign>> = BTreeMap::new();
         let mut beats = Beats::new();
         // When the newest status was published, by the bus's wall clock.
         let mut status_at_ms = 0;
         while !self.stopping.load(Ordering::Relaxed) {
-            // Without the policy's decisions, the beats look as often.
-            let received = match decisions.as_mut() {
-                Some(decisions) => decisions.recv(PROGRESS_WAIT),
-                None => {
-                    std::thread::sleep(PROGRESS_WAIT);
-                    Ok(None)
-                }
-            };
-            // The newest status, taken after the wait: a decision is made
-            // after the status it is about was published.
+            std::thread::sleep(PROGRESS_WAIT);
+            // The newest status, taken after the wait.
             while let Ok(Some(message)) = statuses.recv(Duration::ZERO) {
                 if let Ok(newer) = message.parse::<TaskStatus>()
                     && newer.check().is_ok()
@@ -3509,50 +3368,6 @@ impl ProgressReader {
                 && !self.beat(&still, status.as_ref(), status_age, &mut beats)
             {
                 return;
-            }
-            let message = match received {
-                Ok(Some(message)) => message,
-                Ok(None) => continue,
-                Err(_) => {
-                    std::thread::sleep(PROGRESS_WAIT);
-                    continue;
-                }
-            };
-            let Ok(decision) = message.parse::<Decision>() else {
-                continue;
-            };
-            let age_ms = unix_ms().saturating_sub(message.header.at_unix_ms);
-            // The one time it is let go, counted from when it was made: the
-            // words fetched below take time of their own.
-            let expires =
-                Instant::now() + Duration::from_millis(PROGRESS_FRESH_MS.saturating_sub(age_ms));
-            let wanted = match wanted(&decision, age_ms, status.as_ref()) {
-                Ok(wanted) => wanted,
-                Err(why) => {
-                    if decision.about == "progress" && decision.choice == "say_now" {
-                        eprintln!("pai-voice: progress to say let go ({why})");
-                    }
-                    continue;
-                }
-            };
-            if self
-                .told
-                .lock()
-                .is_ok_and(|told| told.contains(&wanted.key()))
-            {
-                continue;
-            }
-            let said = mentioned
-                .entry((wanted.store.clone(), wanted.task))
-                .or_default();
-            match self.news(&wanted, said, expires) {
-                Ok(news) => {
-                    eprintln!("pai-voice: progress to say offered ({})", news.key);
-                    if self.offer.send(news).is_err() {
-                        return;
-                    }
-                }
-                Err(why) => eprintln!("pai-voice: progress to say let go ({why})"),
             }
         }
     }
@@ -3622,72 +3437,6 @@ impl ProgressReader {
             }
         }
         true
-    }
-
-    /// The words, fetched now that the lamp will say them: the progress
-    /// line (`get_progress`) and the task (`get_task`), both of the store
-    /// decided about, the agent still at work, and exactly the change
-    /// decided about. A snapshot of anything else is let go: the task
-    /// finished, or moved on, while the decision travelled. So is one that
-    /// comes back at or past `expires`.
-    fn news(
-        &self,
-        wanted: &Wanted,
-        said: &mut BTreeSet<Sign>,
-        expires: Instant,
-    ) -> Result<News, &'static str> {
-        let progress = ask(&self.socket, &json!({"op":"get_progress","id":wanted.task}))
-            .ok_or("no_progress")?;
-        let task =
-            ask(&self.socket, &json!({"op":"get_task","id":wanted.task})).ok_or("no_task")?;
-        if progress["store_id"].as_str() != Some(wanted.store.as_str())
-            || task["store_id"].as_str() != Some(wanted.store.as_str())
-        {
-            return Err("other_store");
-        }
-        if no_news(&task) {
-            return Err("no_news");
-        }
-        if Instant::now() >= expires {
-            return Err("stale");
-        }
-        let progress = &progress["progress"];
-        if progress["run"].as_u64() != Some(wanted.run) {
-            return Err("other_run");
-        }
-        if progress["state"].as_str() != Some("working") {
-            return Err("not_working");
-        }
-        if progress["changes"].as_u64() != Some(u64::from(wanted.change)) {
-            return Err("other_change");
-        }
-        let seen: BTreeSet<Sign> =
-            serde_json::from_value(progress["signs_seen"].clone()).unwrap_or_default();
-        let new: BTreeSet<Sign> = seen.difference(said).copied().collect();
-        let note = note_progress(
-            &NewsWords::installed(),
-            &task,
-            progress["about"].as_str().unwrap_or_default(),
-            &new,
-            wanted.working_s,
-        )
-        .ok_or("nothing_to_say")?;
-        said.extend(new);
-        Ok(News {
-            key: wanted.key(),
-            note,
-            until: Some(expires),
-            progress: Some(ProgressOf {
-                store: wanted.store.clone(),
-                task: wanted.task,
-                change: wanted.change,
-                run: wanted.run,
-                beat: None,
-            }),
-            finished: None,
-            also: Vec::new(),
-            short: None,
-        })
     }
 }
 
@@ -4759,75 +4508,6 @@ mod tests {
     }
 
     #[test]
-    fn no_news_suppresses_progress_without_consuming_signs_and_keeps_ordinary_progress() {
-        let fixture = NoNewsSocket::new("progress", |request| {
-            let id = request["id"].as_u64().unwrap();
-            match request["op"].as_str().unwrap() {
-                "get_progress" => json!({"ok":true,"store_id":STORE,
-                    "progress":{"state":"working","run":RUN,"changes":4,
-                        "about":"All tests pass","signs_seen":["tests_pass"]}}),
-                "get_task" => {
-                    let mut task = task("claude", json!([]));
-                    task["store_id"] = json!(STORE);
-                    task["task"] = json!({"id":id});
-                    match id {
-                        1 => task["task"]["no_news"] = json!(true),
-                        2 => task["task"]["no_news"] = json!(false),
-                        _ => {}
-                    }
-                    task
-                }
-                _ => panic!("unexpected request: {request}"),
-            }
-        });
-        let (offer, _offered) = mpsc::channel();
-        let reader = ProgressReader {
-            socket: fixture.socket.clone(),
-            offer,
-            told: Arc::new(Mutex::new(BTreeSet::new())),
-            stopping: Arc::new(AtomicBool::new(false)),
-            status: Arc::new(Mutex::new(None)),
-            still: None,
-        };
-        for id in 1..=3 {
-            let wanted = Wanted {
-                store: STORE.into(),
-                task: id,
-                change: 4,
-                run: RUN,
-                working_s: Some(600),
-            };
-            let mut said = BTreeSet::new();
-            let news = reader.news(&wanted, &mut said, Instant::now() + Duration::from_secs(60));
-            if id == 1 {
-                assert_eq!(news.unwrap_err(), "no_news");
-                assert!(said.is_empty());
-            } else {
-                let news = news.unwrap();
-                assert_eq!(news.key, wanted.key());
-                assert!(news.note.contains("All tests pass"));
-                assert_eq!(said, BTreeSet::from([Sign::TestsPass]));
-            }
-        }
-        let requests = fixture.requests.lock().unwrap();
-        let ops: Vec<_> = requests
-            .iter()
-            .map(|request| request["op"].as_str().unwrap())
-            .collect();
-        assert_eq!(
-            ops,
-            [
-                "get_progress",
-                "get_task",
-                "get_progress",
-                "get_task",
-                "get_progress",
-                "get_task"
-            ]
-        );
-    }
-
-    #[test]
     fn each_piece_of_news_is_offered_once_and_told_news_is_kept() {
         let root = std::env::temp_dir().join(format!("task-news-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -5677,108 +5357,7 @@ mod tests {
             }],
         }
     }
-    fn decided(choice: &str, shadow: bool, task: &str) -> Decision {
-        Decision {
-            about: "progress".into(),
-            choice: choice.into(),
-            probability: 0.9,
-            answers: Default::default(),
-            by: "stand-in".into(),
-            took_ms: 1,
-            shadow,
-            request: None,
-            task: Some(task.into()),
-            arrival: None,
-            ask: None,
-            proposal: None,
-        }
-    }
     const STORE: &str = "0123456789abcdef0123456789abcdef";
-
-    #[test]
-    fn only_a_fresh_acting_say_now_about_the_newest_change_of_this_store_is_told() {
-        let key = format!("{STORE}:3:4@{RUN}");
-        let now = status(STORE, 4, AgentState::Working);
-        let good = wanted(&decided("say_now", false, &key), 1_000, Some(&now)).unwrap();
-        assert_eq!(good.key(), format!("{STORE}:3:progress-{RUN}-4"));
-        assert_eq!(good.run, RUN);
-        assert_eq!(good.working_s, Some(125));
-        // A status that lags behind the decision is no reason to drop it.
-        let behind = status(STORE, 3, AgentState::Working);
-        assert!(wanted(&decided("say_now", false, &key), 0, Some(&behind)).is_ok());
-        let attention = Decision {
-            about: "attention".into(),
-            ..decided("say_now", false, &key)
-        };
-        // An add-on's say decision (#2530 part 2) naming this very work.
-        let addon = Decision {
-            about: "addon".into(),
-            proposal: Some(7),
-            ..decided("say_now", false, &key)
-        };
-        for (decision, age, status, why) in [
-            (attention, 0, Some(&now), "not_progress"),
-            (addon, 0, Some(&now), "not_progress"),
-            (decided("wait", false, &key), 0, Some(&now), "wait"),
-            (decided("say_now", true, &key), 0, Some(&now), "shadow"),
-            (decided("say_now", false, "3:4"), 0, Some(&now), "no_task"),
-            // Without its run a count names no change.
-            (
-                decided("say_now", false, &format!("{STORE}:3:4")),
-                0,
-                Some(&now),
-                "no_task",
-            ),
-            // Another run of the tasks part: its count 4 is another change.
-            (
-                decided("say_now", false, &format!("{STORE}:3:4@{}", RUN + 1)),
-                0,
-                Some(&now),
-                "other_run",
-            ),
-            (
-                decided("say_now", false, &key),
-                PROGRESS_FRESH_MS + 1,
-                Some(&now),
-                "stale",
-            ),
-            (decided("say_now", false, &key), 0, None, "no_status"),
-            (
-                decided("say_now", false, &key),
-                0,
-                Some(&status(&"f".repeat(32), 4, AgentState::Working)),
-                "other_store",
-            ),
-            (
-                decided("say_now", false, &key),
-                0,
-                Some(&status(STORE, 5, AgentState::Working)),
-                "older_change",
-            ),
-            (
-                decided("say_now", false, &key),
-                0,
-                Some(&status(STORE, 4, AgentState::Idle)),
-                "not_working",
-            ),
-            (
-                decided("say_now", false, &format!("{STORE}:9:4@{RUN}")),
-                0,
-                Some(&now),
-                "not_watched",
-            ),
-        ] {
-            assert_eq!(wanted(&decision, age, status), Err(why));
-        }
-        assert!(
-            wanted(
-                &decided("say_now", false, &key),
-                PROGRESS_FRESH_MS,
-                Some(&now)
-            )
-            .is_ok()
-        );
-    }
 
     /// A progress note is one written turn too: long tasks and long lines,
     /// in letters of one byte or of several, fit and are taken.
@@ -5857,63 +5436,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    /// #765 review: words that come back at or past the decision's time
-    /// are let go, however long the fetching took.
-    #[test]
-    fn words_that_come_back_past_the_decisions_time_are_let_go() {
-        let root = std::env::temp_dir().join(format!("task-news-late-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let socket = root.join("request.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let mut stream = stream.unwrap();
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let answer = json!({"ok":true,"store_id":STORE,"text":"Fix the parser",
-                    "target":{"engine":"claude"},"progress":{"state":"working","run":RUN,"changes":4,
-                    "about":"All tests pass","signs_seen":[]}});
-                writeln!(stream, "{answer}").unwrap();
-            }
-        });
-        let (offer, _offered) = mpsc::channel();
-        let reader = ProgressReader {
-            socket,
-            offer,
-            told: Arc::new(Mutex::new(BTreeSet::new())),
-            stopping: Arc::new(AtomicBool::new(false)),
-            status: Arc::new(Mutex::new(None)),
-            still: None,
-        };
-        let wanted = Wanted {
-            store: STORE.into(),
-            task: 3,
-            change: 4,
-            run: RUN,
-            working_s: None,
-        };
-        let mut said = BTreeSet::new();
-        assert_eq!(
-            reader.news(&wanted, &mut said, Instant::now()).unwrap_err(),
-            "stale"
-        );
-        let fresh = Instant::now() + Duration::from_secs(60);
-        let news = reader.news(&wanted, &mut said, fresh).unwrap();
-        assert_eq!(news.until, Some(fresh));
-        assert_eq!(
-            news.progress,
-            Some(ProgressOf {
-                store: STORE.into(),
-                task: 3,
-                change: 4,
-                run: RUN,
-                beat: None,
-            })
-        );
-        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -8055,27 +7577,6 @@ mod tests {
             first: Duration::from_secs(30),
             every: Duration::from_secs(90),
             most: 4,
-        }
-    }
-
-    /// `true` is the policy's news alone, as before the beats.
-    #[test]
-    fn progress_true_is_the_policys_alone() {
-        assert_eq!(
-            Progress::from(true),
-            Progress {
-                policy: true,
-                still: None
-            }
-        );
-    }
-
-    #[test]
-    fn retired_timer_settings_do_not_schedule_progress() {
-        for value in [None, Some("still"), Some("on,still"), Some("on")] {
-            let progress = Progress::from(progress_on(value));
-            assert_eq!(progress.policy, value == Some("on"));
-            assert!(progress.still.is_none());
         }
     }
 

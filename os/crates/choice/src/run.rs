@@ -519,25 +519,18 @@ fn held(
 /// private door names its caller, by its reply socket: a public ask was
 /// refused there as `not allowed`.
 fn mind_client(bus: &Bus) -> io::Result<Client> {
-    #[cfg(target_os = "linux")]
-    if pai_bus::caller::uid_named("pai").is_some() {
-        const MIND: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "root")];
-        return Client::new_private_from(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, SOURCE, MIND);
-    }
-    Client::new_private(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, SOURCE)
+    const MIND: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "root")];
+    pai_ipc::private_call::client(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, SOURCE, MIND)
 }
 
 /// `skills/run` is private: where the lamp's user `pai` is (every lamp),
 /// only pai-skills' answer is taken, as the kernel names it. The virtual
 /// lamp's container and a test machine have no such user, and off Linux no
-/// kernel names a server: there it is a private call to the one server bound.
+/// kernel names a server: there it is a private call to the one server bound
+/// (`pai_ipc::private_call::client`).
 fn skills_client(bus: &Bus) -> io::Result<Client> {
-    #[cfg(target_os = "linux")]
-    if pai_bus::caller::uid_named("pai").is_some() {
-        const SKILLS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-skills.service", "pai")];
-        return Client::new_private_from(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, SOURCE, SKILLS);
-    }
-    Client::new_private(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, SOURCE)
+    const SKILLS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-skills.service", "pai")];
+    pai_ipc::private_call::client(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, SOURCE, SKILLS)
 }
 
 /// A tag of this process's start: its wall-clock milliseconds in hex, so

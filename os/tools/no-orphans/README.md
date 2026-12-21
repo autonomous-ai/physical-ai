@@ -10,7 +10,7 @@ python3 -B -I os/tools/no-orphans/orphans-test.py                # its tests
 
 The script reads the product's Rust code under `os/crates`, leaving out
 tests, and finds every bus call: `publisher*`, `subscribe*`, `latest`,
-`Server::bind*`, `Client::new*` and `Calls::new_private_from`. For each, it
+`Server::bind*`, `Client::new*`, `Calls::new_private_from` and pai-ipc's `private_call::client` and `private_call::ask`. For each, it
 works out the topic or service name. The report lists every name with who
 puts it out and who takes it in. Then it lists the orphans:
 

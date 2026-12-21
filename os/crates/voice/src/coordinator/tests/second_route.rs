@@ -4243,7 +4243,7 @@ fn settled_news_at_pause_is_said_once_after_the_answer() {
     );
 }
 
-/// A still-working beat (`PAI_PROGRESS_NEWS=still`) never talks over
+/// A still-working beat never talks over
 /// anyone: it waits for 15 s with nothing said by or to the lamp even with
 /// `PAI_TASK_NEWS_AT_PAUSE=on`, as on product lamps. The same progress
 /// that is not a beat is told at the first pause after the answer, as

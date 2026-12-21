@@ -215,6 +215,26 @@ biết được liệt kê là `unknown`, không gỡ được từ ứng dụng
 không bao giờ làm cả trang thành không đọc được. Khi quay về 21233, đèn khôi phục lời cũ của chú
 thích.
 
+pai-voice hỏi pai-skills trên dịch vụ riêng tư `skills/call` của bus cho
+lệnh gọi kỹ năng, lần chạy kỹ năng tự tạo và lệnh dừng (#10709 F4 F5), thay
+cho `/run/pai-skills/call.sock` trước đây; không dòng unit nào đổi. Hai
+chương trình đi cùng một bản dựng, nhưng một lần trả lại (put-back) hỏng giữa
+chừng, hoặc `deploy.sh` chỉ với giọng nói, có thể ghép chúng qua hai phía của
+thay đổi:
+
+- **pai-voice mới với pai-skills cũ**, không phục vụ `skills/call`: mọi lệnh
+  gọi kỹ năng, lần chạy tự tạo và lệnh dừng thất bại ngay (không có server)
+  và người dùng nghe rằng các kỹ năng không dùng được, như khi pai-skills
+  không chạy. Không có gì phải chờ; lần khởi động tiếp theo của pai-skills
+  mới sẽ trả lời. `audio_authorize` và `audio_finish` của giọng nói vẫn đi
+  trên socket, mà pai-skills cũ vẫn phục vụ.
+- **pai-voice cũ với pai-skills mới**: giọng nói cũ vẫn gọi `call.sock` như
+  trước, và pai-skills mới vẫn trả lời giọng nói ở đó bằng cùng một hàm xử lý
+  (`answer_call`), nên với nó không có gì thay đổi.
+
+Đưa cả hai về cùng một bản dựng là hết ghép lệch; không có dữ liệu nào phải
+chuyển.
+
 `pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt
 (#11536, #10751: robot được cài trên mạng nó đang dùng sẽ chỉ chạy bộ
 chuyển tiếp cho các agent, bằng khóa của giọng nói). Tệp bỏ dòng
