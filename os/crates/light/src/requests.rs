@@ -66,6 +66,11 @@ impl Requests {
         }
     }
 
+    /// Whether `request` is a light there is, on this clock.
+    pub fn knows(&self, request: &LightRequest) -> bool {
+        request.check().is_ok() && request.claim.clock_id == self.clock_id
+    }
+
     /// Take a request read at `now_us` on the ring's clock. With
     /// `before_person`, it was sent before the person's light read in the
     /// same look, so it gives way as it would have had it come first.
@@ -73,7 +78,7 @@ impl Requests {
     /// another clock, or past [`MOST_SOURCES`] is not, nor is one that
     /// gives the light back. A request held may still be given way.
     pub fn take(&mut self, request: LightRequest, now_us: u64, before_person: bool) -> bool {
-        if request.check().is_err() || request.claim.clock_id != self.clock_id {
+        if !self.knows(&request) {
             return false;
         }
         let clock_id = &self.clock_id;

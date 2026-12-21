@@ -10,7 +10,8 @@ PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 After=local-fs.target
 StartLimitIntervalSec=600
-StartLimitBurst=5
+# With RestartSec=1s, five starts would be spent in seconds by a bus that is late at boot.
+StartLimitBurst=30
 
 [Service]
 Type=simple

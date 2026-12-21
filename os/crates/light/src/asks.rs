@@ -18,6 +18,7 @@ const MOST_AT_ONCE: usize = 8;
 pub struct Counts {
     pub commands: u64,
     pub requests: u64,
+    /// Not a message there is, or not a light there is on this clock.
     pub unreadable: u64,
     /// A message that could not be sent.
     pub unsaid: u64,
@@ -114,6 +115,10 @@ impl Asks {
             if message.expired {
                 continue;
             }
+            if !self.requests.knows(&request) {
+                self.counts.unreadable += 1;
+                continue;
+            }
             self.counts.requests += 1;
             // Sent at or before a person's light read in this same look: a
             // tie goes to the person. Wall clocks order only what one look
@@ -164,5 +169,49 @@ impl Asks {
             .map_or(now_us, |(_, at)| at + LightShow::EVERY_MS * 1_000);
         let lapse = self.requests.next_lapse(now_us).unwrap_or(u64::MAX);
         Duration::from_micros(say.min(lapse).saturating_sub(now_us))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_msgs::{Claim, Priority};
+
+    /// A request for a light there is not, or on another clock, is not
+    /// counted as one taken.
+    #[test]
+    fn a_request_refused_is_counted_unreadable() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-counts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let mut skills = bus
+            .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+            .unwrap();
+        for (colour, clock_id) in [("red", "boot"), ("no colour", "boot"), ("red", "another")] {
+            let request = LightRequest {
+                claim: Claim {
+                    source: "skill:glow".into(),
+                    priority: Priority::Skill,
+                    clock_id: clock_id.into(),
+                    until_us: 5_000_000,
+                },
+                light: Light {
+                    on: true,
+                    colour: colour.into(),
+                    level: 3,
+                },
+                pattern: None,
+                fade_ms: None,
+                pixels: None,
+                id: None,
+                cause: None,
+            };
+            skills.publish_json(1, &request).unwrap();
+        }
+        asks.look(1_000);
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!((asks.counts.requests, asks.counts.unreadable), (1, 2));
     }
 }
