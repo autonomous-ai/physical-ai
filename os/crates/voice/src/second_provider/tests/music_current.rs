@@ -25,20 +25,17 @@ fn music_engine(
     Engine::new(
         script,
         Told::default,
-        worker::tool_runner(settings.clone(), None, None, false),
+        worker::tool_runner(settings.clone(), None, None),
     )
     .with_memory_scope(
         boot,
         Arc::default(),
-        worker::scoped_tool_runner(settings.clone(), None, None, false),
+        worker::scoped_tool_runner(settings.clone(), None, None),
         Some(Arc::new(|lease: &crate::memory_scope::ScopeLease| {
             Told::from(format!("context {:?}", lease.scope().unwrap().person()))
         })),
     )
-    .requesting_audio(
-        boot,
-        worker::requested_audio_runner(settings, None, None, false),
-    )
+    .requesting_audio(boot, worker::requested_audio_runner(settings, None, None))
     .announcing(false)
 }
 

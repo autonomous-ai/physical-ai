@@ -1627,9 +1627,8 @@ impl BusOut {
     /// it was heard in: the one whose input began last
     /// ([`Self::input_started`]), if one has. The service does not say which
     /// turn its text of what was heard is of; a piece it writes only after
-    /// the next turn's input began is taken as that next turn's. The
-    /// Policy's decision about the words carries the number, and the lamp's
-    /// actions are paired with it (`crate::policy_holds`).
+    /// the next turn's input began is taken as that next turn's, and its
+    /// readers pair what they decide of the words with it by that number.
     pub fn heard(&mut self, text: &str, finished: bool, now_us: u64) {
         crate::bus_out::loud(
             self.heard

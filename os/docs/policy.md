@@ -443,7 +443,7 @@ With `--act attention` the attention decisions are published, and written
 down, with `shadow: false`; the start line says `shadow=false` and
 `act=attention`, and so does the diagnostics' `shadow`. The voice, with
 `PAI_POLICY_HOLDS_ACTIONS=on`
-([attention.md](attention.md#the-policy-holds-the-lamps-actions-800)), then
+([attention.md](attention.md#the-policy-held-the-lamps-actions-800-gone)), then
 holds each call that changes the lamp (the volume, the light) or sets or
 takes away a timer or reminder until its turn's decision, paired by the
 turn's number (`request`): on `stay_quiet` with the lamp's name not heard
