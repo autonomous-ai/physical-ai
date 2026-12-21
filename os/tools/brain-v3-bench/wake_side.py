@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""The wake trial's counts, read on the lamp (the PM's (c) on #11876, 21 Dec: a name model swapped in
-for the installed one, with the live test playing its calls). Sent over ssh and run as root with
-`python3 -I - count FROM_MS TO_MS PLAYED_B64`, as lamp_side.py is. It reads the journal only:
-pai-name's own lines and pai-voice's name-words shadow (PAI_NAME_WORDS_SHADOW=on). What it prints
-is counts, scores, times and the running model's SHA-256, never words.
+"""The wake trial's rows, read on the lamp, and the counts made from them (the PM's (c) on #11876,
+21 Dec: a name model swapped in for the installed one, with the live test playing its calls).
 
-    count FROM_MS TO_MS PLAYED_B64
-        FROM_MS, TO_MS: the window, Unix ms on the lamp's clock.
-        PLAYED_B64: base64 of JSON [{"id", "start_ms", "end_ms"}...], the calls the live test played
-        in the window (bench.py keeps them in each pass's live-N.json), on the lamp's clock.
+On the lamp, sent over ssh and run as root as lamp_side.py is:
 
-The journal on a test lamp is rotated by size and may hold less than an hour, so only what it still
-holds is read: the window starts no earlier than the journal's oldest row, and ends SHADOW_WITHIN_MS
-before now, so a wake's shadow line has been written. The window read is returned as seen_from_ms and
-seen_to_ms; read it every half hour (wake_day.py --tally) to cover a day.
+    python3 -I - rows FROM_MS
 
-A wake is pai-name's "heard its name" (its bar). Each wake is one of:
+prints, as one JSON line, what pai-name's and pai-voice's journal logged from FROM_MS (Unix ms, the
+lamp's clock) to now: each hearing at pai-name's bar and near it (when it began, its score), each
+name-words shadow line of the voice (PAI_NAME_WORDS_SHADOW=on: when, band, score and what the words
+began with, as a class), each start of pai-name, when the two units' rows begin in the journal, the
+time read, and the running name model's SHA-256. Times, scores and classes only, never words, and
+nothing is kept on the lamp.
+
+A test lamp's journal is rotated by size and holds well under an hour of these units, so wake_day.py
+reads rows every 5 minutes and keeps them, and counts later with count() below, once the live test
+has saved the calls it played.
+
+count() makes the counts for a window. A wake is pai-name's "heard its name" (its bar). Each is:
 - a played call's: it began from PLAYED_BEFORE_MS before a played call to PLAYED_AFTER_MS after its end;
 - a person's call: the voice's shadow line for the same hearing (the same score, within
   SHADOW_WITHIN_MS) says the line's words began with the name ("Hey Lamp", or a greeting then
@@ -29,7 +31,6 @@ A wake is pai-name's "heard its name" (its bar). Each wake is one of:
 A played call is heard when a wake began in its window, else missed; a missed one's best near
 hearing (pai-name's "near its name", 0.5 up to the bar) in the same window is counted by band.
 """
-import base64
 import hashlib
 import json
 import os
@@ -50,6 +51,7 @@ PLAYED_BEFORE_MS, PLAYED_AFTER_MS = 500, 1500
 # The shadow is written when the voice judges the line, after its words are back: a line may run long.
 SHADOW_WITHIN_MS = 60000
 NEAR_BANDS = ((0.8, "0.8-0.9"), (0.65, "0.65-0.8"), (0.5, "0.5-0.65"))
+KEYS = ("wakes", "nears", "shadows", "starts")
 
 
 def read_journal(rows):
@@ -71,32 +73,47 @@ def read_journal(rows):
     return out
 
 
-def hearings(rows, pattern):
-    """(began_ms, score) of each line `pattern` matches: logged at its end, dated back to its start."""
-    out = []
+def events(rows, from_ms=None):
+    """The rows' hearings, shadow lines and starts, logged at or after from_ms: times, scores and classes."""
+    ev = {key: [] for key in KEYS}
     for at, _, msg in rows:
-        m = pattern.search(msg)
+        if from_ms is not None and at < from_ms:
+            continue
+        m = WAKE.search(msg)
         if m:
-            out.append((at - int(m.group(2) or 0), float(m.group(1))))
-    return out
-
-
-def count(rows, from_ms, to_ms, played, oldest_ms=None, now_ms=None):
-    """The trial's counts from the journal rows of pai-name and pai-voice, over the part of
-    [from_ms, to_ms) the journal holds: from its oldest row, to SHADOW_WITHIN_MS before now."""
-    if oldest_ms is not None:
-        from_ms = max(from_ms, oldest_ms)
-    if now_ms is not None:
-        to_ms = min(to_ms, now_ms - SHADOW_WITHIN_MS)
-    if to_ms <= from_ms:
-        to_ms = from_ms
-    wakes = [w for w in hearings(rows, WAKE) if from_ms <= w[0] < to_ms]
-    nears = [n for n in hearings(rows, NEAR) if from_ms <= n[0] < to_ms]
-    shadows = []
-    for at, _, msg in rows:
+            ev["wakes"].append([at - int(m.group(2) or 0), float(m.group(1))])
+            continue
+        m = NEAR.search(msg)
+        if m:
+            ev["nears"].append([at - int(m.group(2) or 0), float(m.group(1))])
+            continue
         m = SHADOW.search(msg)
-        if m and from_ms <= at < to_ms + SHADOW_WITHIN_MS:
-            shadows.append({"at": at, "band": m.group(2), "score": float(m.group(3)), "began": m.group(4)})
+        if m:
+            ev["shadows"].append([at, m.group(2), float(m.group(3)), m.group(4)])
+            continue
+        if STARTED.search(msg):
+            ev["starts"].append(at)
+    return ev
+
+
+def merge(reads):
+    """The events of several reads, as one."""
+    ev = {key: [] for key in KEYS}
+    for r in reads:
+        for key in KEYS:
+            ev[key].extend(r.get(key, []))
+    for key in KEYS:
+        ev[key].sort(key=lambda e: e[0] if isinstance(e, list) else e)
+    return ev
+
+
+def count(ev, from_ms, to_ms, played):
+    """The trial's counts over [from_ms, to_ms), from events() and the calls played. The caller makes sure
+    the rows of the window, and SHADOW_WITHIN_MS after it, were read."""
+    wakes = [(b, s) for b, s in ev["wakes"] if from_ms <= b < to_ms]
+    nears = [(b, s) for b, s in ev["nears"] if from_ms <= b < to_ms]
+    shadows = [{"at": a, "band": band, "score": s, "began": began} for a, band, s, began in ev["shadows"]
+               if from_ms - 3000 <= a < to_ms + SHADOW_WITHIN_MS]
     calls = [p for p in played if isinstance(p.get("start_ms"), (int, float)) and isinstance(p.get("end_ms"), (int, float))
              and from_ms <= p["start_ms"] < to_ms]
 
@@ -115,7 +132,7 @@ def count(rows, from_ms, to_ms, played, oldest_ms=None, now_ms=None):
 
     used = set()
     by = {"played": 0, "person": 0, "refused": 0, "false": 0}
-    false_began, scores = {}, {"person": [], "false": []}
+    false_began, false_scores = {}, []
     for began, score in wakes:
         if any(in_call(began, p) for p in calls):
             by["played"] += 1
@@ -133,28 +150,26 @@ def count(rows, from_ms, to_ms, played, oldest_ms=None, now_ms=None):
             kind = shadows[match]["began"]
         if kind in CALL_BEGAN:
             by["person"] += 1
-            scores["person"].append(score)
         elif kind in NAME_REFUSED:
             by["refused"] += 1
         else:
             by["false"] += 1
             false_began[kind] = false_began.get(kind, 0) + 1
-            scores["false"].append(score)
-    restarts = sum(1 for at, _, msg in rows if from_ms <= at < to_ms and STARTED.search(msg))
+            false_scores.append(score)
     return {
         "seen_from_ms": from_ms, "seen_to_ms": to_ms,
         "played_calls": len(calls), "played_heard": heard, "played_missed_near": missed_near,
         "wakes": len(wakes), "wakes_by": by, "false_by_began": false_began,
-        "false_scores": sorted(round(s, 3) for s in scores["false"]),
+        "false_scores": sorted(round(s, 3) for s in false_scores),
         "shadow_lines": len([s for s in shadows if s["at"] < to_ms]),
-        "pai_name_starts": restarts,
+        "pai_name_starts": sum(1 for a in ev["starts"] if from_ms <= a < to_ms),
     }
 
 
-def oldest_ms():
-    """When the journal's oldest row was written, in Unix ms: before it, nothing can be counted."""
-    p = subprocess.Popen(["journalctl", "-o", "json", "--output-fields=__REALTIME_TIMESTAMP", "--no-pager", "-q"],
-                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+def first_row_ms(unit):
+    """When the journal's oldest row of `unit` was written, in Unix ms (system and user files rotate apart)."""
+    p = subprocess.Popen(["journalctl", "-u", unit, "-o", "json", "--output-fields=__REALTIME_TIMESTAMP",
+                          "--no-pager", "-q"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     try:
         first = p.stdout.readline()
     finally:
@@ -191,18 +206,19 @@ def model_sha():
 
 
 def main(argv):
-    if len(argv) != 4 or argv[0] != "count":
+    if len(argv) != 2 or argv[0] != "rows":
         print(__doc__, file=sys.stderr)
         return 2
-    from_ms, to_ms = int(argv[1]), int(argv[2])
-    played = json.loads(base64.b64decode(argv[3]).decode())
-    oldest = oldest_ms()
+    from_ms = int(argv[1])
+    # Both units' rows are there from the later of their first rows.
+    firsts = [first_row_ms(unit) for unit in (NAME, VOICE)]
+    read_ms = int(time.time() * 1000)
     rows = subprocess.run(["journalctl", "-u", NAME, "-u", VOICE, "--since", "@%d" % (from_ms // 1000),
-                           "--until", "@%d" % ((to_ms + SHADOW_WITHIN_MS) // 1000 + 1), "-o", "json", "--no-pager"],
+                           "--until", "@%d" % (read_ms // 1000 + 1), "-o", "json", "--no-pager"],
                           capture_output=True, text=True, timeout=600).stdout.splitlines()
-    out = count(read_journal(rows), from_ms, to_ms, played, oldest, int(time.time() * 1000))
-    out["journal_oldest_ms"] = oldest
-    out["model_sha256_now"] = model_sha()
+    out = events([r for r in read_journal(rows) if r[0] < read_ms], from_ms)
+    out.update({"from_ms": from_ms, "read_ms": read_ms,
+                "units_from_ms": None if None in firsts else max(firsts), "model_sha256_now": model_sha()})
     print(json.dumps(out))
     return 0
 

@@ -1,43 +1,46 @@
 #!/usr/bin/env python3
 """The wake trial's go or no-go (the PM's (c) on #11876, 21 Dec): a name model swapped in for the
-installed one on a test lamp while the live test plays its calls. Run on the Mac beside the lamp.
+installed one on a test lamp while the live test plays its calls. Run on the Mac beside the lamp,
+every 5 minutes, one tally file for each model:
 
-    wake_day.py --lamp lamp-XXXX --live OUT [--live OUT2 ...] --from WHEN [--to WHEN] [--tally FILE] [--json]
+    while :; do wake_day.py --lamp lamp-XXXX --live OUT --from WHEN --tally installed.jsonl; sleep 300; done
 
 --live: the live test's output folders (`bench.py live --out OUT`); each pass's live-N.json keeps
-the calls it played, on the lamp's clock. --from and --to: the window, as Unix seconds or ISO 8601
-with its offset (2026-12-21T15:00+07:00); --to is at most 20 minutes before now, so a live pass still
-running has saved its calls. Run it once for the candidate's hours and once for the installed model's.
+the calls it played, on the lamp's clock. --from (and --to): the trial's hours for this model, as
+Unix seconds or ISO 8601 with its offset (2026-12-21T15:00+07:00).
 
-A test lamp's journal is rotated by size and may hold under an hour, so a day can't be read at once:
-only the hours the journal still holds are counted, and said. With --tally FILE, each run reads on
-from the last window in FILE, adds its window, and judges all of them; run it every 10 minutes
-(`while :; do wake_day.py ... --tally T; sleep 600; done`), one tally for each model.
+A test lamp's journal is rotated by size and holds well under an hour of pai-name's and pai-voice's
+rows, so reading and judging are apart. Each run:
+- reads: wake_side.py on the lamp returns the hearings, shadow classes and pai-name starts logged
+  since the last read (times, scores and classes only), and when the two units' rows begin; they are
+  added to the tally. A read whose units begin after the last read leaves a gap, which is said.
+- judges: each span the reads cover, up to a minute before the last read (a wake's shadow line is
+  written by then) and up to the newest saved live pass (a pass still running hasn't saved its
+  calls). Only the hours judged are counted, and they are said.
+--no-read judges the tally without reaching the lamp.
 
-wake_side.py counts on the lamp, from the journal only (pai-name's lines, and pai-voice's name-words
-shadow, PAI_NAME_WORDS_SHADOW=on, to tell a person's call from a false wake). Nothing but counts,
-scores, times and the running model's SHA-256 comes back, and nothing is kept on the lamp.
+The voice's name-words shadow (PAI_NAME_WORDS_SHADOW=on) tells a person's call from a false wake.
 
 Targets (the PM, 21 Dec 08:10): at least 95% of calls heard, at most 1 false wake a day.
 """
 import argparse
-import base64
 import datetime
 import glob
 import json
 import math
 import os
+import importlib.util
 import shlex
 import subprocess
 import sys
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIDE = os.path.join(HERE, "wake_side.py")
+_spec = importlib.util.spec_from_file_location("wake_side", SIDE)
+side = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(side)
 HEARD_AT_LEAST, FALSE_A_DAY_AT_MOST = 0.95, 1.0
 DAY_H = 24.0
-# A window ends this long before now: a live pass still running has not saved its played calls yet.
-LAG_MS = 20 * 60 * 1000
 
 
 def when(text):
@@ -112,9 +115,9 @@ def total(windows):
         for key in ("wakes_by", "false_by_began", "played_missed_near"):
             for k, v in w[key].items():
                 t[key][k] = t[key].get(k, 0) + v
-        model = w.get("model_sha256_now") or "unknown"
-        if model not in t["models"]:
-            t["models"].append(model)
+        for model in w.get("models") or [w.get("model_sha256_now") or "unknown"]:
+            if model not in t["models"]:
+                t["models"].append(model)
         if w["seen_to_ms"] > w["seen_from_ms"]:
             t["first_ms"] = min(t["first_ms"] or w["seen_from_ms"], w["seen_from_ms"])
             t["last_ms"] = max(t["last_ms"] or w["seen_to_ms"], w["seen_to_ms"])
@@ -193,7 +196,7 @@ def table(t, v):
 
 
 def read_tally(path):
-    """The windows already read, one JSON line each."""
+    """The reads so far, one JSON line each."""
     try:
         with open(path) as f:
             return [json.loads(line) for line in f if line.strip()]
@@ -201,51 +204,95 @@ def read_tally(path):
         return []
 
 
-def read_lamp(args, from_ms, to_ms):
-    """One window's counts from the lamp, for the calls the live test saved in it."""
-    played = played_calls(args.live, from_ms, to_ms)
+def saved_until_ms(folders):
+    """When the live test last saved a pass (live.tsv or a live-N.json), by this Mac's clock: a call
+    played before it is in a saved pass."""
+    times = []
+    for folder in folders:
+        for path in [os.path.join(folder, "live.tsv")] + glob.glob(os.path.join(folder, "live-*.json")):
+            try:
+                times.append(os.path.getmtime(path) * 1000)
+            except OSError:
+                pass
+    return int(max(times)) if times else None
+
+
+def spans(reads):
+    """The stretches the reads cover with no gap, as [from, to, models]: a read covers from where it
+    asked (or, when the journal had rotated past that, from where the units' rows begin) to its read."""
+    out = []
+    for r in sorted(reads, key=lambda r: r["read_ms"]):
+        begin = max(r["from_ms"], r.get("units_from_ms") or r["from_ms"])
+        model = r.get("model_sha256_now") or "unknown"
+        if out and begin <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], r["read_ms"])
+            if model not in out[-1][2]:
+                out[-1][2].append(model)
+        elif r["read_ms"] > begin:
+            out.append([begin, r["read_ms"], [model]])
+    return out
+
+
+def judge(reads, folders, from_ms, to_ms, saved_ms):
+    """The windows judged: each covered span, from --from to --to, ending a minute before its last
+    read and at the newest saved pass."""
+    ev = side.merge(reads)
+    windows = []
+    for begin, end, models in spans(reads):
+        a = max(begin, from_ms)
+        b = min(end - side.SHADOW_WITHIN_MS, to_ms)
+        if saved_ms is not None:
+            b = min(b, saved_ms)
+        else:
+            b = a  # no pass saved: no call can be counted yet
+        if b <= a:
+            continue
+        w = side.count(ev, a, b, played_calls(folders, a, b))
+        w["models"] = list(models)
+        windows.append(w)
+    return windows
+
+
+def read_lamp(args, from_ms):
+    """The rows logged on the lamp since from_ms: times, scores and classes."""
     ssh = shlex.split(args.ssh or "ssh -o BatchMode=yes -o ConnectTimeout=15 orangepi@%s.local" % args.lamp)
-    b64 = base64.b64encode(json.dumps(played).encode()).decode()
     with open(SIDE) as f:
         code = f.read()
-    r = subprocess.run(ssh + ["sudo -n python3 -I - count %d %d %s" % (from_ms, to_ms, b64)],
-                       input=code, capture_output=True, text=True, timeout=900)
+    r = subprocess.run(ssh + ["sudo -n python3 -I - rows %d" % from_ms],
+                       input=code, capture_output=True, text=True, timeout=600)
     if r.returncode != 0:
         raise RuntimeError("wake_side: exit %d: %s" % (r.returncode, r.stderr.strip()[:300]))
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
-def main(argv=None, now_ms=None, read=read_lamp):
+def main(argv=None, read=read_lamp, saved=saved_until_ms):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--lamp", required=True)
     p.add_argument("--ssh", help="the ssh command to the lamp (default: ssh -o BatchMode=yes orangepi@LAMP.local)")
     p.add_argument("--live", action="append", required=True, help="a live test's output folder (repeatable)")
-    p.add_argument("--from", dest="from_", required=True)
-    p.add_argument("--to", help="the window's end (default: now, less the lag)")
-    p.add_argument("--tally", help="a file of the windows read so far: read on from the last, and judge them all")
+    p.add_argument("--from", dest="from_", required=True, help="when this model's hours begin")
+    p.add_argument("--to", help="when they end (default: open)")
+    p.add_argument("--tally", required=True, help="the file of this model's reads")
+    p.add_argument("--no-read", action="store_true", help="judge the tally without reading the lamp")
     p.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
-    now_ms = now_ms if now_ms is not None else int(time.time() * 1000)
     try:
         from_ms = when(args.from_)
-        to_ms = min(when(args.to), now_ms - LAG_MS) if args.to else now_ms - LAG_MS
+        to_ms = when(args.to) if args.to else 2 ** 62
     except ValueError as e:
         p.error(str(e))
-    windows = read_tally(args.tally) if args.tally else []
-    if windows:
-        from_ms = max(from_ms, max(w["seen_to_ms"] for w in windows))
-    if to_ms > from_ms:
+    reads = read_tally(args.tally)
+    if not args.no_read:
+        since = max([from_ms] + [r["read_ms"] for r in reads])
         try:
-            w = read(args, from_ms, to_ms)
+            r = read(args, since)
         except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
             print(str(e), file=sys.stderr)
             return 1
-        if w["seen_to_ms"] > w["seen_from_ms"]:
-            windows.append(w)
-            if args.tally:
-                with open(args.tally, "a") as f:
-                    f.write(json.dumps(w) + "\n")
-    t = total(windows)
+        reads.append(r)
+        with open(args.tally, "a") as f:
+            f.write(json.dumps(r) + "\n")
+    t = total(judge(reads, args.live, from_ms, to_ms, saved(args.live)))
     v = verdict(t)
     print(json.dumps(dict(t, **v), indent=1) if args.json else table(t, v))
     return 0

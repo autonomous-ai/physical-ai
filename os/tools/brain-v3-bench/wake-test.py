@@ -55,8 +55,15 @@ def window(from_ms, hours, played, heard, false, person=0, shadow=1):
             "model_sha256_now": "a" * 64}
 
 
-def counts(rows, played, hours=2, oldest=None, now=None):
-    return side.count(side.read_journal(rows), T0, T0 + hours * H, played, oldest, now)
+def counts(rows, played, hours=2):
+    return side.count(side.events(side.read_journal(rows)), T0, T0 + hours * H, played)
+
+
+def read_of(rows, from_ms, read_ms, units_from=None, model="a" * 64):
+    """One read as wake_side.py rows prints it."""
+    r = side.events([e for e in side.read_journal(rows) if e[0] < read_ms], from_ms)
+    r.update({"from_ms": from_ms, "read_ms": read_ms, "units_from_ms": units_from, "model_sha256_now": model})
+    return json.loads(json.dumps(r))
 
 
 class Counts(unittest.TestCase):
@@ -100,23 +107,15 @@ class Counts(unittest.TestCase):
         c = counts(rows, [{"id": "x", "start_ms": T0 - 3_000, "end_ms": T0 - 1_000}])
         self.assertEqual((c["wakes"], c["played_calls"], c["pai_name_starts"]), (1, 0, 1))
 
-    def test_only_what_the_journal_holds(self):
-        # The journal begins 90 min into a 2 h window: the calls before it were not seen, not missed.
-        played = [{"id": "early", "start_ms": T0 + 10 * 60_000, "end_ms": T0 + 10 * 60_000 + 2_000},
-                  {"id": "seen", "start_ms": T0 + 100 * 60_000, "end_ms": T0 + 100 * 60_000 + 2_000}]
-        rows = [wake(T0 + 100 * 60_000 + 1_000, 0.95)]
-        c = counts(rows, played, oldest=T0 + 90 * 60_000)
-        self.assertEqual((c["seen_from_ms"], c["played_calls"], c["played_heard"]), (T0 + 90 * 60_000, 1, 1))
-        self.assertEqual(c["played_missed_near"]["none"], 0)
-
-    def test_the_window_ends_before_a_shadow_could_be_missing(self):
-        rows = [wake(T0 + 30 * 60_000, 0.95)]  # 30 s before now: its line may not be judged yet
-        c = counts(rows, [], now=T0 + 30 * 60_000 + 30_000)
-        self.assertEqual((c["seen_to_ms"], c["wakes"]), (T0 + 30 * 60_000 + 30_000 - side.SHADOW_WITHIN_MS, 0))
-
-    def test_a_window_the_journal_does_not_reach(self):
-        c = counts([], [], oldest=T0 + 3 * H)
-        self.assertEqual(c["seen_from_ms"], c["seen_to_ms"])
+    def test_rows_are_only_times_scores_and_classes(self):
+        rows = [wake(T0 + 1_000, 0.95), near(T0 + 2_000, 0.7), shadow(T0 + 3_000, 1, 0.95, "greeting_lamp"),
+                row(T0 + 500, "pai-name.service", "pai-name: heard its name: score=0.990 began_ms_ago=100"),
+                row(T0 + 4_000, "pai-voice.service", "pai-voice second: request 1: secret words")]
+        r = read_of(rows, T0 + 900, T0 + 5_000)
+        self.assertEqual(r["wakes"], [[T0 + 700, 0.95]])  # the row logged before FROM is left out
+        self.assertEqual(r["nears"], [[T0 + 1_700, 0.7]])
+        self.assertEqual(r["shadows"], [[T0 + 3_000, "bar", 0.95, "greeting_lamp"]])
+        self.assertNotIn("secret", json.dumps(r))
 
     def test_words_never_come_back(self):
         rows = [wake(T0 + 1_000, 0.95), row(T0 + 2_000, "pai-voice.service", "pai-voice second: request 1: secret words")]
@@ -161,24 +160,70 @@ class Verdict(unittest.TestCase):
         self.assertTrue(any("more than one model" in w for w in day.verdict(t)["warnings"]))
 
 
+def live(out, *passes):
+    """The live test's saved passes, each a list of (id, start_ms, end_ms)."""
+    for n, calls in enumerate(passes, 1):
+        with open(os.path.join(out, "live-%d.json" % n), "w") as f:
+            json.dump({"played": [{"id": i, "start_ms": a, "end_ms": b} for i, a, b in calls]}, f)
+
+
+class Judge(unittest.TestCase):
+    def test_reads_every_5_minutes_cover_the_hours_and_judge_up_to_the_saved_pass(self):
+        m = 60_000
+        call = lambda t: ("time", T0 + t * m, T0 + t * m + 2_000)
+        rows = [wake(T0 + 10 * m + 1_000, 0.95), wake(T0 + 50 * m + 1_000, 0.93),
+                wake(T0 + 70 * m, 0.96), shadow(T0 + 70 * m + 4_000, 3, 0.96, "other")]
+        reads = [read_of(rows, T0 + i * 5 * m, T0 + (i + 1) * 5 * m, units_from=T0 - H) for i in range(20)]
+        with tempfile.TemporaryDirectory() as out:
+            live(out, [call(10), call(30)], [call(50)], [call(90)])
+            # The pass with the call at 90 min isn't saved yet: judged to 80 min.
+            ws = day.judge(reads, [out], T0, 2 ** 62, T0 + 80 * m)
+        self.assertEqual([(w["seen_from_ms"], w["seen_to_ms"]) for w in ws], [(T0, T0 + 80 * m)])
+        w = ws[0]
+        self.assertEqual((w["played_calls"], w["played_heard"], w["wakes_by"]["false"]), (3, 2, 1))
+
+    def test_a_read_after_the_journal_rotated_leaves_a_gap_not_misses(self):
+        m = 60_000
+        reads = [read_of([], T0, T0 + 30 * m, units_from=T0 - H),
+                 # The next read asks from 30 min, but the units' rows now begin at 70 min.
+                 read_of([], T0 + 30 * m, T0 + 100 * m, units_from=T0 + 70 * m)]
+        with tempfile.TemporaryDirectory() as out:
+            live(out, [("time", T0 + 50 * m, T0 + 50 * m + 2_000)])
+            ws = day.judge(reads, [out], T0, 2 ** 62, T0 + 200 * m)
+        self.assertEqual([(w["seen_from_ms"], w["seen_to_ms"]) for w in ws],
+                         [(T0, T0 + 29 * m), (T0 + 70 * m, T0 + 99 * m)])
+        self.assertEqual(sum(w["played_calls"] for w in ws), 0)  # the call at 50 min wasn't seen
+        v = day.verdict(day.total(ws))
+        self.assertTrue(any("not seen" in x for x in v["warnings"]))
+
+    def test_nothing_is_judged_before_a_pass_is_saved(self):
+        reads = [read_of([], T0, T0 + H)]
+        self.assertEqual(day.judge(reads, [], T0, 2 ** 62, None), [])
+
+    def test_a_model_change_inside_a_span_is_said(self):
+        reads = [read_of([], T0, T0 + H), read_of([], T0 + H, T0 + 2 * H, model="b" * 64)]
+        with tempfile.TemporaryDirectory() as out:
+            ws = day.judge(reads, [out], T0, 2 ** 62, T0 + 3 * H)
+        self.assertTrue(any("more than one model" in x for x in day.verdict(day.total(ws))["warnings"]))
+
+
 class Tally(unittest.TestCase):
-    def test_each_run_reads_on_from_the_last_window(self):
+    def test_each_run_reads_on_from_the_last_read(self):
         asked = []
 
-        def read(args, from_ms, to_ms):
-            asked.append((from_ms, to_ms))
-            return window(from_ms, (to_ms - from_ms) / H, 3, 3, 0)
+        def read(args, from_ms):
+            asked.append(from_ms)
+            return read_of([], from_ms, from_ms + 5 * 60_000)
 
         with tempfile.TemporaryDirectory() as out:
             tally = os.path.join(out, "tally.jsonl")
             argv = ["--lamp", "x", "--live", out, "--from", str(T0 // 1000), "--tally", tally, "--json"]
-            now = T0 + H + day.LAG_MS
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(day.main(argv, now_ms=now, read=read), 0)
-                self.assertEqual(day.main(argv, now_ms=now + H, read=read), 0)
-                self.assertEqual(day.main(argv, now_ms=now + H, read=read), 0)  # nothing new: no read
-            self.assertEqual(asked, [(T0, T0 + H), (T0 + H, T0 + 2 * H)])
-            self.assertEqual(len(day.read_tally(tally)), 2)
+                for _ in range(3):
+                    self.assertEqual(day.main(argv, read=read, saved=lambda f: T0 + H), 0)
+                self.assertEqual(day.main(argv + ["--no-read"], read=read, saved=lambda f: T0 + H), 0)
+            self.assertEqual(asked, [T0, T0 + 5 * 60_000, T0 + 10 * 60_000])
+            self.assertEqual(len(day.read_tally(tally)), 3)
 
 
 class Played(unittest.TestCase):
