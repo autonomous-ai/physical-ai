@@ -6,23 +6,28 @@ Scope: `crates/call`. Brain v3's call, first version: a skeleton
 ([brain-v3-contract.md](brain-v3-contract.md)).
 
 `pai-call` answers one question for each line a person begins: was it
-meant for the lamp? It answers **before the line's words are known**, so
-the voice can send a line to be transcribed only once it is called. A line
-said near the lamp to someone else then never leaves the lamp. Today the
-voice sends every line to be transcribed and judges it afterwards, partly
-on "Hey Lamp" in the words (the PM, 08:10: cost, privacy and time).
+meant for the lamp? It answers **before the line's words are known**, by
+the voice's own rules under the product's simple call. Once the detector
+alone is shown to be good enough, the voice sends a line to be transcribed
+only when it is called, and a line said near the lamp to someone else never
+leaves the lamp. Today the voice sends every line to be transcribed and
+judges it afterwards, partly on "Hey Lamp" in the words (the PM, 08:10:
+cost, privacy and time).
 
 **It decides nothing on a lamp yet.** No unit starts it and no reader acts
 on it. The voice keeps its own check until a real-person session has shown
 this one hears the lines it should, because it decides which lines are
-heard.
+heard. Until the detector alone is enough, the voice also keeps sending
+every line to be transcribed, so "Hey Lamp" in the words still calls a line
+the detector missed: the bridge.
 
 | Reads | For |
 |---|---|
-| `hearing/turn` | a line's start: the first state seen of a line's id, at its `since_us`. A line first seen already ended is not judged |
+| `hearing/turn` | a line's start: the first state seen of a line's id, at its `since_us`. A line first seen already ended is not judged. A called line's end starts the call's carry |
 | `name/heard` | the lamp's name, from `pai-name`: its score, and when it began (read time less `ago_ms`) |
-| `controls/touch` | a tap on the head (`source: head`, `gesture: tap`, touch on), at read time |
-| `robot/outcome` | how the lamp's own words ended: the voice's `say` or `say.<skill>`, `did` or `cut` |
+| `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
+| `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
+| `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
 
 It says `call/verdict` once for each line: `{line, called: {open, why},
 score, waited_ms, at_us}`.
@@ -31,28 +36,33 @@ score, waited_ms, at_us}`.
 
 A line is called, in this order:
 
-1. **`touch`**: a tap on the head let go no more than 8 s before the line
-   began, or while the line is still being judged.
-2. **`window`**: the line began within 20 s of the lamp's words played to
-   their end, with none of them cut since (the first line after a stop is no
-   follow-on). Or it began within 15 s of a line called by its name or a tap
-   ("Hey Lamp, what's the weather" … "in Hanoi").
+1. **`touch`**: a tap let go no more than 8 s before the line began, or
+   while the line is still being judged. A tap whose hand came while the
+   lamp spoke, or within 40 ms after it was last seen speaking, stopped it
+   and is no call. One read more than 2 s after it was let go is not taken.
+2. **`window`**: the line began while the lamp spoke, or within 20 s of
+   where its words ended, played to their end or cut: a stop keeps the
+   window (the product owner, 27 Nov 2026: "any conversation has a 20s
+   window"). Or it began within 15 s of the end of a line called by its
+   name or a tap, before the lamp spoke ("Hey Lamp, what's the weather" …
+   "in Hanoi"). A stop ends that carry.
 3. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
-   than 1.5 s before the line and no later than 2 s into it.
+   than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
+   Lamp." was heard 1.93 s in on 26 Nov).
 
-Otherwise it is not called, 2 s after its start. `score` is the best
-hearing of the name in the line's window, at the bar or not, so a near miss
-shows: real calls scored 0.56 to 0.93 on the base microphone on 21 Dec,
-against the 0.9 bar.
+Otherwise it is not called, 3.3 s after its start: 2.5 s, and the 0.8 s
+`pai-name` may take to say a hearing once its score falls. `score` is the
+best hearing of the name in the line's window, at the bar or not, so a near
+miss shows: real calls scored 0.56 to 0.93 on the base microphone on
+21 Dec, against the 0.9 bar.
 
-The numbers are today's voice's own (`attention::TAPPED_BEFORE_US`,
-`follows_on::WITHIN_US`, `CALL_CARRIES_FOR`, `second_look::LEAST_SCORE`,
-`attention::NAME_BEFORE_US`). The 2 s wait is new, and it is a first value,
-to set from the base microphone's recordings.
+The numbers are the voice's own. The 3.3 s wait is new, and the
+real-person session sets it. A turn a paired computer opened, and one the
+lamp opened itself, have no topic `pai-call` reads yet, so the voice calls
+those lines itself.
 
-The voice's check for "Hey Lamp" in the transcribed words is the bridge
-until the detector alone is good enough, and it stays in the voice, because
-it needs the words that this verdict comes before.
+The voice's check for "Hey Lamp" in the transcribed words stays in the
+voice, because it needs the words that this verdict comes before.
 
 ## How fast
 
@@ -63,8 +73,8 @@ From the line's start to its verdict:
   10 ms of rest in the loop.
 - **The name**: as soon as `pai-name`'s hearing is read, which comes as the
   name ends, plus at most 10 ms.
-- **Not called**: 2 s. Nothing is sent to be transcribed, so this costs no
-  answer any time.
+- **Not called**: 3.3 s. Once the voice waits on the verdict, nothing is
+  sent to be transcribed for such a line, so this costs no answer any time.
 
 The voice is to hold a line's sound until its verdict and send what it held
 first, so a called line loses no words. None of this is measured on a lamp
@@ -75,9 +85,9 @@ heard and the false calls over a day.
 
 - **`src/lib.rs`**: the decider, with no bus in it. `Call` takes `turn()`,
   `heard()`, `tapped()` and `said()`, and `take(now_us)` gives the verdicts
-  due, each line's once, in the order the lines began. It keeps at most 32
-  lines, 16 hearings and 8 taps.
-- **`src/main.rs`**: the program. It reads the four topics, feeds the
+  due, each line's once, in the order the lines began. `voice()` is told what
+  the voice does. It keeps at most 32 lines, 16 hearings and 8 taps.
+- **`src/main.rs`**: the program. It reads the five topics, feeds the
   decider, says each verdict and logs it, and says how it is on
   `diagnostics` once a second (with `called`, `not_called` and `waiting`).
   It stops on SIGTERM or SIGINT and says so.
@@ -89,8 +99,9 @@ heard and the false calls over a day.
 
 - No unit, no package and no place on the virtual lamp: it ships only after
   a real-person session.
-- The voice doesn't read the verdict: holding a line's sound until it, and
-  sending it to be transcribed only then, is the voice's change, after that
-  session.
+- The voice doesn't read the verdict. Reading it is the voice's change,
+  after that session. Holding a line's sound until it, and sending it to be
+  transcribed only then, comes once the detector alone is shown enough.
+- A computer's turn and the lamp's own turn: no topic carries them yet.
 - `pai-attention` doesn't read it: its focus's `called` still comes from
   `hearing/line`.

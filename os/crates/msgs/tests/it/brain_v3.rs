@@ -255,7 +255,7 @@ fn a_line_carries_no_words_and_says_why_exactly_when_called() {
 }
 
 fn verdict() -> Value {
-    json!({"line": "l-7", "called": {"open": true, "why": "name"}, "score": 0.93,
+    json!({"line": "l-7", "called": {"open": true, "why": "name"}, "score": 0.9375,
            "waited_ms": 840, "at_us": 5})
 }
 

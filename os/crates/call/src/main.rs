@@ -1,13 +1,14 @@
 //! pai-call: reads the lines a person begins (`hearing/turn`), the lamp's
-//! name heard (`name/heard`), taps on its head (`controls/touch`) and how
-//! the lamp's words ended (`robot/outcome`), and says once for each line,
+//! name heard (`name/heard`), taps of its head and presses of its main
+//! button (`controls/touch`), whether it speaks (`voice/state`) and how its
+//! words ended (`robot/outcome`), and says once for each line,
 //! on `call/verdict`, whether it was called and why (`docs/call.md`). It
 //! runs until SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_call::{Call, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
     Actor, CallVerdict, Diagnostic, HearingTurn, Level, NameHeard, RobotOutcome, TouchEvent,
-    TouchGesture, TouchSource,
+    TouchGesture, TouchSource, VoiceState,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -66,19 +67,11 @@ fn take(
     any
 }
 
-/// A tap on the head, with touch on: what calls the lamp to listen.
-fn a_head_tap(touch: &TouchEvent) -> bool {
-    touch.enabled && touch.source == TouchSource::Head && touch.gesture == TouchGesture::Tap
-}
-
-/// The lamp's own words: the voice's `say`, or a skill's `say.<skill>`.
-fn the_lamps_words(outcome: &RobotOutcome) -> bool {
-    outcome.who == Actor::Voice
-        && (outcome.what == RobotOutcome::SAY
-            || outcome
-                .what
-                .strip_prefix(RobotOutcome::SAY)
-                .is_some_and(|rest| rest.starts_with('.')))
+/// A tap: of the head, or a press of the main button let go under its
+/// hold, as the voice takes one. A hold is never a call.
+fn a_tap(touch: &TouchEvent) -> bool {
+    touch.gesture == TouchGesture::Tap
+        && matches!(touch.source, TouchSource::Head | TouchSource::Primary)
 }
 
 fn run(root: PathBuf) -> std::io::Result<()> {
@@ -90,6 +83,7 @@ fn run(root: PathBuf) -> std::io::Result<()> {
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
+    let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
     let mut out =
         bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), PUBLISHER)?;
     let mut diagnostics =
@@ -100,11 +94,21 @@ fn run(root: PathBuf) -> std::io::Result<()> {
     let mut trouble_said = 0;
     eprintln!("pai-call: started, call/verdict said once for each line");
     while !stop.load(Ordering::Relaxed) {
-        // A line's start and the words' end are the publishers' own times,
-        // on the host's monotonic clock as the contract has them. A hearing
-        // and a tap are timed by when they are read, less how long before
-        // the name began: each arrives within milliseconds of being said.
-        let mut any = take(&mut turns, &mut counts, |message| {
+        // A line's start, a tap's times and the words' end are the
+        // publishers' own, on the host's monotonic clock as the contract has
+        // them. A hearing is timed by when it is read, less how long before
+        // the name began. Whether the lamp speaks is read first, so a line
+        // or a tap read with it is judged by it.
+        let mut any = take(&mut voice, &mut counts, |message| {
+            match message.parse::<VoiceState>() {
+                Ok(state) => {
+                    call.voice(state.state, monotonic_us());
+                    true
+                }
+                Err(_) => false,
+            }
+        });
+        any |= take(&mut turns, &mut counts, |message| {
             match message.parse::<HearingTurn>() {
                 Ok(turn) if turn.check().is_ok() => {
                     call.turn(&turn.line, turn.state, turn.since_us);
@@ -126,8 +130,13 @@ fn run(root: PathBuf) -> std::io::Result<()> {
         any |= take(&mut touches, &mut counts, |message| {
             match message.parse::<TouchEvent>() {
                 Ok(touch) => {
-                    if a_head_tap(&touch) {
-                        call.tapped(monotonic_us());
+                    if a_tap(&touch) {
+                        let released_us = touch.released_us.unwrap_or(touch.observed_us);
+                        if !call.tapped(touch.began_us, released_us, monotonic_us()) {
+                            eprintln!(
+                                "pai-call: a tap that stopped the lamp's speech, or read too late, is no call"
+                            );
+                        }
                     }
                     true
                 }
@@ -137,7 +146,9 @@ fn run(root: PathBuf) -> std::io::Result<()> {
         any |= take(&mut outcomes, &mut counts, |message| {
             match message.parse::<RobotOutcome>() {
                 Ok(outcome) => {
-                    if the_lamps_words(&outcome) {
+                    // The voice's acts are its words: answers, fixed lines
+                    // and asked lines alike.
+                    if outcome.who == Actor::Voice {
                         call.said(outcome.outcome, outcome.at_us);
                     }
                     true
