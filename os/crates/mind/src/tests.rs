@@ -2132,8 +2132,6 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
     assert!(slow.said.lock().unwrap().is_empty());
 }
 
-/// `mind/moment` on the bus, as the choice asks it: the answer comes once the first words are taken.
-#[cfg(not(target_os = "linux"))]
 /// `mind/moment` takes the choice by its unit, and its own user only where no unit names one:
 /// off Linux, and in the virtual lamp's container (`LAMPOS_CONTAINER=1` exactly), as pai-skills
 /// takes the choice's `skills/run`. On a lamp (no such variable) the choice's unit alone.
@@ -2159,6 +2157,8 @@ fn the_moment_takes_the_choice_and_its_own_user_only_where_no_unit_names_one() {
     }
 }
 
+/// `mind/moment` on the bus, as the choice asks it: the answer comes once the first words are taken.
+#[cfg(not(target_os = "linux"))]
 #[test]
 fn the_choice_asks_the_moment_on_the_bus() {
     use std::sync::atomic::AtomicBool;
