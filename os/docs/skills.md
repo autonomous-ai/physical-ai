@@ -68,7 +68,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
 `consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
-A skill never reads `humans/seems`, `humans/doing_now`, `world/doing` or `robot/outcome` (`NEVER_READ`).
+A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level` or `robot/outcome` (`NEVER_READ`).
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -3448,7 +3448,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   read on the lamp for Mood (#1671); `humans/doing_now`, what the person at
   the desk is doing as the lamp's eyes read it, which stays on the lamp
   (#10529); `world/doing`, the same kind as Brain v3's world passes it to
-  the mind alone (contract 0.5); and `robot/outcome`, how each act went, which
+  the mind alone (contract 0.5); `voice/level`, how loud the person is, drawn
+  from their microphone for the ring of light alone (contract 0.22); and
+  `robot/outcome`, how each act went, which
   every run ends with, so a skill triggered by it would be triggered by its
   own runs. Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to

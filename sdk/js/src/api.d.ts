@@ -79,6 +79,8 @@ export declare const topics: {
   readonly brain_run: Topic<"brain/run", BrainRun>;
   /** A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t… */
   readonly brain_turn: Topic<"brain/turn", BrainTurn>;
+  /** Whether a line was meant for the lamp, said by `pai-call` once for each line before its words are known: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, never `com`… */
+  readonly call_verdict: Topic<"call/verdict", CallVerdict>;
   /** The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1… */
   readonly camera_decoded: Topic<"camera/decoded", CameraDecoded>;
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
@@ -143,7 +145,7 @@ export declare const topics: {
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
   /** A heard line without its words: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`. */
   readonly hearing_line: Topic<"hearing/line", HearingLine>;
-  /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`. */
+  /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   readonly hearing_turn: Topic<"hearing/turn", HearingTurn>;
   /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */
   readonly humans_bodies_tracked: Topic<"humans/bodies/tracked", Bodies>;
@@ -336,7 +338,7 @@ export declare const topics: {
   readonly voice_playout: Topic<"voice/playout", VoicePlayout>;
   /** Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute */
   readonly voice_privacy: Topic<"voice/privacy", MicrophonePrivacy>;
-  /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold */
+  /** Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.22), the optional `face` it shows, `offline`, `hi`… */
   readonly voice_progress: Topic<"voice/progress", VoiceProgress>;
   /** Text, whether it is finished, and the locale and the request's number if known. */
   readonly voice_said: Topic<"voice/said", Speech>;
@@ -570,6 +572,9 @@ export type ButtonControlState = { name: string; pressed: boolean; armed: boolea
 /** What a call was to. */
 export type CallKind = "stt" | "llm" | "tts" | "tool" | "app" | "memory" | "task";
 
+/** Whether a line was meant for the lamp (`call/verdict`), decided before its words are known: by the lamp's name heard in its sound, a tap on the head, or the conversation's window. */
+export type CallVerdict = { line: string; called: Called; score?: number | null; waited_ms: number; at_us: number };
+
 /** Whether a line was meant for the lamp, and why. */
 export type Called = { open: boolean; why?: CalledWhy | null };
 
@@ -790,7 +795,7 @@ export type HealthItem = { name: string; level: Level; message: string; age_ms: 
 export type HearingLine = { line: string; final: boolean; called: Called; who?: unknown | null; start_us: number };
 
 /** The turn (`hearing/turn`): where the line a person is saying is, so the body can nod at a pause and stop at a cut-in. */
-export type HearingTurn = { line: string; state: TurnState; since_us: number };
+export type HearingTurn = { line: string; state: TurnState; since_us: number; request?: number | null };
 
 /** How hot the board is, as pai-health works it out with hysteresis. */
 export type HeatLevel = "ok" | "warm" | "hot";
@@ -867,7 +872,7 @@ export type LightPattern = { kind: PatternKind; period_ms: number; low: number }
 export type LightReached = { source: string; light: Light };
 
 /** A light asked for that lapses (`light/request`): a skill's glow, or anything else that must not leave the person's own light changed. */
-export type LightRequest = { claim: Claim; light: Light; pattern?: LightPattern | null; fade_ms?: number | null; pixels?: Array<Array<number>> | null };
+export type LightRequest = { claim: Claim; light: Light; pattern?: LightPattern | null; fade_ms?: number | null; pixels?: Array<Array<number>> | null; id?: string | null; cause?: string | null };
 
 /** Who had the lamp say a line (`voice/line`). */
 export type LineBy = "lamp" | "computer" | "skill";
@@ -1015,11 +1020,23 @@ export type ReportsRequest = { share: boolean; held?: boolean };
 /** Whether reports are being sent now (`reports/state`), as `pai-cloud` holds it: the switch on, the person's yes, and how many wait to go; and how and when the newest choice was made, so a stop from… */
 export type ReportsState = { share: boolean; queued: number; by?: ReportsBy | null; held?: boolean; at_s?: number | null };
 
+/** A short accent to the face with the lamp's gesture (#940). */
+export type RingAccent = { gesture: RingAccentKind; at_us: number };
+
+/** The gestures the ring's face has an accent for. */
+export type RingAccentKind = "happy" | "caring" | "surprised" | "confused" | "curious" | "acknowledge" | "sleepy";
+
+/** The face the ring of light shows for a turn. */
+export type RingFace = "listening" | "thinking" | "speaking";
+
 /** The ring's mark while a computer sees or hears through the lamp (`light/mark`, pai-control's camera and microphone, docs/control.md "The camera"): one small steady dot over whatever the ring shows,… */
 export type RingMark = { claim: Claim; kind: MarkKind; blink?: boolean };
 
 /** The ring drew a computer's mark (`light/mark_drawn`): said by the ring for each asker whose mark (`RingMark`) was in a frame it showed, at most every `RingMarkDrawn::EVERY_US` each. */
 export type RingMarkDrawn = { source: string; clock_id: string; at_us: number };
+
+/** What the voice tells the ring of a turn, on `voice/progress` beside its timing (Brain v3's contract 0.22), for `pai-light`. */
+export type RingTurn = { face?: RingFace | null; offline?: boolean; hidden?: boolean; tapped?: boolean; accent?: RingAccent | null };
 
 /** How one act went (`robot/outcome`): an actor that takes an ask ends it with exactly one of these, whose `ask` is that ask's id. */
 export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; what: string; outcome: Went; why?: string | null; by?: string | null; at_us: number; took_ms: number };
@@ -1257,7 +1274,7 @@ export type VoiceMute = { muted: boolean; reason?: MuteReason | null; muted_by?:
 export type VoicePlayout = { stamp: ClockStamp; session_id: string; turn: number; request: number; start_us: number; end_us: number; level: number };
 
 /** Opt-in replacement for `voice/timing` for a planner that understands a temporarily held turn. */
-export type VoiceProgress = { audio_generation: number; held: boolean } & VoiceTiming;
+export type VoiceProgress = { audio_generation: number; held: boolean } & VoiceTiming & RingTurn;
 
 /** An actual committed playout interval belonging to exactly one generation of a resumable Voice turn. */
 export type VoiceSound = { audio_generation: number } & VoicePlayout;

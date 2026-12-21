@@ -86,6 +86,8 @@ class topics:
     """A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`…"""
     brain_turn = Topic("brain/turn")
     """A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t…"""
+    call_verdict = Topic("call/verdict")
+    """Whether a line was meant for the lamp, said by `pai-call` once for each line before its words are known: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, never `com`…"""
     camera_decoded = Topic("camera/decoded")
     """The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1…"""
     camera_image = Topic("camera/image")
@@ -151,7 +153,7 @@ class topics:
     hearing_line = Topic("hearing/line")
     """A heard line without its words: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`."""
     hearing_turn = Topic("hearing/turn")
-    """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`."""
+    """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known."""
     humans_bodies_tracked = Topic("humans/bodies/tracked")
     """The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one…"""
     humans_doing = Topic("humans/doing")
@@ -344,7 +346,7 @@ class topics:
     voice_privacy = Topic("voice/privacy")
     """Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute"""
     voice_progress = Topic("voice/progress")
-    """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold"""
+    """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.22), the optional `face` it shows, `offline`, `hi`…"""
     voice_said = Topic("voice/said")
     """Text, whether it is finished, and the locale and the request's number if known."""
     voice_sound = Topic("voice/sound")
